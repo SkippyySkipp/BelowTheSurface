@@ -1,0 +1,524 @@
+#if UNITY_EDITOR
+using System;
+using System.Collections.Generic;
+using System.IO;
+using BelowTheSurface.Boats;
+using BelowTheSurface.Ocean;
+using BelowTheSurface.Player;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using Unity.Scripting.LifecycleManagement;
+
+namespace BelowTheSurface.Editor
+{
+    [NoAutoStaticsCleanup]
+    public static class BelowTheSurfaceContentBuilder
+    {
+        private const string Root = "Assets/BelowTheSurface";
+        private const string BoatModelRoot = Root + "/Models/Boats";
+        private const string BoatMaterialRoot = Root + "/Materials/Boats";
+        private const string BoatPrefabRoot = Root + "/Prefabs/Boats";
+        private const string OceanMaterialRoot = Root + "/Materials/Ocean";
+        private const string OceanSettingsRoot = Root + "/Settings/Ocean";
+        private const string ScenePath = Root + "/Scenes/OceanTest.unity";
+
+        private readonly struct BoatSpec
+        {
+            public readonly string assetName;
+            public readonly string displayName;
+            public readonly string description;
+            public readonly float length;
+            public readonly float width;
+            public readonly float mass;
+            public readonly bool playable;
+
+            public BoatSpec(string assetName, string displayName, string description, float length, float width, float mass, bool playable = false)
+            {
+                this.assetName = assetName;
+                this.displayName = displayName;
+                this.description = description;
+                this.length = length;
+                this.width = width;
+                this.mass = mass;
+                this.playable = playable;
+            }
+        }
+
+        [NoAutoStaticsCleanup]
+        private static readonly BoatSpec[] Boats =
+        {
+            new BoatSpec("SmallFishingBoat", "Small Fishing Boat", "Compact coastal fishing boat configured for the playable prototype.", 7.2f, 2.65f, 850f, true),
+            new BoatSpec("DivingBoat", "Diving Boat", "Open-stern dive platform with tank racks and boarding ladder.", 9.8f, 3.25f, 1800f),
+            new BoatSpec("ExplorationBoat", "Exploration Boat", "Long-range survey boat with observation cabin, sonar and crane.", 14.5f, 4.35f, 5200f),
+            new BoatSpec("ResearchVessel", "Research Vessel", "Working research vessel with lab modules and stern sampling gantry.", 22f, 6.2f, 14500f),
+            new BoatSpec("DeepSeaExpeditionShip", "Deep-Sea Expedition Ship", "Flagship with helipad, submersible bay, heavy crane and satellite bridge.", 34f, 8.6f, 36000f),
+        };
+
+        [NoAutoStaticsCleanup]
+        private static readonly Dictionary<string, Color> BoatColors = new()
+        {
+            { "Hull_Navy", new Color(0.025f, 0.09f, 0.16f) },
+            { "Hull_Teal", new Color(0.025f, 0.24f, 0.29f) },
+            { "Hull_Orange", new Color(0.76f, 0.19f, 0.055f) },
+            { "Hull_Red", new Color(0.54f, 0.045f, 0.035f) },
+            { "Hull_Yellow", new Color(0.86f, 0.48f, 0.045f) },
+            { "Deck_Cream", new Color(0.74f, 0.68f, 0.52f) },
+            { "Cabin_White", new Color(0.78f, 0.84f, 0.82f) },
+            { "Metal_Dark", new Color(0.07f, 0.085f, 0.095f) },
+            { "Metal_Light", new Color(0.38f, 0.46f, 0.48f) },
+            { "Window_Blue", new Color(0.015f, 0.22f, 0.35f) },
+            { "Safety_Orange", new Color(1f, 0.26f, 0.035f) },
+            { "Equipment_Yellow", new Color(0.92f, 0.62f, 0.04f) },
+            { "Tank_Green", new Color(0.08f, 0.38f, 0.28f) },
+            { "Rubber_Black", new Color(0.012f, 0.018f, 0.022f) },
+            { "Canvas_Red", new Color(0.58f, 0.025f, 0.035f) },
+        };
+
+        [MenuItem("Below The Surface/Build Ocean and Boats")]
+        public static void BuildAll()
+        {
+            EnsureFolders();
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            CreateBoatMaterials();
+            OceanSettings settings = CreateOceanSettings();
+            Material oceanMaterial = CreateOceanMaterial();
+            Texture2D causticCookie = CreateCausticCookie();
+
+            foreach (BoatSpec spec in Boats)
+                CreateBoatPrefab(spec);
+
+            CreateOceanTestScene(settings, oceanMaterial, causticCookie);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log("Below The Surface ocean, boats, prefabs and OceanTest scene built successfully.");
+        }
+
+        private static void EnsureFolders()
+        {
+            string[] folders =
+            {
+                Root, BoatModelRoot, BoatMaterialRoot, BoatPrefabRoot,
+                OceanMaterialRoot, OceanSettingsRoot, Root + "/Scenes"
+            };
+            foreach (string folder in folders)
+            {
+                if (AssetDatabase.IsValidFolder(folder))
+                    continue;
+                string parent = Path.GetDirectoryName(folder)?.Replace('\\', '/');
+                string name = Path.GetFileName(folder);
+                if (!string.IsNullOrEmpty(parent))
+                    AssetDatabase.CreateFolder(parent, name);
+            }
+        }
+
+        private static OceanSettings CreateOceanSettings()
+        {
+            string path = OceanSettingsRoot + "/CoastalShelf.asset";
+            OceanSettings settings = AssetDatabase.LoadAssetAtPath<OceanSettings>(path);
+            if (settings == null)
+            {
+                settings = ScriptableObject.CreateInstance<OceanSettings>();
+                AssetDatabase.CreateAsset(settings, path);
+            }
+
+            settings.regionName = "Coastal Shelf";
+            settings.waterLevel = 0f;
+            settings.waveHeightMultiplier = 1f;
+            settings.waveFrequencyMultiplier = 1f;
+            settings.waveSpeedMultiplier = 1f;
+            settings.waves = new[]
+            {
+                new OceanSettings.Wave(new Vector2(1f, 0.18f), 0.24f, 14f, 0.85f, 0.45f),
+                new OceanSettings.Wave(new Vector2(-0.2f, 1f), 0.12f, 7f, 1.15f, 0.35f),
+                new OceanSettings.Wave(new Vector2(0.7f, 0.7f), 0.07f, 3.5f, 1.5f, 0.25f),
+                new OceanSettings.Wave(new Vector2(-0.8f, 0.35f), 0.035f, 1.8f, 2f, 0.2f),
+            };
+            EditorUtility.SetDirty(settings);
+            return settings;
+        }
+
+        private static Material CreateOceanMaterial()
+        {
+            string path = OceanMaterialRoot + "/StylizedOcean.mat";
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            Shader shader = Shader.Find("BelowTheSurface/StylizedOcean");
+            if (shader == null)
+                throw new InvalidOperationException("Stylized ocean shader was not imported.");
+            if (material == null)
+            {
+                material = new Material(shader) { name = "Stylized Ocean" };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            else
+            {
+                material.shader = shader;
+            }
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static void CreateBoatMaterials()
+        {
+            Shader shader = Shader.Find("Universal Render Pipeline/Lit");
+            foreach ((string name, Color color) in BoatColors)
+            {
+                string path = $"{BoatMaterialRoot}/{name}.mat";
+                Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+                if (material == null)
+                {
+                    material = new Material(shader) { name = name };
+                    AssetDatabase.CreateAsset(material, path);
+                }
+                material.SetColor("_BaseColor", color);
+                material.SetFloat("_Smoothness", name == "Window_Blue" ? 0.82f : 0.32f);
+                material.SetFloat("_Metallic", name.StartsWith("Metal", StringComparison.Ordinal) ? 0.65f : 0f);
+                EditorUtility.SetDirty(material);
+            }
+        }
+
+        private static Texture2D CreateCausticCookie()
+        {
+            string path = OceanMaterialRoot + "/CausticCookie.asset";
+            Texture2D texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (texture != null)
+                return texture;
+
+            const int size = 64;
+            texture = new Texture2D(size, size, TextureFormat.RGBA32, true, true)
+            {
+                name = "Procedural Caustic Cookie",
+                wrapMode = TextureWrapMode.Repeat,
+                filterMode = FilterMode.Bilinear
+            };
+            Color[] pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float u = x / (float)size * Mathf.PI * 2f;
+                    float v = y / (float)size * Mathf.PI * 2f;
+                    float pattern = Mathf.Abs(Mathf.Sin(u * 1.7f + Mathf.Sin(v * 2.1f)) * Mathf.Cos(v * 1.35f - Mathf.Sin(u * 2.4f)));
+                    pattern = Mathf.Pow(pattern, 6f);
+                    pixels[y * size + x] = new Color(pattern, pattern, pattern, 1f);
+                }
+            }
+            texture.SetPixels(pixels);
+            texture.Apply(true, false);
+            AssetDatabase.CreateAsset(texture, path);
+            return texture;
+        }
+
+        private static BoatProfile CreateBoatProfile(BoatSpec spec)
+        {
+            string path = $"{OceanSettingsRoot}/{spec.assetName}Profile.asset";
+            BoatProfile profile = AssetDatabase.LoadAssetAtPath<BoatProfile>(path);
+            if (profile == null)
+            {
+                profile = ScriptableObject.CreateInstance<BoatProfile>();
+                AssetDatabase.CreateAsset(profile, path);
+            }
+            profile.displayName = spec.displayName;
+            profile.description = spec.description;
+            profile.playerCapacity = 4;
+            profile.mass = spec.mass;
+            float massScale = spec.mass / 850f;
+            profile.buoyancy = 20000f * massScale;
+            profile.waterDrag = 5200f * Mathf.Sqrt(massScale);
+            profile.angularDamping = 900f * massScale;
+            profile.targetSubmersion = 0.42f;
+            profile.buoyancyPoints = new[]
+            {
+                new Vector3(-spec.width * 0.29f, 0f, -spec.length * 0.28f),
+                new Vector3(spec.width * 0.29f, 0f, -spec.length * 0.28f),
+                new Vector3(-spec.width * 0.24f, 0f, spec.length * 0.28f),
+                new Vector3(spec.width * 0.24f, 0f, spec.length * 0.28f),
+            };
+            profile.supportedUpgradeSlots = new[] { "Engine", "Hull", "Storage", "Navigation", "Equipment" };
+            EditorUtility.SetDirty(profile);
+            return profile;
+        }
+
+        private static void CreateBoatPrefab(BoatSpec spec)
+        {
+            string modelPath = $"{BoatModelRoot}/{spec.assetName}.fbx";
+            GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
+            if (modelAsset == null)
+                throw new FileNotFoundException($"Missing generated boat model: {modelPath}");
+
+            BoatProfile profile = CreateBoatProfile(spec);
+            GameObject root = new GameObject(spec.displayName);
+            try
+            {
+                GameObject visual = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset);
+                visual.name = "Visuals";
+                visual.transform.SetParent(root.transform, false);
+                RemapBoatMaterials(visual);
+
+                CreateCollisions(root.transform, spec);
+                CreateAttachmentPoints(root.transform, spec);
+                BoatPrefab metadata = root.AddComponent<BoatPrefab>();
+                metadata.Configure(profile);
+
+                if (spec.playable)
+                {
+                    Rigidbody body = root.AddComponent<Rigidbody>();
+                    body.mass = profile.mass;
+                    body.useGravity = true;
+                    body.interpolation = RigidbodyInterpolation.Interpolate;
+                    BoatController controller = root.AddComponent<BoatController>();
+                    controller.Configure(profile, true);
+                }
+
+                PrefabUtility.SaveAsPrefabAsset(root, $"{BoatPrefabRoot}/{spec.assetName}.prefab");
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        private static void RemapBoatMaterials(GameObject visual)
+        {
+            foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
+            {
+                Material[] materials = renderer.sharedMaterials;
+                for (int i = 0; i < materials.Length; i++)
+                {
+                    if (materials[i] == null)
+                        continue;
+                    string sourceName = materials[i].name.Replace(" (Instance)", string.Empty);
+                    int dot = sourceName.IndexOf('.');
+                    if (dot >= 0)
+                        sourceName = sourceName.Substring(0, dot);
+                    Material replacement = AssetDatabase.LoadAssetAtPath<Material>($"{BoatMaterialRoot}/{sourceName}.mat");
+                    if (replacement != null)
+                        materials[i] = replacement;
+                }
+                renderer.sharedMaterials = materials;
+            }
+        }
+
+        private static void CreateCollisions(Transform root, BoatSpec spec)
+        {
+            GameObject collisionRoot = new GameObject("Collisions");
+            collisionRoot.transform.SetParent(root, false);
+
+            PhysicsMaterial deckMaterial = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(Root + "/Settings/BoatDeck.physicMaterial");
+            if (deckMaterial == null)
+            {
+                deckMaterial = new PhysicsMaterial("Boat Deck")
+                {
+                    dynamicFriction = 0.72f,
+                    staticFriction = 0.88f,
+                    bounciness = 0f,
+                    frictionCombine = PhysicsMaterialCombine.Maximum,
+                    bounceCombine = PhysicsMaterialCombine.Minimum
+                };
+                AssetDatabase.CreateAsset(deckMaterial, Root + "/Settings/BoatDeck.physicMaterial");
+            }
+
+            BoxCollider deck = CreateBoxCollider(collisionRoot.transform, "Walkable Deck", new Vector3(0f, 0.49f, -spec.length * 0.015f),
+                new Vector3(spec.width * 0.78f, 0.18f, spec.length * 0.76f), Quaternion.identity);
+            deck.sharedMaterial = deckMaterial;
+
+            float hullTilt = 11f;
+            CreateBoxCollider(collisionRoot.transform, "Port Hull", new Vector3(-spec.width * 0.22f, -0.16f, 0f),
+                new Vector3(spec.width * 0.48f, 0.9f, spec.length * 0.82f), Quaternion.Euler(0f, 0f, -hullTilt));
+            CreateBoxCollider(collisionRoot.transform, "Starboard Hull", new Vector3(spec.width * 0.22f, -0.16f, 0f),
+                new Vector3(spec.width * 0.48f, 0.9f, spec.length * 0.82f), Quaternion.Euler(0f, 0f, hullTilt));
+            CreateBoxCollider(collisionRoot.transform, "Cabin Collision", new Vector3(0f, 1.25f, spec.length * 0.08f),
+                new Vector3(spec.width * 0.55f, 1.45f, Mathf.Min(spec.length * 0.28f, 4.5f)), Quaternion.identity);
+        }
+
+        private static BoxCollider CreateBoxCollider(Transform parent, string name, Vector3 center, Vector3 size, Quaternion rotation)
+        {
+            GameObject go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = center;
+            go.transform.localRotation = rotation;
+            BoxCollider collider = go.AddComponent<BoxCollider>();
+            collider.size = size;
+            return collider;
+        }
+
+        private static void CreateAttachmentPoints(Transform root, BoatSpec spec)
+        {
+            Transform points = new GameObject("Attachment Points").transform;
+            points.SetParent(root, false);
+            Vector3[] spawnPositions =
+            {
+                new Vector3(-spec.width * 0.19f, 0.69f, -spec.length * 0.16f),
+                new Vector3(spec.width * 0.19f, 0.69f, -spec.length * 0.16f),
+                new Vector3(-spec.width * 0.19f, 0.69f, spec.length * 0.12f),
+                new Vector3(spec.width * 0.19f, 0.69f, spec.length * 0.12f),
+            };
+            for (int i = 0; i < spawnPositions.Length; i++)
+                CreatePoint(points, $"Player Spawn {i + 1}", spawnPositions[i], BoatAttachmentType.PlayerSpawn, $"player_{i + 1}");
+
+            CreatePoint(points, "Engine", new Vector3(0f, 0.62f, -spec.length * 0.38f), BoatAttachmentType.Engine, "engine");
+            CreatePoint(points, "Navigation", new Vector3(0f, 1.65f, spec.length * 0.08f), BoatAttachmentType.Navigation, "navigation");
+            CreatePoint(points, "Equipment Port", new Vector3(-spec.width * 0.32f, 0.68f, 0f), BoatAttachmentType.Equipment, "equipment_port");
+            CreatePoint(points, "Equipment Starboard", new Vector3(spec.width * 0.32f, 0.68f, 0f), BoatAttachmentType.Equipment, "equipment_starboard");
+            CreatePoint(points, "Cargo", new Vector3(0f, 0.66f, -spec.length * 0.2f), BoatAttachmentType.Cargo, "cargo");
+            CreatePoint(points, "Upgrade", new Vector3(0f, 0.66f, spec.length * 0.25f), BoatAttachmentType.Upgrade, "upgrade");
+        }
+
+        private static void CreatePoint(Transform parent, string name, Vector3 localPosition, BoatAttachmentType type, string id)
+        {
+            GameObject pointObject = new GameObject(name);
+            pointObject.transform.SetParent(parent, false);
+            pointObject.transform.localPosition = localPosition;
+            BoatAttachmentPoint point = pointObject.AddComponent<BoatAttachmentPoint>();
+            point.Configure(type, id);
+        }
+
+        private static void CreateOceanTestScene(OceanSettings settings, Material oceanMaterial, Texture2D causticCookie)
+        {
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            scene.name = "OceanTest";
+
+            Material skybox = CreateSkyboxMaterial();
+            RenderSettings.skybox = skybox;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = new Color(0.46f, 0.66f, 0.75f);
+            RenderSettings.ambientEquatorColor = new Color(0.12f, 0.31f, 0.39f);
+            RenderSettings.ambientGroundColor = new Color(0.025f, 0.08f, 0.12f);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.56f, 0.72f, 0.78f);
+            RenderSettings.fogStartDistance = 500f;
+            RenderSettings.fogEndDistance = 1650f;
+
+            GameObject sunObject = new GameObject("Sun");
+            sunObject.transform.rotation = Quaternion.Euler(42f, -28f, 0f);
+            Light sun = sunObject.AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = new Color(1f, 0.91f, 0.72f);
+            sun.intensity = 1.35f;
+            sun.shadows = LightShadows.Soft;
+            RenderSettings.sun = sun;
+
+            GameObject boatPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{BoatPrefabRoot}/SmallFishingBoat.prefab");
+            GameObject boat = (GameObject)PrefabUtility.InstantiatePrefab(boatPrefab);
+            boat.name = "Playable Small Fishing Boat";
+            boat.transform.position = new Vector3(0f, 0.05f, 0f);
+
+            GameObject player = new GameObject("Player");
+            player.transform.position = new Vector3(-0.45f, 0.73f, -2.2f);
+            CharacterController character = player.AddComponent<CharacterController>();
+            character.height = 1.8f;
+            character.radius = 0.34f;
+            character.center = new Vector3(0f, 0.9f, 0f);
+            character.stepOffset = 0.32f;
+            character.slopeLimit = 48f;
+            character.skinWidth = 0.05f;
+
+            GameObject cameraObject = new GameObject("Player Camera");
+            cameraObject.tag = "MainCamera";
+            cameraObject.transform.SetParent(player.transform, false);
+            cameraObject.transform.localPosition = new Vector3(0f, 1.62f, 0f);
+            Camera camera = cameraObject.AddComponent<Camera>();
+            camera.nearClipPlane = 0.05f;
+            camera.farClipPlane = 1800f;
+            camera.fieldOfView = 72f;
+            camera.allowHDR = true;
+            UniversalAdditionalCameraData cameraData = camera.GetUniversalAdditionalCameraData();
+            cameraData.requiresDepthTexture = true;
+            cameraData.renderPostProcessing = true;
+            cameraObject.AddComponent<AudioListener>();
+            BoatTestPlayer motor = player.AddComponent<BoatTestPlayer>();
+            motor.Configure(cameraObject.transform);
+
+            GameObject ocean = new GameObject("Ocean");
+            ocean.AddComponent<MeshFilter>();
+            ocean.AddComponent<MeshRenderer>();
+            OceanRenderer oceanRenderer = ocean.AddComponent<OceanRenderer>();
+            oceanRenderer.Configure(settings, oceanMaterial, cameraObject.transform);
+
+            GameObject causticObject = new GameObject("Underwater Caustic Light");
+            causticObject.transform.position = new Vector3(0f, 10f, 0f);
+            causticObject.transform.rotation = Quaternion.Euler(90f, 0f, 0f);
+            Light caustic = causticObject.AddComponent<Light>();
+            caustic.type = LightType.Spot;
+            caustic.color = new Color(0.28f, 0.82f, 0.92f);
+            caustic.intensity = 1.25f;
+            caustic.range = 45f;
+            caustic.spotAngle = 105f;
+            caustic.innerSpotAngle = 75f;
+            caustic.shadows = LightShadows.None;
+            caustic.cookie = causticCookie;
+
+            GameObject environment = new GameObject("Ocean Environment");
+            UnderwaterEnvironment underwater = environment.AddComponent<UnderwaterEnvironment>();
+            underwater.Configure(settings, cameraObject.transform, sun, caustic);
+
+            CreateInstructionsCanvas();
+            EditorSceneManager.MarkSceneDirty(scene);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+
+            List<EditorBuildSettingsScene> scenes = new(EditorBuildSettings.scenes);
+            if (!scenes.Exists(item => item.path == ScenePath))
+                scenes.Add(new EditorBuildSettingsScene(ScenePath, true));
+            EditorBuildSettings.scenes = scenes.ToArray();
+        }
+
+        private static Material CreateSkyboxMaterial()
+        {
+            string path = OceanMaterialRoot + "/OceanSkybox.mat";
+            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (material == null)
+            {
+                material = new Material(Shader.Find("Skybox/Procedural")) { name = "Ocean Skybox" };
+                AssetDatabase.CreateAsset(material, path);
+            }
+            material.SetColor("_SkyTint", new Color(0.38f, 0.65f, 0.82f));
+            material.SetColor("_GroundColor", new Color(0.12f, 0.26f, 0.32f));
+            material.SetFloat("_AtmosphereThickness", 1.1f);
+            material.SetFloat("_Exposure", 1.15f);
+            EditorUtility.SetDirty(material);
+            return material;
+        }
+
+        private static void CreateInstructionsCanvas()
+        {
+            GameObject canvasObject = new GameObject("Test Instructions");
+            Canvas canvas = canvasObject.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            CanvasScaler scaler = canvasObject.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920f, 1080f);
+            canvasObject.AddComponent<GraphicRaycaster>();
+
+            GameObject panelObject = new GameObject("Panel");
+            panelObject.transform.SetParent(canvasObject.transform, false);
+            Image panel = panelObject.AddComponent<Image>();
+            panel.color = new Color(0.015f, 0.045f, 0.065f, 0.72f);
+            RectTransform panelRect = panel.rectTransform;
+            panelRect.anchorMin = new Vector2(0f, 1f);
+            panelRect.anchorMax = new Vector2(0f, 1f);
+            panelRect.pivot = new Vector2(0f, 1f);
+            panelRect.anchoredPosition = new Vector2(18f, -18f);
+            panelRect.sizeDelta = new Vector2(520f, 132f);
+
+            GameObject textObject = new GameObject("Text");
+            textObject.transform.SetParent(panelObject.transform, false);
+            Text text = textObject.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = 24;
+            text.color = Color.white;
+            text.alignment = TextAnchor.MiddleLeft;
+            text.text = "OCEAN TEST  •  Small Fishing Boat\nWASD move  |  Mouse look  |  Space jump\nEsc releases cursor  •  Click captures cursor";
+            RectTransform textRect = text.rectTransform;
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(18f, 10f);
+            textRect.offsetMax = new Vector2(-18f, -10f);
+        }
+    }
+}
+#endif

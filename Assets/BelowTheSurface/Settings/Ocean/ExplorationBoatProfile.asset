@@ -1,0 +1,33 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cd74a5f5e2bd34140a9bb07d03b68f45, type: 3}
+  m_Name: ExplorationBoatProfile
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Boats.BoatProfile
+  displayName: Exploration Boat
+  description: Long-range survey boat with observation cabin, sonar and crane.
+  playerCapacity: 4
+  mass: 5200
+  buoyancy: 122352.945
+  waterDrag: 12861.616
+  angularDamping: 5505.8823
+  targetSubmersion: 0.42
+  buoyancyPoints:
+  - {x: -1.2614999, y: 0, z: -4.06}
+  - {x: 1.2614999, y: 0, z: -4.06}
+  - {x: -1.0439999, y: 0, z: 4.06}
+  - {x: 1.0439999, y: 0, z: 4.06}
+  supportedUpgradeSlots:
+  - Engine
+  - Hull
+  - Storage
+  - Navigation
+  - Equipment

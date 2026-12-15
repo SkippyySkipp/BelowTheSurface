@@ -1,0 +1,54 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c50c5878ceabfac42bc830c5fe6539b1, type: 3}
+  m_Name: CoastalShelf
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.OceanSettings
+  regionName: Coastal Shelf
+  waterLevel: 0
+  waveHeightMultiplier: 1
+  waveFrequencyMultiplier: 1
+  waveSpeedMultiplier: 1
+  waves:
+  - direction: {x: 1, y: 0.18}
+    amplitude: 0.24
+    wavelength: 14
+    speed: 0.85
+    steepness: 0.45
+  - direction: {x: -0.2, y: 1}
+    amplitude: 0.12
+    wavelength: 7
+    speed: 1.15
+    steepness: 0.35
+  - direction: {x: 0.7, y: 0.7}
+    amplitude: 0.07
+    wavelength: 3.5
+    speed: 1.5
+    steepness: 0.25
+  - direction: {x: -0.8, y: 0.35}
+    amplitude: 0.035
+    wavelength: 1.8
+    speed: 2
+    steepness: 0.2
+  shallowColor: {r: 0.035, g: 0.48, b: 0.66, a: 1}
+  deepColor: {r: 0.008, g: 0.12, b: 0.28, a: 1}
+  foamColor: {r: 0.75, g: 0.95, b: 1, a: 1}
+  opacity: 0.72
+  smoothness: 0.78
+  reflectionStrength: 0.7
+  intersectionFoamDistance: 0.65
+  crestFoamStrength: 0.5
+  shallowFogColor: {r: 0.025, g: 0.32, b: 0.42, a: 1}
+  deepFogColor: {r: 0.003, g: 0.055, b: 0.11, a: 1}
+  fogDensityAtSurface: 0.012
+  fogDensityPerMeter: 0.0025
+  fullDepth: 80
+  underwaterAmbient: {r: 0.06, g: 0.28, b: 0.33, a: 1}
