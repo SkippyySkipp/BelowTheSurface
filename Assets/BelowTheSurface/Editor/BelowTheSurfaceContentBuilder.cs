@@ -456,7 +456,8 @@ namespace BelowTheSurface.Editor
             boat.transform.position = new Vector3(0f, 0.05f, 0f);
 
             GameObject player = new GameObject("Player");
-            player.transform.position = new Vector3(0f, 0.75f, -6.2f);
+            player.transform.position = new Vector3(0f, 0.75f, 6.2f);
+            player.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             CharacterController character = player.AddComponent<CharacterController>();
             character.height = 1.8f;
             character.radius = 0.34f;

@@ -47,6 +47,7 @@ namespace BelowTheSurface.Player
         private Transform groundPlatform;
         private Vector3 previousPlatformPosition;
         private Quaternion previousPlatformRotation;
+        private bool skipLookThisFrame;
 
         public bool IsSwimming { get; private set; }
         public bool IsGrounded { get; private set; }
@@ -68,6 +69,7 @@ namespace BelowTheSurface.Player
 
         private void Update()
         {
+            skipLookThisFrame = false;
             HandleCursor();
             HandleLook();
             UpdateSwimmingState();
@@ -93,12 +95,16 @@ namespace BelowTheSurface.Player
             if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 SetCursorLocked(false);
+                skipLookThisFrame = true;
                 return;
             }
 
             // A click reaches this component only while the game window has focus.
             if (Application.isFocused && mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
+            {
                 SetCursorLocked(true);
+                skipLookThisFrame = true;
+            }
         }
 
         private static void SetCursorLocked(bool locked)
@@ -109,7 +115,7 @@ namespace BelowTheSurface.Player
 
         private void HandleLook()
         {
-            if (view == null || Mouse.current == null || Cursor.lockState != CursorLockMode.Locked)
+            if (skipLookThisFrame || view == null || Mouse.current == null || Cursor.lockState != CursorLockMode.Locked)
                 return;
 
             Vector2 look = Mouse.current.delta.ReadValue() * mouseSensitivity;
