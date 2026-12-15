@@ -16,15 +16,20 @@ MonoBehaviour:
   description: Compact coastal fishing boat configured for the playable prototype.
   playerCapacity: 4
   mass: 850
-  buoyancy: 20000
-  waterDrag: 5200
-  angularDamping: 900
+  centerOfMass: {x: 0, y: -0.55, z: 0}
+  airDrag: 0.08
+  rigidbodyAngularDrag: 0.65
+  buoyancyMultiplier: 1
   targetSubmersion: 0.42
+  verticalDamping: 0.88
+  waveNormalInfluence: 0.1
+  angularStability: 0.48
+  maximumForceMultiplier: 3
   buoyancyPoints:
-  - {x: -0.76850003, y: 0, z: -2.016}
-  - {x: 0.76850003, y: 0, z: -2.016}
-  - {x: -0.63600004, y: 0, z: 2.016}
-  - {x: 0.63600004, y: 0, z: 2.016}
+  - {x: -0.82150006, y: -0.42, z: -2.2319999}
+  - {x: 0.82150006, y: -0.42, z: -2.2319999}
+  - {x: -0.71550006, y: -0.42, z: 2.2319999}
+  - {x: 0.71550006, y: -0.42, z: 2.2319999}
   supportedUpgradeSlots:
   - Engine
   - Hull

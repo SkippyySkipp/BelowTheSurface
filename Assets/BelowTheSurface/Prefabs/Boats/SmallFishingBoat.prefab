@@ -213,9 +213,9 @@ Transform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 7971431257430679335}
   - {fileID: 2562129351862658267}
   - {fileID: 4644164904678701856}
+  - {fileID: 7971431257430679335}
   - {fileID: 274919573923586890}
   m_Father: {fileID: 6725829095913130719}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -478,9 +478,9 @@ Rigidbody:
   m_GameObject: {fileID: 4677259888119333119}
   serializedVersion: 5
   m_Mass: 850
-  m_LinearDamping: 0.12
-  m_AngularDamping: 0.9
-  m_CenterOfMass: {x: 0, y: -0.45, z: 0}
+  m_LinearDamping: 0.08
+  m_AngularDamping: 0.65
+  m_CenterOfMass: {x: 0, y: -0.55, z: 0}
   m_InertiaTensor: {x: 1, y: 1, z: 1}
   m_InertiaRotation: {x: 0, y: 0, z: 0, w: 1}
   m_IncludeLayers:

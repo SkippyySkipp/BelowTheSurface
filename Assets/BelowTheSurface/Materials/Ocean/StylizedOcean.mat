@@ -27,6 +27,7 @@ Material:
     m_Floats: []
     m_Colors:
     - _DeepColor: {r: 0.008, g: 0.11999995, b: 0.27999997, a: 1}
+    - _DetailParams: {r: 0.1, g: 0.42, b: 0.32, a: 0}
     - _FoamColor: {r: 0.75, g: 0.95, b: 1, a: 1}
     - _FoamParams: {r: 0.65, g: 0.5, b: 0, a: 0}
     - _ShallowColor: {r: 0.03, g: 0.47999996, b: 0.65999997, a: 1}

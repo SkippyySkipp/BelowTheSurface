@@ -16,15 +16,20 @@ MonoBehaviour:
   description: Long-range survey boat with observation cabin, sonar and crane.
   playerCapacity: 4
   mass: 5200
-  buoyancy: 122352.945
-  waterDrag: 12861.616
-  angularDamping: 5505.8823
+  centerOfMass: {x: 0, y: -0.55, z: 0}
+  airDrag: 0.08
+  rigidbodyAngularDrag: 0.65
+  buoyancyMultiplier: 1
   targetSubmersion: 0.42
+  verticalDamping: 0.88
+  waveNormalInfluence: 0.1
+  angularStability: 0.48
+  maximumForceMultiplier: 3
   buoyancyPoints:
-  - {x: -1.2614999, y: 0, z: -4.06}
-  - {x: 1.2614999, y: 0, z: -4.06}
-  - {x: -1.0439999, y: 0, z: 4.06}
-  - {x: 1.0439999, y: 0, z: 4.06}
+  - {x: -1.3485, y: -0.42, z: -4.495}
+  - {x: 1.3485, y: -0.42, z: -4.495}
+  - {x: -1.1745, y: -0.42, z: 4.495}
+  - {x: 1.1745, y: -0.42, z: 4.495}
   supportedUpgradeSlots:
   - Engine
   - Hull

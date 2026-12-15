@@ -8,7 +8,7 @@
 
 Controls: **WASD** moves, **Mouse** looks, **Space** jumps, and **Esc** releases the cursor.
 
-The player begins on the open aft deck of the Small Fishing Boat. Walk the full deck, wait through several wave cycles, and verify the character remains grounded while the boat rocks. The boat's horizontal position and yaw are intentionally locked in this prototype; buoyancy still controls vertical motion, pitch, and roll. Future driving code can call `SetDrivingEnabled` and `SetDriveInput` on `BoatController` after those constraints are removed.
+The player begins on the aft working deck of the Research Vessel. Walk through the lower rooms, use the exterior stairs and upper deck, and step from the stern diving platform to test swimming. **Space** swims upward; **Left Ctrl** or **C** swims downward. Oxygen and depth appear at the top right. Wait through several wave cycles and verify the character remains grounded while the boat rocks. Horizontal position and yaw are intentionally locked in this prototype; buoyancy still controls vertical motion, pitch, and roll.
 
 ## Useful assets
 

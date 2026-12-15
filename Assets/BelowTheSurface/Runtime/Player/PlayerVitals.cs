@@ -1,0 +1,83 @@
+using BelowTheSurface.Ocean;
+using UnityEngine;
+using UnityEngine.Events;
+
+namespace BelowTheSurface.Player
+{
+    /// <summary>Inspector-tunable oxygen and depth state, independent of HUD and movement.</summary>
+    public sealed class PlayerVitals : MonoBehaviour
+    {
+        [Header("References")]
+        [SerializeField] private Transform breathingPoint;
+
+        [Header("Oxygen")]
+        [SerializeField, Min(1f)] private float maximumOxygen = 100f;
+        [SerializeField, Min(0f)] private float underwaterDrainPerSecond = 4f;
+        [SerializeField, Min(0f)] private float surfaceRecoveryPerSecond = 18f;
+        [SerializeField, Min(0f)] private float underwaterGraceSeconds = 1.25f;
+        [SerializeField] private UnityEvent oxygenDepleted;
+
+        private float submergedTime;
+        private bool depletionInvoked;
+
+        public float Oxygen { get; private set; }
+        public float MaximumOxygen => maximumOxygen;
+        public float OxygenNormalized => maximumOxygen > 0f ? Oxygen / maximumOxygen : 0f;
+        public float DepthMeters { get; private set; }
+        public bool HeadUnderwater { get; private set; }
+
+        private void Awake()
+        {
+            Oxygen = maximumOxygen;
+            if (breathingPoint == null && Camera.main != null)
+                breathingPoint = Camera.main.transform;
+        }
+
+        private void OnValidate()
+        {
+            maximumOxygen = Mathf.Max(1f, maximumOxygen);
+            if (!Application.isPlaying)
+                Oxygen = maximumOxygen;
+        }
+
+        private void Update()
+        {
+            Vector3 samplePosition = breathingPoint != null ? breathingPoint.position : transform.position + Vector3.up * 1.6f;
+            if (!WaterHeightSampler.TrySample(samplePosition, out WaterSample water))
+                return;
+
+            DepthMeters = Mathf.Max(0f, water.height - samplePosition.y);
+            HeadUnderwater = DepthMeters > 0.05f;
+            if (HeadUnderwater)
+            {
+                submergedTime += Time.deltaTime;
+                if (submergedTime > underwaterGraceSeconds)
+                    Oxygen = Mathf.Max(0f, Oxygen - underwaterDrainPerSecond * Time.deltaTime);
+            }
+            else
+            {
+                submergedTime = 0f;
+                Oxygen = Mathf.Min(maximumOxygen, Oxygen + surfaceRecoveryPerSecond * Time.deltaTime);
+                if (Oxygen > 0f)
+                    depletionInvoked = false;
+            }
+
+            if (Oxygen <= 0f && !depletionInvoked)
+            {
+                depletionInvoked = true;
+                oxygenDepleted?.Invoke();
+            }
+        }
+
+        public void Configure(Transform newBreathingPoint)
+        {
+            breathingPoint = newBreathingPoint;
+        }
+
+        public void RefillOxygen()
+        {
+            Oxygen = maximumOxygen;
+            depletionInvoked = false;
+        }
+    }
+}

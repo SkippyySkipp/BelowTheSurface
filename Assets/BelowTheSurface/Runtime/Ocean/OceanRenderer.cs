@@ -13,6 +13,7 @@ namespace BelowTheSurface.Ocean
         private static readonly int FoamColorId = Shader.PropertyToID("_FoamColor");
         private static readonly int SurfaceParamsId = Shader.PropertyToID("_SurfaceParams");
         private static readonly int FoamParamsId = Shader.PropertyToID("_FoamParams");
+        private static readonly int DetailParamsId = Shader.PropertyToID("_DetailParams");
         private static readonly int WaveTimeId = Shader.PropertyToID("_OceanTime");
 
         [field: NoAutoStaticsCleanup]
@@ -102,7 +103,8 @@ namespace BelowTheSurface.Ocean
             properties.SetColor(DeepColorId, settings.deepColor);
             properties.SetColor(FoamColorId, settings.foamColor);
             properties.SetVector(SurfaceParamsId, new Vector4(settings.opacity, settings.smoothness, settings.reflectionStrength, settings.waterLevel));
-            properties.SetVector(FoamParamsId, new Vector4(settings.intersectionFoamDistance, settings.crestFoamStrength, 0f, 0f));
+            properties.SetVector(FoamParamsId, new Vector4(settings.intersectionFoamDistance, settings.crestFoamStrength, settings.crestFoamThreshold, 0f));
+            properties.SetVector(DetailParamsId, new Vector4(settings.detailNormalStrength, settings.detailScale, settings.detailSpeed, 0f));
             properties.SetFloat(WaveTimeId, WaveTime);
 
             for (int i = 0; i < OceanWaveMath.ShaderWaveCount; i++)

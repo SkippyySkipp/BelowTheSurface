@@ -16,15 +16,20 @@ MonoBehaviour:
   description: Flagship with helipad, submersible bay, heavy crane and satellite bridge.
   playerCapacity: 4
   mass: 36000
-  buoyancy: 847058.8
-  waterDrag: 33841.152
-  angularDamping: 38117.645
+  centerOfMass: {x: 0, y: -0.55, z: 0}
+  airDrag: 0.08
+  rigidbodyAngularDrag: 0.65
+  buoyancyMultiplier: 1
   targetSubmersion: 0.42
+  verticalDamping: 0.88
+  waveNormalInfluence: 0.1
+  angularStability: 0.48
+  maximumForceMultiplier: 3
   buoyancyPoints:
-  - {x: -2.494, y: 0, z: -9.52}
-  - {x: 2.494, y: 0, z: -9.52}
-  - {x: -2.0640001, y: 0, z: 9.52}
-  - {x: 2.0640001, y: 0, z: 9.52}
+  - {x: -2.6660001, y: -0.42, z: -10.54}
+  - {x: 2.6660001, y: -0.42, z: -10.54}
+  - {x: -2.3220003, y: -0.42, z: 10.54}
+  - {x: 2.3220003, y: -0.42, z: 10.54}
   supportedUpgradeSlots:
   - Engine
   - Hull

@@ -41,11 +41,15 @@ MonoBehaviour:
   shallowColor: {r: 0.035, g: 0.48, b: 0.66, a: 1}
   deepColor: {r: 0.008, g: 0.12, b: 0.28, a: 1}
   foamColor: {r: 0.75, g: 0.95, b: 1, a: 1}
-  opacity: 0.72
-  smoothness: 0.78
-  reflectionStrength: 0.7
+  opacity: 0.78
+  smoothness: 0.82
+  reflectionStrength: 0.58
   intersectionFoamDistance: 0.65
-  crestFoamStrength: 0.5
+  crestFoamStrength: 0.34
+  crestFoamThreshold: 0.34
+  detailNormalStrength: 0.085
+  detailScale: 0.42
+  detailSpeed: 0.32
   shallowFogColor: {r: 0.025, g: 0.32, b: 0.42, a: 1}
   deepFogColor: {r: 0.003, g: 0.055, b: 0.11, a: 1}
   fogDensityAtSurface: 0.012

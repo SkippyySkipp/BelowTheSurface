@@ -66,11 +66,12 @@ namespace BelowTheSurface.Boats
                 return;
 
             body.mass = profile.mass;
-            body.linearDamping = 0.12f;
-            body.angularDamping = 0.9f;
+            body.linearDamping = profile.airDrag;
+            body.angularDamping = profile.rigidbodyAngularDrag;
             body.interpolation = RigidbodyInterpolation.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
-            body.centerOfMass = new Vector3(0f, -0.45f, 0f);
+            body.centerOfMass = profile.centerOfMass;
+            body.maxAngularVelocity = 2.5f;
             body.constraints = lockHorizontalMovement
                 ? RigidbodyConstraints.FreezePositionX | RigidbodyConstraints.FreezePositionZ | RigidbodyConstraints.FreezeRotationY
                 : RigidbodyConstraints.None;
@@ -82,25 +83,46 @@ namespace BelowTheSurface.Boats
             if (profile == null || buoyancyPoints == null || buoyancyPoints.Length == 0)
                 return;
 
-            float forcePerPoint = profile.buoyancy / buoyancyPoints.Length;
+            // Each point is a damped spring sized from the actual rigidbody mass.
+            // This keeps identical tuning stable across differently sized boats.
+            float gravity = Mathf.Max(0.01f, Physics.gravity.magnitude);
+            float pointMass = body.mass / buoyancyPoints.Length;
+            float supportForce = pointMass * gravity;
+            float targetDepth = Mathf.Max(0.05f, profile.targetSubmersion);
+            float spring = supportForce / targetDepth * profile.buoyancyMultiplier;
+            float criticalDamping = 2f * Mathf.Sqrt(pointMass * spring) * profile.verticalDamping;
+            float maximumForce = supportForce * profile.maximumForceMultiplier;
+            Vector3 averageNormal = Vector3.zero;
+            int wetPointCount = 0;
+
             for (int i = 0; i < buoyancyPoints.Length; i++)
             {
                 Vector3 worldPoint = transform.TransformPoint(buoyancyPoints[i]);
                 if (!WaterHeightSampler.TrySample(worldPoint, out WaterSample water))
                     continue;
 
-                float submersion = water.height - worldPoint.y + profile.targetSubmersion;
+                float submersion = water.height - worldPoint.y;
                 if (submersion <= 0f)
                     continue;
 
                 Vector3 pointVelocity = body.GetPointVelocity(worldPoint);
                 float relativeVerticalVelocity = pointVelocity.y - water.velocity.y;
-                float upwardForce = submersion * forcePerPoint - relativeVerticalVelocity * profile.waterDrag / buoyancyPoints.Length;
-                body.AddForceAtPosition(Vector3.up * Mathf.Max(0f, upwardForce), worldPoint, ForceMode.Force);
+                float upwardForce = submersion * spring - relativeVerticalVelocity * criticalDamping;
+                upwardForce = Mathf.Clamp(upwardForce, 0f, maximumForce);
+                Vector3 forceDirection = Vector3.Slerp(Vector3.up, water.normal, profile.waveNormalInfluence).normalized;
+                body.AddForceAtPosition(forceDirection * upwardForce, worldPoint, ForceMode.Force);
+                averageNormal += water.normal;
+                wetPointCount++;
             }
 
-            Vector3 localAngular = transform.InverseTransformDirection(body.angularVelocity);
-            body.AddRelativeTorque(new Vector3(-localAngular.x, 0f, -localAngular.z) * profile.angularDamping, ForceMode.Force);
+            if (wetPointCount > 0)
+            {
+                averageNormal.Normalize();
+                Vector3 alignmentAxis = Vector3.Cross(transform.up, averageNormal);
+                Vector3 restoringTorque = alignmentAxis * (body.mass * gravity * profile.angularStability);
+                Vector3 dampingTorque = -body.angularVelocity * (body.mass * profile.angularStability * 0.8f);
+                body.AddTorque(restoringTorque + dampingTorque, ForceMode.Force);
+            }
 
             if (allowDriving)
             {

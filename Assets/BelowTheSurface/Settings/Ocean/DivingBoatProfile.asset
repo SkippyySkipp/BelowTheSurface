@@ -16,15 +16,20 @@ MonoBehaviour:
   description: Open-stern dive platform with tank racks and boarding ladder.
   playerCapacity: 4
   mass: 1800
-  buoyancy: 42352.945
-  waterDrag: 7567.112
-  angularDamping: 1905.8824
+  centerOfMass: {x: 0, y: -0.55, z: 0}
+  airDrag: 0.08
+  rigidbodyAngularDrag: 0.65
+  buoyancyMultiplier: 1
   targetSubmersion: 0.42
+  verticalDamping: 0.88
+  waveNormalInfluence: 0.1
+  angularStability: 0.48
+  maximumForceMultiplier: 3
   buoyancyPoints:
-  - {x: -0.9425, y: 0, z: -2.744}
-  - {x: 0.9425, y: 0, z: -2.744}
-  - {x: -0.78, y: 0, z: 2.744}
-  - {x: 0.78, y: 0, z: 2.744}
+  - {x: -1.0075, y: -0.42, z: -3.038}
+  - {x: 1.0075, y: -0.42, z: -3.038}
+  - {x: -0.87750006, y: -0.42, z: 3.038}
+  - {x: 0.87750006, y: -0.42, z: 3.038}
   supportedUpgradeSlots:
   - Engine
   - Hull

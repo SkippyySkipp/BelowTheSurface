@@ -9,6 +9,7 @@ Assets/BelowTheSurface/Models/Boats. All dimensions are in metres.
 
 import bpy
 import math
+import sys
 from mathutils import Vector
 from pathlib import Path
 
@@ -33,6 +34,8 @@ PALETTE = {
     "Tank_Green": (0.08, 0.38, 0.28, 1.0),
     "Rubber_Black": (0.012, 0.018, 0.022, 1.0),
     "Canvas_Red": (0.58, 0.025, 0.035, 1.0),
+    "Interior_Warm": (0.66, 0.57, 0.42, 1.0),
+    "Floor_Blue": (0.07, 0.18, 0.22, 1.0),
 }
 
 
@@ -289,23 +292,79 @@ def exploration_boat():
 
 def research_vessel():
     root = create_root("Research_Vessel")
-    length, width = 22.0, 6.2
-    create_hull("Research_Hull", length, width, 2.15, "Hull_Red", root)
+    length, width = 18.5, 5.4
+    create_hull("Research_Hull", length, width, 1.65, "Hull_Red", root)
     add_deck_and_rubrail(root, length, width)
-    # Forward multi-level lab/bridge leaves a broad working stern.
-    add_cabin(root, 3.35, 4.55, 4.6, 2.15, True)
-    add_cabin(root, 3.55, 3.75, 3.45, 1.4, True)
-    add_railings(root, length, width, -8.7, 9.1, openings=(-7.7,))
-    add_mast_and_radar(root, 3.4, 4.45, 2.65, True)
-    for x in (-1.65, 0, 1.65):
-        box("Lab_Module", (x, -1.0, 1.05), (1.35, 2.8, 1.0), "Cabin_White", 0.08, root)
-    add_crane(root, (-2.1, -4.35, 0.86), 1.15)
-    # Stern A-frame sampling gantry.
+
+    # Main-deck research house. It is assembled from individual walls so the
+    # lab and dive-prep room are real, accessible spaces rather than a solid box.
+    house_y, house_w, house_l = 2.0, 4.1, 5.4
+    lower_z, lower_h, door_w = 0.62, 2.15, 1.05
+    box("Walkable_MainDeck_Interior", (0, house_y, lower_z + 0.04), (house_w - 0.18, house_l - 0.18, 0.08), "Floor_Blue", 0.02, root)
     for side in (-1, 1):
-        beam("A_Frame", (side * 2.2, -7.8, 0.72), (side * 0.85, -8.25, 3.65), 0.12, "Equipment_Yellow", root, 8)
-    beam("A_Frame_Top", (-0.85, -8.25, 3.65), (0.85, -8.25, 3.65), 0.13, "Equipment_Yellow", root, 8)
-    sphere("Weather_Dome", (-1.15, 3.5, 4.55), 0.44, "Cabin_White", root)
-    add_lifebuoys(root, width, (-3.1, 4.2))
+        x = side * house_w * 0.5
+        box("RoomWall_Lower_Side", (x, house_y, lower_z + lower_h * 0.5), (0.12, house_l, lower_h), "Cabin_White", 0.04, root)
+        for y in (0.75, 2.0, 3.25):
+            box("Room_Window", (x + side * 0.065, y, lower_z + 1.42), (0.035, 0.74, 0.48), "Window_Blue", 0.015, root)
+    box("RoomWall_Lower_Front", (0, house_y + house_l * 0.5, lower_z + lower_h * 0.5), (house_w, 0.12, lower_h), "Cabin_White", 0.04, root)
+    segment = (house_w - door_w) * 0.5
+    for side in (-1, 1):
+        x = side * (door_w * 0.5 + segment * 0.5)
+        box("RoomWall_Lower_Aft", (x, house_y - house_l * 0.5, lower_z + lower_h * 0.5), (segment, 0.12, lower_h), "Cabin_White", 0.04, root)
+
+    # Interior partition with a central doorway separates wet prep from the lab.
+    partition_y = 2.05
+    for side in (-1, 1):
+        x = side * (door_w * 0.5 + segment * 0.5)
+        box("RoomWall_Interior_Partition", (x, partition_y, lower_z + lower_h * 0.5), (segment, 0.1, lower_h), "Interior_Warm", 0.03, root)
+    box("Lab_Bench_Port", (-1.48, 3.2, 0.92), (0.62, 1.9, 0.62), "Interior_Warm", 0.05, root)
+    box("Lab_Bench_Starboard", (1.48, 3.2, 0.92), (0.62, 1.9, 0.62), "Interior_Warm", 0.05, root)
+    box("Dive_Prep_Bench", (1.42, 0.55, 0.91), (0.72, 1.45, 0.58), "Floor_Blue", 0.05, root)
+    for i in range(3):
+        cylinder("Dive_Tank_Rack", (-1.45 + i * 0.34, 0.7, 1.18), 0.13, 1.05, "Tank_Green", 8,
+                 rotation=(math.pi / 2, 0, 0), parent=root)
+
+    # Second walkable deck and accessible wheelhouse.
+    upper_floor_z = lower_z + lower_h + 0.14
+    box("UpperDeck_Walkable_Floor", (0, house_y, upper_floor_z), (4.7, 5.9, 0.18), "Deck_Cream", 0.05, root)
+    bridge_y, bridge_w, bridge_l = 2.65, 3.55, 3.25
+    bridge_z, bridge_h = upper_floor_z + 0.1, 1.72
+    for side in (-1, 1):
+        x = side * bridge_w * 0.5
+        box("RoomWall_Bridge_Side", (x, bridge_y, bridge_z + bridge_h * 0.5), (0.11, bridge_l, bridge_h), "Cabin_White", 0.04, root)
+        box("Bridge_Side_Window", (x + side * 0.06, bridge_y + 0.2, bridge_z + 1.12), (0.03, 1.65, 0.5), "Window_Blue", 0.01, root)
+    box("RoomWall_Bridge_Front", (0, bridge_y + bridge_l * 0.5, bridge_z + bridge_h * 0.5), (bridge_w, 0.11, bridge_h), "Cabin_White", 0.04, root)
+    box("Bridge_Front_Window", (0, bridge_y + bridge_l * 0.5 + 0.06, bridge_z + 1.12), (2.45, 0.03, 0.52), "Window_Blue", 0.01, root)
+    bridge_segment = (bridge_w - 0.9) * 0.5
+    for side in (-1, 1):
+        x = side * (0.45 + bridge_segment * 0.5)
+        box("RoomWall_Bridge_Aft", (x, bridge_y - bridge_l * 0.5, bridge_z + bridge_h * 0.5), (bridge_segment, 0.11, bridge_h), "Cabin_White", 0.04, root)
+    box("Bridge_Roof", (0, bridge_y, bridge_z + bridge_h + 0.1), (3.9, 3.58, 0.2), "Metal_Dark", 0.07, root)
+    box("Bridge_Console", (0, bridge_y + 1.0, bridge_z + 0.52), (2.3, 0.52, 0.75), "Metal_Dark", 0.05, root)
+
+    # Exterior stairs connect the main and upper decks.
+    for i in range(9):
+        step_y = -1.55 + i * 0.23
+        step_z = 0.68 + i * 0.25
+        box("Stair_UpperDeck_Step", (2.18, step_y, step_z), (0.82, 0.38, 0.18), "Metal_Light", 0.025, root)
+    beam("Stair_Handrail", (2.58, -1.75, 1.25), (2.58, 0.25, 3.35), 0.035, "Metal_Light", root)
+
+    add_railings(root, length, width, -7.5, 7.7, openings=(-7.1,))
+    add_railings(root, 5.9, 4.7, -0.8, 4.85, height=0.7, openings=(-0.8,))
+
+    # Low stern diving platform with an open center and water ladder.
+    platform_y = -9.35
+    box("DivePlatform_Walkable_Deck", (0, platform_y, 0.25), (4.25, 1.45, 0.18), "Floor_Blue", 0.06, root)
+    for side in (-1, 1):
+        beam("DivePlatform_Rail", (side * 1.95, -8.8, 0.4), (side * 1.95, -9.95, 1.05), 0.035, "Metal_Light", root)
+        beam("DivePlatform_Ladder", (side * 0.32, -10.0, 0.32), (side * 0.32, -10.0, -1.05), 0.035, "Metal_Light", root)
+    for z in (0.18, -0.18, -0.54, -0.9):
+        beam("DivePlatform_Ladder_Rung", (-0.32, -10.0, z), (0.32, -10.0, z), 0.03, "Metal_Light", root)
+
+    add_mast_and_radar(root, 2.7, bridge_z + bridge_h + 0.2, 2.0, True)
+    add_crane(root, (-2.0, -4.1, 0.82), 1.0)
+    sphere("Weather_Dome", (-1.15, 2.8, bridge_z + bridge_h + 0.52), 0.42, "Cabin_White", root)
+    add_lifebuoys(root, width, (-4.2, 4.8))
     return root
 
 
@@ -373,6 +432,13 @@ def export_boat(file_name, factory):
 
 
 if __name__ == "__main__":
+    requested = None
+    if "--" in sys.argv:
+        custom_args = sys.argv[sys.argv.index("--") + 1:]
+        if "--boat" in custom_args and custom_args.index("--boat") + 1 < len(custom_args):
+            requested = custom_args[custom_args.index("--boat") + 1]
     for boat_name, boat_factory in BOATS:
+        if requested and boat_name.lower() != requested.lower():
+            continue
         export_boat(boat_name, boat_factory)
     print("Below The Surface boat generation complete.")

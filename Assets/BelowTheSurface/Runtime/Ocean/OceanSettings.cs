@@ -51,6 +51,12 @@ namespace BelowTheSurface.Ocean
         [Range(0f, 2f)] public float reflectionStrength = 0.7f;
         [Min(0.01f)] public float intersectionFoamDistance = 0.65f;
         [Range(0f, 2f)] public float crestFoamStrength = 0.5f;
+        [Tooltip("Wave height in metres where crest foam begins. Higher values produce less foam.")]
+        [Range(0.05f, 1f)] public float crestFoamThreshold = 0.32f;
+        [Tooltip("Small fragment-level ripples. Kept subtle for a clean stylized surface.")]
+        [Range(0f, 0.5f)] public float detailNormalStrength = 0.1f;
+        [Min(0.01f)] public float detailScale = 0.42f;
+        public float detailSpeed = 0.32f;
 
         [Header("Underwater")]
         public Color shallowFogColor = new Color(0.025f, 0.32f, 0.42f, 1f);

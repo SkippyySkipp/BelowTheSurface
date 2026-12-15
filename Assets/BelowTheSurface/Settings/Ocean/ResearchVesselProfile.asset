@@ -13,18 +13,23 @@ MonoBehaviour:
   m_Name: ResearchVesselProfile
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Boats.BoatProfile
   displayName: Research Vessel
-  description: Working research vessel with lab modules and stern sampling gantry.
+  description: Two-deck working vessel with accessible lab, dive-prep room, wheelhouse and stern diving platform.
   playerCapacity: 4
-  mass: 14500
-  buoyancy: 341176.44
-  waterDrag: 21477.21
-  angularDamping: 15352.94
-  targetSubmersion: 0.42
+  mass: 9500
+  centerOfMass: {x: 0, y: -0.8, z: 0}
+  airDrag: 0.08
+  rigidbodyAngularDrag: 0.9
+  buoyancyMultiplier: 1
+  targetSubmersion: 0.52
+  verticalDamping: 1.05
+  waveNormalInfluence: 0.1
+  angularStability: 0.7
+  maximumForceMultiplier: 3
   buoyancyPoints:
-  - {x: -1.7979999, y: 0, z: -6.16}
-  - {x: 1.7979999, y: 0, z: -6.16}
-  - {x: -1.4879999, y: 0, z: 6.16}
-  - {x: 1.4879999, y: 0, z: 6.16}
+  - {x: -1.674, y: -0.52, z: -5.735}
+  - {x: 1.674, y: -0.52, z: -5.735}
+  - {x: -1.4580001, y: -0.52, z: 5.735}
+  - {x: 1.4580001, y: -0.52, z: 5.735}
   supportedUpgradeSlots:
   - Engine
   - Hull

@@ -6,7 +6,8 @@ Shader "BelowTheSurface/StylizedOcean"
         _DeepColor ("Deep Color", Color) = (0.008, 0.12, 0.28, 1)
         _FoamColor ("Foam Color", Color) = (0.75, 0.95, 1, 1)
         _SurfaceParams ("Opacity Smoothness Reflection WaterLevel", Vector) = (0.72, 0.78, 0.7, 0)
-        _FoamParams ("Foam Distance Crest Strength", Vector) = (0.65, 0.5, 0, 0)
+        _FoamParams ("Foam Distance Strength Threshold", Vector) = (0.65, 0.5, 0.32, 0)
+        _DetailParams ("Detail Strength Scale Speed", Vector) = (0.1, 0.42, 0.32, 0)
     }
 
     SubShader
@@ -43,6 +44,7 @@ Shader "BelowTheSurface/StylizedOcean"
                 half4 _FoamColor;
                 float4 _SurfaceParams;
                 float4 _FoamParams;
+                float4 _DetailParams;
                 float4 _Wave0;
                 float4 _Wave1;
                 float4 _Wave2;
@@ -100,16 +102,28 @@ Shader "BelowTheSurface/StylizedOcean"
                 output.screenPos = ComputeScreenPos(output.positionCS);
                 output.viewDepth = -TransformWorldToView(positionWS).z;
                 output.fogFactor = ComputeFogFactor(output.positionCS.z);
-                output.crest = crest;
+                output.crest = height;
                 return output;
             }
 
             half4 Frag(Varyings input, half facing : VFACE) : SV_Target
             {
-                half3 normalWS = normalize(input.normalWS) * (facing >= 0 ? 1 : -1);
+                half distanceFade = saturate(1.0h - distance(input.positionWS, GetCameraPositionWS()) / 180.0h);
+                float2 detailUV = input.positionWS.xz * _DetailParams.y;
+                float detailTime = _OceanTime * _DetailParams.z;
+                half2 detailSlope = half2(
+                    sin(detailUV.x * 1.35 + detailUV.y * 0.55 + detailTime),
+                    cos(detailUV.y * 1.18 - detailUV.x * 0.42 - detailTime * 0.83));
+                half3 normalWS = normalize(input.normalWS + half3(detailSlope.x, 0, detailSlope.y) * _DetailParams.x * distanceFade);
+                normalWS *= facing >= 0 ? 1 : -1;
                 half3 viewDirection = SafeNormalize(GetCameraPositionWS() - input.positionWS);
                 half fresnel = pow(1.0h - saturate(dot(normalWS, viewDirection)), 4.0h);
-                half depthBlend = saturate((input.viewDepth - 2.0h) * 0.015h + fresnel * 0.35h);
+
+                float2 screenUV = input.screenPos.xy / max(input.screenPos.w, 0.0001);
+                float rawSceneDepth = SampleSceneDepth(screenUV);
+                float sceneEyeDepth = LinearEyeDepth(rawSceneDepth, _ZBufferParams);
+                float waterDepth = max(0.0, sceneEyeDepth - input.viewDepth);
+                half depthBlend = saturate(waterDepth * 0.07h + fresnel * 0.18h);
                 half3 waterColor = lerp(_ShallowColor.rgb, _DeepColor.rgb, depthBlend);
 
                 Light mainLight = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
@@ -121,16 +135,13 @@ Shader "BelowTheSurface/StylizedOcean"
                 half3 reflection = GlossyEnvironmentReflection(reflectionDirection, 1.0h - _SurfaceParams.y, 1.0h);
                 half reflectionAmount = saturate(fresnel * _SurfaceParams.z);
 
-                float2 screenUV = input.screenPos.xy / max(input.screenPos.w, 0.0001);
-                float rawSceneDepth = SampleSceneDepth(screenUV);
-                float sceneEyeDepth = LinearEyeDepth(rawSceneDepth, _ZBufferParams);
                 half intersectionFoam = 1.0h - saturate((sceneEyeDepth - input.viewDepth) / max(_FoamParams.x, 0.01));
-                half crestFoam = saturate((input.crest - 0.18h) * 3.0h) * _FoamParams.y;
+                half crestFoam = saturate((input.crest - _FoamParams.z) * 4.0h) * _FoamParams.y;
                 half foam = saturate(max(intersectionFoam, crestFoam));
 
                 half3 color = waterColor * diffuse;
                 color = lerp(color, reflection, reflectionAmount);
-                color += mainLight.color * specular * 0.65h;
+                color += mainLight.color * specular * 0.5h;
                 color = lerp(color, _FoamColor.rgb, foam * _FoamColor.a);
                 color = MixFog(color, input.fogFactor);
                 half alpha = saturate(_SurfaceParams.x + fresnel * 0.18h + foam * 0.2h);
