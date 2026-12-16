@@ -15,7 +15,7 @@ MonoBehaviour:
   itemId: first_aid_kit
   displayName: First-Aid Kit
   description: Restores 35 health.
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 2c6720f456bdf3a49a2c656f09201e40, type: 3}
   maximumStack: 3
   consumable: 1
   useEffect: 1

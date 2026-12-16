@@ -11,6 +11,9 @@ namespace BelowTheSurface.Ocean
         [SerializeField] private Light causticLight;
         [SerializeField] private float causticRotationSpeed = 7f;
 
+        [SerializeField] private Material underwaterSky;
+        private Material surfaceSky;
+        private UnityEngine.Rendering.AmbientMode initialAmbientMode;
         private bool wasUnderwater;
         private bool initialFog;
         private FogMode initialFogMode;
@@ -22,6 +25,7 @@ namespace BelowTheSurface.Ocean
 
         private void Awake()
         {
+            initialAmbientMode = RenderSettings.ambientMode;
             initialFog = RenderSettings.fog;
             initialFogMode = RenderSettings.fogMode;
             initialFogColor = RenderSettings.fogColor;
@@ -34,7 +38,7 @@ namespace BelowTheSurface.Ocean
             }
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             if (viewer == null && Camera.main != null)
                 viewer = Camera.main.transform;
@@ -48,6 +52,12 @@ namespace BelowTheSurface.Ocean
             if (underwater)
             {
                 float depth01 = Mathf.Clamp01(depth / settings.fullDepth);
+                // The regular sky ignores fog, so swap it only when crossing the surface.
+                if (!wasUnderwater)
+                {
+                    surfaceSky = RenderSettings.skybox;
+                    if (underwaterSky != null) RenderSettings.skybox = underwaterSky;
+                }
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.ExponentialSquared;
                 RenderSettings.fogColor = Color.Lerp(settings.shallowFogColor, settings.deepFogColor, depth01);
@@ -80,7 +90,10 @@ namespace BelowTheSurface.Ocean
 
         private void OnDisable()
         {
-            RestoreSurfaceLighting();
+            if (wasUnderwater) RestoreSurfaceLighting();
+            wasUnderwater = false;
+            Shader.SetGlobalFloat("_BTS_Underwater", 0f);
+            Shader.SetGlobalFloat("_BTS_ViewerDepth", 0f);
         }
 
         public void Configure(OceanSettings newSettings, Transform newViewer, Light newSun, Light newCausticLight)
@@ -93,6 +106,8 @@ namespace BelowTheSurface.Ocean
 
         private void RestoreSurfaceLighting()
         {
+            if (RenderSettings.skybox == underwaterSky) RenderSettings.skybox = surfaceSky;
+            RenderSettings.ambientMode = initialAmbientMode;
             RenderSettings.fog = initialFog;
             RenderSettings.fogMode = initialFogMode;
             RenderSettings.fogColor = initialFogColor;

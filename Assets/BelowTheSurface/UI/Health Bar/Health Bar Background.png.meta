@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 7966e7c53238cd74cb072353bdb7f541
+guid: cac74b58ba2bf9e4e95947df0bc66157
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 8673461601365341233
-    second: Invslot_0
+      213: -4343688044548398153
+    second: Health Bar Background_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -102,23 +102,23 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Invslot_0
+      name: Health Bar Background_0
       rect:
         serializedVersion: 2
-        x: 0
-        y: 0
-        width: 1920
-        height: 1080
+        x: 820
+        y: 495
+        width: 290
+        height: 53
       alignment: 0
-      pivot: {x: 0, y: 0}
+      pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
       customData: 
       outline: []
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: 1343f5a5f535e5870800000000000000
-      internalID: 8673461601365341233
+      spriteID: 7b3e491ccbe18b3c0800000000000000
+      internalID: -4343688044548398153
       vertices: []
       indices: 
       edges: []
@@ -127,7 +127,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: 
+    spriteID: ad500f5baafc95a4ea20a9f795390cf4
     internalID: 0
     vertices: []
     indices: 
@@ -137,7 +137,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      Invslot_0: 8673461601365341233
+      Health Bar Background_0: -4343688044548398153
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

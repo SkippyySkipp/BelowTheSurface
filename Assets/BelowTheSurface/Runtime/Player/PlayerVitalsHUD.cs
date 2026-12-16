@@ -8,6 +8,21 @@ namespace BelowTheSurface.Player
         [SerializeField] private PlayerVitals vitals;
         [SerializeField] private PlayerHealth health;
         [SerializeField] private PlayerDeathController deathController;
+        [SerializeField] private Image healthFill;
+        [SerializeField] private Image oxygenFill;
+        [SerializeField] private bool hideFullMeterValues;
+
+        [Header("Depth")]
+        [SerializeField] private GameObject depthBar;
+        [SerializeField] private Image depthLeft;
+        [SerializeField] private Image depthRight;
+        [Tooltip("Depth that fills the gauge. The readout continues beyond this value.")]
+        [SerializeField, Min(1f)] private float fullScaleDepthMeters = 100f;
+        [Tooltip("Hide on land and on deck. Show while swimming, even at the surface.")]
+        [UnityEngine.Serialization.FormerlySerializedAs("hideDepthAtSurface")]
+        [SerializeField] private bool hideDepthOutsideWater;
+        [SerializeField] private BoatTestPlayer movement;
+        [Header("Labels")]
         [SerializeField] private Text healthText;
         [SerializeField] private Text oxygenText;
         [SerializeField] private Text depthText;
@@ -35,29 +50,60 @@ namespace BelowTheSurface.Player
             deathText = newDeathText;
         }
 
-        private void Update()
+        private int previousHealth = -1, previousOxygen = -1, previousDepth = -1;
+
+        // Read after gameplay updates so damage, healing and respawns appear in the same frame.
+        private void LateUpdate()
         {
-            if (vitals == null)
-                return;
-            if (healthText != null && health != null)
+            if (health != null)
+                DrawMeter(healthFill, healthText, health.CurrentHealth, health.HealthNormalized, "HEALTH", ref previousHealth);
+
+            if (vitals != null)
             {
-                healthText.text = $"HEALTH  {Mathf.CeilToInt(health.CurrentHealth):000}";
-                healthText.color = health.HealthNormalized <= warningThreshold ? warningColor : normalColor;
+                DrawMeter(oxygenFill, oxygenText, vitals.Oxygen, vitals.OxygenNormalized, "OXYGEN", ref previousOxygen);
+                DrawDepth();
             }
-            if (oxygenText != null)
-            {
-                oxygenText.text = $"OXYGEN  {Mathf.CeilToInt(vitals.Oxygen):000}";
-                oxygenText.color = vitals.OxygenNormalized <= warningThreshold ? warningColor : normalColor;
-            }
-            if (depthText != null)
-                depthText.text = $"DEPTH   {vitals.DepthMeters:0.0} m";
+
             if (deathText != null)
             {
-                bool dead = deathController != null && deathController.IsDead;
-                deathText.gameObject.SetActive(dead);
-                if (dead)
-                    deathText.text = "YOU DROWNED\nRespawning...";
+                bool dead = health != null ? health.IsDead : deathController != null && deathController.IsDead;
+                if (dead != deathText.gameObject.activeSelf) deathText.gameObject.SetActive(dead);
+                if (dead && string.IsNullOrEmpty(deathText.text)) deathText.text = "YOU DIED";
             }
+        }
+
+        private void DrawDepth()
+        {
+            if (depthText == null) return;
+            bool visible = !hideDepthOutsideWater || vitals.HeadUnderwater || (movement != null && movement.IsSwimming);
+            GameObject root = depthBar != null ? depthBar : depthText.gameObject;
+            if (root.activeSelf != visible) root.SetActive(visible);
+            if (!visible) return;
+
+            // The two fill images face opposite directions behind the central badge.
+            float fill = Mathf.Clamp01(vitals.DepthMeters / Mathf.Max(1f, fullScaleDepthMeters));
+            if (depthLeft != null) depthLeft.fillAmount = fill;
+            if (depthRight != null) depthRight.fillAmount = fill;
+
+            bool compact = depthBar != null;
+            int reading = Mathf.RoundToInt(vitals.DepthMeters * (compact ? 1f : 10f));
+            if (reading == previousDepth) return;
+            previousDepth = reading;
+            depthText.text = compact ? $"{reading}m" : $"DEPTH   {reading / 10f:0.0} m";
+        }
+
+        private void DrawMeter(Image fill, Text label, float value, float fraction, string title, ref int previous)
+        {
+            if (fill != null) fill.fillAmount = Mathf.Clamp01(fraction);
+            if (label == null) return;
+            bool showValue = !hideFullMeterValues || fraction < 1f;
+            if (label.enabled != showValue) label.enabled = showValue;
+            label.color = fraction <= warningThreshold ? warningColor : normalColor;
+            int amount = Mathf.CeilToInt(value);
+            if (amount == previous) return;
+            previous = amount;
+            // Keep text-only HUDs usable in scenes created with the original builder.
+            label.text = fill != null ? amount.ToString() : $"{title}  {amount:000}";
         }
     }
 }

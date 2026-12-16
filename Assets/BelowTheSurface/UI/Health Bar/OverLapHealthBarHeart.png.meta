@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: dc1f04038d7b63f419a3143ef7e239b4
+guid: 1114ab53cfdf5d14091e781110e58047
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: -1378566299089662242
-    second: Invslotoutline_0
+      213: -2428227220225382387
+    second: OverLapHealthBarHeart_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -102,13 +102,13 @@ TextureImporter:
     serializedVersion: 2
     sprites:
     - serializedVersion: 2
-      name: Invslotoutline_0
+      name: OverLapHealthBarHeart_0
       rect:
         serializedVersion: 2
-        x: 866
+        x: 919
         y: 525
-        width: 157
-        height: 147
+        width: 30
+        height: 27
       alignment: 0
       pivot: {x: 0.5, y: 0.5}
       border: {x: 0, y: 0, z: 0, w: 0}
@@ -117,8 +117,8 @@ TextureImporter:
       physicsShape: []
       tessellationDetail: -1
       bones: []
-      spriteID: ede8f6341495edce0800000000000000
-      internalID: -1378566299089662242
+      spriteID: d08288065343d4ed0800000000000000
+      internalID: -2428227220225382387
       vertices: []
       indices: 
       edges: []
@@ -127,7 +127,7 @@ TextureImporter:
     customData: 
     physicsShape: []
     bones: []
-    spriteID: f6c271628ed8f944a9e118021794caaa
+    spriteID: 
     internalID: 0
     vertices: []
     indices: 
@@ -137,7 +137,7 @@ TextureImporter:
     spriteCustomMetadata:
       entries: []
     nameFileIdTable:
-      Invslotoutline_0: -1378566299089662242
+      OverLapHealthBarHeart_0: -2428227220225382387
   mipmapLimitGroupName: 
   pSDRemoveMatte: 0
   userData: 

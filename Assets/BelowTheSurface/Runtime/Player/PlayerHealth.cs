@@ -14,7 +14,7 @@ namespace BelowTheSurface.Player
         [Header("Suffocation")]
         [SerializeField] private PlayerVitals vitals;
         [SerializeField, Min(0f)] private float suffocationOxygenThreshold = 0.1f;
-        [SerializeField, Min(0f)] private float suffocationDamagePerSecond = 25f;
+        [SerializeField, Min(0f)] private float suffocationDamagePerSecond = 5f;
 
         [Header("Events")]
         [SerializeField] private UnityEvent damaged;

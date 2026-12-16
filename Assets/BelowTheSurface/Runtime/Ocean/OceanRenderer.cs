@@ -14,6 +14,8 @@ namespace BelowTheSurface.Ocean
         private static readonly int SurfaceParamsId = Shader.PropertyToID("_SurfaceParams");
         private static readonly int FoamParamsId = Shader.PropertyToID("_FoamParams");
         private static readonly int DetailParamsId = Shader.PropertyToID("_DetailParams");
+        private static readonly int[] WaveIds = { Shader.PropertyToID("_Wave0"), Shader.PropertyToID("_Wave1"), Shader.PropertyToID("_Wave2"), Shader.PropertyToID("_Wave3") };
+        private static readonly int[] SpeedIds = { Shader.PropertyToID("_WaveSpeed0"), Shader.PropertyToID("_WaveSpeed1"), Shader.PropertyToID("_WaveSpeed2"), Shader.PropertyToID("_WaveSpeed3") };
         private static readonly int WaveTimeId = Shader.PropertyToID("_OceanTime");
 
         [field: NoAutoStaticsCleanup]
@@ -114,11 +116,22 @@ namespace BelowTheSurface.Ocean
                 float amplitude = wave.amplitude * settings.waveHeightMultiplier;
                 float frequency = (Mathf.PI * 2f / Mathf.Max(0.1f, wave.wavelength)) * settings.waveFrequencyMultiplier;
                 float speed = wave.speed * settings.waveSpeedMultiplier;
-                properties.SetVector("_Wave" + i, new Vector4(direction.x, direction.y, amplitude, frequency));
-                properties.SetFloat("_WaveSpeed" + i, speed);
+                properties.SetVector(WaveIds[i], new Vector4(direction.x, direction.y, amplitude, frequency));
+                properties.SetFloat(SpeedIds[i], speed);
             }
 
             meshRenderer.SetPropertyBlock(properties);
+        }
+
+        // Keep a regular, snap-aligned patch around the player. Expand only the outer
+        // rings so nearby waves stay aligned with the height sampler as the grid moves.
+        private float GridOffset(float coordinate)
+        {
+            float outer = Mathf.Max(0f, Mathf.Abs(coordinate) * 2f - 1f);
+            float step = followSnap / Mathf.Ceil(followSnap / 0.35f);
+            float innerSpan = Mathf.Min(oceanExtent, (gridResolution - 1) * step * 0.5f);
+            return coordinate * innerSpan + Mathf.Sign(coordinate) *
+                Mathf.Pow(outer, distanceExponent) * (oceanExtent - innerSpan);
         }
 
         private void BuildMesh()
@@ -140,11 +153,11 @@ namespace BelowTheSurface.Ocean
             for (int z = 0; z < resolution; z++)
             {
                 float nz = z / (float)(resolution - 1) * 2f - 1f;
-                float pz = Mathf.Sign(nz) * Mathf.Pow(Mathf.Abs(nz), distanceExponent) * oceanExtent;
+                float pz = GridOffset(nz);
                 for (int x = 0; x < resolution; x++, v++)
                 {
                     float nx = x / (float)(resolution - 1) * 2f - 1f;
-                    float px = Mathf.Sign(nx) * Mathf.Pow(Mathf.Abs(nx), distanceExponent) * oceanExtent;
+                    float px = GridOffset(nx);
                     vertices[v] = new Vector3(px, 0f, pz);
                     uv[v] = new Vector2(x / (float)(resolution - 1), z / (float)(resolution - 1));
                 }
