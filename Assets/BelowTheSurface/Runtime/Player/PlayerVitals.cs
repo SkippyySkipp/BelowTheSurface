@@ -79,5 +79,17 @@ namespace BelowTheSurface.Player
             Oxygen = maximumOxygen;
             depletionInvoked = false;
         }
+
+        /// <summary>Adds oxygen without exceeding the Inspector-configured maximum.</summary>
+        public bool RestoreOxygen(float amount)
+        {
+            if (amount <= 0f || Oxygen >= maximumOxygen)
+                return false;
+
+            Oxygen = Mathf.Min(maximumOxygen, Oxygen + amount);
+            if (Oxygen > 0f)
+                depletionInvoked = false;
+            return true;
+        }
     }
 }

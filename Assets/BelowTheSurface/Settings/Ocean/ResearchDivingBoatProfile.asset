@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cd74a5f5e2bd34140a9bb07d03b68f45, type: 3}
+  m_Name: ResearchDivingBoatProfile
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Boats.BoatProfile
+  displayName: Research & Diving Boat
+  description: Stylized 15.5 meter research boat with accessible rooms, internal stairs and a stern dive platform.
+  playerCapacity: 4
+  mass: 7500
+  centerOfMass: {x: 0, y: -0.8, z: 0}
+  airDrag: 0.08
+  rigidbodyAngularDrag: 0.9
+  buoyancyMultiplier: 1
+  targetSubmersion: 0.52
+  verticalDamping: 1.05
+  waveNormalInfluence: 0.1
+  angularStability: 0.7
+  maximumForceMultiplier: 3
+  buoyancyPoints:
+  - {x: -1.5965, y: -0.52, z: -4.805}
+  - {x: 1.5965, y: -0.52, z: -4.805}
+  - {x: -1.3905001, y: -0.52, z: 4.805}
+  - {x: 1.3905001, y: -0.52, z: 4.805}
+  supportedUpgradeSlots:
+  - Engine
+  - Hull
+  - Storage
+  - Navigation
+  - Equipment

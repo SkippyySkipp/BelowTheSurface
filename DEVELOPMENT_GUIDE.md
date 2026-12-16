@@ -18,22 +18,23 @@ The surface shader is `Assets/BelowTheSurface/Shaders/StylizedOcean.shader`. Kee
 
 ## Edit and import boats from Blender
 
-Boat dimensions use metres. The focused Research Vessel is approximately 18.5 m long and 5.4 m wide. Its editable source is:
+Boat dimensions use metres. The playable Research & Diving Boat is approximately 15.5 m long and 5.15 m wide. Its editable source is:
 
-`Assets/BelowTheSurface/Models/Boats/ResearchVessel.blend`
+`Assets/BelowTheSurface/Models/Boats/ResearchDivingBoat.blend`
 
-The generator is `Assets/BelowTheSurface/Blender/generate_boats.py`. To regenerate only the research vessel:
+Its focused generator is `Assets/BelowTheSurface/Blender/generate_research_diving_boat.py`. Run it in Blender's Scripting workspace, or regenerate from PowerShell with:
 
 ```powershell
-& "C:\Program Files\Blender Foundation\Blender 4.3\blender.exe" --background --python "D:\BelowTheSurface\Assets\BelowTheSurface\Blender\generate_boats.py" -- --boat ResearchVessel
+& "C:\Program Files\Blender Foundation\Blender 4.3\blender.exe" --background --python "D:\BelowTheSurface\Assets\BelowTheSurface\Blender\generate_research_diving_boat.py"
 ```
 
 FBX exports use `-Z Forward`, `Y Up`, metres, applied modifiers, and no embedded textures. Save the `.blend`, export the matching `.fbx` beside it, let Unity import, then run the content builder menu command.
 
-The Research Vessel room/deck objects use naming prefixes that the builder recognizes:
+The Research & Diving Boat's important collision objects use names that the builder recognizes:
 
-- `Walkable_`, `UpperDeck_`, `DivePlatform_Walkable`, or `Stair_`: receives a fitted deck collider and the high-friction deck material.
-- `RoomWall_`: receives a fitted wall collider.
+- `Main_Deck_Walkable`, `Lower_Rooms_Floor`, `Upper_Deck_Walkable_*`, `Captain_Cabin_Floor`, `Rear_Diving_Platform`, and `Upper_Deck_Stair_*` receive fitted high-friction deck colliders.
+- `Lower_*`, `Interior_Partition_*`, and `Captain_*` structural pieces receive fitted wall/ceiling colliders.
+- Objects containing `Rail`, `Storage`, `Locker`, `Cabinet`, `Console`, `Table`, `Bunk`, or `Bench` receive simple optimized box colliders.
 
 Keep doorways as actual gaps between wall objects. Avoid a single solid cabin cube if a room should be accessible. Inspect the generated prefab after import and confirm deck height, door clearance, stairs, player spawns, and buoyancy-point positions.
 
@@ -55,7 +56,9 @@ The test boats lock horizontal movement and yaw so buoyancy can be evaluated wit
 
 Boat prefabs contain typed `BoatAttachmentPoint` objects for engine, navigation, cargo, upgrades, and port/starboard equipment. New equipment should be a prefab with its functional component at the root. Snap it to an attachment transform rather than hard-coding a position on a particular boat.
 
-For data-driven items, create a small `ScriptableObject` definition containing display name, icon, mass, stack size, prefab, and compatible attachment type. Keep inventory data separate from the scene prefab. Runtime equipment should communicate through focused interfaces such as power consumer, interactable, or boat upgrade rather than directly depending on the research-vessel hierarchy.
+Player items are `ItemDefinition` assets in `Assets/BelowTheSurface/Items/`. Create one through **Create → Below The Surface → Inventory Item**, then set its display name, description, maximum stack, use effect, and effect amount. `PlayerInventory` exposes capacity, starter items, health/vitals references, and controls in the Inspector; press **I** to open it, **1–8** to select, and **F** to use the selected item.
+
+Boat equipment remains separate from player inventory. Boat prefabs contain typed attachment points for future engines, navigation, cargo, upgrades, and equipment, so runtime equipment should snap to those transforms rather than depending on one boat hierarchy.
 
 ## Add animations
 
@@ -82,7 +85,7 @@ Controls are:
 
 Moving-platform compensation is only active while walking. Swimming uses the same CharacterController but no boat parenting, which avoids inheriting unstable platform motion in water.
 
-`PlayerVitals` independently exposes maximum oxygen, drain/recovery rates, grace time, current depth, and an `Oxygen Depleted` UnityEvent. Connect damage, blackout, or respawn behaviour to that event later without changing movement.
+`PlayerVitals` exposes maximum oxygen, drain/recovery rates, grace time, current depth, and an `Oxygen Depleted` UnityEvent. `PlayerHealth` exposes maximum health, the oxygen threshold that starts suffocation, and suffocation damage per second. `PlayerDeathController` controls the optional respawn delay and boat respawn point. These components are deliberately separate so future diving suits, hazards, checkpoints, and difficulty modes can adjust one system without rewriting movement.
 
 ## Create a new ocean region
 
@@ -97,7 +100,7 @@ Do not duplicate the ocean mesh or sampler per region. Stream region data and ke
 
 - Driving: remove prototype position/yaw constraints and feed `BoatController.SetDriveInput` from a helm component.
 - Equipment/upgrades: consume typed attachment points and Boat Profile upgrade slots.
-- Diving: connect oxygen depletion to health, add pressure effects, and add equipment modifiers to drain rate and safe depth.
+- Diving: add pressure effects and equipment modifiers to oxygen drain, suffocation resistance, and safe depth.
 - Animation: replace procedural arms with a full-body controller while preserving movement state APIs.
 - Cooperative play: keep gameplay state authoritative and network movement, boat input, equipment, and spawn selection later. Networking is intentionally absent now.
 - Saving: persist item IDs, upgrade levels, region IDs, and vessel state rather than scene-object references.

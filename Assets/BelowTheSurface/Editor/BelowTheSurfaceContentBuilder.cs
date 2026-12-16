@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using BelowTheSurface.Boats;
+using BelowTheSurface.Inventory;
 using BelowTheSurface.Ocean;
 using BelowTheSurface.Player;
 using UnityEditor;
@@ -25,6 +26,7 @@ namespace BelowTheSurface.Editor
         private const string BoatPrefabRoot = Root + "/Prefabs/Boats";
         private const string OceanMaterialRoot = Root + "/Materials/Ocean";
         private const string OceanSettingsRoot = Root + "/Settings/Ocean";
+        private const string ItemRoot = Root + "/Items";
         private const string ScenePath = Root + "/Scenes/OceanTest.unity";
 
         private readonly struct BoatSpec
@@ -56,6 +58,7 @@ namespace BelowTheSurface.Editor
             new BoatSpec("DivingBoat", "Diving Boat", "Open-stern dive platform with tank racks and boarding ladder.", 9.8f, 3.25f, 1800f),
             new BoatSpec("ExplorationBoat", "Exploration Boat", "Long-range survey boat with observation cabin, sonar and crane.", 14.5f, 4.35f, 5200f),
             new BoatSpec("ResearchVessel", "Research Vessel", "Two-deck working vessel with accessible lab, dive-prep room, wheelhouse and stern diving platform.", 18.5f, 5.4f, 9500f, true),
+            new BoatSpec("ResearchDivingBoat", "Research & Diving Boat", "Stylized 15.5 meter research boat with accessible rooms, internal stairs and a stern dive platform.", 15.5f, 5.15f, 7500f, true),
             new BoatSpec("DeepSeaExpeditionShip", "Deep-Sea Expedition Ship", "Flagship with helipad, submersible bay, heavy crane and satellite bridge.", 34f, 8.6f, 36000f),
         };
 
@@ -79,6 +82,17 @@ namespace BelowTheSurface.Editor
             { "Canvas_Red", new Color(0.58f, 0.025f, 0.035f) },
             { "Interior_Warm", new Color(0.66f, 0.57f, 0.42f) },
             { "Floor_Blue", new Color(0.07f, 0.18f, 0.22f) },
+            { "Hull_DeepTeal", new Color(0.018f, 0.075f, 0.12f) },
+            { "Hull_Coral", new Color(0.94f, 0.24f, 0.12f) },
+            { "Deck_Sand", new Color(0.76f, 0.70f, 0.54f) },
+            { "Cabin_Ivory", new Color(0.88f, 0.91f, 0.86f) },
+            { "Floor_Seafoam", new Color(0.19f, 0.47f, 0.48f) },
+            { "Window_Ocean", new Color(0.02f, 0.20f, 0.31f) },
+            { "Fabric_Navy", new Color(0.025f, 0.07f, 0.13f) },
+            { "Wood", new Color(0.38f, 0.20f, 0.09f) },
+            { "Light_Warm", new Color(1f, 0.72f, 0.26f) },
+            { "Nav_Red", new Color(0.95f, 0.035f, 0.025f) },
+            { "Nav_Green", new Color(0.02f, 0.68f, 0.25f) },
         };
 
         [MenuItem("Below The Surface/Build Ocean and Boats")]
@@ -90,11 +104,15 @@ namespace BelowTheSurface.Editor
             OceanSettings settings = CreateOceanSettings();
             Material oceanMaterial = CreateOceanMaterial();
             Texture2D causticCookie = CreateCausticCookie();
+            ItemDefinition oxygenTank = CreateInventoryItem("OxygenTank", "oxygen_tank", "Oxygen Tank",
+                "Restores 45 oxygen.", 3, ItemUseEffect.RestoreOxygen, 45f);
+            ItemDefinition firstAidKit = CreateInventoryItem("FirstAidKit", "first_aid_kit", "First-Aid Kit",
+                "Restores 35 health.", 3, ItemUseEffect.RestoreHealth, 35f);
 
             foreach (BoatSpec spec in Boats)
                 CreateBoatPrefab(spec);
 
-            CreateOceanTestScene(settings, oceanMaterial, causticCookie);
+            CreateOceanTestScene(settings, oceanMaterial, causticCookie, oxygenTank, firstAidKit);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("Below The Surface ocean, boats, prefabs and OceanTest scene built successfully.");
@@ -105,7 +123,7 @@ namespace BelowTheSurface.Editor
             string[] folders =
             {
                 Root, BoatModelRoot, BoatMaterialRoot, BoatPrefabRoot,
-                OceanMaterialRoot, OceanSettingsRoot, Root + "/Scenes"
+                OceanMaterialRoot, OceanSettingsRoot, ItemRoot, Root + "/Scenes"
             };
             foreach (string folder in folders)
             {
@@ -185,10 +203,25 @@ namespace BelowTheSurface.Editor
                     AssetDatabase.CreateAsset(material, path);
                 }
                 material.SetColor("_BaseColor", color);
-                material.SetFloat("_Smoothness", name == "Window_Blue" ? 0.82f : 0.32f);
+                material.SetFloat("_Smoothness", name.Contains("Window", StringComparison.Ordinal) ? 0.82f : 0.32f);
                 material.SetFloat("_Metallic", name.StartsWith("Metal", StringComparison.Ordinal) ? 0.65f : 0f);
                 EditorUtility.SetDirty(material);
             }
+        }
+
+        private static ItemDefinition CreateInventoryItem(string assetName, string id, string displayName,
+            string description, int stackSize, ItemUseEffect effect, float amount)
+        {
+            string path = $"{ItemRoot}/{assetName}.asset";
+            ItemDefinition item = AssetDatabase.LoadAssetAtPath<ItemDefinition>(path);
+            if (item == null)
+            {
+                item = ScriptableObject.CreateInstance<ItemDefinition>();
+                AssetDatabase.CreateAsset(item, path);
+            }
+            item.Configure(id, displayName, description, stackSize, effect, amount);
+            EditorUtility.SetDirty(item);
+            return item;
         }
 
         private static Texture2D CreateCausticCookie()
@@ -236,14 +269,15 @@ namespace BelowTheSurface.Editor
             profile.description = spec.description;
             profile.playerCapacity = 4;
             profile.mass = spec.mass;
-            profile.centerOfMass = new Vector3(0f, spec.assetName == "ResearchVessel" ? -0.8f : -0.55f, 0f);
+            bool isResearchBoat = spec.assetName == "ResearchVessel" || spec.assetName == "ResearchDivingBoat";
+            profile.centerOfMass = new Vector3(0f, isResearchBoat ? -0.8f : -0.55f, 0f);
             profile.airDrag = 0.08f;
-            profile.rigidbodyAngularDrag = spec.assetName == "ResearchVessel" ? 0.9f : 0.65f;
+            profile.rigidbodyAngularDrag = isResearchBoat ? 0.9f : 0.65f;
             profile.buoyancyMultiplier = 1f;
-            profile.targetSubmersion = spec.assetName == "ResearchVessel" ? 0.52f : 0.42f;
-            profile.verticalDamping = spec.assetName == "ResearchVessel" ? 1.05f : 0.88f;
+            profile.targetSubmersion = isResearchBoat ? 0.52f : 0.42f;
+            profile.verticalDamping = isResearchBoat ? 1.05f : 0.88f;
             profile.waveNormalInfluence = 0.1f;
-            profile.angularStability = spec.assetName == "ResearchVessel" ? 0.7f : 0.48f;
+            profile.angularStability = isResearchBoat ? 0.7f : 0.48f;
             profile.maximumForceMultiplier = 3f;
             float pointY = -profile.targetSubmersion;
             profile.buoyancyPoints = new[]
@@ -349,6 +383,12 @@ namespace BelowTheSurface.Editor
                 return;
             }
 
+            if (spec.assetName == "ResearchDivingBoat")
+            {
+                AddResearchDivingBoatColliders(visual, deckMaterial);
+                return;
+            }
+
             BoxCollider deck = CreateBoxCollider(collisionRoot.transform, "Walkable Deck", new Vector3(0f, 0.49f, -spec.length * 0.015f),
                 new Vector3(spec.width * 0.78f, 0.18f, spec.length * 0.76f), Quaternion.identity);
             deck.sharedMaterial = deckMaterial;
@@ -382,6 +422,50 @@ namespace BelowTheSurface.Editor
             }
         }
 
+        private static void AddResearchDivingBoatColliders(GameObject visual, PhysicsMaterial deckMaterial)
+        {
+            foreach (MeshFilter filter in visual.GetComponentsInChildren<MeshFilter>(true))
+            {
+                string objectName = filter.gameObject.name;
+                bool isWalkable = objectName == "Main_Deck_Walkable"
+                    || objectName == "Lower_Rooms_Floor"
+                    || objectName.StartsWith("Upper_Deck_Walkable", StringComparison.Ordinal)
+                    || objectName == "Captain_Cabin_Floor"
+                    || objectName == "Rear_Diving_Platform"
+                    || objectName.StartsWith("Upper_Deck_Stair_", StringComparison.Ordinal);
+                bool isStructure = objectName.StartsWith("Lower_Side_", StringComparison.Ordinal)
+                    || objectName.StartsWith("Lower_Aft_", StringComparison.Ordinal)
+                    || objectName.StartsWith("Lower_Front_", StringComparison.Ordinal)
+                    || objectName.StartsWith("Lower_Rooms_Roof_", StringComparison.Ordinal)
+                    || objectName.StartsWith("Interior_Partition_", StringComparison.Ordinal)
+                    || objectName.StartsWith("Captain_Side_", StringComparison.Ordinal)
+                    || objectName.StartsWith("Captain_Front_", StringComparison.Ordinal)
+                    || objectName.StartsWith("Captain_Aft_", StringComparison.Ordinal)
+                    || objectName == "Captain_Cabin_Roof";
+                bool isBarrierOrFurniture = objectName.Contains("Rail", StringComparison.Ordinal)
+                    || objectName.Contains("Storage", StringComparison.Ordinal)
+                    || objectName.Contains("Locker", StringComparison.Ordinal)
+                    || objectName.Contains("Cabinet", StringComparison.Ordinal)
+                    || objectName.Contains("Console", StringComparison.Ordinal)
+                    || objectName.Contains("Table", StringComparison.Ordinal)
+                    || objectName.Contains("Bunk", StringComparison.Ordinal)
+                    || objectName.Contains("Bench", StringComparison.Ordinal);
+                if (!isWalkable && !isStructure && !isBarrierOrFurniture)
+                    continue;
+
+                BoxCollider collider = filter.gameObject.GetComponent<BoxCollider>();
+                if (collider == null)
+                    collider = filter.gameObject.AddComponent<BoxCollider>();
+                if (filter.sharedMesh != null)
+                {
+                    collider.center = filter.sharedMesh.bounds.center;
+                    collider.size = filter.sharedMesh.bounds.size;
+                }
+                if (isWalkable)
+                    collider.sharedMaterial = deckMaterial;
+            }
+        }
+
         private static BoxCollider CreateBoxCollider(Transform parent, string name, Vector3 center, Vector3 size, Quaternion rotation)
         {
             GameObject go = new GameObject(name);
@@ -397,13 +481,21 @@ namespace BelowTheSurface.Editor
         {
             Transform points = new GameObject("Attachment Points").transform;
             points.SetParent(root, false);
-            Vector3[] spawnPositions =
-            {
-                new Vector3(-spec.width * 0.19f, 0.69f, -spec.length * 0.16f),
-                new Vector3(spec.width * 0.19f, 0.69f, -spec.length * 0.16f),
-                new Vector3(-spec.width * 0.19f, 0.69f, spec.length * 0.12f),
-                new Vector3(spec.width * 0.19f, 0.69f, spec.length * 0.12f),
-            };
+            Vector3[] spawnPositions = spec.assetName == "ResearchDivingBoat"
+                ? new[]
+                {
+                    new Vector3(-0.8f, 0.78f, 4.9f),
+                    new Vector3(0.8f, 0.78f, 4.9f),
+                    new Vector3(-0.8f, 0.78f, 3.7f),
+                    new Vector3(0.8f, 0.78f, 3.7f),
+                }
+                : new[]
+                {
+                    new Vector3(-spec.width * 0.19f, 0.69f, -spec.length * 0.16f),
+                    new Vector3(spec.width * 0.19f, 0.69f, -spec.length * 0.16f),
+                    new Vector3(-spec.width * 0.19f, 0.69f, spec.length * 0.12f),
+                    new Vector3(spec.width * 0.19f, 0.69f, spec.length * 0.12f),
+                };
             for (int i = 0; i < spawnPositions.Length; i++)
                 CreatePoint(points, $"Player Spawn {i + 1}", spawnPositions[i], BoatAttachmentType.PlayerSpawn, $"player_{i + 1}");
 
@@ -424,7 +516,8 @@ namespace BelowTheSurface.Editor
             point.Configure(type, id);
         }
 
-        private static void CreateOceanTestScene(OceanSettings settings, Material oceanMaterial, Texture2D causticCookie)
+        private static void CreateOceanTestScene(OceanSettings settings, Material oceanMaterial, Texture2D causticCookie,
+            ItemDefinition oxygenTank, ItemDefinition firstAidKit)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             scene.name = "OceanTest";
@@ -450,13 +543,17 @@ namespace BelowTheSurface.Editor
             sun.shadows = LightShadows.Soft;
             RenderSettings.sun = sun;
 
-            GameObject boatPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{BoatPrefabRoot}/ResearchVessel.prefab");
+            GameObject boatPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{BoatPrefabRoot}/ResearchDivingBoat.prefab");
             GameObject boat = (GameObject)PrefabUtility.InstantiatePrefab(boatPrefab);
-            boat.name = "Playable Research Vessel";
+            boat.name = "Playable Research & Diving Boat";
             boat.transform.position = new Vector3(0f, 0.05f, 0f);
+            BoatPrefab boatMetadata = boat.GetComponent<BoatPrefab>();
+            Transform respawnPoint = boatMetadata != null && boatMetadata.PlayerSpawns.Length > 0
+                ? boatMetadata.PlayerSpawns[0]
+                : boat.transform;
 
             GameObject player = new GameObject("Player");
-            player.transform.position = new Vector3(0f, 0.75f, 6.2f);
+            player.transform.position = respawnPoint.position;
             player.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             CharacterController character = player.AddComponent<CharacterController>();
             character.height = 1.8f;
@@ -482,8 +579,18 @@ namespace BelowTheSurface.Editor
             SwimAnimationController swimAnimation = CreateSwimArms(cameraObject.transform);
             BoatTestPlayer motor = player.AddComponent<BoatTestPlayer>();
             motor.Configure(cameraObject.transform, swimAnimation);
+            FirstPersonBodyVisuals bodyVisuals = player.AddComponent<FirstPersonBodyVisuals>();
+            bodyVisuals.Configure(motor, cameraObject.transform);
             PlayerVitals vitals = player.AddComponent<PlayerVitals>();
             vitals.Configure(cameraObject.transform);
+            PlayerHealth health = player.AddComponent<PlayerHealth>();
+            health.Configure(vitals);
+            PlayerDeathController deathController = player.AddComponent<PlayerDeathController>();
+            deathController.Configure(health, vitals, motor, character, respawnPoint);
+            PlayerInventory inventory = player.AddComponent<PlayerInventory>();
+            inventory.Configure(health, vitals,
+                new PlayerInventory.StarterItem(oxygenTank, 1),
+                new PlayerInventory.StarterItem(firstAidKit, 2));
 
             GameObject ocean = new GameObject("Ocean");
             ocean.AddComponent<MeshFilter>();
@@ -508,7 +615,7 @@ namespace BelowTheSurface.Editor
             UnderwaterEnvironment underwater = environment.AddComponent<UnderwaterEnvironment>();
             underwater.Configure(settings, cameraObject.transform, sun, caustic);
 
-            CreateInstructionsCanvas(vitals);
+            CreateInstructionsCanvas(vitals, health, deathController, inventory);
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene, ScenePath);
 
@@ -562,7 +669,8 @@ namespace BelowTheSurface.Editor
             return arm.transform;
         }
 
-        private static void CreateInstructionsCanvas(PlayerVitals vitals)
+        private static void CreateInstructionsCanvas(PlayerVitals vitals, PlayerHealth health,
+            PlayerDeathController deathController, PlayerInventory inventory)
         {
             GameObject canvasObject = new GameObject("Test Instructions");
             Canvas canvas = canvasObject.AddComponent<Canvas>();
@@ -581,7 +689,7 @@ namespace BelowTheSurface.Editor
             panelRect.anchorMax = new Vector2(0f, 1f);
             panelRect.pivot = new Vector2(0f, 1f);
             panelRect.anchoredPosition = new Vector2(18f, -18f);
-            panelRect.sizeDelta = new Vector2(650f, 162f);
+            panelRect.sizeDelta = new Vector2(720f, 192f);
 
             GameObject textObject = new GameObject("Text");
             textObject.transform.SetParent(panelObject.transform, false);
@@ -590,7 +698,7 @@ namespace BelowTheSurface.Editor
             text.fontSize = 24;
             text.color = Color.white;
             text.alignment = TextAnchor.MiddleLeft;
-            text.text = "OCEAN TEST  •  Research Vessel\nWASD move  |  Mouse look  |  Space jump / swim up\nLeft Ctrl or C swim down\nEsc releases cursor  •  Click captures cursor";
+            text.text = "OCEAN TEST  •  Research & Diving Boat\nWASD move  |  Mouse look  |  Space jump / swim up\nLeft Ctrl or C swim down\nI inventory  |  1–8 select  |  F use item\nEsc releases cursor  •  Click captures cursor";
             RectTransform textRect = text.rectTransform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
@@ -606,12 +714,71 @@ namespace BelowTheSurface.Editor
             vitalsRect.anchorMax = new Vector2(1f, 1f);
             vitalsRect.pivot = new Vector2(1f, 1f);
             vitalsRect.anchoredPosition = new Vector2(-18f, -18f);
-            vitalsRect.sizeDelta = new Vector2(285f, 112f);
+            vitalsRect.sizeDelta = new Vector2(285f, 158f);
 
-            Text oxygenText = CreateHudText(vitalsPanelObject.transform, "Oxygen", new Vector2(14f, -12f));
-            Text depthText = CreateHudText(vitalsPanelObject.transform, "Depth", new Vector2(14f, -58f));
+            Text healthText = CreateHudText(vitalsPanelObject.transform, "Health", new Vector2(14f, -12f));
+            Text oxygenText = CreateHudText(vitalsPanelObject.transform, "Oxygen", new Vector2(14f, -58f));
+            Text depthText = CreateHudText(vitalsPanelObject.transform, "Depth", new Vector2(14f, -104f));
+
+            GameObject selectedPanelObject = new GameObject("Selected Item Panel");
+            selectedPanelObject.transform.SetParent(canvasObject.transform, false);
+            Image selectedPanel = selectedPanelObject.AddComponent<Image>();
+            selectedPanel.color = new Color(0.015f, 0.045f, 0.065f, 0.78f);
+            RectTransform selectedRect = selectedPanel.rectTransform;
+            selectedRect.anchorMin = new Vector2(0f, 0f);
+            selectedRect.anchorMax = new Vector2(0f, 0f);
+            selectedRect.pivot = new Vector2(0f, 0f);
+            selectedRect.anchoredPosition = new Vector2(18f, 18f);
+            selectedRect.sizeDelta = new Vector2(650f, 54f);
+            Text selectedText = CreatePanelText(selectedPanelObject.transform, "Selected Item", 21, TextAnchor.MiddleLeft);
+
+            GameObject inventoryPanelObject = new GameObject("Inventory Panel");
+            inventoryPanelObject.transform.SetParent(canvasObject.transform, false);
+            Image inventoryPanel = inventoryPanelObject.AddComponent<Image>();
+            inventoryPanel.color = new Color(0.012f, 0.04f, 0.06f, 0.94f);
+            RectTransform inventoryRect = inventoryPanel.rectTransform;
+            inventoryRect.anchorMin = new Vector2(0.5f, 0.5f);
+            inventoryRect.anchorMax = new Vector2(0.5f, 0.5f);
+            inventoryRect.pivot = new Vector2(0.5f, 0.5f);
+            inventoryRect.sizeDelta = new Vector2(640f, 650f);
+            Text inventoryText = CreatePanelText(inventoryPanelObject.transform, "Inventory List", 25, TextAnchor.UpperLeft);
+
+            GameObject deathTextObject = new GameObject("Death Message");
+            deathTextObject.transform.SetParent(canvasObject.transform, false);
+            Text deathText = deathTextObject.AddComponent<Text>();
+            deathText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            deathText.fontSize = 54;
+            deathText.fontStyle = FontStyle.Bold;
+            deathText.color = new Color(1f, 0.28f, 0.18f);
+            deathText.alignment = TextAnchor.MiddleCenter;
+            RectTransform deathRect = deathText.rectTransform;
+            deathRect.anchorMin = new Vector2(0.5f, 0.5f);
+            deathRect.anchorMax = new Vector2(0.5f, 0.5f);
+            deathRect.pivot = new Vector2(0.5f, 0.5f);
+            deathRect.sizeDelta = new Vector2(760f, 180f);
+            deathTextObject.SetActive(false);
+
             PlayerVitalsHUD hud = vitalsPanelObject.AddComponent<PlayerVitalsHUD>();
-            hud.Configure(vitals, oxygenText, depthText);
+            hud.Configure(vitals, health, deathController, healthText, oxygenText, depthText, deathText);
+            InventoryHUD inventoryHud = canvasObject.AddComponent<InventoryHUD>();
+            inventoryHud.Configure(inventory, inventoryPanelObject, inventoryText, selectedText);
+        }
+
+        private static Text CreatePanelText(Transform parent, string name, int fontSize, TextAnchor alignment)
+        {
+            GameObject textObject = new GameObject(name);
+            textObject.transform.SetParent(parent, false);
+            Text text = textObject.AddComponent<Text>();
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.fontSize = fontSize;
+            text.color = Color.white;
+            text.alignment = alignment;
+            RectTransform rect = text.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(18f, 14f);
+            rect.offsetMax = new Vector2(-18f, -14f);
+            return text;
         }
 
         private static Text CreateHudText(Transform parent, string name, Vector2 anchoredPosition)
