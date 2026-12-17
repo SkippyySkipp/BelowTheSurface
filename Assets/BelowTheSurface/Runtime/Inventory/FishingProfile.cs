@@ -21,6 +21,7 @@ namespace BelowTheSurface.Inventory
         private class SaveData
         {
             public long balance;
+            public int packLevel;
             public List<Discovery> journal = new();
         }
 
@@ -32,6 +33,30 @@ namespace BelowTheSurface.Inventory
         private string saveKey;
         private PlayerInventory inventory;
         private BoatTestPlayer motor;
+
+        [SerializeField, Min(1)] private int upgradePrice = 100;
+        [SerializeField, Min(1)] private int fishPerUpgrade = 5;
+        [SerializeField, Range(1, 6)] private int upgradeLimit = 3;
+        public int UpgradePrice => upgradePrice * (1 + data.packLevel);
+        public bool PackMaxed => data.packLevel >= upgradeLimit;
+        public int PackLevel => data.packLevel;
+        public Action RequestUpgrade { get; set; }
+
+        public void SetPackLevel(int level)
+        {
+            data.packLevel = Mathf.Clamp(level, 0, upgradeLimit);
+            inventory.BackpackBonus = data.packLevel * fishPerUpgrade;
+        }
+
+        public bool BuyBackpack()
+        {
+            if (!AtStation || PackMaxed || Balance < UpgradePrice) return false;
+            data.balance -= UpgradePrice;
+            SetPackLevel(data.packLevel + 1);
+            Save();
+            Sold?.Invoke();
+            return true;
+        }
 
         public long Balance => data.balance;
         public Action<int, int> OnlineSell { get; set; }
@@ -58,6 +83,7 @@ namespace BelowTheSurface.Inventory
                 catch (ArgumentException) { Debug.LogWarning("Could not read fishing profile.", this); }
                 data.journal ??= new List<Discovery>();
             }
+            SetPackLevel(data.packLevel);
         }
 
         private void OnEnable() => inventory.FishCaught += Record;

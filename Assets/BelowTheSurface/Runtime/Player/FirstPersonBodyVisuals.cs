@@ -136,7 +136,11 @@ namespace BelowTheSurface.Player
         private void Equip()
         {
             InventorySlot slot = inventory.SelectedSlot;
-            ItemDefinition next = slot == null || slot.IsEmpty ? null : slot.Item;
+            if (!ThirdPerson) DisplayHeld(slot == null || slot.IsEmpty ? null : slot.Item);
+        }
+
+        public void DisplayHeld(ItemDefinition next)
+        {
             if (equipped == next) return;
             if (held != null)
             {
@@ -203,6 +207,12 @@ namespace BelowTheSurface.Player
                 shoulder = -56f + down * 39f + breath + beat * stride * 2f - handHeight;
                 elbow = -58f + down * 12f;
                 sweep = 11f;
+            }
+            if (!ThirdPerson)
+            {
+                float idle = (1f - swim) * (1f - stride);
+                shoulder += idle * (carrying ? 12f : 28f);
+                elbow += idle * 14f;
             }
             limb.sleeve.localRotation = Quaternion.Inverse(harness.localRotation) *
                 Quaternion.Euler(shoulder, side * sweep, side * 3f);

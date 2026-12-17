@@ -1191,6 +1191,8 @@ MonoBehaviour:
     quantity: 1
   - item: {fileID: 11400000, guid: ae3159a234ea32a41951b90605c39f1a, type: 2}
     quantity: 2
+  - item: {fileID: 11400000, guid: f717374b449d478eb85346bc1cd84d02, type: 2}
+    quantity: 1
   health: {fileID: 303266167}
   vitals: {fileID: 303266165}
   toggleKey: 23

@@ -79,14 +79,12 @@ namespace BelowTheSurface.Inventory
 
         private void DrawGrid(InventorySlot selected)
         {
-            int filled = 0;
             for (int i = 0; i < cells.Length; i++)
             {
                 var cell = cells[i];
                 var slot = i < inventory.Slots.Count ? inventory.Slots[i] : null;
                 bool hasItem = slot != null && !slot.IsEmpty;
                 bool chosen = inventory.SelectedIndex == i;
-                if (hasItem) filled++;
                 cell.background.gameObject.SetActive(i < inventory.SlotCapacity);
                 cell.background.color = chosen ? active : hasItem ? occupied : vacant;
                 cell.icon.sprite = hasItem ? slot.Item.Icon : null;
@@ -95,7 +93,7 @@ namespace BelowTheSurface.Inventory
                 cell.quantity.text = hasItem ? "×" + slot.Quantity : "";
                 cell.key.color = chosen ? new Color32(255, 213, 125, 255) : new Color32(141, 187, 201, 255);
             }
-            capacity.text = $"{filled} / {inventory.SlotCapacity}   SLOTS";
+            capacity.text = $"{inventory.FishCount} / {inventory.FishCapacity}   FISH";
             bool equipped = selected != null && !selected.IsEmpty;
             inventoryText.text = equipped ? selected.Item.DisplayName : "Select a slot";
             description.text = equipped ? selected.Item.Description : "Number keys equip items. Press again to put one away.";

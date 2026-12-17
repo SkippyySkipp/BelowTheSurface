@@ -74,6 +74,13 @@ namespace BelowTheSurface.Inventory
 
         private void UpdateBalance() => balance.text = $"${profile.Balance:N0}";
 
+        private void Update()
+        {
+            if (!Open || !market || UnityEngine.InputSystem.Keyboard.current?.bKey.wasPressedThisFrame != true) return;
+            if (profile.RequestUpgrade != null) profile.RequestUpgrade();
+            else if (profile.BuyBackpack()) Refresh();
+        }
+
         private void LateUpdate()
         {
             if (Open && (!motor.enabled || (market && !CanTrade))) Close();
@@ -129,7 +136,7 @@ namespace BelowTheSurface.Inventory
                 proceeds = profile.Sell(entry.slot, entry.index);
             }
             Refresh();
-            if (proceeds > 0) footer.text = $"Sold   +${proceeds:N0}";
+            if (proceeds > 0) footer.text = $"Sold   +${proceeds:N0}" + (profile.PackMaxed ? "" : $"     [B] Backpack   ${profile.UpgradePrice}");
         }
 
         public void RefreshOnline() { if (Open) Refresh(); }
@@ -158,7 +165,8 @@ namespace BelowTheSurface.Inventory
             sellAll.gameObject.SetActive(market);
             sellAll.interactable = count > 0;
             empty.gameObject.SetActive(count == 0);
-            footer.text = market ? $"Total   ${total:N0}" : "Catch a species to record it.";
+            footer.text = market ? (profile.PackMaxed ? $"Backpack full size · {inventory.FishCapacity} fish"
+                : $"[B] Upgrade backpack   ${profile.UpgradePrice}   ·   {inventory.FishCapacity} fish capacity") : "Catch a species to record it.";
             for (int i = 0; i < rows.Length; i++)
             {
                 int n = page * rows.Length + i;

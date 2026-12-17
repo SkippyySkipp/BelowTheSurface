@@ -42,6 +42,19 @@ namespace BelowTheSurface.Inventory
         public Key UseKey => useSelectedKey;
         public Key DropFishKey => dropFishKey;
         public Key ToggleKey => toggleKey;
+        [SerializeField, Min(1)] private int startingFishCapacity = 5;
+        public int BackpackBonus { get; set; }
+        public int FishCapacity => startingFishCapacity + BackpackBonus;
+        public int FishCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var slot in slots) count += slot.Catches.Count;
+                return count;
+            }
+        }
+        public bool NetEquipped => SelectedSlot?.Item?.ItemId == "fishing_net";
         public int SlotCapacity => slotCapacity;
         public int SelectedIndex { get; private set; } = -1;
         public bool IsOpen { get; private set; }
@@ -154,7 +167,8 @@ namespace BelowTheSurface.Inventory
         private int Add(ItemDefinition item, int amount, FishCatch? specimen)
         {
             if (item == null || amount <= 0) return amount;
-            int remaining = amount;
+            int overflow = item.IsFish ? Mathf.Clamp(amount - Mathf.Max(0, FishCapacity - FishCount), 0, amount) : 0;
+            int remaining = amount - overflow;
             foreach (InventorySlot slot in slots)
             {
                 if (slot.Item == item && slot.Quantity < item.MaximumStack)
@@ -175,7 +189,7 @@ namespace BelowTheSurface.Inventory
                 remaining -= stack;
             }
             Changed?.Invoke();
-            return remaining;
+            return remaining + overflow;
         }
 
         public bool UseSelectedItem()

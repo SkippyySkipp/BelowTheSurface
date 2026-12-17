@@ -30,7 +30,9 @@ namespace BelowTheSurface.Editor
                 throw new BuildFailedException($"Install Unity Build Support for {target} before building.");
             string destination = Path.GetDirectoryName(output) ?? throw new InvalidOperationException(output);
             Directory.CreateDirectory(destination);
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { Ocean }, target = target,
+            var scenes = subtarget == StandaloneBuildSubtarget.Server ? new[] { Ocean }
+                : new[] { "Assets/Scenes/SampleScene.unity", Ocean };
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, target = target,
                 subtarget = (int)subtarget, locationPathName = output, options = BuildOptions.StrictMode });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException($"Co-op build failed: {report.summary.result}.");

@@ -49,9 +49,25 @@ namespace BelowTheSurface.Player
         private Quaternion previousPlatformRotation;
         private bool skipLookThisFrame;
         private bool menuOpen;
-        private Vector2 onlineMove;
-        private float onlineVertical;
-        private float onlineInputAt;
+        private float simulationTime, stepSeconds;
+        public int BoardingRevision { get; private set; }
+        public Vector3 Velocity => movementVelocity;
+        public float FallSpeed => verticalVelocity;
+        public float GroundedAge => Mathf.Min(10, simulationTime - lastGroundedTime);
+        public float JumpAge => Mathf.Min(10, simulationTime - lastJumpPressedTime);
+
+        public void RestoreMotion(Vector3 point, Vector3 velocity, float fallSpeed, float groundedAge, float jumpAge)
+        {
+            controller.enabled = false;
+            transform.position = point;
+            controller.enabled = true;
+            movementVelocity = velocity;
+            verticalVelocity = fallSpeed;
+            lastGroundedTime = simulationTime - groundedAge;
+            lastJumpPressedTime = simulationTime - jumpAge;
+            groundPlatform = null;
+        }
+
         public bool ServerControlled { get; set; }
         public bool Replica { get; set; }
         public bool RemoteAvatar { get; set; }
@@ -86,7 +102,9 @@ namespace BelowTheSurface.Player
                 HandleCursor();
                 HandleLook();
             }
-            if (Replica) return;
+            if (Replica || ServerControlled) return;
+            simulationTime = Time.time;
+            stepSeconds = Time.deltaTime;
             UpdateSwimmingState();
 
             if (!IsSwimming)
@@ -106,6 +124,7 @@ namespace BelowTheSurface.Player
         // Boarding should not carry underwater momentum or the old ground contact onto the deck.
         public void Board(Transform entry)
         {
+            BoardingRevision++;
             controller.enabled = false;
             transform.SetPositionAndRotation(entry.position, Quaternion.Euler(0, entry.eulerAngles.y, 0));
             controller.enabled = true;
@@ -125,15 +144,25 @@ namespace BelowTheSurface.Player
             if (!ServerControlled) SetCursorLocked(!open && enabled);
         }
 
-        public void SetNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump)
+        public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds)
         {
-            onlineMove = Vector2.ClampMagnitude(move, 1f);
-            onlineVertical = Mathf.Clamp(vertical, -1f, 1f);
-            onlineInputAt = Time.unscaledTime;
+            stepSeconds = seconds;
+            simulationTime += seconds;
             transform.rotation = Quaternion.Euler(0, yaw, 0);
             pitch = Mathf.Clamp(lookPitch, pitchLimits.x, pitchLimits.y);
             view.localRotation = Quaternion.Euler(pitch, 0, 0);
-            if (jump && enabled) lastJumpPressedTime = Time.time;
+            if (jump) lastJumpPressedTime = simulationTime;
+            UpdateSwimmingState();
+            if (!IsSwimming) ApplyPlatformMotion();
+            ProbeGround();
+            MoveWithInput(Vector2.ClampMagnitude(move, 1), Mathf.Clamp(vertical, -1, 1));
+        }
+
+        public void RestoreLook(Quaternion facing, float look)
+        {
+            transform.rotation = facing;
+            pitch = look;
+            view.localRotation = Quaternion.Euler(pitch, 0, 0);
         }
 
         public void SetNetworkState(bool swimming, bool grounded, float movement)
@@ -201,11 +230,6 @@ namespace BelowTheSurface.Player
             Keyboard keyboard = ServerControlled ? null : Keyboard.current;
             Vector2 input = Vector2.zero;
             float vertical = 0f;
-            if (ServerControlled && Time.unscaledTime - onlineInputAt < .35f)
-            {
-                input = onlineMove;
-                vertical = onlineVertical;
-            }
             if (!menuOpen && keyboard != null)
             {
                 input.x = (keyboard.dKey.isPressed ? 1f : 0f) - (keyboard.aKey.isPressed ? 1f : 0f);
@@ -217,6 +241,11 @@ namespace BelowTheSurface.Player
                     lastJumpPressedTime = Time.time;
             }
 
+            MoveWithInput(input, vertical);
+        }
+
+        private void MoveWithInput(Vector2 input, float vertical)
+        {
             MovementAmount = input.magnitude;
             if (IsSwimming)
                 MoveSwimming(input, vertical);
@@ -229,12 +258,12 @@ namespace BelowTheSurface.Player
             Vector3 desired = (transform.right * input.x + transform.forward * input.y) * moveSpeed;
             float acceleration = IsGrounded ? groundAcceleration : airAcceleration;
             Vector3 planar = new Vector3(movementVelocity.x, 0f, movementVelocity.z);
-            planar = Vector3.MoveTowards(planar, desired, acceleration * Time.deltaTime);
+            planar = Vector3.MoveTowards(planar, desired, acceleration * stepSeconds);
             movementVelocity.x = planar.x;
             movementVelocity.z = planar.z;
 
-            bool bufferedJump = Time.time - lastJumpPressedTime <= jumpBufferTime;
-            bool canJump = Time.time - lastGroundedTime <= coyoteTime;
+            bool bufferedJump = simulationTime - lastJumpPressedTime <= jumpBufferTime;
+            bool canJump = simulationTime - lastGroundedTime <= coyoteTime;
             if (bufferedJump && canJump)
             {
                 verticalVelocity = Mathf.Sqrt(jumpHeight * 2f * gravity);
@@ -247,8 +276,8 @@ namespace BelowTheSurface.Player
                 verticalVelocity = -2f;
             }
 
-            verticalVelocity -= gravity * Time.deltaTime;
-            CollisionFlags flags = controller.Move((movementVelocity + Vector3.up * verticalVelocity) * Time.deltaTime);
+            verticalVelocity -= gravity * stepSeconds;
+            CollisionFlags flags = controller.Move((movementVelocity + Vector3.up * verticalVelocity) * stepSeconds);
             if ((flags & CollisionFlags.Below) != 0 && verticalVelocity < 0f)
                 verticalVelocity = -2f;
         }
@@ -262,10 +291,10 @@ namespace BelowTheSurface.Player
 
             Vector3 desiredVelocity = desiredDirection * swimSpeed;
             desiredVelocity.y += verticalInput * Mathf.Max(0f, verticalSwimSpeed - swimSpeed);
-            movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity, swimAcceleration * Time.deltaTime);
-            movementVelocity = Vector3.MoveTowards(movementVelocity, Vector3.zero, waterDrag * 0.15f * Time.deltaTime);
+            movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity, swimAcceleration * stepSeconds);
+            movementVelocity = Vector3.MoveTowards(movementVelocity, Vector3.zero, waterDrag * 0.15f * stepSeconds);
             verticalVelocity = 0f;
-            controller.Move(movementVelocity * Time.deltaTime);
+            controller.Move(movementVelocity * stepSeconds);
         }
 
         private void ProbeGround()
@@ -281,7 +310,7 @@ namespace BelowTheSurface.Player
                 groundProbeDistance + lift, ~0, QueryTriggerInteraction.Ignore);
             IsGrounded = controller.isGrounded || hitGround;
             if (IsGrounded)
-                lastGroundedTime = Time.time;
+                lastGroundedTime = simulationTime;
 
             Transform candidate = hitGround && hit.rigidbody != null ? hit.rigidbody.transform : null;
             if (candidate == groundPlatform)

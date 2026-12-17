@@ -38,6 +38,7 @@ namespace BelowTheSurface.Player
 
         private void LateUpdate()
         {
+            if (inventory.MenuOpen && (!hud || !hud.Open)) return;
             var keyboard = Keyboard.current;
             bool pressed = keyboard != null && keyboard[interact].wasPressedThisFrame;
             if (hud && hud.Open)
@@ -87,6 +88,7 @@ namespace BelowTheSurface.Player
                 targetItem = school.SpeciesAt(target);
                 catchHint = $"[ {interact} ]   Catch {targetItem.DisplayName}";
             }
+            if (target >= 0 && !inventory.NetEquipped) { Show("Equip fishing net to catch"); return; }
             if (target >= 0 && pressed)
             {
                 if (OnlineAction != null) OnlineAction(false);
@@ -123,6 +125,7 @@ namespace BelowTheSurface.Player
                 return school.PickUp(loose, inventory) ? "Fish recovered" : "Inventory full";
             if (!motor.IsSwimming) return null;
             int fish = vitals.HeadUnderwater ? school.FindTarget(eye, reach, minDot) : -1;
+            if (fish >= 0 && !inventory.NetEquipped) return "Equip fishing net to catch";
             if (fish >= 0) return school.Catch(fish, inventory) ? "+1   " + school.SpeciesAt(fish).DisplayName : "Inventory full";
             if (CanBoard()) motor.Board(entry);
             return null;

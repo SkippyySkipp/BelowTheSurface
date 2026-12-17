@@ -12,6 +12,8 @@ namespace BelowTheSurface.Multiplayer
             public Diver Diver;
             public int Seat, Revision, SentRevision = -1;
             public string Identity;
+            public int Acknowledged;
+            public float MovementCredit = MovementStep * 2, LastMoveAt;
         }
 
         private readonly Dictionary<int, Peer> peers = new();
@@ -66,12 +68,24 @@ namespace BelowTheSurface.Multiplayer
             switch (input.type)
             {
                 case "move":
-                    if (float.IsFinite(input.x) && float.IsFinite(input.z) && float.IsFinite(input.vertical) &&
+                    if (input.sequence > peer.Acknowledged && float.IsFinite(input.x) && float.IsFinite(input.z) && float.IsFinite(input.vertical) &&
                         float.IsFinite(input.yaw) && float.IsFinite(input.pitch))
-                        diver.Motor.SetNetworkInput(new Vector2(Mathf.Clamp(input.x, -1, 1), Mathf.Clamp(input.z, -1, 1)),
-                            input.vertical, input.yaw % 360, input.pitch, input.jump);
+                    {
+                        // Only server elapsed time grants simulation steps, regardless of packet rate.
+                        float now = Time.unscaledTime;
+                        peer.MovementCredit = Mathf.Min(.18f, peer.MovementCredit + now - peer.LastMoveAt);
+                        peer.LastMoveAt = now;
+                        peer.Acknowledged = input.sequence;
+                        if (peer.MovementCredit < MovementStep) break;
+                        peer.MovementCredit -= MovementStep;
+                        diver.Motor.StepNetworkInput(new Vector2(Mathf.Clamp(input.x, -1, 1), Mathf.Clamp(input.z, -1, 1)),
+                            input.vertical, input.yaw % 360, input.pitch, input.jump, MovementStep);
+                    }
                     break;
                 case "select": diver.Inventory.ToggleSlot(input.slot); break;
+                case "backpack":
+                    if (input.revision == peer.Revision) diver.Profile.BuyBackpack();
+                    break;
                 case "use": diver.Inventory.UseSelectedItem(); break;
                 case "interact":
                 case "drop":
@@ -103,7 +117,7 @@ namespace BelowTheSurface.Multiplayer
             int seat = Enumerable.Range(0, Capacity).First(index => !peers.Values.Any(p => p.Seat == index));
             var diver = SpawnDiver(seat, true);
             diver.Profile.Load("coop." + key);
-            var peer = new Peer { Diver = diver, Seat = seat, Identity = key };
+            var peer = new Peer { Diver = diver, Seat = seat, Identity = key, LastMoveAt = Time.unscaledTime };
             diver.Inventory.Changed += () => peer.Revision++;
             diver.Profile.Sold += () => peer.Revision++;
             peers.Add(id, peer);
@@ -129,6 +143,9 @@ namespace BelowTheSurface.Multiplayer
             {
                 var diver = pair.Value.Diver;
                 state.divers[index++] = new DiverPose { id = pair.Key, point = diver.Body.position, yaw = diver.Body.eulerAngles.y,
+                    boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
+                    groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
+                    heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
                     pitch = diver.Motor.Pitch, movement = diver.Motor.MovementAmount, grounded = diver.Motor.IsGrounded,
                     swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
                     health = diver.Health.CurrentHealth };
@@ -143,7 +160,7 @@ namespace BelowTheSurface.Multiplayer
             SendTo(id, new CoopState { type = "inventory", selected = diver.Inventory.SelectedIndex, revision = peer.Revision,
                 slots = diver.Inventory.Slots.Select(slot => new CoopSlot { item = slot.Item ? slot.Item.ItemId : null,
                     count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
-                balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray() });
+                packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray() });
             peer.SentRevision = peer.Revision;
         }
 

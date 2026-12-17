@@ -15,6 +15,7 @@ namespace BelowTheSurface.Multiplayer
     [Serializable] internal sealed class CoopInput
     {
         public string type, identity;
+        public int sequence;
         public int version, slot, specimen, revision;
         public float x, z, vertical, yaw, pitch;
         public bool jump;
@@ -30,6 +31,10 @@ namespace BelowTheSurface.Multiplayer
     [Serializable] internal struct DiverPose
     {
         public int id;
+        public int acknowledged, boardingRevision;
+        public string heldItem;
+        public Vector3 velocity;
+        public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;
         public float yaw, pitch, movement, oxygen, depth, health;
         public bool swimming, grounded;
@@ -38,6 +43,7 @@ namespace BelowTheSurface.Multiplayer
     [Serializable] internal sealed class CoopState
     {
         public string type, feedback;
+        public int packLevel;
         public int peer, selected, revision;
         public float time;
         public long balance;

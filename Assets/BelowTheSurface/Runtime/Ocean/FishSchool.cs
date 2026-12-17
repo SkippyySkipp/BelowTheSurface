@@ -128,6 +128,14 @@ namespace BelowTheSurface.Ocean
 
         private void Update()
         {
+            foreach (var drop in drops)
+            {
+                if (!drop.body) continue;
+                float beat = Mathf.Max(0f, Mathf.Sin(Time.time * 6f + drop.id));
+                var model = drop.body.GetChild(0);
+                model.localPosition = Vector3.up * (.06f * beat * beat);
+                model.localRotation = Quaternion.Euler(0, 0, 26f * beat * Mathf.Sin(Time.time * 14f + drop.id));
+            }
             if (Replica)
             {
                 float blend = 1 - Mathf.Exp(-Time.deltaTime * 15);
@@ -171,7 +179,7 @@ namespace BelowTheSurface.Ocean
                 Vector3 drift = eye - f.centre;
                 drift.y = 0;
                 if (drift.sqrMagnitude > radius * radius * 2.25f) f.centre += drift;
-                f.angle += Time.deltaTime * f.speed / f.orbit;
+                f.angle += Time.deltaTime * f.speed * Mathf.Lerp(1f, deepSpeedMultiplier, Mathf.Clamp01(f.depth / 100f)) / f.orbit;
                 float a = f.angle;
                 float bob = Mathf.Sin(time * .8f + a * 3);
                 Vector3 radial = new(Mathf.Sin(a), 0, Mathf.Cos(a));
@@ -240,6 +248,14 @@ namespace BelowTheSurface.Ocean
         private readonly Dictionary<int, Transform> mirroredDrops = new();
         private int nextDropId;
 
+        private static Transform CreateDropBody(ItemDefinition species, float length)
+        {
+            var anchor = new GameObject("Dropped " + species.DisplayName).transform;
+            var model = Instantiate(species.HeldModel, anchor, false).transform;
+            model.localScale = Vector3.one * (length / .45f);
+            return anchor;
+        }
+
         public void StartReplica()
         {
             Replica = true;
@@ -267,8 +283,8 @@ namespace BelowTheSurface.Ocean
                 active.Add(pose.id);
                 if (!mirroredDrops.TryGetValue(pose.id, out var body))
                 {
-                    body = Instantiate(kind.HeldModel, transform).transform;
-                    body.localScale = Vector3.one * (pose.length / .45f);
+                    body = CreateDropBody(kind, pose.length);
+                    body.SetParent(transform, true);
                     mirroredDrops.Add(pose.id, body);
                 }
                 body.SetPositionAndRotation(pose.point, pose.rotation);
@@ -300,8 +316,8 @@ namespace BelowTheSurface.Ocean
                 }
                 else point.y = WaterHeightSampler.Sample(point).height - .18f;
             }
-            var body = Instantiate(slot.Item.HeldModel, point, rotation).transform;
-            body.localScale = Vector3.one * (fish.length / .45f);
+            var body = CreateDropBody(slot.Item, fish.length);
+            body.SetPositionAndRotation(point, rotation);
             body.SetParent(parent, true);
             drops.Add((body, slot.Item, fish, ++nextDropId));
             Destroy(body.gameObject, droppedLifetime);
@@ -347,8 +363,14 @@ namespace BelowTheSurface.Ocean
             return true;
         }
 
+        [SerializeField, Range(1, 4)] private float deepSpeedMultiplier = 2.25f;
+        [SerializeField, Range(.4f, 1)] private float deepReachFraction = .73f;
+
         public int FindTarget(Transform eye, float reach, float minDot)
         {
+            float difficulty = Mathf.Clamp01((WaterHeightSampler.Sample(eye.position).height - eye.position.y) / 100f);
+            reach *= Mathf.Lerp(1, deepReachFraction, difficulty);
+            minDot = Mathf.Lerp(minDot, 1f, difficulty * .55f);
             int target = -1;
             for (int i = 0; i < school.Count; i++)
             {

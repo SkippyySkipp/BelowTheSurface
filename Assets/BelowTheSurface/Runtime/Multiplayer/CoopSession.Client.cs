@@ -17,7 +17,9 @@ namespace BelowTheSurface.Multiplayer
         private readonly Dictionary<int, Diver> avatars = new();
         private CoopState world;
         private string endpoint, code = "", status;
-        private Vector3 targetPosition;
+        private readonly Queue<CoopInput> unacknowledged = new();
+        private CoopState previousWorld;
+        private int sequence, boardingRevision;
         private float connectDeadline, lastWorldAt, nextInput;
         private int myId, inventoryRevision;
         private bool panel, helloSent, initialInventory, pendingJump, placed;
@@ -78,25 +80,38 @@ namespace BelowTheSurface.Multiplayer
             var keyboard = Keyboard.current;
             bool hasInput = !local.Motor.MenuOpen && !panel && Application.isFocused && !local.Health.IsDead;
             if (hasInput && keyboard?.spaceKey.wasPressedThisFrame == true) pendingJump = true;
-            if (Time.unscaledTime >= nextInput) SendMovement(hasInput);
+            if (placed && !local.Health.IsDead)
+            {
+                nextInput = Mathf.Max(nextInput, Time.unscaledTime - MovementStep * 2);
+                while (Time.unscaledTime >= nextInput)
+                {
+                    SendMovement(hasInput);
+                    nextInput += MovementStep;
+                }
+            }
             if (world == null || !placed) return;
             float blend = 1 - Mathf.Exp(-Time.deltaTime * 20f);
             hull.position = Vector3.Lerp(hull.position, world.boatPoint, blend);
             hull.rotation = Quaternion.Slerp(hull.rotation, world.boatRotation, blend);
-            local.Body.position = Vector3.Lerp(local.Body.position, targetPosition, blend);
+            float interval = previousWorld != null ? world.time - previousWorld.time : SnapshotInterval;
+            float t = Mathf.Clamp01((Time.unscaledTime - lastWorldAt) / Mathf.Max(.001f, interval));
             foreach (var pose in world.divers)
             {
                 if (pose.id == myId || !avatars.TryGetValue(pose.id, out var avatar)) continue;
-                avatar.Body.position = Vector3.Lerp(avatar.Body.position, pose.point, blend);
-                avatar.Body.rotation = Quaternion.Slerp(avatar.Body.rotation, Quaternion.Euler(0, pose.yaw, 0), blend);
-                avatar.Motor.View.localRotation = Quaternion.Euler(pose.pitch, 0, 0);
+                DiverPose earlier = pose;
+                if (previousWorld != null)
+                    foreach (var old in previousWorld.divers)
+                        if (old.id == pose.id && (old.point - pose.point).sqrMagnitude < 6.25f) { earlier = old; break; }
+                avatar.Body.SetPositionAndRotation(Vector3.Lerp(earlier.point, pose.point, t),
+                    Quaternion.Euler(0, Mathf.LerpAngle(earlier.yaw, pose.yaw, t), 0));
+                avatar.Motor.View.localRotation = Quaternion.Euler(Mathf.LerpAngle(earlier.pitch, pose.pitch, t), 0, 0);
             }
         }
 
         private void SendMovement(bool readKeys)
         {
             var keyboard = readKeys ? Keyboard.current : null;
-            var input = new CoopInput { type = "move", yaw = local.Body.eulerAngles.y, pitch = local.Motor.Pitch,
+            var input = new CoopInput { type = "move", sequence = ++sequence, yaw = local.Body.eulerAngles.y, pitch = local.Motor.Pitch,
                 jump = readKeys && pendingJump };
             if (keyboard != null)
             {
@@ -104,9 +119,17 @@ namespace BelowTheSurface.Multiplayer
                 input.z = Axis(keyboard.wKey.isPressed, keyboard.sKey.isPressed);
                 input.vertical = Axis(keyboard.spaceKey.isPressed, keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed);
             }
+            if (unacknowledged.Count >= 120) unacknowledged.Dequeue();
+            unacknowledged.Enqueue(input);
+            if (!local.Health.IsDead) Predict(input);
             Send(input);
             pendingJump = false;
-            nextInput = Time.unscaledTime + .05f;
+        }
+
+        private void Predict(CoopInput input)
+        {
+            local.Motor.StepNetworkInput(new Vector2(input.x, input.z), input.vertical, input.yaw,
+                input.pitch, input.jump, MovementStep);
         }
 
         private static float Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
@@ -138,15 +161,16 @@ namespace BelowTheSurface.Multiplayer
             local.Vitals.enabled = false;
             local.Health.enabled = false;
             local.Root.GetComponent<PlayerDeathController>().enabled = false;
-            local.Root.GetComponent<CharacterController>().enabled = false;
+            local.Root.GetComponent<CharacterController>().enabled = true;
             local.Profile.Load(null);
             local.Inventory.OnlineSelection = slot => Send(new CoopInput { type = "select", slot = slot });
             local.Inventory.OnlineUse = () => Send(new CoopInput { type = "use" });
+            local.Profile.RequestUpgrade = () => Send(new CoopInput { type = "backpack", revision = inventoryRevision });
             local.Profile.OnlineSell = (slot, specimen) => Send(new CoopInput
                 { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision });
             local.Interaction.OnlineAction = drop =>
             {
-                SendMovement(Application.isFocused && !panel && !local.Motor.MenuOpen);
+
                 Send(new CoopInput { type = drop ? "drop" : "interact" });
             };
             hull.GetComponent<BoatController>().enabled = false;
@@ -162,6 +186,7 @@ namespace BelowTheSurface.Multiplayer
         private void ApplyWorld(CoopState state)
         {
             if (state.divers == null || state.fish == null || state.drops == null) return;
+            previousWorld = world;
             world = state;
             lastWorldAt = Time.unscaledTime;
             if (OceanRenderer.Active)
@@ -173,14 +198,19 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (pose.id == myId)
                 {
-                    targetPosition = pose.point;
-                    if (!placed || Vector3.Distance(local.Body.position, pose.point) > 2.5f)
-                    {
-                        local.Body.position = pose.point;
-                        if (!placed) local.Body.rotation = Quaternion.Euler(0, pose.yaw, 0);
-                    }
-                    placed = true;
+                    Quaternion facing = placed ? local.Body.rotation : Quaternion.Euler(0, pose.yaw, 0);
+                    float look = placed ? local.Motor.Pitch : pose.pitch;
+                    bool warped = !placed || pose.boardingRevision != boardingRevision;
+                    boardingRevision = pose.boardingRevision;
+                    if (warped || pose.health <= 0 || local.Health.IsDead) unacknowledged.Clear();
+                    while (unacknowledged.Count > 0 && unacknowledged.Peek().sequence <= pose.acknowledged)
+                        unacknowledged.Dequeue();
+                    local.Motor.RestoreMotion(pose.point, pose.velocity, pose.fallSpeed, pose.groundedAge, pose.jumpAge);
                     local.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
+                    foreach (var command in unacknowledged) Predict(command);
+                    local.Motor.RestoreLook(facing, look);
+                    if (!placed) nextInput = Time.unscaledTime;
+                    placed = true;
                     local.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
                     local.Health.ApplyNetworkState(pose.health);
                     continue;
@@ -193,6 +223,7 @@ namespace BelowTheSurface.Multiplayer
                     avatars.Add(pose.id, avatar);
                 }
                 if (Vector3.Distance(avatar.Body.position, pose.point) > 2.5f) avatar.Body.position = pose.point;
+                avatar.Visuals.DisplayHeld(Resolve(pose.heldItem));
                 avatar.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
             }
             var removed = new List<int>();
@@ -207,6 +238,7 @@ namespace BelowTheSurface.Multiplayer
             var slots = new List<InventorySlot>();
             foreach (var slot in state.slots)
                 slots.Add(new InventorySlot(Resolve(slot.item), slot.count, slot.catches ?? Array.Empty<FishCatch>()));
+            local.Profile.SetPackLevel(state.packLevel);
             local.Inventory.ApplyNetworkSlots(slots, state.selected);
             local.Profile.ApplyNetworkState(state.balance, state.journal, Resolve, initialInventory);
             inventoryRevision = state.revision;
@@ -272,7 +304,8 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             lastFailure = reason;
-            SceneManager.LoadScene(SceneName);
+            if (DiveDisplay.Active) DiveDisplay.Active.LoadDive();
+            else SceneManager.LoadSceneAsync(SceneName);
         }
 
         private void OnGUI()
@@ -280,16 +313,16 @@ namespace BelowTheSurface.Multiplayer
             if (server || !enabled) return;
             if (!panel)
             {
-                string label = myId == 0 ? "F8  Private co-op" : $"F8  Co-op · {avatars.Count + 1}/{Capacity}";
+                string label = myId == 0 ? "F8  Co-op / Graphics" : $"F8  Co-op · {avatars.Count + 1}/{Capacity}";
                 if (lastFailure != null) label = "F8  Co-op disconnected";
                 GUI.Label(new Rect(16, Screen.height - 42, 210, 26), label);
                 return;
             }
             float width = Mathf.Min(430, Screen.width - 28);
-            var rect = new Rect((Screen.width - width) / 2, (Screen.height - 252) / 2, width, 252);
+            var rect = new Rect((Screen.width - width) / 2, (Screen.height - 362) / 2, width, 362);
             GUI.Box(rect, "");
             GUILayout.BeginArea(new Rect(rect.x + 18, rect.y + 14, rect.width - 36, rect.height - 24));
-            GUILayout.Label("Private co-op");
+            GUILayout.Label(Connecting && myId == 0 ? "Loading private dive…" : "Private co-op");
             GUILayout.Space(6);
             if (myId == 0)
             {
@@ -309,6 +342,8 @@ namespace BelowTheSurface.Multiplayer
                 if (GUILayout.Button("Return to dive")) ClosePanel();
                 if (GUILayout.Button("Leave session")) Disconnect(null);
             }
+            GUILayout.Space(8);
+            DiveDisplay.Active?.SettingsControls();
             GUILayout.EndArea();
         }
     }

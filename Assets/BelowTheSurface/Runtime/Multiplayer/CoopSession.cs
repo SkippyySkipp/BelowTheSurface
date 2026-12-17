@@ -13,8 +13,9 @@ namespace BelowTheSurface.Multiplayer
     [DefaultExecutionOrder(50)]
     public sealed partial class CoopSession : MonoBehaviour
     {
-        private const int Version = 1;
+        private const int Version = 2;
         private const int Capacity = 4;
+        internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
         private const string SceneName = "OceanTest";
         private CoopSocket socket;
@@ -28,6 +29,7 @@ namespace BelowTheSurface.Multiplayer
 
         private sealed class Diver
         {
+            public FirstPersonBodyVisuals Visuals { get; }
             public BoatTestPlayer Motor { get; }
             public PlayerInventory Inventory { get; }
             public FishingProfile Profile { get; }
@@ -40,6 +42,7 @@ namespace BelowTheSurface.Multiplayer
             public Diver(BoatTestPlayer motor)
             {
                 Motor = motor;
+                Visuals = motor.GetComponent<FirstPersonBodyVisuals>();
                 Inventory = motor.GetComponent<PlayerInventory>();
                 Profile = motor.GetComponent<FishingProfile>();
                 Vitals = motor.GetComponent<PlayerVitals>();
