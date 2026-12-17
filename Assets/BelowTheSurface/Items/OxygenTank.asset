@@ -16,6 +16,10 @@ MonoBehaviour:
   displayName: Oxygen Tank
   description: Restores 45 oxygen.
   icon: {fileID: 21300000, guid: d166d93d421a55a4382fdfa49c650d4d, type: 3}
+  heldModel: {fileID: 919132149155446097, guid: 254a76fcb49958d42ac4a6e8dbedf94e, type: 3}
+  gripOffset: {x: 0, y: -0.087, z: -0.025}
+  gripAngles: {x: 0, y: 10, z: -10}
+  heldScale: 0.96
   maximumStack: 3
   consumable: 1
   useEffect: 2

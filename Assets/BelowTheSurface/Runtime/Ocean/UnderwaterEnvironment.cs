@@ -12,6 +12,8 @@ namespace BelowTheSurface.Ocean
         [SerializeField] private float causticRotationSpeed = 7f;
 
         [SerializeField] private Material underwaterSky;
+        [SerializeField] private ParticleSystem marineSnow;
+        [SerializeField, Range(0, .25f)] private float maximumFog = .105f;
         private Material surfaceSky;
         private UnityEngine.Rendering.AmbientMode initialAmbientMode;
         private bool wasUnderwater;
@@ -61,7 +63,15 @@ namespace BelowTheSurface.Ocean
                 RenderSettings.fog = true;
                 RenderSettings.fogMode = FogMode.ExponentialSquared;
                 RenderSettings.fogColor = Color.Lerp(settings.shallowFogColor, settings.deepFogColor, depth01);
-                RenderSettings.fogDensity = settings.fogDensityAtSurface + depth * settings.fogDensityPerMeter;
+                // Cap extinction so nearby creatures remain visible on deep dives.
+                RenderSettings.fogDensity = Mathf.Min(maximumFog, settings.fogDensityAtSurface + depth * settings.fogDensityPerMeter);
+                if (marineSnow)
+                {
+                    var emission = marineSnow.emission;
+                    emission.rateOverTime = Mathf.Lerp(6, 34, depth01);
+                    marineSnow.transform.position = viewer.position;
+                    if (!marineSnow.isPlaying) marineSnow.Play();
+                }
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
                 RenderSettings.ambientLight = Color.Lerp(settings.underwaterAmbient, settings.deepFogColor, depth01);
                 if (sun != null)
@@ -106,6 +116,7 @@ namespace BelowTheSurface.Ocean
 
         private void RestoreSurfaceLighting()
         {
+            if (marineSnow) marineSnow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             if (RenderSettings.skybox == underwaterSky) RenderSettings.skybox = surfaceSky;
             RenderSettings.ambientMode = initialAmbientMode;
             RenderSettings.fog = initialFog;

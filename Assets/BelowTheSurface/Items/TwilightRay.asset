@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 189fe5044a0e1ff41a513ead6b0d6845, type: 3}
+  m_Name: TwilightRay
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
+  itemId: twilightray
+  displayName: Twilight Ray
+  description: Sell your catch at the boat market.
+  icon: {fileID: 21300000, guid: e5551bd25504448478da45257363c726, type: 3}
+  heldModel: {fileID: 919132149155446097, guid: 5ab3c290a4ed11e4aaa8f6baf48fdf2a, type: 3}
+  gripOffset: {x: 0, y: -0.085, z: -0.058}
+  gripAngles: {x: -38, y: -73, z: 0}
+  heldScale: 0.62
+  maximumStack: 8
+  consumable: 0
+  useEffect: 0
+  effectAmount: 0
+  baseFishPrice: 49
+  rarity: 2

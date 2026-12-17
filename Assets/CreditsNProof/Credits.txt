@@ -1,0 +1,32 @@
+BELOW THE SURFACE
+Asset credits for OceanTest
+
+Lissjenotabåten.
+Original 3D scan and six photographic textures by
+Nordnorsk Fartøyvernsenter og Båtmuseum (@gunnar)
+https://sketchfab.com/gunnar
+
+Source on Sketchfab
+https://sketchfab.com/3d-models/lissjenotabaten-a30255a008284c1f8ace5d3742a06d57
+
+Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+
+Adapted for BelowTheSurface. The model was reoriented, centred at its
+waterline, reduced from 780,106 to 126,672 triangles and re-exported as FBX.
+The Unity version uses URP materials, mipmapped textures, simplified
+collisions, a water mask, spawn points and a buoyancy profile.
+The in-game boat was enlarged by 30%. The central bench was removed.
+The deck boards, fish market and additional marine species were made
+for BelowTheSurface.
+No endorsement by the original creator is implied.
+
+Proof of source
+Screenshot 2026-12-16 214327.png
+https://api.sketchfab.com/v3/models/a30255a008284c1f8ace5d3742a06d57
+
+Other assets used for this update
+The oxygen and first-aid icons are existing project artwork supplied by
+the developer. The handheld meshes, fish, fish icon and inventory layout
+were created for BelowTheSurface. No additional third-party artwork
+was downloaded for this update.

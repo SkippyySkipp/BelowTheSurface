@@ -48,6 +48,7 @@ namespace BelowTheSurface.Player
         private Vector3 previousPlatformPosition;
         private Quaternion previousPlatformRotation;
         private bool skipLookThisFrame;
+        private bool menuOpen;
 
         public bool IsSwimming { get; private set; }
         public bool IsGrounded { get; private set; }
@@ -64,14 +65,18 @@ namespace BelowTheSurface.Player
 
         private void Start()
         {
+            if (view != null) pitch = Mathf.DeltaAngle(0f, view.localEulerAngles.x);
             SetCursorLocked(lockCursorOnStart);
         }
 
         private void Update()
         {
             skipLookThisFrame = false;
-            HandleCursor();
-            HandleLook();
+            if (!menuOpen)
+            {
+                HandleCursor();
+                HandleLook();
+            }
             UpdateSwimmingState();
 
             if (!IsSwimming)
@@ -86,6 +91,28 @@ namespace BelowTheSurface.Player
         {
             view = cameraTransform;
             swimAnimation = animation;
+        }
+
+        // Boarding should not carry underwater momentum or the old ground contact onto the deck.
+        public void Board(Transform entry)
+        {
+            controller.enabled = false;
+            transform.SetPositionAndRotation(entry.position, Quaternion.Euler(0, entry.eulerAngles.y, 0));
+            controller.enabled = true;
+            movementVelocity = Vector3.zero;
+            verticalVelocity = 0;
+            groundPlatform = null;
+            IsSwimming = false;
+            IsGrounded = false;
+            lastJumpPressedTime = lastGroundedTime = float.NegativeInfinity;
+            pitch = 18f;
+            if (view != null) view.localRotation = Quaternion.Euler(pitch, 0, 0);
+        }
+
+        public void SetMenuOpen(bool open)
+        {
+            menuOpen = open;
+            SetCursorLocked(!open && enabled);
         }
 
         private void HandleCursor()
@@ -145,7 +172,7 @@ namespace BelowTheSurface.Player
         {
             Keyboard keyboard = Keyboard.current;
             Vector2 input = Vector2.zero;
-            if (keyboard != null)
+            if (!menuOpen && keyboard != null)
             {
                 input.x = (keyboard.dKey.isPressed ? 1f : 0f) - (keyboard.aKey.isPressed ? 1f : 0f);
                 input.y = (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f);
@@ -193,6 +220,7 @@ namespace BelowTheSurface.Player
         private void MoveSwimming(Vector2 input, Keyboard keyboard)
         {
             float verticalInput = 0f;
+            if (menuOpen) keyboard = null;
             if (keyboard != null)
                 verticalInput = (keyboard.spaceKey.isPressed ? 1f : 0f) - (keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed ? 1f : 0f);
 
@@ -214,10 +242,12 @@ namespace BelowTheSurface.Player
             if (IsSwimming)
                 return;
 
-            Vector3 origin = transform.position + Vector3.up * 0.2f;
+            // Start above the deck. Sphere casts ignore colliders they overlap at the origin.
             float radius = Mathf.Max(0.08f, controller.radius * 0.8f);
+            const float lift = .12f;
+            Vector3 origin = transform.position + Vector3.up * (radius + lift);
             bool hitGround = Physics.SphereCast(origin, radius, Vector3.down, out RaycastHit hit,
-                groundProbeDistance + 0.2f, ~0, QueryTriggerInteraction.Ignore);
+                groundProbeDistance + lift, ~0, QueryTriggerInteraction.Ignore);
             IsGrounded = controller.isGrounded || hitGround;
             if (IsGrounded)
                 lastGroundedTime = Time.time;

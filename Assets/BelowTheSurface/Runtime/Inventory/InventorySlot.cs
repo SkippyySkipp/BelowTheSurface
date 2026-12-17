@@ -1,27 +1,49 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BelowTheSurface.Inventory
 {
+    // Snapshot the value at capture so equally named fish can share a slot without losing their measurements.
+    [Serializable]
+    public struct FishCatch
+    {
+        public float length, depth;
+        public int price;
+
+        public FishCatch(ItemDefinition species, float length, float depth)
+        {
+            this.length = length;
+            this.depth = depth;
+            price = species.Price(length, depth);
+        }
+    }
+
     [Serializable]
     public sealed class InventorySlot
     {
         [SerializeField] private ItemDefinition item;
         [SerializeField, Min(1)] private int quantity = 1;
 
+        [SerializeField] private List<FishCatch> catches = new();
+        public IReadOnlyList<FishCatch> Catches => catches;
         public ItemDefinition Item => item;
         public int Quantity => quantity;
         public bool IsEmpty => item == null || quantity <= 0;
 
-        public InventorySlot(ItemDefinition definition, int amount)
+        public InventorySlot(ItemDefinition definition, int amount, FishCatch? specimen = null)
         {
             item = definition;
-            quantity = Mathf.Max(1, amount);
+            quantity = 0;
+            Add(Mathf.Max(1, amount), specimen);
         }
 
-        public int Add(int amount)
+        public int Add(int amount, FishCatch? specimen = null)
         {
             int accepted = Mathf.Min(amount, item.MaximumStack - quantity);
+            if (item.IsFish)
+                for (int i = 0; i < accepted; i++)
+                    catches.Add(specimen ?? new FishCatch(item, .45f, 0));
             quantity += accepted;
             return amount - accepted;
         }
@@ -29,6 +51,16 @@ namespace BelowTheSurface.Inventory
         public void Remove(int amount)
         {
             quantity = Mathf.Max(0, quantity - amount);
+            if (catches.Count > quantity) catches.RemoveRange(quantity, catches.Count - quantity);
+        }
+
+        internal int Sell(int index)
+        {
+            if (index < 0 || index >= catches.Count) return 0;
+            int price = catches[index].price;
+            catches.RemoveAt(index);
+            quantity--;
+            return price;
         }
     }
 }

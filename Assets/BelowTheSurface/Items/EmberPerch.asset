@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 189fe5044a0e1ff41a513ead6b0d6845, type: 3}
+  m_Name: EmberPerch
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
+  itemId: emberperch
+  displayName: Ember Perch
+  description: Sell your catch at the boat market.
+  icon: {fileID: 21300000, guid: b6e0870c16cbf3d4197b7016b5a86a75, type: 3}
+  heldModel: {fileID: 919132149155446097, guid: 4afb074451cef494fa3c40fca9d389a4, type: 3}
+  gripOffset: {x: 0, y: -0.085, z: -0.087}
+  gripAngles: {x: 0, y: -73, z: 0}
+  heldScale: 0.62
+  maximumStack: 8
+  consumable: 0
+  useEffect: 0
+  effectAmount: 0
+  baseFishPrice: 13
+  rarity: 0

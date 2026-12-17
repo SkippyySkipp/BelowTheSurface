@@ -1,3 +1,4 @@
+using BelowTheSurface.Inventory;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -34,6 +35,9 @@ namespace BelowTheSurface.Player
         private float phase, stride, swim;
         private Texture2D palette;
         private Material finish;
+        private PlayerInventory inventory;
+        private ItemDefinition equipped;
+        private Transform held;
 
         private sealed class Side
         {
@@ -105,6 +109,37 @@ namespace BelowTheSurface.Player
             Renderer hood = harness.Find("Hood").GetComponent<Renderer>();
             hood.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
             hood.enabled = castShadows;
+            inventory = GetComponent<PlayerInventory>();
+        }
+
+        private void OnEnable()
+        {
+            if (inventory == null) return;
+            inventory.Changed += Equip;
+            Equip();
+        }
+
+        private void OnDisable()
+        {
+            if (inventory != null) inventory.Changed -= Equip;
+        }
+
+        private void Equip()
+        {
+            InventorySlot slot = inventory.SelectedSlot;
+            ItemDefinition next = slot == null || slot.IsEmpty ? null : slot.Item;
+            if (equipped == next) return;
+            if (held != null)
+            {
+                held.gameObject.SetActive(false);
+                Destroy(held.gameObject);
+                held = null;
+            }
+            equipped = next;
+            if (equipped == null || equipped.HeldModel == null) return;
+            held = Instantiate(equipped.HeldModel, right.glove, false).transform;
+            held.localScale = Vector3.one * equipped.HeldScale;
+            held.localPosition = equipped.GripOffset;
         }
 
         private void Tint(int index, Color color)
@@ -131,6 +166,12 @@ namespace BelowTheSurface.Player
 
             Pose(left, -1, down, breath);
             Pose(right, 1, down, breath);
+            if (held != null)
+            {
+                // Keep the label facing the diver while the palm carries the item.
+                held.rotation = transform.rotation * Quaternion.Euler(down * 69f, 0, 2f * breath)
+                    * equipped.GripRotation;
+            }
         }
 
         private void Pose(Side limb, float side, float down, float breath)
@@ -146,10 +187,18 @@ namespace BelowTheSurface.Player
             shoulder += beat * (walk * .45f + stroke * .46f);
             float elbow = -58f + 14f * down + 17f * swim + recovery * stroke * .44f;
             float sweep = 8f - 4f * down + (1f + recovery) * stroke * .30f;
+            bool carrying = side > 0 && held != null;
+            if (carrying)
+            {
+                shoulder = -56f + down * 39f + breath + beat * stride * 2f - handHeight;
+                elbow = -58f + down * 12f;
+                sweep = 11f;
+            }
             limb.sleeve.localRotation = Quaternion.Inverse(harness.localRotation) *
                 Quaternion.Euler(shoulder, side * sweep, side * 3f);
             limb.forearm.localRotation = Quaternion.Euler(elbow, -side * (16f + 5f * down), 0);
-            limb.glove.localRotation = Quaternion.Euler(8f + 5f * beat * stride, -side * 5f, -side * 14f);
+            limb.glove.localRotation = carrying ? Quaternion.Euler(19f, 8f, -10f) * Quaternion.Euler(0, 163f, 0)
+                : Quaternion.Euler(8f + 5f * beat * stride, -side * 5f, -side * 14f);
 
             float kick = beat * (walk + stroke * .48f);
             float bend = Mathf.Max(0, -recovery) * (walk * 1.35f + stroke * .6f);

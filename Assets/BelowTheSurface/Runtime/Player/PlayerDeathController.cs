@@ -13,6 +13,7 @@ namespace BelowTheSurface.Player
         [SerializeField] private BoatTestPlayer movement;
         [SerializeField] private CharacterController characterController;
         [SerializeField] private Transform respawnPoint;
+        [SerializeField] private bool boardOnRespawn;
 
         [Header("Respawning")]
         [SerializeField] private bool automaticallyRespawn = true;
@@ -73,15 +74,15 @@ namespace BelowTheSurface.Player
             if (health == null)
                 return;
 
-            if (characterController != null)
-                characterController.enabled = false;
-            if (respawnPoint != null)
+            if (respawnPoint != null && movement != null && boardOnRespawn)
+                movement.Board(respawnPoint);
+            else if (respawnPoint != null)
             {
+                if (characterController != null) characterController.enabled = false;
                 transform.SetPositionAndRotation(respawnPoint.position,
                     Quaternion.Euler(0f, respawnPoint.eulerAngles.y + 180f, 0f));
+                if (characterController != null) characterController.enabled = true;
             }
-            if (characterController != null)
-                characterController.enabled = true;
 
             vitals?.RefillOxygen();
             health.Revive();
