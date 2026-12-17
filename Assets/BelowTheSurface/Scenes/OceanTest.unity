@@ -1195,6 +1195,7 @@ MonoBehaviour:
   vitals: {fileID: 303266165}
   toggleKey: 23
   useSelectedKey: 20
+  dropFishKey: 31
   slots: []
 --- !u!114 &303266165
 MonoBehaviour:
@@ -8892,6 +8893,7 @@ MonoBehaviour:
       count: 7
   cruiseSpeed: 0.85
   radius: 11
+  droppedLifetime: 180
 --- !u!4 &1237752248
 Transform:
   m_ObjectHideFlags: 0
@@ -13029,7 +13031,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 4221283047956904531, guid: 0efac7a48a492784b87461b318c0590e, type: 3}
       propertyPath: m_Name
-      value: "Lissjenotab\xE5ten"
+      value: Boat
       objectReference: {fileID: 0}
     - target: {fileID: 7626870326256003324, guid: 0efac7a48a492784b87461b318c0590e, type: 3}
       propertyPath: m_LocalPosition.x
