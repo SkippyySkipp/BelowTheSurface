@@ -34,6 +34,7 @@ namespace BelowTheSurface.Inventory
         private BoatTestPlayer motor;
 
         public long Balance => data.balance;
+        public Action<int, int> OnlineSell { get; set; }
         public event Action<ItemDefinition> Discovered;
         public event Action Sold;
         public bool AtStation => sellingStation && sellingStation.gameObject.activeInHierarchy &&
@@ -44,7 +45,12 @@ namespace BelowTheSurface.Inventory
         {
             inventory = GetComponent<PlayerInventory>();
             motor = GetComponent<BoatTestPlayer>();
-            saveKey = string.IsNullOrWhiteSpace(profileId) ? null : "BelowTheSurface.Fishing.v1." + profileId;
+            Load(profileId);
+        }
+
+        public void Load(string id)
+        {
+            saveKey = string.IsNullOrWhiteSpace(id) ? null : "BelowTheSurface.Fishing.v1." + id;
             data = new SaveData();
             if (saveKey != null && PlayerPrefs.HasKey(saveKey))
             {
@@ -58,6 +64,18 @@ namespace BelowTheSurface.Inventory
         private void OnDisable() => inventory.FishCaught -= Record;
 
         public Discovery Find(ItemDefinition species) => data.journal.Find(d => d.speciesId == species.ItemId);
+        public IReadOnlyList<Discovery> Journal => data.journal;
+
+        public void ApplyNetworkState(long balance, Discovery[] journal, Func<string, ItemDefinition> resolve, bool announce)
+        {
+            var previous = data.journal;
+            data.journal = new List<Discovery>(journal);
+            if (data.balance != balance) { data.balance = balance; Sold?.Invoke(); }
+            if (!announce) return;
+            foreach (var entry in journal)
+                if (!previous.Exists(d => d.speciesId == entry.speciesId) && resolve(entry.speciesId) is ItemDefinition item)
+                    Discovered?.Invoke(item);
+        }
 
         private void Record(ItemDefinition species, FishCatch fish)
         {

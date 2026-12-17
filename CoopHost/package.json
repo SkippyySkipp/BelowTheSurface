@@ -1,0 +1,8 @@
+{
+  "name": "below-the-surface-coop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "node gateway.mjs" },
+  "dependencies": { "ws": "8.23.3" }
+}

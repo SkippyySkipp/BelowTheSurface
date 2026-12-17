@@ -110,6 +110,17 @@ namespace BelowTheSurface.Inventory
         private void Sell(int row)
         {
             if (!Open || !market) return;
+            if (profile.OnlineSell != null)
+            {
+                if (row < 0) profile.OnlineSell(-1, -1);
+                else if (page * rows.Length + row < catches.Count)
+                {
+                    var entry = catches[page * rows.Length + row];
+                    for (int slot = 0; slot < inventory.Slots.Count; slot++)
+                        if (inventory.Slots[slot] == entry.slot) profile.OnlineSell(slot, entry.index);
+                }
+                return;
+            }
             int proceeds;
             if (row < 0) proceeds = profile.Sell();
             else
@@ -120,6 +131,8 @@ namespace BelowTheSurface.Inventory
             Refresh();
             if (proceeds > 0) footer.text = $"Sold   +${proceeds:N0}";
         }
+
+        public void RefreshOnline() { if (Open) Refresh(); }
 
         private void Refresh()
         {

@@ -38,6 +38,8 @@ namespace BelowTheSurface.Player
         private PlayerInventory inventory;
         private ItemDefinition equipped;
         private Transform held;
+        public bool ThirdPerson { get; set; }
+        public bool SuppressBody { get; set; }
 
         private sealed class Side
         {
@@ -67,6 +69,10 @@ namespace BelowTheSurface.Player
 
         private void Awake()
         {
+#if UNITY_SERVER
+            SuppressBody = true;
+#endif
+            if (SuppressBody) { enabled = false; return; }
             if (movement == null) movement = GetComponent<BoatTestPlayer>();
             if (view == null && Camera.main != null) view = Camera.main.transform;
             if (diverModel == null || movement == null || view == null)
@@ -107,8 +113,11 @@ namespace BelowTheSurface.Player
 
             // Keep the mask and hose out of the local camera, including at extreme pitch.
             Renderer hood = harness.Find("Hood").GetComponent<Renderer>();
-            hood.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
-            hood.enabled = castShadows;
+            if (!ThirdPerson)
+            {
+                hood.shadowCastingMode = ShadowCastingMode.ShadowsOnly;
+                hood.enabled = castShadows;
+            }
             inventory = GetComponent<PlayerInventory>();
         }
 
@@ -162,6 +171,7 @@ namespace BelowTheSurface.Player
             float lift = Mathf.Lerp(Mathf.Abs(Mathf.Sin(phase)) * stride, breath, swim);
             body.localScale = Vector3.one * bodyScale;
             body.localPosition = new Vector3(0, lift * bodyBob, -.063f - .10f * down);
+            body.localRotation = ThirdPerson ? Quaternion.Euler(68f * swim, 0, 0) : Quaternion.identity;
             harness.localRotation = Quaternion.Euler(-13f * down + breath * .55f, 0, 0);
 
             Pose(left, -1, down, breath);

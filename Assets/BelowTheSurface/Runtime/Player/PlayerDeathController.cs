@@ -20,6 +20,7 @@ namespace BelowTheSurface.Player
         [SerializeField, Min(0f)] private float respawnDelay = 3f;
 
         public bool IsDead => health != null && health.IsDead;
+        public void SetSpawn(Transform spawn) => respawnPoint = spawn;
 
         private void Awake()
         {
@@ -55,8 +56,11 @@ namespace BelowTheSurface.Player
         {
             if (movement != null)
                 movement.enabled = false;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            if (!movement || !movement.ServerControlled)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
 
             if (automaticallyRespawn)
                 StartCoroutine(RespawnAfterDelay());

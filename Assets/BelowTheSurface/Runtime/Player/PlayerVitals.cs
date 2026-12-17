@@ -26,6 +26,13 @@ namespace BelowTheSurface.Player
         public float DepthMeters { get; private set; }
         public bool HeadUnderwater { get; private set; }
 
+        public void ApplyNetworkState(float oxygen, float depth)
+        {
+            Oxygen = oxygen;
+            DepthMeters = depth;
+            HeadUnderwater = depth > .05f;
+        }
+
         private void Awake()
         {
             Oxygen = maximumOxygen;

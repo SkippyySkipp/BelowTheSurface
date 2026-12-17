@@ -1,0 +1,156 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+
+namespace BelowTheSurface.Multiplayer
+{
+    public sealed partial class CoopSession
+    {
+        private sealed class Peer
+        {
+            public Diver Diver;
+            public int Seat, Revision, SentRevision = -1;
+            public string Identity;
+        }
+
+        private readonly Dictionary<int, Peer> peers = new();
+        private readonly List<Transform> observers = new(Capacity);
+        private float nextSnapshot;
+
+        private void StartServer()
+        {
+            Application.targetFrameRate = 30;
+            local.Root.SetActive(false);
+            school.OnlineObservers = observers;
+            string endpoint = Environment.GetEnvironmentVariable("COOP_ENGINE_URL") ?? "ws://127.0.0.1:10001/engine";
+            socket = new CoopSocket(new Uri(endpoint));
+        }
+
+        private void UpdateServer()
+        {
+            if (socket.Finished)
+            {
+                Debug.LogError($"Co-op gateway disconnected. {socket.Error}");
+                Application.Quit(1);
+                enabled = false;
+                return;
+            }
+            for (int i = 0; i < 64 && socket.Read(out var raw); i++)
+            {
+                try
+                {
+                    var envelope = JsonUtility.FromJson<CoopEnvelope>(raw);
+                    if (envelope == null || envelope.peer <= 0) continue;
+                    if (envelope.left) RemovePeer(envelope.peer);
+                    else HandleInput(envelope.peer, JsonUtility.FromJson<CoopInput>(envelope.message));
+                }
+                catch (ArgumentException) { }
+            }
+            if (peers.Count == 0 || Time.unscaledTime < nextSnapshot) return;
+            nextSnapshot = Time.unscaledTime + SnapshotInterval;
+            PublishWorld();
+            foreach (var pair in peers) PublishInventory(pair.Key, pair.Value);
+        }
+
+        private void HandleInput(int id, CoopInput input)
+        {
+            if (input == null) return;
+            if (!peers.TryGetValue(id, out var peer))
+            {
+                if (input.type == "join") AddPeer(id, input);
+                return;
+            }
+            var diver = peer.Diver;
+            if (diver.Health.IsDead) return;
+            switch (input.type)
+            {
+                case "move":
+                    if (float.IsFinite(input.x) && float.IsFinite(input.z) && float.IsFinite(input.vertical) &&
+                        float.IsFinite(input.yaw) && float.IsFinite(input.pitch))
+                        diver.Motor.SetNetworkInput(new Vector2(Mathf.Clamp(input.x, -1, 1), Mathf.Clamp(input.z, -1, 1)),
+                            input.vertical, input.yaw % 360, input.pitch, input.jump);
+                    break;
+                case "select": diver.Inventory.ToggleSlot(input.slot); break;
+                case "use": diver.Inventory.UseSelectedItem(); break;
+                case "interact":
+                case "drop":
+                    string feedback = diver.Interaction.ExecuteNetworkAction(input.type == "drop");
+                    if (feedback != null) SendTo(id, new CoopState { type = "feedback", feedback = feedback });
+                    break;
+                case "sell":
+                    if (input.revision != peer.Revision) break;
+                    if (input.slot == -1) diver.Profile.Sell();
+                    else if (input.slot >= 0 && input.slot < diver.Inventory.Slots.Count)
+                        diver.Profile.Sell(diver.Inventory.Slots[input.slot], input.specimen);
+                    break;
+            }
+        }
+
+        private void AddPeer(int id, CoopInput input)
+        {
+            if (input.version != Version || !Guid.TryParseExact(input.identity, "N", out var identity) || identity == Guid.Empty)
+            {
+                SendTo(id, new CoopState { type = "rejected", feedback = "This client is incompatible with the server." });
+                return;
+            }
+            string key = identity.ToString("N");
+            if (peers.Count >= Capacity || peers.Values.Any(p => p.Identity == key))
+            {
+                SendTo(id, new CoopState { type = "rejected", feedback = "This player is already connected or the session is full." });
+                return;
+            }
+            int seat = Enumerable.Range(0, Capacity).First(index => !peers.Values.Any(p => p.Seat == index));
+            var diver = SpawnDiver(seat, true);
+            diver.Profile.Load("coop." + key);
+            var peer = new Peer { Diver = diver, Seat = seat, Identity = key };
+            diver.Inventory.Changed += () => peer.Revision++;
+            diver.Profile.Sold += () => peer.Revision++;
+            peers.Add(id, peer);
+            observers.Add(diver.Motor.View);
+            SendTo(id, new CoopState { type = "joined", peer = id });
+            PublishInventory(id, peer);
+        }
+
+        private void RemovePeer(int id)
+        {
+            if (!peers.Remove(id, out var peer)) return;
+            observers.Remove(peer.Diver.Motor.View);
+            peer.Diver.Root.SetActive(false);
+            Destroy(peer.Diver.Root);
+        }
+
+        private void PublishWorld()
+        {
+            var state = new CoopState { type = "world", time = Time.time, boatPoint = hull.position, boatRotation = hull.rotation,
+                fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
+            int index = 0;
+            foreach (var pair in peers)
+            {
+                var diver = pair.Value.Diver;
+                state.divers[index++] = new DiverPose { id = pair.Key, point = diver.Body.position, yaw = diver.Body.eulerAngles.y,
+                    pitch = diver.Motor.Pitch, movement = diver.Motor.MovementAmount, grounded = diver.Motor.IsGrounded,
+                    swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
+                    health = diver.Health.CurrentHealth };
+            }
+            SendTo(0, state);
+        }
+
+        private void PublishInventory(int id, Peer peer)
+        {
+            if (peer.SentRevision == peer.Revision) return;
+            var diver = peer.Diver;
+            SendTo(id, new CoopState { type = "inventory", selected = diver.Inventory.SelectedIndex, revision = peer.Revision,
+                slots = diver.Inventory.Slots.Select(slot => new CoopSlot { item = slot.Item ? slot.Item.ItemId : null,
+                    count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
+                balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray() });
+            peer.SentRevision = peer.Revision;
+        }
+
+        private void SendTo(int peer, CoopState state) => socket.Send(JsonUtility.ToJson(new CoopEnvelope
+        {
+            peer = peer,
+            message = JsonUtility.ToJson(state)
+        }));
+    }
+}

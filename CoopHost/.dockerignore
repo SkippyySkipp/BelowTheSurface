@@ -1,0 +1,4 @@
+.env
+node_modules
+Build/*_BackUpThisFolder_ButDontShipItWithYourGame
+Build/*_BurstDebugInformation_DoNotShip

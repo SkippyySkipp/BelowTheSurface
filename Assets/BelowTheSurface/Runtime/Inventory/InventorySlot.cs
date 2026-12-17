@@ -38,6 +38,13 @@ namespace BelowTheSurface.Inventory
             Add(Mathf.Max(1, amount), specimen);
         }
 
+        internal InventorySlot(ItemDefinition definition, int amount, IEnumerable<FishCatch> specimens)
+        {
+            item = definition;
+            quantity = amount;
+            catches.AddRange(specimens);
+        }
+
         public int Add(int amount, FishCatch? specimen = null)
         {
             int accepted = Mathf.Min(amount, item.MaximumStack - quantity);

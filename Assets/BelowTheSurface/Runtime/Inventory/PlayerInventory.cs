@@ -35,6 +35,8 @@ namespace BelowTheSurface.Inventory
         public event Action<ItemDefinition, FishCatch> FishCaught;
         public bool MenuOpen { get; set; }
         public event Action<bool> OpenStateChanged;
+        public Action<int> OnlineSelection { get; set; }
+        public Action OnlineUse { get; set; }
 
         public IReadOnlyList<InventorySlot> Slots => slots;
         public Key UseKey => useSelectedKey;
@@ -66,10 +68,30 @@ namespace BelowTheSurface.Inventory
             for (int index = 0; index < Mathf.Min(slotCapacity, 9); index++)
             {
                 if (keyboard[(Key)((int)Key.Digit1 + index)].wasPressedThisFrame)
-                    ToggleSlot(index);
+                {
+                    if (OnlineSelection == null) ToggleSlot(index);
+                    else OnlineSelection(index);
+                }
             }
             if (keyboard[toggleKey].wasPressedThisFrame) SetOpen(!IsOpen);
-            if (keyboard[useSelectedKey].wasPressedThisFrame) UseSelectedItem();
+            if (keyboard[useSelectedKey].wasPressedThisFrame)
+            {
+                if (OnlineUse == null) UseSelectedItem();
+                else OnlineUse();
+            }
+        }
+
+        public IEnumerable<ItemDefinition> StarterDefinitions
+        {
+            get { foreach (var starter in starterItems) if (starter.item) yield return starter.item; }
+        }
+
+        public void ApplyNetworkSlots(IEnumerable<InventorySlot> state, int selected)
+        {
+            slots.Clear();
+            slots.AddRange(state);
+            SelectedIndex = selected;
+            Changed?.Invoke();
         }
 
         // The hotbar and the inventory list share one selection, including empty slots.

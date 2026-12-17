@@ -34,15 +34,18 @@ namespace BelowTheSurface.Ocean
         private MaterialPropertyBlock properties;
 
         public OceanSettings Settings => settings;
-        public float WaveTime => Time.time;
+        public float NetworkTimeOffset { get; set; }
+        public float WaveTime => Time.time + NetworkTimeOffset;
 
         private void OnEnable()
         {
             Active = this;
+#if !UNITY_SERVER
             meshRenderer = GetComponent<MeshRenderer>();
             properties = new MaterialPropertyBlock();
             BuildMesh();
             ApplySettings();
+#endif
         }
 
         private void OnDisable()
@@ -67,6 +70,7 @@ namespace BelowTheSurface.Ocean
 
         private void LateUpdate()
         {
+#if !UNITY_SERVER
             if (followTarget == null && Camera.main != null)
                 followTarget = Camera.main.transform;
 
@@ -80,6 +84,7 @@ namespace BelowTheSurface.Ocean
             }
 
             ApplySettings();
+#endif
         }
 
         public void Configure(OceanSettings newSettings, Material material, Transform target = null)

@@ -30,6 +30,22 @@ namespace BelowTheSurface.Player
         public float HealthNormalized => maximumHealth > 0f ? CurrentHealth / maximumHealth : 0f;
         public bool IsDead { get; private set; }
 
+        public void ApplyNetworkState(float health)
+        {
+            bool wasDead = IsDead;
+            IsDead = health <= 0;
+            if (CurrentHealth != health)
+            {
+                CurrentHealth = health;
+                HealthChanged?.Invoke(health);
+            }
+            if (IsDead != wasDead)
+            {
+                if (IsDead) Died?.Invoke();
+                else Revived?.Invoke();
+            }
+        }
+
         private void Awake()
         {
             if (vitals == null)

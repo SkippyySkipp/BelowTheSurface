@@ -23,8 +23,9 @@ namespace BelowTheSurface.Player
         private FishingHUD hud;
         private ItemDefinition targetItem;
         private string feedback, boardHint, catchHint, marketHint, pickupHint;
+        public System.Action<bool> OnlineAction { get; set; }
 
-        private void Start()
+        private void Awake()
         {
             inventory = GetComponent<PlayerInventory>();
             vitals = GetComponent<PlayerVitals>();
@@ -53,8 +54,9 @@ namespace BelowTheSurface.Player
                 return;
             }
             if (motor.enabled && school && keyboard != null && keyboard[inventory.DropFishKey].wasPressedThisFrame &&
-                school.Drop(inventory, eye, motor.IsSwimming))
+                (OnlineAction != null || school.Drop(inventory, eye, motor.IsSwimming)))
             {
+                OnlineAction?.Invoke(true);
                 feedbackUntil = 0;
                 Show(null);
                 return;
@@ -67,6 +69,7 @@ namespace BelowTheSurface.Player
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
             if (school && school.FindDrop(eye, reach, minDot, out int drop))
             {
+                if (pressed && OnlineAction != null) { OnlineAction(false); return; }
                 Show(!pressed ? pickupHint : school.PickUp(drop, inventory) ? null : "Inventory full");
                 return;
             }
@@ -86,20 +89,51 @@ namespace BelowTheSurface.Player
             }
             if (target >= 0 && pressed)
             {
-                feedback = school.Catch(target, inventory) ? "+1   " + targetItem.DisplayName : "Inventory full";
-                feedbackUntil = Time.time + 1.15f;
+                if (OnlineAction != null) OnlineAction(false);
+                else ReceiveFeedback(school.Catch(target, inventory) ? "+1   " + targetItem.DisplayName : "Inventory full");
             }
 
-            // Distance to the hull, not to the aft spawn. The bow is also a valid boarding point.
-            bool board = false;
-            if (entry && !vitals.HeadUnderwater)
+            bool board = CanBoard();
+            if (board && pressed && target < 0)
             {
-                Vector3 p = entry.root.InverseTransformPoint(transform.position);
-                float end = Mathf.Clamp(p.z, -2.1f, 2.1f);
-                board = new Vector2(p.x, p.z - end).sqrMagnitude < 2.1f * 2.1f;
-                if (board && pressed) motor.Board(entry);
+                if (OnlineAction != null) OnlineAction(false);
+                else motor.Board(entry);
             }
             Show(Time.time < feedbackUntil ? feedback : target >= 0 ? catchHint : board ? boardHint : null);
+        }
+
+        public void SetBoardingPoint(Transform point) => entry = point;
+
+        public void ReceiveFeedback(string message)
+        {
+            feedback = message;
+            feedbackUntil = Time.time + 1.15f;
+        }
+
+        public string ExecuteNetworkAction(bool drop)
+        {
+            if (!motor.enabled || !school) return null;
+            if (drop)
+            {
+                school.Drop(inventory, eye, motor.IsSwimming);
+                return null;
+            }
+            float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
+            if (school.FindDrop(eye, reach, minDot, out int loose))
+                return school.PickUp(loose, inventory) ? "Fish recovered" : "Inventory full";
+            if (!motor.IsSwimming) return null;
+            int fish = vitals.HeadUnderwater ? school.FindTarget(eye, reach, minDot) : -1;
+            if (fish >= 0) return school.Catch(fish, inventory) ? "+1   " + school.SpeciesAt(fish).DisplayName : "Inventory full";
+            if (CanBoard()) motor.Board(entry);
+            return null;
+        }
+
+        private bool CanBoard()
+        {
+            if (!entry || vitals.HeadUnderwater) return false;
+            Vector3 p = entry.root.InverseTransformPoint(transform.position);
+            float end = Mathf.Clamp(p.z, -2.1f, 2.1f);
+            return new Vector2(p.x, p.z - end).sqrMagnitude < 2.1f * 2.1f;
         }
 
         private void Show(string label)

@@ -49,6 +49,15 @@ namespace BelowTheSurface.Player
         private Quaternion previousPlatformRotation;
         private bool skipLookThisFrame;
         private bool menuOpen;
+        private Vector2 onlineMove;
+        private float onlineVertical;
+        private float onlineInputAt;
+        public bool ServerControlled { get; set; }
+        public bool Replica { get; set; }
+        public bool RemoteAvatar { get; set; }
+        public bool MenuOpen => menuOpen;
+        public Transform View => view;
+        public float Pitch => pitch;
 
         public bool IsSwimming { get; private set; }
         public bool IsGrounded { get; private set; }
@@ -66,17 +75,18 @@ namespace BelowTheSurface.Player
         private void Start()
         {
             if (view != null) pitch = Mathf.DeltaAngle(0f, view.localEulerAngles.x);
-            SetCursorLocked(lockCursorOnStart);
+            if (!ServerControlled && !Replica) SetCursorLocked(lockCursorOnStart);
         }
 
         private void Update()
         {
             skipLookThisFrame = false;
-            if (!menuOpen)
+            if (!ServerControlled && !RemoteAvatar && !menuOpen)
             {
                 HandleCursor();
                 HandleLook();
             }
+            if (Replica) return;
             UpdateSwimmingState();
 
             if (!IsSwimming)
@@ -112,7 +122,25 @@ namespace BelowTheSurface.Player
         public void SetMenuOpen(bool open)
         {
             menuOpen = open;
-            SetCursorLocked(!open && enabled);
+            if (!ServerControlled) SetCursorLocked(!open && enabled);
+        }
+
+        public void SetNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump)
+        {
+            onlineMove = Vector2.ClampMagnitude(move, 1f);
+            onlineVertical = Mathf.Clamp(vertical, -1f, 1f);
+            onlineInputAt = Time.unscaledTime;
+            transform.rotation = Quaternion.Euler(0, yaw, 0);
+            pitch = Mathf.Clamp(lookPitch, pitchLimits.x, pitchLimits.y);
+            view.localRotation = Quaternion.Euler(pitch, 0, 0);
+            if (jump && enabled) lastJumpPressedTime = Time.time;
+        }
+
+        public void SetNetworkState(bool swimming, bool grounded, float movement)
+        {
+            IsSwimming = swimming;
+            IsGrounded = grounded;
+            MovementAmount = movement;
         }
 
         private void HandleCursor()
@@ -170,20 +198,28 @@ namespace BelowTheSurface.Player
 
         private void HandleMovement()
         {
-            Keyboard keyboard = Keyboard.current;
+            Keyboard keyboard = ServerControlled ? null : Keyboard.current;
             Vector2 input = Vector2.zero;
+            float vertical = 0f;
+            if (ServerControlled && Time.unscaledTime - onlineInputAt < .35f)
+            {
+                input = onlineMove;
+                vertical = onlineVertical;
+            }
             if (!menuOpen && keyboard != null)
             {
                 input.x = (keyboard.dKey.isPressed ? 1f : 0f) - (keyboard.aKey.isPressed ? 1f : 0f);
                 input.y = (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f);
                 input = Vector2.ClampMagnitude(input, 1f);
+                vertical = (keyboard.spaceKey.isPressed ? 1f : 0f) -
+                    (keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed ? 1f : 0f);
                 if (keyboard.spaceKey.wasPressedThisFrame)
                     lastJumpPressedTime = Time.time;
             }
 
             MovementAmount = input.magnitude;
             if (IsSwimming)
-                MoveSwimming(input, keyboard);
+                MoveSwimming(input, vertical);
             else
                 MoveWalking(input);
         }
@@ -217,13 +253,8 @@ namespace BelowTheSurface.Player
                 verticalVelocity = -2f;
         }
 
-        private void MoveSwimming(Vector2 input, Keyboard keyboard)
+        private void MoveSwimming(Vector2 input, float verticalInput)
         {
-            float verticalInput = 0f;
-            if (menuOpen) keyboard = null;
-            if (keyboard != null)
-                verticalInput = (keyboard.spaceKey.isPressed ? 1f : 0f) - (keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed ? 1f : 0f);
-
             Vector3 forward = swimInViewDirection && view != null ? view.forward : transform.forward;
             Vector3 desiredDirection = forward * input.y + transform.right * input.x + Vector3.up * verticalInput;
             if (desiredDirection.sqrMagnitude > 1f)
