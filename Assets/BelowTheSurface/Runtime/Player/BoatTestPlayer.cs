@@ -44,7 +44,9 @@ namespace BelowTheSurface.Player
         private float pitch;
         private float lastGroundedTime = float.NegativeInfinity;
         private float lastJumpPressedTime = float.NegativeInfinity;
-        private Transform groundPlatform;
+        private Rigidbody groundPlatform;
+        private Vector3 platformDelta;
+        public bool OnDeck => groundPlatform && IsGrounded && !IsSwimming;
         private Vector3 previousPlatformPosition;
         private Quaternion previousPlatformRotation;
         private bool skipLookThisFrame;
@@ -56,7 +58,7 @@ namespace BelowTheSurface.Player
         public float GroundedAge => Mathf.Min(10, simulationTime - lastGroundedTime);
         public float JumpAge => Mathf.Min(10, simulationTime - lastJumpPressedTime);
 
-        public void RestoreMotion(Vector3 point, Vector3 velocity, float fallSpeed, float groundedAge, float jumpAge)
+        public void RestoreMotion(Vector3 point, Vector3 velocity, float fallSpeed, float groundedAge, float jumpAge, Rigidbody platform)
         {
             controller.enabled = false;
             transform.position = point;
@@ -65,7 +67,12 @@ namespace BelowTheSurface.Player
             verticalVelocity = fallSpeed;
             lastGroundedTime = simulationTime - groundedAge;
             lastJumpPressedTime = simulationTime - jumpAge;
-            groundPlatform = null;
+            groundPlatform = platform;
+            if (platform)
+            {
+                previousPlatformPosition = platform.position;
+                previousPlatformRotation = platform.rotation;
+            }
         }
 
         public bool ServerControlled { get; set; }
@@ -105,11 +112,7 @@ namespace BelowTheSurface.Player
             if (Replica || ServerControlled) return;
             simulationTime = Time.time;
             stepSeconds = Time.deltaTime;
-            UpdateSwimmingState();
-
-            if (!IsSwimming)
-                ApplyPlatformMotion();
-            ProbeGround();
+            PrepareMovement();
             HandleMovement();
 
             swimAnimation?.SetMovementState(IsSwimming, MovementAmount);
@@ -152,9 +155,7 @@ namespace BelowTheSurface.Player
             pitch = Mathf.Clamp(lookPitch, pitchLimits.x, pitchLimits.y);
             view.localRotation = Quaternion.Euler(pitch, 0, 0);
             if (jump) lastJumpPressedTime = simulationTime;
-            UpdateSwimmingState();
-            if (!IsSwimming) ApplyPlatformMotion();
-            ProbeGround();
+            PrepareMovement();
             MoveWithInput(Vector2.ClampMagnitude(move, 1), Mathf.Clamp(vertical, -1, 1));
         }
 
@@ -208,6 +209,14 @@ namespace BelowTheSurface.Player
             view.localRotation = Quaternion.Euler(pitch, 0f, 0f);
         }
 
+        private void PrepareMovement()
+        {
+            platformDelta = Vector3.zero;
+            if (groundPlatform) ApplyPlatformMotion();
+            ProbeGround();
+            UpdateSwimmingState();
+        }
+
         private void UpdateSwimmingState()
         {
             if (!WaterHeightSampler.TrySample(transform.position, out WaterSample water))
@@ -217,7 +226,7 @@ namespace BelowTheSurface.Player
             }
 
             float feetDepth = water.height - transform.position.y;
-            IsSwimming = IsSwimming ? feetDepth > swimExitDepth : feetDepth > swimEnterDepth;
+            IsSwimming = !groundPlatform && (IsSwimming ? feetDepth > swimExitDepth : feetDepth > swimEnterDepth);
             if (IsSwimming)
             {
                 groundPlatform = null;
@@ -267,6 +276,7 @@ namespace BelowTheSurface.Player
             if (bufferedJump && canJump)
             {
                 verticalVelocity = Mathf.Sqrt(jumpHeight * 2f * gravity);
+                groundPlatform = null;
                 lastJumpPressedTime = float.NegativeInfinity;
                 lastGroundedTime = float.NegativeInfinity;
                 IsGrounded = false;
@@ -277,7 +287,7 @@ namespace BelowTheSurface.Player
             }
 
             verticalVelocity -= gravity * stepSeconds;
-            CollisionFlags flags = controller.Move((movementVelocity + Vector3.up * verticalVelocity) * stepSeconds);
+            CollisionFlags flags = controller.Move(platformDelta + (movementVelocity + Vector3.up * verticalVelocity) * stepSeconds);
             if ((flags & CollisionFlags.Below) != 0 && verticalVelocity < 0f)
                 verticalVelocity = -2f;
         }
@@ -299,20 +309,18 @@ namespace BelowTheSurface.Player
 
         private void ProbeGround()
         {
-            if (IsSwimming)
-                return;
-
             // Start above the deck. Sphere casts ignore colliders they overlap at the origin.
             float radius = Mathf.Max(0.08f, controller.radius * 0.8f);
             const float lift = .12f;
             Vector3 origin = transform.position + Vector3.up * (radius + lift);
             bool hitGround = Physics.SphereCast(origin, radius, Vector3.down, out RaycastHit hit,
                 groundProbeDistance + lift, ~0, QueryTriggerInteraction.Ignore);
-            IsGrounded = controller.isGrounded || hitGround;
+            hitGround &= hit.normal.y >= Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad) && verticalVelocity <= 0f;
+            IsGrounded = verticalVelocity <= 0f && (controller.isGrounded || hitGround);
             if (IsGrounded)
                 lastGroundedTime = simulationTime;
 
-            Transform candidate = hitGround && hit.rigidbody != null ? hit.rigidbody.transform : null;
+            Rigidbody candidate = hitGround && hit.rigidbody && hit.rigidbody.TryGetComponent<Boats.BoatController>(out _) ? hit.rigidbody : null;
             if (candidate == groundPlatform)
                 return;
 
@@ -332,7 +340,7 @@ namespace BelowTheSurface.Player
             Quaternion rotationDelta = groundPlatform.rotation * Quaternion.Inverse(previousPlatformRotation);
             Vector3 relative = transform.position - previousPlatformPosition;
             Vector3 target = groundPlatform.position + rotationDelta * relative;
-            controller.Move(target - transform.position);
+            platformDelta = target - transform.position;
             transform.Rotate(Vector3.up, Mathf.DeltaAngle(0f, rotationDelta.eulerAngles.y), Space.World);
             previousPlatformPosition = groundPlatform.position;
             previousPlatformRotation = groundPlatform.rotation;

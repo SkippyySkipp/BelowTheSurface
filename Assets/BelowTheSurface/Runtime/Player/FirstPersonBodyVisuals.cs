@@ -38,6 +38,23 @@ namespace BelowTheSurface.Player
         private PlayerInventory inventory;
         private ItemDefinition equipped;
         private Transform held;
+        [SerializeField] private Material hoseMaterial, nozzleMaterial;
+        private FishingProfile profile;
+        private DiveInteraction interaction;
+        private LineRenderer hose;
+        private Transform nozzle;
+        private int actionSequence;
+        private float actionStart = -10f;
+        private bool climbing;
+        public bool NetworkVacuum { get; set; }
+
+        public void ObserveAction(int sequence, bool climb)
+        {
+            if (sequence == actionSequence) return;
+            actionSequence = sequence;
+            climbing = climb;
+            actionStart = Time.time;
+        }
         public bool ThirdPerson { get; set; }
         public bool SuppressBody { get; set; }
 
@@ -119,6 +136,8 @@ namespace BelowTheSurface.Player
                 hood.enabled = castShadows;
             }
             inventory = GetComponent<PlayerInventory>();
+            profile = GetComponent<FishingProfile>();
+            interaction = GetComponent<DiveInteraction>();
         }
 
         private void OnEnable()
@@ -180,11 +199,65 @@ namespace BelowTheSurface.Player
 
             Pose(left, -1, down, breath);
             Pose(right, 1, down, breath);
+            if (!movement.Replica) ObserveAction(interaction.ActionSequence, interaction.LastActionClimb);
+            float progress = Mathf.Clamp01((Time.time - actionStart) / (climbing ? .85f : .4f));
+            if (progress < 1)
+            {
+                float reach = Mathf.Sin(Mathf.PI * progress);
+                right.sleeve.Rotate(-55f * reach, 0, 0);
+                right.forearm.Rotate(36f * reach, 0, 0);
+                if (climbing)
+                {
+                    left.sleeve.Rotate(-68f * Mathf.Sin(Mathf.PI * progress * progress), 0, 0);
+                    left.thigh.Rotate(-32f * reach, 0, 0);
+                    body.localPosition += Vector3.down * (.38f * (1 - progress));
+                }
+            }
+            UpdateHose(ThirdPerson ? NetworkVacuum : profile.UsingVacuum);
             if (held != null)
             {
                 // Keep the label facing the diver while the palm carries the item.
                 held.rotation = transform.rotation * Quaternion.Euler(down * 69f, 0, 2f * breath)
                     * equipped.GripRotation;
+            }
+        }
+
+        private void UpdateHose(bool active)
+        {
+            if (!active || !profile.HoseAnchor)
+            {
+                if (nozzle && nozzle.gameObject.activeSelf) nozzle.gameObject.SetActive(false);
+                return;
+            }
+            if (!nozzle)
+            {
+                var tool = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+                tool.name = "Vacuum intake";
+                var collider = tool.GetComponent<Collider>();
+                collider.enabled = false;
+                Destroy(collider);
+                nozzle = tool.transform;
+                nozzle.SetParent(right.glove, false);
+                nozzle.localScale = new Vector3(.115f, .16f, .115f);
+                tool.GetComponent<Renderer>().sharedMaterial = nozzleMaterial;
+                var tube = new GameObject("Supply hose");
+                tube.transform.SetParent(nozzle, false);
+                hose = tube.AddComponent<LineRenderer>();
+                hose.generateLightingData = true;
+                hose.sharedMaterial = hoseMaterial;
+                hose.widthMultiplier = .043f;
+                hose.positionCount = 9;
+                hose.shadowCastingMode = ShadowCastingMode.Off;
+            }
+            if (!nozzle.gameObject.activeSelf) nozzle.gameObject.SetActive(true);
+            nozzle.up = ThirdPerson ? transform.forward : view.forward;
+            Vector3 end = nozzle.position - nozzle.up * .15f;
+            Vector3 start = profile.HoseAnchor.position;
+            float sag = Mathf.Min(2f, Vector3.Distance(start, end) * .09f);
+            for (int i = 0; i < hose.positionCount; i++)
+            {
+                float t = i / (float)(hose.positionCount - 1);
+                hose.SetPosition(i, Vector3.Lerp(start, end, t) + Vector3.down * (4 * t * (1 - t) * sag));
             }
         }
 

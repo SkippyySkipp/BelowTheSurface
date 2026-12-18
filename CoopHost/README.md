@@ -1,6 +1,8 @@
 # Below The Surface private co-op
 
-The Windows client opens `OceanTest`. Press **F8**, enter the HTTPS address and private join code, and select **Join session**. Share those details and the same client build with up to three friends. Solo play uses its existing profile and works offline.
+The Windows client opens `OceanTest`. Press **F8**, enter the private server name (initially **Jimmy's Dive**) and join code, then select **Join session**. Share the name and code with up to three friends. Host operators can rename a server or add another named host in `Assets/BelowTheSurface/Resources/PrivateServers.json`. Distribute the same directory with each client. Change the private code using the host's `COOP_JOIN_CODE` environment variable.
+
+At the fish market press **T** for the next oxygen tank or **V** for the hose vacuum. Prices and tank capacities are on the player's Fishing Profile. With the vacuum purchased, deselect your held item, swim within hose range, aim at a fish and press **E**. The boat holds the actual catches for the session. **Sell All** sells your carried fish and the shared hold to the player making the sale.
 
 ## Server build
 

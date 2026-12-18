@@ -19,6 +19,13 @@ namespace BelowTheSurface.Player
         private PlayerInventory inventory;
         private PlayerVitals vitals;
         private BoatTestPlayer motor;
+        private FishingProfile profile;
+        [SerializeField, Min(1)] private float suctionReach = 5f;
+        [SerializeField, Min(.1f)] private float catchInterval = .35f;
+        private float nextCatch;
+        public int ActionSequence { get; private set; }
+        public bool LastActionClimb { get; private set; }
+        private float CatchReach => profile.UsingVacuum ? suctionReach : reach;
         private float feedbackUntil;
         private FishingHUD hud;
         private ItemDefinition targetItem;
@@ -30,6 +37,7 @@ namespace BelowTheSurface.Player
             inventory = GetComponent<PlayerInventory>();
             vitals = GetComponent<PlayerVitals>();
             motor = GetComponent<BoatTestPlayer>();
+            profile = GetComponent<FishingProfile>();
             boardHint = $"[ {interact} ]   Climb aboard";
             hud = GetComponent<FishingHUD>();
             marketHint = $"[ {interact} ]   Fish market";
@@ -71,7 +79,7 @@ namespace BelowTheSurface.Player
             if (school && school.FindDrop(eye, reach, minDot, out int drop))
             {
                 if (pressed && OnlineAction != null) { OnlineAction(false); return; }
-                Show(!pressed ? pickupHint : school.PickUp(drop, inventory) ? null : "Inventory full");
+                Show(!pressed ? pickupHint : PickUp(drop));
                 return;
             }
             if (!motor.IsSwimming)
@@ -82,26 +90,26 @@ namespace BelowTheSurface.Player
                 return;
             }
             int target = school && vitals.HeadUnderwater
-                ? school.FindTarget(eye, reach, minDot) : -1;
+                ? school.FindTarget(eye, CatchReach, minDot) : -1;
             if (target >= 0 && targetItem != school.SpeciesAt(target))
             {
                 targetItem = school.SpeciesAt(target);
                 catchHint = $"[ {interact} ]   Catch {targetItem.DisplayName}";
             }
-            if (target >= 0 && !inventory.NetEquipped) { Show("Equip fishing net to catch"); return; }
+            if (target >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) { Show("Equip fishing net to catch"); return; }
             if (target >= 0 && pressed)
             {
                 if (OnlineAction != null) OnlineAction(false);
-                else ReceiveFeedback(school.Catch(target, inventory) ? "+1   " + targetItem.DisplayName : "Inventory full");
+                else ReceiveFeedback(TakeFish(target));
             }
 
             bool board = CanBoard();
             if (board && pressed && target < 0)
             {
                 if (OnlineAction != null) OnlineAction(false);
-                else motor.Board(entry);
+                else Climb();
             }
-            Show(Time.time < feedbackUntil ? feedback : target >= 0 ? catchHint : board ? boardHint : null);
+            Show(Time.time < feedbackUntil ? feedback : target >= 0 ? (profile.UsingVacuum ? "[E] Vacuum to boat" : catchHint) : board ? boardHint : null);
         }
 
         public void SetBoardingPoint(Transform point) => entry = point;
@@ -122,13 +130,40 @@ namespace BelowTheSurface.Player
             }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
             if (school.FindDrop(eye, reach, minDot, out int loose))
-                return school.PickUp(loose, inventory) ? "Fish recovered" : "Inventory full";
+                return PickUp(loose);
             if (!motor.IsSwimming) return null;
-            int fish = vitals.HeadUnderwater ? school.FindTarget(eye, reach, minDot) : -1;
-            if (fish >= 0 && !inventory.NetEquipped) return "Equip fishing net to catch";
-            if (fish >= 0) return school.Catch(fish, inventory) ? "+1   " + school.SpeciesAt(fish).DisplayName : "Inventory full";
-            if (CanBoard()) motor.Board(entry);
+            int fish = vitals.HeadUnderwater ? school.FindTarget(eye, CatchReach, minDot) : -1;
+            if (fish >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) return "Equip fishing net to catch";
+            if (fish >= 0) return TakeFish(fish);
+            if (CanBoard()) Climb();
             return null;
+        }
+
+        private string PickUp(int index)
+        {
+            if (!school.PickUp(index, inventory)) return "Inventory full";
+            LastActionClimb = false;
+            ActionSequence++;
+            return "Fish recovered";
+        }
+
+        private string TakeFish(int index)
+        {
+            if (Time.time < nextCatch) return null;
+            bool vacuum = profile.UsingVacuum;
+            if (!school.Catch(index, inventory, vacuum ? profile : null))
+                return vacuum ? "Boat hold full" : "Inventory full";
+            nextCatch = Time.time + catchInterval;
+            LastActionClimb = false;
+            ActionSequence++;
+            return (vacuum ? "Boat hold +1   " : "+1   ") + school.SpeciesAt(index).DisplayName;
+        }
+
+        private void Climb()
+        {
+            motor.Board(entry);
+            LastActionClimb = true;
+            ActionSequence++;
         }
 
         private bool CanBoard()

@@ -388,14 +388,16 @@ namespace BelowTheSurface.Ocean
 
         public ItemDefinition SpeciesAt(int index) => school[index].species;
 
-        public bool Catch(int index, PlayerInventory inventory)
+        public bool Catch(int index, PlayerInventory inventory, FishingProfile vacuum = null)
         {
             if (index < 0 || index >= school.Count) return false;
             Fish fish = school[index];
             if (!fish.body.gameObject.activeSelf) return false;
             float surface = WaterHeightSampler.Sample(fish.body.position).height;
             float depth = Mathf.Max(0, surface - fish.body.position.y);
-            if (!inventory.AddFish(fish.species, fish.length, depth)) return false;
+            bool caught = vacuum ? vacuum.StoreCatch(fish.species, new FishCatch(fish.species, fish.length, depth))
+                : inventory.AddFish(fish.species, fish.length, depth);
+            if (!caught) return false;
             fish.body.gameObject.SetActive(false);
             fish.returnAt = Time.time + fish.zone.respawnSeconds;
             return true;

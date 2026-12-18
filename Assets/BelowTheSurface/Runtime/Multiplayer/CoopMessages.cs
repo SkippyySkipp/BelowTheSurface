@@ -38,12 +38,16 @@ namespace BelowTheSurface.Multiplayer
         public Vector3 point;
         public float yaw, pitch, movement, oxygen, depth, health;
         public bool swimming, grounded;
+        public bool onDeck, vacuum, climb;
+        public int actionSequence;
     }
 
     [Serializable] internal sealed class CoopState
     {
         public string type, feedback;
         public int packLevel;
+        public int tankLevel, holdCount, holdValue;
+        public bool hasVacuum, supportsGear;
         public int peer, selected, revision;
         public float time;
         public long balance;

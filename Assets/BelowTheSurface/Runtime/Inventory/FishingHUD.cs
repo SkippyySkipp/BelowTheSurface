@@ -76,9 +76,20 @@ namespace BelowTheSurface.Inventory
 
         private void Update()
         {
-            if (!Open || !market || UnityEngine.InputSystem.Keyboard.current?.bKey.wasPressedThisFrame != true) return;
-            if (profile.RequestUpgrade != null) profile.RequestUpgrade();
-            else if (profile.BuyBackpack()) Refresh();
+            var keys = UnityEngine.InputSystem.Keyboard.current;
+            if (!Open || !market || keys == null) return;
+            if (keys.bKey.wasPressedThisFrame)
+            {
+                if (profile.RequestUpgrade != null) profile.RequestUpgrade();
+                else if (profile.BuyBackpack()) Refresh();
+            }
+            else if (profile.GearAvailable && (keys.tKey.wasPressedThisFrame || keys.vKey.wasPressedThisFrame))
+            {
+                bool vacuum = keys.vKey.wasPressedThisFrame;
+                if (profile.OnlineGearPurchase != null) profile.OnlineGearPurchase(vacuum);
+                else if (profile.BuyGear(vacuum)) Refresh();
+                else footer.text = "Purchase unavailable. Check your balance and owned equipment.";
+            }
         }
 
         private void LateUpdate()
@@ -128,15 +139,13 @@ namespace BelowTheSurface.Inventory
                 }
                 return;
             }
-            int proceeds;
-            if (row < 0) proceeds = profile.Sell();
+            if (row < 0) profile.Sell();
             else
             {
                 var entry = catches[page * rows.Length + row];
-                proceeds = profile.Sell(entry.slot, entry.index);
+                profile.Sell(entry.slot, entry.index);
             }
             Refresh();
-            if (proceeds > 0) footer.text = $"Sold   +${proceeds:N0}" + (profile.PackMaxed ? "" : $"     [B] Backpack   ${profile.UpgradePrice}");
         }
 
         public void RefreshOnline() { if (Open) Refresh(); }
@@ -163,8 +172,10 @@ namespace BelowTheSurface.Inventory
             title.text = market ? "Fish market" : "Dive journal";
             summary.text = market ? $"{count} fish    /    ${total:N0}" : $"{known} / {species.Count} discovered";
             sellAll.gameObject.SetActive(market);
-            sellAll.interactable = count > 0;
-            empty.gameObject.SetActive(count == 0);
+            int stored = profile.Boat ? profile.Boat.HoldCount : 0;
+            if (market && stored > 0) summary.text += $"    Hold {stored} (${profile.Boat.HoldValue})";
+            sellAll.interactable = count > 0 || stored > 0;
+            empty.gameObject.SetActive(count == 0 && (!market || stored == 0));
             footer.text = market ? (profile.PackMaxed ? $"Backpack full size · {inventory.FishCapacity} fish"
                 : $"[B] Upgrade backpack   ${profile.UpgradePrice}   ·   {inventory.FishCapacity} fish capacity") : "Catch a species to record it.";
             for (int i = 0; i < rows.Length; i++)
@@ -193,6 +204,11 @@ namespace BelowTheSurface.Inventory
                         ? $"{record.caught} caught    /    Best {record.longest * 100:F0} cm    /    First at {record.firstDepth:F1} m"
                         : Habitat(item);
                 }
+            }
+            if (market && profile.GearAvailable)
+            {
+                footer.resizeTextForBestFit = true;
+                footer.text = $"[B] Pack {(profile.PackMaxed ? "max" : "$" + profile.UpgradePrice)}   {profile.TankOffer}   {profile.VacuumOffer}";
             }
         }
 

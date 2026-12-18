@@ -1352,6 +1352,8 @@ MonoBehaviour:
   movement: {fileID: 303266170}
   view: {fileID: 373035125}
   diverModel: {fileID: 919132149155446097, guid: 3042b3f0a70b72949bb1f5af7d6a6bea, type: 3}
+  hoseMaterial: {fileID: 2100000, guid: a4d07c7bd4601e648bd3a701dc368a58, type: 2}
+  nozzleMaterial: {fileID: 2100000, guid: f03a77b1ab5445c46aabf436d0d3b573, type: 2}
   suitColor: {r: 0.06666667, g: 0.33333334, b: 0.41568628, a: 1}
   accentColor: {r: 1, g: 0.40392157, b: 0.14117648, a: 1}
   gloveColor: {r: 0.14117648, g: 0.20784314, b: 0.28627452, a: 1}

@@ -161,6 +161,10 @@ Shader "BelowTheSurface/StylizedOcean"
                 half3 water = lerp(_DeepColor.rgb, _ShallowColor.rgb, saturate(shallow + scattering));
                 half sunlight = saturate(dot(N, sun.direction)) * sun.shadowAttenuation;
                 water *= 0.56h + sunlight * 0.74h;
+                // Sunlit swell crests transmit more turquoise light than the wave troughs.
+                half backlight = saturate(dot(-viewDir.xz, sun.direction.xz));
+                half rim = smoothstep(0.32h, 0.88h, crestLight) * backlight * sun.shadowAttenuation;
+                water += _ShallowColor.rgb * sun.color * rim * (0.4h + 0.35h * noise);
 
                 // Keep the reflection above the horizon even on the backs of steep ripples.
                 half3 ray = reflect(-viewDir, N);
@@ -179,6 +183,8 @@ Shader "BelowTheSurface/StylizedOcean"
                 half foam = smoothstep(0.54h, 1.0h, edge + (noise - 0.5h) * 1.35h);
                 half peak = smoothstep(_FoamParams.z, _FoamParams.z + 0.14h, input.crest + (noise - 0.5h) * 0.36h);
                 foam = saturate(max(foam, peak * _FoamParams.y)) * (1 - smoothstep(35, 95, eyeDistance));
+                half lace = smoothstep(0.38h, 0.58h, chop.b + swell.b * 0.18h);
+                foam *= lerp(0.45h, 1.0h, lace);
                 color = lerp(color, _FoamColor.rgb, foam * _FoamColor.a);
                 color = lerp(color, unity_FogColor.rgb, 0.52h * smoothstep(45, 480, eyeDistance));
                 color = MixFog(color, input.fogFactor);

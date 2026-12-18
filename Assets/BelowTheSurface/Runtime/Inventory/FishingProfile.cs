@@ -22,6 +22,8 @@ namespace BelowTheSurface.Inventory
         {
             public long balance;
             public int packLevel;
+            public int tankLevel;
+            public bool vacuum;
             public List<Discovery> journal = new();
         }
 
@@ -33,6 +35,55 @@ namespace BelowTheSurface.Inventory
         private string saveKey;
         private PlayerInventory inventory;
         private BoatTestPlayer motor;
+        private PlayerVitals vitals;
+        public Boats.BoatPrefab Boat { get; private set; }
+        public Transform HoseAnchor => sellingStation;
+
+        [Serializable] private struct TankTier
+        {
+            [Min(1)] public int price, capacity;
+            public TankTier(int price, int capacity) { this.price = price; this.capacity = capacity; }
+        }
+        [SerializeField] private TankTier[] tanks = { new TankTier(125, 150), new TankTier(300, 220) };
+        [SerializeField, Min(1)] private int vacuumPrice = 450;
+        [SerializeField, Min(1)] private float hoseLength = 100;
+        public int TankLevel => data.tankLevel;
+        public bool HasVacuum => data.vacuum;
+        public bool UsingVacuum => HasVacuum && Boat && sellingStation && motor.IsSwimming &&
+            (inventory.SelectedSlot == null || inventory.SelectedSlot.IsEmpty) &&
+            (transform.position - sellingStation.position).sqrMagnitude <= hoseLength * hoseLength;
+        public string TankOffer => TankLevel >= tanks.Length ? "Tank max" : $"[T] {tanks[TankLevel].capacity} O₂ ${tanks[TankLevel].price}";
+        public string VacuumOffer => HasVacuum ? "Vacuum: empty hand + E" : $"[V] Vacuum ${vacuumPrice}";
+        public Action<bool> OnlineGearPurchase { get; set; }
+        public bool GearAvailable { get; set; } = true;
+
+        internal void SetGear(int tankLevel, bool vacuum)
+        {
+            data.tankLevel = Mathf.Clamp(tankLevel, 0, tanks.Length);
+            data.vacuum = vacuum;
+            vitals.SetTankCapacity(TankLevel == 0 ? 0 : tanks[TankLevel - 1].capacity);
+        }
+
+        public bool BuyGear(bool vacuum)
+        {
+            if (!AtStation || (vacuum ? HasVacuum || !Boat : TankLevel >= tanks.Length)) return false;
+            int price = vacuum ? vacuumPrice : tanks[TankLevel].price;
+            if (price < 1 || Balance < price) return false;
+            data.balance -= price;
+            SetGear(TankLevel + (vacuum ? 0 : 1), vacuum || HasVacuum);
+            if (!vacuum) vitals.RefillOxygen();
+            Save();
+            Sold?.Invoke();
+            return true;
+        }
+
+        internal bool StoreCatch(ItemDefinition species, FishCatch specimen)
+        {
+            if (!UsingVacuum || !Boat.Store(species, specimen)) return false;
+            Record(species, specimen);
+            Sold?.Invoke();
+            return true;
+        }
 
         [SerializeField, Min(1)] private int upgradePrice = 100;
         [SerializeField, Min(1)] private int fishPerUpgrade = 5;
@@ -70,6 +121,8 @@ namespace BelowTheSurface.Inventory
         {
             inventory = GetComponent<PlayerInventory>();
             motor = GetComponent<BoatTestPlayer>();
+            vitals = GetComponent<PlayerVitals>();
+            if (sellingStation) Boat = sellingStation.GetComponentInParent<Boats.BoatPrefab>();
             Load(profileId);
         }
 
@@ -84,6 +137,7 @@ namespace BelowTheSurface.Inventory
                 data.journal ??= new List<Discovery>();
             }
             SetPackLevel(data.packLevel);
+            SetGear(data.tankLevel, data.vacuum);
         }
 
         private void OnEnable() => inventory.FishCaught += Record;
@@ -121,6 +175,7 @@ namespace BelowTheSurface.Inventory
         {
             if (!AtStation) return 0;
             int proceeds = inventory.RemoveCatch(slot, index);
+            if (slot == null && Boat) proceeds += Boat.Unload();
             if (proceeds <= 0) return 0;
             data.balance += proceeds;
             Save();

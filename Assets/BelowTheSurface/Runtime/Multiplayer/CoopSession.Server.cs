@@ -86,6 +86,10 @@ namespace BelowTheSurface.Multiplayer
                 case "backpack":
                     if (input.revision == peer.Revision) diver.Profile.BuyBackpack();
                     break;
+                case "tank":
+                case "vacuum":
+                    if (input.revision == peer.Revision) diver.Profile.BuyGear(input.type == "vacuum");
+                    break;
                 case "use": diver.Inventory.UseSelectedItem(); break;
                 case "interact":
                 case "drop":
@@ -137,6 +141,7 @@ namespace BelowTheSurface.Multiplayer
         private void PublishWorld()
         {
             var state = new CoopState { type = "world", time = Time.time, boatPoint = hull.position, boatRotation = hull.rotation,
+                holdCount = boat.HoldCount, holdValue = boat.HoldValue,
                 fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
             int index = 0;
             foreach (var pair in peers)
@@ -146,6 +151,8 @@ namespace BelowTheSurface.Multiplayer
                     boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
+                    onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.UsingVacuum,
+                    actionSequence = diver.Interaction.ActionSequence, climb = diver.Interaction.LastActionClimb,
                     pitch = diver.Motor.Pitch, movement = diver.Motor.MovementAmount, grounded = diver.Motor.IsGrounded,
                     swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
                     health = diver.Health.CurrentHealth };
@@ -160,6 +167,7 @@ namespace BelowTheSurface.Multiplayer
             SendTo(id, new CoopState { type = "inventory", selected = diver.Inventory.SelectedIndex, revision = peer.Revision,
                 slots = diver.Inventory.Slots.Select(slot => new CoopSlot { item = slot.Item ? slot.Item.ItemId : null,
                     count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
+                supportsGear = true, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
                 packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray() });
             peer.SentRevision = peer.Revision;
         }

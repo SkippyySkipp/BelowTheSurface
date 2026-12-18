@@ -21,8 +21,14 @@ namespace BelowTheSurface.Player
         private bool depletionInvoked;
 
         public float Oxygen { get; private set; }
-        public float MaximumOxygen => maximumOxygen;
-        public float OxygenNormalized => maximumOxygen > 0f ? Oxygen / maximumOxygen : 0f;
+        private float tankCapacity;
+        public float MaximumOxygen => Mathf.Max(maximumOxygen, tankCapacity);
+        public float OxygenNormalized => Mathf.Clamp01(Oxygen / MaximumOxygen);
+        public void SetTankCapacity(float capacity)
+        {
+            tankCapacity = capacity;
+            Oxygen = Mathf.Min(Oxygen, MaximumOxygen);
+        }
         public float DepthMeters { get; private set; }
         public bool HeadUnderwater { get; private set; }
 
@@ -35,7 +41,7 @@ namespace BelowTheSurface.Player
 
         private void Awake()
         {
-            Oxygen = maximumOxygen;
+            Oxygen = MaximumOxygen;
             if (breathingPoint == null && Camera.main != null)
                 breathingPoint = Camera.main.transform;
         }
@@ -64,7 +70,7 @@ namespace BelowTheSurface.Player
             else
             {
                 submergedTime = 0f;
-                Oxygen = Mathf.Min(maximumOxygen, Oxygen + surfaceRecoveryPerSecond * Time.deltaTime);
+                Oxygen = Mathf.Min(MaximumOxygen, Oxygen + surfaceRecoveryPerSecond * Time.deltaTime);
                 if (Oxygen > 0f)
                     depletionInvoked = false;
             }
@@ -83,17 +89,17 @@ namespace BelowTheSurface.Player
 
         public void RefillOxygen()
         {
-            Oxygen = maximumOxygen;
+            Oxygen = MaximumOxygen;
             depletionInvoked = false;
         }
 
         /// <summary>Adds oxygen without exceeding the Inspector-configured maximum.</summary>
         public bool RestoreOxygen(float amount)
         {
-            if (amount <= 0f || Oxygen >= maximumOxygen)
+            if (amount <= 0f || Oxygen >= MaximumOxygen)
                 return false;
 
-            Oxygen = Mathf.Min(maximumOxygen, Oxygen + amount);
+            Oxygen = Mathf.Min(MaximumOxygen, Oxygen + amount);
             if (Oxygen > 0f)
                 depletionInvoked = false;
             return true;
