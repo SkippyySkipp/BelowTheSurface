@@ -1199,6 +1199,7 @@ MonoBehaviour:
   useSelectedKey: 20
   dropFishKey: 31
   slots: []
+  startingFishCapacity: 5
 --- !u!114 &303266165
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1352,8 +1353,6 @@ MonoBehaviour:
   movement: {fileID: 303266170}
   view: {fileID: 373035125}
   diverModel: {fileID: 919132149155446097, guid: 3042b3f0a70b72949bb1f5af7d6a6bea, type: 3}
-  hoseMaterial: {fileID: 2100000, guid: a4d07c7bd4601e648bd3a701dc368a58, type: 2}
-  nozzleMaterial: {fileID: 2100000, guid: f03a77b1ab5445c46aabf436d0d3b573, type: 2}
   suitColor: {r: 0.06666667, g: 0.33333334, b: 0.41568628, a: 1}
   accentColor: {r: 1, g: 0.40392157, b: 0.14117648, a: 1}
   gloveColor: {r: 0.14117648, g: 0.20784314, b: 0.28627452, a: 1}
@@ -1367,6 +1366,8 @@ MonoBehaviour:
   swimSwing: 42
   swimFrequency: 4.4
   bodyBob: 0.018
+  hoseMaterial: {fileID: 2100000, guid: a4d07c7bd4601e648bd3a701dc368a58, type: 2}
+  nozzleMaterial: {fileID: 2100000, guid: f03a77b1ab5445c46aabf436d0d3b573, type: 2}
 --- !u!114 &303266172
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1387,6 +1388,8 @@ MonoBehaviour:
   journal: 24
   reach: 2.7
   aimAngle: 21
+  suctionReach: 5
+  catchInterval: 0.35
 --- !u!114 &303266173
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1449,6 +1452,16 @@ MonoBehaviour:
   profileId: solo
   sellingStation: {fileID: 1783164976}
   stationReach: 1.85
+  tanks:
+  - price: 125
+    capacity: 150
+  - price: 300
+    capacity: 220
+  vacuumPrice: 450
+  hoseLength: 100
+  upgradePrice: 100
+  fishPerUpgrade: 5
+  upgradeLimit: 3
 --- !u!1 &313154480
 GameObject:
   m_ObjectHideFlags: 0
@@ -8898,6 +8911,8 @@ MonoBehaviour:
   cruiseSpeed: 0.85
   radius: 11
   droppedLifetime: 180
+  deepSpeedMultiplier: 2.25
+  deepReachFraction: 0.73
 --- !u!4 &1237752248
 Transform:
   m_ObjectHideFlags: 0
@@ -14628,7 +14643,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeY:
       serializedVersion: 3
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
@@ -14645,7 +14660,7 @@ ParticleSystem:
         m_RotationOrder: 4
     startSizeZ:
       serializedVersion: 3
-      minMaxState: 0
+      minMaxState: 3
       scalar: 1
       minScalar: 1
       maxCurve:
