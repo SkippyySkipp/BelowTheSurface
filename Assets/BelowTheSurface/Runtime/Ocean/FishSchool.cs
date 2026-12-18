@@ -130,7 +130,7 @@ namespace BelowTheSurface.Ocean
         {
             foreach (var drop in drops)
             {
-                if (!drop.body) continue;
+                if (!drop.body || !drop.stack.Item.IsFish) continue;
                 float beat = Mathf.Max(0f, Mathf.Sin(Time.time * 6f + drop.id));
                 var model = drop.body.GetChild(0);
                 model.localPosition = Vector3.up * (.06f * beat * beat);
@@ -244,15 +244,20 @@ namespace BelowTheSurface.Ocean
 
         // Loose catches are separate from the population pool. Keep deck drops in boat space.
         [SerializeField, Min(10)] private float droppedLifetime = 180f;
-        private readonly List<(Transform body, ItemDefinition species, FishCatch fish, int id)> drops = new();
+        private readonly List<(Transform body, InventorySlot stack, int id)> drops = new();
         private readonly Dictionary<int, Transform> mirroredDrops = new();
         private int nextDropId;
 
         private static Transform CreateDropBody(ItemDefinition species, float length)
         {
             var anchor = new GameObject("Dropped " + species.DisplayName).transform;
-            var model = Instantiate(species.HeldModel, anchor, false).transform;
-            model.localScale = Vector3.one * (length / .45f);
+            var model = species.HeldModel
+                ? Instantiate(species.HeldModel, anchor, false)
+                : GameObject.CreatePrimitive(PrimitiveType.Cube);
+            model.transform.SetParent(anchor, false);
+            model.transform.localScale = Vector3.one * (species.IsFish && length > 0 ? length / .45f :
+                species.HeldModel ? species.HeldScale : .22f);
+            foreach (var collider in model.GetComponentsInChildren<Collider>()) collider.enabled = false;
             return anchor;
         }
 
@@ -267,8 +272,8 @@ namespace BelowTheSurface.Ocean
         {
             var poses = new List<DropPose>();
             foreach (var drop in drops)
-                if (drop.body) poses.Add(new DropPose { id = drop.id, species = drop.species.ItemId,
-                    point = drop.body.position, rotation = drop.body.rotation, length = drop.fish.length });
+                if (drop.body) poses.Add(new DropPose { id = drop.id, species = drop.stack.Item.ItemId,
+                    point = drop.body.position, rotation = drop.body.rotation, length = DropLength(drop.stack) });
             return poses.ToArray();
         }
 
@@ -279,7 +284,7 @@ namespace BelowTheSurface.Ocean
             foreach (var pose in poses)
             {
                 var kind = resolve(pose.species);
-                if (!kind || !kind.HeldModel) continue;
+                if (!kind) continue;
                 active.Add(pose.id);
                 if (!mirroredDrops.TryGetValue(pose.id, out var body))
                 {
@@ -288,7 +293,7 @@ namespace BelowTheSurface.Ocean
                     mirroredDrops.Add(pose.id, body);
                 }
                 body.SetPositionAndRotation(pose.point, pose.rotation);
-                drops.Add((body, kind, default, pose.id));
+                drops.Add((body, new InventorySlot(kind, 1, System.Array.Empty<FishCatch>()), pose.id));
             }
             var removed = new List<int>();
             foreach (var entry in mirroredDrops)
@@ -316,13 +321,40 @@ namespace BelowTheSurface.Ocean
                 }
                 else point.y = WaterHeightSampler.Sample(point).height - .18f;
             }
-            var body = CreateDropBody(slot.Item, fish.length);
-            body.SetPositionAndRotation(point, rotation);
-            body.SetParent(parent, true);
-            drops.Add((body, slot.Item, fish, ++nextDropId));
-            Destroy(body.gameObject, droppedLifetime);
+            SpawnDrop(new InventorySlot(slot.Item, 1, fish), point, rotation, parent);
             inventory.DropOneFish();
             return true;
+        }
+
+        internal void DropCarried(PlayerInventory inventory, bool swimming)
+        {
+            if (Replica) return;
+            Vector3 origin = inventory.transform.position;
+            var stacks = inventory.TakeCarriedItems();
+            for (int i = 0; i < stacks.Length; i++)
+            {
+                float angle = i * 2.4f;
+                Vector3 point = origin + new Vector3(Mathf.Cos(angle) * .45f, .3f, Mathf.Sin(angle) * .45f);
+                Transform parent = transform;
+                if (!swimming && Physics.Raycast(point, Vector3.down, out var floor, 1f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    point = floor.point + floor.normal * .13f;
+                    parent = floor.transform;
+                }
+                SpawnDrop(stacks[i], point, Quaternion.Euler(0, i * 35, 0), parent);
+            }
+        }
+
+        private static float DropLength(InventorySlot stack) =>
+            stack.Catches.Count > 0 ? stack.Catches[0].length : 0;
+
+        private void SpawnDrop(InventorySlot stack, Vector3 point, Quaternion rotation, Transform parent)
+        {
+            var body = CreateDropBody(stack.Item, DropLength(stack));
+            body.SetPositionAndRotation(point, rotation);
+            body.SetParent(parent, true);
+            drops.Add((body, stack, ++nextDropId));
+            Destroy(body.gameObject, droppedLifetime);
         }
 
         // A downward ray from the camera can clip the top of the player's own capsule.
@@ -351,16 +383,35 @@ namespace BelowTheSurface.Ocean
                 index = i;
                 minDot = dot;
             }
-            return index >= 0 ? drops[index].species : null;
+            return index >= 0 ? drops[index].stack.Item : null;
         }
 
         public bool PickUp(int index, PlayerInventory inventory)
         {
             var drop = drops[index];
-            if (!drop.body || !inventory.RecoverFish(drop.species, drop.fish)) return false;
-            drops.RemoveAt(index);
-            Destroy(drop.body.gameObject);
-            return true;
+            if (Replica || !drop.body) return false;
+            var stack = drop.stack;
+            int recovered = 0;
+            if (stack.Item.IsFish)
+            {
+                while (stack.Catches.Count > 0 &&
+                    inventory.RecoverFish(stack.Item, stack.Catches[stack.Catches.Count - 1]))
+                {
+                    stack.Remove(1);
+                    recovered++;
+                }
+            }
+            else
+            {
+                recovered = stack.Quantity - inventory.AddItem(stack.Item, stack.Quantity);
+                stack.Remove(recovered);
+            }
+            if (stack.IsEmpty)
+            {
+                drops.RemoveAt(index);
+                Destroy(drop.body.gameObject);
+            }
+            return recovered > 0;
         }
 
         [SerializeField, Range(1, 4)] private float deepSpeedMultiplier = 2.25f;

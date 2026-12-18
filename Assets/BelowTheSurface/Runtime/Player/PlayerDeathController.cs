@@ -54,6 +54,7 @@ namespace BelowTheSurface.Player
 
         private void HandleDeath()
         {
+            GetComponent<DiveInteraction>()?.DropCarriedItems();
             if (movement != null)
                 movement.enabled = false;
             if (!movement || !movement.ServerControlled)

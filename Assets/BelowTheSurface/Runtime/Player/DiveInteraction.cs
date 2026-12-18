@@ -40,8 +40,8 @@ namespace BelowTheSurface.Player
             profile = GetComponent<FishingProfile>();
             boardHint = $"[ {interact} ]   Climb aboard";
             hud = GetComponent<FishingHUD>();
-            marketHint = $"[ {interact} ]   Fish market";
-            pickupHint = $"[ {interact} ]   Pick up fish";
+            marketHint = $"[ {interact} ]   Upgrade shop";
+            pickupHint = $"[ {interact} ]   Pick up";
         }
 
         private void LateUpdate()
@@ -76,10 +76,10 @@ namespace BelowTheSurface.Player
                 return;
             }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
-            if (school && school.FindDrop(eye, reach, minDot, out int drop))
+            if (school && school.FindDrop(eye, reach, minDot, out int drop) is ItemDefinition dropped)
             {
                 if (pressed && OnlineAction != null) { OnlineAction(false); return; }
-                Show(!pressed ? pickupHint : PickUp(drop));
+                Show(!pressed ? $"{pickupHint} {dropped.DisplayName}" : PickUp(drop));
                 return;
             }
             if (!motor.IsSwimming)
@@ -114,6 +114,11 @@ namespace BelowTheSurface.Player
 
         public void SetBoardingPoint(Transform point) => entry = point;
 
+        internal void DropCarriedItems()
+        {
+            if (school) school.DropCarried(inventory, motor.IsSwimming);
+        }
+
         public void ReceiveFeedback(string message)
         {
             feedback = message;
@@ -144,7 +149,7 @@ namespace BelowTheSurface.Player
             if (!school.PickUp(index, inventory)) return "Inventory full";
             LastActionClimb = false;
             ActionSequence++;
-            return "Fish recovered";
+            return "Items recovered";
         }
 
         private string TakeFish(int index)

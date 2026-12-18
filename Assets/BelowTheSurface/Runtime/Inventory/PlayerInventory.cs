@@ -25,7 +25,7 @@ namespace BelowTheSurface.Inventory
         [SerializeField, Min(1)] private int slotCapacity = 8;
         [SerializeField] private StarterItem[] starterItems = Array.Empty<StarterItem>();
         [SerializeField] private PlayerHealth health;
-        [SerializeField] private PlayerVitals vitals;
+        private BoatTestPlayer motor;
         [SerializeField] private Key toggleKey = Key.I;
         [SerializeField] private Key useSelectedKey = Key.F;
         [SerializeField] private Key dropFishKey = Key.Q;
@@ -36,6 +36,7 @@ namespace BelowTheSurface.Inventory
         public bool MenuOpen { get; set; }
         public event Action<bool> OpenStateChanged;
         public Action<int> OnlineSelection { get; set; }
+        public Action<int, int> OnlineRearrange { get; set; }
         public Action OnlineUse { get; set; }
 
         public IReadOnlyList<InventorySlot> Slots => slots;
@@ -63,7 +64,7 @@ namespace BelowTheSurface.Inventory
         private void Awake()
         {
             if (health == null) health = GetComponent<PlayerHealth>();
-            if (vitals == null) vitals = GetComponent<PlayerVitals>();
+            motor = GetComponent<BoatTestPlayer>();
             slots.Clear();
             foreach (StarterItem starter in starterItems)
                 if (starter.item != null) AddItem(starter.item, starter.quantity);
@@ -102,9 +103,39 @@ namespace BelowTheSurface.Inventory
         public void ApplyNetworkSlots(IEnumerable<InventorySlot> state, int selected)
         {
             slots.Clear();
-            slots.AddRange(state);
-            SelectedIndex = selected;
+            foreach (var slot in state)
+                slots.Add(IsOxygenItem(slot.Item) ? new InventorySlot(null, 0, Array.Empty<FishCatch>()) : slot);
+            SelectedIndex = selected >= 0 && selected < slotCapacity ? selected : -1;
             Changed?.Invoke();
+        }
+
+        public void Rearrange(int from, int to)
+        {
+            if (!IsOpen || !CanMove(from, to)) return;
+            if (OnlineRearrange != null) OnlineRearrange(from, to);
+            else SwapSlots(from, to);
+        }
+
+        private bool CanMove(int from, int to) => from >= 0 && from < slotCapacity && from < slots.Count &&
+            to >= 0 && to < slotCapacity && from != to && !slots[from].IsEmpty;
+
+        internal void SwapSlots(int from, int to)
+        {
+            if (!CanMove(from, to)) return;
+            while (slots.Count <= to) slots.Add(new InventorySlot(null, 0, Array.Empty<FishCatch>()));
+            (slots[from], slots[to]) = (slots[to], slots[from]);
+            if (SelectedIndex == from) SelectedIndex = to;
+            else if (SelectedIndex == to) SelectedIndex = from;
+            Changed?.Invoke();
+        }
+
+        internal InventorySlot[] TakeCarriedItems()
+        {
+            var carried = slots.FindAll(slot => !slot.IsEmpty).ToArray();
+            slots.Clear();
+            SelectedIndex = -1;
+            Changed?.Invoke();
+            return carried;
         }
 
         // The hotbar and the inventory list share one selection, including empty slots.
@@ -115,10 +146,9 @@ namespace BelowTheSurface.Inventory
             Changed?.Invoke();
         }
 
-        public void Configure(PlayerHealth playerHealth, PlayerVitals playerVitals, params StarterItem[] items)
+        public void Configure(PlayerHealth playerHealth, params StarterItem[] items)
         {
             health = playerHealth;
-            vitals = playerVitals;
             starterItems = items ?? Array.Empty<StarterItem>();
         }
 
@@ -164,9 +194,12 @@ namespace BelowTheSurface.Inventory
             return proceeds;
         }
 
+        private static bool IsOxygenItem(ItemDefinition item) => item &&
+            (item.UseEffect == ItemUseEffect.RestoreOxygen || item.ItemId == "oxygen_tank");
+
         private int Add(ItemDefinition item, int amount, FishCatch? specimen)
         {
-            if (item == null || amount <= 0) return amount;
+            if (item == null || IsOxygenItem(item) || amount <= 0) return amount;
             int overflow = item.IsFish ? Mathf.Clamp(amount - Mathf.Max(0, FishCapacity - FishCount), 0, amount) : 0;
             int remaining = amount - overflow;
             foreach (InventorySlot slot in slots)
@@ -199,7 +232,6 @@ namespace BelowTheSurface.Inventory
             bool used = slot.Item.UseEffect switch
             {
                 ItemUseEffect.RestoreHealth => health != null && health.RestoreHealth(slot.Item.EffectAmount),
-                ItemUseEffect.RestoreOxygen => vitals != null && vitals.RestoreOxygen(slot.Item.EffectAmount),
                 _ => false
             };
             if (used && slot.Item.Consumable)
@@ -213,7 +245,9 @@ namespace BelowTheSurface.Inventory
 
         public void SetOpen(bool open)
         {
+            if (open == IsOpen) return;
             IsOpen = open;
+            if (motor && !motor.ServerControlled && !MenuOpen) motor.SetMenuOpen(open);
             OpenStateChanged?.Invoke(open);
             Changed?.Invoke();
         }
