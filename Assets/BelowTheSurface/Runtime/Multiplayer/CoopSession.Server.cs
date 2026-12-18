@@ -83,12 +83,17 @@ namespace BelowTheSurface.Multiplayer
                     }
                     break;
                 case "select": diver.Inventory.ToggleSlot(input.slot); break;
-                case "backpack":
-                    if (input.revision == peer.Revision) diver.Profile.BuyBackpack();
+                case "swap":
+                    if (input.revision == peer.Revision) diver.Inventory.SwapSlots(input.slot, input.specimen);
                     break;
+                case "backpack":
                 case "tank":
                 case "vacuum":
-                    if (input.revision == peer.Revision) diver.Profile.BuyGear(input.type == "vacuum");
+                    if (input.revision != peer.Revision) break;
+                    bool purchased = input.type == "backpack" ? diver.Profile.BuyBackpack() :
+                        diver.Profile.BuyGear(input.type == "vacuum");
+                    if (!purchased) SendTo(id, new CoopState
+                        { type = "purchase_feedback", feedback = "Purchase unavailable. Check your balance and upgrade level." });
                     break;
                 case "use": diver.Inventory.UseSelectedItem(); break;
                 case "interact":

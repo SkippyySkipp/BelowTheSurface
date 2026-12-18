@@ -30,9 +30,16 @@ namespace BelowTheSurface.Inventory
         private readonly List<ItemDefinition> species = new();
         private readonly List<(InventorySlot slot, int index)> catches = new();
         private bool market;
+        [SerializeField] private RectTransform upgradeMenu;
+        private readonly Text[] gearRows = new Text[3];
+        private Text gearPage;
+        private Text gearStatus;
+        private readonly Button[] gearButtons = new Button[3];
+        private Button gearPrevious, gearNext;
+        private bool ShopOpen => upgradeMenu && upgradeMenu.gameObject.activeSelf;
         private int page;
         private float hideAt;
-        public bool Open => panel.activeSelf;
+        public bool Open => panel.activeSelf || ShopOpen;
         public bool CanTrade => profile.AtStation;
 
         private void Start()
@@ -45,9 +52,13 @@ namespace BelowTheSurface.Inventory
                 foreach (var group in zone.populations)
                     if (group.species && !species.Contains(group.species)) species.Add(group.species);
             profile.Discovered += Announce;
-            profile.Sold += UpdateBalance;
+            profile.Sold += RefreshBalance;
             close.onClick.AddListener(Close);
-            previous.onClick.AddListener(() => { page--; Refresh(); });
+            previous.onClick.AddListener(() =>
+            {
+                if (market && upgradeMenu && page == 0) ShowStationPage(true);
+                else { page--; Refresh(); }
+            });
             next.onClick.AddListener(() => { page++; Refresh(); });
             sellAll.onClick.AddListener(() => Sell(-1));
             for (int i = 0; i < rows.Length; i++)
@@ -56,13 +67,83 @@ namespace BelowTheSurface.Inventory
                 rows[i].sell.onClick.AddListener(() => Sell(row));
             }
             UpdateBalance();
+            if (upgradeMenu)
+            {
+                gearRows[0] = GearLabel("Backpack Row", 0, 0);
+                gearRows[1] = GearLabel("Oxygen Tank Row", 0, 0);
+                gearRows[2] = GearLabel("Fish Vacuum Row", 0, 0);
+                gearPage = GearLabel("Upgrades Title", -44, 0);
+                gearStatus = GearLabel("Upgrade Background", -265, 0);
+                gearStatus.fontSize = 19;
+                for (int i = 0; i < gearRows.Length; i++)
+                {
+                    int item = i;
+                    gearButtons[i] = ButtonFor(gearRows[i].transform.parent.GetComponent<Image>());
+                    gearButtons[i].onClick.AddListener(() => Buy(item));
+                }
+                gearPrevious = GearArrow("Previous Page", -1);
+                gearNext = GearArrow("Next Page", 1);
+                upgradeMenu.gameObject.SetActive(false);
+            }
+        }
+
+        private Text GearLabel(string parent, float y, float x)
+        {
+            var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            label.transform.SetParent(upgradeMenu.Find(parent), false);
+            var rect = label.rectTransform;
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.sizeDelta = new Vector2(-12, 0);
+            rect.anchoredPosition = new Vector2(x, y);
+            label.font = title.font;
+            label.fontSize = y == 0 ? 29 : 18;
+            label.color = Color.black;
+            label.alignment = TextAnchor.MiddleCenter;
+            label.raycastTarget = false;
+            return label;
+        }
+
+        private Button GearArrow(string name, int delta)
+        {
+            var graphic = upgradeMenu.Find(name).GetComponent<Image>();
+            var button = ButtonFor(graphic);
+            var label = GearLabel(name, 0, delta * -18);
+            label.fontSize = 20;
+            label.text = delta < 0 ? "1" : "2";
+            button.onClick.AddListener(() => ShowStationPage(false));
+            return button;
+        }
+
+        private static Button ButtonFor(Image graphic)
+        {
+            graphic.raycastTarget = true;
+            var button = graphic.GetComponent<Button>();
+            if (!button) button = graphic.gameObject.AddComponent<Button>();
+            button.targetGraphic = graphic;
+            return button;
+        }
+
+        private void RefreshGear()
+        {
+            gearPage.text = "Page 1 / 2";
+            gearPrevious.interactable = false;
+            gearNext.interactable = true;
+            gearRows[0].text = $"Backpack {profile.PackLevel}/{profile.MaximumPackLevel}   " +
+                (profile.PackMaxed ? "Max level" : $"[B] Buy ${profile.UpgradePrice}");
+            gearRows[1].text = $"Oxygen Tank {profile.TankLevel}/{profile.MaximumTankLevel}   {profile.TankOffer}";
+            gearRows[2].text = $"Fish Vacuum {(profile.HasVacuum ? 1 : 0)}/1   {profile.VacuumOffer}";
+            gearStatus.text = $"${profile.Balance:N0}   •   Click a row to buy   •   Next page to sell fish   •   Esc to close";
+            gearButtons[0].interactable = !profile.PackMaxed;
+            gearButtons[1].interactable = profile.GearAvailable && profile.TankLevel < profile.MaximumTankLevel;
+            gearButtons[2].interactable = profile.GearAvailable && !profile.HasVacuum;
         }
 
         private void OnDestroy()
         {
             if (!profile) return;
             profile.Discovered -= Announce;
-            profile.Sold -= UpdateBalance;
+            profile.Sold -= RefreshBalance;
         }
 
         private void Announce(ItemDefinition item)
@@ -74,22 +155,47 @@ namespace BelowTheSurface.Inventory
 
         private void UpdateBalance() => balance.text = $"${profile.Balance:N0}";
 
+        private void RefreshBalance()
+        {
+            UpdateBalance();
+            if (ShopOpen) RefreshGear();
+        }
+
+        internal void ShowPurchaseFeedback(string message)
+        {
+            if (!Open || !market) return;
+            if (ShopOpen) gearStatus.text = message;
+            else footer.text = message;
+        }
+
         private void Update()
         {
             var keys = UnityEngine.InputSystem.Keyboard.current;
             if (!Open || !market || keys == null) return;
-            if (keys.bKey.wasPressedThisFrame)
+            if (upgradeMenu && keys.uKey.wasPressedThisFrame) ShowStationPage(!ShopOpen);
+            if (keys.bKey.wasPressedThisFrame) Buy(0);
+            else if (keys.tKey.wasPressedThisFrame) Buy(1);
+            else if (keys.vKey.wasPressedThisFrame) Buy(2);
+        }
+
+        private void Buy(int item)
+        {
+            if (!Open || !market || !CanTrade) return;
+            bool purchased;
+            if (item == 0)
             {
-                if (profile.RequestUpgrade != null) profile.RequestUpgrade();
-                else if (profile.BuyBackpack()) Refresh();
+                if (profile.RequestUpgrade != null) { profile.RequestUpgrade(); return; }
+                purchased = profile.BuyBackpack();
             }
-            else if (profile.GearAvailable && (keys.tKey.wasPressedThisFrame || keys.vKey.wasPressedThisFrame))
+            else
             {
-                bool vacuum = keys.vKey.wasPressedThisFrame;
-                if (profile.OnlineGearPurchase != null) profile.OnlineGearPurchase(vacuum);
-                else if (profile.BuyGear(vacuum)) Refresh();
-                else footer.text = "Purchase unavailable. Check your balance and owned equipment.";
+                if (!profile.GearAvailable) return;
+                bool vacuum = item == 2;
+                if (profile.OnlineGearPurchase != null) { profile.OnlineGearPurchase(vacuum); return; }
+                purchased = profile.BuyGear(vacuum);
             }
+            if (purchased) Refresh();
+            else ShowPurchaseFeedback("Purchase unavailable. Check your balance and upgrade level.");
         }
 
         private void LateUpdate()
@@ -111,15 +217,26 @@ namespace BelowTheSurface.Inventory
             if (sell && !CanTrade) return;
             if (inventory.IsOpen) inventory.SetOpen(false);
             market = sell;
-            page = 0;
-            panel.SetActive(true);
             inventory.MenuOpen = true;
             motor.SetMenuOpen(true);
+            ShowStationPage(sell && upgradeMenu);
+        }
+
+        private void ShowStationPage(bool shop)
+        {
+            page = 0;
+            if (upgradeMenu)
+            {
+                if (shop) upgradeMenu.SetAsLastSibling();
+                upgradeMenu.gameObject.SetActive(shop);
+            }
+            panel.SetActive(!shop);
             Refresh();
         }
 
         public void Close()
         {
+            if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
             panel.SetActive(false);
             inventory.MenuOpen = false;
             motor.SetMenuOpen(false);
@@ -152,6 +269,7 @@ namespace BelowTheSurface.Inventory
 
         private void Refresh()
         {
+            if (ShopOpen) { RefreshGear(); return; }
             catches.Clear();
             int total = 0, known = 0;
             foreach (var slot in inventory.Slots)
@@ -166,9 +284,9 @@ namespace BelowTheSurface.Inventory
             int count = market ? catches.Count : species.Count;
             int pages = Mathf.Max(1, Mathf.CeilToInt((float)count / rows.Length));
             page = Mathf.Clamp(page, 0, pages - 1);
-            previous.interactable = page > 0;
+            previous.interactable = page > 0 || (market && upgradeMenu);
             next.interactable = page + 1 < pages;
-            pageNumber.text = $"{page + 1} / {pages}";
+            pageNumber.text = market && upgradeMenu ? $"Shop 2 / 2   •   {page + 1} / {pages}" : $"{page + 1} / {pages}";
             title.text = market ? "Fish market" : "Dive journal";
             summary.text = market ? $"{count} fish    /    ${total:N0}" : $"{known} / {species.Count} discovered";
             sellAll.gameObject.SetActive(market);
@@ -210,6 +328,7 @@ namespace BelowTheSurface.Inventory
                 footer.resizeTextForBestFit = true;
                 footer.text = $"[B] Pack {(profile.PackMaxed ? "max" : "$" + profile.UpgradePrice)}   {profile.TankOffer}   {profile.VacuumOffer}";
             }
+            if (market && upgradeMenu) footer.text = "[U] Back to upgrades   •   " + footer.text;
         }
 
         private string Habitat(ItemDefinition item)

@@ -104,15 +104,13 @@ namespace BelowTheSurface.Editor
             OceanSettings settings = CreateOceanSettings();
             Material oceanMaterial = CreateOceanMaterial();
             Texture2D causticCookie = CreateCausticCookie();
-            ItemDefinition oxygenTank = CreateInventoryItem("OxygenTank", "oxygen_tank", "Oxygen Tank",
-                "Restores 45 oxygen.", 3, ItemUseEffect.RestoreOxygen, 45f);
             ItemDefinition firstAidKit = CreateInventoryItem("FirstAidKit", "first_aid_kit", "First-Aid Kit",
                 "Restores 35 health.", 3, ItemUseEffect.RestoreHealth, 35f);
 
             foreach (BoatSpec spec in Boats)
                 CreateBoatPrefab(spec);
 
-            CreateOceanTestScene(settings, oceanMaterial, causticCookie, oxygenTank, firstAidKit);
+            CreateOceanTestScene(settings, oceanMaterial, causticCookie, firstAidKit);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("Below The Surface ocean, boats, prefabs and OceanTest scene built successfully.");
@@ -517,7 +515,7 @@ namespace BelowTheSurface.Editor
         }
 
         private static void CreateOceanTestScene(OceanSettings settings, Material oceanMaterial, Texture2D causticCookie,
-            ItemDefinition oxygenTank, ItemDefinition firstAidKit)
+            ItemDefinition firstAidKit)
         {
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             scene.name = "OceanTest";
@@ -588,8 +586,7 @@ namespace BelowTheSurface.Editor
             PlayerDeathController deathController = player.AddComponent<PlayerDeathController>();
             deathController.Configure(health, vitals, motor, character, respawnPoint);
             PlayerInventory inventory = player.AddComponent<PlayerInventory>();
-            inventory.Configure(health, vitals,
-                new PlayerInventory.StarterItem(oxygenTank, 1),
+            inventory.Configure(health,
                 new PlayerInventory.StarterItem(firstAidKit, 2));
 
             GameObject ocean = new GameObject("Ocean");

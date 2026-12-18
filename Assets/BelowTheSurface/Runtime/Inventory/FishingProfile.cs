@@ -91,6 +91,8 @@ namespace BelowTheSurface.Inventory
         public int UpgradePrice => upgradePrice * (1 + data.packLevel);
         public bool PackMaxed => data.packLevel >= upgradeLimit;
         public int PackLevel => data.packLevel;
+        public int MaximumPackLevel => upgradeLimit;
+        public int MaximumTankLevel => tanks.Length;
         public Action RequestUpgrade { get; set; }
 
         public void SetPackLevel(int level)
@@ -110,6 +112,26 @@ namespace BelowTheSurface.Inventory
         }
 
         public long Balance => data.balance;
+#if UNITY_EDITOR
+        [ContextMenu("Developer/Reset upgrades")]
+        private void ResetUpgrades()
+        {
+            if (!Application.isPlaying || data == null || OnlineGearPurchase != null) return;
+            SetPackLevel(0);
+            SetGear(0, false);
+            Save();
+            Sold?.Invoke();
+        }
+
+        [ContextMenu("Developer/Reset currency")]
+        private void ResetCurrency()
+        {
+            if (!Application.isPlaying || data == null || OnlineGearPurchase != null) return;
+            data.balance = 0;
+            Save();
+            Sold?.Invoke();
+        }
+#endif
         public Action<int, int> OnlineSell { get; set; }
         public event Action<ItemDefinition> Discovered;
         public event Action Sold;

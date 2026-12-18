@@ -1,5 +1,6 @@
 using System.Text;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace BelowTheSurface.Inventory
@@ -22,6 +23,64 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private Color occupied = new Color32(34, 65, 88, 255);
         [SerializeField] private Color vacant = new Color32(19, 42, 61, 255);
         private readonly StringBuilder builder = new();
+        private int dragFrom = -1;
+        private Image dragIcon;
+
+        private void Start()
+        {
+            if (!inventory || cells == null || cells.Length == 0) return;
+            var canvas = cells[0].background.GetComponentInParent<Canvas>().rootCanvas;
+            dragIcon = new GameObject("Dragged item", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            dragIcon.transform.SetParent(canvas.transform, false);
+            dragIcon.rectTransform.sizeDelta = new Vector2(52, 52);
+            dragIcon.raycastTarget = false;
+            dragIcon.gameObject.SetActive(false);
+            for (int i = 0; i < cells.Length; i++)
+            {
+                int slot = i;
+                var target = cells[i].background;
+                target.raycastTarget = true;
+                var events = target.gameObject.AddComponent<EventTrigger>();
+                Bind(events, EventTriggerType.BeginDrag, pointer => BeginDrag(slot, pointer));
+                Bind(events, EventTriggerType.Drag, MoveDragIcon);
+                Bind(events, EventTriggerType.Drop, _ =>
+                {
+                    if (dragFrom >= 0) inventory.Rearrange(dragFrom, slot);
+                });
+                Bind(events, EventTriggerType.EndDrag, _ => EndDrag());
+            }
+        }
+
+        private static void Bind(EventTrigger events, EventTriggerType type, System.Action<PointerEventData> handler)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(data => handler((PointerEventData)data));
+            events.triggers.Add(entry);
+        }
+
+        private void BeginDrag(int slot, PointerEventData pointer)
+        {
+            if (!inventory.IsOpen || pointer.button != PointerEventData.InputButton.Left ||
+                slot >= inventory.Slots.Count || inventory.Slots[slot].IsEmpty) return;
+            dragFrom = slot;
+            dragIcon.sprite = inventory.Slots[slot].Item.Icon;
+            dragIcon.transform.SetAsLastSibling();
+            dragIcon.gameObject.SetActive(dragIcon.sprite != null);
+            MoveDragIcon(pointer);
+        }
+
+        private void MoveDragIcon(PointerEventData pointer)
+        {
+            if (dragFrom >= 0 && RectTransformUtility.ScreenPointToWorldPointInRectangle(
+                    (RectTransform)dragIcon.transform.parent, pointer.position, pointer.pressEventCamera, out var point))
+                dragIcon.transform.position = point;
+        }
+
+        private void EndDrag()
+        {
+            dragFrom = -1;
+            if (dragIcon) dragIcon.gameObject.SetActive(false);
+        }
 
         public void Configure(PlayerInventory playerInventory, GameObject panel, Text listText, Text selectionText)
         {
@@ -40,11 +99,18 @@ namespace BelowTheSurface.Inventory
 
         private void OnDisable()
         {
+            EndDrag();
             if (inventory != null) inventory.Changed -= Refresh;
+        }
+
+        private void OnDestroy()
+        {
+            if (dragIcon) Destroy(dragIcon.gameObject);
         }
 
         private void Refresh()
         {
+            EndDrag();
             if (inventoryPanel != null) inventoryPanel.SetActive(inventory.IsOpen);
             InventorySlot selected = inventory.SelectedSlot;
             if (selectedText != null)
@@ -96,7 +162,7 @@ namespace BelowTheSurface.Inventory
             capacity.text = $"{inventory.FishCount} / {inventory.FishCapacity}   FISH";
             bool equipped = selected != null && !selected.IsEmpty;
             inventoryText.text = equipped ? selected.Item.DisplayName : "Select a slot";
-            description.text = equipped ? selected.Item.Description : "Number keys equip items. Press again to put one away.";
+            description.text = equipped ? selected.Item.Description : "Drag items to rearrange. Number keys equip items.";
             if (equipped && selected.Catches.Count > 0)
             {
                 int total = 0;

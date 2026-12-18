@@ -164,6 +164,9 @@ namespace BelowTheSurface.Multiplayer
                 case "rejected": Disconnect(state.feedback); break;
                 case "joined": ActivateCoop(state.peer); break;
                 case "feedback" when myId != 0: local.Interaction.ReceiveFeedback(state.feedback); break;
+                case "purchase_feedback" when myId != 0:
+                    local.Root.GetComponent<FishingHUD>().ShowPurchaseFeedback(state.feedback);
+                    break;
                 case "world" when myId != 0: ApplyWorld(state); break;
                 case "inventory" when myId != 0: ApplyInventory(state); break;
             }
@@ -185,6 +188,8 @@ namespace BelowTheSurface.Multiplayer
             local.Root.GetComponent<CharacterController>().enabled = true;
             local.Profile.Load(null);
             local.Inventory.OnlineSelection = slot => Send(new CoopInput { type = "select", slot = slot });
+            local.Inventory.OnlineRearrange = (from, to) => Send(new CoopInput
+                { type = "swap", slot = from, specimen = to, revision = inventoryRevision });
             local.Inventory.OnlineUse = () => Send(new CoopInput { type = "use" });
             local.Profile.RequestUpgrade = () => Send(new CoopInput { type = "backpack", revision = inventoryRevision });
             local.Profile.OnlineGearPurchase = vacuum => Send(new CoopInput
