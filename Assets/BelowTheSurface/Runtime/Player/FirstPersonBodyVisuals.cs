@@ -69,7 +69,7 @@ namespace BelowTheSurface.Player
 
         private void Awake()
         {
-#if UNITY_SERVER
+#if UNITY_SERVER && !UNITY_EDITOR
             SuppressBody = true;
 #endif
             if (SuppressBody) { enabled = false; return; }

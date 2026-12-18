@@ -40,7 +40,7 @@ namespace BelowTheSurface.Ocean
         private void OnEnable()
         {
             Active = this;
-#if !UNITY_SERVER
+#if UNITY_EDITOR || !UNITY_SERVER
             meshRenderer = GetComponent<MeshRenderer>();
             properties = new MaterialPropertyBlock();
             BuildMesh();
@@ -70,7 +70,7 @@ namespace BelowTheSurface.Ocean
 
         private void LateUpdate()
         {
-#if !UNITY_SERVER
+#if UNITY_EDITOR || !UNITY_SERVER
             if (followTarget == null && Camera.main != null)
                 followTarget = Camera.main.transform;
 

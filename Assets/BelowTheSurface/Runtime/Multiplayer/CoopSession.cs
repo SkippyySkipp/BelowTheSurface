@@ -84,7 +84,8 @@ namespace BelowTheSurface.Multiplayer
             inactiveRoot = new GameObject("Diver setup").transform;
             inactiveRoot.SetParent(transform, false);
             inactiveRoot.gameObject.SetActive(false);
-#if UNITY_SERVER
+            // Play Mode can inherit UNITY_SERVER from the last dedicated-server build.
+#if UNITY_SERVER && !UNITY_EDITOR
             server = true;
 #else
             server = Environment.GetCommandLineArgs().Contains("-coop-server");
