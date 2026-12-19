@@ -38,6 +38,7 @@ const publicServer = createServer((request, response) => {
     return;
   }
   const ready = engine?.readyState === WebSocket.OPEN;
+  if (process.env.RENDER_GIT_COMMIT) response.setHeader('X-Game-Revision', process.env.RENDER_GIT_COMMIT);
   response.writeHead(ready ? 200 : 503, { 'Content-Type': 'text/plain' }).end(ready ? 'ready\n' : 'starting\n');
 });
 

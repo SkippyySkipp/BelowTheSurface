@@ -3,17 +3,22 @@ guid: c9f6d0e7bc8541498c9a4799ba184ede
 timeCreated: 1484171297
 licenseType: Pro
 TrueTypeFontImporter:
-  serializedVersion: 2
+  externalObjects: {}
+  serializedVersion: 4
   fontSize: 16
   forceTextureCase: -2
   characterSpacing: 1
   characterPadding: 0
   includeFontData: 1
-  use2xBehaviour: 0
-  fontNames: []
+  fontName: Oswald
+  fontNames:
+  - Oswald
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 1
+  shouldRoundAdvanceValue: 1
   userData: 
   assetBundleName: 
   assetBundleVariant: 

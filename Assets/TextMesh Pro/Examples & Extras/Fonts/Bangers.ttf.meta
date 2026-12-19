@@ -3,17 +3,22 @@ guid: 5dd49b3eacc540408c98eee0de38e0f1
 timeCreated: 1484171297
 licenseType: Pro
 TrueTypeFontImporter:
-  serializedVersion: 2
+  externalObjects: {}
+  serializedVersion: 4
   fontSize: 16
   forceTextureCase: -2
   characterSpacing: 1
   characterPadding: 0
   includeFontData: 1
-  use2xBehaviour: 0
-  fontNames: []
+  fontName: Bangers
+  fontNames:
+  - Bangers
   fallbackFontReferences: []
   customCharacters: 
   fontRenderingMode: 0
+  ascentCalculationMode: 1
+  useLegacyBoundsCalculation: 1
+  shouldRoundAdvanceValue: 1
   userData: 
   assetBundleName: 
   assetBundleVariant: 
