@@ -17,6 +17,7 @@ namespace BelowTheSurface.Player
         private RenderPipelineAsset previous;
         private float shadowDistance;
         private int quality;
+        internal bool HighOcean => quality == 2;
         private bool shadows, loading;
         private AsyncOperation operation;
 

@@ -80,8 +80,11 @@ Shader "BelowTheSurface/StylizedOcean"
                 float viewDepth : TEXCOORD5;
             };
 
-            void EvaluateWave(float4 wave, float speed, float2 xz, inout float height, inout float2 derivative)
+            void EvaluateWave(float4 wave, float speed, float2 xz, float2 spacing, inout float height, inout float2 derivative)
             {
+                // Suppress displacement before a single triangle spans half a cycle.
+                float phaseStep = length(spacing * wave.xy) * wave.w;
+                wave.z *= 1 - smoothstep(1.25, 2.65, phaseStep);
                 float phase = dot(wave.xy, xz) * wave.w + _OceanTime * speed;
                 float sine = sin(phase);
                 float cosine = cos(phase);
@@ -95,15 +98,18 @@ Shader "BelowTheSurface/StylizedOcean"
                 float3 positionWS = TransformObjectToWorld(input.positionOS.xyz);
                 float height = 0;
                 float2 derivative = 0;
-                EvaluateWave(_Wave0, _WaveSpeed0, positionWS.xz, height, derivative);
-                EvaluateWave(_Wave1, _WaveSpeed1, positionWS.xz, height, derivative);
-                EvaluateWave(_Wave2, _WaveSpeed2, positionWS.xz, height, derivative);
-                EvaluateWave(_Wave3, _WaveSpeed3, positionWS.xz, height, derivative);
-                // Distant grid cells undersample short waves. Fade their displacement
-                // before it turns into flickering triangles along the horizon.
-                float fade = 1 - smoothstep(15.0, 65.0, distance(positionWS.xz, GetCameraPositionWS().xz));
-                height *= fade;
-                derivative *= fade;
+                EvaluateWave(_Wave0, _WaveSpeed0, positionWS.xz, input.uv, height, derivative);
+                EvaluateWave(_Wave1, _WaveSpeed1, positionWS.xz, input.uv, height, derivative);
+                EvaluateWave(_Wave2, _WaveSpeed2, positionWS.xz, input.uv, height, derivative);
+                EvaluateWave(_Wave3, _WaveSpeed3, positionWS.xz, input.uv, height, derivative);
+                // Visual swells only beyond the playable foreground.
+                if (_DetailParams.w > 0.5)
+                {
+                    float offshore = smoothstep(24, 72, distance(positionWS.xz, GetCameraPositionWS().xz));
+                    float scale = offshore * (_Wave0.z + _Wave1.z);
+                    EvaluateWave(float4(0.84, -0.54, scale, 0.153), _WaveSpeed0 * 0.66, positionWS.xz, input.uv, height, derivative);
+                    EvaluateWave(float4(0.36, 0.933, scale * 0.72, 0.098), _WaveSpeed1 * 0.39, positionWS.xz, input.uv, height, derivative);
+                }
                 positionWS.y += height;
 
                 output.positionWS = positionWS;
@@ -131,9 +137,22 @@ Shader "BelowTheSurface/StylizedOcean"
                 half3 chop = SAMPLE_TEXTURE2D(_RippleSlopes, sampler_RippleSlopes, crossUV + t * float2(-0.07, 0.21)).rgb;
                 half2 slope = 2 * swell.rg - 1;
                 slope += half2(chop.r + chop.g - 1, chop.g - chop.r) * 0.88h;
-                half detail = _DetailParams.x * (1 - smoothstep(18, 130, eyeDistance));
-                half3 N = normalize(input.normalWS + half3(slope.x, 0, slope.y) * detail);
+                half detail = _DetailParams.x * (1 - smoothstep(20, 110, eyeDistance));
+                half3 baseNormal = input.normalWS;
+                half crest = input.crest;
                 half noise = swell.b * 0.62h + chop.b * 0.38h;
+                if (_DetailParams.w > 0.5)
+                {
+                    // Larger, rotated ripples carry the highlights beyond the fine detail.
+                    float2 driftUV = float2(uv.x * 0.13 + uv.y * 0.08, uv.y * 0.13 - uv.x * 0.08);
+                    half3 drift = SAMPLE_TEXTURE2D(_RippleSlopes, sampler_RippleSlopes, driftUV + t * float2(0.035, -0.023)).rgb;
+                    half2 wind = drift.rg * 2 - 1;
+                    half weight = _DetailParams.x * (1 - smoothstep(90, 440, eyeDistance));
+                    baseNormal.xz += wind * weight * 0.78h;
+                    noise = lerp(noise, drift.b, 0.32h);
+                    crest += (drift.b - 0.5h) * 0.22h;
+                }
+                half3 N = normalize(baseNormal + half3(slope.x, 0, slope.y) * detail);
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
 
                 // Seen from below, the bright patch of sky narrows to a refracted window.
@@ -156,7 +175,7 @@ Shader "BelowTheSurface/StylizedOcean"
                 half shallow = exp2(-thickness * 0.32);
                 half ndv = saturate(dot(N, viewDir));
                 half fresnel = 0.02h + 0.98h * pow(1.0h - ndv, 5.0h);
-                half crestLight = saturate(input.crest * 1.5h + 0.35h);
+                half crestLight = saturate(crest * 1.5h + 0.35h);
                 half scattering = (0.09h + 0.32h * crestLight) * (0.55h + 0.45h * ndv);
                 half3 water = lerp(_DeepColor.rgb, _ShallowColor.rgb, saturate(shallow + scattering));
                 half sunlight = saturate(dot(N, sun.direction)) * sun.shadowAttenuation;
@@ -169,7 +188,7 @@ Shader "BelowTheSurface/StylizedOcean"
                 // Keep the reflection above the horizon even on the backs of steep ripples.
                 half3 ray = reflect(-viewDir, N);
                 ray.y = abs(ray.y);
-                half roughness = 1.0h - _SurfaceParams.y;
+                half roughness = saturate(1.0h - _SurfaceParams.y + 0.32h * smoothstep(24, 220, eyeDistance));
                 half3 skyReflection = GlossyEnvironmentReflection(ray, roughness, 1.0h);
                 half3 skyFloor = lerp(half3(0.28h, 0.47h, 0.62h), half3(0.06h, 0.25h, 0.48h), ray.y);
                 skyReflection = max(skyReflection, skyFloor * 0.65h);
@@ -181,8 +200,8 @@ Shader "BelowTheSurface/StylizedOcean"
                 // Break up the boat contact line and limit whitecaps to narrow wave peaks.
                 half edge = saturate(1 - thickness / max(_FoamParams.x, 0.01));
                 half foam = smoothstep(0.54h, 1.0h, edge + (noise - 0.5h) * 1.35h);
-                half peak = smoothstep(_FoamParams.z, _FoamParams.z + 0.14h, input.crest + (noise - 0.5h) * 0.36h);
-                foam = saturate(max(foam, peak * _FoamParams.y)) * (1 - smoothstep(35, 95, eyeDistance));
+                half peak = smoothstep(_FoamParams.z, _FoamParams.z + 0.14h, crest + (noise - 0.5h) * 0.36h);
+                foam = saturate(max(foam, peak * _FoamParams.y)) * (1 - smoothstep(35, 95 + 65 * _DetailParams.w, eyeDistance));
                 half lace = smoothstep(0.38h, 0.58h, chop.b + swell.b * 0.18h);
                 foam *= lerp(0.45h, 1.0h, lace);
                 color = lerp(color, _FoamColor.rgb, foam * _FoamColor.a);

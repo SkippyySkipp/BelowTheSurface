@@ -24,12 +24,15 @@ namespace BelowTheSurface.Ocean
         [SerializeField] private OceanSettings settings;
         [SerializeField] private Material oceanMaterial;
         [SerializeField, Min(33)] private int gridResolution = 129;
+        [SerializeField, Range(193, 385)] private int highResolution = 321;
         [SerializeField, Min(100f)] private float oceanExtent = 2400f;
         [SerializeField, Range(1.2f, 4f)] private float distanceExponent = 2.15f;
         [SerializeField, Min(1f)] private float followSnap = 8f;
         [SerializeField] private Transform followTarget;
 
         private Mesh generatedMesh;
+        private bool highDetail;
+        private static bool UseHighDetail => Player.DiveDisplay.Active != null && Player.DiveDisplay.Active.HighOcean;
         private MeshRenderer meshRenderer;
         private MaterialPropertyBlock properties;
 
@@ -71,6 +74,8 @@ namespace BelowTheSurface.Ocean
         private void LateUpdate()
         {
 #if UNITY_EDITOR || !UNITY_SERVER
+            if (highDetail != UseHighDetail)
+                BuildMesh();
             if (followTarget == null && Camera.main != null)
                 followTarget = Camera.main.transform;
 
@@ -111,7 +116,7 @@ namespace BelowTheSurface.Ocean
             properties.SetColor(FoamColorId, settings.foamColor);
             properties.SetVector(SurfaceParamsId, new Vector4(settings.opacity, settings.smoothness, settings.reflectionStrength, settings.waterLevel));
             properties.SetVector(FoamParamsId, new Vector4(settings.intersectionFoamDistance, settings.crestFoamStrength, settings.crestFoamThreshold, 0f));
-            properties.SetVector(DetailParamsId, new Vector4(settings.detailNormalStrength, settings.detailScale, settings.detailSpeed, 0f));
+            properties.SetVector(DetailParamsId, new Vector4(settings.detailNormalStrength, settings.detailScale, settings.detailSpeed, highDetail ? 1f : 0f));
             properties.SetFloat(WaveTimeId, WaveTime);
 
             for (int i = 0; i < OceanWaveMath.ShaderWaveCount; i++)
@@ -130,13 +135,15 @@ namespace BelowTheSurface.Ocean
 
         // Keep a regular, snap-aligned patch around the player. Expand only the outer
         // rings so nearby waves stay aligned with the height sampler as the grid moves.
-        private float GridOffset(float coordinate)
+        private float GridOffset(int index, int radius)
         {
-            float outer = Mathf.Max(0f, Mathf.Abs(coordinate) * 2f - 1f);
-            float step = followSnap / Mathf.Ceil(followSnap / 0.35f);
-            float innerSpan = Mathf.Min(oceanExtent, (gridResolution - 1) * step * 0.5f);
-            return coordinate * innerSpan + Mathf.Sign(coordinate) *
-                Mathf.Pow(outer, distanceExponent) * (oceanExtent - innerSpan);
+            float step = followSnap / Mathf.Ceil(followSnap / (highDetail ? 0.25f : 0.35f));
+            int inner = Mathf.Min(32, radius / 4);
+            float u = Mathf.Max(0, Mathf.Abs(index) - inner) / (float)(radius - inner);
+            // Start with zero extra slope at the join, then expand toward the far clip.
+            float k = 7f + distanceExponent;
+            float expansion = (Mathf.Exp(k * u) - 1f - k * u) / (Mathf.Exp(k) - 1f - k);
+            return index * step + Mathf.Sign(index) * expansion * (oceanExtent - radius * step);
         }
 
         private void BuildMesh()
@@ -150,21 +157,26 @@ namespace BelowTheSurface.Ocean
                     DestroyImmediate(generatedMesh);
             }
 
-            int resolution = gridResolution;
+            highDetail = UseHighDetail;
+            int resolution = highDetail ? Mathf.Max(gridResolution, highResolution | 1) : gridResolution;
+            int radius = resolution / 2;
+            var offsets = new float[resolution];
+            var spacing = new float[resolution];
+            for (int i = 0; i < resolution; i++)
+                offsets[i] = GridOffset(i - radius, radius);
+            for (int i = 0; i < resolution; i++)
+                spacing[i] = Mathf.Max(offsets[i] - offsets[Mathf.Max(i - 1, 0)],
+                    offsets[Mathf.Min(i + 1, resolution - 1)] - offsets[i]);
             Vector3[] vertices = new Vector3[resolution * resolution];
             Vector2[] uv = new Vector2[vertices.Length];
             int[] triangles = new int[(resolution - 1) * (resolution - 1) * 6];
             int v = 0;
             for (int z = 0; z < resolution; z++)
             {
-                float nz = z / (float)(resolution - 1) * 2f - 1f;
-                float pz = GridOffset(nz);
                 for (int x = 0; x < resolution; x++, v++)
                 {
-                    float nx = x / (float)(resolution - 1) * 2f - 1f;
-                    float px = GridOffset(nx);
-                    vertices[v] = new Vector3(px, 0f, pz);
-                    uv[v] = new Vector2(x / (float)(resolution - 1), z / (float)(resolution - 1));
+                    vertices[v] = new Vector3(offsets[x], 0f, offsets[z]);
+                    uv[v] = new Vector2(spacing[x], spacing[z]);
                 }
             }
 

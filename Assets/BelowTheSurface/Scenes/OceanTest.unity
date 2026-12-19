@@ -11984,7 +11984,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.OceanRenderer
   settings: {fileID: 11400000, guid: 012dcd5183e920241bec20ff83d84645, type: 2}
   oceanMaterial: {fileID: 2100000, guid: a6b6d0243f6381d459eda6c189e6e8e8, type: 2}
-  gridResolution: 161
+  gridResolution: 193
   oceanExtent: 2400
   distanceExponent: 1.2
   followSnap: 1.25

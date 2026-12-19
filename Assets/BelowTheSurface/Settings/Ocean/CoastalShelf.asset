@@ -19,40 +19,40 @@ MonoBehaviour:
   waveSpeedMultiplier: 1
   waves:
   - direction: {x: 1, y: 0.18}
-    amplitude: 0.24
+    amplitude: 0.30
     wavelength: 14
     speed: 0.85
     steepness: 0.45
   - direction: {x: -0.2, y: 1}
-    amplitude: 0.12
+    amplitude: 0.16
     wavelength: 7
     speed: 1.15
     steepness: 0.35
   - direction: {x: 0.7, y: 0.7}
-    amplitude: 0.07
+    amplitude: 0.085
     wavelength: 3.5
     speed: 1.5
     steepness: 0.25
   - direction: {x: -0.8, y: 0.35}
-    amplitude: 0.035
+    amplitude: 0.045
     wavelength: 1.8
     speed: 2
     steepness: 0.2
-  shallowColor: {r: 0.065, g: 0.575, b: 0.66, a: 1}
-  deepColor: {r: 0.014, g: 0.205, b: 0.325, a: 1}
-  foamColor: {r: 0.75, g: 0.95, b: 1, a: 1}
-  opacity: 0.78
-  smoothness: 0.82
-  reflectionStrength: 0.82
-  intersectionFoamDistance: 0.44
-  crestFoamStrength: 0.65
-  crestFoamThreshold: 0.28
-  detailNormalStrength: 0.17
+  shallowColor: {r: 0.025, g: 0.50, b: 0.62, a: 1}
+  deepColor: {r: 0.004, g: 0.055, b: 0.16, a: 1}
+  foamColor: {r: 0.78, g: 0.96, b: 1, a: 1}
+  opacity: 0.86
+  smoothness: 0.92
+  reflectionStrength: 0.74
+  intersectionFoamDistance: 0.95
+  crestFoamStrength: 0.72
+  crestFoamThreshold: 0.38
+  detailNormalStrength: 0.2
   detailScale: 0.42
   detailSpeed: 0.32
-  shallowFogColor: {r: 0.025, g: 0.32, b: 0.42, a: 1}
-  deepFogColor: {r: 0.008, g: 0.028, b: 0.082, a: 1}
-  fogDensityAtSurface: 0.012
-  fogDensityPerMeter: 0.00118
+  shallowFogColor: {r: 0.02, g: 0.28, b: 0.38, a: 1}
+  deepFogColor: {r: 0.002, g: 0.014, b: 0.05, a: 1}
+  fogDensityAtSurface: 0.008
+  fogDensityPerMeter: 0.00135
   fullDepth: 100
   underwaterAmbient: {r: 0.06, g: 0.28, b: 0.33, a: 1}
