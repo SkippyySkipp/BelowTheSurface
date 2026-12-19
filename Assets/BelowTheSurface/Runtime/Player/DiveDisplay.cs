@@ -9,6 +9,11 @@ namespace BelowTheSurface.Player
     // Own the runtime pipeline copy so changing quality never edits project assets.
     internal sealed partial class DiveDisplay : MonoBehaviour
     {
+        internal static int SaveSlot { get; set; }
+        internal static string SessionCode { get; set; }
+        internal static string SessionError { get; set; }
+        internal static string PendingBetaCode { get; set; }
+        internal static string SlotKey(int slot) => "BelowTheSurface.Expedition.v1." + slot;
         private const string QualityKey = "BelowTheSurface.Display.Quality";
         private const string ShadowsKey = "BelowTheSurface.Display.Shadows";
         private static readonly string[] Presets = { "Low", "Medium", "High" };
@@ -47,14 +52,8 @@ namespace BelowTheSurface.Player
 
         private void OnLoaded(Scene scene, LoadSceneMode mode)
         {
-            front = scene.path == "Assets/Scenes/SampleScene.unity";
-            if (front)
-            {
-                screen = "Home";
-                Cursor.lockState = CursorLockMode.None;
-                Cursor.visible = true;
-                background = Resources.Load<Texture2D>("DiveMenuBackground");
-            }
+            if (scene.path == "Assets/Scenes/SampleScene.unity" && mode == LoadSceneMode.Single)
+                LoadDive();
         }
 
         internal void LoadDive()
@@ -96,7 +95,6 @@ namespace BelowTheSurface.Player
 
         private void OnGUI()
         {
-            if (front && !loading) { DrawFront(); return; }
             if (!loading) return;
             GUI.depth = -100;
             var old = GUI.color;
