@@ -20,6 +20,8 @@ namespace BelowTheSurface.Multiplayer
         private const string SceneName = "OceanTest";
         private IDiveChannel socket;
         private LocalDiveNetwork lan;
+        private SteamDiveLobby steam;
+        private bool PlayerHost => lan != null || (steam && steam.Hosting);
         private bool lanGuest;
         private FishSchool school;
         private BoatPrefab boat;
@@ -74,6 +76,11 @@ namespace BelowTheSurface.Multiplayer
             if (!motor || !boat || !school || boat.PlayerSpawns.Length < Capacity)
             {
                 Debug.LogError("Co-op requires the OceanTest boat, four spawn points, and the fish school.");
+                if (SteamDiveLobby.Active && SteamDiveLobby.Active.HasLobby)
+                {
+                    steam = SteamDiveLobby.Active;
+                    Disconnect("OceanTest is missing its boat, player, or fish school.");
+                }
                 enabled = false;
                 return;
             }
@@ -93,6 +100,34 @@ namespace BelowTheSurface.Multiplayer
             server = Environment.GetCommandLineArgs().Contains("-coop-server");
 #endif
             if (server) StartServer();
+            else if (SteamDiveLobby.Active && SteamDiveLobby.Active.HasLobby)
+            {
+                steam = SteamDiveLobby.Active;
+                if (steam.Hosting)
+                {
+                    if (!steam.OpenHost())
+                    {
+                        Disconnect("Could not start the Steam relay listener. Check Steam and try again.");
+                        return;
+                    }
+                    local.Profile.Load("steam.host");
+                    RestoreInventory(local, InventoryKey + ".steam.host");
+                    RegisterLocalHost("steam.host");
+                    openPanelNextFrame = true;
+                }
+                else
+                {
+                    socket = steam.OpenGuest();
+                    if (socket == null)
+                    {
+                        Disconnect("Could not start the Steam relay connection.");
+                        return;
+                    }
+                    connectDeadline = Time.unscaledTime + 30;
+                    status = "Connecting through Steam Datagram Relay…";
+                    openPanelNextFrame = true;
+                }
+            }
             else if (DiveDisplay.PendingBetaCode != null)
             {
                 betaSession=true;
@@ -118,17 +153,22 @@ namespace BelowTheSurface.Multiplayer
                     DiveDisplay.SessionError=null;
                     previousBackgroundSetting=Application.runInBackground;
                     Application.runInBackground=true;
-                    peers.Add(1,new Peer { Diver=local, Seat=0, Identity="host" });
-                    observers.Add(local.Motor.View);
-                    school.OnlineObservers=observers;
+                    RegisterLocalHost("host");
                 } catch(System.Net.Sockets.SocketException ex) {
                     DiveDisplay.SessionError="Couldn't start LAN host: "+ex.Message;
-                    SceneManager.LoadScene("SampleScene");
+                    SceneManager.LoadSceneAsync("LoadingScreen");
                 }
             }
         }
 
         private string InventoryKey => DiveDisplay.SlotKey(DiveDisplay.SaveSlot) + ".inventory";
+
+        private void RegisterLocalHost(string identity)
+        {
+            peers.Add(1, new Peer { Diver = local, Seat = 0, Identity = identity });
+            observers.Add(local.Motor.View);
+            school.OnlineObservers = observers;
+        }
 
         private void RestoreLocalInventory() => RestoreInventory(local, InventoryKey);
 
@@ -155,7 +195,12 @@ namespace BelowTheSurface.Multiplayer
 
         private void Update()
         {
-            if(lan!=null) { UpdateLanHost(); UpdateClient(); }
+            if (steam && steam.Hosting)
+            {
+                UpdatePlayerHost(steam.Guests, steam.ConnectedAt, steam.LobbyId);
+                UpdateClient();
+            }
+            else if(lan!=null) { UpdateLanHost(); UpdateClient(); }
             else if (server) UpdateServer();
             else UpdateClient();
         }
@@ -165,7 +210,8 @@ namespace BelowTheSurface.Multiplayer
             socket?.Dispose();
             if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }
             wakeRequest?.Dispose();
-            if (!server && myId != 0) Application.runInBackground = previousBackgroundSetting;
+            if (steam) steam.End();
+            else if (!server && myId != 0) Application.runInBackground = previousBackgroundSetting;
         }
 
         private ItemDefinition Resolve(string id) => id != null && items.TryGetValue(id, out var item) ? item : null;
@@ -190,8 +236,8 @@ namespace BelowTheSurface.Multiplayer
                     (simulated && simOnly) || (!simulated && presentationOnly);
             }
             var body = root.GetComponent<FirstPersonBodyVisuals>();
-            body.SuppressBody = simulated && lan==null;
-            body.ThirdPerson = !simulated || lan!=null;
+            body.SuppressBody = simulated && !PlayerHost;
+            body.ThirdPerson = !simulated || PlayerHost;
             body.enabled = body.ThirdPerson;
             Transform oldBody = root.transform.Find("First Person Body");
             if (oldBody) { oldBody.gameObject.SetActive(false); Destroy(oldBody.gameObject); }

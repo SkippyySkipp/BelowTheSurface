@@ -31,6 +31,9 @@ namespace BelowTheSurface.Multiplayer
         private bool openPanelNextFrame;
         private UnityWebRequest wakeRequest;
         private Uri playAddress;
+        private List<(Steamworks.CSteamID Id, string Name)> steamFriends;
+        private Vector2 friendsScroll;
+        private string inviteStatus;
         private bool Connecting => wakeRequest != null || socket != null;
 
         private void UpdateClient()
@@ -65,22 +68,11 @@ namespace BelowTheSurface.Multiplayer
             if (!helloSent && socket.Connected)
             {
                 helloSent = true;
-                string identity;
-#if UNITY_EDITOR
-                // Multiplayer Play Mode launches several Editor Players that share
-                // the same PlayerPrefs. Give each test process a fresh identity so
-                // the authoritative server does not treat it as a duplicate client.
-                identity = Guid.NewGuid().ToString("N");
-#else
-                identity = PlayerPrefs.GetString("BelowTheSurface.Coop.Identity");
-                if (!Guid.TryParseExact(identity, "N", out _))
-                {
-                    identity = Guid.NewGuid().ToString("N");
-                    PlayerPrefs.SetString("BelowTheSurface.Coop.Identity", identity);
-                    PlayerPrefs.Save();
-                }
-#endif
-                Send(new CoopInput { type = "join", version = Version, identity = identity, joinCode=lanGuest?DiveDisplay.SessionCode:null });
+                if (steam)
+                    Send(new CoopInput { type = "join", version = Version, joinCode = steam.LobbyId });
+                else
+                    Send(new CoopInput { type = "join", version = Version, identity = LegacyClientIdentity(),
+                        joinCode = lanGuest ? DiveDisplay.SessionCode : null });
             }
             for (int i = 0; i < 64 && socket != null && socket.Read(out var message); i++)
             {
@@ -90,13 +82,16 @@ namespace BelowTheSurface.Multiplayer
             if (socket == null) return;
             if (socket.Finished)
             {
-                Disconnect(myId == 0 ? "Connection failed. Check the server address, join code, and available slots." :
+                Disconnect(steam ? socket.Error ?? "The host left the Steam session." :
+                    myId == 0 ? "Connection failed. Check the server address, join code, and available slots." :
                     "Disconnected from the game server.");
                 return;
             }
             if (myId == 0)
             {
-                if (Time.unscaledTime > connectDeadline) Disconnect("The server did not finish starting. Try connecting again.");
+                if (Time.unscaledTime > connectDeadline) Disconnect(steam
+                    ? "The host did not respond through Steam Relay. Ask for a fresh invitation."
+                    : "The server did not finish starting. Try connecting again.");
                 return;
             }
             if (Time.unscaledTime - lastWorldAt > 12)
@@ -144,6 +139,22 @@ namespace BelowTheSurface.Multiplayer
                     Quaternion.Euler(0, Mathf.LerpAngle(earlier.yaw, pose.yaw, t), 0));
                 avatar.Motor.View.localRotation = Quaternion.Euler(Mathf.LerpAngle(earlier.pitch, pose.pitch, t), 0, 0);
             }
+        }
+
+        private static string LegacyClientIdentity()
+        {
+#if UNITY_EDITOR
+            // Editor Players may share PlayerPrefs.
+            return Guid.NewGuid().ToString("N");
+#else
+            const string key = "BelowTheSurface.Coop.Identity";
+            string identity = PlayerPrefs.GetString(key);
+            if (Guid.TryParseExact(identity, "N", out _)) return identity;
+            identity = Guid.NewGuid().ToString("N");
+            PlayerPrefs.SetString(key, identity);
+            PlayerPrefs.Save();
+            return identity;
+#endif
         }
 
         private Vector3 RenderPoint(DiverPose pose, CoopState snapshot)
@@ -229,8 +240,11 @@ namespace BelowTheSurface.Multiplayer
             hull.interpolation = RigidbodyInterpolation.None;
             hull.isKinematic = true;
             school.StartReplica();
-            PlayerPrefs.SetString("BelowTheSurface.Coop.ServerName", serverName);
-            PlayerPrefs.Save();
+            if (!steam)
+            {
+                PlayerPrefs.SetString("BelowTheSurface.Coop.ServerName", serverName);
+                PlayerPrefs.Save();
+            }
             code = "";
             ClosePanel();
         }
@@ -313,7 +327,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void OpenPanel()
         {
-            if (DiveDisplay.SaveSlot == 0 && hosts == null)
+            if (!steam && DiveDisplay.SaveSlot == 0 && hosts == null)
             {
                 var config = Resources.Load<TextAsset>("PrivateServers");
                 hosts = config ? JsonUtility.FromJson<Directory>(config.text)?.hosts : null;
@@ -380,10 +394,13 @@ namespace BelowTheSurface.Multiplayer
 
         private void Disconnect(string reason)
         {
-            if(lanGuest || betaSession) {
+            if(steam || lanGuest || betaSession) {
                 DiveDisplay.SessionError=reason;
                 enabled=false;
-                SceneManager.LoadScene("SampleScene");
+                if (steam) steam.End();
+                else socket?.Dispose();
+                socket = null;
+                SceneManager.LoadSceneAsync("LoadingScreen");
                 return;
             }
             socket?.Dispose();
@@ -406,6 +423,7 @@ namespace BelowTheSurface.Multiplayer
             if (!panel)
             {
                 string label = myId == 0 ? "F8  Co-op / Graphics" : $"F8  Co-op · {avatars.Count + 1}/{Capacity}";
+                if (steam) label = steam.Hosting ? $"F8  Steam · Invite friends · {peers.Count}/{Capacity}" : $"F8  Steam · {avatars.Count + 1}/{Capacity}";
                 if (lastFailure != null) label = "F8  Co-op disconnected";
                 GUI.Label(new Rect(16, Screen.height - 42, 330, 26), lan!=null ? $"F8   LAN code  {lan.Code}    {peers.Count}/4" : label);
                 return;
@@ -414,6 +432,12 @@ namespace BelowTheSurface.Multiplayer
             var rect = new Rect((Screen.width - width) / 2, (Screen.height - 362) / 2, width, 362);
             GUI.Box(rect, "");
             GUILayout.BeginArea(new Rect(rect.x + 18, rect.y + 14, rect.width - 36, rect.height - 24));
+            if (steam)
+            {
+                DrawSteamPanel();
+                GUILayout.EndArea();
+                return;
+            }
             if(betaSession) {
                 GUILayout.Label(myId==0 ? status : $"{serverName}   •   {avatars.Count+1}/{Capacity} divers");
                 if(myId!=0 && GUILayout.Button("Resume dive")) ClosePanel();
@@ -433,7 +457,7 @@ namespace BelowTheSurface.Multiplayer
                 GUILayout.Label($"LAN expedition   /   Save {DiveDisplay.SaveSlot}   /   Code {DiveDisplay.SessionCode}");
                 DiveDisplay.Active?.SettingsControls();
                 if (GUILayout.Button("Resume dive")) ClosePanel();
-                if (GUILayout.Button("Return to main menu")) SceneManager.LoadScene("SampleScene");
+                if (GUILayout.Button("Return to main menu")) SceneManager.LoadSceneAsync("LoadingScreen");
                 GUILayout.EndArea();
                 return;
             }
@@ -460,6 +484,34 @@ namespace BelowTheSurface.Multiplayer
             GUILayout.Space(8);
             DiveDisplay.Active?.SettingsControls();
             GUILayout.EndArea();
+        }
+
+        private void DrawSteamPanel()
+        {
+            bool hosting = steam.Hosting;
+            bool joined = hosting || myId != 0;
+            int count = hosting ? peers.Count : avatars.Count + 1;
+            GUILayout.Label(joined ? $"Private Steam lobby · {count}/{Capacity} divers" : status);
+            if (hosting)
+            {
+                if (steam.OverlayAvailable && GUILayout.Button("Invite Friend via Steam Overlay"))
+                    steam.OpenInviteOverlay();
+                if (GUILayout.Button(steamFriends == null ? "Invite Friend" : "Refresh Steam Friends"))
+                    steamFriends = steam.OnlineFriends();
+                if (steamFriends != null)
+                {
+                    if (steamFriends.Count == 0) GUILayout.Label("No online Steam friends outside this lobby.");
+                    friendsScroll = GUILayout.BeginScrollView(friendsScroll, GUILayout.Height(90));
+                    foreach (var friend in steamFriends)
+                        if (GUILayout.Button(friend.Name))
+                            inviteStatus = steam.Invite(friend.Id) ? $"Invitation sent to {friend.Name}." : "Steam could not send the invitation.";
+                    GUILayout.EndScrollView();
+                }
+                if (!string.IsNullOrEmpty(inviteStatus)) GUILayout.Label(inviteStatus);
+            }
+            if (joined && GUILayout.Button("Resume dive")) ClosePanel();
+            if (GUILayout.Button(joined ? "Leave Steam lobby" : "Cancel")) Disconnect(null);
+            DiveDisplay.Active?.SettingsControls();
         }
     }
 }

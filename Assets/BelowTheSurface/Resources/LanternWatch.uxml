@@ -6,10 +6,12 @@
         <ui:Label name="surface-title" text="SURFACE" class="title surface-title"/>
         <ui:VisualElement name="divider" class="rule"/>
         <ui:VisualElement name="home" class="page">
-            <ui:Button name="host" text="Host Game" class="action"/>
-            <ui:Button name="join" text="Join Game" class="action"/>
+            <ui:Button name="host" text="Host Private Lobby" class="action"/>
+            <ui:Button name="join" text="Join Steam Game" class="action"/>
+            <ui:Button name="render" text="Render Beta" class="action"/>
             <ui:Button name="settings" text="Settings" class="action"/>
             <ui:Button name="quit" text="Quit" class="action"/>
+            <ui:Label name="steam-status" class="error"/>
         </ui:VisualElement>
         <ui:VisualElement name="connection" class="page hidden">
             <ui:Label name="connection-title" class="heading"/>

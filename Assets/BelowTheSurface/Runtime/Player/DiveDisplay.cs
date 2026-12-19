@@ -51,6 +51,7 @@ namespace BelowTheSurface.Player
         private float shadowDistance;
         private int quality;
         internal bool HighOcean => quality == 2;
+        internal bool IsLoading => loading;
         private bool shadows, loading;
         private Scene menuScene;
         private AsyncOperation operation;
