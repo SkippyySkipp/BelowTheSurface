@@ -18,7 +18,9 @@ namespace BelowTheSurface.Multiplayer
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
         private const string SceneName = "OceanTest";
-        private CoopSocket socket;
+        private IDiveChannel socket;
+        private LocalDiveNetwork lan;
+        private bool lanGuest;
         private FishSchool school;
         private BoatPrefab boat;
         private Rigidbody hull;
@@ -91,17 +93,80 @@ namespace BelowTheSurface.Multiplayer
             server = Environment.GetCommandLineArgs().Contains("-coop-server");
 #endif
             if (server) StartServer();
+            else if (DiveDisplay.PendingBetaCode != null)
+            {
+                betaSession=true;
+                code=DiveDisplay.PendingBetaCode;
+                DiveDisplay.PendingBetaCode=null;
+                OpenPanel();
+                serverName=hosts?.FirstOrDefault(h => h!=null)?.name ?? "";
+                Connect();
+                if (!Connecting) Disconnect(status);
+            }
+            else if (DiveDisplay.GuestConnection != null)
+            {
+                lanGuest=true;
+                socket=DiveDisplay.GuestConnection;
+                DiveDisplay.GuestConnection=null;
+                connectDeadline=Time.unscaledTime+10;
+                serverName="LAN";
+                OpenPanel();
+            }
+            else if (DiveDisplay.SaveSlot > 0)
+            {
+                RestoreLocalInventory();
+                try {
+                    lan=new LocalDiveNetwork();
+                    DiveDisplay.SessionCode=lan.Code;
+                    DiveDisplay.SessionError=null;
+                    previousBackgroundSetting=Application.runInBackground;
+                    Application.runInBackground=true;
+                    peers.Add(1,new Peer { Diver=local, Seat=0, Identity="host" });
+                    observers.Add(local.Motor.View);
+                    school.OnlineObservers=observers;
+                } catch(System.Net.Sockets.SocketException ex) {
+                    DiveDisplay.SessionError="Couldn't start LAN host: "+ex.Message;
+                    SceneManager.LoadScene("SampleScene");
+                }
+            }
+        }
+
+        private string InventoryKey => DiveDisplay.SlotKey(DiveDisplay.SaveSlot) + ".inventory";
+
+        private void RestoreLocalInventory() => RestoreInventory(local, InventoryKey);
+
+        private void RestoreInventory(Diver diver, string key)
+        {
+            if (PlayerPrefs.HasKey(key))
+            {
+                var state = JsonUtility.FromJson<CoopState>(PlayerPrefs.GetString(key));
+                if (state?.slots != null)
+                    diver.Inventory.ApplyNetworkSlots(state.slots.Select(s => new InventorySlot(Resolve(s.item),
+                        s.count, s.catches ?? Array.Empty<FishCatch>())), state.selected);
+            }
+            diver.Inventory.Changed += () => SaveInventory(diver,key);
+        }
+
+        private static void SaveInventory(Diver diver,string key)
+        {
+            var state = new CoopState { selected = diver.Inventory.SelectedIndex, slots = diver.Inventory.Slots
+                .Select(s => new CoopSlot { item = s.Item ? s.Item.ItemId : null, count = s.Quantity,
+                    catches = s.Catches.ToArray() }).ToArray() };
+            PlayerPrefs.SetString(key, JsonUtility.ToJson(state));
+            PlayerPrefs.Save();
         }
 
         private void Update()
         {
-            if (server) UpdateServer();
+            if(lan!=null) { UpdateLanHost(); UpdateClient(); }
+            else if (server) UpdateServer();
             else UpdateClient();
         }
 
         private void OnDestroy()
         {
             socket?.Dispose();
+            if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }
             wakeRequest?.Dispose();
             if (!server && myId != 0) Application.runInBackground = previousBackgroundSetting;
         }
@@ -128,8 +193,9 @@ namespace BelowTheSurface.Multiplayer
                     (simulated && simOnly) || (!simulated && presentationOnly);
             }
             var body = root.GetComponent<FirstPersonBodyVisuals>();
-            body.SuppressBody = simulated;
-            body.ThirdPerson = !simulated;
+            body.SuppressBody = simulated && lan==null;
+            body.ThirdPerson = !simulated || lan!=null;
+            body.enabled = body.ThirdPerson;
             Transform oldBody = root.transform.Find("First Person Body");
             if (oldBody) { oldBody.gameObject.SetActive(false); Destroy(oldBody.gameObject); }
             var spawn = boat.PlayerSpawns[seat];

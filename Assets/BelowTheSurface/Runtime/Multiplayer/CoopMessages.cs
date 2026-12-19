@@ -14,6 +14,7 @@ namespace BelowTheSurface.Multiplayer
 
     [Serializable] internal sealed class CoopInput
     {
+        public string joinCode;
         public string type, identity;
         public int sequence;
         public int version, slot, specimen, revision;

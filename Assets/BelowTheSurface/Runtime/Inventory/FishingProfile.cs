@@ -150,7 +150,7 @@ namespace BelowTheSurface.Inventory
 
         public void Load(string id)
         {
-            saveKey = string.IsNullOrWhiteSpace(id) ? null : "BelowTheSurface.Fishing.v1." + id;
+            saveKey = string.IsNullOrWhiteSpace(id) ? null : DiveDisplay.SlotKey(DiveDisplay.SaveSlot) + ".profile." + id;
             data = new SaveData();
             if (saveKey != null && PlayerPrefs.HasKey(saveKey))
             {

@@ -7,7 +7,7 @@ using UnityEngine.SceneManagement;
 namespace BelowTheSurface.Player
 {
     // Own the runtime pipeline copy so changing quality never edits project assets.
-    internal sealed class DiveDisplay : MonoBehaviour
+    internal sealed partial class DiveDisplay : MonoBehaviour
     {
         private const string QualityKey = "BelowTheSurface.Display.Quality";
         private const string ShadowsKey = "BelowTheSurface.Display.Shadows";
@@ -47,8 +47,14 @@ namespace BelowTheSurface.Player
 
         private void OnLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (scene.path == "Assets/Scenes/SampleScene.unity" && mode == LoadSceneMode.Single)
-                LoadDive();
+            front = scene.path == "Assets/Scenes/SampleScene.unity";
+            if (front)
+            {
+                screen = "Home";
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                background = Resources.Load<Texture2D>("DiveMenuBackground");
+            }
         }
 
         internal void LoadDive()
@@ -90,6 +96,7 @@ namespace BelowTheSurface.Player
 
         private void OnGUI()
         {
+            if (front && !loading) { DrawFront(); return; }
             if (!loading) return;
             GUI.depth = -100;
             var old = GUI.color;

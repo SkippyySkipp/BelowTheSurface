@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 
 namespace BelowTheSurface.Multiplayer
 {
-    internal sealed class CoopSocket : IDisposable
+    internal sealed class CoopSocket : IDiveChannel
     {
         private const int MaxMessageBytes = 128 * 1024;
         private readonly ConcurrentQueue<string> incoming = new();
@@ -18,6 +18,9 @@ namespace BelowTheSurface.Multiplayer
         public volatile bool Connected;
         public volatile bool Finished;
         public volatile string Error;
+        bool IDiveChannel.Connected => Connected;
+        bool IDiveChannel.Finished => Finished;
+        string IDiveChannel.Error => Error;
 
         public CoopSocket(Uri endpoint, string joinCode = null) => _ = Run(endpoint, joinCode);
 

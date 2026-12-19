@@ -231,7 +231,55 @@ namespace BelowTheSurface.Inventory
                 upgradeMenu.gameObject.SetActive(shop);
             }
             panel.SetActive(!shop);
+            SetPanelVisible(panel, !market);
+            if (upgradeMenu) SetPanelVisible(upgradeMenu.gameObject, false);
             Refresh();
+        }
+
+        private static void SetPanelVisible(GameObject root, bool visible)
+        {
+            var group = root.GetComponent<CanvasGroup>();
+            if (!group) group = root.AddComponent<CanvasGroup>();
+            group.alpha = visible ? 1 : 0;
+            group.blocksRaycasts = group.interactable = visible;
+        }
+
+        private void OnGUI()
+        {
+            if (!market || !Open || !profile) return;
+            var old = GUI.matrix;
+            float scale = Mathf.Min(Screen.width / 810f, Screen.height / 540f);
+            GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width-760*scale)/2,(Screen.height-480*scale)/2),
+                Quaternion.identity, Vector3.one*scale);
+            DiveDisplay.Fill(new Rect(0,0,760,480),DiveDisplay.Ink);
+            DiveDisplay.Fill(new Rect(0,0,760,4),DiveDisplay.Mint);
+            DiveDisplay.Caption(new Rect(28,17,360,24),"B O A T   E X C H A N G E",14,DiveDisplay.Mint,true);
+            DiveDisplay.Caption(new Rect(28,45,450,55),ShopOpen?"Diving equipment":"Fish market",38,Color.white,true);
+            DiveDisplay.Caption(new Rect(525,44,180,55),"$" + profile.Balance.ToString("N0"),24,DiveDisplay.Mint,true);
+            if(DiveDisplay.ActionButton(new Rect(698,14,49,38),"×")) Close();
+            if(DiveDisplay.ActionButton(new Rect(28,105,215,40),"Equipment",ShopOpen)) ShowStationPage(true);
+            if(DiveDisplay.ActionButton(new Rect(250,105,215,40),"Sell catch",!ShopOpen)) ShowStationPage(false);
+            if(ShopOpen)
+            {
+                for(int i=0;i<3;i++)
+                    if(DiveDisplay.ActionButton(new Rect(28,167+i*67,704,57),gearRows[i].text)) Buy(i);
+                DiveDisplay.Caption(new Rect(28,406,704,42),gearStatus.text.StartsWith("$") ?
+                    "Select equipment to purchase an upgrade." : gearStatus.text,16,DiveDisplay.Mint);
+            }
+            else
+            {
+                int visible = Mathf.Min(rows.Length, catches.Count-page*rows.Length);
+                int rowHeight = 210 / Mathf.Max(1,rows.Length);
+                for(int i=0;i<visible;i++)
+                    if(DiveDisplay.ActionButton(new Rect(28,176+i*rowHeight,704,rowHeight-3),
+                        rows[i].name.text+"     "+rows[i].info.text+"     Sell "+rows[i].value.text)) Sell(i);
+                if(visible==0) DiveDisplay.Caption(new Rect(28,208,685,50),"Your carried catch is empty.",22,Color.white);
+                DiveDisplay.Caption(new Rect(28,148,704,28),summary.text,16,DiveDisplay.Mint);
+                if(page>0 && DiveDisplay.ActionButton(new Rect(28,411,120,42),"‹ Previous")) {page--;Refresh();}
+                if(next.interactable && DiveDisplay.ActionButton(new Rect(155,411,105,42),"Next ›")) {page++;Refresh();}
+                if(sellAll.interactable && DiveDisplay.ActionButton(new Rect(510,411,222,42),"Sell all fish",true)) Sell(-1);
+            }
+            GUI.matrix=old;
         }
 
         public void Close()

@@ -27,6 +27,7 @@ namespace BelowTheSurface.Multiplayer
         private int myId, inventoryRevision;
         private bool panel, helloSent, initialInventory, pendingJump, placed;
         private bool previousBackgroundSetting;
+        private bool betaSession;
         private UnityWebRequest wakeRequest;
         private Uri playAddress;
         private bool Connecting => wakeRequest != null || socket != null;
@@ -56,7 +57,7 @@ namespace BelowTheSurface.Multiplayer
                     PlayerPrefs.SetString("BelowTheSurface.Coop.Identity", identity);
                     PlayerPrefs.Save();
                 }
-                Send(new CoopInput { type = "join", version = Version, identity = identity });
+                Send(new CoopInput { type = "join", version = Version, identity = identity, joinCode=lanGuest?DiveDisplay.SessionCode:null });
             }
             for (int i = 0; i < 64 && socket != null && socket.Read(out var message); i++)
             {
@@ -289,13 +290,13 @@ namespace BelowTheSurface.Multiplayer
 
         private void OpenPanel()
         {
-            if (hosts == null)
+            if (DiveDisplay.SaveSlot == 0 && hosts == null)
             {
                 var config = Resources.Load<TextAsset>("PrivateServers");
                 hosts = config ? JsonUtility.FromJson<Directory>(config.text)?.hosts : null;
                 hosts ??= Array.Empty<Host>();
             }
-            serverName ??= PlayerPrefs.GetString("BelowTheSurface.Coop.ServerName", hosts.Length > 0 ? hosts[0].name : "");
+            serverName ??= PlayerPrefs.GetString("BelowTheSurface.Coop.ServerName", hosts != null && hosts.Length > 0 ? hosts[0].name : "");
             status ??= lastFailure;
             lastFailure = null;
             local.Inventory.SetOpen(false);
@@ -343,6 +344,12 @@ namespace BelowTheSurface.Multiplayer
 
         private void Disconnect(string reason)
         {
+            if(lanGuest || betaSession) {
+                DiveDisplay.SessionError=reason;
+                enabled=false;
+                SceneManager.LoadScene("SampleScene");
+                return;
+            }
             socket?.Dispose();
             socket = null;
             wakeRequest?.Dispose();
@@ -364,13 +371,36 @@ namespace BelowTheSurface.Multiplayer
             {
                 string label = myId == 0 ? "F8  Co-op / Graphics" : $"F8  Co-op · {avatars.Count + 1}/{Capacity}";
                 if (lastFailure != null) label = "F8  Co-op disconnected";
-                GUI.Label(new Rect(16, Screen.height - 42, 210, 26), label);
+                GUI.Label(new Rect(16, Screen.height - 42, 330, 26), lan!=null ? $"F8   LAN code  {lan.Code}    {peers.Count}/4" : label);
                 return;
             }
             float width = Mathf.Min(430, Screen.width - 28);
             var rect = new Rect((Screen.width - width) / 2, (Screen.height - 362) / 2, width, 362);
             GUI.Box(rect, "");
             GUILayout.BeginArea(new Rect(rect.x + 18, rect.y + 14, rect.width - 36, rect.height - 24));
+            if(betaSession) {
+                GUILayout.Label(myId==0 ? status : $"{serverName}   •   {avatars.Count+1}/{Capacity} divers");
+                if(myId!=0 && GUILayout.Button("Resume dive")) ClosePanel();
+                if(GUILayout.Button(myId==0?"Cancel":"Leave expedition")) Disconnect(null);
+                DiveDisplay.Active?.SettingsControls();
+                GUILayout.EndArea(); return;
+            }
+            if(lanGuest) {
+                GUILayout.Label(myId==0?"Joining expedition…":"LAN expedition   "+DiveDisplay.SessionCode);
+                if(myId!=0 && GUILayout.Button("Resume dive")) ClosePanel();
+                if(GUILayout.Button("Leave expedition")) Disconnect(null);
+                DiveDisplay.Active?.SettingsControls();
+                GUILayout.EndArea(); return;
+            }
+            if (DiveDisplay.SaveSlot > 0)
+            {
+                GUILayout.Label($"LAN expedition   /   Save {DiveDisplay.SaveSlot}   /   Code {DiveDisplay.SessionCode}");
+                DiveDisplay.Active?.SettingsControls();
+                if (GUILayout.Button("Resume dive")) ClosePanel();
+                if (GUILayout.Button("Return to main menu")) SceneManager.LoadScene("SampleScene");
+                GUILayout.EndArea();
+                return;
+            }
             GUILayout.Label(Connecting && myId == 0 ? "Loading private dive…" : "Private co-op");
             GUILayout.Space(6);
             if (myId == 0)

@@ -19,6 +19,44 @@ namespace BelowTheSurface.Multiplayer
         private readonly Dictionary<int, Peer> peers = new();
         private readonly List<Transform> observers = new(Capacity);
         private float nextSnapshot;
+        private readonly List<int> departed=new();
+        private void UpdateLanHost()
+        {
+            try { lan.Poll(Time.unscaledTime); }
+            catch(System.Net.Sockets.SocketException e) {
+                Player.DiveDisplay.SessionError="Local network disconnected: "+e.Message;
+                enabled=false;
+                UnityEngine.SceneManagement.SceneManager.LoadScene("SampleScene");
+                return;
+            }
+            foreach(var pair in lan.Guests)
+            {
+                int id=pair.Key;
+                var channel=pair.Value;
+                for(int n=0;n<64 && channel.Read(out string raw);n++) {
+                    try {
+                        var input=JsonUtility.FromJson<CoopInput>(raw);
+                        if(!peers.ContainsKey(id) && input?.joinCode!=lan.Code) { channel.Dispose(); break; }
+                        HandleInput(id,input);
+                    } catch(ArgumentException) {channel.Dispose();break;}
+                }
+                if(channel.Finished || (!peers.ContainsKey(id) && Time.unscaledTime-lan.ConnectedAt[id]>30))
+                    departed.Add(id);
+            }
+            foreach(int id in departed) {
+                RemovePeer(id); lan.Guests[id].Dispose(); lan.Guests.Remove(id); lan.ConnectedAt.Remove(id);
+            }
+            departed.Clear();
+            if(peers.Count<2 || Time.unscaledTime<nextSnapshot) return;
+            nextSnapshot=Time.unscaledTime+SnapshotInterval;
+            PublishWorld();
+            foreach(var pair in peers) if(pair.Key!=1) {
+                var diver=pair.Value.Diver;
+                diver.Visuals.DisplayHeld(diver.Inventory.SelectedSlot?.Item);
+                diver.Visuals.NetworkVacuum=diver.Profile.UsingVacuum;
+                PublishInventory(pair.Key,pair.Value);
+            }
+        }
 
         private void StartServer()
         {
@@ -126,6 +164,7 @@ namespace BelowTheSurface.Multiplayer
             int seat = Enumerable.Range(0, Capacity).First(index => !peers.Values.Any(p => p.Seat == index));
             var diver = SpawnDiver(seat, true);
             diver.Profile.Load("coop." + key);
+            if(lan!=null) RestoreInventory(diver,InventoryKey+"."+key);
             var peer = new Peer { Diver = diver, Seat = seat, Identity = key, LastMoveAt = Time.unscaledTime };
             diver.Inventory.Changed += () => peer.Revision++;
             diver.Profile.Sold += () => peer.Revision++;
@@ -177,10 +216,13 @@ namespace BelowTheSurface.Multiplayer
             peer.SentRevision = peer.Revision;
         }
 
-        private void SendTo(int peer, CoopState state) => socket.Send(JsonUtility.ToJson(new CoopEnvelope
+        private void SendTo(int peer, CoopState state)
         {
-            peer = peer,
-            message = JsonUtility.ToJson(state)
-        }));
+            string message=JsonUtility.ToJson(state);
+            if(lan==null) socket.Send(JsonUtility.ToJson(new CoopEnvelope {peer=peer,message=message}));
+            else if(peer==0) {
+                foreach(var entry in lan.Guests) if(peers.ContainsKey(entry.Key)) entry.Value.Send(message);
+            } else if(lan.Guests.TryGetValue(peer,out var guest)) guest.Send(message);
+        }
     }
 }
