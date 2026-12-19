@@ -1,0 +1,28 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="project://database/Assets/BelowTheSurface/Resources/LanternWatchStyles.uss?fileID=7433441132597879392&amp;guid=aaa5d8503e1e5a7418b9858b2e6afa5a&amp;type=3#LanternWatchStyles"/>
+    <ui:VisualElement name="shade" picking-mode="Ignore" class="shade"/>
+    <ui:VisualElement name="column" class="column gold-accent">
+        <ui:Label name="title" text="BELOW THE" class="title"/>
+        <ui:Label name="surface-title" text="SURFACE" class="title surface-title"/>
+        <ui:VisualElement name="divider" class="rule"/>
+        <ui:VisualElement name="home" class="page">
+            <ui:Button name="host" text="Host Game" class="action"/>
+            <ui:Button name="join" text="Join Game" class="action"/>
+            <ui:Button name="settings" text="Settings" class="action"/>
+            <ui:Button name="quit" text="Quit" class="action"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="connection" class="page hidden">
+            <ui:Label name="connection-title" class="heading"/>
+            <ui:TextField name="code" label="Private beta code" max-length="96" password="true"/>
+            <ui:Label name="error" class="error"/>
+            <ui:Button name="connect" class="action"/>
+            <ui:Button name="connection-back" text="Back" class="action"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="graphics" class="page hidden">
+            <ui:Label text="Settings" class="heading"/>
+            <ui:DropdownField name="quality" label="Graphics quality"/>
+            <ui:Toggle name="shadows" label="Shadows"/>
+            <ui:Button name="graphics-back" text="Back" class="action"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

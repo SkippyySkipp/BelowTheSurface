@@ -1,0 +1,133 @@
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace BelowTheSurface.Player
+{
+    internal sealed class LanternWatchMenu : MonoBehaviour
+    {
+        private PanelSettings panel;
+        private Texture2D shade;
+        private VisualElement home;
+        private VisualElement connection;
+        private VisualElement graphics;
+        private TextField code;
+        private Label error;
+
+        internal static void Open(Scene scene)
+        {
+            var layout = Resources.Load<VisualTreeAsset>("LanternWatch");
+            if (!layout)
+            {
+                Debug.LogError("The LanternWatch menu layout is missing.");
+                return;
+            }
+
+            var menu = new GameObject("Lantern Watch");
+            SceneManager.MoveGameObjectToScene(menu, scene);
+            menu.SetActive(false);
+            var controller = menu.AddComponent<LanternWatchMenu>();
+            controller.panel = ScriptableObject.CreateInstance<PanelSettings>();
+            controller.panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("LanternWatchTheme");
+            controller.panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            controller.panel.referenceResolution = new Vector2Int(1280, 720);
+            controller.panel.screenMatchMode = PanelScreenMatchMode.Shrink;
+            var document = menu.AddComponent<UIDocument>();
+            document.panelSettings = controller.panel;
+            document.visualTreeAsset = layout;
+            menu.SetActive(true);
+            controller.Bind(document.rootVisualElement);
+        }
+
+        private void Bind(VisualElement root)
+        {
+            shade = new Texture2D(64, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            for (int x = 0; x < shade.width; x++)
+            {
+                float alpha = 0.87f * (1f - Mathf.SmoothStep(0f, 1f, x / (shade.width - 1f)));
+                shade.SetPixel(x, 0, new Color(0.018f, 0.05f, 0.085f, alpha));
+            }
+            shade.Apply(false, true);
+            root.Q("shade").style.backgroundImage = new StyleBackground(shade);
+            home = root.Q("home");
+            connection = root.Q("connection");
+            graphics = root.Q("graphics");
+            code = root.Q<TextField>("code");
+            error = root.Q<Label>("error");
+
+            root.Q<Button>("host").clicked += () => OpenConnection(root, "Host Game");
+            root.Q<Button>("join").clicked += () => OpenConnection(root, "Join Game");
+            root.Q<Button>("settings").clicked += () => Show(graphics);
+            root.Q<Button>("quit").clicked += Quit;
+            root.Q<Button>("connect").clicked += Connect;
+            root.Q<Button>("connection-back").clicked += () => Show(home);
+            root.Q<Button>("graphics-back").clicked += () => Show(home);
+            code.RegisterCallback<KeyDownEvent>(evt =>
+            {
+                if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
+                    Connect();
+            }, TrickleDown.TrickleDown);
+
+            var quality = root.Q<DropdownField>("quality");
+            var shadows = root.Q<Toggle>("shadows");
+            var display = DiveDisplay.Active;
+            quality.choices = new List<string> { "Low", "Medium", "High" };
+            quality.index = display.GraphicsQuality;
+            shadows.value = display.GraphicsShadows;
+            quality.RegisterValueChangedCallback(_ => display.SetGraphics(quality.index, shadows.value));
+            shadows.RegisterValueChangedCallback(_ => display.SetGraphics(quality.index, shadows.value));
+
+        }
+
+        private void Show(VisualElement page)
+        {
+            home.EnableInClassList("hidden", page != home);
+            connection.EnableInClassList("hidden", page != connection);
+            graphics.EnableInClassList("hidden", page != graphics);
+            page.Q<Button>()?.Focus();
+        }
+
+        private void OpenConnection(VisualElement root, string title)
+        {
+            root.Q<Label>("connection-title").text = title;
+            root.Q<Button>("connect").text = "Enter Beta Session";
+            error.text = "";
+            Show(connection);
+            code.Focus();
+        }
+
+        private void Connect()
+        {
+            string value = code.value.Trim();
+            if (!Regex.IsMatch(value, @"\A[A-Za-z0-9_-]{12,96}\z"))
+            {
+                error.text = "Enter the shared beta code (12–96 characters).";
+                return;
+            }
+
+            code.value = "";
+            DiveDisplay.SaveSlot = 0;
+            DiveDisplay.SessionError = null;
+            DiveDisplay.PendingBetaCode = value;
+            gameObject.SetActive(false);
+            DiveDisplay.Active.LoadDive();
+        }
+
+        private static void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        private void OnDestroy()
+        {
+            Destroy(panel);
+            Destroy(shade);
+        }
+    }
+}

@@ -52,6 +52,7 @@ namespace BelowTheSurface.Player
         private int quality;
         internal bool HighOcean => quality == 2;
         private bool shadows, loading;
+        private Scene menuScene;
         private AsyncOperation operation;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -78,8 +79,25 @@ namespace BelowTheSurface.Player
             SceneManager.sceneLoaded += OnLoaded;
         }
 
+        private void Start()
+        {
+            OpenTitleMenu(SceneManager.GetActiveScene());
+        }
+
+        private void OpenTitleMenu(Scene scene)
+        {
+            if (scene.name == "LoadingScreen" && menuScene != scene)
+            {
+                menuScene = scene;
+                LanternWatchMenu.Open(scene);
+            }
+        }
+
         private void OnLoaded(Scene scene, LoadSceneMode mode)
         {
+            if (mode == LoadSceneMode.Single)
+                OpenTitleMenu(scene);
+
             if (scene.path == "Assets/Scenes/SampleScene.unity" && mode == LoadSceneMode.Single)
                 LoadDive();
         }
@@ -105,6 +123,14 @@ namespace BelowTheSurface.Player
             GUILayout.Label("Graphics");
             int selected = GUILayout.Toolbar(quality, Presets);
             bool selectedShadows = GUILayout.Toggle(shadows, "Shadows");
+            SetGraphics(selected, selectedShadows);
+        }
+
+        internal int GraphicsQuality => quality;
+        internal bool GraphicsShadows => shadows;
+
+        internal void SetGraphics(int selected, bool selectedShadows)
+        {
             if (selected == quality && selectedShadows == shadows) return;
             quality = selected;
             shadows = selectedShadows;
