@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using BelowTheSurface.Multiplayer;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -15,6 +16,10 @@ namespace BelowTheSurface.Player
         private VisualElement graphics;
         private TextField code;
         private Label error;
+        private Label steamStatus;
+        private Button hostButton, joinButton, renderButton;
+        private SteamDiveLobby steam;
+        private string returnMessage;
 
         internal static void Open(Scene scene)
         {
@@ -57,8 +62,18 @@ namespace BelowTheSurface.Player
             code = root.Q<TextField>("code");
             error = root.Q<Label>("error");
 
-            root.Q<Button>("host").clicked += () => OpenConnection(root, "Host Game");
-            root.Q<Button>("join").clicked += () => OpenConnection(root, "Join Game");
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            UnityEngine.Cursor.visible = true;
+            steamStatus = root.Q<Label>("steam-status");
+            hostButton = root.Q<Button>("host");
+            joinButton = root.Q<Button>("join");
+            renderButton = root.Q<Button>("render");
+            returnMessage = DiveDisplay.SessionError;
+            DiveDisplay.SessionError = null;
+            steam = SteamDiveLobby.Get();
+            hostButton.clicked += () => { returnMessage = null; steam.Host(); };
+            joinButton.clicked += () => { returnMessage = null; steam.JoinInvitation(); };
+            renderButton.clicked += () => OpenConnection(root, "Render Beta");
             root.Q<Button>("settings").clicked += () => Show(graphics);
             root.Q<Button>("quit").clicked += Quit;
             root.Q<Button>("connect").clicked += Connect;
@@ -81,6 +96,16 @@ namespace BelowTheSurface.Player
 
         }
 
+        private void Update()
+        {
+            if (!steam || steamStatus == null) return;
+            steamStatus.text = returnMessage ?? steam.Status;
+            hostButton.SetEnabled(!steam.Busy);
+            joinButton.SetEnabled(!steam.Busy);
+            renderButton.SetEnabled(!steam.HasLobby);
+            joinButton.text = steam.HasInvite ? "Accept Steam Invitation" : "Join Steam Game";
+        }
+
         private void Show(VisualElement page)
         {
             home.EnableInClassList("hidden", page != home);
@@ -100,6 +125,7 @@ namespace BelowTheSurface.Player
 
         private void Connect()
         {
+            if (steam.HasLobby) return;
             string value = code.value.Trim();
             if (!Regex.IsMatch(value, @"\A[A-Za-z0-9_-]{12,96}\z"))
             {

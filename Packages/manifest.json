@@ -1,5 +1,13 @@
 {
+  "scopedRegistries": [
+    {
+      "name": "OpenUPM",
+      "url": "https://package.openupm.com",
+      "scopes": ["com.rlabrecque.steamworks.net"]
+    }
+  ],
   "dependencies": {
+    "com.rlabrecque.steamworks.net": "2025.165.0",
     "com.unity.2d.sprite": "1.0.0",
     "com.unity.collab-proxy": "2.15.0",
     "com.unity.ide.rider": "3.0.40",

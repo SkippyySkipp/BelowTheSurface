@@ -26,25 +26,32 @@ namespace BelowTheSurface.Multiplayer
             catch(System.Net.Sockets.SocketException e) {
                 Player.DiveDisplay.SessionError="Local network disconnected: "+e.Message;
                 enabled=false;
-                UnityEngine.SceneManagement.SceneManager.LoadScene("SampleScene");
+                UnityEngine.SceneManagement.SceneManager.LoadSceneAsync("LoadingScreen");
                 return;
             }
-            foreach(var pair in lan.Guests)
+            UpdatePlayerHost(lan.Guests, lan.ConnectedAt, lan.Code);
+        }
+
+        private void UpdatePlayerHost<T>(Dictionary<int, T> guests, Dictionary<int, float> connectedAt, string joinCode)
+            where T : class, IDiveChannel
+        {
+            foreach(var pair in guests)
             {
                 int id=pair.Key;
                 var channel=pair.Value;
                 for(int n=0;n<64 && channel.Read(out string raw);n++) {
                     try {
                         var input=JsonUtility.FromJson<CoopInput>(raw);
-                        if(!peers.ContainsKey(id) && input?.joinCode!=lan.Code) { channel.Dispose(); break; }
-                        HandleInput(id,input);
+                        if(!peers.ContainsKey(id) && input?.joinCode != joinCode) { channel.Dispose(); break; }
+                        string identity = channel is SteamDiveChannel relay ? "steam." + relay.Remote : null;
+                        HandleInput(id, input, identity);
                     } catch(ArgumentException) {channel.Dispose();break;}
                 }
-                if(channel.Finished || (!peers.ContainsKey(id) && Time.unscaledTime-lan.ConnectedAt[id]>30))
+                if(channel.Finished || (!peers.ContainsKey(id) && Time.unscaledTime-connectedAt[id]>30))
                     departed.Add(id);
             }
             foreach(int id in departed) {
-                RemovePeer(id); lan.Guests[id].Dispose(); lan.Guests.Remove(id); lan.ConnectedAt.Remove(id);
+                RemovePeer(id); guests[id].Dispose(); guests.Remove(id); connectedAt.Remove(id);
             }
             departed.Clear();
             if(peers.Count<2 || Time.unscaledTime<nextSnapshot) return;
@@ -93,12 +100,12 @@ namespace BelowTheSurface.Multiplayer
             foreach (var pair in peers) PublishInventory(pair.Key, pair.Value);
         }
 
-        private void HandleInput(int id, CoopInput input)
+        private void HandleInput(int id, CoopInput input, string authenticatedIdentity = null)
         {
             if (input == null) return;
             if (!peers.TryGetValue(id, out var peer))
             {
-                if (input.type == "join") AddPeer(id, input);
+                if (input.type == "join") AddPeer(id, input, authenticatedIdentity);
                 return;
             }
             var diver = peer.Diver;
@@ -148,14 +155,16 @@ namespace BelowTheSurface.Multiplayer
             }
         }
 
-        private void AddPeer(int id, CoopInput input)
+        private void AddPeer(int id, CoopInput input, string authenticatedIdentity)
         {
-            if (input.version != Version || !Guid.TryParseExact(input.identity, "N", out var identity) || identity == Guid.Empty)
+            string key = authenticatedIdentity;
+            if (key == null && Guid.TryParseExact(input.identity, "N", out var identity) && identity != Guid.Empty)
+                key = identity.ToString("N");
+            if (input.version != Version || key == null)
             {
                 SendTo(id, new CoopState { type = "rejected", feedback = "This client is incompatible with the server." });
                 return;
             }
-            string key = identity.ToString("N");
             if (peers.Count >= Capacity || peers.Values.Any(p => p.Identity == key))
             {
                 SendTo(id, new CoopState { type = "rejected", feedback = "This player is already connected or the session is full." });
@@ -164,7 +173,7 @@ namespace BelowTheSurface.Multiplayer
             int seat = Enumerable.Range(0, Capacity).First(index => !peers.Values.Any(p => p.Seat == index));
             var diver = SpawnDiver(seat, true);
             diver.Profile.Load("coop." + key);
-            if(lan!=null) RestoreInventory(diver,InventoryKey+"."+key);
+            if(PlayerHost) RestoreInventory(diver,InventoryKey+"."+key);
             var peer = new Peer { Diver = diver, Seat = seat, Identity = key, LastMoveAt = Time.unscaledTime };
             diver.Inventory.Changed += () => peer.Revision++;
             diver.Profile.Sold += () => peer.Revision++;
@@ -219,7 +228,17 @@ namespace BelowTheSurface.Multiplayer
         private void SendTo(int peer, CoopState state)
         {
             string message=JsonUtility.ToJson(state);
-            if(lan==null) socket.Send(JsonUtility.ToJson(new CoopEnvelope {peer=peer,message=message}));
+            if (steam)
+            {
+                if (peer == 0)
+                {
+                    var bytes = System.Text.Encoding.UTF8.GetBytes(message);
+                    foreach (var entry in steam.Guests)
+                        if (peers.ContainsKey(entry.Key)) entry.Value.Send(bytes, true);
+                }
+                else if (steam.Guests.TryGetValue(peer, out var relay)) relay.Send(message);
+            }
+            else if(lan==null) socket.Send(JsonUtility.ToJson(new CoopEnvelope {peer=peer,message=message}));
             else if(peer==0) {
                 foreach(var entry in lan.Guests) if(peers.ContainsKey(entry.Key)) entry.Value.Send(message);
             } else if(lan.Guests.TryGetValue(peer,out var guest)) guest.Send(message);

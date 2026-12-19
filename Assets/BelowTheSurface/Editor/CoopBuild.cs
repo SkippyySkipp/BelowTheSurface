@@ -31,7 +31,7 @@ namespace BelowTheSurface.Editor
             string destination = Path.GetDirectoryName(output) ?? throw new InvalidOperationException(output);
             Directory.CreateDirectory(destination);
             var scenes = subtarget == StandaloneBuildSubtarget.Server ? new[] { Ocean }
-                : new[] { "Assets/Scenes/SampleScene.unity", Ocean };
+                : new[] { "Assets/Scenes/LoadingScreen.unity", Ocean };
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, target = target,
                 subtarget = (int)subtarget, locationPathName = output, options = BuildOptions.StrictMode });
             if (report.summary.result != BuildResult.Succeeded)

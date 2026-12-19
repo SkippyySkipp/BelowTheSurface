@@ -1,0 +1,369 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using BelowTheSurface.Player;
+using Steamworks;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace BelowTheSurface.Multiplayer
+{
+    [DefaultExecutionOrder(-100)]
+    internal sealed class SteamDiveLobby : MonoBehaviour
+    {
+        internal const int Capacity = 4;
+        private const string GameMarker = "below-the-surface/2e8c1c49";
+        private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
+        // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
+        private const string Protocol = "1";
+        private const int VirtualPort = 21367;
+        private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
+        {
+            IntOption(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_P2P_Transport_ICE_Enable,
+                Constants.k_nSteamNetworkingConfig_P2P_Transport_ICE_Enable_Disable),
+            IntOption(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_SendBufferSize, 256 * 1024),
+            IntOption(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_TimeoutInitial, 25000),
+            IntOption(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_TimeoutConnected, 15000)
+        };
+
+        [Serializable] private sealed class Config { public uint appId = 480; }
+        private Callback<GameLobbyJoinRequested_t> joinRequested;
+        private Callback<LobbyInvite_t> invited;
+        private Callback<LobbyChatUpdate_t> memberChanged;
+        private Callback<SteamNetConnectionStatusChangedCallback_t> connectionChanged;
+        private CallResult<LobbyCreated_t> createResult;
+        private CallResult<LobbyEnter_t> enterResult;
+        private CSteamID lobby, owner, invite;
+        private HSteamListenSocket listener;
+        private SteamDiveChannel client;
+        private string oldAppId, oldGameId;
+        private bool initialized, environmentSet, pending, expired;
+        private bool? previousBackgroundSetting;
+        private float deadline;
+        private int nextPeer = 2;
+
+        internal static SteamDiveLobby Active { get; private set; }
+        internal string Status { get; private set; }
+        internal bool Busy => pending || HasLobby;
+        internal bool Ready => initialized && SteamUser.BLoggedOn();
+        internal bool HasInvite => invite.IsLobby();
+        internal bool HasLobby => lobby.IsLobby();
+        internal bool Hosting { get; private set; }
+        internal string LobbyId => lobby.ToString();
+        internal readonly Dictionary<int, SteamDiveChannel> Guests = new();
+        internal readonly Dictionary<int, float> ConnectedAt = new();
+
+        internal static SteamDiveLobby Get()
+        {
+            if (Active) return Active;
+            var service = new GameObject("Steam co-op").AddComponent<SteamDiveLobby>();
+            DontDestroyOnLoad(service.gameObject);
+            Active = service;
+            service.Initialize();
+            return service;
+        }
+
+        private bool Initialize()
+        {
+            if (initialized) return true;
+            var asset = Resources.Load<TextAsset>("SteamMultiplayer");
+            var config = asset ? JsonUtility.FromJson<Config>(asset.text) : new Config();
+            string appId = config.appId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (!environmentSet)
+            {
+                oldAppId = Environment.GetEnvironmentVariable("SteamAppId");
+                oldGameId = Environment.GetEnvironmentVariable("SteamGameId");
+                environmentSet = true;
+            }
+            Environment.SetEnvironmentVariable("SteamAppId", appId);
+            Environment.SetEnvironmentVariable("SteamGameId", appId);
+            try
+            {
+                if (SteamAPI.InitEx(out string error) != ESteamAPIInitResult.k_ESteamAPIInitResult_OK)
+                {
+                    Debug.LogWarning($"Steam initialization failed: {error}");
+                    Status = "Open Steam and sign in, then try again.";
+                    return false;
+                }
+                if (SteamUtils.GetAppID() != new AppId_t(config.appId))
+                {
+                    SteamAPI.Shutdown();
+                    Status = "Steam started with the wrong App ID. Check SteamMultiplayer.json and any steam_appid.txt.";
+                    return false;
+                }
+            }
+            catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
+            {
+                Status = "Steamworks is unavailable. Check that the Steam package and desktop native libraries are installed.";
+                Debug.LogWarning(ex.Message);
+                return false;
+            }
+
+            initialized = true;
+            Status = "";
+            joinRequested = Callback<GameLobbyJoinRequested_t>.Create(request => Join(request.m_steamIDLobby));
+            invited = Callback<LobbyInvite_t>.Create(request =>
+            {
+                if (!Busy && InMenu) invite = new CSteamID(request.m_ulSteamIDLobby);
+            });
+            memberChanged = Callback<LobbyChatUpdate_t>.Create(_ => CheckMembership());
+            connectionChanged = Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnConnection);
+            createResult = CallResult<LobbyCreated_t>.Create(OnCreated);
+            enterResult = CallResult<LobbyEnter_t>.Create(OnEntered);
+            SteamNetworkingUtils.InitRelayNetworkAccess();
+            SteamApps.GetLaunchCommandLine(out string commandLine, 1024);
+            var launch = Regex.Match(commandLine + " " + Environment.CommandLine, @"(?:^|\s)\+connect_lobby\s+(\d{17,20})(?:\s|$)");
+            if (launch.Success && ulong.TryParse(launch.Groups[1].Value, out ulong id))
+                Join(new CSteamID(id));
+            return true;
+        }
+
+        private static bool InMenu => SceneManager.GetActiveScene().name == "LoadingScreen" &&
+            DiveDisplay.Active && !DiveDisplay.Active.IsLoading;
+
+        internal void Host()
+        {
+            if (!Initialize() || Busy) return;
+            if (!Ready) { Status = "Steam is offline. Reconnect and try again."; return; }
+            SteamAPICall_t call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePrivate, Capacity);
+            if (!Begin(call, "Creating private Steam lobby…")) return;
+            createResult.Set(call);
+        }
+
+        internal void JoinInvitation()
+        {
+            if (!Initialize() || Busy) return;
+            if (!Ready) { Status = "Steam is offline. Reconnect and try again."; return; }
+            if (HasInvite) Join(invite);
+            else Status = "Accept a Steam invitation here or from your Steam friends chat.";
+        }
+
+        private void Join(CSteamID target)
+        {
+            if (!InMenu || Busy || !target.IsLobby()) return;
+            invite = CSteamID.Nil;
+            SteamAPICall_t call = SteamMatchmaking.JoinLobby(target);
+            if (!Begin(call, "Joining Steam lobby…")) return;
+            enterResult.Set(call);
+        }
+
+        private bool Begin(SteamAPICall_t call, string status)
+        {
+            if (call == SteamAPICall_t.Invalid)
+            {
+                Status = "Steam is offline or the lobby request could not start.";
+                return false;
+            }
+            pending = true;
+            expired = false;
+            deadline = Time.unscaledTime + 25;
+            Status = status;
+            return true;
+        }
+
+        private void OnCreated(LobbyCreated_t result, bool ioFailure)
+        {
+            pending = false;
+            if (ioFailure || result.m_eResult != EResult.k_EResultOK)
+            {
+                Status = "Steam could not create a private lobby. Try again.";
+                return;
+            }
+            lobby = new CSteamID(result.m_ulSteamIDLobby);
+            if (expired || !InMenu) { End(); return; }
+            if (!SteamMatchmaking.SetLobbyJoinable(lobby, false) ||
+                !SteamMatchmaking.SetLobbyData(lobby, GameKey, GameMarker) ||
+                !SteamMatchmaking.SetLobbyData(lobby, ProtocolKey, Protocol))
+            {
+                End();
+                Status = "Steam could not set up the private lobby.";
+                return;
+            }
+            Hosting = true;
+            owner = SteamUser.GetSteamID();
+            EnterDive();
+        }
+
+        private void OnEntered(LobbyEnter_t result, bool ioFailure)
+        {
+            pending = false;
+            if (ioFailure || result.m_EChatRoomEnterResponse != (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
+            {
+                Status = result.m_EChatRoomEnterResponse == (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseFull
+                    ? "That Steam lobby is full." : "Could not join. Ask the host for a fresh invitation.";
+                return;
+            }
+            lobby = new CSteamID(result.m_ulSteamIDLobby);
+            if (expired || !InMenu) { End(); return; }
+            owner = SteamMatchmaking.GetLobbyOwner(lobby);
+            if (SteamMatchmaking.GetLobbyData(lobby, GameKey) != GameMarker)
+                Status = "This invitation is for a different game.";
+            else if (SteamMatchmaking.GetLobbyData(lobby, ProtocolKey) != Protocol)
+                Status = "This lobby uses a different BelowTheSurface multiplayer version.";
+            else if (!owner.IsValid() || owner == SteamUser.GetSteamID() ||
+                SteamMatchmaking.GetLobbyData(lobby, ReadyKey) != owner.ToString())
+                Status = "The original host is unavailable. Ask for a new invitation.";
+            else
+            {
+                EnterDive();
+                return;
+            }
+            End();
+        }
+
+        private void EnterDive()
+        {
+            Status = "";
+            previousBackgroundSetting = Application.runInBackground;
+            Application.runInBackground = true;
+            DiveDisplay.SaveSlot = 0;
+            DiveDisplay.SessionError = null;
+            DiveDisplay.Active.LoadDive();
+        }
+
+        internal bool OpenHost()
+        {
+            listener = SteamNetworkingSockets.CreateListenSocketP2P(VirtualPort, RelayOptions.Length, RelayOptions);
+            return listener != HSteamListenSocket.Invalid &&
+                SteamMatchmaking.SetLobbyData(lobby, ReadyKey, owner.ToString()) &&
+                SteamMatchmaking.SetLobbyJoinable(lobby, true);
+        }
+
+        internal IDiveChannel OpenGuest()
+        {
+            if (SteamMatchmaking.GetLobbyOwner(lobby) != owner) return null;
+            var identity = new SteamNetworkingIdentity();
+            identity.SetSteamID(owner);
+            var handle = SteamNetworkingSockets.ConnectP2P(ref identity, VirtualPort, RelayOptions.Length, RelayOptions);
+            if (handle == HSteamNetConnection.Invalid) return null;
+            return client = new SteamDiveChannel(handle, owner, false);
+        }
+
+        internal bool IsMember(CSteamID user)
+        {
+            int count = SteamMatchmaking.GetNumLobbyMembers(lobby);
+            for (int i = 0; i < count; i++)
+                if (SteamMatchmaking.GetLobbyMemberByIndex(lobby, i) == user) return true;
+            return false;
+        }
+
+        private void CheckMembership()
+        {
+            if (!HasLobby) return;
+            if (!Hosting)
+            {
+                if (SteamMatchmaking.GetLobbyOwner(lobby) != owner)
+                    client?.Dispose();
+                return;
+            }
+            foreach (var guest in Guests.Values)
+                if (!IsMember(guest.Remote)) guest.Dispose();
+        }
+
+        private void OnConnection(SteamNetConnectionStatusChangedCallback_t change)
+        {
+            if (client?.Handle == change.m_hConn) { client.OnState(change); return; }
+            foreach (var guest in Guests.Values)
+                if (guest.Handle == change.m_hConn) { guest.OnState(change); return; }
+            if (listener == HSteamListenSocket.Invalid || change.m_info.m_hListenSocket != listener ||
+                change.m_info.m_eState != ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connecting) return;
+
+            var user = change.m_info.m_identityRemote.GetSteamID();
+            if (Guests.Count < Capacity - 1 && user.IsValid() && IsMember(user) &&
+                !Guests.Values.Any(guest => guest.Remote == user) &&
+                SteamNetworkingSockets.AcceptConnection(change.m_hConn) == EResult.k_EResultOK)
+            {
+                int id = nextPeer++;
+                Guests.Add(id, new SteamDiveChannel(change.m_hConn, user, true));
+                ConnectedAt.Add(id, Time.unscaledTime);
+                return;
+            }
+            SteamNetworkingSockets.CloseConnection(change.m_hConn, 0, "Private lobby membership required", false);
+        }
+
+        internal bool OverlayAvailable => Ready && SteamUtils.IsOverlayEnabled();
+        internal void OpenInviteOverlay() => SteamFriends.ActivateGameOverlayInviteDialog(lobby);
+
+        internal List<(CSteamID Id, string Name)> OnlineFriends()
+        {
+            var friends = new List<(CSteamID, string)>();
+            if (!Ready) return friends;
+            const EFriendFlags flags = EFriendFlags.k_EFriendFlagImmediate;
+            int count = SteamFriends.GetFriendCount(flags);
+            for (int i = 0; i < count; i++)
+            {
+                var id = SteamFriends.GetFriendByIndex(i, flags);
+                if (SteamFriends.GetFriendPersonaState(id) != EPersonaState.k_EPersonaStateOffline && !IsMember(id))
+                    friends.Add((id, SteamFriends.GetFriendPersonaName(id)));
+            }
+            return friends;
+        }
+
+        internal bool Invite(CSteamID friend) => Hosting && SteamMatchmaking.InviteUserToLobby(lobby, friend);
+
+        private void Update()
+        {
+            if (!initialized) return;
+            SteamAPI.RunCallbacks();
+            if (pending && !expired && Time.unscaledTime >= deadline)
+            {
+                expired = true;
+                Status = "Steam did not answer. You can try Render, or restart Play Mode to retry Steam.";
+            }
+        }
+
+        internal void End()
+        {
+            client?.Dispose();
+            client = null;
+            foreach (var guest in Guests.Values) guest.Dispose();
+            Guests.Clear();
+            ConnectedAt.Clear();
+            if (listener != HSteamListenSocket.Invalid)
+            {
+                SteamNetworkingSockets.CloseListenSocket(listener);
+                listener = HSteamListenSocket.Invalid;
+            }
+            if (HasLobby)
+            {
+                if (Hosting)
+                {
+                    SteamMatchmaking.SetLobbyJoinable(lobby, false);
+                    SteamMatchmaking.DeleteLobbyData(lobby, ReadyKey);
+                }
+                SteamMatchmaking.LeaveLobby(lobby);
+            }
+            if (previousBackgroundSetting.HasValue)
+                Application.runInBackground = previousBackgroundSetting.Value;
+            previousBackgroundSetting = null;
+            lobby = owner = CSteamID.Nil;
+            Hosting = false;
+        }
+
+        private void OnDestroy()
+        {
+            End();
+            createResult?.Dispose();
+            enterResult?.Dispose();
+            joinRequested?.Dispose();
+            invited?.Dispose();
+            memberChanged?.Dispose();
+            connectionChanged?.Dispose();
+            if (initialized) SteamAPI.Shutdown();
+            if (environmentSet)
+            {
+                Environment.SetEnvironmentVariable("SteamAppId", oldAppId);
+                Environment.SetEnvironmentVariable("SteamGameId", oldGameId);
+            }
+            Active = null;
+        }
+
+        private static SteamNetworkingConfigValue_t IntOption(ESteamNetworkingConfigValue option, int value) => new()
+        {
+            m_eValue = option,
+            m_eDataType = ESteamNetworkingConfigDataType.k_ESteamNetworkingConfig_Int32,
+            m_val = new SteamNetworkingConfigValue_t.OptionValue { m_int32 = value }
+        };
+    }
+}
