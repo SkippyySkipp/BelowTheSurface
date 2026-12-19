@@ -24,6 +24,9 @@ MonoBehaviour:
   - m_enabled: 1
     m_path: Assets/BelowTheSurface/Scenes/OceanTest.unity
     m_guid: e43126410234e774d9877692a14db7d6
+  - m_enabled: 1
+    m_path: Assets/Scenes/SampleScene.unity
+    m_guid: 99c9720ab356a0642a771bea13969a05
   m_HasScriptingDefines: 0
   m_ScriptingDefines: []
   m_PlayerSettingsYaml:

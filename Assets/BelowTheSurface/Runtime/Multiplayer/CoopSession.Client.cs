@@ -28,12 +28,27 @@ namespace BelowTheSurface.Multiplayer
         private bool panel, helloSent, initialInventory, pendingJump, placed;
         private bool previousBackgroundSetting;
         private bool betaSession;
+        private bool openPanelNextFrame;
         private UnityWebRequest wakeRequest;
         private Uri playAddress;
         private bool Connecting => wakeRequest != null || socket != null;
 
         private void UpdateClient()
         {
+            if (openPanelNextFrame)
+            {
+                openPanelNextFrame = false;
+                OpenPanel();
+                if (betaSession)
+                {
+                    Connect();
+                    if (!Connecting)
+                    {
+                        Disconnect(status);
+                        return;
+                    }
+                }
+            }
             if (Keyboard.current?.f8Key.wasPressedThisFrame == true)
             {
                 if (!panel) OpenPanel();
@@ -50,13 +65,21 @@ namespace BelowTheSurface.Multiplayer
             if (!helloSent && socket.Connected)
             {
                 helloSent = true;
-                string identity = PlayerPrefs.GetString("BelowTheSurface.Coop.Identity");
+                string identity;
+#if UNITY_EDITOR
+                // Multiplayer Play Mode launches several Editor Players that share
+                // the same PlayerPrefs. Give each test process a fresh identity so
+                // the authoritative server does not treat it as a duplicate client.
+                identity = Guid.NewGuid().ToString("N");
+#else
+                identity = PlayerPrefs.GetString("BelowTheSurface.Coop.Identity");
                 if (!Guid.TryParseExact(identity, "N", out _))
                 {
                     identity = Guid.NewGuid().ToString("N");
                     PlayerPrefs.SetString("BelowTheSurface.Coop.Identity", identity);
                     PlayerPrefs.Save();
                 }
+#endif
                 Send(new CoopInput { type = "join", version = Version, identity = identity, joinCode=lanGuest?DiveDisplay.SessionCode:null });
             }
             for (int i = 0; i < 64 && socket != null && socket.Read(out var message); i++)
@@ -318,8 +341,21 @@ namespace BelowTheSurface.Multiplayer
 
         private void Connect()
         {
-            Host host = Array.Find(hosts, h => h != null && string.Equals(h.name, serverName.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (host == null) { status = "Unknown private server name."; return; }
+            if (hosts == null)
+            {
+                var config = Resources.Load<TextAsset>("PrivateServers");
+                hosts = config ? JsonUtility.FromJson<Directory>(config.text)?.hosts : null;
+                hosts ??= Array.Empty<Host>();
+            }
+            Host host = betaSession
+                ? Array.Find(hosts, h => h != null && !string.IsNullOrWhiteSpace(h.name))
+                : Array.Find(hosts, h => h != null && string.Equals(h.name, (serverName ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase));
+            if (host == null)
+            {
+                status = betaSession ? "The beta server is missing from PrivateServers.json." : "Unknown private server name.";
+                return;
+            }
+            serverName = host.name;
             if (!Uri.TryCreate(host.address, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != "wss" && uri.Scheme != "https") || uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
             {

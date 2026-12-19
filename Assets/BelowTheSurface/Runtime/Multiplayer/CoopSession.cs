@@ -98,10 +98,7 @@ namespace BelowTheSurface.Multiplayer
                 betaSession=true;
                 code=DiveDisplay.PendingBetaCode;
                 DiveDisplay.PendingBetaCode=null;
-                OpenPanel();
-                serverName=hosts?.FirstOrDefault(h => h!=null)?.name ?? "";
-                Connect();
-                if (!Connecting) Disconnect(status);
+                openPanelNextFrame=true;
             }
             else if (DiveDisplay.GuestConnection != null)
             {
@@ -110,7 +107,7 @@ namespace BelowTheSurface.Multiplayer
                 DiveDisplay.GuestConnection=null;
                 connectDeadline=Time.unscaledTime+10;
                 serverName="LAN";
-                OpenPanel();
+                openPanelNextFrame=true;
             }
             else if (DiveDisplay.SaveSlot > 0)
             {
