@@ -149,13 +149,7 @@ namespace BelowTheSurface.Editor
             settings.waveHeightMultiplier = 1f;
             settings.waveFrequencyMultiplier = 1f;
             settings.waveSpeedMultiplier = 1f;
-            settings.waves = new[]
-            {
-                new OceanSettings.Wave(new Vector2(1f, 0.18f), 0.24f, 14f, 0.85f, 0.45f),
-                new OceanSettings.Wave(new Vector2(-0.2f, 1f), 0.12f, 7f, 1.15f, 0.35f),
-                new OceanSettings.Wave(new Vector2(0.7f, 0.7f), 0.07f, 3.5f, 1.5f, 0.25f),
-                new OceanSettings.Wave(new Vector2(-0.8f, 0.35f), 0.035f, 1.8f, 2f, 0.2f),
-            };
+            settings.waves = OceanSettings.CoastalWaves();
             settings.opacity = 0.78f;
             settings.smoothness = 0.82f;
             settings.reflectionStrength = 0.58f;
@@ -184,6 +178,7 @@ namespace BelowTheSurface.Editor
             {
                 material.shader = shader;
             }
+            material.SetTexture("_RippleSlopes", AssetDatabase.LoadAssetAtPath<Texture2D>(OceanMaterialRoot + "/RippleSlopes.png"));
             EditorUtility.SetDirty(material);
             return material;
         }

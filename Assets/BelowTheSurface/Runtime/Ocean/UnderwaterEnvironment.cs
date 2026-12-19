@@ -47,7 +47,9 @@ namespace BelowTheSurface.Ocean
             if (settings == null || viewer == null)
                 return;
 
-            WaterSample sample = OceanWaveMath.Sample(settings, viewer.position, Time.time);
+            var ocean = OceanRenderer.Active;
+            float waveTime = ocean && ocean.Settings == settings ? ocean.WaveTime : Time.time;
+            WaterSample sample = OceanWaveMath.Sample(settings, viewer.position, waveTime);
             float depth = sample.height - viewer.position.y;
             bool underwater = depth > 0.05f;
 

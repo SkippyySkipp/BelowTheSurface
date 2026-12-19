@@ -20,35 +20,78 @@ namespace BelowTheSurface.Ocean
     {
         public const int ShaderWaveCount = 4;
 
+        // Shared by the renderer and the CPU sampler. Limit each horizontal derivative
+        // so even aligned waves keep a positive horizontal Jacobian (no folded crests).
+        internal readonly struct GerstnerWave
+        {
+            public readonly Vector2 direction;
+            public readonly float amplitude, frequency, speed, horizontal;
+
+            public GerstnerWave(OceanSettings settings, int index)
+            {
+                var wave = settings.GetWave(index);
+                direction = wave.direction.sqrMagnitude > 0.0001f ? wave.direction.normalized : Vector2.right;
+                amplitude = wave.amplitude * settings.waveHeightMultiplier;
+                frequency = (2f * Mathf.PI / Mathf.Max(0.1f, wave.wavelength)) * settings.waveFrequencyMultiplier;
+                speed = wave.speed * settings.waveSpeedMultiplier;
+                horizontal = Mathf.Min(amplitude * Mathf.Clamp01(wave.steepness),
+                    0.8f / (ShaderWaveCount * Mathf.Max(0.0001f, frequency)));
+            }
+        }
+
         public static WaterSample Sample(OceanSettings settings, Vector3 worldPosition, float time)
         {
             if (settings == null)
                 return new WaterSample(0f, Vector3.up, Vector3.zero);
 
-            float height = settings.waterLevel;
-            float derivativeX = 0f;
-            float derivativeZ = 0f;
-            float verticalVelocity = 0f;
-            int count = settings.waves == null ? 0 : Mathf.Min(ShaderWaveCount, settings.waves.Length);
-
+            int count = Mathf.Min(ShaderWaveCount, settings.waves?.Length ?? 0);
+            System.Span<GerstnerWave> waves = stackalloc GerstnerWave[ShaderWaveCount];
             for (int i = 0; i < count; i++)
-            {
-                OceanSettings.Wave wave = settings.waves[i];
-                Vector2 direction = wave.direction.sqrMagnitude > 0.0001f ? wave.direction.normalized : Vector2.right;
-                float frequency = (Mathf.PI * 2f / Mathf.Max(0.1f, wave.wavelength)) * settings.waveFrequencyMultiplier;
-                float speed = wave.speed * settings.waveSpeedMultiplier;
-                float amplitude = wave.amplitude * settings.waveHeightMultiplier;
-                float phase = (direction.x * worldPosition.x + direction.y * worldPosition.z) * frequency + time * speed;
-                float sin = Mathf.Sin(phase);
-                float cos = Mathf.Cos(phase);
-                height += amplitude * sin;
-                derivativeX += amplitude * frequency * direction.x * cos;
-                derivativeZ += amplitude * frequency * direction.y * cos;
-                verticalVelocity += amplitude * speed * cos;
-            }
+                waves[i] = new GerstnerWave(settings, i);
 
-            Vector3 normal = new Vector3(-derivativeX, 1f, -derivativeZ).normalized;
-            return new WaterSample(height, normal, new Vector3(0f, verticalVelocity, 0f));
+            // Gerstner moves vertices sideways. Invert that map at the requested world
+            // XZ with two Newton steps, then evaluate the normal and fixed-point speed.
+            Vector2 target = new Vector2(worldPosition.x, worldPosition.z);
+            Vector2 origin = target;
+            const int steps = 2;
+            for (int pass = 0; ; pass++)
+            {
+                Vector2 offset = default, gradient = default, horizontalVelocity = default;
+                float xx = 1f, xz = 0f, zz = 1f;
+                float height = settings.waterLevel, verticalVelocity = 0f;
+
+                for (int i = 0; i < count; i++)
+                {
+                    var wave = waves[i];
+                    Vector2 d = wave.direction;
+                    float phase = Vector2.Dot(d, origin) * wave.frequency + time * wave.speed;
+                    float sin = Mathf.Sin(phase), cos = Mathf.Cos(phase);
+                    float compression = wave.horizontal * wave.frequency * sin;
+                    xx -= compression * d.x * d.x;
+                    xz -= compression * d.x * d.y;
+                    zz -= compression * d.y * d.y;
+                    if (pass < steps)
+                    {
+                        offset += d * (wave.horizontal * cos);
+                        continue;
+                    }
+                    height += wave.amplitude * sin;
+                    gradient += d * (wave.amplitude * wave.frequency * cos);
+                    verticalVelocity += wave.amplitude * wave.speed * cos;
+                    horizontalVelocity -= d * (wave.horizontal * wave.speed * sin);
+                }
+
+                float determinant = xx * zz - xz * xz;
+                Vector2 value = pass < steps ? origin - target + offset : gradient;
+                var corrected = new Vector2(zz * value.x - xz * value.y, xx * value.y - xz * value.x) / determinant;
+                if (pass == steps)
+                {
+                    verticalVelocity -= Vector2.Dot(corrected, horizontalVelocity);
+                    var normal = new Vector3(-corrected.x, 1f, -corrected.y).normalized;
+                    return new WaterSample(height, normal, Vector3.up * verticalVelocity);
+                }
+                origin -= corrected;
+            }
         }
     }
 

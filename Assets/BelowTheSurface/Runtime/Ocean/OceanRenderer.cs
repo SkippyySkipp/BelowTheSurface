@@ -15,7 +15,8 @@ namespace BelowTheSurface.Ocean
         private static readonly int FoamParamsId = Shader.PropertyToID("_FoamParams");
         private static readonly int DetailParamsId = Shader.PropertyToID("_DetailParams");
         private static readonly int[] WaveIds = { Shader.PropertyToID("_Wave0"), Shader.PropertyToID("_Wave1"), Shader.PropertyToID("_Wave2"), Shader.PropertyToID("_Wave3") };
-        private static readonly int[] SpeedIds = { Shader.PropertyToID("_WaveSpeed0"), Shader.PropertyToID("_WaveSpeed1"), Shader.PropertyToID("_WaveSpeed2"), Shader.PropertyToID("_WaveSpeed3") };
+        private static readonly int SpeedsId = Shader.PropertyToID("_WaveSpeeds");
+        private static readonly int HorizontalId = Shader.PropertyToID("_WaveHorizontal");
         private static readonly int WaveTimeId = Shader.PropertyToID("_OceanTime");
 
         [field: NoAutoStaticsCleanup]
@@ -119,17 +120,16 @@ namespace BelowTheSurface.Ocean
             properties.SetVector(DetailParamsId, new Vector4(settings.detailNormalStrength, settings.detailScale, settings.detailSpeed, highDetail ? 1f : 0f));
             properties.SetFloat(WaveTimeId, WaveTime);
 
+            Vector4 speeds = default, horizontal = default;
             for (int i = 0; i < OceanWaveMath.ShaderWaveCount; i++)
             {
-                OceanSettings.Wave wave = settings.GetWave(i);
-                Vector2 direction = wave.direction.sqrMagnitude > 0.0001f ? wave.direction.normalized : Vector2.right;
-                float amplitude = wave.amplitude * settings.waveHeightMultiplier;
-                float frequency = (Mathf.PI * 2f / Mathf.Max(0.1f, wave.wavelength)) * settings.waveFrequencyMultiplier;
-                float speed = wave.speed * settings.waveSpeedMultiplier;
-                properties.SetVector(WaveIds[i], new Vector4(direction.x, direction.y, amplitude, frequency));
-                properties.SetFloat(SpeedIds[i], speed);
+                var wave = new OceanWaveMath.GerstnerWave(settings, i);
+                properties.SetVector(WaveIds[i], new Vector4(wave.direction.x, wave.direction.y, wave.amplitude, wave.frequency));
+                speeds[i] = wave.speed;
+                horizontal[i] = wave.horizontal;
             }
-
+            properties.SetVector(SpeedsId, speeds);
+            properties.SetVector(HorizontalId, horizontal);
             meshRenderer.SetPropertyBlock(properties);
         }
 

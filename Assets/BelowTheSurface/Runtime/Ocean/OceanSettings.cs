@@ -34,12 +34,15 @@ namespace BelowTheSurface.Ocean
         [Min(0f)] public float waveHeightMultiplier = 1f;
         [Min(0.01f)] public float waveFrequencyMultiplier = 1f;
         [Min(0f)] public float waveSpeedMultiplier = 1f;
-        public Wave[] waves =
+        public Wave[] waves = CoastalWaves();
+
+        // Distinct prime wavelengths (metres) prevent short waves stacking on every swell.
+        public static Wave[] CoastalWaves() => new[]
         {
-            new Wave(new Vector2(1f, 0.18f), 0.24f, 14f, 0.85f, 0.45f),
-            new Wave(new Vector2(-0.2f, 1f), 0.12f, 7f, 1.15f, 0.35f),
-            new Wave(new Vector2(0.7f, 0.7f), 0.07f, 3.5f, 1.5f, 0.25f),
-            new Wave(new Vector2(-0.8f, 0.35f), 0.035f, 1.8f, 2f, 0.2f)
+            new Wave(new Vector2(0.981f, 0.194f), 0.23f, 13f, 0.89f, 0.72f),
+            new Wave(new Vector2(0.245f, 0.97f), 0.166f, 7f, 1.17f, 0.64f),
+            new Wave(new Vector2(-0.687f, 0.727f), 0.109f, 5f, 1.54f, 0.53f),
+            new Wave(new Vector2(-0.582f, -0.813f), 0.064f, 3f, 1.93f, 0.41f)
         };
 
         [Header("Surface")]
@@ -68,9 +71,8 @@ namespace BelowTheSurface.Ocean
 
         public Wave GetWave(int index)
         {
-            if (waves == null || waves.Length == 0)
-                return default;
-            return waves[Mathf.Clamp(index, 0, waves.Length - 1)];
+            // Unused shader slots must be silent for profiles with fewer than four waves.
+            return waves != null && index >= 0 && index < waves.Length ? waves[index] : default;
         }
     }
 }
