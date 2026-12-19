@@ -19,8 +19,11 @@ MonoBehaviour:
   m_PlatformBuildProfile:
     rid: 4524601806919041107
   m_SelectedPlatformGuid: 
-  m_OverrideGlobalSceneList: 0
-  m_Scenes: []
+  m_OverrideGlobalSceneList: 1
+  m_Scenes:
+  - m_enabled: 1
+    m_path: Assets/BelowTheSurface/Scenes/OceanTest.unity
+    m_guid: e43126410234e774d9877692a14db7d6
   m_HasScriptingDefines: 0
   m_ScriptingDefines: []
   m_PlayerSettingsYaml:
