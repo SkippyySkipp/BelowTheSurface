@@ -102,7 +102,6 @@ namespace BelowTheSurface.Inventory
         internal Action<string, int> OnlineCargo;
         internal bool CargoAction(string action, int index)
         {
-<<<<<<< Updated upstream
             if (action == "buyFood")
             {
                 if (index < 0 || index >= 3 || !Near(Station.Gear) || inventory.FoodCount >= PlayerInventory.FoodLimit)
@@ -110,20 +109,6 @@ namespace BelowTheSurface.Inventory
                 int cost = FoodCost(index);
                 if (Balance < cost || inventory.AddItem(ItemDefinition.Food(index)) != 0) return false;
                 data.balance -= cost;
-=======
-            if (action == "pump" || action == "hull")
-            {
-                bool hull = action == "hull";
-                if (!Near(Station.Gear) || (!hull && index < 3 && !HasVacuum)) return false;
-                int price = hull ? Boat.CrownfinPrice : Boat.Cost(index);
-                if (price <= 0 || Balance < price) return false;
-                if (hull)
-                {
-                    if (index != 0 || !Boat.TryUpgradeHull()) return false;
-                }
-                else Boat.Upgrade(index);
-                data.balance -= price;
->>>>>>> Stashed changes
                 Save();
                 Sold?.Invoke();
                 return true;
@@ -272,29 +257,17 @@ namespace BelowTheSurface.Inventory
         }
         public int Level => 1 + TotalCaught / 10;
         public long Balance => data.balance;
-<<<<<<< Updated upstream
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal bool GrantDevCash(int amount)
         {
             if (OnlineGearPurchase != null || data == null || amount <= 0 ||
                 amount > 1000000 || data.balance > long.MaxValue - amount) return false;
-=======
-
-        // This is a local wallet action only. Never accept credits as a network command.
-        internal bool CreditWallet(int amount)
-        {
-            if (OnlineGearPurchase != null || motor.Replica || amount <= 0 || Balance > long.MaxValue - amount)
-                return false;
->>>>>>> Stashed changes
             data.balance += amount;
             Save();
             Sold?.Invoke();
             return true;
         }
-<<<<<<< Updated upstream
 #endif
-=======
->>>>>>> Stashed changes
 #if UNITY_EDITOR
         [ContextMenu("Developer/Reset upgrades")]
         private void ResetUpgrades()

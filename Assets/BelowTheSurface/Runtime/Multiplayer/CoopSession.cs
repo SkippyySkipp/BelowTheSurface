@@ -40,7 +40,6 @@ namespace BelowTheSurface.Multiplayer
             public BoatTestPlayer Motor { get; }
             public PlayerInventory Inventory { get; }
             public FishingProfile Profile { get; }
-            public FishingHUD Hud { get; }
             public PlayerVitals Vitals { get; }
             public PlayerHealth Health { get; }
             public DiveInteraction Interaction { get; }
@@ -53,7 +52,6 @@ namespace BelowTheSurface.Multiplayer
                 Visuals = motor.GetComponent<FirstPersonBodyVisuals>();
                 Inventory = motor.GetComponent<PlayerInventory>();
                 Profile = motor.GetComponent<FishingProfile>();
-                Hud = motor.GetComponent<FishingHUD>();
                 Vitals = motor.GetComponent<PlayerVitals>();
                 Health = motor.GetComponent<PlayerHealth>();
                 Interaction = motor.GetComponent<DiveInteraction>();
