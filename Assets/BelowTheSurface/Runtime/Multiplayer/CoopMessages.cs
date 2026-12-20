@@ -19,7 +19,8 @@ namespace BelowTheSurface.Multiplayer
         public int sequence;
         public int version, slot, specimen, revision;
         public float x, z, vertical, yaw, pitch;
-        public bool jump;
+        public bool jump, rescue;
+        public int cargoRevision, rescueTarget;
     }
 
     [Serializable] internal sealed class CoopSlot
@@ -33,7 +34,8 @@ namespace BelowTheSurface.Multiplayer
     {
         public int id;
         public int acknowledged, boardingRevision;
-        public string heldItem;
+        public string heldItem, intake;
+        public int helpers, ropeSide;
         public Vector3 velocity;
         public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;
@@ -50,7 +52,8 @@ namespace BelowTheSurface.Multiplayer
     {
         public string type, feedback;
         public int packLevel;
-        public int tankLevel, holdCount, holdValue;
+        public int tankLevel;
+        public Boats.BoatPrefab.Hold cargo;
         public bool hasVacuum, supportsGear;
         public int peer, selected, revision;
         public float time;

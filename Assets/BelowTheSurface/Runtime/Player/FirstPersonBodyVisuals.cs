@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace BelowTheSurface.Player
 {
-    /// <summary>Poses the joint-centred Pelagic meshes. The motor still owns all collision and input.</summary>
+    /// <summary>Poses the joint-centred suit meshes. The motor still owns all collision and input.</summary>
     [DisallowMultipleComponent]
     public sealed class FirstPersonBodyVisuals : MonoBehaviour
     {
@@ -52,11 +52,12 @@ namespace BelowTheSurface.Player
 
         public bool NetworkVacuum { get; set; }
 
-        public void ObserveAction(int sequence, DiveInteraction.Motion next)
+        public void ObserveAction(int sequence, DiveInteraction.Motion next, ItemDefinition fish = null)
         {
             if (sequence == actionSequence) return;
             actionSequence = sequence;
             motion = next;
+            if (next == DiveInteraction.Motion.Vacuum && fish && fish.HeldModel) SendFish(fish);
             actionStart = Time.time;
             DiveAudio.Play(next switch
             {
@@ -105,7 +106,7 @@ namespace BelowTheSurface.Player
             if (view == null && Camera.main != null) view = Camera.main.transform;
             if (diverModel == null || movement == null || view == null)
             {
-                Debug.LogError("Assign the Pelagic model, player motor and player camera.", this);
+                Debug.LogError("Assign the diver model, player motor and player camera.", this);
                 enabled = false;
                 return;
             }
@@ -224,7 +225,8 @@ namespace BelowTheSurface.Player
 
             Pose(left, -1, down, breath);
             Pose(right, 1, down, breath);
-            if (!movement.Replica) ObserveAction(interaction.ActionSequence, interaction.LastMotion);
+            if (!movement.Replica) ObserveAction(interaction.ActionSequence, interaction.LastMotion, interaction.Intake);
+            UpdateRescueLine();
             const float duration = .68f;
             float t = Mathf.Clamp01((Time.time - actionStart) / duration);
             float reach = t < 1 ? Mathf.Sin(Mathf.PI * t) : 0;
@@ -298,9 +300,52 @@ namespace BelowTheSurface.Player
                 target - arm.forearm.position) * arm.forearm.rotation;
         }
 
+        private LineRenderer rescueLine;
+        private Material ropeFinish;
+        private void UpdateRescueLine()
+        {
+            if (movement.RopeSide == 0)
+            {
+                if (rescueLine) rescueLine.enabled = false;
+                return;
+            }
+            if (!rescueLine)
+            {
+                rescueLine = new GameObject("Rescue line").AddComponent<LineRenderer>();
+                rescueLine.transform.SetParent(body, false);
+                ropeFinish = new Material(nozzleMaterial) { color = new Color(1f, .47f, .05f) };
+                rescueLine.sharedMaterial = ropeFinish;
+                rescueLine.generateLightingData = true;
+                rescueLine.shadowCastingMode = ShadowCastingMode.Off;
+                rescueLine.widthMultiplier = .035f;
+                rescueLine.positionCount = 3;
+            }
+            rescueLine.enabled = true;
+            Vector3 anchor = movement.RopeAnchor;
+            Vector3 chest = transform.position + Vector3.up * 1.1f + transform.right * .22f;
+            rescueLine.SetPosition(0, anchor);
+            rescueLine.SetPosition(1, (anchor + chest) * .5f + Vector3.down * (movement.Helpers > 0 ? .04f : .5f));
+            rescueLine.SetPosition(2, chest);
+        }
+
+        // Only the catch event is networked. Follow the moving hose locally.
+        private readonly System.Collections.Generic.List<(Transform model, float start, float duration)> transit = new();
+        private void SendFish(ItemDefinition fish)
+        {
+            if (!body || !profile || !profile.Boat) return;
+            var model = Instantiate(fish.HeldModel, body, false).transform;
+            var parts = model.GetComponentsInChildren<Renderer>();
+            if (parts.Length == 0) { Destroy(model.gameObject); return; }
+            var bounds = parts[0].bounds;
+            foreach (var part in parts) bounds.Encapsulate(part.bounds);
+            model.localScale *= .2f / Mathf.Max(.001f, bounds.size.magnitude);
+            float distance = Vector3.Distance(transform.position, profile.HoseAnchor.position);
+            transit.Add((model, Time.time, Mathf.Clamp(distance / 22f, .85f, 5) / profile.Boat.Speed));
+        }
+
         private void UpdateHose(bool active)
         {
-            if (!active || !profile.HoseAnchor)
+            if ((!active && transit.Count == 0) || !profile.HoseAnchor)
             {
                 if (nozzle && nozzle.gameObject.activeSelf) nozzle.gameObject.SetActive(false);
                 return;
@@ -321,19 +366,35 @@ namespace BelowTheSurface.Player
                 hose = tube.AddComponent<LineRenderer>();
                 hose.generateLightingData = true;
                 hose.sharedMaterial = hoseMaterial;
-                hose.widthMultiplier = .043f;
+                hose.widthMultiplier = .12f;
                 hose.positionCount = 9;
                 hose.shadowCastingMode = ShadowCastingMode.Off;
             }
             if (!nozzle.gameObject.activeSelf) nozzle.gameObject.SetActive(true);
             nozzle.up = ThirdPerson ? transform.forward : view.forward;
             Vector3 end = nozzle.position - nozzle.up * .15f;
-            Vector3 start = profile.HoseAnchor.position;
+            Vector3 start = profile.HoseAnchor.position + Vector3.up * .35f;
             float sag = Mathf.Min(2f, Vector3.Distance(start, end) * .09f);
             for (int i = 0; i < hose.positionCount; i++)
             {
                 float t = i / (float)(hose.positionCount - 1);
                 hose.SetPosition(i, Vector3.Lerp(start, end, t) + Vector3.down * (4 * t * (1 - t) * sag));
+            }
+            for (int i = transit.Count - 1; i >= 0; i--)
+            {
+                var flight = transit[i];
+                float remaining = 1 - (Time.time - flight.start) / flight.duration;
+                if (remaining <= 0)
+                {
+                    Destroy(flight.model.gameObject);
+                    transit.RemoveAt(i);
+                    continue;
+                }
+                float segment = remaining * (hose.positionCount - 1);
+                int n = Mathf.Min((int)segment, hose.positionCount - 2);
+                Vector3 a = hose.GetPosition(n), b = hose.GetPosition(n + 1);
+                flight.model.position = Vector3.Lerp(a, b, segment - n);
+                if ((a - b).sqrMagnitude > .0001f) flight.model.forward = a - b;
             }
         }
 
@@ -385,6 +446,7 @@ namespace BelowTheSurface.Player
         private void OnDestroy()
         {
             if (body != null) Destroy(body.gameObject);
+            if (ropeFinish) Destroy(ropeFinish);
             if (finish != null) Destroy(finish);
             if (palette != null) Destroy(palette);
         }

@@ -170,8 +170,13 @@ namespace BelowTheSurface.Inventory
         {
             var slot = SelectedSlot;
             if (slot == null || slot.Catches.Count == 0) return;
+            RemoveOne(slot);
+        }
+
+        internal void RemoveOne(InventorySlot slot)
+        {
             slot.Remove(1);
-            if (slot.IsEmpty) SelectedIndex = -1;
+            if (slot == SelectedSlot && slot.IsEmpty) SelectedIndex = -1;
             Changed?.Invoke();
         }
 

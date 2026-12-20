@@ -25,6 +25,7 @@ namespace BelowTheSurface.Player
         private float nextCatch;
         public int ActionSequence { get; private set; }
         public enum Motion { Grab, Climb, Scoop, Vacuum }
+        internal ItemDefinition Intake { get; private set; }
         public Motion LastMotion { get; private set; }
         private float CatchReach => profile.UsingVacuum ? suctionReach : reach;
         private float feedbackUntil;
@@ -41,7 +42,7 @@ namespace BelowTheSurface.Player
             profile = GetComponent<FishingProfile>();
             boardHint = $"[ {interact} ]   Climb aboard";
             hud = GetComponent<FishingHUD>();
-            marketHint = $"[ {interact} ]   Upgrade shop";
+            marketHint = $"[ {interact} ]   Fish market";
             pickupHint = $"[ {interact} ]   Pick up";
         }
 
@@ -88,7 +89,11 @@ namespace BelowTheSurface.Player
             {
                 bool trade = hud && hud.CanTrade;
                 if (trade && pressed) hud.Show(true);
-                Show(trade && !pressed ? marketHint : null);
+                Show(trade && !pressed ? profile.Focus switch {
+                    FishingProfile.Station.Gear => "[E] Upgrade shop",
+                    FishingProfile.Station.Storage => "[E] Boat storage",
+                    _ => marketHint
+                } : null);
                 return;
             }
             int target = school && vitals.HeadUnderwater
@@ -159,8 +164,10 @@ namespace BelowTheSurface.Player
             if (Time.time < nextCatch) return null;
             bool vacuum = profile.UsingVacuum;
             if (!school.Catch(index, inventory, vacuum ? profile : null))
-                return vacuum ? "Boat hold full" : "Inventory full";
-            nextCatch = Time.time + catchInterval;
+                return !vacuum ? "Inventory full" : profile.Boat.HoldCount >= profile.Boat.Capacity
+                    ? "Boat crate full" : "Vacuum full - withdraw or sell fish";
+            nextCatch = Time.time + catchInterval / (vacuum ? profile.Boat.Speed : 1);
+            Intake = vacuum ? school.SpeciesAt(index) : null;
             LastMotion = vacuum ? Motion.Vacuum : Motion.Scoop;
             ActionSequence++;
             return (vacuum ? "Boat hold +1   " : "+1   ") + school.SpeciesAt(index).DisplayName;
@@ -181,8 +188,11 @@ namespace BelowTheSurface.Player
             return new Vector2(p.x, p.z - end).sqrMagnitude < 2.1f * 2.1f;
         }
 
+        internal string RescueHint { get; set; }
         private void Show(string label)
         {
+            if (!motor.MenuOpen && !motor.Climbing && motor.enabled && !inventory.IsOpen && Time.time >= feedbackUntil)
+                label = RescueHint ?? label;
             var panel = prompt.transform.parent.gameObject;
             if (panel.activeSelf != (label != null)) panel.SetActive(label != null);
             if (label != null && prompt.text != label) prompt.text = label;

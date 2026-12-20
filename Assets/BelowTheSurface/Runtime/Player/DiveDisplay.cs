@@ -12,32 +12,6 @@ namespace BelowTheSurface.Player
         internal static int SaveSlot { get; set; }
         internal static BelowTheSurface.Multiplayer.DiveStream GuestConnection;
 
-        internal static void Fill(Rect rect, Color color)
-        {
-            Color old = GUI.color;
-            GUI.color = color;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = old;
-        }
-
-        internal static void Caption(Rect rect, string value, int size, Color color, bool bold = false)
-        {
-            var style = new GUIStyle(GUI.skin.label) { fontSize = size, alignment = TextAnchor.MiddleLeft,
-                fontStyle = bold ? FontStyle.Bold : FontStyle.Normal, clipping = TextClipping.Clip };
-            style.normal.textColor = color;
-            GUI.Label(rect, value, style);
-        }
-
-        internal static readonly Color Ink = new Color32(9, 30, 43, 255);
-        internal static readonly Color Mint = new Color32(126, 234, 206, 255);
-        internal static bool ActionButton(Rect rect, string label, bool primary = false)
-        {
-            bool hover = GUI.enabled && rect.Contains(Event.current.mousePosition);
-            Fill(rect, primary ? Mint : hover ? new Color32(49, 94, 103, 255) : new Color32(30, 62, 74, 255));
-            Caption(new Rect(rect.x + 14, rect.y, rect.width - 20, rect.height), label, 16, primary ? Ink : Color.white, true);
-            return GUI.Button(rect, GUIContent.none, GUIStyle.none);
-        }
-
         internal static string SessionCode { get; set; }
         internal static string SessionError { get; set; }
         internal static string PendingBetaCode { get; set; }

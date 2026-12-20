@@ -1402,7 +1402,7 @@ MonoBehaviour:
   - {fileID: 393997572676581991}
   - {fileID: 7126567561027240984}
   - {fileID: 8964689463971043547}
-  holdCapacity: 100
+  holdCapacity: 35
 --- !u!54 &2919188784945622922
 Rigidbody:
   m_ObjectHideFlags: 0

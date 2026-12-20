@@ -194,6 +194,8 @@ namespace BelowTheSurface.Multiplayer
                 jump = readKeys && pendingJump };
             if (keyboard != null)
             {
+                input.rescue = RescueKey;
+                input.rescueTarget = rescueTarget;
                 input.x = Axis(keyboard.dKey.isPressed, keyboard.aKey.isPressed);
                 input.z = Axis(keyboard.wKey.isPressed, keyboard.sKey.isPressed);
                 input.vertical = Axis(keyboard.spaceKey.isPressed, keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed);
@@ -225,6 +227,10 @@ namespace BelowTheSurface.Multiplayer
                 case "purchase_feedback" when myId != 0:
                     local.Root.GetComponent<FishingHUD>().ShowPurchaseFeedback(state.feedback);
                     break;
+                case "cargo" when myId != 0 && state.cargo?.contents != null:
+                    boat.ReceiveHold(state.cargo);
+                    local.Root.GetComponent<FishingHUD>().RefreshOnline();
+                    break;
                 case "world" when myId != 0: ApplyWorld(state); break;
                 case "inventory" when myId != 0: ApplyInventory(state); break;
             }
@@ -249,11 +255,13 @@ namespace BelowTheSurface.Multiplayer
             local.Inventory.OnlineRearrange = (from, to) => Send(new CoopInput
                 { type = "swap", slot = from, specimen = to, revision = inventoryRevision });
             local.Inventory.OnlineUse = () => Send(new CoopInput { type = "use" });
+            local.Profile.OnlineCargo = (action, index) => Send(new CoopInput { type = action, slot = index,
+                revision = inventoryRevision, cargoRevision = boat.Storage.revision });
             local.Profile.RequestUpgrade = () => Send(new CoopInput { type = "backpack", revision = inventoryRevision });
             local.Profile.OnlineGearPurchase = vacuum => Send(new CoopInput
                 { type = vacuum ? "vacuum" : "tank", revision = inventoryRevision });
             local.Profile.OnlineSell = (slot, specimen) => Send(new CoopInput
-                { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision });
+                { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = boat.Storage.revision });
             local.Interaction.OnlineAction = drop =>
             {
 
@@ -277,11 +285,11 @@ namespace BelowTheSurface.Multiplayer
             if (state.divers == null || state.fish == null || state.drops == null) return;
             previousWorld = world;
             world = state;
-            if (boat.HoldCount != state.holdCount || boat.HoldValue != state.holdValue)
-            {
-                boat.SetHoldSummary(state.holdCount, state.holdValue);
-                local.Root.GetComponent<FishingHUD>().RefreshOnline();
-            }
+            rescueTarget = 0;
+            int helpers = 0;
+            foreach (var diver in state.divers)
+                if (diver.ropeSide != 0) { rescueTarget = diver.id; helpers = diver.helpers; }
+            ShowRescue(myId, helpers);
             lastWorldAt = Time.unscaledTime;
             if (OceanRenderer.Active)
                 OceanRenderer.Active.NetworkTimeOffset = state.time - Time.time;
@@ -292,6 +300,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (pose.id == myId)
                 {
+                    local.Motor.SetRescue(hull.transform, pose.ropeSide, pose.helpers);
                     if (pose.climb)
                     {
                         unacknowledged.Clear();
@@ -320,7 +329,7 @@ namespace BelowTheSurface.Multiplayer
                     Vector3 point = RenderPoint(pose, state);
                     local.Motor.RestoreMotion(point, pose.velocity, pose.fallSpeed, pose.groundedAge, pose.jumpAge,
                         pose.onDeck ? hull : null);
-                    local.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion);
+                    local.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake));
                     local.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
                     foreach (var command in unacknowledged) Predict(command);
                     local.Motor.RestoreLook(facing, look);
@@ -345,8 +354,9 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Nickname = pose.nickname;
                 avatar.RemoteLevel = pose.level;
                 avatar.Visuals.DisplayHeld(Resolve(pose.heldItem));
+                avatar.Motor.SetRescue(hull.transform, pose.ropeSide, pose.helpers);
                 avatar.Visuals.NetworkVacuum = pose.vacuum;
-                avatar.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion);
+                avatar.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake));
                 avatar.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
             }
             var removed = new List<int>();
@@ -470,31 +480,12 @@ namespace BelowTheSurface.Multiplayer
             else SceneManager.LoadSceneAsync(SceneName);
         }
 
-        private void DrawCrew()
-        {
-            float y = 14;
-            void Row(string name, int level)
-            {
-                GUI.Box(new Rect(Screen.width - 248, y, 232, 24), $"{name}    Lv. {level}");
-                y += 25;
-            }
-            Row(steam.DisplayName, local.Profile.Level);
-            if (steam.Hosting)
-            {
-                foreach (var peer in peers.Values)
-                    if (peer.Diver != local) Row(peer.Diver.Nickname, peer.Diver.Profile.Level);
-            }
-            else
-                foreach (var avatar in avatars.Values) Row(avatar.Nickname, avatar.RemoteLevel);
-        }
-
         private void OnGUI()
         {
             if (server || !enabled) return;
             if (panel) return;
             if (steam && (steam.Hosting || myId != 0))
             {
-                DrawCrew();
                 if (DiveAudio.Chat) GUI.Label(new Rect(16, Screen.height - 68, 400, 26), voiceHint ?? "Hold X   Nearby voice");
             }
             GUI.Label(new Rect(16, Screen.height - 42, 330, 26),
