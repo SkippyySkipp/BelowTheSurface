@@ -262,7 +262,8 @@ namespace BelowTheSurface.Multiplayer
                 Fitting("Spindle", drum, Vector3.zero, new Vector3(.16f,.14f,.16f), 90);
                 foreach (int sign in new[] { -1, 1 })
                     Fitting("Flange", drum, Vector3.right * (.13f * sign), new Vector3(.26f,.018f,.26f), 90);
-                Fitting("Handle", drum, new Vector3(.18f,.08f,0), new Vector3(.04f,.05f,.04f), 90);
+                Fitting("Crank arm", drum, new Vector3(.156f,.078f,0), new Vector3(.028f,.166f,.028f), 0);
+                Fitting("Grip", drum, new Vector3(.206f,.151f,0), new Vector3(.039f,.115f,.039f), 90);
                 chain = drum.gameObject.AddComponent<LineRenderer>();
                 chain.sharedMaterial = bronze;
                 chain.generateLightingData = true;
@@ -279,7 +280,12 @@ namespace BelowTheSurface.Multiplayer
             anchorVisual = Mathf.MoveTowards(anchorVisual, boat.AnchorDown, Time.deltaTime * 2);
             drum.localRotation = Quaternion.Euler(anchorVisual * 1440, 0, 0);
             Vector3 guide = boat.transform.TransformPoint(new Vector3(-.88f,.6f,1.94f));
-            anchorHead.position = guide + Vector3.down * (.12f + 110 * anchorVisual);
+            float clock = OceanRenderer.Active ? OceanRenderer.Active.WaveTime : Time.time;
+            float swing = Mathf.Sin(clock * 4f) * Mathf.Sin(anchorVisual * Mathf.PI);
+            Vector3 fall = Vector3.down * (.12f + 110 * anchorVisual);
+            fall += boat.transform.right * (.33f * swing);
+            anchorHead.SetPositionAndRotation(guide + fall, Quaternion.LookRotation(boat.transform.forward,
+                (-fall).normalized) * Quaternion.Euler(0, 24f * swing, 26f * swing));
             chain.SetPosition(0, drum.position);
             chain.SetPosition(1, guide);
             chain.SetPosition(2, anchorHead.position);

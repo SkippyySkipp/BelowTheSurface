@@ -94,13 +94,13 @@ namespace BelowTheSurface.Multiplayer
         private bool Interacting => BowInput && UnityEngine.InputSystem.Keyboard.current?.eKey.isPressed == true;
         private bool RescueKey => rescueTarget != 0 && Interacting && local.Profile.Focus == Station.Rope;
         private bool WinchKey => Interacting && local.Profile.Focus == Station.Anchor;
-        private bool HookKey => BowInput && rescueTarget == 0 &&
-            UnityEngine.InputSystem.Keyboard.current?.eKey.wasPressedThisFrame == true && local.Profile.Focus == Station.Rope;
+        private bool HookKey => BowInput &&
+            UnityEngine.InputSystem.Keyboard.current?.tKey.wasPressedThisFrame == true && local.Profile.Focus == Station.Rope;
 
         private void ToggleHook(Peer peer)
         {
             var motor = peer.Diver.Motor;
-            if (rescueTarget == 0 && peer.Diver.Profile.Focus == Station.Rope && !peer.Diver.Health.IsDead) motor.Hooked = !motor.Hooked;
+            if (peer.Diver.Profile.Focus == Station.Rope && !peer.Diver.Health.IsDead) motor.Hooked = !motor.Hooked;
         }
 
         private void UpdateWinch()
@@ -138,8 +138,11 @@ namespace BelowTheSurface.Multiplayer
             string hint = null;
             if (id == rescueTarget && helpers > 0 && !local.Interaction.CanBoard()) hint = $"Being pulled aboard   {helpers}/3";
             else if (local.Profile.Focus == Station.Rope)
-                hint = rescueTarget != 0 ? $"Hold E to pull {SelectedName()}   {helpers}/3" :
-                    m.Hooked ? "[E] Unclip rescue rope" : "[E] Clip on rescue rope";
+                {
+                string clip = m.Hooked ? "[T] Unclip rope" : "[T] Clip on rope";
+                hint = rescueTarget == 0 ? clip : $"[Hold E] Pull {SelectedName()}" +
+                    (candidates.Count > 1 ? "\n[Q] Next Diver" : string.Empty) + $"\n{clip}";
+            }
             else if (local.Profile.Focus == Station.Anchor)
                 hint = boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold E to raise anchor" : "Hold E to drop anchor";
             else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Rescue available at stern winch";
