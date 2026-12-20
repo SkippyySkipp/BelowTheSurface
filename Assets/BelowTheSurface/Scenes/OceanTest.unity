@@ -987,6 +987,62 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 248849765}
   m_CullTransparentMesh: 1
+--- !u!1 &254386288
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 254386290}
+  - component: {fileID: 254386289}
+  m_Layer: 0
+  m_Name: Kelp forest
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &254386289
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 254386288}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1260daf1c1798e74e805a2fb4a0772bd, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.KelpForest
+  viewer: {fileID: 373035128}
+  material: {fileID: 2100000, guid: 94c712362d85f694fb418bd5219acf85, type: 2}
+  meshes:
+  - {fileID: -115810433871001403, guid: 5dab59dda99d1584aaf02c45a2577570, type: 3}
+  - {fileID: -8229657198132462862, guid: 5dab59dda99d1584aaf02c45a2577570, type: 3}
+  - {fileID: -8847852139836845941, guid: 5dab59dda99d1584aaf02c45a2577570, type: 3}
+  - {fileID: -6512410941027199323, guid: 5dab59dda99d1584aaf02c45a2577570, type: 3}
+  - {fileID: 27955731549856962, guid: 5dab59dda99d1584aaf02c45a2577570, type: 3}
+  - {fileID: 9177040695463253365, guid: 5dab59dda99d1584aaf02c45a2577570, type: 3}
+  nearSurfaceRange: 37
+  deepestRange: 18
+  detailedRange: 12
+--- !u!4 &254386290
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 254386288}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &259417866
 GameObject:
   m_ObjectHideFlags: 0
@@ -9731,6 +9787,7 @@ MonoBehaviour:
       count: 7
   cruiseSpeed: 0.85
   radius: 11
+  kelpFishPerZone: 3
   droppedLifetime: 180
   deepSpeedMultiplier: 2.25
   deepReachFraction: 0.73
@@ -11985,6 +12042,7 @@ MonoBehaviour:
   settings: {fileID: 11400000, guid: 012dcd5183e920241bec20ff83d84645, type: 2}
   oceanMaterial: {fileID: 2100000, guid: a6b6d0243f6381d459eda6c189e6e8e8, type: 2}
   gridResolution: 193
+  highResolution: 321
   oceanExtent: 2400
   distanceExponent: 1.2
   followSnap: 1.25
@@ -17992,3 +18050,4 @@ SceneRoots:
   - {fileID: 695704382}
   - {fileID: 1237752248}
   - {fileID: 918702563}
+  - {fileID: 254386290}

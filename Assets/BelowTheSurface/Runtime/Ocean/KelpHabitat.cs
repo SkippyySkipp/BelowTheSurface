@@ -1,0 +1,103 @@
+using UnityEngine;
+
+namespace BelowTheSurface.Ocean
+{
+    /// <summary>Deterministic kelp locations shared by rendering and fish simulation.</summary>
+    public static class KelpHabitat
+    {
+        public const float CellSize = 8.5f;
+        public const float SegmentHeight = 8f;
+
+        public readonly struct Column
+        {
+            public readonly Vector2 centre;
+            public readonly float topDepth, width, yaw;
+            public readonly uint seed;
+
+            public Column(Vector2 centre, float topDepth, float width, float yaw, uint seed)
+            {
+                this.centre = centre;
+                this.topDepth = topDepth;
+                this.width = width;
+                this.yaw = yaw;
+                this.seed = seed;
+            }
+        }
+
+        // Unsigned arithmetic gives the same layout in every local and networked scene.
+        private static uint Hash(int x, int z, int salt)
+        {
+            unchecked
+            {
+                uint h = (uint)x * 0x85ebca6bu ^ (uint)z * 0xc2b2ae35u ^ (uint)salt * 0x27d4eb2fu;
+                h ^= h >> 16;
+                h *= 0x7feb352du;
+                h ^= h >> 15;
+                h *= 0x846ca68bu;
+                return h ^ (h >> 16);
+            }
+        }
+
+        private static float Unit(uint hash) => (hash & 0x00ffffffu) / 16777216f;
+
+        public static Vector2Int Cell(Vector2 position) =>
+            new(Mathf.FloorToInt(position.x / CellSize), Mathf.FloorToInt(position.y / CellSize));
+
+        public static int ColumnCount(int x, int z)
+        {
+            // Sparse clearings lead into dense groves rather than a uniform lattice.
+            float patch = Unit(Hash(Mathf.FloorToInt(x / 3f), Mathf.FloorToInt(z / 3f), 71));
+            float density = Unit(Hash(x, z, 23));
+            if (density < Mathf.Lerp(.42f, .11f, patch)) return 0;
+            return density > .66f ? 3 : 2;
+        }
+
+        public static Column GetColumn(int x, int z, int index)
+        {
+            uint seed = Hash(x, z, 171 + index);
+            float phase = 360f * Unit(Hash(x, z, 82)) + index * 120f;
+            float r = Mathf.Lerp(1.22f, 2.28f, Unit(Hash(x, z, 221 + index)));
+            var centre = new Vector2(
+                (x + Mathf.Lerp(.32f, .68f, Unit(Hash(x, z, 17)))) * CellSize,
+                (z + Mathf.Lerp(.32f, .68f, Unit(Hash(x, z, 89)))) * CellSize);
+            centre += new Vector2(Mathf.Cos(phase * Mathf.Deg2Rad), Mathf.Sin(phase * Mathf.Deg2Rad)) * r;
+            return new Column(centre, Mathf.Lerp(1.75f, 5.8f, Unit(seed)),
+                Mathf.Lerp(.77f, 1.23f, Unit(Hash(x, z, 412 + index))),
+                360f * Unit(Hash(x, z, 638 + index)), seed);
+        }
+
+        public static int Variant(Column column, int segment)
+        {
+            if (segment == 0) return 2;
+            unchecked { return (int)((column.seed ^ (uint)segment * 0x9e3779b9u) >> 6) & 1; }
+        }
+
+        // A fish chooses a nearby stalk, then circles in the gaps between the blades.
+        public static bool TryFindColumn(Vector2 observer, float depth, float phase, out Column column)
+        {
+            var cell = Cell(observer);
+            var ideal = observer + new Vector2(Mathf.Sin(phase), Mathf.Cos(phase)) * 5.5f;
+            float nearest = float.PositiveInfinity;
+            column = default;
+            for (int z = cell.y - 1; z <= cell.y + 1; z++)
+            {
+                for (int x = cell.x - 1; x <= cell.x + 1; x++)
+                {
+                    int count = ColumnCount(x, z);
+                    for (int i = 0; i < count; i++)
+                    {
+                        var candidate = GetColumn(x, z, i);
+                        if (depth < candidate.topDepth + .65f || (candidate.centre - observer).sqrMagnitude > 100f)
+                            continue;
+                        float distance = (candidate.centre - ideal).sqrMagnitude;
+                        if (distance >= nearest) continue;
+                        nearest = distance;
+                        column = candidate;
+                    }
+                }
+            }
+            return nearest < 100f;
+        }
+    }
+}
+
