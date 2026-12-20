@@ -13,7 +13,7 @@ namespace BelowTheSurface.Multiplayer
     [DefaultExecutionOrder(50)]
     public sealed partial class CoopSession : MonoBehaviour
     {
-        private const int Version = 3;
+        private const int Version = 4;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
@@ -95,6 +95,7 @@ namespace BelowTheSurface.Multiplayer
                 if (item) items[item.ItemId] = item;
 
             boat.Resolve = Resolve;
+            boat.GetComponent<BoatController>().EnableDrift(boat);
             inactiveRoot = new GameObject("Diver setup").transform;
             inactiveRoot.SetParent(transform, false);
             inactiveRoot.gameObject.SetActive(false);
@@ -202,6 +203,75 @@ namespace BelowTheSurface.Multiplayer
             PlayerPrefs.Save();
         }
 
+        private Transform drum, anchorHead;
+        private LineRenderer chain;
+        private Material bronze;
+        private float anchorVisual;
+
+        private Transform Fitting(string label, Transform parent, Vector3 position, Vector3 scale, float angle)
+        {
+            var piece = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            piece.name = label;
+            var hit = piece.GetComponent<Collider>();
+            hit.enabled = false;
+            Destroy(hit);
+            piece.GetComponent<Renderer>().sharedMaterial = bronze;
+            piece.transform.SetParent(parent, false);
+            piece.transform.localPosition = position;
+            piece.transform.localScale = scale;
+            piece.transform.localRotation = Quaternion.Euler(0, 0, angle);
+            return piece.transform;
+        }
+
+        private void UpdateBowVisuals()
+        {
+            if (!drum)
+            {
+                bronze = new Material(local.Visuals.DeckMaterial);
+                bronze.mainTexture = null;
+                var coil = new GameObject("Rescue rope coil").AddComponent<LineRenderer>();
+                coil.transform.SetParent(boat.transform, false);
+                coil.transform.position = boat.Bow(true);
+                coil.useWorldSpace = false;
+                coil.sharedMaterial = bronze;
+                coil.widthMultiplier = .033f;
+                coil.generateLightingData = true;
+                coil.positionCount = 97;
+                for (int i = 0; i < coil.positionCount; i++)
+                {
+                    float angle = i * Mathf.PI / 12;
+                    float radius = .055f + i * .0014f;
+                    coil.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 0, Mathf.Sin(angle) * radius));
+                }
+                bronze.color = new Color(.68f, .38f, .14f);
+                drum = new GameObject("Bow winch").transform;
+                drum.SetParent(boat.transform, false);
+                drum.position = boat.Bow(false);
+                Fitting("Spindle", drum, Vector3.zero, new Vector3(.16f,.14f,.16f), 90);
+                foreach (int sign in new[] { -1, 1 })
+                    Fitting("Flange", drum, Vector3.right * (.13f * sign), new Vector3(.26f,.018f,.26f), 90);
+                Fitting("Handle", drum, new Vector3(.18f,.08f,0), new Vector3(.04f,.05f,.04f), 90);
+                chain = drum.gameObject.AddComponent<LineRenderer>();
+                chain.sharedMaterial = bronze;
+                chain.generateLightingData = true;
+                chain.widthMultiplier = .03f;
+                chain.positionCount = 3;
+                anchorHead = new GameObject("Anchor").transform;
+                anchorHead.SetParent(boat.transform, false);
+                Fitting("Shank", anchorHead, Vector3.down * .19f, new Vector3(.045f,.21f,.045f), 0);
+                Fitting("Stock", anchorHead, Vector3.down * .08f, new Vector3(.04f,.15f,.04f), 90);
+                foreach (int sign in new[] { -1, 1 })
+                    Fitting("Fluke", anchorHead, new Vector3(.1f * sign,-.32f,0), new Vector3(.055f,.14f,.055f), -55 * sign);
+            }
+            anchorVisual = Mathf.MoveTowards(anchorVisual, boat.AnchorDown, Time.deltaTime * 2);
+            drum.localRotation = Quaternion.Euler(anchorVisual * 1440, 0, 0);
+            Vector3 guide = boat.transform.TransformPoint(new Vector3(-.88f,.6f,1.94f));
+            anchorHead.position = guide + Vector3.down * (.12f + 110 * anchorVisual);
+            chain.SetPosition(0, drum.position);
+            chain.SetPosition(1, guide);
+            chain.SetPosition(2, anchorHead.position);
+        }
+
         private void Update()
         {
             if (steam && steam.Hosting)
@@ -212,7 +282,12 @@ namespace BelowTheSurface.Multiplayer
             else if(lan!=null) { UpdateLanHost(); UpdateClient(); }
             else if (server) UpdateServer();
             else UpdateClient();
-            if (server || PlayerHost) UpdateRescue();
+            if (server || PlayerHost || (socket == null && !betaSession && !lanGuest && !steam))
+            {
+                if (!server && peers.Count == 0) peers.Add(1, new Peer { Diver = local });
+                UpdateRescue();
+            }
+            if (!server) UpdateBowVisuals();
             if (enabled && steam)
             {
                 UpdateVoice();
@@ -223,6 +298,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDestroy()
         {
+            if (bronze) Destroy(bronze);
             socket?.Dispose();
             if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }
             wakeRequest?.Dispose();

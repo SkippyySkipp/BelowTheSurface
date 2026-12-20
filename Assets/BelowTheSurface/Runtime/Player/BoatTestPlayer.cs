@@ -377,11 +377,13 @@ namespace BelowTheSurface.Player
         [Header("Rescue line")]
         [SerializeField, Min(1)] private float pullSpeed = 4.5f;
         [SerializeField, Min(.1f)] private float perHelper = 2f;
-        private Transform rescueBoat;
+        internal bool Hooked;
+        internal int DeckWork;
+        private Boats.BoatPrefab rescueBoat;
         internal int RopeSide { get; private set; }
         internal int Helpers { get; private set; }
-        internal Vector3 RopeAnchor => rescueBoat.TransformPoint(new Vector3(RopeSide * .85f, .52f, 0));
-        internal void SetRescue(Transform boat, int side, int helpers)
+        internal Vector3 RopeAnchor => rescueBoat.Bow(true);
+        internal void SetRescue(Boats.BoatPrefab boat, int side, int helpers)
         {
             rescueBoat = boat;
             RopeSide = side;
@@ -403,15 +405,15 @@ namespace BelowTheSurface.Player
             if (Helpers > 0 && rescueBoat)
             {
                 // Approach outside the gunwale so the capsule clears the keel. Stop at swimming height.
-                var target = rescueBoat.TransformPoint(new Vector3(RopeSide * 1.42f, 0, 0));
+                var target = rescueBoat.transform.TransformPoint(new Vector3(RopeSide * 1.42f, 0, 1.65f));
                 target.y = WaterHeightSampler.TrySample(target, out WaterSample surface)
-                    ? surface.height - 1.05f : rescueBoat.position.y - 1.05f;
+                    ? surface.height - 1.05f : rescueBoat.transform.position.y - 1.05f;
                 var delta = target - transform.position;
-                if (delta.y > 0 && (Mathf.Abs(rescueBoat.InverseTransformPoint(transform.position).x) < 1.15f ||
+                if (delta.y > 0 && (Mathf.Abs(rescueBoat.transform.InverseTransformPoint(transform.position).x) < 1.15f ||
                     Vector3.ProjectOnPlane(delta, Vector3.up).sqrMagnitude > 1f))
                     delta.y = Mathf.Max(0, delta.y - 1.5f);
                 movementVelocity = Vector3.zero;
-                controller.Move(Vector3.ClampMagnitude(delta, (pullSpeed + perHelper * (Helpers - 1)) * stepSeconds));
+                controller.Move(Vector3.ClampMagnitude(delta, (pullSpeed + perHelper * (Helpers - 1)) * Boats.BoatPrefab.Factor(rescueBoat.Storage.rescueLevel) * stepSeconds));
                 return;
             }
             controller.Move(movementVelocity * stepSeconds);

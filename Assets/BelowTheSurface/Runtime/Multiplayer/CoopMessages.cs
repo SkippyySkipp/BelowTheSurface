@@ -19,7 +19,7 @@ namespace BelowTheSurface.Multiplayer
         public int sequence;
         public int version, slot, specimen, revision;
         public float x, z, vertical, yaw, pitch;
-        public bool jump, rescue;
+        public bool jump, rescue, winch;
         public int cargoRevision, rescueTarget;
     }
 
@@ -35,7 +35,8 @@ namespace BelowTheSurface.Multiplayer
         public int id;
         public int acknowledged, boardingRevision;
         public string heldItem, intake;
-        public int helpers, ropeSide;
+        public int helpers, ropeSide, work;
+        public bool hooked;
         public Vector3 velocity;
         public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;
@@ -56,7 +57,8 @@ namespace BelowTheSurface.Multiplayer
         public Boats.BoatPrefab.Hold cargo;
         public bool hasVacuum, supportsGear;
         public int peer, selected, revision;
-        public float time;
+        public float time, anchorDown;
+        public int direction;
         public long balance;
         public Vector3 boatPoint;
         public Quaternion boatRotation;

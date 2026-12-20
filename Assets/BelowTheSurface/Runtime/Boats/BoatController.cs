@@ -14,6 +14,9 @@ namespace BelowTheSurface.Boats
         [SerializeField, Range(-1f, 1f)] private float steeringInput;
         [SerializeField, Min(0)] private int upgradeLevel;
 
+        [SerializeField, Min(0)] private float driftSpeed = .32f;
+        private BoatPrefab expedition;
+        internal void EnableDrift(BoatPrefab boat) => expedition = boat;
         private Rigidbody body;
         private Quaternion restRotation;
         private bool Anchored => lockHorizontalMovement && !allowDriving;
@@ -102,7 +105,10 @@ namespace BelowTheSurface.Boats
             target.y = height / count;
             Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, 7f * Mathf.Deg2Rad, 0);
             float blend = 1f - Mathf.Exp(-4f * Time.fixedDeltaTime);
-            body.MovePosition(Vector3.Lerp(body.position, target, blend));
+            Vector3 next = Vector3.Lerp(body.position, target, blend);
+            if (expedition && expedition.AnchorDown < 1)
+                next += new Vector3(.8f, 0, .6f) * (driftSpeed * Time.fixedDeltaTime);
+            body.MovePosition(next);
             body.MoveRotation(Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend));
         }
 

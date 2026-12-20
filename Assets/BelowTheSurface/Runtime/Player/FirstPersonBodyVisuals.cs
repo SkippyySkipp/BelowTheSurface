@@ -50,6 +50,7 @@ namespace BelowTheSurface.Player
         private Quaternion netAlignment;
         public void SetInitialAction(int sequence) => actionSequence = sequence;
 
+        internal Material DeckMaterial => nozzleMaterial;
         public bool NetworkVacuum { get; set; }
 
         public void ObserveAction(int sequence, DiveInteraction.Motion next, ItemDefinition fish = null)
@@ -266,6 +267,15 @@ namespace BelowTheSurface.Player
                 right.sleeve.Rotate(24 * sweep, -35 * reach, 0);
                 right.forearm.Rotate(45 * reach, 0, 0);
             }
+            if (movement.DeckWork != 0 && !movement.Climbing)
+            {
+                float stroke = Mathf.Sin(Time.time * 6f * Mathf.Sign(movement.DeckWork));
+                float liftAngle = movement.DeckWork == 2 ? 38 : 26;
+                left.sleeve.localRotation = Quaternion.Euler(-75 + liftAngle * stroke, 0, -8);
+                right.sleeve.localRotation = Quaternion.Euler(-75 - liftAngle * stroke, 0, 8);
+                left.forearm.localRotation = Quaternion.Euler(-40 - stroke * 30, 0, 0);
+                right.forearm.localRotation = Quaternion.Euler(-40 + stroke * 30, 0, 0);
+            }
             if (!ThirdPerson) view.localPosition = cameraRest + eyeOffset;
             UpdateHose(!movement.Climbing && (ThirdPerson ? NetworkVacuum : profile.UsingVacuum));
             if (held != null)
@@ -304,7 +314,7 @@ namespace BelowTheSurface.Player
         private Material ropeFinish;
         private void UpdateRescueLine()
         {
-            if (movement.RopeSide == 0)
+            if (!movement.Hooked || !movement.IsSwimming)
             {
                 if (rescueLine) rescueLine.enabled = false;
                 return;
@@ -321,7 +331,7 @@ namespace BelowTheSurface.Player
                 rescueLine.positionCount = 3;
             }
             rescueLine.enabled = true;
-            Vector3 anchor = movement.RopeAnchor;
+            Vector3 anchor = profile.Boat.Bow(true);
             Vector3 chest = transform.position + Vector3.up * 1.1f + transform.right * .22f;
             rescueLine.SetPosition(0, anchor);
             rescueLine.SetPosition(1, (anchor + chest) * .5f + Vector3.down * (movement.Helpers > 0 ? .04f : .5f));

@@ -121,6 +121,7 @@ namespace BelowTheSurface.Multiplayer
                 hull.rotation = Quaternion.Slerp(hull.rotation, world.boatRotation, blend);
             }
             bool hasInput = !local.Motor.MenuOpen && !panel && Application.isFocused && !local.Health.IsDead;
+            if (hasInput && HookKey) Send(new CoopInput { type = "hook" });
             if (hasInput && keyboard?.spaceKey.wasPressedThisFrame == true) pendingJump = true;
             if (local.Motor.Climbing) pendingJump = false;
             if (placed && !local.Health.IsDead && !local.Motor.Climbing)
@@ -194,6 +195,7 @@ namespace BelowTheSurface.Multiplayer
                 jump = readKeys && pendingJump };
             if (keyboard != null)
             {
+                input.winch = WinchKey;
                 input.rescue = RescueKey;
                 input.rescueTarget = rescueTarget;
                 input.x = Axis(keyboard.dKey.isPressed, keyboard.aKey.isPressed);
@@ -285,6 +287,8 @@ namespace BelowTheSurface.Multiplayer
             if (state.divers == null || state.fish == null || state.drops == null) return;
             previousWorld = world;
             world = state;
+            boat.AnchorDown = state.anchorDown;
+            boat.WinchDirection = state.direction;
             rescueTarget = 0;
             int helpers = 0;
             foreach (var diver in state.divers)
@@ -300,7 +304,9 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (pose.id == myId)
                 {
-                    local.Motor.SetRescue(hull.transform, pose.ropeSide, pose.helpers);
+                    local.Motor.Hooked = pose.hooked;
+                local.Motor.DeckWork = pose.work;
+                local.Motor.SetRescue(boat, pose.ropeSide, pose.helpers);
                     if (pose.climb)
                     {
                         unacknowledged.Clear();
@@ -354,7 +360,9 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Nickname = pose.nickname;
                 avatar.RemoteLevel = pose.level;
                 avatar.Visuals.DisplayHeld(Resolve(pose.heldItem));
-                avatar.Motor.SetRescue(hull.transform, pose.ropeSide, pose.helpers);
+                avatar.Motor.Hooked = pose.hooked;
+                avatar.Motor.DeckWork = pose.work;
+                avatar.Motor.SetRescue(boat, pose.ropeSide, pose.helpers);
                 avatar.Visuals.NetworkVacuum = pose.vacuum;
                 avatar.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake));
                 avatar.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);

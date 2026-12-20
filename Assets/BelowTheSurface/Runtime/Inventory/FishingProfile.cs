@@ -39,10 +39,13 @@ namespace BelowTheSurface.Inventory
         public Boats.BoatPrefab Boat { get; private set; }
         public Transform HoseAnchor { get; private set; }
         internal enum Station { Market, Gear, Storage }
-        [SerializeField] private Vector3 gearOffset = new(0, .25f, -.72f);
-        [SerializeField] private Vector3 storageOffset = new(-.28f, .33f, -1.48f);
-        internal Vector3 StationPoint(Station station) => sellingStation.TransformPoint(
-            station == Station.Storage ? storageOffset : station == Station.Gear ? gearOffset : Vector3.up * .25f);
+        private Transform upgradeCrate;
+        internal Vector3 StationPoint(Station station)
+        {
+            if (station == Station.Gear && upgradeCrate) return upgradeCrate.position;
+            if (station == Station.Storage && HoseAnchor) return HoseAnchor.position;
+            return sellingStation.TransformPoint(Vector3.up * .25f);
+        }
 
         internal Station Focus
         {
@@ -66,7 +69,7 @@ namespace BelowTheSurface.Inventory
         {
             if (action == "pump")
             {
-                if (!Near(Station.Gear) || !HasVacuum) return false;
+                if (!Near(Station.Gear) || (index < 3 && !HasVacuum)) return false;
                 int price = Boat.Cost(index);
                 if (price <= 0 || Balance < price) return false;
                 data.balance -= price;
@@ -199,6 +202,7 @@ namespace BelowTheSurface.Inventory
             motor = GetComponent<BoatTestPlayer>();
             vitals = GetComponent<PlayerVitals>();
             if (sellingStation) Boat = sellingStation.GetComponentInParent<Boats.BoatPrefab>();
+            upgradeCrate = Boat ? Boat.transform.Find("Deck and hull/Stores") : null;
             HoseAnchor = Boat ? Boat.transform.Find("Deck and hull/Bait barrel") : null;
             if (!HoseAnchor) HoseAnchor = sellingStation;
             Load(profileId);

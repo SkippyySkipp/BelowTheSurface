@@ -165,7 +165,7 @@ namespace BelowTheSurface.Player
             bool vacuum = profile.UsingVacuum;
             if (!school.Catch(index, inventory, vacuum ? profile : null))
                 return !vacuum ? "Inventory full" : profile.Boat.HoldCount >= profile.Boat.Capacity
-                    ? "Boat crate full" : "Vacuum full - withdraw or sell fish";
+                    ? "Boat storage full" : "Vacuum full - withdraw or sell fish";
             nextCatch = Time.time + catchInterval / (vacuum ? profile.Boat.Speed : 1);
             Intake = vacuum ? school.SpeciesAt(index) : null;
             LastMotion = vacuum ? Motion.Vacuum : Motion.Scoop;
