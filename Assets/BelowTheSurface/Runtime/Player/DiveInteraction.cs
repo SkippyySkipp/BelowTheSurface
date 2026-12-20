@@ -40,7 +40,7 @@ namespace BelowTheSurface.Player
             vitals = GetComponent<PlayerVitals>();
             motor = GetComponent<BoatTestPlayer>();
             profile = GetComponent<FishingProfile>();
-            boardHint = $"[ {interact} ]   Climb aboard";
+            boardHint = "[Space] Climb aboard";
             hud = GetComponent<FishingHUD>();
             marketHint = $"[ {interact} ]   Fish market";
             pickupHint = $"[ {interact} ]   Pick up";
@@ -78,6 +78,12 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
+            if (motor.IsSwimming && keyboard?.spaceKey.wasPressedThisFrame == true && CanBoard())
+            {
+                if (OnlineBoard != null) OnlineBoard();
+                else Climb();
+                return;
+            }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
             if (school && school.FindDrop(eye, reach, minDot, out int drop) is ItemDefinition dropped)
             {
@@ -87,7 +93,18 @@ namespace BelowTheSurface.Player
             }
             if (!motor.IsSwimming)
             {
-                bool trade = hud && hud.CanTrade;
+                var focus = profile.Focus;
+                if (focus == FishingProfile.Station.Vacuum)
+                {
+                    if (pressed && profile.HasVacuum)
+                    {
+                        if (OnlineVacuum != null) OnlineVacuum();
+                        else ToggleVacuum();
+                    }
+                    Show(!profile.HasVacuum ? "Buy a vacuum at Upgrades" : profile.VacuumTaken ? "[E] Return vacuum" : "[E] Take vacuum");
+                    return;
+                }
+                bool trade = hud && hud.CanTrade && (int)focus >= 0 && (int)focus <= 2;
                 if (trade && pressed) hud.Show(true);
                 Show(trade && !pressed ? profile.Focus switch {
                     FishingProfile.Station.Gear => "[E] Upgrade shop",
@@ -111,11 +128,7 @@ namespace BelowTheSurface.Player
             }
 
             bool board = CanBoard();
-            if (board && pressed && target < 0)
-            {
-                if (OnlineAction != null) OnlineAction(false);
-                else Climb();
-            }
+
             Show(Time.time < feedbackUntil ? feedback : target >= 0 ? (profile.UsingVacuum ? "[E] Vacuum to boat" : catchHint) : board ? boardHint : null);
         }
 
@@ -123,6 +136,7 @@ namespace BelowTheSurface.Player
 
         internal void DropCarriedItems()
         {
+            profile.VacuumTaken = false;
             if (school) school.DropCarried(inventory, motor.IsSwimming);
         }
 
@@ -147,7 +161,7 @@ namespace BelowTheSurface.Player
             int fish = vitals.HeadUnderwater ? school.FindTarget(eye, CatchReach, minDot) : -1;
             if (fish >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) return "Equip fishing net to catch";
             if (fish >= 0) return TakeFish(fish);
-            if (CanBoard()) Climb();
+
             return null;
         }
 
@@ -173,9 +187,18 @@ namespace BelowTheSurface.Player
             return (vacuum ? "Boat hold +1   " : "+1   ") + school.SpeciesAt(index).DisplayName;
         }
 
-        private void Climb()
+        internal System.Action OnlineBoard, OnlineVacuum;
+        internal void ToggleVacuum()
         {
-            if (!motor.BeginClimb(entry.root)) return;
+            if (!profile.HasVacuum || profile.Focus != FishingProfile.Station.Vacuum) return;
+            profile.VacuumTaken = !profile.VacuumTaken;
+            if (profile.VacuumTaken && inventory.SelectedIndex >= 0)
+                inventory.ToggleSlot(inventory.SelectedIndex);
+        }
+
+        internal void Climb()
+        {
+            if (!motor.enabled || !motor.IsSwimming || !CanBoard() || !motor.BeginClimb(entry.root)) return;
             LastMotion = Motion.Climb;
             ActionSequence++;
         }

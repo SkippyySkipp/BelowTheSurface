@@ -13,7 +13,7 @@ namespace BelowTheSurface.Multiplayer
     [DefaultExecutionOrder(50)]
     public sealed partial class CoopSession : MonoBehaviour
     {
-        private const int Version = 4;
+        private const int Version = 5;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
@@ -244,6 +244,10 @@ namespace BelowTheSurface.Multiplayer
                     coil.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 0, Mathf.Sin(angle) * radius));
                 }
                 bronze.color = new Color(.68f, .38f, .14f);
+                var mount = boat.transform.InverseTransformPoint(local.Profile.Outlet);
+                Fitting("Vacuum collar", boat.transform, mount, new Vector3(.17f, .07f, .17f), 0);
+                Fitting("Hose coupling", boat.transform, mount + Vector3.right * .10f,
+                    new Vector3(.11f, .09f, .11f), 90);
                 drum = new GameObject("Bow winch").transform;
                 drum.SetParent(boat.transform, false);
                 drum.position = boat.Bow(false);

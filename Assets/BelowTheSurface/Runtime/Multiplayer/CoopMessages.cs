@@ -36,7 +36,7 @@ namespace BelowTheSurface.Multiplayer
         public int acknowledged, boardingRevision;
         public string heldItem, intake;
         public int helpers, ropeSide, work;
-        public bool hooked;
+        public bool hooked, vacuumTaken;
         public Vector3 velocity;
         public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;

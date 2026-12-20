@@ -277,7 +277,7 @@ namespace BelowTheSurface.Player
                 right.forearm.localRotation = Quaternion.Euler(-40 + stroke * 30, 0, 0);
             }
             if (!ThirdPerson) view.localPosition = cameraRest + eyeOffset;
-            UpdateHose(!movement.Climbing && (ThirdPerson ? NetworkVacuum : profile.UsingVacuum));
+            UpdateHose(!movement.Climbing && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand));
             if (held != null)
             {
                 if (equipped.ItemId == "fishing_net")
@@ -349,7 +349,7 @@ namespace BelowTheSurface.Player
             var bounds = parts[0].bounds;
             foreach (var part in parts) bounds.Encapsulate(part.bounds);
             model.localScale *= .2f / Mathf.Max(.001f, bounds.size.magnitude);
-            float distance = Vector3.Distance(transform.position, profile.HoseAnchor.position);
+            float distance = Vector3.Distance(transform.position, profile.Outlet);
             transit.Add((model, Time.time, Mathf.Clamp(distance / 22f, .85f, 5) / profile.Boat.Speed));
         }
 
@@ -383,7 +383,7 @@ namespace BelowTheSurface.Player
             if (!nozzle.gameObject.activeSelf) nozzle.gameObject.SetActive(true);
             nozzle.up = ThirdPerson ? transform.forward : view.forward;
             Vector3 end = nozzle.position - nozzle.up * .15f;
-            Vector3 start = profile.HoseAnchor.position + Vector3.up * .35f;
+            Vector3 start = profile.Outlet;
             float sag = Mathf.Min(2f, Vector3.Distance(start, end) * .09f);
             for (int i = 0; i < hose.positionCount; i++)
             {

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Station = BelowTheSurface.Inventory.FishingProfile.Station;
 using UnityEngine;
 
 namespace BelowTheSurface.Multiplayer
@@ -46,7 +47,7 @@ namespace BelowTheSurface.Multiplayer
             int helpers = 0;
             foreach (var peer in peers.Values)
                 if (rescueTarget != 0 && peer.Signalling && peer.PullTarget == rescueTarget &&
-                    peer.Diver.Motor.DeckWork == 0 && boat.AtBow(peer.Diver.Motor, true))
+                    peer.Diver.Motor.DeckWork == 0 && peer.Diver.Profile.Focus == Station.Rope)
                 {
                     peer.Diver.Motor.DeckWork = 2;
                     helpers++;
@@ -63,14 +64,18 @@ namespace BelowTheSurface.Multiplayer
         }
 
         private bool BowInput => Application.isFocused && !panel && !local.Motor.MenuOpen && !local.Inventory.IsOpen && !local.Health.IsDead;
-        private bool RescueKey => BowInput && UnityEngine.InputSystem.Keyboard.current?.rKey.isPressed == true;
-        private bool WinchKey => BowInput && UnityEngine.InputSystem.Keyboard.current?.gKey.isPressed == true;
-        private bool HookKey => BowInput && UnityEngine.InputSystem.Keyboard.current?.tKey.wasPressedThisFrame == true;
+        private bool Interacting => BowInput && UnityEngine.InputSystem.Keyboard.current?.eKey.isPressed == true;
+        private bool RescueKey => local.Motor.IsSwimming
+            ? BowInput && UnityEngine.InputSystem.Keyboard.current?.rKey.isPressed == true
+            : rescueTarget != 0 && Interacting && local.Profile.Focus == Station.Rope;
+        private bool WinchKey => Interacting && local.Profile.Focus == Station.Anchor;
+        private bool HookKey => BowInput && rescueTarget == 0 &&
+            UnityEngine.InputSystem.Keyboard.current?.eKey.wasPressedThisFrame == true && local.Profile.Focus == Station.Rope;
 
         private void ToggleHook(Peer peer)
         {
             var motor = peer.Diver.Motor;
-            if (boat.AtBow(motor, true) && !peer.Diver.Health.IsDead) motor.Hooked = !motor.Hooked;
+            if (rescueTarget == 0 && peer.Diver.Profile.Focus == Station.Rope && !peer.Diver.Health.IsDead) motor.Hooked = !motor.Hooked;
         }
 
         private void UpdateWinch()
@@ -81,7 +86,7 @@ namespace BelowTheSurface.Multiplayer
                 var motor = peer.Diver.Motor;
                 motor.DeckWork = 0;
                 if (peer.Diver.Health.IsDead) motor.Hooked = false;
-                if (peer.WinchUntil <= Time.unscaledTime || peer.Diver.Health.IsDead || !boat.AtBow(motor, false))
+                if (peer.WinchUntil <= Time.unscaledTime || peer.Diver.Health.IsDead || peer.Diver.Profile.Focus != Station.Anchor)
                 {
                     peer.FinishedStroke = false;
                     continue;
@@ -108,11 +113,12 @@ namespace BelowTheSurface.Multiplayer
             string hint = null;
             if (id == rescueTarget) hint = $"Rescue: {helpers}/3 pulling   /   Release R to stop";
             else if (m.IsSwimming && m.Hooked) hint = rescueTarget == 0 ? "Hold R to request rescue" : "Rescue line busy";
-            else if (boat.AtBow(m, true) && rescueTarget != 0) hint = $"Hold R to pull diver   /   {helpers}/3";
-            else if (boat.AtBow(m, true) && (!boat.AtBow(m, false) || Vector3.Dot(m.View.forward, hull.transform.right) > 0))
-                hint = m.Hooked ? "[T] Unclip rescue rope" : "[T] Clip on rescue rope";
-            else if (boat.AtBow(m, false)) hint = boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold G to raise anchor" : "Hold G to drop anchor";
-            else if (m.OnDeck && rescueTarget != 0) hint = "Diver needs help at bow ropes";
+            else if (local.Profile.Focus == Station.Rope)
+                hint = rescueTarget != 0 ? $"Hold E to pull diver   {helpers}/3" :
+                    m.Hooked ? "[E] Unclip rescue rope" : "[E] Clip on rescue rope";
+            else if (local.Profile.Focus == Station.Anchor)
+                hint = boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold E to raise anchor" : "Hold E to drop anchor";
+            else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Diver needs help at bow ropes";
             local.Interaction.RescueHint = hint;
         }
 
@@ -165,7 +171,7 @@ namespace BelowTheSurface.Multiplayer
             foreach(var pair in peers) if(pair.Key!=1) {
                 var diver=pair.Value.Diver;
                 diver.Visuals.DisplayHeld(diver.Inventory.SelectedSlot?.Item);
-                diver.Visuals.NetworkVacuum=diver.Profile.UsingVacuum;
+                diver.Visuals.NetworkVacuum=diver.Profile.VacuumInHand;
                 PublishInventory(pair.Key,pair.Value);
             }
         }
@@ -235,6 +241,8 @@ namespace BelowTheSurface.Multiplayer
                             input.vertical, input.yaw % 360, input.pitch, input.jump, MovementStep);
                     }
                     break;
+                case "board": diver.Interaction.Climb(); break;
+                case "takeVacuum": diver.Interaction.ToggleVacuum(); break;
                 case "hook": ToggleHook(peer); break;
                 case "select": diver.Inventory.ToggleSlot(input.slot); break;
                 case "swap":
@@ -325,7 +333,7 @@ namespace BelowTheSurface.Multiplayer
                     work = diver.Motor.DeckWork, hooked = diver.Motor.Hooked,
                     helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide,
                     intake = diver.Interaction.LastMotion == Player.DiveInteraction.Motion.Vacuum ? diver.Interaction.Intake?.ItemId : null,
-                    onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.UsingVacuum,
+                    onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
                     actionSequence = diver.Interaction.ActionSequence, climb = diver.Motor.Climbing, climbPhase = diver.Motor.ClimbPhase,
                     motion = (int)diver.Interaction.LastMotion, grip = diver.Motor.GripLocal,
                     nickname = diver.Nickname, level = diver.Profile.Level,

@@ -264,6 +264,8 @@ namespace BelowTheSurface.Multiplayer
                 { type = vacuum ? "vacuum" : "tank", revision = inventoryRevision });
             local.Profile.OnlineSell = (slot, specimen) => Send(new CoopInput
                 { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = boat.Storage.revision });
+            local.Interaction.OnlineBoard = () => Send(new CoopInput { type = "board" });
+            local.Interaction.OnlineVacuum = () => Send(new CoopInput { type = "takeVacuum" });
             local.Interaction.OnlineAction = drop =>
             {
 
@@ -304,6 +306,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (pose.id == myId)
                 {
+                    local.Profile.VacuumTaken = pose.vacuumTaken;
                     local.Motor.Hooked = pose.hooked;
                 local.Motor.DeckWork = pose.work;
                 local.Motor.SetRescue(boat, pose.ropeSide, pose.helpers);

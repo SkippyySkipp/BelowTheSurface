@@ -14,9 +14,13 @@ namespace BelowTheSurface.Boats
         [SerializeField, Range(-1f, 1f)] private float steeringInput;
         [SerializeField, Min(0)] private int upgradeLevel;
 
-        [SerializeField, Min(0)] private float driftSpeed = .32f;
+        [SerializeField, Min(0)] private float driftSpeed = .85f;
         private BoatPrefab expedition;
-        internal void EnableDrift(BoatPrefab boat) => expedition = boat;
+        internal void EnableDrift(BoatPrefab boat)
+        {
+            expedition = boat;
+            if (Anchored) body.constraints = RigidbodyConstraints.FreezeRotationY;
+        }
         private Rigidbody body;
         private Quaternion restRotation;
         private bool Anchored => lockHorizontalMovement && !allowDriving;

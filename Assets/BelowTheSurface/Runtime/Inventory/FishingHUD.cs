@@ -157,11 +157,41 @@ namespace BelowTheSurface.Inventory
             tab.GetComponentInChildren<Text>(true).color = selected ? Ink : Color.white;
         }
 
+        // Small palette sprites avoid depending on an installed emoji font.
+        private readonly Sprite[] gearIcons = new Sprite[9];
+        private static readonly string[] glyphs =
+        {
+            "...xxx.../..x...x../.ooooooo./oo+++++oo/oo.....oo/ooo@@@ooo/o+ooooo+o/o+ooooo+o/.ooooooo.",
+            "...@@@.../....x..../..+++++../.+@@@@@+./.+ooooo+./.+@@@@@+./.+@@@@@+./.+ooooo+./..xxxxx..",
+            ".+++++.../+.....+../+..oo.+../+..oo.+../+.ooooo../+.o@@@o../+.ooooo../x.x...x../xx.......",
+            "........./+++++++++/+ooooooo+/++ooooo++/+o++o++o+/+ooo+ooo+/+o++o++o+/++ooooo++/+++++++++",
+            "..+++++../.+.....+./+..ooo..+/+.o...o.+/+.o.+.o.+/+.o.+.o.+/+..++..o./.+....oo./..++++...",
+            "....o..../...oo..../..oo...+./.oooooo../....oo.../...oo..+./..oo...../.o......./.........",
+            "..ooooo../.o+++++o./o+ooooo+o/o+o...o+o/o+o.o.o+o/o+o.ooo+o/o++o...+o/.ooo+++o./....ooooo",
+            "....+..../...+.+.../....+..../..+++++../....+..o./+...+.ooo/++..+..o./.++++..../....+....",
+            "....+..../...+.+.../....+..o./..++++ooo/....+..o./+...+..o./++..+..../.++++..../....+...."
+        };
+
+        private Sprite GearIcon(int index)
+        {
+            if (gearIcons[index]) return gearIcons[index];
+            var texture = new Texture2D(9, 9, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var lines = glyphs[index].Split('/');
+            for (int y = 0; y < 9; y++)
+                for (int x = 0; x < 9; x++)
+                    texture.SetPixel(x, 8 - y, lines[y][x] switch {
+                        'o' => Gold, '+' => Mint, '@' => Color.white, 'x' => Color.gray, _ => Color.clear });
+            texture.Apply(false, true);
+            return gearIcons[index] = Sprite.Create(texture, new Rect(0, 0, 9, 9), Vector2.one * .5f, 9, 0, SpriteMeshType.FullRect);
+        }
+
         private void GearRow(int i, string name, string detail, int level, int max, int cost)
         {
             Row row = rows[i];
             bool available = i == 0 || profile.GearAvailable;
             bool complete = level >= max;
+            row.icon.sprite = GearIcon((deck ? 6 : pump ? 3 : 0) + i);
+            row.icon.color = Color.white;
             row.name.text = $"{name}    <color=#73F0D8>{level} / {max}</color>";
             row.info.text = detail;
             row.value.text = !available ? "Unavailable" : complete ? "Owned" : "$" + cost.ToString("N0");
@@ -175,7 +205,7 @@ namespace BelowTheSurface.Inventory
         {
             if (deck)
             {
-                string[] labels = { "Rescue pull", "Anchor drop", "Anchor reel" };
+                string[] labels = { "Rescue pull speed", "Anchor drop speed", "Anchor reel speed" };
                 for (int i = 0; i < 3; i++)
                 {
                     int level = profile.Boat.Level(i + 3);
@@ -207,13 +237,15 @@ namespace BelowTheSurface.Inventory
                 $"Carry {profile.NextPackCapacity} fish per dive", profile.PackLevel, profile.MaximumPackLevel, profile.UpgradePrice);
             GearRow(1, "Oxygen tank", profile.TankLevel == profile.MaximumTankLevel ? "Maximum oxygen capacity" :
                 $"Increase capacity to {profile.NextTankCapacity} oxygen", profile.TankLevel, profile.MaximumTankLevel, profile.NextTankPrice);
-            GearRow(2, "Fish vacuum", profile.HasVacuum ? "Empty your hand and press E near a fish" :
+            GearRow(2, "Fish vacuum", profile.HasVacuum ? "Take it from the pole beside storage" :
                 "Send catches directly to the boat", profile.HasVacuum ? 1 : 0, 1, profile.VacuumPrice);
             footer.text = "Choose an upgrade to buy";
         }
 
         private void OnDestroy()
         {
+            foreach (var icon in gearIcons)
+                if (icon) { Destroy(icon.texture); Destroy(icon); }
             foreach (var sign in signs) if (sign) Destroy(sign.transform.parent.gameObject);
             if (!profile) return;
             profile.Discovered -= Announce;
@@ -271,12 +303,12 @@ namespace BelowTheSurface.Inventory
             else ShowPurchaseFeedback("Purchase unavailable. Check your balance and upgrade level.");
         }
 
-        private readonly Text[] signs = new Text[6];
-        private int lastCount = -1, anchorPercent = -1;
+        private readonly Text[] signs = new Text[7];
+        private int lastRevision = -1, anchorPercent = -1;
 
         private void BuildSigns()
         {
-            string[] names = { "MARKET", "UPGRADES", "STORAGE", "Storage count", "G  ANCHOR", "T  ROPE" };
+            string[] names = { "MARKET", "UPGRADES", "STORAGE", "Storage count", "E  ANCHOR", "E  ROPE", "VACUUM" };
             for (int i = 0; i < signs.Length; i++)
             {
                 var canvas = new GameObject(names[i], typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
@@ -285,9 +317,9 @@ namespace BelowTheSurface.Inventory
                 rect.SetParent(profile.Boat.transform, false);
                 rect.sizeDelta = new Vector2(240, 54);
                 rect.localScale = Vector3.one * .0016f;
-                var target = i == 3 ? FishingProfile.Station.Storage : (FishingProfile.Station)i;
+                var target = (FishingProfile.Station)(i < 3 ? i : i - 1);
                 float height = i == 3 ? .61f : target == FishingProfile.Station.Storage ? .75f : .46f;
-                rect.position = (i >= 4 ? profile.Boat.Bow(i == 5) : profile.StationPoint(target)) + profile.Boat.transform.up * height;
+                rect.position = profile.StationPoint(target) + profile.Boat.transform.up * (i == 6 ? .08f : height);
                 var plate = Block(rect, "Plate", Ink);
                 Place(plate.transform, 0, 0, 240, 54);
                 signs[i] = Label(rect, "Label", names[i], 32, Mint);
@@ -299,14 +331,14 @@ namespace BelowTheSurface.Inventory
         {
             if (!signs[0]) return;
             bool visible = motor.enabled && !Open && !motor.IsSwimming && !motor.MenuOpen && !inventory.IsOpen;
-            var focus = visible && CanTrade ? (int)profile.Focus : -1;
+            var focus = visible ? (int)profile.Focus : -1;
             for (int i = 0; i < signs.Length; i++)
             {
                 var sign = signs[i].transform.parent;
                 if (sign.gameObject.activeSelf != visible) sign.gameObject.SetActive(visible);
                 if (!visible) continue;
                 sign.rotation = motor.View.rotation;
-                signs[i].color = i == focus ? Gold : Mint;
+                signs[i].color = (i < 3 ? i : i - 1) == focus ? Gold : Mint;
             }
             if (visible)
             {
@@ -314,13 +346,14 @@ namespace BelowTheSurface.Inventory
                 if (anchorPercent != percent)
                 {
                     anchorPercent = percent;
-                    signs[4].text = percent == 100 ? "G  RAISE" : percent == 0 ? "G  DROP" : $"G   {percent}%";
+                    signs[4].text = percent == 100 ? "E  RAISE" : percent == 0 ? "E  DROP" : $"E   {percent}%";
                 }
-                signs[5].text = motor.Hooked ? "T  UNCLIP" : "T  CLIP";
+                signs[5].text = motor.Hooked ? "E  UNCLIP" : "E  CLIP";
             }
-            if (lastCount == profile.Boat.HoldCount) return;
-            lastCount = profile.Boat.HoldCount;
-            signs[3].text = $"{lastCount} / {profile.Boat.Capacity}";
+            var boat = profile.Boat;
+            if (lastRevision == boat.Storage.revision) return;
+            lastRevision = boat.Storage.revision;
+            signs[3].text = $"{boat.VacuumCount} / {boat.VacuumCapacity}";
         }
 
         private void LateUpdate()
@@ -387,7 +420,7 @@ namespace BelowTheSurface.Inventory
                 if (shop) Place(card, 0, 78 - i * 104, 824, 92);
                 else if (market) Place(card, 0, 88 - i * 79, 824, 73);
                 else Place(card, 0, 133 - i * 91, 824, 81);
-                row.icon.gameObject.SetActive(!shop);
+                row.icon.gameObject.SetActive(true);
                 row.sell.gameObject.SetActive(market);
                 row.sell.interactable = true;
                 row.sell.GetComponentInChildren<Text>(true).text = "Sell";

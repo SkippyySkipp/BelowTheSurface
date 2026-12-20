@@ -38,10 +38,15 @@ namespace BelowTheSurface.Inventory
         private PlayerVitals vitals;
         public Boats.BoatPrefab Boat { get; private set; }
         public Transform HoseAnchor { get; private set; }
-        internal enum Station { Market, Gear, Storage }
+        internal enum Station { None = -1, Market, Gear, Storage, Anchor, Rope, Vacuum }
+        [SerializeField] private Vector3 vacuumMount = new(-.65f, 1.06f, -2.54f);
+        internal bool VacuumTaken;
+        internal Vector3 Outlet => Boat.transform.TransformPoint(vacuumMount);
         private Transform upgradeCrate;
         internal Vector3 StationPoint(Station station)
         {
+            if (station == Station.Vacuum) return Outlet;
+            if (station == Station.Anchor || station == Station.Rope) return Boat.Bow(station == Station.Rope);
             if (station == Station.Gear && upgradeCrate) return upgradeCrate.position;
             if (station == Station.Storage && HoseAnchor) return HoseAnchor.position;
             return sellingStation.TransformPoint(Vector3.up * .25f);
@@ -51,13 +56,14 @@ namespace BelowTheSurface.Inventory
         {
             get
             {
-                Station best = Station.Market;
-                float score = -2;
-                for (int i = 0; i < 3; i++)
+                Station best = Station.None;
+                float score = .90f;
+                for (int i = 0; i <= (int)Station.Vacuum; i++)
                 {
                     var station = (Station)i;
                     if (!Near(station)) continue;
-                    float aim = Vector3.Dot(motor.View.forward, (StationPoint(station) - motor.View.position).normalized);
+                    Vector3 point = StationPoint(station);
+                    float aim = Vector3.Dot(motor.View.forward, (point - motor.View.position).normalized);
                     if (aim > score) { score = aim; best = station; }
                 }
                 return best;
@@ -93,9 +99,10 @@ namespace BelowTheSurface.Inventory
         [SerializeField, Min(1)] private float hoseLength = 100;
         public int TankLevel => data.tankLevel;
         public bool HasVacuum => data.vacuum;
-        public bool UsingVacuum => HasVacuum && Boat && sellingStation && motor.IsSwimming &&
+        public bool UsingVacuum => motor.IsSwimming && VacuumInHand;
+        internal bool VacuumInHand => VacuumTaken && HasVacuum && Boat && sellingStation &&
             (inventory.SelectedSlot == null || inventory.SelectedSlot.IsEmpty) &&
-            (transform.position - HoseAnchor.position).sqrMagnitude <= Range * Range;
+            (transform.position - Outlet).sqrMagnitude <= Range * Range;
         internal int NextTankPrice => TankLevel < tanks.Length ? tanks[TankLevel].price : 0;
         internal int NextTankCapacity => TankLevel < tanks.Length ? tanks[TankLevel].capacity : 0;
         internal int VacuumPrice => vacuumPrice;
@@ -194,7 +201,8 @@ namespace BelowTheSurface.Inventory
         public bool AtStation => Near(Station.Market) || Near(Station.Gear) || Near(Station.Storage);
         internal bool Near(Station station) => Boat && sellingStation && sellingStation.gameObject.activeInHierarchy &&
             motor.enabled && !motor.IsSwimming && motor.IsGrounded &&
-            (transform.position - StationPoint(station)).sqrMagnitude <= stationReach * stationReach;
+            (station == Station.Anchor || station == Station.Rope ? Boat.AtBow(motor, station == Station.Rope) :
+            (transform.position - StationPoint(station)).sqrMagnitude <= stationReach * stationReach);
 
         private void Awake()
         {
