@@ -52,8 +52,10 @@ namespace BelowTheSurface.Inventory
         public bool UsingVacuum => HasVacuum && Boat && sellingStation && motor.IsSwimming &&
             (inventory.SelectedSlot == null || inventory.SelectedSlot.IsEmpty) &&
             (transform.position - sellingStation.position).sqrMagnitude <= hoseLength * hoseLength;
-        public string TankOffer => TankLevel >= tanks.Length ? "Tank max" : $"[T] {tanks[TankLevel].capacity} O₂ ${tanks[TankLevel].price}";
-        public string VacuumOffer => HasVacuum ? "Vacuum: empty hand + E" : $"[V] Vacuum ${vacuumPrice}";
+        internal int NextTankPrice => TankLevel < tanks.Length ? tanks[TankLevel].price : 0;
+        internal int NextTankCapacity => TankLevel < tanks.Length ? tanks[TankLevel].capacity : 0;
+        internal int VacuumPrice => vacuumPrice;
+        internal int NextPackCapacity => inventory.FishCapacity + fishPerUpgrade;
         public Action<bool> OnlineGearPurchase { get; set; }
         public bool GearAvailable { get; set; } = true;
 

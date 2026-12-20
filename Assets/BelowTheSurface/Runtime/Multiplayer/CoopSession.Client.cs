@@ -470,31 +470,12 @@ namespace BelowTheSurface.Multiplayer
             else SceneManager.LoadSceneAsync(SceneName);
         }
 
-        private void DrawCrew()
-        {
-            float y = 14;
-            void Row(string name, int level)
-            {
-                GUI.Box(new Rect(Screen.width - 248, y, 232, 24), $"{name}    Lv. {level}");
-                y += 25;
-            }
-            Row(steam.DisplayName, local.Profile.Level);
-            if (steam.Hosting)
-            {
-                foreach (var peer in peers.Values)
-                    if (peer.Diver != local) Row(peer.Diver.Nickname, peer.Diver.Profile.Level);
-            }
-            else
-                foreach (var avatar in avatars.Values) Row(avatar.Nickname, avatar.RemoteLevel);
-        }
-
         private void OnGUI()
         {
             if (server || !enabled) return;
             if (panel) return;
             if (steam && (steam.Hosting || myId != 0))
             {
-                DrawCrew();
                 if (DiveAudio.Chat) GUI.Label(new Rect(16, Screen.height - 68, 400, 26), voiceHint ?? "Hold X   Nearby voice");
             }
             GUI.Label(new Rect(16, Screen.height - 42, 330, 26),

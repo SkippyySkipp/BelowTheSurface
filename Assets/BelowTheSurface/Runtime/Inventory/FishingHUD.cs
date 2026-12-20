@@ -31,15 +31,14 @@ namespace BelowTheSurface.Inventory
         private readonly List<(InventorySlot slot, int index)> catches = new();
         private bool market;
         [SerializeField] private RectTransform upgradeMenu;
-        private readonly Text[] gearRows = new Text[3];
-        private Text gearPage;
-        private Text gearStatus;
-        private readonly Button[] gearButtons = new Button[3];
-        private Button gearPrevious, gearNext;
-        private bool ShopOpen => upgradeMenu && upgradeMenu.gameObject.activeSelf;
-        private int page;
+        private bool ShopOpen { get; set; }
+        private Button equipmentTab, marketTab;
+        private Text stock, journalCount;
+        private readonly Text[] shortcuts = new Text[3];
+        private readonly Image[] levels = new Image[3];
+        private int page, shownHoldCount, shownHoldValue;
         private float hideAt;
-        public bool Open => panel.activeSelf || ShopOpen;
+        public bool Open => panel.activeSelf;
         public bool CanTrade => profile.AtStation;
 
         private void Start()
@@ -55,89 +54,153 @@ namespace BelowTheSurface.Inventory
             profile.Sold += RefreshBalance;
             profile.Sold += PlaySale;
             close.onClick.AddListener(Close);
-            previous.onClick.AddListener(() =>
-            {
-                if (market && upgradeMenu && page == 0) ShowStationPage(true);
-                else { page--; Refresh(); }
-            });
+            previous.onClick.AddListener(() => { page--; Refresh(); });
             next.onClick.AddListener(() => { page++; Refresh(); });
             sellAll.onClick.AddListener(() => Sell(-1));
             for (int i = 0; i < rows.Length; i++)
             {
                 int row = i;
-                rows[i].sell.onClick.AddListener(() => Sell(row));
-            }
-            UpdateBalance();
-            if (upgradeMenu)
-            {
-                gearRows[0] = GearLabel("Backpack Row", 0, 0);
-                gearRows[1] = GearLabel("Oxygen Tank Row", 0, 0);
-                gearRows[2] = GearLabel("Fish Vacuum Row", 0, 0);
-                gearPage = GearLabel("Upgrades Title", -44, 0);
-                gearStatus = GearLabel("Upgrade Background", -265, 0);
-                gearStatus.fontSize = 19;
-                for (int i = 0; i < gearRows.Length; i++)
+                rows[i].sell.onClick.AddListener(() =>
                 {
-                    int item = i;
-                    gearButtons[i] = ButtonFor(gearRows[i].transform.parent.GetComponent<Image>());
-                    gearButtons[i].onClick.AddListener(() => Buy(item));
-                }
-                gearPrevious = GearArrow("Previous Page", -1);
-                gearNext = GearArrow("Next Page", 1);
-                upgradeMenu.gameObject.SetActive(false);
+                    if (ShopOpen) Buy(row);
+                    else Sell(row);
+                });
+            }
+            if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
+            StyleWallet();
+            BuildExchange();
+            UpdateBalance();
+        }
+
+        private static readonly Color Gold = new Color32(255, 209, 132, 255);
+        private static readonly Color Mint = new Color32(115, 240, 216, 255);
+        private static readonly Color Slate = new Color32(26, 56, 79, 255);
+        private static readonly Color Ink = new Color32(9, 28, 47, 255);
+
+        private static void Place(Transform element, float x, float y, float width, float height)
+        {
+            var rect = (RectTransform)element;
+            rect.anchoredPosition = new Vector2(x, y);
+            rect.sizeDelta = new Vector2(width, height);
+        }
+
+        private Text Label(Transform parent, string name, string content, int size, Color color)
+        {
+            var text = Instantiate(balance, parent, false);
+            text.name = name;
+            text.text = content;
+            text.resizeTextForBestFit = false;
+            text.fontSize = size;
+            text.color = color;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.raycastTarget = false;
+            return text;
+        }
+
+        private static Image Block(Transform parent, string name, Color color)
+        {
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.transform.SetParent(parent, false);
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
+
+        private void StyleWallet()
+        {
+            var wallet = (RectTransform)balance.transform.parent;
+            wallet.sizeDelta = new Vector2(346, 78);
+            wallet.GetComponent<Image>().color = new Color32(9, 28, 47, 240);
+            Place(wallet.Find("Rule"), -4, 0, 2, 44);
+            for (int i = 0; i < 3; i++)
+                Place(Block(wallet, "Journal stripe", i == 2 ? Gold : Mint).transform,
+                    -153 + 7 * i, -9 + i * 4, 4, 12 + i * 8);
+            var caption = Label(wallet, "Balance caption", "BALANCE", 13, Mint);
+            caption.alignment = TextAnchor.MiddleLeft;
+            Place(caption.transform, -68, 16, 112, 20);
+            Place(balance.transform, -68, -10, 112, 34);
+            balance.resizeTextForBestFit = true;
+            balance.resizeTextMinSize = 14;
+            balance.resizeTextMaxSize = 26;
+            var hint = wallet.Find("Journal hint").GetComponent<Text>();
+            hint.text = "Journal";
+            hint.alignment = TextAnchor.MiddleLeft;
+            hint.color = Color.white;
+            Place(hint.transform, 111, 11, 92, 26);
+            journalCount = Label(wallet, "Species found", "", 15, Mint);
+            journalCount.alignment = TextAnchor.MiddleLeft;
+            Place(journalCount.transform, 113, -12, 96, 23);
+            var key = Block(wallet, "Journal key", Slate);
+            key.sprite = wallet.GetComponent<Image>().sprite;
+            key.type = Image.Type.Sliced;
+            Place(key.transform, 32, 0, 36, 38);
+            Place(Label(key.transform, "Shortcut", "J", 20, Mint).transform, 0, 0, 36, 38);
+        }
+
+        private Button Tab(string caption, float x, bool gear)
+        {
+            var tab = Instantiate(close, panel.transform, false);
+            tab.name = caption;
+            tab.onClick = new Button.ButtonClickedEvent();
+            tab.onClick.AddListener(() => ShowStationPage(gear));
+            Place(tab.transform, x, 159, 208, 44);
+            var label = tab.GetComponentInChildren<Text>(true);
+            label.text = caption;
+            label.fontSize = 19;
+            Place(label.transform, 0, 0, 204, 42);
+            return tab;
+        }
+
+        private void BuildExchange()
+        {
+            equipmentTab = Tab("Diving equipment", -308, true);
+            marketTab = Tab("Fish market", -88, false);
+            stock = Label(panel.transform, "Storage summary", "", 18, Mint);
+            stock.alignment = TextAnchor.MiddleRight;
+            Place(stock.transform, 218, 159, 386, 44);
+            string[] keys = { "B", "T", "V" };
+            for (int i = 0; i < keys.Length; i++)
+            {
+                Transform card = rows[i].icon.transform.parent;
+                shortcuts[i] = Label(card, "Upgrade shortcut", keys[i], 26, Mint);
+                Place(shortcuts[i].transform, -358, 0, 56, 54);
+                var track = Block(card, "Upgrade progress", Ink);
+                Place(track.transform, -104, -34, 376, 4);
+                levels[i] = Block(track.transform, "Purchased", Mint);
+                levels[i].rectTransform.pivot = new Vector2(0, .5f);
             }
         }
 
-        private Text GearLabel(string parent, float y, float x)
+        private static void SelectTab(Button tab, bool selected)
         {
-            var label = new GameObject("Label", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
-            label.transform.SetParent(upgradeMenu.Find(parent), false);
-            var rect = label.rectTransform;
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.sizeDelta = new Vector2(-12, 0);
-            rect.anchoredPosition = new Vector2(x, y);
-            label.font = title.font;
-            label.fontSize = y == 0 ? 29 : 18;
-            label.color = Color.black;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.raycastTarget = false;
-            return label;
+            tab.image.color = selected ? Mint : Slate;
+            tab.GetComponentInChildren<Text>(true).color = selected ? Ink : Color.white;
         }
 
-        private Button GearArrow(string name, int delta)
+        private void GearRow(int i, string name, string detail, int level, int max, int cost)
         {
-            var graphic = upgradeMenu.Find(name).GetComponent<Image>();
-            var button = ButtonFor(graphic);
-            var label = GearLabel(name, 0, delta * -18);
-            label.fontSize = 20;
-            label.text = delta < 0 ? "1" : "2";
-            button.onClick.AddListener(() => ShowStationPage(false));
-            return button;
-        }
-
-        private static Button ButtonFor(Image graphic)
-        {
-            graphic.raycastTarget = true;
-            var button = graphic.GetComponent<Button>();
-            if (!button) button = graphic.gameObject.AddComponent<Button>();
-            button.targetGraphic = graphic;
-            return button;
+            Row row = rows[i];
+            bool available = i == 0 || profile.GearAvailable;
+            bool complete = level >= max;
+            row.name.text = $"{name}    <color=#73F0D8>{level} / {max}</color>";
+            row.info.text = detail;
+            row.value.text = !available ? "Unavailable" : complete ? "Owned" : "$" + cost.ToString("N0");
+            row.value.color = complete ? Mint : Gold;
+            row.sell.interactable = available && !complete;
+            row.sell.GetComponentInChildren<Text>(true).text = complete ? "Max" : "Buy";
+            Place(levels[i].transform, -188, 0, 376f * level / Mathf.Max(1, max), 4);
         }
 
         private void RefreshGear()
         {
-            gearPage.text = "Page 1 / 2";
-            gearPrevious.interactable = false;
-            gearNext.interactable = true;
-            gearRows[0].text = $"Backpack {profile.PackLevel}/{profile.MaximumPackLevel}   " +
-                (profile.PackMaxed ? "Max level" : $"[B] Buy ${profile.UpgradePrice}");
-            gearRows[1].text = $"Oxygen Tank {profile.TankLevel}/{profile.MaximumTankLevel}   {profile.TankOffer}";
-            gearRows[2].text = $"Fish Vacuum {(profile.HasVacuum ? 1 : 0)}/1   {profile.VacuumOffer}";
-            gearStatus.text = $"${profile.Balance:N0}   •   Click a row to buy   •   Next page to sell fish   •   Esc to close";
-            gearButtons[0].interactable = !profile.PackMaxed;
-            gearButtons[1].interactable = profile.GearAvailable && profile.TankLevel < profile.MaximumTankLevel;
-            gearButtons[2].interactable = profile.GearAvailable && !profile.HasVacuum;
+            stock.text = $"Backpack    {inventory.FishCount} / {inventory.FishCapacity} fish";
+            GearRow(0, "Backpack", profile.PackMaxed ? $"Carries {inventory.FishCapacity} fish" :
+                $"Carry {profile.NextPackCapacity} fish per dive", profile.PackLevel, profile.MaximumPackLevel, profile.UpgradePrice);
+            GearRow(1, "Oxygen tank", profile.TankLevel == profile.MaximumTankLevel ? "Maximum oxygen capacity" :
+                $"Increase capacity to {profile.NextTankCapacity} oxygen", profile.TankLevel, profile.MaximumTankLevel, profile.NextTankPrice);
+            GearRow(2, "Fish vacuum", profile.HasVacuum ? "Empty your hand and press E near a fish" :
+                "Send catches directly to the boat", profile.HasVacuum ? 1 : 0, 1, profile.VacuumPrice);
+            footer.text = "B / T / V   Buy upgrade                 U   Fish market";
         }
 
         private void OnDestroy()
@@ -150,12 +213,18 @@ namespace BelowTheSurface.Inventory
 
         private void Announce(ItemDefinition item)
         {
+            UpdateBalance();
             discovery.text = "New species   /   " + item.DisplayName;
             discovery.transform.parent.gameObject.SetActive(true);
             hideAt = Time.time + 2.8f;
         }
 
-        private void UpdateBalance() => balance.text = $"${profile.Balance:N0}";
+        private void UpdateBalance()
+        {
+            balance.text = "$" + profile.Balance.ToString("N0");
+            journalCount.text = $"{profile.Journal.Count} / {species.Count} found";
+            if (Open && market) summary.text = balance.text;
+        }
 
         private void RefreshBalance()
         {
@@ -166,15 +235,14 @@ namespace BelowTheSurface.Inventory
         internal void ShowPurchaseFeedback(string message)
         {
             if (!Open || !market) return;
-            if (ShopOpen) gearStatus.text = message;
-            else footer.text = message;
+            footer.text = message;
         }
 
         private void Update()
         {
             var keys = UnityEngine.InputSystem.Keyboard.current;
             if (!Open || !market || keys == null) return;
-            if (upgradeMenu && keys.uKey.wasPressedThisFrame) ShowStationPage(!ShopOpen);
+            if (keys.uKey.wasPressedThisFrame) ShowStationPage(!ShopOpen);
             if (keys.bKey.wasPressedThisFrame) Buy(0);
             else if (keys.tKey.wasPressedThisFrame) Buy(1);
             else if (keys.vKey.wasPressedThisFrame) Buy(2);
@@ -203,6 +271,9 @@ namespace BelowTheSurface.Inventory
         private void LateUpdate()
         {
             if (Open && (!motor.enabled || (market && !CanTrade))) Close();
+            if (Open && market && !ShopOpen && profile.Boat &&
+                (shownHoldCount != profile.Boat.HoldCount || shownHoldValue != profile.Boat.HoldValue))
+                Refresh();
             if (hideAt > 0 && Time.time > hideAt)
             {
                 discovery.transform.parent.gameObject.SetActive(false);
@@ -221,74 +292,58 @@ namespace BelowTheSurface.Inventory
             market = sell;
             inventory.MenuOpen = true;
             motor.SetMenuOpen(true);
-            ShowStationPage(sell && upgradeMenu);
+            ShowStationPage(sell);
         }
 
         private void ShowStationPage(bool shop)
         {
             page = 0;
-            if (upgradeMenu)
+            ShopOpen = shop;
+            panel.SetActive(true);
+            panel.transform.SetAsLastSibling();
+            title.text = market ? "Boat exchange" : "Dive journal";
+            equipmentTab.gameObject.SetActive(market);
+            marketTab.gameObject.SetActive(market);
+            stock.gameObject.SetActive(market);
+            SelectTab(equipmentTab, shop);
+            SelectTab(marketTab, !shop);
+            previous.gameObject.SetActive(!shop);
+            next.gameObject.SetActive(!shop);
+            pageNumber.gameObject.SetActive(!shop);
+            sellAll.gameObject.SetActive(market && !shop);
+            empty.gameObject.SetActive(false);
+            summary.color = market ? Gold : Mint;
+            footer.resizeTextForBestFit = true;
+            footer.resizeTextMinSize = 13;
+            footer.resizeTextMaxSize = market ? 18 : 22;
+            if (shop) Place(footer.transform, 0, -244, 810, 50);
+            else Place(footer.transform, 25, -244, 350, 50);
+
+            for (int i = 0; i < rows.Length; i++)
             {
-                if (shop) upgradeMenu.SetAsLastSibling();
-                upgradeMenu.gameObject.SetActive(shop);
+                Row row = rows[i];
+                Transform card = row.icon.transform.parent;
+                card.gameObject.SetActive(!shop || i < shortcuts.Length);
+                if (shop) Place(card, 0, 78 - i * 104, 824, 92);
+                else if (market) Place(card, 0, 88 - i * 79, 824, 73);
+                else Place(card, 0, 133 - i * 91, 824, 81);
+                row.icon.gameObject.SetActive(!shop);
+                row.sell.gameObject.SetActive(market);
+                row.sell.interactable = true;
+                row.sell.GetComponentInChildren<Text>(true).text = "Sell";
+                row.value.color = Gold;
+                if (i >= shortcuts.Length) continue;
+                shortcuts[i].gameObject.SetActive(shop);
+                levels[i].transform.parent.gameObject.SetActive(shop);
             }
-            panel.SetActive(!shop);
-            SetPanelVisible(panel, !market);
-            if (upgradeMenu) SetPanelVisible(upgradeMenu.gameObject, false);
             Refresh();
         }
 
-        private static void SetPanelVisible(GameObject root, bool visible)
-        {
-            var group = root.GetComponent<CanvasGroup>();
-            if (!group) group = root.AddComponent<CanvasGroup>();
-            group.alpha = visible ? 1 : 0;
-            group.blocksRaycasts = group.interactable = visible;
-        }
-
-        private void PlaySale() => BelowTheSurface.Player.DiveAudio.Play("Bell", .24f);
-
-        private void OnGUI()
-        {
-            if (!market || !Open || !profile) return;
-            var old = GUI.matrix;
-            float scale = Mathf.Min(Screen.width / 810f, Screen.height / 540f);
-            GUI.matrix = Matrix4x4.TRS(new Vector3((Screen.width-760*scale)/2,(Screen.height-480*scale)/2),
-                Quaternion.identity, Vector3.one*scale);
-            DiveDisplay.Fill(new Rect(0,0,760,480),DiveDisplay.Ink);
-            DiveDisplay.Fill(new Rect(0,0,760,4),DiveDisplay.Mint);
-            DiveDisplay.Caption(new Rect(28,17,360,24),"B O A T   E X C H A N G E",14,DiveDisplay.Mint,true);
-            DiveDisplay.Caption(new Rect(28,45,450,55),ShopOpen?"Diving equipment":"Fish market",38,Color.white,true);
-            DiveDisplay.Caption(new Rect(525,44,180,55),"$" + profile.Balance.ToString("N0"),24,DiveDisplay.Mint,true);
-            if(DiveDisplay.ActionButton(new Rect(698,14,49,38),"×")) Close();
-            if(DiveDisplay.ActionButton(new Rect(28,105,215,40),"Equipment",ShopOpen)) ShowStationPage(true);
-            if(DiveDisplay.ActionButton(new Rect(250,105,215,40),"Sell catch",!ShopOpen)) ShowStationPage(false);
-            if(ShopOpen)
-            {
-                for(int i=0;i<3;i++)
-                    if(DiveDisplay.ActionButton(new Rect(28,167+i*67,704,57),gearRows[i].text)) Buy(i);
-                DiveDisplay.Caption(new Rect(28,406,704,42),gearStatus.text.StartsWith("$") ?
-                    "Select equipment to purchase an upgrade." : gearStatus.text,16,DiveDisplay.Mint);
-            }
-            else
-            {
-                int visible = Mathf.Min(rows.Length, catches.Count-page*rows.Length);
-                int rowHeight = 210 / Mathf.Max(1,rows.Length);
-                for(int i=0;i<visible;i++)
-                    if(DiveDisplay.ActionButton(new Rect(28,176+i*rowHeight,704,rowHeight-3),
-                        rows[i].name.text+"     "+rows[i].info.text+"     Sell "+rows[i].value.text)) Sell(i);
-                if(visible==0) DiveDisplay.Caption(new Rect(28,208,685,50),"Your carried catch is empty.",22,Color.white);
-                DiveDisplay.Caption(new Rect(28,148,704,28),summary.text,16,DiveDisplay.Mint);
-                if(page>0 && DiveDisplay.ActionButton(new Rect(28,411,120,42),"‹ Previous")) {page--;Refresh();}
-                if(next.interactable && DiveDisplay.ActionButton(new Rect(155,411,105,42),"Next ›")) {page++;Refresh();}
-                if(sellAll.interactable && DiveDisplay.ActionButton(new Rect(510,411,222,42),"Sell all fish",true)) Sell(-1);
-            }
-            GUI.matrix=old;
-        }
+        private void PlaySale() => DiveAudio.Play("Bell", .24f);
 
         public void Close()
         {
-            if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
+            ShopOpen = false;
             panel.SetActive(false);
             inventory.MenuOpen = false;
             motor.SetMenuOpen(false);
@@ -317,11 +372,21 @@ namespace BelowTheSurface.Inventory
             Refresh();
         }
 
-        public void RefreshOnline() { if (Open) Refresh(); }
+        public void RefreshOnline()
+        {
+            if (!journalCount) return;
+            UpdateBalance();
+            if (Open) Refresh();
+        }
 
         private void Refresh()
         {
-            if (ShopOpen) { RefreshGear(); return; }
+            if (ShopOpen)
+            {
+                summary.text = balance.text;
+                RefreshGear();
+                return;
+            }
             catches.Clear();
             int total = 0, known = 0;
             foreach (var slot in inventory.Slots)
@@ -336,18 +401,17 @@ namespace BelowTheSurface.Inventory
             int count = market ? catches.Count : species.Count;
             int pages = Mathf.Max(1, Mathf.CeilToInt((float)count / rows.Length));
             page = Mathf.Clamp(page, 0, pages - 1);
-            previous.interactable = page > 0 || (market && upgradeMenu);
+            previous.interactable = page > 0;
             next.interactable = page + 1 < pages;
-            pageNumber.text = market && upgradeMenu ? $"Shop 2 / 2   •   {page + 1} / {pages}" : $"{page + 1} / {pages}";
-            title.text = market ? "Fish market" : "Dive journal";
-            summary.text = market ? $"{count} fish    /    ${total:N0}" : $"{known} / {species.Count} discovered";
-            sellAll.gameObject.SetActive(market);
-            int stored = profile.Boat ? profile.Boat.HoldCount : 0;
-            if (market && stored > 0) summary.text += $"    Hold {stored} (${profile.Boat.HoldValue})";
-            sellAll.interactable = count > 0 || stored > 0;
-            empty.gameObject.SetActive(count == 0 && (!market || stored == 0));
-            footer.text = market ? (profile.PackMaxed ? $"Backpack full size · {inventory.FishCapacity} fish"
-                : $"[B] Upgrade backpack   ${profile.UpgradePrice}   ·   {inventory.FishCapacity} fish capacity") : "Catch a species to record it.";
+            pageNumber.text = $"{page + 1} / {pages}";
+            shownHoldCount = profile.Boat ? profile.Boat.HoldCount : 0;
+            shownHoldValue = profile.Boat ? profile.Boat.HoldValue : 0;
+            summary.text = market ? balance.text : $"{known} / {species.Count} discovered";
+            stock.text = $"Backpack  {count}     /     Boat hold  {shownHoldCount}";
+            sellAll.interactable = count > 0 || shownHoldCount > 0;
+            empty.gameObject.SetActive(count == 0);
+            empty.text = shownHoldCount > 0 ? "Your backpack is empty. Use Sell All to sell the boat hold." : "No fish to sell yet.";
+            footer.text = market ? "Total   $" + (total + shownHoldValue).ToString("N0") : "Catch a species to record it.";
             for (int i = 0; i < rows.Length; i++)
             {
                 int n = page * rows.Length + i;
@@ -375,12 +439,6 @@ namespace BelowTheSurface.Inventory
                         : Habitat(item);
                 }
             }
-            if (market && profile.GearAvailable)
-            {
-                footer.resizeTextForBestFit = true;
-                footer.text = $"[B] Pack {(profile.PackMaxed ? "max" : "$" + profile.UpgradePrice)}   {profile.TankOffer}   {profile.VacuumOffer}";
-            }
-            if (market && upgradeMenu) footer.text = "[U] Back to upgrades   •   " + footer.text;
         }
 
         private string Habitat(ItemDefinition item)
