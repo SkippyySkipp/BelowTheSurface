@@ -75,6 +75,8 @@ namespace BelowTheSurface.Inventory
                 });
             }
             if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
+            InteractionText.Apply(region, 26, 238, 1.45f);
+            InteractionText.Apply(discovery, 28, 640, 1.6f);
             BuildExchange();
             if (profile.Boat && profile.HoseAnchor) BuildSigns();
             UpdateBalance();
@@ -402,7 +404,7 @@ namespace BelowTheSurface.Inventory
 
         private void BuildSigns()
         {
-            string[] names = { "MARKET", "UPGRADES", "STORAGE", "Storage count", "E  ANCHOR", "E  ROPE", "VACUUM" };
+            string[] names = { "Market", "Upgrades", "Storage", "Storage count", "E  Anchor", "E  Rope", "Vacuum" };
             for (int i = 0; i < signs.Length; i++)
             {
                 var canvas = new GameObject(names[i], typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
@@ -410,14 +412,12 @@ namespace BelowTheSurface.Inventory
                 var rect = (RectTransform)canvas.transform;
                 rect.SetParent(profile.Boat.transform, false);
                 rect.sizeDelta = new Vector2(240, 54);
-                rect.localScale = Vector3.one * .0016f;
                 var target = (FishingProfile.Station)(i < 3 ? i : i - 1);
                 float height = i == 3 ? .61f : target == FishingProfile.Station.Storage ? .75f : .46f;
                 rect.position = profile.StationPoint(target) + profile.Boat.transform.up * (i == 6 ? .08f : height);
-                var plate = Block(rect, "Plate", Ink);
-                Place(plate.transform, 0, 0, 240, 54);
-                signs[i] = Label(rect, "Label", names[i], 32, Mint);
-                Place(signs[i].transform, 0, 0, 240, 54);
+                var label = signs[i] = Label(rect, "Label", names[i], 36, Color.white);
+                Place(label.transform, 0, 0, 240, 54);
+                InteractionText.Apply(label, i == 3 ? 30 : 36, 240, 1.8f, false);
             }
         }
 
@@ -432,7 +432,8 @@ namespace BelowTheSurface.Inventory
                 if (sign.gameObject.activeSelf != visible) sign.gameObject.SetActive(visible);
                 if (!visible) continue;
                 sign.rotation = motor.View.rotation;
-                signs[i].color = (i < 3 ? i : i - 1) == focus ? Gold : Mint;
+                bool focused = (i < 3 ? i : i - 1) == focus;
+                sign.localScale = Vector3.one * (focused ? .00178f : .0016f);
             }
             if (visible)
             {
@@ -440,9 +441,9 @@ namespace BelowTheSurface.Inventory
                 if (anchorPercent != percent)
                 {
                     anchorPercent = percent;
-                    signs[4].text = percent == 100 ? "E  RAISE" : percent == 0 ? "E  DROP" : $"E   {percent}%";
+                    signs[4].text = percent == 100 ? "E  Raise" : percent == 0 ? "E  Drop" : $"E   {percent}%";
                 }
-                signs[5].text = motor.Hooked ? "E  UNCLIP" : "E  CLIP";
+                signs[5].text = motor.Hooked ? "E  Unclip" : "E  Clip";
             }
             var boat = profile.Boat;
             if (lastRevision == boat.Storage.revision) return;

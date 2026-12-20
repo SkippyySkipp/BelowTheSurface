@@ -19,6 +19,7 @@ Shader "BelowTheSurface/UnderwaterLight"
             TEXTURE2D(_Ripples);
             SAMPLER(sampler_Ripples);
             float _BTS_ViewerDepth;
+            float _BTS_DiveLight;
             CBUFFER_START(UnityPerMaterial)
                 half _ShaftStrength;
             CBUFFER_END
@@ -46,7 +47,7 @@ Shader "BelowTheSurface/UnderwaterLight"
                 uv = uv * float2(.68,.038) + _Time.y * float2(.008,.004);
                 half bands = SAMPLE_TEXTURE2D_LOD(_Ripples, sampler_Ripples, uv, 2).b;
                 half glow = saturate(0.5h + 0.5h * dot(ray, sun));
-                half intensity = light * up * glow * glow * (0.34h + bands * _ShaftStrength);
+                half intensity = _BTS_DiveLight * light * up * glow * glow * (0.34h + bands * _ShaftStrength);
                 return half4(background + half3(.035,.24,.32) * intensity, 1);
             }
             ENDHLSL

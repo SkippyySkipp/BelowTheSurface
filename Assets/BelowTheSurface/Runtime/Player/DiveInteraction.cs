@@ -61,6 +61,7 @@ namespace BelowTheSurface.Player
             vitals = GetComponent<PlayerVitals>();
             motor = GetComponent<BoatTestPlayer>();
             profile = GetComponent<FishingProfile>();
+            InteractionText.Apply(prompt, 30, 780, 1.65f);
             boardHint = "Hold Space to climb aboard";
             hud = GetComponent<FishingHUD>();
             marketHint = $"[ {interact} ]   Fish market";

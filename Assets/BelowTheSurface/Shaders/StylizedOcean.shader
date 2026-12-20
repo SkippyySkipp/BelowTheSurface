@@ -52,6 +52,8 @@ Shader "BelowTheSurface/StylizedOcean"
             SAMPLER(sampler_BTS_Banks);
             float _BTS_Underwater;
             float _BTS_ViewerDepth;
+            float4 _DiveSun;
+            float _BTS_DiveLight;
             float4x4 _CockpitWorldToLocal;
 
             CBUFFER_START(UnityPerMaterial)
@@ -247,10 +249,15 @@ Shader "BelowTheSurface/StylizedOcean"
                 if (_BTS_Underwater > 0.5)
                 {
                     half skyWindow = smoothstep(0.62h, 0.73h, dot(-N, viewDir));
-                    half sunSpot = pow(saturate(dot(-viewDir, sun.direction)), 32.0h);
+                    // Bend the window around the same refracted light that drives the shafts.
+                    half3 throughWave = normalize(-viewDir + half3(N.x, 0, N.z) * .31h);
+                    half focus = saturate(dot(throughWave, _DiveSun.xyz));
+                    half sunSpot = pow(focus, 42) + 1.5h * pow(focus, 320);
                     half transmission = exp2(-_BTS_ViewerDepth * 0.075);
-                    half3 sky = _ShallowColor.rgb + sun.color * (0.35h + sunSpot * 1.8h);
-                    half3 underside = lerp(_DeepColor.rgb, sky, 0.15h + 0.85h * skyWindow);
+                    half ripple = smoothstep(.29h,.73h, .55h * fine.b + .45h * chop.b);
+                    half3 sky = _ShallowColor.rgb * _BTS_DiveLight * (.73h+.40h*ripple);
+                    sky += half3(.74h,1,.94h) * _DiveSun.w * (.3h+sunSpot*2.4h) * (.72h+.56h*ripple);
+                    half3 underside = lerp(_DeepColor.rgb * _BTS_DiveLight, sky, 0.15h + 0.85h * skyWindow);
                     underside = lerp(unity_FogColor.rgb, underside, transmission);
                     // Fade distant surface fragments into the underwater light gradient.
                     half visibility = 0.96h * exp2(-eyeDistance * 0.042);

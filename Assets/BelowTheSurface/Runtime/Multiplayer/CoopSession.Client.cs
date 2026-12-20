@@ -587,20 +587,17 @@ namespace BelowTheSurface.Multiplayer
             else Send(new CoopInput { type = "chooseDiver", rescueTarget = next });
         }
 
-        private GUIStyle tagStyle;
         private void DrawName(Camera view, Diver diver)
         {
             if (diver == local || !diver.Root.activeInHierarchy || diver.Health.IsDead) return;
             Vector3 head = diver.Body.position + Vector3.up * (diver.Motor.IsSwimming ? 1.6f : 2.15f);
             Vector3 screen = view.WorldToScreenPoint(head);
             if (screen.z <= 0 || (head - view.transform.position).sqrMagnitude > 625) return;
-            GUI.Box(new Rect(screen.x - 96, Screen.height - screen.y - 24, 192, 25), diver.Nickname, tagStyle);
+            InteractionText.Draw(new Rect(screen.x - 200, Screen.height - screen.y - 30, 400, 30), diver.Nickname);
         }
 
         private void DrawCrew()
         {
-            tagStyle ??= new GUIStyle(GUI.skin.box) { fontSize = 14, fontStyle = FontStyle.Bold,
-                alignment = TextAnchor.MiddleCenter, richText = false };
             var view = Camera.main;
             if (view && Event.current.type == EventType.Repaint)
             {
@@ -611,12 +608,12 @@ namespace BelowTheSurface.Multiplayer
                 else foreach (var avatar in avatars.Values) DrawName(view, avatar);
             }
             if (candidates.Count < 2) return;
-            float x = Screen.width * .5f - 135;
-            GUI.Box(new Rect(x, 90, 270, 30), "Left / Right   Select diver", tagStyle);
+            float x = Screen.width * .5f - 200;
+            InteractionText.Draw(new Rect(x, 90, 400, 30), "Left / Right   Select diver");
             for (int i = 0; i < candidates.Count; i++)
             {
                 var entry = candidates[i];
-                GUI.Box(new Rect(x, 120 + 28*i, 270, 28), (entry.id == rescueTarget ? ">  " : "") + entry.name, tagStyle);
+                InteractionText.Draw(new Rect(x, 120 + 28*i, 400, 28), (entry.id == rescueTarget ? ">  " : "") + entry.name);
             }
         }
 
@@ -628,10 +625,10 @@ namespace BelowTheSurface.Multiplayer
 
             if (steam && (steam.Hosting || myId != 0))
             {
-                if (DiveAudio.Chat) GUI.Label(new Rect(16, Screen.height - 68, 400, 26), voiceHint ?? "Hold X   Nearby voice");
+                if (DiveAudio.Chat) InteractionText.Draw(new Rect(16, Screen.height - 68, 400, 26), voiceHint ?? "Hold X   Nearby voice", true);
             }
-            GUI.Label(new Rect(16, Screen.height - 42, 330, 26),
-                lastFailure != null ? "Esc   Co-op disconnected" : "Esc   Menu");
+            InteractionText.Draw(new Rect(16, Screen.height - 42, 330, 26),
+                lastFailure != null ? "Esc   Co-op disconnected" : "Esc   Menu", true);
         }
 
         private void BindPause(VisualElement root)

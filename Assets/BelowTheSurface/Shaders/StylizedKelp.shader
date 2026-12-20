@@ -47,6 +47,7 @@ Shader "BelowTheSurface/StylizedKelp"
             float _KelpDrawRange;
             float _BTS_Underwater;
             float _BTS_ViewerDepth;
+            float _BTS_DiveLight;
 
             struct Attributes
             {
@@ -119,7 +120,7 @@ Shader "BelowTheSurface/StylizedKelp"
                 uv = uv * float2(.68,.038) + _Time.y * float2(.008,.004);
                 half bands = SAMPLE_TEXTURE2D_LOD(_LightVariation, sampler_LightVariation, uv, 2).b;
                 half glow = saturate(.5h + .5h * dot(ray, sun));
-                half intensity = light * up * glow * glow * (.34h + bands * .38h);
+                half intensity = _BTS_DiveLight * light * up * glow * glow * (.34h + bands * .38h);
                 return background + half3(.035,.24,.32) * intensity;
             }
 

@@ -77,7 +77,7 @@ namespace BelowTheSurface.Ocean
             }
         }
 
-        private void UpdateDay(float seconds, bool submerged)
+        private void UpdateDay(float seconds, bool submerged, float depth, int quality)
         {
             float angle = Mathf.Repeat(startHour / 24f + seconds / (60f * Mathf.Max(.1f, dayMinutes)), 1f) * 360 - 90;
             float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
@@ -88,6 +88,10 @@ namespace BelowTheSurface.Ocean
             sun.transform.rotation = altitude < 0 ? Quaternion.Euler(angle + 180, sunRotation.eulerAngles.y, 0) : rotation;
             if (submerged)
             {
+                float visibility = Mathf.Lerp(.23f, 1, brightness);
+                Shader.SetGlobalFloat(DiveLight, visibility);
+                RenderSettings.fogColor *= Mathf.Sqrt(visibility);
+                UpdateDive(seconds, depth, brightness, altitude, quality);
                 sun.intensity *= brightness;
                 RenderSettings.ambientLight *= brightness;
                 if (causticLight) causticLight.intensity *= brightness;
@@ -145,6 +149,95 @@ namespace BelowTheSurface.Ocean
 
         private ParticleSystem rain;
         private Material rainMaterial;
+
+        [Header("Underwater scattering")]
+        [SerializeField, Range(0, 1)] private float shaftStrength = .74f;
+        [SerializeField, Range(0, 2)] private float planktonDensity = 1;
+        private Material shafts;
+        private bool snowConfigured;
+        private Camera diveCamera;
+        private static readonly int DiveSun = Shader.PropertyToID("_DiveSun");
+        private static readonly int DiveLight = Shader.PropertyToID("_BTS_DiveLight");
+        private static readonly int DiveTime = Shader.PropertyToID("_DiveTime");
+
+        private void PrepareDive()
+        {
+            if (!shafts && viewer.TryGetComponent(out diveCamera))
+            {
+                var shader = Resources.Load<Shader>("SunShafts");
+                if (shader && shader.isSupported) shafts = new Material(shader);
+            }
+            if (!marineSnow || snowConfigured) return;
+            snowConfigured = true;
+            marineSnow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = marineSnow.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 1400;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(3.5f, 6f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(.018f, .105f);
+            main.startSize = new ParticleSystem.MinMaxCurve(.018f, .068f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(.38f,.87f,1,.47f), new Color(1,.97f,.75f,.93f));
+            var shape = marineSnow.shape;
+            shape.radius = 8f;
+            var velocity = marineSnow.velocityOverLifetime;
+            velocity.enabled = true;
+            velocity.space = ParticleSystemSimulationSpace.World;
+            velocity.x = .065f;
+            velocity.y = -.042f;
+            velocity.z = .026f;
+            var noise = marineSnow.noise;
+            noise.enabled = true;
+            noise.quality = ParticleSystemNoiseQuality.Low;
+            noise.strength = .14f;
+            noise.frequency = .38f;
+            noise.scrollSpeed = .12f;
+            var fade = marineSnow.colorOverLifetime;
+            fade.enabled = true;
+            var gradient = new Gradient();
+            gradient.SetKeys(new[] { new GradientColorKey(Color.white, 0), new GradientColorKey(Color.white, 1) },
+                new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .12f),
+                        new GradientAlphaKey(1, .7f), new GradientAlphaKey(0, 1) });
+            fade.color = gradient;
+        }
+
+        private void UpdateDive(float seconds, float depth, float brightness, float altitude, int quality)
+        {
+            if (!wasUnderwater) PrepareDive();
+            Vector3 direction = -sun.transform.forward;
+            // Refraction compresses the sky into a cone above the swimmer.
+            direction.x *= .75f;
+            direction.z *= .75f;
+            direction.y = Mathf.Sqrt(1 - direction.x*direction.x - direction.z*direction.z);
+            float amount = shaftStrength * Mathf.Exp(-depth * .046f) * Mathf.InverseLerp(68, 32, depth) * brightness *
+                Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.04f,.27f, altitude)) *
+                Mathf.InverseLerp(.06f, 1.3f, depth);
+            Shader.SetGlobalVector(DiveSun, new Vector4(direction.x, direction.y, direction.z, amount));
+            if (shafts && diveCamera && amount > .009f)
+            {
+                shafts.SetFloat(DiveTime, seconds);
+                var draw = new RenderParams(shafts)
+                {
+                    camera = diveCamera,
+                    worldBounds = new Bounds(viewer.position, Vector3.one * 10),
+                    shadowCastingMode = ShadowCastingMode.Off,
+                    receiveShadows = false
+                };
+                Graphics.RenderPrimitives(draw, MeshTopology.Triangles, 3);
+            }
+            if (marineSnow)
+            {
+                marineSnow.transform.position = viewer.position + viewer.forward * 1.6f;
+                var emission = marineSnow.emission;
+                emission.rateOverTime = planktonDensity * (quality == 0 ? 102 : 256);
+                if (!marineSnow.isPlaying && planktonDensity > 0)
+                {
+                    // Seed the water immediately on entry without simulating several seconds of noise.
+                    marineSnow.Emit(quality == 0 ? 100 : 240);
+                    marineSnow.Play();
+                }
+            }
+        }
 
         private void UpdateGale(bool submerged)
         {
@@ -225,13 +318,7 @@ namespace BelowTheSurface.Ocean
                 RenderSettings.fogColor = Color.Lerp(settings.shallowFogColor, settings.deepFogColor, depth01);
                 // Cap extinction so nearby creatures remain visible on deep dives.
                 RenderSettings.fogDensity = Mathf.Min(maximumFog, settings.fogDensityAtSurface + depth * settings.fogDensityPerMeter);
-                if (marineSnow)
-                {
-                    var emission = marineSnow.emission;
-                    emission.rateOverTime = Mathf.Lerp(6, 34, depth01);
-                    marineSnow.transform.position = viewer.position;
-                    if (!marineSnow.isPlaying) marineSnow.Play();
-                }
+
                 RenderSettings.ambientMode = AmbientMode.Flat;
                 RenderSettings.ambientLight = Color.Lerp(settings.underwaterAmbient, settings.deepFogColor, depth01);
                 if (sun != null)
@@ -263,7 +350,7 @@ namespace BelowTheSurface.Ocean
                 if (cameraData)
                     cameraData.antialiasing = quality == 2 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
                         quality == 1 ? AntialiasingMode.FastApproximateAntialiasing : originalAA;
-                UpdateDay(waveTime, underwater);
+                UpdateDay(waveTime, underwater, depth, quality);
                 UpdateGale(underwater);
             }
             wasUnderwater = underwater;
@@ -271,6 +358,7 @@ namespace BelowTheSurface.Ocean
 
         private void OnDisable()
         {
+            if (shafts) Destroy(shafts);
             if (rain) Destroy(rain.gameObject);
             if (rainMaterial) Destroy(rainMaterial);
             if (wasUnderwater && !cycle) RestoreSurfaceLighting();
@@ -313,6 +401,8 @@ namespace BelowTheSurface.Ocean
 
         private void RestoreSurfaceLighting()
         {
+            Shader.SetGlobalVector(DiveSun, Vector4.zero);
+            Shader.SetGlobalFloat(DiveLight, 0);
             if (marineSnow) marineSnow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             if (RenderSettings.skybox == underwaterSky) RenderSettings.skybox = surfaceSky;
             RenderSettings.ambientMode = initialAmbientMode;
