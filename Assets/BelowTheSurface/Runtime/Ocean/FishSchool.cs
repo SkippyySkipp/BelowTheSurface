@@ -503,7 +503,7 @@ namespace BelowTheSurface.Ocean
             Quaternion rotation = Quaternion.LookRotation(inventory.transform.right);
             if (!swimming)
             {
-                if (Physics.Raycast(point, Vector3.down, out var floor, 3f, ~0, QueryTriggerInteraction.Ignore))
+                if (Physics.Raycast(point, Vector3.down, out var floor, 3f, Player.BoatTestPlayer.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 {
                     parent = floor.transform;
                     point = floor.point + floor.normal * (.1f * fish.length);
@@ -526,7 +526,7 @@ namespace BelowTheSurface.Ocean
                 float angle = i * 2.4f;
                 Vector3 point = origin + new Vector3(Mathf.Cos(angle) * .45f, .3f, Mathf.Sin(angle) * .45f);
                 Transform parent = transform;
-                if (!swimming && Physics.Raycast(point, Vector3.down, out var floor, 1f, ~0, QueryTriggerInteraction.Ignore))
+                if (!swimming && Physics.Raycast(point, Vector3.down, out var floor, 1f, Player.BoatTestPlayer.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 {
                     point = floor.point + floor.normal * .13f;
                     parent = floor.transform;
@@ -553,7 +553,7 @@ namespace BelowTheSurface.Ocean
         private bool Obstructed(Transform eye, Vector3 delta)
         {
             int count = Physics.RaycastNonAlloc(eye.position, delta.normalized, blockers, delta.magnitude,
-                ~0, QueryTriggerInteraction.Ignore);
+                Player.BoatTestPlayer.EnvironmentMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
                 if (!eye.IsChildOf(blockers[i].collider.transform)) return true;
             return false;

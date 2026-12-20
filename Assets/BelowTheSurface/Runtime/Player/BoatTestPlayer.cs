@@ -77,6 +77,7 @@ namespace BelowTheSurface.Player
         [SerializeField] private bool lockCursorOnStart = true;
 
         private CharacterController controller;
+        internal static int EnvironmentMask => ~LayerMask.GetMask("Divers");
         private Vector3 movementVelocity;
         private float verticalVelocity;
         private float pitch;
@@ -127,6 +128,13 @@ namespace BelowTheSurface.Player
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
+            int diverLayer = LayerMask.NameToLayer("Divers");
+            if (diverLayer >= 0)
+            {
+                gameObject.layer = diverLayer;
+                // A layer rule survives respawn and climbing, which toggle the capsule.
+                Physics.IgnoreLayerCollision(diverLayer, diverLayer);
+            }
             if (view == null && Camera.main != null)
                 view = Camera.main.transform;
             if (swimAnimation == null)
@@ -311,8 +319,8 @@ namespace BelowTheSurface.Player
             transform.rotation = Quaternion.Euler(0, yaw, 0);
             pitch = Mathf.Clamp(lookPitch, pitchLimits.x, pitchLimits.y);
             view.localRotation = Quaternion.Euler(pitch, 0, 0);
-            if (jump) lastJumpPressedTime = simulationTime;
             PrepareMovement();
+            if (jump && !IsSwimming) lastJumpPressedTime = simulationTime;
             MoveWithInput(Vector2.ClampMagnitude(move, 1), Mathf.Clamp(vertical, -1, 1));
         }
 
@@ -399,7 +407,7 @@ namespace BelowTheSurface.Player
                 input = Vector2.ClampMagnitude(input, 1f);
                 vertical = (keyboard.spaceKey.isPressed ? 1f : 0f) -
                     (keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed ? 1f : 0f);
-                if (keyboard.spaceKey.wasPressedThisFrame)
+                if (!IsSwimming && keyboard.spaceKey.wasPressedThisFrame)
                     lastJumpPressedTime = Time.time;
             }
 
@@ -410,7 +418,10 @@ namespace BelowTheSurface.Player
         {
             MovementAmount = input.magnitude;
             if (IsSwimming)
+            {
+                lastJumpPressedTime = float.NegativeInfinity;
                 MoveSwimming(input, vertical);
+            }
             else
                 MoveWalking(input);
         }
@@ -452,7 +463,7 @@ namespace BelowTheSurface.Player
             }
 
             // Drop buffered jumps near the hull so they cannot fire on a deck contact.
-            if (OnDeck || IsNearBoat()) lastJumpPressedTime = float.NegativeInfinity;
+            if (!OnDeck && IsNearBoat()) lastJumpPressedTime = float.NegativeInfinity;
             bool bufferedJump = simulationTime - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = simulationTime - lastGroundedTime <= coyoteTime;
             if (bufferedJump && canJump)
@@ -527,7 +538,7 @@ namespace BelowTheSurface.Player
             const float lift = .12f;
             Vector3 origin = transform.position + Vector3.up * (radius + lift);
             bool hitGround = Physics.SphereCast(origin, radius, Vector3.down, out RaycastHit hit,
-                groundProbeDistance + lift, ~0, QueryTriggerInteraction.Ignore);
+                groundProbeDistance + lift, EnvironmentMask, QueryTriggerInteraction.Ignore);
             hitGround &= hit.normal.y >= Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad) && verticalVelocity <= 0f;
             IsGrounded = verticalVelocity <= 0f && (controller.isGrounded || hitGround);
             if (IsGrounded)

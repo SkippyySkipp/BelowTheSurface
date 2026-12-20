@@ -38,6 +38,7 @@ namespace BelowTheSurface.Inventory
         private bool StorageOpen => market && station == FishingProfile.Station.Storage;
         private readonly List<int> cargoRows = new();
         private int shownRevision;
+        private int StorageRevision => profile.Cargo.revision + profile.Boat.Storage.revision;
         [SerializeField] private RectTransform upgradeMenu;
         private bool ShopOpen { get; set; }
         private Button equipmentTab, marketTab;
@@ -194,19 +195,19 @@ namespace BelowTheSurface.Inventory
         {
             var boat = profile.Boat;
             bool owned = boat.HasCrownfin;
-            int price = owned ? boat.CrownfinStorageCost : boat.CrownfinPrice;
+            int price = owned ? boat.CrownfinStorageCost(profile.Cargo) : boat.CrownfinPrice;
             hullStats.text = owned
-                ? $"Shared storage\n{boat.HoldCount} / {boat.Capacity} items\n" +
-                    (price > 0 ? $"Next tier   {boat.CrownfinNextCapacity} items" : "Fully upgraded")
-                : $"Upgrade from Tidefin\n{boat.CrownfinStartingCapacity} shared slots\nFish and gear";
+                ? $"Your storage\n{profile.CargoCount} / {profile.CargoLimit} items\n" +
+                    (price > 0 ? $"Next tier   {boat.CrownfinNextCapacity(profile.Cargo)} items" : "Fully upgraded")
+                : $"Upgrade from Tidefin\n{boat.CrownfinStartingCapacity} slots per player\nFish and gear";
             bool affordable = profile.Balance >= price;
             buyHull.interactable = price > 0 && affordable;
             buyHull.image.color = buyHull.interactable ? Mint : Slate;
             var label = buyHull.GetComponentInChildren<Text>(true);
             label.color = buyHull.interactable ? Ink : Mint;
             label.text = price <= 0 ? "Max storage" : owned ? $"Expand   ${price:N0}" : $"Upgrade   ${price:N0}";
-            footer.text = owned ? "Vacuum catches and manual deposits share this space." :
-                "Upgrade for the whole crew. All cargo and gear carry over.";
+            footer.text = owned ? "Your vacuum catches and deposits use this space." :
+                "Upgrade the crew’s boat. Everyone keeps their cargo and gear.";
         }
 
         private static void SelectTab(Button tab, bool selected)
@@ -312,24 +313,24 @@ namespace BelowTheSurface.Inventory
             if (pump)
             {
                 var boat = profile.Boat;
-                stock.text = $"Vacuum    {boat.VacuumCount} / {boat.VacuumCapacity}";
+                stock.text = $"Vacuum    {profile.VacuumCount} / {profile.VacuumLimit}";
                 string[] names = { "Vacuum storage", "Extended hose", "Suction speed" };
-                string[] details = { $"Current limit: {boat.VacuumCapacity} fish", $"Current range: {profile.Range:0} m",
-                    $"Current speed: {boat.Speed:0.##}x" };
+                string[] details = { $"Current limit: {profile.VacuumLimit} fish", $"Current range: {profile.Range:0} m",
+                    $"Current speed: {profile.VacuumSpeed:0.##}x" };
                 for (int i = 0; i < 3; i++)
                 {
-                    GearRow(i, names[i], details[i], boat.Level(i), boat.MaxLevel(i), boat.Cost(i));
+                    GearRow(i, names[i], details[i], boat.Level(i, profile.Cargo), boat.MaxLevel(i), boat.Cost(i, profile.Cargo));
                     if (!profile.HasVacuum) rows[i].sell.interactable = false;
                     if (i == 0 && boat.HasCrownfin)
                     {
-                        rows[i].name.text = "Shared storage";
+                        rows[i].name.text = "Your storage";
                         rows[i].info.text = "Expand under Boat upgrades";
                         rows[i].value.text = "";
-                        rows[i].sell.GetComponentInChildren<Text>(true).text = "Shared";
+                        rows[i].sell.GetComponentInChildren<Text>(true).text = "See Boat";
                         rows[i].sell.interactable = false;
                     }
                 }
-                footer.text = profile.HasVacuum ? "Shared boat upgrades" : "Buy a fish vacuum under Dive gear first.";
+                footer.text = profile.HasVacuum ? "Your vacuum upgrades" : "Buy a fish vacuum under Dive gear first.";
                 return;
             }
             stock.text = $"Backpack    {inventory.FishCount} / {inventory.FishCapacity} fish";
@@ -459,16 +460,16 @@ namespace BelowTheSurface.Inventory
                 signs[5].text = motor.Hooked ? "E  UNCLIP" : "E  CLIP";
             }
             var boat = profile.Boat;
-            if (lastRevision == boat.Storage.revision) return;
-            lastRevision = boat.Storage.revision;
-            signs[3].text = $"{boat.VacuumCount} / {boat.VacuumCapacity}";
+            if (lastRevision == StorageRevision) return;
+            lastRevision = StorageRevision;
+            signs[3].text = $"{profile.VacuumCount} / {profile.VacuumLimit}";
         }
 
         private void LateUpdate()
         {
             UpdateSigns();
             if (Open && (!motor.enabled || (market && !profile.Near(station)))) Close();
-            if (Open && market && shownRevision != profile.Boat.Storage.revision)
+            if (Open && market && shownRevision != StorageRevision)
                 Refresh();
             if (hideAt > 0 && Time.time > hideAt)
             {
@@ -593,14 +594,14 @@ namespace BelowTheSurface.Inventory
         private void Transfer(int row)
         {
             int n = page * rows.Length + row;
-            if (n < cargoRows.Count && shownRevision == profile.Boat.Storage.revision)
+            if (n < cargoRows.Count && shownRevision == StorageRevision)
                 CargoAction(deposit ? "deposit" : "withdraw", cargoRows[n]);
         }
 
         private void RefreshStorage()
         {
             var boat = profile.Boat;
-            var cargo = boat.Storage.contents;
+            var cargo = profile.Cargo.contents;
             cargoRows.Clear();
             for (int i = 0; i < (deposit ? inventory.Slots.Count : cargo.Count); i++)
                 if (!deposit || (!inventory.Slots[i].IsEmpty && inventory.Slots[i].Item.ItemId != "fishing_net")) cargoRows.Add(i);
@@ -609,11 +610,11 @@ namespace BelowTheSurface.Inventory
             previous.interactable = page > 0;
             next.interactable = page + 1 < pages;
             pageNumber.text = $"{page + 1} / {pages}";
-            summary.text = $"Storage   {boat.HoldCount} / {boat.Capacity}";
-            stock.text = boat.HasCrownfin ? "Shared by the crew" : $"Vacuum   {boat.VacuumCount} / {boat.VacuumCapacity}";
+            summary.text = $"Storage   {profile.CargoCount} / {profile.CargoLimit}";
+            stock.text = boat.HasCrownfin ? "Personal storage" : $"Vacuum   {profile.VacuumCount} / {profile.VacuumLimit}";
             empty.gameObject.SetActive(cargoRows.Count == 0);
             empty.text = deposit ? "Nothing to deposit" : "No items to withdraw";
-            footer.text = boat.Storage.legacyCount > 0 ? "Older catches: sell at market" : "Shared by the crew";
+            footer.text = profile.Cargo.legacyCount > 0 ? "Older catches: sell at market" : "Personal storage";
             for (int i = 0; i < rows.Length; i++)
             {
                 var row = rows[i];
@@ -628,7 +629,7 @@ namespace BelowTheSurface.Inventory
                 row.name.text = item ? item.DisplayName : "Unavailable";
                 row.info.text = deposit ? $"Backpack   x{slot.Quantity}" : cargo[index].vacuum ? "Vacuum" : "Stored by crew";
                 row.value.text = item && item.IsFish ? "$" + (deposit ? slot.Catches[slot.Catches.Count - 1] : cargo[index].fish).price : "";
-                row.sell.interactable = item && (!deposit || boat.HoldCount < boat.Capacity);
+                row.sell.interactable = item && (!deposit || profile.CargoCount < profile.CargoLimit);
                 row.sell.GetComponentInChildren<Text>(true).text = deposit ? "Store" : "Take";
             }
         }
@@ -637,7 +638,7 @@ namespace BelowTheSurface.Inventory
         {
             if (market)
             {
-                shownRevision = profile.Boat.Storage.revision;
+                shownRevision = StorageRevision;
                 bool left = StorageOpen ? deposit : !pump;
                 SelectTab(equipmentTab, !hull && !food && !deck && left);
                 SelectTab(marketTab, !hull && !food && !deck && !left);
@@ -669,8 +670,8 @@ namespace BelowTheSurface.Inventory
             previous.interactable = page > 0;
             next.interactable = page + 1 < pages;
             pageNumber.text = $"{page + 1} / {pages}";
-            shownHoldCount = profile.Boat ? profile.Boat.HoldCount : 0;
-            shownHoldValue = profile.Boat ? profile.Boat.HoldValue : 0;
+            shownHoldCount = profile.Boat ? profile.CargoCount : 0;
+            shownHoldValue = profile.Boat ? profile.CargoValue : 0;
             summary.text = market ? balance.text : $"{known} / {species.Count} discovered";
             stock.text = $"Fish  {count}     /     Storage  {shownHoldCount} items";
             sellAll.interactable = count > 0 || shownHoldValue > 0;

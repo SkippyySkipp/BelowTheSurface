@@ -45,19 +45,17 @@ namespace BelowTheSurface.Boats
         internal Texture2D CrownfinPreview => crownfinPreview;
         internal int CrownfinPrice => crownfinPrice;
         internal bool HasCrownfin => Storage.crownfin;
-        internal int CrownfinStorageLevel => Mathf.Clamp(Storage.crownfinStorageLevel, 0, CrownfinStorageMax);
+        internal int CrownfinStorageLevel(Hold hold) => Mathf.Clamp(hold.crownfinStorageLevel, 0, CrownfinStorageMax);
         private int CrownfinStorageMax => Mathf.Max(0, Mathf.Min(crownfinStoragePrices.Length, crownfinCapacities.Length - 1));
         private int CrownfinCapacityAt(int tier) => crownfinCapacities.Length == 0 ? 40 : Mathf.Max(1, crownfinCapacities[tier]);
         internal int CrownfinStartingCapacity => CrownfinCapacityAt(0);
-        internal int CrownfinNextCapacity => CrownfinCapacityAt(Mathf.Min(CrownfinStorageLevel + 1, CrownfinStorageMax));
-        internal int CrownfinStorageCost => HasCrownfin && CrownfinStorageLevel < CrownfinStorageMax
-            ? crownfinStoragePrices[CrownfinStorageLevel] : 0;
+        internal int CrownfinNextCapacity(Hold hold) => CrownfinCapacityAt(Mathf.Min(CrownfinStorageLevel(hold) + 1, CrownfinStorageMax));
+        internal int CrownfinStorageCost(Hold hold) => HasCrownfin && CrownfinStorageLevel(hold) < CrownfinStorageMax
+            ? crownfinStoragePrices[CrownfinStorageLevel(hold)] : 0;
 
-        internal void UpgradeCrownfinStorage()
+        internal void UpgradeCrownfinStorage(Hold hold)
         {
-            if (CrownfinStorageCost <= 0) return;
-            Storage.crownfinStorageLevel = CrownfinStorageLevel + 1;
-            SaveHold();
+            if (CrownfinStorageCost(hold) > 0) hold.crownfinStorageLevel = CrownfinStorageLevel(hold) + 1;
         }
 
         // Replace only the painted hull meshes. Keep the LOD group, water mask, deck
@@ -137,30 +135,33 @@ namespace BelowTheSurface.Boats
         [SerializeField, Min(.1f)] private float speedBonus = .5f;
         internal Hold Storage { get; private set; } = new();
         internal System.Func<string, ItemDefinition> Resolve;
-        internal int Capacity => HasCrownfin ? CrownfinCapacityAt(CrownfinStorageLevel) : holdCapacity;
-        private int BaseBarrelCapacity => vacuumCapacities.Length == 0 ? 0 :
-            vacuumCapacities[Mathf.Clamp(Storage.capacityLevel, 0, vacuumCapacities.Length - 1)];
-        internal int VacuumCapacity => HasCrownfin ? Capacity : Mathf.Min(holdCapacity, BaseBarrelCapacity);
-        internal float ExtraLength => extraMetres * Storage.lengthLevel;
-        internal float Speed => 1 + speedBonus * Storage.speedLevel;
-        public int HoldCount => Storage.legacyCount + Storage.contents.Count;
-        public int HoldValue => Storage.legacyValue + Storage.contents.Sum(c => c.fish.price);
-        internal int VacuumCount => HasCrownfin ? HoldCount : Storage.legacyCount + Storage.contents.Count(c => c.vacuum);
-        internal int Level(int row) => row switch { 0 => Storage.capacityLevel, 1 => Storage.lengthLevel,
-            2 => Storage.speedLevel, 3 => Storage.rescueLevel, 4 => Storage.dropLevel, _ => Storage.reelLevel };
+        internal int Capacity(Hold hold) => HasCrownfin ? CrownfinCapacityAt(CrownfinStorageLevel(hold)) : holdCapacity;
+        internal int VacuumCapacity(Hold hold) => HasCrownfin ? Capacity(hold) : vacuumCapacities.Length == 0 ? 0 :
+            Mathf.Min(holdCapacity, vacuumCapacities[Mathf.Clamp(hold.capacityLevel, 0, vacuumCapacities.Length - 1)]);
+        internal float ExtraLength(Hold hold) => extraMetres * hold.lengthLevel;
+        internal float Speed(Hold hold) => 1 + speedBonus * hold.speedLevel;
+        internal static int HoldCount(Hold hold) => hold.legacyCount + hold.contents.Count;
+        internal static int HoldValue(Hold hold) => hold.legacyValue + hold.contents.Sum(c => c.fish.price);
+        internal int VacuumCount(Hold hold) => HasCrownfin ? HoldCount(hold) : hold.legacyCount + hold.contents.Count(c => c.vacuum);
+        internal int Level(int row, Hold personal = null)
+        {
+            Hold hold = row < 3 && personal != null ? personal : Storage;
+            return row switch { 0 => hold.capacityLevel, 1 => hold.lengthLevel,
+                2 => hold.speedLevel, 3 => hold.rescueLevel, 4 => hold.dropLevel, _ => hold.reelLevel };
+        }
         private int[] Prices(int row) => row switch { 0 => storagePrices, 1 => lengthPrices, 2 => speedPrices,
             3 => rescuePrices, 4 => dropPrices, _ => reelPrices };
         internal int MaxLevel(int row) => Mathf.Min(Prices(row).Length, row == 0 ? vacuumCapacities.Length - 1 : 3);
-        internal int Cost(int row) => row < 0 || row > 5 || Level(row) >= MaxLevel(row) ? 0 : Prices(row)[Level(row)];
-        internal void Upgrade(int row)
+        internal int Cost(int row, Hold personal = null) => row < 0 || row > 5 || Level(row, personal) >= MaxLevel(row) ? 0 : Prices(row)[Level(row, personal)];
+        internal void Upgrade(int row, Hold personal)
         {
-            if (row == 0) Storage.capacityLevel++;
-            else if (row == 1) Storage.lengthLevel++;
-            else if (row == 2) Storage.speedLevel++;
+            if (row == 0) personal.capacityLevel++;
+            else if (row == 1) personal.lengthLevel++;
+            else if (row == 2) personal.speedLevel++;
             else if (row == 3) Storage.rescueLevel++;
             else if (row == 4) Storage.dropLevel++;
             else Storage.reelLevel++;
-            SaveHold();
+            if (row >= 3) SaveHold();
         }
 
         private string holdKey;
@@ -189,48 +190,46 @@ namespace BelowTheSurface.Boats
             PlayerPrefs.Save();
         }
 
-        internal bool Store(ItemDefinition species, FishCatch specimen)
+        internal bool Store(Hold hold, ItemDefinition species, FishCatch specimen)
         {
-            if (HoldCount >= Capacity || VacuumCount >= VacuumCapacity) return false;
-            Storage.contents.Add(new Cargo { item = species.ItemId, fish = specimen, vacuum = true });
-            SaveHold();
+            if (HoldCount(hold) >= Capacity(hold) || VacuumCount(hold) >= VacuumCapacity(hold)) return false;
+            hold.contents.Add(new Cargo { item = species.ItemId, fish = specimen, vacuum = true });
             return true;
         }
 
-        internal bool Transfer(PlayerInventory pack, int index, bool deposit)
+        internal bool Transfer(Hold hold, PlayerInventory pack, int index, bool deposit)
         {
             if (index < 0) return false;
             if (deposit)
             {
-                if (index >= pack.Slots.Count || HoldCount >= Capacity) return false;
+                if (index >= pack.Slots.Count || HoldCount(hold) >= Capacity(hold)) return false;
                 var slot = pack.Slots[index];
                 if (slot.IsEmpty || slot.Item.ItemId == "fishing_net" || !Resolve(slot.Item.ItemId)) return false;
-                Storage.contents.Add(new Cargo { item = slot.Item.ItemId,
+                hold.contents.Add(new Cargo { item = slot.Item.ItemId,
                     fish = slot.Item.IsFish ? slot.Catches[slot.Catches.Count - 1] : default });
                 pack.RemoveOne(slot);
             }
             else
             {
-                if (index >= Storage.contents.Count) return false;
-                var cargo = Storage.contents[index];
+                if (index >= hold.contents.Count) return false;
+                var cargo = hold.contents[index];
                 var item = Resolve(cargo.item);
                 if (!item || (item.IsFish ? !pack.RecoverFish(item, cargo.fish) : pack.AddItem(item) != 0)) return false;
-                Storage.contents.RemoveAt(index);
+                hold.contents.RemoveAt(index);
             }
-            SaveHold();
             return true;
         }
 
-        internal int Unload()
+        internal int Unload(Hold hold)
         {
-            int value = HoldValue;
-            Storage.contents.RemoveAll(c => c.fish.price > 0);
-            Storage.legacyCount = Storage.legacyValue = 0;
-            SaveHold();
+            int value = HoldValue(hold);
+            if (value <= 0) return 0;
+            hold.contents.RemoveAll(c => c.fish.price > 0);
+            hold.legacyCount = hold.legacyValue = 0;
             return value;
         }
 
-        public void Configure(BoatProfile newProfile)
+                public void Configure(BoatProfile newProfile)
         {
             profile = newProfile;
             RefreshPoints();

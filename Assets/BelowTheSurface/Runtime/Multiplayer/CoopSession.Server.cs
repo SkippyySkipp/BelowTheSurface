@@ -13,7 +13,7 @@ namespace BelowTheSurface.Multiplayer
             public Diver Diver;
             public int Seat, Revision, SentRevision = -1;
             public string Identity;
-            public int SentCargo = -1, PullTarget;
+            public int SentCargo = -1, SentBoatGear = -1, PullTarget;
             public float RescueUntil, WinchUntil, NextFoodRequest, NextDiveAction;
             public bool FinishedStroke, Arrived, ReleaseRequired;
             public bool CanRescue()
@@ -294,7 +294,7 @@ namespace BelowTheSurface.Multiplayer
                 case "hullStorage":
                 case "hull":
                 case "pump":
-                    if (input.revision != peer.Revision || input.cargoRevision != boat.Storage.revision ||
+                    if (input.revision != peer.Revision || input.cargoRevision != diver.Profile.Cargo.revision ||
                         !diver.Profile.CargoAction(input.type, input.slot))
                         SendTo(id, new CoopState { type = "purchase_feedback", feedback = "Check capacity, balance or changed stock." });
                     break;
@@ -322,7 +322,7 @@ namespace BelowTheSurface.Multiplayer
                     break;
                 case "sell":
                     if (input.revision != peer.Revision) break;
-                    if (input.slot == -1 && input.cargoRevision == boat.Storage.revision) diver.Profile.Sell();
+                    if (input.slot == -1 && input.cargoRevision == diver.Profile.Cargo.revision) diver.Profile.Sell();
                     else if (input.slot >= 0 && input.slot < diver.Inventory.Slots.Count)
                         diver.Profile.Sell(diver.Inventory.Slots[input.slot], input.specimen);
                     break;
@@ -384,7 +384,7 @@ namespace BelowTheSurface.Multiplayer
                     boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
-                    eligible = pair.Value.CanRescue(), work = diver.Motor.DeckWork, hooked = diver.Motor.Hooked,
+                    eligible = pair.Value.CanRescue(), vacuumSpeed = diver.Profile.VacuumSpeed, work = diver.Motor.DeckWork, hooked = diver.Motor.Hooked,
                     helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide,
                     intake = diver.Interaction.LastMotion == Player.DiveInteraction.Motion.Vacuum ? diver.Interaction.Intake?.ItemId : null,
                     onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
@@ -400,13 +400,20 @@ namespace BelowTheSurface.Multiplayer
 
         private void PublishInventory(int id, Peer peer)
         {
-            if (peer.SentCargo != boat.Storage.revision)
+            var diver = peer.Diver;
+            var cargo = diver.Profile.Cargo;
+            var gear = boat.Storage;
+            if (peer.SentCargo != cargo.revision || peer.SentBoatGear != gear.revision)
             {
-                SendTo(id, new CoopState { type = "cargo", cargo = boat.Storage });
-                peer.SentCargo = boat.Storage.revision;
+                SendTo(id, new CoopState { type = "cargo", cargo = cargo, boatGear = new Boats.BoatPrefab.Hold
+                {
+                    crownfin = gear.crownfin, revision = gear.revision, rescueLevel = gear.rescueLevel,
+                    dropLevel = gear.dropLevel, reelLevel = gear.reelLevel
+                } });
+                peer.SentCargo = cargo.revision;
+                peer.SentBoatGear = gear.revision;
             }
             if (peer.SentRevision == peer.Revision) return;
-            var diver = peer.Diver;
             SendTo(id, new CoopState { type = "inventory", selected = diver.Inventory.SelectedIndex, revision = peer.Revision,
                 slots = diver.Inventory.Slots.Select(slot => new CoopSlot { item = slot.Item ? slot.Item.ItemId : null,
                     count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
