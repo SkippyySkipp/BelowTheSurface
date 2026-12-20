@@ -1,4 +1,6 @@
 using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace BelowTheSurface.Ocean
 {
@@ -15,7 +17,7 @@ namespace BelowTheSurface.Ocean
         [SerializeField] private ParticleSystem marineSnow;
         [SerializeField, Range(0, .25f)] private float maximumFog = .105f;
         private Material surfaceSky;
-        private UnityEngine.Rendering.AmbientMode initialAmbientMode;
+        private AmbientMode initialAmbientMode;
         private bool wasUnderwater;
         private bool initialFog;
         private FogMode initialFogMode;
@@ -25,25 +27,52 @@ namespace BelowTheSurface.Ocean
         private Color initialSunColor;
         private float initialSunIntensity;
 
-        [Header("Day and night (OceanTest)")]
+        [Header("Day and night")]
         [SerializeField, Min(.1f)] private float dayMinutes = 20;
         [SerializeField, Range(0, 24)] private float startHour = 9;
         private Material cycleSky, originalSky;
-        private float exposure, ambientIntensity;
+        private float ambientIntensity;
+        private Color initialEquator, initialGround;
+        private static readonly int SurfaceLight = Shader.PropertyToID("_BTS_SurfaceLight");
+        private static readonly int SkyTint = Shader.PropertyToID("_BTS_SkyTint");
         private Quaternion sunRotation;
         private bool cycle;
+        private Volume surfaceGrade;
+        private UniversalAdditionalCameraData cameraData;
+        private AntialiasingMode originalAA;
+
+        private void CreateSurfaceGrade()
+        {
+            if (viewer && viewer.TryGetComponent(out cameraData))
+                originalAA = cameraData.antialiasing;
+            surfaceGrade = gameObject.AddComponent<Volume>();
+            surfaceGrade.isGlobal = true;
+            var bloom = surfaceGrade.profile.Add<Bloom>();
+            bloom.threshold.Override(.94f);
+            bloom.intensity.Override(.21f);
+            bloom.scatter.Override(.55f);
+            var color = surfaceGrade.profile.Add<ColorAdjustments>();
+            color.contrast.Override(7f);
+            color.postExposure.Override(-.10f);
+        }
 
         private void OnEnable()
         {
-            cycle = gameObject.scene.name == "OceanTest" && sun;
+            cycle = sun && (gameObject.scene.name == "OceanTest" || gameObject.scene.name == "LoadingScreen");
             if (!cycle) return;
             sunRotation = sun.transform.rotation;
             ambientIntensity = RenderSettings.ambientIntensity;
             originalSky = RenderSettings.skybox;
-            if (originalSky && originalSky.HasProperty("_Exposure"))
+            CreateSurfaceGrade();
+            initialEquator = RenderSettings.ambientEquatorColor;
+            initialGround = RenderSettings.ambientGroundColor;
+            var sky = Resources.Load<Shader>("TradeSky");
+            var banks = Resources.Load<Texture2D>("Cumulus");
+            if (sky && sky.isSupported && banks)
             {
-                cycleSky = new Material(originalSky);
-                exposure = cycleSky.GetFloat("_Exposure");
+                cycleSky = new Material(sky);
+                cycleSky.SetTexture("_Banks", banks);
+                Shader.SetGlobalTexture("_BTS_Banks", banks);
                 RenderSettings.skybox = cycleSky;
             }
         }
@@ -54,22 +83,49 @@ namespace BelowTheSurface.Ocean
             float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.12f, .45f, altitude));
             float brightness = Mathf.Lerp(.12f, 1, light) * Mathf.Lerp(1, .38f, OceanRenderer.Storm);
-            sun.transform.rotation = Quaternion.Euler(angle < 0 || angle > 180 ? angle + 180 : angle, sunRotation.eulerAngles.y, 0);
-            if (!submerged)
-            {
-                Color dusk = Color.Lerp(new Color(.42f,.59f,1), new Color(1,.52f,.27f),
-                    Mathf.InverseLerp(-.12f, .04f, altitude));
-                sun.color = Color.Lerp(dusk, initialSunColor, Mathf.InverseLerp(.04f, .48f, altitude));
-                sun.intensity = initialSunIntensity * brightness;
-            }
-            else
+            var rotation = Quaternion.Euler(angle, sunRotation.eulerAngles.y, 0);
+            Vector3 toSun = rotation * Vector3.back;
+            sun.transform.rotation = altitude < 0 ? Quaternion.Euler(angle + 180, sunRotation.eulerAngles.y, 0) : rotation;
+            if (submerged)
             {
                 sun.intensity *= brightness;
                 RenderSettings.ambientLight *= brightness;
                 if (causticLight) causticLight.intensity *= brightness;
+                RenderSettings.ambientIntensity = ambientIntensity * brightness;
+                return;
             }
-            RenderSettings.ambientIntensity = ambientIntensity * brightness;
-            if (cycleSky) cycleSky.SetFloat("_Exposure", exposure * brightness);
+
+            float day = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.18f, .24f, altitude));
+            float dusk = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.015f, .35f, Mathf.Abs(altitude)));
+            float gale = OceanRenderer.Storm;
+            Color Palette(Color night, Color noon, Color twilight, Color storm)
+            {
+                var clear = Color.Lerp(Color.Lerp(night, noon, day), twilight, dusk);
+                return Color.Lerp(clear, storm * Mathf.Lerp(.32f, 1, day), gale);
+            }
+
+            // Linear sky radiance. Send the same horizon to distant water and fog.
+            Color horizon = Palette(new(.037f,.084f,.17f), new(.51f,.85f,1), new(1.15f,.48f,.24f), new(.18f,.37f,.39f));
+            Color zenith = Palette(new(.002f,.006f,.034f), new(.016f,.21f,.66f), new(.094f,.11f,.32f), new(.018f,.05f,.10f));
+            if (cycleSky)
+            {
+                cycleSky.SetVector("_SkyClock", new Vector4(seconds, day, dusk, gale));
+                cycleSky.SetVector("_ToSun", toSun);
+                cycleSky.SetVector("_Horizon", horizon);
+                cycleSky.SetVector("_Zenith", zenith);
+            }
+            Shader.SetGlobalVector(SurfaceLight, new Vector4(day, dusk, gale, 1));
+            Shader.SetGlobalVector(SkyTint, horizon);
+            RenderSettings.fogColor = horizon.gamma;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientIntensity = ambientIntensity;
+            RenderSettings.ambientSkyColor = Palette(new(.22f,.32f,.54f), new(.64f,.81f,1), new(.72f,.57f,.70f), new(.48f,.69f,.74f));
+            RenderSettings.ambientEquatorColor = Palette(new(.13f,.21f,.34f), new(.49f,.56f,.62f), new(.62f,.38f,.30f), new(.24f,.42f,.45f));
+            RenderSettings.ambientGroundColor = Palette(new(.065f,.108f,.18f), new(.17f,.34f,.38f), new(.26f,.16f,.23f), new(.10f,.22f,.26f));
+            sun.color = Color.Lerp(Color.Lerp(new Color(.46f,.68f,1), initialSunColor, day),
+                new Color(1,.57f,.29f), dusk);
+            sun.color = Color.Lerp(sun.color, new Color(.71f,.95f,.96f), gale);
+            sun.intensity = initialSunIntensity * Mathf.Lerp(.31f, 1.37f, day) * Mathf.Lerp(1,.39f,gale);
         }
 
         private void Awake()
@@ -87,69 +143,58 @@ namespace BelowTheSurface.Ocean
             }
         }
 
-        private GameObject clouds;
         private ParticleSystem rain;
-        private Material cloudMaterial, rainMaterial;
+        private Material rainMaterial;
 
-        private void UpdateGale(float time, bool submerged)
+        private void UpdateGale(bool submerged)
         {
             float strength = OceanRenderer.Storm;
             if (submerged || strength <= .01f || Application.isBatchMode)
             {
-                if (clouds && clouds.activeSelf) clouds.SetActive(false);
+                if (rain && rain.gameObject.activeSelf)
+                {
+                    rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    rain.gameObject.SetActive(false);
+                }
                 return;
             }
-            if (!clouds)
+            if (!rain)
             {
                 var shader = Resources.Load<Shader>("GreenGale");
                 if (!shader) return;
-                cloudMaterial = new Material(shader) { renderQueue = 2950 };
                 rainMaterial = new Material(shader) { renderQueue = 3010 };
-                rainMaterial.SetFloat("_Rain", 1);
-                clouds = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                clouds.name = "Green Gale clouds";
-                clouds.GetComponent<Collider>().enabled = false;
-                Destroy(clouds.GetComponent<Collider>());
-                clouds.transform.localScale = Vector3.one * 300;
-                var dome = clouds.GetComponent<MeshRenderer>();
-                dome.sharedMaterial = cloudMaterial;
-                dome.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 var drops = new GameObject("Green Gale rain");
-                drops.transform.SetParent(clouds.transform, false);
-                drops.transform.localScale = Vector3.one / 300;
-                drops.transform.localPosition = new Vector3(-2, 7, 0) / 300;
                 rain = drops.AddComponent<ParticleSystem>();
                 rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                 var main = rain.main;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 main.scalingMode = ParticleSystemScalingMode.Shape;
-                main.maxParticles = 900;
-                main.startLifetime = .75f;
+                main.maxParticles = 1600;
+                main.startLifetime = .72f;
                 main.startSpeed = 0;
-                main.startSize = new ParticleSystem.MinMaxCurve(.018f, .045f);
+                main.startSize = new ParticleSystem.MinMaxCurve(.012f, .034f);
                 var shape = rain.shape;
                 shape.shapeType = ParticleSystemShapeType.Box;
                 shape.scale = new Vector3(18, .5f, 18);
                 var velocity = rain.velocityOverLifetime;
                 velocity.enabled = true;
                 velocity.space = ParticleSystemSimulationSpace.World;
-                velocity.x = 4;
+                velocity.x = 6;
                 velocity.y = -17;
                 velocity.z = 1;
-                var emission = rain.emission;
-                emission.rateOverTime = 1100;
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(.55f,.80f,.94f,.56f), new Color(.89f,1,.95f,1));
                 var streaks = rain.GetComponent<ParticleSystemRenderer>();
                 streaks.sharedMaterial = rainMaterial;
                 streaks.renderMode = ParticleSystemRenderMode.Stretch;
-                streaks.velocityScale = .027f;
+                streaks.velocityScale = .017f;
                 streaks.lengthScale = 2;
                 streaks.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            clouds.transform.position = viewer.position;
-            if (!clouds.activeSelf) clouds.SetActive(true);
+            rain.transform.position = viewer.position + new Vector3(-2.5f, 7, -.4f);
+            var emission = rain.emission;
+            emission.rateOverTime = 1750 * strength;
+            if (!rain.gameObject.activeSelf) rain.gameObject.SetActive(true);
             if (!rain.isPlaying) rain.Play();
-            cloudMaterial.SetFloat("_GaleTime", time);
-            cloudMaterial.SetFloat("_GaleStrength", strength);
             rainMaterial.SetFloat("_GaleStrength", strength);
         }
 
@@ -187,7 +232,7 @@ namespace BelowTheSurface.Ocean
                     marineSnow.transform.position = viewer.position;
                     if (!marineSnow.isPlaying) marineSnow.Play();
                 }
-                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                RenderSettings.ambientMode = AmbientMode.Flat;
                 RenderSettings.ambientLight = Color.Lerp(settings.underwaterAmbient, settings.deepFogColor, depth01);
                 if (sun != null)
                 {
@@ -212,26 +257,40 @@ namespace BelowTheSurface.Ocean
             Shader.SetGlobalFloat("_BTS_ViewerDepth", Mathf.Max(0f, depth));
             if (cycle)
             {
+                var display = Player.DiveDisplay.Active;
+                int quality = display ? display.GraphicsQuality : 2;
+                surfaceGrade.weight = underwater || quality == 0 ? 0 : 1;
+                if (cameraData)
+                    cameraData.antialiasing = quality == 2 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
+                        quality == 1 ? AntialiasingMode.FastApproximateAntialiasing : originalAA;
                 UpdateDay(waveTime, underwater);
-                UpdateGale(waveTime, underwater);
+                UpdateGale(underwater);
             }
             wasUnderwater = underwater;
         }
 
         private void OnDisable()
         {
-            if (clouds) Destroy(clouds);
-            if (cloudMaterial) Destroy(cloudMaterial);
+            if (rain) Destroy(rain.gameObject);
             if (rainMaterial) Destroy(rainMaterial);
-            if (wasUnderwater) RestoreSurfaceLighting();
+            if (wasUnderwater && !cycle) RestoreSurfaceLighting();
             if (cycle)
             {
-                if (sun)
+                if (sun) sun.transform.rotation = sunRotation;
+                if (cameraData) cameraData.antialiasing = originalAA;
+                if (surfaceGrade)
                 {
-                    sun.transform.rotation = sunRotation;
-                    sun.color = initialSunColor;
-                    sun.intensity = initialSunIntensity;
+                    surfaceGrade.enabled = false;
+                    var profile = surfaceGrade.profile;
+                    foreach (var effect in profile.components) Destroy(effect);
+                    Destroy(profile);
+                    Destroy(surfaceGrade);
                 }
+                Shader.SetGlobalVector(SurfaceLight, Vector4.zero);
+                Shader.SetGlobalTexture("_BTS_Banks", null);
+                RestoreSurfaceLighting();
+                RenderSettings.ambientEquatorColor = initialEquator;
+                RenderSettings.ambientGroundColor = initialGround;
                 RenderSettings.ambientIntensity = ambientIntensity;
                 if (cycleSky)
                 {
