@@ -24,6 +24,7 @@ namespace BelowTheSurface.Inventory
             public int packLevel;
             public int tankLevel, finLevel;
             public bool vacuum;
+            public Boats.BoatPrefab.Hold cargo;
             public List<Discovery> journal = new();
         }
 
@@ -70,6 +71,34 @@ namespace BelowTheSurface.Inventory
             }
         }
 
+        internal Boats.BoatPrefab.Hold Cargo => data.cargo ??= new();
+        internal int CargoCount => Boats.BoatPrefab.HoldCount(Cargo);
+        internal int CargoValue => Boats.BoatPrefab.HoldValue(Cargo);
+        internal int CargoLimit => Boat.Capacity(Cargo);
+        internal int VacuumCount => Boat.VacuumCount(Cargo);
+        internal int VacuumLimit => Boat.VacuumCapacity(Cargo);
+        internal float VacuumSpeed => Boat ? Boat.Speed(Cargo) : 1;
+        internal void ReceiveCargo(Boats.BoatPrefab.Hold cargo) => data.cargo = cargo;
+        internal void UseLegacyCargo()
+        {
+            if (data.cargo != null || !Boat) return;
+            var old = Boat.Storage;
+            data.cargo = new Boats.BoatPrefab.Hold
+            {
+                contents = new List<Boats.BoatPrefab.Cargo>(old.contents),
+                legacyCount = old.legacyCount, legacyValue = old.legacyValue,
+                capacityLevel = old.capacityLevel, crownfinStorageLevel = old.crownfinStorageLevel,
+                lengthLevel = old.lengthLevel, speedLevel = old.speedLevel
+            };
+            Save();
+        }
+
+        private void CargoChanged()
+        {
+            Cargo.revision++;
+            Save();
+        }
+
         internal Action<string, int> OnlineCargo;
         internal bool CargoAction(string action, int index)
         {
@@ -94,26 +123,40 @@ namespace BelowTheSurface.Inventory
                 Sold?.Invoke();
                 return true;
             }
+            if (action == "hullStorage")
+            {
+                int cost = Boat.CrownfinStorageCost(Cargo);
+                if (index != 0 || !Near(Station.Gear) || cost <= 0 || Balance < cost) return false;
+                data.balance -= cost;
+                Boat.UpgradeCrownfinStorage(Cargo);
+                CargoChanged();
+                Sold?.Invoke();
+                return true;
+            }
             if (action == "pump" || action == "hull")
             {
                 bool hull = action == "hull";
-                if (!Near(Station.Gear) || (!hull && index < 3 && !HasVacuum)) return false;
-                int price = hull ? Boat.CrownfinPrice : Boat.Cost(index);
+                if (!Near(Station.Gear) || (!hull && (index < 3 && !HasVacuum || index == 0 && Boat.HasCrownfin))) return false;
+                int price = hull ? Boat.CrownfinPrice : Boat.Cost(index, Cargo);
                 if (price <= 0 || Balance < price) return false;
                 if (hull)
                 {
                     if (index != 0 || !Boat.TryUpgradeHull()) return false;
                 }
-                else Boat.Upgrade(index);
+                else Boat.Upgrade(index, Cargo);
                 data.balance -= price;
-                Save();
+                if (!hull && index < 3) CargoChanged();
+                else Save();
                 Sold?.Invoke();
                 return true;
             }
-            return Near(Station.Storage) && Boat.Transfer(inventory, index, action == "deposit");
+            if ((action != "deposit" && action != "withdraw") || !Near(Station.Storage) ||
+                !Boat.Transfer(Cargo, inventory, index, action == "deposit")) return false;
+            CargoChanged();
+            return true;
         }
 
-        internal float Range => hoseLength + (Boat ? Boat.ExtraLength : 0);
+        internal float Range => hoseLength + (Boat ? Boat.ExtraLength(Cargo) : 0);
 
         [Serializable] private struct TankTier
         {
@@ -170,7 +213,8 @@ namespace BelowTheSurface.Inventory
 
         internal bool StoreCatch(ItemDefinition species, FishCatch specimen)
         {
-            if (!UsingVacuum || !Boat.Store(species, specimen)) return false;
+            if (!UsingVacuum || !Boat.Store(Cargo, species, specimen)) return false;
+            CargoChanged();
             Record(species, specimen);
             Sold?.Invoke();
             return true;
@@ -324,7 +368,12 @@ namespace BelowTheSurface.Inventory
         {
             if (!Near(Station.Market)) return 0;
             int proceeds = inventory.RemoveCatch(slot, index);
-            if (slot == null && Boat) proceeds += Boat.Unload();
+            if (slot == null && Boat)
+            {
+                int stored = Boat.Unload(Cargo);
+                if (stored > 0) Cargo.revision++;
+                proceeds += stored;
+            }
             if (proceeds <= 0) return 0;
             data.balance += proceeds;
             Save();

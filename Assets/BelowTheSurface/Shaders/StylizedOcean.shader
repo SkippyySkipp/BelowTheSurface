@@ -46,10 +46,6 @@ Shader "BelowTheSurface/StylizedOcean"
 
             TEXTURE2D(_RippleSlopes);
             SAMPLER(sampler_RippleSlopes);
-            float4 _BTS_SurfaceLight; // day, dusk, storm, cycle active
-            float3 _BTS_SkyTint;
-            TEXTURE2D(_BTS_Banks);
-            SAMPLER(sampler_BTS_Banks);
             float _BTS_Underwater;
             float _BTS_ViewerDepth;
             float4 _DiveSun;
@@ -200,19 +196,6 @@ Shader "BelowTheSurface/StylizedOcean"
                 return half3(Rotate(texel.rg * 2 - 1, float2(cs.x, -cs.y)), texel.b);
             }
 
-            // One short-lived ring per cell, staggered in space and time.
-            half RainRing(float2 xz, float seconds)
-            {
-                float2 uv = xz * 1.48;
-                float3 seed = frac(floor(uv).xyx * float3(.1031,.103,.0973));
-                seed += dot(seed,seed.yzx+33.33);
-                seed = frac((seed.xxy+seed.yzz)*seed.zyx);
-                float age = frac(seconds*(1.32+seed.x)+seed.z);
-                float2 local = frac(uv)-.5+(seed.yz-.5)*.36;
-                float ring = abs(length(local)-.22*age);
-                return (1-smoothstep(.004,.028,ring))*(1-age)*(.32+.5*seed.y);
-            }
-
             half4 Frag(Varyings input) : SV_Target
             {
                 // Follow Tidefin's rails even when a crest rises above the old depth mask.
@@ -293,32 +276,10 @@ Shader "BelowTheSurface/StylizedOcean"
                 half3 skyReflection = GlossyEnvironmentReflection(ray, roughness, 1.0h);
                 half3 skyFloor = lerp(half3(0.28h, 0.47h, 0.62h), half3(0.06h, 0.25h, 0.48h), ray.y);
                 skyReflection = max(skyReflection, skyFloor * 0.65h);
-                half day = _BTS_SurfaceLight.x, dusk = _BTS_SurfaceLight.y, gale = _BTS_SurfaceLight.z;
-                half cycle = _BTS_SurfaceLight.w;
-                half illumination = lerp(1, (.14h+.86h*day)*(1-.46h*gale), cycle);
-                if (cycle > .5h)
-                {
-                    // Soft reflection of the same moving cloud bank used by the sky.
-                    float2 bankUV = float2(atan2(ray.x, ray.z+.00001)*.15915494+_OceanTime*.00052,
-                                           asin(saturate(ray.y))*1.46423-.026);
-                    half4 bank = SAMPLE_TEXTURE2D_LOD(_BTS_Banks,sampler_BTS_Banks,bankUV,4.5h);
-                    half3 highSky = lerp(half3(.008,.026,.073),half3(.036,.28,.62),day);
-                    highSky = lerp(highSky,half3(.21,.13,.31),dusk);
-                    highSky *= 1-.66h*gale;
-                    skyReflection = lerp(_BTS_SkyTint,highSky,saturate(ray.y*1.56h));
-                    skyReflection += bank.a * (.12h+.42h*bank.r) * _BTS_SkyTint;
-                    skyReflection *= .86h;
-                    half crestLight = smoothstep(.26h,.72h,glow)*sunlight;
-                    water *= lerp(half3(.72,1.09,1.29),half3(.76,1.36,1.21),crestLight)*illumination;
-                    water += half3(.016,.16,.13)*crestLight*illumination;
-                }
                 half3 color = lerp(water, skyReflection, saturate((0.055h + fresnel * 0.86h) * _SurfaceParams.z));
                 half3 H = SafeNormalize(sun.direction + viewDir);
                 half glint = pow(saturate(dot(N, H)), lerp(48.0h, 620.0h, _SurfaceParams.y));
                 color += sun.color * (glint * sunlight * 1.7h);
-                if (gale > .01h && eyeDistance < 14)
-                    color += half3(.42,.80,.82)*RainRing(xz,_OceanTime)*gale*illumination*
-                        (1-smoothstep(5,14,eyeDistance));
 
                 // Shore and hull contact remain independent of offshore whitecaps.
                 half lace = fine.b * 0.44h + chop.b * 0.36h + broad.b * 0.20h;
@@ -339,10 +300,9 @@ Shader "BelowTheSurface/StylizedOcean"
                 half whitecap = peak * convergence * breaking * bubbles * _FoamParams.y * (0.52h + 0.77h * face);
                 half foam = saturate(max(contact, whitecap));
                 foam *= 1 - smoothstep(27, 78 + 36 * _DetailParams.w, eyeDistance);
-                color = lerp(color, _FoamColor.rgb * sqrt(illumination), foam * _FoamColor.a);
+                color = lerp(color, _FoamColor.rgb, foam * _FoamColor.a);
                 half3 haze = lerp(half3(0.38h, 0.61h, 0.72h), unity_FogColor.rgb, 0.28h);
-                haze = lerp(haze,_BTS_SkyTint,cycle);
-                color = lerp(color, haze, 0.68h * smoothstep(75, 720 - 515*gale, eyeDistance));
+                color = lerp(color, haze, 0.68h * smoothstep(75, 720, eyeDistance));
                 color = MixFog(color, input.fogFactor);
                 half alpha = lerp(_SurfaceParams.x, 1.0h, saturate(0.90h * (1 - shallow) + fresnel + foam));
                 return half4(color, alpha);

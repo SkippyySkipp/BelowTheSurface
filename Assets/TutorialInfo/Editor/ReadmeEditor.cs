@@ -144,8 +144,15 @@ sealed partial class ReadmeEditor : Editor
         var readme = (Readme)target;
 
         VisualElement root = new();
-        root.styleSheets.Add(readme.commonStyle);
-        root.styleSheets.Add(EditorGUIUtility.isProSkin ? readme.darkStyle : readme.lightStyle);
+        const string styles = "Assets/TutorialInfo/StyleSheets/";
+        var common = readme.commonStyle ? readme.commonStyle :
+            AssetDatabase.LoadAssetAtPath<StyleSheet>(styles + "ReadmeEditor.uss");
+        bool dark = EditorGUIUtility.isProSkin;
+        var theme = dark ? readme.darkStyle : readme.lightStyle;
+        if (!theme)
+            theme = AssetDatabase.LoadAssetAtPath<StyleSheet>(styles + (dark ? "ReadmeEditorDark.uss" : "ReadmeEditorLight.uss"));
+        if (common) root.styleSheets.Add(common);
+        if (theme) root.styleSheets.Add(theme);
 
         VisualElement ChainWithClass(VisualElement created, string className)
         {

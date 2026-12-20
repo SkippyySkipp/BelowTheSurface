@@ -40,7 +40,7 @@ namespace BelowTheSurface.Multiplayer
         public Vector3 velocity;
         public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;
-        public float yaw, pitch, movement, oxygen, depth, health;
+        public float yaw, pitch, movement, oxygen, depth, health, vacuumSpeed;
         public bool swimming, grounded;
         public bool onDeck, vacuum, climb;
         public int actionSequence, motion, level;
@@ -54,7 +54,7 @@ namespace BelowTheSurface.Multiplayer
         public string type, feedback;
         public int packLevel, finLevel;
         public int tankLevel;
-        public Boats.BoatPrefab.Hold cargo;
+        public Boats.BoatPrefab.Hold cargo, boatGear;
         public bool hasVacuum, supportsGear;
         public int peer, selected, revision;
         public float time, anchorDown, weatherStart;

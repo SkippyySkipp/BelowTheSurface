@@ -37,7 +37,9 @@ namespace BelowTheSurface.Player
         private Side left, right;
         private float phase, stride, swim;
         private Texture2D palette;
-        private Material finish;
+        private Material finish, overlapFinish;
+        private Renderer[] suitRenderers;
+        private bool fading;
         private PlayerInventory inventory;
         private ItemDefinition equipped;
         private Transform held;
@@ -55,6 +57,7 @@ namespace BelowTheSurface.Player
 
         internal Material DeckMaterial => nozzleMaterial;
         public bool NetworkVacuum { get; set; }
+        internal float NetworkVacuumSpeed { get; set; } = 1;
 
         public void ObserveAction(int sequence, DiveInteraction.Motion next, ItemDefinition fish = null)
         {
@@ -139,7 +142,8 @@ namespace BelowTheSurface.Player
             Tint(14, bootColor);
             palette.Apply(false, true);
             finish.SetTexture("_BaseMap", palette);
-            foreach (var part in body.GetComponentsInChildren<Renderer>(true))
+            suitRenderers = body.GetComponentsInChildren<Renderer>(true);
+            foreach (var part in suitRenderers)
             {
                 part.sharedMaterial = finish;
                 part.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
@@ -213,6 +217,38 @@ namespace BelowTheSurface.Player
         internal Vector3 RenderOffset;
         private Vector3 renderedPosition;
         private bool smoothingGuest;
+
+        private void UpdateOverlapFade()
+        {
+            if (!ThirdPerson || suitRenderers == null || !Camera.main) return;
+            Vector3 offset = Camera.main.transform.position - body.position;
+            float height = Mathf.Clamp(offset.y, .25f, movement.IsSwimming ? 1.05f : 1.75f);
+            float distance = (offset - Vector3.up * height).magnitude;
+            float opacity = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.48f, 1.35f, distance));
+            bool fade = opacity < .999f;
+            if (fade != fading)
+            {
+                if (fade && !overlapFinish)
+                {
+                    overlapFinish = new Material(finish) { renderQueue = 3000 };
+                    overlapFinish.SetOverrideTag("RenderType", "Transparent");
+                    overlapFinish.SetFloat("_Surface", 1);
+                    overlapFinish.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                    overlapFinish.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                    overlapFinish.SetFloat("_ZWrite", 0);
+                    overlapFinish.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    overlapFinish.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+                }
+                fading = fade;
+                foreach (var renderer in suitRenderers)
+                {
+                    renderer.sharedMaterial = fade ? overlapFinish : finish;
+                    renderer.shadowCastingMode = !fade && castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                }
+            }
+            if (fade) overlapFinish.SetColor("_BaseColor", new Color(1, 1, 1, opacity));
+            if (held) held.gameObject.SetActive(!movement.Climbing && opacity > .12f);
+        }
 
         private void LateUpdate()
         {
@@ -309,6 +345,7 @@ namespace BelowTheSurface.Player
                 right.forearm.localRotation = Quaternion.Euler(-40 + stroke * 30, 0, 0);
             }
             body.position += RenderOffset;
+            UpdateOverlapFade();
             if (!ThirdPerson) view.localPosition = cameraRest + eyeOffset + transform.InverseTransformVector(RenderOffset);
             UpdateHose(!movement.Climbing && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand));
             if (held != null)
@@ -383,7 +420,7 @@ namespace BelowTheSurface.Player
             foreach (var part in parts) bounds.Encapsulate(part.bounds);
             model.localScale *= .2f / Mathf.Max(.001f, bounds.size.magnitude);
             float distance = Vector3.Distance(transform.position, profile.Outlet);
-            transit.Add((model, Time.time, Mathf.Clamp(distance / 22f, .85f, 5) / profile.Boat.Speed));
+            transit.Add((model, Time.time, Mathf.Clamp(distance / 22f, .85f, 5) / Mathf.Max(1, movement.RemoteAvatar ? NetworkVacuumSpeed : profile.VacuumSpeed)));
         }
 
         private void UpdateHose(bool active)
@@ -501,6 +538,7 @@ namespace BelowTheSurface.Player
 
         private void OnDestroy()
         {
+            if (overlapFinish) Destroy(overlapFinish);
             if (body != null) Destroy(body.gameObject);
             if (ropeFinish) Destroy(ropeFinish);
             if (finish != null) Destroy(finish);

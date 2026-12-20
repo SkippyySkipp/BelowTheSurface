@@ -13,7 +13,7 @@ namespace BelowTheSurface.Multiplayer
     [DefaultExecutionOrder(50)]
     public sealed partial class CoopSession : MonoBehaviour
     {
-        private const int Version = 10;
+        private const int Version = 12;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
@@ -178,6 +178,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void RegisterLocalHost(string identity)
         {
+            local.Profile.UseLegacyCargo();
             peers.Add(1, new Peer { Diver = local, Seat = 0, Identity = identity });
             observers.Add(local.Motor.View);
             school.OnlineObservers = observers;

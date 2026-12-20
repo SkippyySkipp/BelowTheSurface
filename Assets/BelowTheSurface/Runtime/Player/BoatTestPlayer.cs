@@ -77,6 +77,7 @@ namespace BelowTheSurface.Player
         [SerializeField] private bool lockCursorOnStart = true;
 
         private CharacterController controller;
+        internal static int EnvironmentMask => ~LayerMask.GetMask("Divers");
         private Vector3 movementVelocity;
         private float verticalVelocity;
         private float pitch;
@@ -127,6 +128,13 @@ namespace BelowTheSurface.Player
         private void Awake()
         {
             controller = GetComponent<CharacterController>();
+            int diverLayer = LayerMask.NameToLayer("Divers");
+            if (diverLayer >= 0)
+            {
+                gameObject.layer = diverLayer;
+                // A layer rule survives respawn and climbing, which toggle the capsule.
+                Physics.IgnoreLayerCollision(diverLayer, diverLayer);
+            }
             if (view == null && Camera.main != null)
                 view = Camera.main.transform;
             if (swimAnimation == null)
@@ -167,30 +175,50 @@ namespace BelowTheSurface.Player
             swimAnimation = animation;
         }
 
+        private Transform cachedRailBoat;
+        private BoxCollider[] boardingRails;
+
+        // Both hulls leave the middle gunwales clear. Use the same check for
+        // the HUD, local climb start and host validation.
+        internal bool FindBoardingGrip(Transform boat, out Vector3 grip, out Vector3 side)
+        {
+            grip = side = Vector3.zero;
+            if (!boat || galeSplash) return false;
+            if (cachedRailBoat != boat)
+            {
+                cachedRailBoat = boat;
+                boardingRails = System.Array.FindAll(boat.GetComponentsInChildren<BoxCollider>(),
+                    rail => rail.name == "Gunwale");
+            }
+
+            Vector3 swimmer = boat.InverseTransformPoint(transform.position);
+            float nearest = 1.95f * 1.95f;
+            foreach (var rail in boardingRails)
+            {
+                if (!rail || !rail.enabled) continue;
+                Vector3 local = rail.transform.InverseTransformPoint(transform.position) - rail.center;
+                float length = rail.size.z * .5f;
+                if (Mathf.Abs(local.z) > length + .15f) continue;
+
+                Vector3 top = new(0, rail.size.y * .5f, Mathf.Clamp(local.z, -length + .2f, length - .2f));
+                Vector3 worldGrip = rail.transform.TransformPoint(rail.center + top);
+                Vector3 localGrip = boat.InverseTransformPoint(worldGrip);
+                Vector3 railSide = Vector3.right * Mathf.Sign(localGrip.x);
+                if (Vector3.Dot(swimmer - localGrip, railSide) < -.12f) continue;
+                Vector3 offset = worldGrip - transform.position;
+                float horizontal = Vector3.ProjectOnPlane(offset, Vector3.up).sqrMagnitude;
+                if (offset.y < -.5f || offset.y > 2.5f || horizontal >= nearest) continue;
+                nearest = horizontal;
+                grip = localGrip;
+                side = railSide;
+            }
+            return side != Vector3.zero;
+        }
+
         public bool BeginClimb(Transform boat)
         {
-            if (Climbing || galeSplash) return false;
-            float nearest = float.PositiveInfinity;
-            Vector3 swimmer = boat.InverseTransformPoint(transform.position);
-            foreach (var rail in boat.GetComponentsInChildren<BoxCollider>())
-            {
-                if (rail.name is not ("Gunwale" or "Quarter" or "Bow rail" or "Transom")) continue;
-                Vector3 half = rail.size * .5f;
-                Vector3 local = rail.transform.InverseTransformPoint(transform.position) - rail.center;
-                bool stern = rail.name == "Transom";
-                float limit = Mathf.Max(0, (stern ? half.x : half.z) - .2f);
-                Vector3 top = stern ? new Vector3(Mathf.Clamp(local.x, -limit, limit), half.y, 0)
-                    : new Vector3(0, half.y, Mathf.Clamp(local.z, -limit, limit));
-                Vector3 grip = rail.transform.TransformPoint(rail.center + top);
-                Vector3 side = stern ? Vector3.back : Vector3.right * Mathf.Sign(boat.InverseTransformPoint(grip).x);
-                if (Vector3.Dot(swimmer, side) < 0) continue;
-                float distance = Vector3.ProjectOnPlane(grip - transform.position, Vector3.up).sqrMagnitude;
-                if (distance >= nearest) continue;
-                nearest = distance;
-                GripLocal = boat.InverseTransformPoint(grip);
-                outward = side;
-            }
-            if (float.IsInfinity(nearest)) return false;
+            if (Climbing || !FindBoardingGrip(boat, out var grip, out outward)) return false;
+            GripLocal = grip;
             climbBoat = boat;
             approach = boat.InverseTransformPoint(transform.position);
             landing = new Vector3(Mathf.Clamp(GripLocal.x, -.21f, .21f), .06f, Mathf.Clamp(GripLocal.z, -1.52f, 1.38f));
@@ -291,8 +319,8 @@ namespace BelowTheSurface.Player
             transform.rotation = Quaternion.Euler(0, yaw, 0);
             pitch = Mathf.Clamp(lookPitch, pitchLimits.x, pitchLimits.y);
             view.localRotation = Quaternion.Euler(pitch, 0, 0);
-            if (jump) lastJumpPressedTime = simulationTime;
             PrepareMovement();
+            if (jump && !IsSwimming) lastJumpPressedTime = simulationTime;
             MoveWithInput(Vector2.ClampMagnitude(move, 1), Mathf.Clamp(vertical, -1, 1));
         }
 
@@ -379,7 +407,7 @@ namespace BelowTheSurface.Player
                 input = Vector2.ClampMagnitude(input, 1f);
                 vertical = (keyboard.spaceKey.isPressed ? 1f : 0f) -
                     (keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed ? 1f : 0f);
-                if (keyboard.spaceKey.wasPressedThisFrame)
+                if (!IsSwimming && keyboard.spaceKey.wasPressedThisFrame)
                     lastJumpPressedTime = Time.time;
             }
 
@@ -390,9 +418,22 @@ namespace BelowTheSurface.Player
         {
             MovementAmount = input.magnitude;
             if (IsSwimming)
+            {
+                lastJumpPressedTime = float.NegativeInfinity;
                 MoveSwimming(input, vertical);
+            }
             else
                 MoveWalking(input);
+        }
+
+        private Boats.BoatPrefab jumpBoat;
+        private bool IsNearBoat()
+        {
+            if (!jumpBoat) jumpBoat = GetComponent<Inventory.FishingProfile>()?.Boat;
+            if (!jumpBoat) return false;
+            Vector3 point = jumpBoat.transform.InverseTransformPoint(transform.position);
+            return Mathf.Abs(point.x) < 2.65f && Mathf.Abs(point.z) < 3.7f &&
+                point.y > -1.65f && point.y < 2.4f;
         }
 
         private void MoveWalking(Vector2 input)
@@ -421,6 +462,8 @@ namespace BelowTheSurface.Player
                 }
             }
 
+            // Drop buffered jumps near the hull so they cannot fire on a deck contact.
+            if (!OnDeck && IsNearBoat()) lastJumpPressedTime = float.NegativeInfinity;
             bool bufferedJump = simulationTime - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = simulationTime - lastGroundedTime <= coyoteTime;
             if (bufferedJump && canJump)
@@ -474,7 +517,7 @@ namespace BelowTheSurface.Player
             if (Helpers > 0 && rescueBoat)
             {
                 // Approach outside the gunwale so the capsule clears the keel. Stop at swimming height.
-                var target = rescueBoat.transform.TransformPoint(new Vector3(RopeSide * 1.42f, 0, 1.65f));
+                var target = rescueBoat.transform.TransformPoint(new Vector3(RopeSide * 1.42f, 0, .5f));
                 target.y = WaterHeightSampler.TrySample(target, out WaterSample surface)
                     ? surface.height - 1.05f : rescueBoat.transform.position.y - 1.05f;
                 var delta = target - transform.position;
@@ -495,7 +538,7 @@ namespace BelowTheSurface.Player
             const float lift = .12f;
             Vector3 origin = transform.position + Vector3.up * (radius + lift);
             bool hitGround = Physics.SphereCast(origin, radius, Vector3.down, out RaycastHit hit,
-                groundProbeDistance + lift, ~0, QueryTriggerInteraction.Ignore);
+                groundProbeDistance + lift, EnvironmentMask, QueryTriggerInteraction.Ignore);
             hitGround &= hit.normal.y >= Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad) && verticalVelocity <= 0f;
             IsGrounded = verticalVelocity <= 0f && (controller.isGrounded || hitGround);
             if (IsGrounded)

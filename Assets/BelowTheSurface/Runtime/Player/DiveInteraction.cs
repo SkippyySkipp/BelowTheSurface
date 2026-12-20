@@ -107,7 +107,7 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
-            if (motor.IsSwimming && keyboard?.spaceKey.wasPressedThisFrame == true && CanBoard())
+            if (motor.IsSwimming && keyboard?.spaceKey.isPressed == true && CanBoard())
             {
                 if (OnlineBoard != null) OnlineBoard();
                 else Climb();
@@ -213,9 +213,9 @@ namespace BelowTheSurface.Player
             if (Time.time < nextCatch) return null;
             bool vacuum = profile.UsingVacuum;
             if (!school.Catch(index, inventory, vacuum ? profile : null))
-                return !vacuum ? "Inventory full" : profile.Boat.HoldCount >= profile.Boat.Capacity
+                return !vacuum ? "Inventory full" : profile.CargoCount >= profile.CargoLimit
                     ? "Boat storage full" : "Vacuum full - withdraw or sell fish";
-            nextCatch = Time.time + catchInterval / (vacuum ? profile.Boat.Speed : 1);
+            nextCatch = Time.time + catchInterval / (vacuum ? profile.VacuumSpeed : 1);
             Intake = vacuum ? school.SpeciesAt(index) : null;
             LastMotion = vacuum ? Motion.Vacuum : Motion.Scoop;
             ActionSequence++;
@@ -239,9 +239,7 @@ namespace BelowTheSurface.Player
         internal bool CanBoard()
         {
             if (!entry || vitals.HeadUnderwater) return false;
-            Vector3 p = entry.root.InverseTransformPoint(transform.position);
-            float end = Mathf.Clamp(p.z, -2.1f, 2.1f);
-            return new Vector2(p.x, p.z - end).sqrMagnitude < 2.1f * 2.1f;
+            return motor.FindBoardingGrip(entry.root, out _, out _);
         }
 
         internal string RescueHint { get; set; }

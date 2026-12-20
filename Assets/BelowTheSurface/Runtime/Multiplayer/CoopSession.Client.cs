@@ -25,12 +25,15 @@ namespace BelowTheSurface.Multiplayer
         private readonly List<CoopState> frames = new(6);
         private float playback, holdStart, holdDuration, nextHold;
         private bool boarding;
+        private float nextBoardRequest;
         private Vector3 beforeStep, correction;
         private bool stepped;
 
         private void UpdateBoardHold(bool held)
         {
             if (!boarding) return;
+            // Wait for the host to acknowledge the climb before timing completion.
+            if (held && !local.Motor.Climbing) return;
             bool complete = Time.time - holdStart >= holdDuration;
             if (held && !complete && Time.unscaledTime < nextHold) return;
             Send(new CoopInput { type = !held ? "releaseBoard" : complete ? "finishBoard" : "holding" });
@@ -137,7 +140,7 @@ namespace BelowTheSurface.Multiplayer
             bool hasInput = !local.Motor.MenuOpen && !panel && Application.isFocused && !local.Health.IsDead;
             UpdateBoardHold(hasInput && keyboard?.spaceKey.isPressed == true);
             if (hasInput && HookKey) Send(new CoopInput { type = "hook" });
-            if (hasInput && keyboard?.spaceKey.wasPressedThisFrame == true) pendingJump = true;
+            if (hasInput && !local.Motor.IsSwimming && keyboard?.spaceKey.wasPressedThisFrame == true) pendingJump = true;
             if (local.Motor.Climbing) pendingJump = false;
             if (placed && !local.Health.IsDead && !local.Motor.Climbing)
             {
@@ -263,7 +266,8 @@ namespace BelowTheSurface.Multiplayer
                     local.Root.GetComponent<FishingHUD>().ShowPurchaseFeedback(state.feedback);
                     break;
                 case "cargo" when myId != 0 && state.cargo?.contents != null:
-                    boat.ReceiveHold(state.cargo);
+                    local.Profile.ReceiveCargo(state.cargo);
+                    if (state.boatGear != null) boat.ReceiveHold(state.boatGear);
                     local.Root.GetComponent<FishingHUD>().RefreshOnline();
                     break;
                 case "world" when myId != 0: ApplyWorld(state); break;
@@ -291,14 +295,16 @@ namespace BelowTheSurface.Multiplayer
                 { type = "swap", slot = from, specimen = to, revision = inventoryRevision });
             local.Inventory.OnlineUse = () => Send(new CoopInput { type = "use" });
             local.Profile.OnlineCargo = (action, index) => Send(new CoopInput { type = action, slot = index,
-                revision = inventoryRevision, cargoRevision = boat.Storage.revision });
+                revision = inventoryRevision, cargoRevision = local.Profile.Cargo.revision });
             local.Profile.RequestUpgrade = () => Send(new CoopInput { type = "backpack", revision = inventoryRevision });
             local.Profile.OnlineGearPurchase = vacuum => Send(new CoopInput
                 { type = vacuum ? "vacuum" : "tank", revision = inventoryRevision });
             local.Profile.OnlineSell = (slot, specimen) => Send(new CoopInput
-                { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = boat.Storage.revision });
+                { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = local.Profile.Cargo.revision });
             local.Interaction.OnlineBoard = () =>
             {
+                if (Time.unscaledTime < nextBoardRequest) return;
+                nextBoardRequest = Time.unscaledTime + .45f;
                 boarding = true;
                 holdStart = Time.time;
                 holdDuration = local.Motor.ClimbSeconds;
@@ -363,6 +369,12 @@ namespace BelowTheSurface.Multiplayer
                 local.Motor.SetRescue(boat, pose.ropeSide, pose.helpers);
                     if (pose.climb)
                     {
+                        if (!local.Motor.Climbing)
+                        {
+                            boarding = true;
+                            holdStart = Time.time;
+                            holdDuration = local.Motor.ClimbSeconds;
+                        }
                         stepped = false;
                         correction = Vector3.zero;
                         unacknowledged.Clear();
@@ -431,6 +443,7 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Motor.DeckWork = pose.work;
                 avatar.Motor.SetRescue(boat, pose.ropeSide, pose.helpers);
                 avatar.Visuals.NetworkVacuum = pose.vacuum;
+                avatar.Visuals.NetworkVacuumSpeed = pose.vacuumSpeed;
                 avatar.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake));
                 avatar.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
             }
