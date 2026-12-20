@@ -10,12 +10,18 @@ namespace BelowTheSurface.Inventory
     {
         public float length, depth;
         public int price;
+        public bool gale;
+        public string Grade(ItemDefinition species) => gale
+            ? "Gale " + (FishRarity)Mathf.Min((int)FishRarity.Exceptional, (int)species.Rarity + 1)
+            : species.Rarity.ToString();
 
         public FishCatch(ItemDefinition species, float length, float depth)
         {
             this.length = length;
             this.depth = depth;
+            gale = Ocean.OceanRenderer.Gale;
             price = species.Price(length, depth);
+            if (gale) price = Mathf.CeilToInt(price * 1.75f);
         }
     }
 

@@ -23,7 +23,7 @@ namespace BelowTheSurface.Multiplayer
         private Host[] hosts;
         private readonly Queue<CoopInput> unacknowledged = new();
         private readonly List<CoopState> frames = new(6);
-        private float playback, holdStart, nextHold;
+        private float playback, holdStart, holdDuration, nextHold;
         private bool boarding;
         private Vector3 beforeStep, correction;
         private bool stepped;
@@ -31,7 +31,7 @@ namespace BelowTheSurface.Multiplayer
         private void UpdateBoardHold(bool held)
         {
             if (!boarding) return;
-            bool complete = Time.time - holdStart >= local.Motor.ClimbSeconds;
+            bool complete = Time.time - holdStart >= holdDuration;
             if (held && !complete && Time.unscaledTime < nextHold) return;
             Send(new CoopInput { type = !held ? "releaseBoard" : complete ? "finishBoard" : "holding" });
             nextHold = Time.unscaledTime + .15f;
@@ -93,7 +93,7 @@ namespace BelowTheSurface.Multiplayer
                 if (steam)
                     Send(new CoopInput { type = "join", version = Version, nickname = steam.DisplayName, joinCode = steam.LobbyId });
                 else
-                    Send(new CoopInput { type = "join", version = Version, identity = LegacyClientIdentity(),
+                    Send(new CoopInput { type = "join", version = Version, identity = LegacyClientIdentity(), nickname = local.Nickname,
                         joinCode = lanGuest ? DiveDisplay.SessionCode : null });
             }
             for (int i = 0; i < 64 && socket != null && socket.Read(out var message); i++)
@@ -301,9 +301,11 @@ namespace BelowTheSurface.Multiplayer
             {
                 boarding = true;
                 holdStart = Time.time;
+                holdDuration = local.Motor.ClimbSeconds;
                 nextHold = Time.unscaledTime + .15f;
                 Send(new CoopInput { type = "board" });
             };
+            local.Interaction.OnlineFood = () => Send(new CoopInput { type = "food", revision = inventoryRevision, slot = local.Inventory.SelectedIndex });
             local.Interaction.OnlineVacuum = () => Send(new CoopInput { type = "takeVacuum" });
             local.Interaction.OnlineAction = drop =>
             {
@@ -344,7 +346,10 @@ namespace BelowTheSurface.Multiplayer
             ShowRescue(myId, helpers);
             lastWorldAt = Time.unscaledTime;
             if (OceanRenderer.Active)
+            {
                 OceanRenderer.Active.NetworkTimeOffset = state.time - Time.time;
+                OceanRenderer.Active.WeatherStart = state.weatherStart;
+            }
             school.ApplyFish(state.fish);
             school.ApplyDrops(state.drops, Resolve);
             var present = new HashSet<int>();
@@ -442,6 +447,7 @@ namespace BelowTheSurface.Multiplayer
             foreach (var slot in state.slots)
                 slots.Add(new InventorySlot(Resolve(slot.item), slot.count, slot.catches ?? Array.Empty<FishCatch>()));
             local.Profile.SetPackLevel(state.packLevel);
+            local.Profile.SetFins(state.finLevel);
             local.Profile.GearAvailable = state.supportsGear;
             local.Profile.SetGear(state.tankLevel, state.hasVacuum);
             local.Inventory.ApplyNetworkSlots(slots, state.selected);
@@ -550,10 +556,76 @@ namespace BelowTheSurface.Multiplayer
             else SceneManager.LoadSceneAsync(SceneName);
         }
 
+        private readonly List<(int id, string name)> candidates = new(3);
+        private string SelectedName()
+        {
+            foreach (var entry in candidates)
+                if (entry.id == rescueTarget) return entry.name;
+            return "diver";
+        }
+
+        private void UpdatePicker()
+        {
+            candidates.Clear();
+            if (!BowInput || local.Profile.Focus != FishingProfile.Station.Rope || rescueTarget == 0) return;
+            if (PlayerHost)
+            {
+                foreach (var pair in peers)
+                    if (pair.Value.CanRescue()) candidates.Add((pair.Key, pair.Value.Diver.Nickname));
+            }
+            else if (world?.divers != null)
+                foreach (var pose in world.divers)
+                    if (pose.eligible) candidates.Add((pose.id, pose.nickname));
+
+            var keys = Keyboard.current;
+            if (keys == null || candidates.Count < 2 || Interacting) return;
+            int delta = keys.leftArrowKey.wasPressedThisFrame ? -1 : keys.rightArrowKey.wasPressedThisFrame ? 1 : 0;
+            if (delta == 0) return;
+            int current = candidates.FindIndex(c => c.id == rescueTarget);
+            int next = candidates[(current + delta + candidates.Count) % candidates.Count].id;
+            if (PlayerHost) ChooseDiver(peers[1], next);
+            else Send(new CoopInput { type = "chooseDiver", rescueTarget = next });
+        }
+
+        private GUIStyle tagStyle;
+        private void DrawName(Camera view, Diver diver)
+        {
+            if (diver == local || !diver.Root.activeInHierarchy || diver.Health.IsDead) return;
+            Vector3 head = diver.Body.position + Vector3.up * (diver.Motor.IsSwimming ? 1.6f : 2.15f);
+            Vector3 screen = view.WorldToScreenPoint(head);
+            if (screen.z <= 0 || (head - view.transform.position).sqrMagnitude > 625) return;
+            GUI.Box(new Rect(screen.x - 96, Screen.height - screen.y - 24, 192, 25), diver.Nickname, tagStyle);
+        }
+
+        private void DrawCrew()
+        {
+            tagStyle ??= new GUIStyle(GUI.skin.box) { fontSize = 14, fontStyle = FontStyle.Bold,
+                alignment = TextAnchor.MiddleCenter, richText = false };
+            var view = Camera.main;
+            if (view && Event.current.type == EventType.Repaint)
+            {
+                if (PlayerHost)
+                {
+                    foreach (var peer in peers.Values) DrawName(view, peer.Diver);
+                }
+                else foreach (var avatar in avatars.Values) DrawName(view, avatar);
+            }
+            if (candidates.Count < 2) return;
+            float x = Screen.width * .5f - 135;
+            GUI.Box(new Rect(x, 90, 270, 30), "Left / Right   Select diver", tagStyle);
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var entry = candidates[i];
+                GUI.Box(new Rect(x, 120 + 28*i, 270, 28), (entry.id == rescueTarget ? ">  " : "") + entry.name, tagStyle);
+            }
+        }
+
         private void OnGUI()
         {
             if (server || !enabled) return;
             if (panel) return;
+            DrawCrew();
+
             if (steam && (steam.Hosting || myId != 0))
             {
                 if (DiveAudio.Chat) GUI.Label(new Rect(16, Screen.height - 68, 400, 26), voiceHint ?? "Hold X   Nearby voice");
@@ -569,6 +641,10 @@ namespace BelowTheSurface.Multiplayer
             graphics = root.Q("graphics");
             graphics.Q("username").RemoveFromHierarchy();
             LanternWatchMenu.BindGraphics(graphics);
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            devTab = new Button(ShowDevLogin) { text = "Dev" };
+            graphics.Q(className: "settings-tabs").Add(devTab);
+#endif
             graphics.Q<Button>("graphics-back").clicked += ShowPauseHome;
             sessionInfo = new Label { enableRichText = false };
             sessionInfo.AddToClassList("error");
@@ -627,6 +703,9 @@ namespace BelowTheSurface.Multiplayer
                 subPage = true;
                 actions.AddToClassList("hidden");
                 graphics.RemoveFromClassList("hidden");
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                devTab.style.display = CanManageDive ? DisplayStyle.Flex : DisplayStyle.None;
+#endif
             });
             AddAction(actions, "Main Menu", () =>
             {
@@ -652,6 +731,70 @@ namespace BelowTheSurface.Multiplayer
             if (steam) steam.End();
             SceneManager.LoadSceneAsync("LoadingScreen");
         }
+
+        #if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private Button devTab;
+        private bool CanManageDive => panel && !server && !leaving && (PlayerHost ||
+            (!steam && !Connecting && myId == 0 && !lanGuest && !betaSession));
+
+        private void ShowDevLogin()
+        {
+            if (!CanManageDive) return;
+            graphics.AddToClassList("hidden");
+            actions.RemoveFromClassList("hidden");
+            actions.Clear();
+            sessionInfo.text = "Developer access";
+            var pin = new TextField("Code") { isPasswordField = true, maxLength = 32 };
+            actions.Add(pin);
+            AddAction(actions, "Unlock", () =>
+            {
+                if (!CanManageDive) return;
+                string entered = pin.value;
+                pin.value = "";
+                try
+                {
+                    string path = System.IO.Path.Combine(Application.persistentDataPath, "dev-pin.txt");
+                    if (string.IsNullOrWhiteSpace(entered) || entered != System.IO.File.ReadAllText(path).Trim())
+                    {
+                        sessionInfo.text = "Incorrect code";
+                        return;
+                    }
+                }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
+                {
+                    sessionInfo.text = "No readable dev-pin.txt on this computer";
+                    return;
+                }
+                ShowDevTools();
+            });
+            AddAction(actions, "Back", ShowPauseHome);
+            pin.Focus();
+        }
+
+        private void ShowDevTools()
+        {
+            actions.Clear();
+            string BalanceLabel() => $"Developer   ·   Balance ${local.Profile.Balance:N0}";
+            sessionInfo.text = BalanceLabel();
+            var amount = new TextField("Amount") { value = "1000", maxLength = 7 };
+            actions.Add(amount);
+            AddAction(actions, "Give Myself Money", () =>
+            {
+                if (!CanManageDive) return;
+                sessionInfo.text = int.TryParse(amount.value, out int cash) && local.Profile.GrantDevCash(cash)
+                    ? BalanceLabel() : "Enter an amount from 1 to 1,000,000";
+            });
+            void Weather(bool start)
+            {
+                if (!CanManageDive || !OceanRenderer.Active) return;
+                OceanRenderer.Active.SetGale(start);
+                sessionInfo.text = start ? "Green Gale started" : "Storm ended   ·   Normal cycle resumed";
+            }
+            AddAction(actions, "Start Storm", () => Weather(true));
+            AddAction(actions, "End Storm", () => Weather(false));
+            AddAction(actions, "Back", ShowPauseHome);
+        }
+#endif
 
         private void ShowServerForm()
         {

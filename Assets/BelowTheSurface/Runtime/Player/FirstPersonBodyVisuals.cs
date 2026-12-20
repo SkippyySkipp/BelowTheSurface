@@ -28,6 +28,9 @@ namespace BelowTheSurface.Player
         [SerializeField, Min(0f)] private float walkFrequency = 7f;
         [SerializeField, Min(0f)] private float swimSwing = 42f;
         [SerializeField, Min(0f)] private float swimFrequency = 4.4f;
+        [SerializeField, Range(0, 80)] private float swimLean = 62;
+        [SerializeField] private Vector3 offhandGrip = new(-.035f, -.055f, .015f);
+        [SerializeField] private Vector3 intakeAngles = new(180, 0, 0);
         [SerializeField, Min(0f)] private float bodyBob = .018f;
 
         private Transform body, harness;
@@ -64,7 +67,7 @@ namespace BelowTheSurface.Player
             {
                 DiveInteraction.Motion.Climb => "Timber",
                 DiveInteraction.Motion.Grab => "Flop",
-                DiveInteraction.Motion.Vacuum => "Bubbles",
+                DiveInteraction.Motion.Vacuum or DiveInteraction.Motion.Pearl => "Bubbles",
                 _ => "Splash"
             }, .36f, transform.position);
         }
@@ -234,7 +237,14 @@ namespace BelowTheSurface.Player
             float lift = Mathf.Lerp(Mathf.Abs(Mathf.Sin(phase)) * stride, breath, swim);
             body.localScale = Vector3.one * bodyScale;
             body.localPosition = new Vector3(0, lift * bodyBob, -.063f - .10f * down);
-            body.localRotation = ThirdPerson ? Quaternion.Euler(68f * swim, 0, 0) : Quaternion.identity;
+            // Pitch around the shoulders so the legs trail behind without moving the camera.
+            float lean = swim * (ThirdPerson ? 68f : Mathf.Lerp(28f, swimLean, stride));
+            body.localRotation = Quaternion.Euler(lean, 0, 0);
+            if (!ThirdPerson)
+            {
+                Vector3 pivot = Vector3.up * (1.36f * bodyScale);
+                body.localPosition += pivot - body.localRotation * pivot;
+            }
             harness.localRotation = Quaternion.Euler(-13f * down + breath * .55f, 0, 0);
 
             Pose(left, -1, down, breath);
@@ -262,6 +272,15 @@ namespace BelowTheSurface.Player
                 PlantHand(left, -1, Ease(.02f, .26f) * (1 - Ease(.52f, .73f)));
                 PlantHand(right, 1, Ease(.08f, .3f) * (1 - Ease(.56f, .8f)));
                 eyeOffset = Vector3.forward * (.13f * brace) - Vector3.up * (.24f * knee);
+            }
+            else if (reach > 0 && motion == DiveInteraction.Motion.Pearl)
+            {
+                // Reach with the free glove without dipping the swimming camera.
+                var hand = (ThirdPerson ? NetworkVacuum : profile.VacuumInHand) ? right : left;
+                hand.sleeve.localRotation = Quaternion.Slerp(hand.sleeve.localRotation,
+                    Quaternion.Euler(pitch - lean - 78, 0, 0), reach);
+                hand.forearm.localRotation = Quaternion.Slerp(hand.forearm.localRotation,
+                    Quaternion.Euler(-18, 0, 0), reach);
             }
             else if (reach > 0 && motion == DiveInteraction.Motion.Grab)
             {
@@ -382,7 +401,9 @@ namespace BelowTheSurface.Player
                 collider.enabled = false;
                 Destroy(collider);
                 nozzle = tool.transform;
-                nozzle.SetParent(right.glove, false);
+                nozzle.SetParent(left.glove, false);
+                nozzle.localPosition = offhandGrip;
+                nozzle.localRotation = Quaternion.Euler(intakeAngles);
                 nozzle.localScale = new Vector3(.115f, .16f, .115f);
                 tool.GetComponent<Renderer>().sharedMaterial = nozzleMaterial;
                 var tube = new GameObject("Supply hose");
@@ -395,7 +416,6 @@ namespace BelowTheSurface.Player
                 hose.shadowCastingMode = ShadowCastingMode.Off;
             }
             if (!nozzle.gameObject.activeSelf) nozzle.gameObject.SetActive(true);
-            nozzle.up = ThirdPerson ? transform.forward : view.forward;
             Vector3 end = nozzle.position - nozzle.up * .15f;
             Vector3 start = profile.Outlet;
             float sag = Mathf.Min(2f, Vector3.Distance(start, end) * .09f);
@@ -453,6 +473,18 @@ namespace BelowTheSurface.Player
                 float idle = (1f - swim) * (1f - stride);
                 shoulder += idle * (carrying ? 12f : 28f);
                 elbow += idle * 14f;
+            }
+            if (!ThirdPerson && swim > 0)
+            {
+                // Alternate a forward reach with a wide pull and a bent elbow recovery.
+                float power = Mathf.Lerp(.25f, 1f, stride);
+                if (!carrying)
+                {
+                    shoulder = Mathf.Lerp(shoulder, -64 + Mathf.DeltaAngle(0, view.localEulerAngles.x) * .72f + beat * swimSwing * power * .63f, swim);
+                    elbow = Mathf.Lerp(elbow, -31 - 23 * recovery * power, swim);
+                    sweep = Mathf.Lerp(sweep, 18 + 16 * recovery * power, swim);
+                }
+                shoulder -= swim * Mathf.Lerp(28f, swimLean, stride);
             }
             limb.sleeve.localRotation = Quaternion.Inverse(harness.localRotation) *
                 Quaternion.Euler(shoulder, side * sweep, side * 3f);

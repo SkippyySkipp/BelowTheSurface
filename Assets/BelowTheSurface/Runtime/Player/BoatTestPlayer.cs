@@ -15,7 +15,11 @@ namespace BelowTheSurface.Player
         [Header("Boarding")]
         [SerializeField, Range(1f, 3f)] private float climbSeconds = 1.85f;
         private Transform climbBoat;
-        internal float ClimbSeconds => climbSeconds;
+        internal float ClimbSeconds => climbSeconds * Mathf.Lerp(1, 2.2f, OceanRenderer.Storm);
+        [SerializeField, Range(0, 1)] private float galeSlipChance = .025f;
+        private float railDuration;
+        private bool galeSplash;
+        private int lastGust = -1;
         private float holdDeadline;
         private bool completedHold;
 
@@ -57,6 +61,7 @@ namespace BelowTheSurface.Player
 
         [Header("Swimming")]
         [SerializeField, Min(0f)] private float swimSpeed = 3.2f;
+        internal float FinMultiplier { get; set; } = 1f;
         [SerializeField, Min(0f)] private float swimAcceleration = 8f;
         [SerializeField, Min(0f)] private float verticalSwimSpeed = 2.5f;
         [SerializeField, Min(0f)] private float waterDrag = 3.5f;
@@ -164,7 +169,7 @@ namespace BelowTheSurface.Player
 
         public bool BeginClimb(Transform boat)
         {
-            if (Climbing) return false;
+            if (Climbing || galeSplash) return false;
             float nearest = float.PositiveInfinity;
             Vector3 swimmer = boat.InverseTransformPoint(transform.position);
             foreach (var rail in boat.GetComponentsInChildren<BoxCollider>())
@@ -192,6 +197,7 @@ namespace BelowTheSurface.Player
             initialYaw = transform.eulerAngles.y;
             initialPitch = pitch;
             completedHold = false;
+            railDuration = ClimbSeconds;
             climbTime = Time.time;
             ClimbPhase = 0;
             BoardingRevision++;
@@ -212,7 +218,7 @@ namespace BelowTheSurface.Player
                 DropFromRail();
                 return;
             }
-            float t = ClimbPhase = Mathf.Clamp01((Time.time - climbTime) / climbSeconds);
+            float t = ClimbPhase = Mathf.Clamp01((Time.time - climbTime) / railDuration);
             if (ServerControlled && !completedHold && t >= 1) return;
             float Ease(float a, float b) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, t));
             Vector3 normal = climbBoat.TransformDirection(outward);
@@ -230,6 +236,15 @@ namespace BelowTheSurface.Player
             RestoreLook(Quaternion.Euler(0, Mathf.LerpAngle(initialYaw, yaw, Ease(0, .26f)), 0),
                 Mathf.Lerp(initialPitch, 32, Ease(0, .28f)) + 22 * Ease(.3f, .6f) - 36 * Ease(.65f, 1));
             if (t < 1) return;
+            // AdvanceClimb only runs on the authority. Roll once at the lip.
+            if (OceanRenderer.Gale && Random.value < galeSlipChance)
+            {
+                DropFromRail();
+                movementVelocity = Vector3.ProjectOnPlane(normal, Vector3.up).normalized * 4f;
+                galeSplash = true;
+                verticalVelocity = -6f;
+                return;
+            }
             climbBoat = null;
             controller.enabled = true;
             verticalVelocity = -1;
@@ -246,6 +261,7 @@ namespace BelowTheSurface.Player
         // Boarding should not carry underwater momentum or the old ground contact onto the deck.
         public void Board(Transform entry)
         {
+            galeSplash = false;
             climbBoat = null;
             BoardingRevision++;
             controller.enabled = false;
@@ -339,9 +355,13 @@ namespace BelowTheSurface.Player
             }
 
             float feetDepth = water.height - transform.position.y;
+            bool entering = !IsSwimming;
             IsSwimming = !groundPlatform && (IsSwimming ? feetDepth > swimExitDepth : feetDepth > swimEnterDepth);
             if (IsSwimming)
             {
+                if (entering && verticalVelocity < -5 && galeSplash)
+                    movementVelocity.y = -8f * Mathf.Sqrt(FinMultiplier);
+                galeSplash = false;
                 groundPlatform = null;
                 IsGrounded = false;
             }
@@ -383,6 +403,23 @@ namespace BelowTheSurface.Player
             planar = Vector3.MoveTowards(planar, desired, acceleration * stepSeconds);
             movementVelocity.x = planar.x;
             movementVelocity.z = planar.z;
+
+            // Roll once per surge on the authority. Replicas receive the resulting velocity.
+            if (!Replica && OceanRenderer.Storm > .85f)
+            {
+                var ocean = OceanRenderer.Active;
+                int gust = Mathf.FloorToInt((ocean.WaveTime - ocean.WeatherStart) / 12f);
+                if (gust != lastGust)
+                {
+                    lastGust = gust;
+                    if (OnDeck && Random.value < ocean.knockChance)
+                    {
+                        movementVelocity = groundPlatform.transform.right * (Random.value < .5f ? -8f : 8f);
+                        verticalVelocity = 5.5f;
+                        lastGroundedTime = lastJumpPressedTime = float.NegativeInfinity;
+                    }
+                }
+            }
 
             bool bufferedJump = simulationTime - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = simulationTime - lastGroundedTime <= coyoteTime;
@@ -430,7 +467,8 @@ namespace BelowTheSurface.Player
 
             Vector3 desiredVelocity = desiredDirection * swimSpeed;
             desiredVelocity.y += verticalInput * Mathf.Max(0f, verticalSwimSpeed - swimSpeed);
-            movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity, swimAcceleration * stepSeconds);
+            movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity * FinMultiplier,
+                swimAcceleration * FinMultiplier * stepSeconds);
             movementVelocity = Vector3.MoveTowards(movementVelocity, Vector3.zero, waterDrag * 0.15f * stepSeconds);
             verticalVelocity = 0f;
             if (Helpers > 0 && rescueBoat)
@@ -464,6 +502,7 @@ namespace BelowTheSurface.Player
                 lastGroundedTime = simulationTime;
 
             Rigidbody candidate = hitGround && hit.rigidbody && hit.rigidbody.TryGetComponent<Boats.BoatController>(out _) ? hit.rigidbody : null;
+            if (IsGrounded) galeSplash = false;
             if (candidate == groundPlatform)
                 return;
 

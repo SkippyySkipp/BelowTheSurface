@@ -46,6 +46,18 @@ namespace BelowTheSurface.Inventory
         [SerializeField, Min(1)] private int startingFishCapacity = 5;
         public int BackpackBonus { get; set; }
         public int FishCapacity => startingFishCapacity + BackpackBonus;
+        internal const int FoodLimit = 3;
+        internal int FoodCount
+        {
+            get
+            {
+                int count = 0;
+                foreach (var slot in slots)
+                    if (!slot.IsEmpty && slot.Item.IsFood) count += slot.Quantity;
+                return count;
+            }
+        }
+
         public int FishCount
         {
             get
@@ -97,7 +109,11 @@ namespace BelowTheSurface.Inventory
 
         public IEnumerable<ItemDefinition> StarterDefinitions
         {
-            get { foreach (var starter in starterItems) if (starter.item) yield return starter.item; }
+            get
+            {
+                foreach (var starter in starterItems) if (starter.item) yield return starter.item;
+                for (int i = 0; i < 3; i++) yield return ItemDefinition.Food(i);
+            }
         }
 
         public void ApplyNetworkSlots(IEnumerable<InventorySlot> state, int selected)
@@ -105,6 +121,7 @@ namespace BelowTheSurface.Inventory
             slots.Clear();
             foreach (var slot in state)
                 slots.Add(IsOxygenItem(slot.Item) ? new InventorySlot(null, 0, Array.Empty<FishCatch>()) : slot);
+            slotCapacity = Mathf.Max(slotCapacity, slots.Count);
             SelectedIndex = selected >= 0 && selected < slotCapacity ? selected : -1;
             Changed?.Invoke();
         }
@@ -129,10 +146,25 @@ namespace BelowTheSurface.Inventory
             Changed?.Invoke();
         }
 
+        internal void RestoreNet()
+        {
+            if (slots.Exists(s => !s.IsEmpty && s.Item.ItemId == "fishing_net")) return;
+            foreach (var starter in starterItems)
+                if (starter.item && starter.item.ItemId == "fishing_net")
+                {
+                    // Preserve a full legacy pack when returning a previously lost net.
+                    if (slots.Count >= slotCapacity && !slots.Exists(s => s.IsEmpty)) slotCapacity++;
+                    AddItem(starter.item);
+                    return;
+                }
+        }
+
         internal InventorySlot[] TakeCarriedItems()
         {
-            var carried = slots.FindAll(slot => !slot.IsEmpty).ToArray();
-            slots.Clear();
+            var carried = slots.FindAll(slot => !slot.IsEmpty && slot.Item.ItemId != "fishing_net").ToArray();
+            for (int i = 0; i < slots.Count; i++)
+                if (!slots[i].IsEmpty && slots[i].Item.ItemId != "fishing_net")
+                    slots[i] = new InventorySlot(null, 0, Array.Empty<FishCatch>());
             SelectedIndex = -1;
             Changed?.Invoke();
             return carried;
@@ -206,6 +238,7 @@ namespace BelowTheSurface.Inventory
         {
             if (item == null || IsOxygenItem(item) || amount <= 0) return amount;
             int overflow = item.IsFish ? Mathf.Clamp(amount - Mathf.Max(0, FishCapacity - FishCount), 0, amount) : 0;
+            if (item.IsFood) overflow = Mathf.Clamp(amount - Mathf.Max(0, FoodLimit - FoodCount), 0, amount);
             int remaining = amount - overflow;
             foreach (InventorySlot slot in slots)
             {

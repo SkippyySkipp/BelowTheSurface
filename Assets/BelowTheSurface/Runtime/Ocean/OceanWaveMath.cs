@@ -31,7 +31,7 @@ namespace BelowTheSurface.Ocean
             {
                 var wave = settings.GetWave(index);
                 direction = wave.direction.sqrMagnitude > 0.0001f ? wave.direction.normalized : Vector2.right;
-                amplitude = wave.amplitude * settings.waveHeightMultiplier;
+                amplitude = wave.amplitude * settings.waveHeightMultiplier * OceanRenderer.WaveScale;
                 frequency = (2f * Mathf.PI / Mathf.Max(0.1f, wave.wavelength)) * settings.waveFrequencyMultiplier;
                 speed = wave.speed * settings.waveSpeedMultiplier;
                 horizontal = Mathf.Min(amplitude * Mathf.Clamp01(wave.steepness),

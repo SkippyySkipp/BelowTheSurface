@@ -22,9 +22,30 @@ namespace BelowTheSurface.Player
         private FishingProfile profile;
         [SerializeField, Min(1)] private float suctionReach = 5f;
         [SerializeField, Min(.1f)] private float catchInterval = .35f;
-        private float nextCatch;
+        private float nextCatch, nextFood;
+        [SerializeField, Min(1)] private float foodCooldown = 20f;
+        internal System.Action OnlineFood;
+        internal System.Func<bool, string> DiveAction;
+        internal void PlayDiveAction(bool scoop)
+        {
+            LastMotion = scoop ? Motion.Scoop : Motion.Pearl;
+            ActionSequence++;
+        }
+        private bool CanFeed => motor.enabled && motor.IsSwimming && vitals.HeadUnderwater &&
+            !motor.Climbing && school && inventory.SelectedSlot?.Item?.IsFood == true && !inventory.SelectedSlot.IsEmpty;
+
+        internal string Feed()
+        {
+            if (!CanFeed) return null;
+            if (Time.time < nextFood) return $"Fish food ready in {Mathf.CeilToInt(nextFood - Time.time)}s";
+            nextFood = Time.time + foodCooldown;
+            var portion = inventory.SelectedSlot;
+            school.ScatterFood(eye, portion.Item.EffectAmount);
+            inventory.RemoveOne(portion);
+            return "Fish food scattered";
+        }
         public int ActionSequence { get; private set; }
-        public enum Motion { Grab, Climb, Scoop, Vacuum }
+        public enum Motion { Grab, Climb, Scoop, Vacuum, Pearl }
         internal ItemDefinition Intake { get; private set; }
         public Motion LastMotion { get; private set; }
         private float CatchReach => profile.UsingVacuum ? suctionReach : reach;
@@ -65,6 +86,13 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
+            if (!inventory.IsOpen && keyboard != null && keyboard[inventory.DropFishKey].wasPressedThisFrame && CanFeed)
+            {
+                if (OnlineFood != null) OnlineFood();
+                else ReceiveFeedback(Feed());
+                Show(feedback);
+                return;
+            }
             if (motor.enabled && school && keyboard != null && keyboard[inventory.DropFishKey].wasPressedThisFrame &&
                 (OnlineAction != null || school.Drop(inventory, eye, motor.IsSwimming)))
             {
@@ -82,6 +110,12 @@ namespace BelowTheSurface.Player
             {
                 if (OnlineBoard != null) OnlineBoard();
                 else Climb();
+                return;
+            }
+            string special = motor.IsSwimming && vitals.HeadUnderwater ? DiveAction?.Invoke(pressed) : null;
+            if (special != null)
+            {
+                Show(special);
                 return;
             }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
@@ -120,7 +154,7 @@ namespace BelowTheSurface.Player
                 targetItem = school.SpeciesAt(target);
                 catchHint = $"[ {interact} ]   Catch {targetItem.DisplayName}";
             }
-            if (target >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) { Show("Equip fishing net to catch"); return; }
+            if (target >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) { Show(Time.time < feedbackUntil ? feedback : "Equip fishing net to catch"); return; }
             if (target >= 0 && pressed)
             {
                 if (OnlineAction != null) OnlineAction(false);
@@ -192,8 +226,6 @@ namespace BelowTheSurface.Player
         {
             if (!profile.HasVacuum || profile.Focus != FishingProfile.Station.Vacuum) return;
             profile.VacuumTaken = !profile.VacuumTaken;
-            if (profile.VacuumTaken && inventory.SelectedIndex >= 0)
-                inventory.ToggleSlot(inventory.SelectedIndex);
         }
 
         internal void Climb()

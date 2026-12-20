@@ -13,7 +13,7 @@ namespace BelowTheSurface.Multiplayer
     [DefaultExecutionOrder(50)]
     public sealed partial class CoopSession : MonoBehaviour
     {
-        private const int Version = 6;
+        private const int Version = 10;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
@@ -87,7 +87,7 @@ namespace BelowTheSurface.Multiplayer
                 enabled = false;
                 return;
             }
-            local = new Diver(motor);
+            local = new Diver(motor) { Nickname = SteamDiveLobby.CleanName(PlayerPrefs.GetString(SteamDiveLobby.NameKey, "Diver")) };
             DiveAudio.Follow(motor);
             hull = boat.GetComponent<Rigidbody>();
             foreach (var item in local.Inventory.StarterDefinitions.Concat(
@@ -95,6 +95,8 @@ namespace BelowTheSurface.Multiplayer
                 if (item) items[item.ItemId] = item;
 
             boat.Resolve = Resolve;
+            if (Ocean.OceanRenderer.Active)
+                Ocean.OceanRenderer.Active.Cockpit = boat.transform.Find("Deck and hull");
             boat.GetComponent<BoatController>().EnableDrift(boat);
             inactiveRoot = new GameObject("Diver setup").transform;
             inactiveRoot.SetParent(transform, false);
@@ -105,6 +107,7 @@ namespace BelowTheSurface.Multiplayer
 #else
             server = Environment.GetCommandLineArgs().Contains("-coop-server");
 #endif
+            InitializeDives();
             if (server) StartServer();
             else if (SteamDiveLobby.Active && SteamDiveLobby.Active.HasLobby)
             {
@@ -191,6 +194,7 @@ namespace BelowTheSurface.Multiplayer
                     diver.Inventory.ApplyNetworkSlots(state.slots.Select(s => new InventorySlot(Resolve(s.item),
                         s.count, s.catches ?? Array.Empty<FishCatch>())), state.selected);
             }
+            diver.Inventory.RestoreNet();
             diver.Inventory.Changed += () => SaveInventory(diver,key);
         }
 
@@ -290,8 +294,14 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (!server && peers.Count == 0) peers.Add(1, new Peer { Diver = local });
                 UpdateRescue();
+                SimulateDive();
             }
-            if (!server) UpdateBowVisuals();
+            if (!server)
+            {
+                UpdateBowVisuals();
+                UpdatePicker();
+                DisplayDive();
+            }
             if (enabled && steam)
             {
                 UpdateVoice();
@@ -302,6 +312,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDestroy()
         {
+            if (school) school.FoodScattered -= Distract;
             if (bronze) Destroy(bronze);
             socket?.Dispose();
             if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }

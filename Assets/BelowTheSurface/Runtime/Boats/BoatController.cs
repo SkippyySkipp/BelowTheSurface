@@ -14,7 +14,7 @@ namespace BelowTheSurface.Boats
         [SerializeField, Range(-1f, 1f)] private float steeringInput;
         [SerializeField, Min(0)] private int upgradeLevel;
 
-        [SerializeField, Min(0)] private float driftSpeed = .85f;
+        [SerializeField, Min(0)] private float driftSpeed = .2f;
         private BoatPrefab expedition;
         internal void EnableDrift(BoatPrefab boat)
         {
@@ -107,7 +107,13 @@ namespace BelowTheSurface.Boats
             if (count == 0) return;
             Vector3 target = body.position;
             target.y = height / count;
-            Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, 7f * Mathf.Deg2Rad, 0);
+            Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, Mathf.Lerp(7, 21, OceanRenderer.Storm) * Mathf.Deg2Rad, 0);
+            if (OceanRenderer.Storm > 0)
+            {
+                float t = OceanRenderer.Active.WaveTime;
+                up = Quaternion.AngleAxis(OceanRenderer.Storm * (7 * Mathf.Sin(t * 2.6f) + 3 * Mathf.Sin(t * 4.1f)),
+                    body.rotation * Vector3.forward) * up;
+            }
             float blend = 1f - Mathf.Exp(-4f * Time.fixedDeltaTime);
             Vector3 next = Vector3.Lerp(body.position, target, blend);
             if (expedition && expedition.AnchorDown < 1)

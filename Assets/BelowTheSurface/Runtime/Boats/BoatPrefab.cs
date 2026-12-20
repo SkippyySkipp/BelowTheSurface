@@ -87,6 +87,7 @@ namespace BelowTheSurface.Boats
             // Older saves have sale totals but no species or specimen records.
             Storage = PlayerPrefs.HasKey(holdKey) ? JsonUtility.FromJson<Hold>(PlayerPrefs.GetString(holdKey)) :
                 new Hold { legacyCount = PlayerPrefs.GetInt(key + ".count"), legacyValue = PlayerPrefs.GetInt(key + ".value") };
+            Storage.contents.RemoveAll(c => c.item == "fishing_net");
         }
 
         internal void ReceiveHold(Hold state)
@@ -118,7 +119,7 @@ namespace BelowTheSurface.Boats
             {
                 if (index >= pack.Slots.Count || HoldCount >= holdCapacity) return false;
                 var slot = pack.Slots[index];
-                if (slot.IsEmpty || !Resolve(slot.Item.ItemId)) return false;
+                if (slot.IsEmpty || slot.Item.ItemId == "fishing_net" || !Resolve(slot.Item.ItemId)) return false;
                 Storage.contents.Add(new Cargo { item = slot.Item.ItemId,
                     fish = slot.Item.IsFish ? slot.Catches[slot.Catches.Count - 1] : default });
                 pack.RemoveOne(slot);

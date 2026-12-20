@@ -36,14 +36,44 @@ namespace BelowTheSurface.Ocean
         private static bool UseHighDetail => Player.DiveDisplay.Active != null && Player.DiveDisplay.Active.HighOcean;
         private MeshRenderer meshRenderer;
         private MaterialPropertyBlock properties;
+        internal Transform Cockpit;
 
         public OceanSettings Settings => settings;
         public float NetworkTimeOffset { get; set; }
         public float WaveTime => Time.time + NetworkTimeOffset;
 
+        [Header("Green Gale (gameplay only)")]
+        [SerializeField, Min(1)] private float calmSeconds = 300;
+        [SerializeField, Min(15)] private float galeSeconds = 90;
+        [SerializeField, Range(1, 4)] private float stormWaveScale = 2.65f;
+        [SerializeField, Range(0, 1)] internal float knockChance = .18f;
+        internal float WeatherStart;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal void SetGale(bool start)
+        {
+            // Shift the replicated clock so the ordinary weather cycle takes over.
+            WeatherStart = WaveTime - (start ? calmSeconds + Mathf.Min(15, galeSeconds * .3f) : 0);
+        }
+#endif
+        private bool gameplay;
+        internal static float Storm => Active && Active.gameplay ? Active.Intensity : 0;
+        internal static bool Gale => Storm >= .5f;
+        private float Intensity
+        {
+            get
+            {
+                float phase = Mathf.Repeat(WaveTime - WeatherStart, calmSeconds + galeSeconds) - calmSeconds;
+                float ramp = Mathf.Min(15, galeSeconds * .3f);
+                return Mathf.SmoothStep(0, 1, Mathf.Clamp01(Mathf.Min(phase, galeSeconds - phase) / ramp));
+            }
+        }
+        internal static float WaveScale => Active ? Mathf.Lerp(1, Active.stormWaveScale, Storm) : 1;
+
         private void OnEnable()
         {
             Active = this;
+            gameplay = gameObject.scene.name == "OceanTest";
+            WeatherStart = Time.time;
 #if UNITY_EDITOR || !UNITY_SERVER
             meshRenderer = GetComponent<MeshRenderer>();
             properties = new MaterialPropertyBlock();
@@ -112,11 +142,12 @@ namespace BelowTheSurface.Ocean
 
             properties ??= new MaterialPropertyBlock();
             properties.Clear();
+            if (Cockpit) properties.SetMatrix("_CockpitWorldToLocal", Cockpit.worldToLocalMatrix);
             properties.SetColor(ShallowColorId, settings.shallowColor);
             properties.SetColor(DeepColorId, settings.deepColor);
             properties.SetColor(FoamColorId, settings.foamColor);
             properties.SetVector(SurfaceParamsId, new Vector4(settings.opacity, settings.smoothness, settings.reflectionStrength, settings.waterLevel));
-            properties.SetVector(FoamParamsId, new Vector4(settings.intersectionFoamDistance, settings.crestFoamStrength, settings.crestFoamThreshold, 0f));
+            properties.SetVector(FoamParamsId, new Vector4(settings.intersectionFoamDistance, settings.crestFoamStrength * (1 + Storm * .7f), settings.crestFoamThreshold, 0f));
             properties.SetVector(DetailParamsId, new Vector4(settings.detailNormalStrength, settings.detailScale, settings.detailSpeed, highDetail ? 1f : 0f));
             properties.SetFloat(WaveTimeId, WaveTime);
 

@@ -115,7 +115,8 @@ namespace BelowTheSurface.Inventory
             InventorySlot selected = inventory.SelectedSlot;
             if (selectedText != null)
                 selectedText.text = selected == null || selected.IsEmpty
-                    ? "" : selected.Item.IsFish ? $"[{inventory.DropFishKey}]  Drop {selected.Item.DisplayName}"
+                    ? "" : selected.Item.IsFood ? $"[{inventory.DropFishKey}]  Scatter {selected.Item.DisplayName} underwater"
+                    : selected.Item.IsFish ? $"[{inventory.DropFishKey}]  Drop {selected.Item.DisplayName}"
                     : $"[{inventory.UseKey}]  Use {selected.Item.DisplayName}";
 
             if (!inventory.IsOpen || inventoryText == null) return;
@@ -167,9 +168,13 @@ namespace BelowTheSurface.Inventory
             {
                 int total = 0;
                 foreach (var fish in selected.Catches) total += fish.price;
-                description.text = $"{selected.Item.Rarity}    /    ${total:N0} for this stack    /    Sell at the boat";
+                var grade = selected.Catches.Count > 0 ? selected.Catches[0].Grade(selected.Item) : selected.Item.Rarity.ToString();
+                foreach (var fish in selected.Catches)
+                    if (fish.gale != selected.Catches[0].gale) { grade = "Mixed grades"; break; }
+                description.text = $"{grade}    /    ${total:N0} for this stack    /    Sell at the boat";
             }
             string use = equipped && selected.Item.UseEffect != ItemUseEffect.None ? $"[ {inventory.UseKey} ]   Use        " : "";
+            if (equipped && selected.Item.IsFood) use = $"[ {inventory.DropFishKey} ]   Scatter underwater        ";
             if (equipped && selected.Item.IsFish) use = $"[ {inventory.DropFishKey} ]   Drop one        ";
             actions.text = $"{use}[ {inventory.ToggleKey} ]   Close";
         }

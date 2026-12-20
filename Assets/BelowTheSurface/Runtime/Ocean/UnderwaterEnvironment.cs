@@ -53,7 +53,7 @@ namespace BelowTheSurface.Ocean
             float angle = Mathf.Repeat(startHour / 24f + seconds / (60f * Mathf.Max(.1f, dayMinutes)), 1f) * 360 - 90;
             float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.12f, .45f, altitude));
-            float brightness = Mathf.Lerp(.12f, 1, light);
+            float brightness = Mathf.Lerp(.12f, 1, light) * Mathf.Lerp(1, .38f, OceanRenderer.Storm);
             sun.transform.rotation = Quaternion.Euler(angle < 0 || angle > 180 ? angle + 180 : angle, sunRotation.eulerAngles.y, 0);
             if (!submerged)
             {
@@ -85,6 +85,72 @@ namespace BelowTheSurface.Ocean
                 initialSunColor = sun.color;
                 initialSunIntensity = sun.intensity;
             }
+        }
+
+        private GameObject clouds;
+        private ParticleSystem rain;
+        private Material cloudMaterial, rainMaterial;
+
+        private void UpdateGale(float time, bool submerged)
+        {
+            float strength = OceanRenderer.Storm;
+            if (submerged || strength <= .01f || Application.isBatchMode)
+            {
+                if (clouds && clouds.activeSelf) clouds.SetActive(false);
+                return;
+            }
+            if (!clouds)
+            {
+                var shader = Resources.Load<Shader>("GreenGale");
+                if (!shader) return;
+                cloudMaterial = new Material(shader) { renderQueue = 2950 };
+                rainMaterial = new Material(shader) { renderQueue = 3010 };
+                rainMaterial.SetFloat("_Rain", 1);
+                clouds = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                clouds.name = "Green Gale clouds";
+                clouds.GetComponent<Collider>().enabled = false;
+                Destroy(clouds.GetComponent<Collider>());
+                clouds.transform.localScale = Vector3.one * 300;
+                var dome = clouds.GetComponent<MeshRenderer>();
+                dome.sharedMaterial = cloudMaterial;
+                dome.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                var drops = new GameObject("Green Gale rain");
+                drops.transform.SetParent(clouds.transform, false);
+                drops.transform.localScale = Vector3.one / 300;
+                drops.transform.localPosition = new Vector3(-2, 7, 0) / 300;
+                rain = drops.AddComponent<ParticleSystem>();
+                rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = rain.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.scalingMode = ParticleSystemScalingMode.Shape;
+                main.maxParticles = 900;
+                main.startLifetime = .75f;
+                main.startSpeed = 0;
+                main.startSize = new ParticleSystem.MinMaxCurve(.018f, .045f);
+                var shape = rain.shape;
+                shape.shapeType = ParticleSystemShapeType.Box;
+                shape.scale = new Vector3(18, .5f, 18);
+                var velocity = rain.velocityOverLifetime;
+                velocity.enabled = true;
+                velocity.space = ParticleSystemSimulationSpace.World;
+                velocity.x = 4;
+                velocity.y = -17;
+                velocity.z = 1;
+                var emission = rain.emission;
+                emission.rateOverTime = 1100;
+                var streaks = rain.GetComponent<ParticleSystemRenderer>();
+                streaks.sharedMaterial = rainMaterial;
+                streaks.renderMode = ParticleSystemRenderMode.Stretch;
+                streaks.velocityScale = .027f;
+                streaks.lengthScale = 2;
+                streaks.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            clouds.transform.position = viewer.position;
+            if (!clouds.activeSelf) clouds.SetActive(true);
+            if (!rain.isPlaying) rain.Play();
+            cloudMaterial.SetFloat("_GaleTime", time);
+            cloudMaterial.SetFloat("_GaleStrength", strength);
+            rainMaterial.SetFloat("_GaleStrength", strength);
         }
 
         private void LateUpdate()
@@ -144,12 +210,19 @@ namespace BelowTheSurface.Ocean
 
             Shader.SetGlobalFloat("_BTS_Underwater", underwater ? 1f : 0f);
             Shader.SetGlobalFloat("_BTS_ViewerDepth", Mathf.Max(0f, depth));
-            if (cycle) UpdateDay(waveTime, underwater);
+            if (cycle)
+            {
+                UpdateDay(waveTime, underwater);
+                UpdateGale(waveTime, underwater);
+            }
             wasUnderwater = underwater;
         }
 
         private void OnDisable()
         {
+            if (clouds) Destroy(clouds);
+            if (cloudMaterial) Destroy(cloudMaterial);
+            if (rainMaterial) Destroy(rainMaterial);
             if (wasUnderwater) RestoreSurfaceLighting();
             if (cycle)
             {

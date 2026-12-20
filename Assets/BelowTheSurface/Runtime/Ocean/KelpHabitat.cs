@@ -49,7 +49,9 @@ namespace BelowTheSurface.Ocean
             float patch = Unit(Hash(Mathf.FloorToInt(x / 3f), Mathf.FloorToInt(z / 3f), 71));
             float density = Unit(Hash(x, z, 23));
             if (density < Mathf.Lerp(.42f, .11f, patch)) return 0;
-            return density > .66f ? 3 : 2;
+            // Keep the same fishing grounds, but leave a swim lane between plants.
+            // Only the richest cells have a second, shorter canopy.
+            return density > .82f ? 2 : 1;
         }
 
         public static Column GetColumn(int x, int z, int index)
@@ -61,15 +63,17 @@ namespace BelowTheSurface.Ocean
                 (x + Mathf.Lerp(.32f, .68f, Unit(Hash(x, z, 17)))) * CellSize,
                 (z + Mathf.Lerp(.32f, .68f, Unit(Hash(x, z, 89)))) * CellSize);
             centre += new Vector2(Mathf.Cos(phase * Mathf.Deg2Rad), Mathf.Sin(phase * Mathf.Deg2Rad)) * r;
-            return new Column(centre, Mathf.Lerp(1.75f, 5.8f, Unit(seed)),
-                Mathf.Lerp(.77f, 1.23f, Unit(Hash(x, z, 412 + index))),
+            float depth = index == 0 ? Mathf.Lerp(1.75f, 5.8f, Unit(seed)) : Mathf.Lerp(6f, 14f, Unit(seed));
+            float width = Mathf.Lerp(.72f, 1.06f, Unit(Hash(x, z, 412 + index)));
+            return new Column(centre, depth, index == 0 ? width : width * .8f,
                 360f * Unit(Hash(x, z, 638 + index)), seed);
         }
 
         public static int Variant(Column column, int segment)
         {
             if (segment == 0) return 2;
-            unchecked { return (int)((column.seed ^ (uint)segment * 0x9e3779b9u) >> 6) & 1; }
+            // Independent mixes of broad and ribbon sections for neighbouring stalks.
+            return (int)(Hash((int)(column.seed >> 1), segment, 19) & 1u);
         }
 
         // A fish chooses a nearby stalk, then circles in the gaps between the blades.

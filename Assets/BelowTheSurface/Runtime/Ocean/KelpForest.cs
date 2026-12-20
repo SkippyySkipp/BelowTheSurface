@@ -59,7 +59,6 @@ namespace BelowTheSurface.Ocean
             foreach (var batch in batches) batch.Clear();
             var cell = KelpHabitat.Cell(horizontal);
             int radius = Mathf.CeilToInt((range + 4f) / KelpHabitat.CellSize);
-            float segmentHeight = KelpHabitat.SegmentHeight;
             for (int z = cell.y - radius; z <= cell.y + radius; z++)
             {
                 for (int x = cell.x - radius; x <= cell.x + radius; x++)
@@ -71,6 +70,10 @@ namespace BelowTheSurface.Ocean
                         float horizontalSq = (horizontal - column.centre).sqrMagnitude;
                         if (horizontalSq > (range + 2f) * (range + 2f)) continue;
                         float top = sea - column.topDepth;
+                        // Vary the spacing between blades without opening gaps between sections.
+                        float stretch = Mathf.Lerp(.92f, 1.22f, (column.seed >> 24) / 255f);
+                        float segmentHeight = KelpHabitat.SegmentHeight * stretch;
+                        float twist = Mathf.Lerp(109f, 163f, ((column.seed >> 8) & 255u) / 255f);
                         int first = Mathf.Max(0, Mathf.FloorToInt((top - eye.y - range) / segmentHeight));
                         int last = Mathf.FloorToInt((top - eye.y + range) / segmentHeight);
 
@@ -83,18 +86,18 @@ namespace BelowTheSurface.Ocean
                             int variant = KelpHabitat.Variant(column, segment);
                             int lod = distanceSq < detailedRange * detailedRange ? 0 : 1;
                             float width = column.width * Mathf.Lerp(1f, .81f, Mathf.Clamp01((sea - bottom) / 90f));
-                            float diameter = 2f * (3.1f * width + 1.35f);
+                            float diameter = 2f * (3.1f * width + 1.9f);
                             var centre = new Vector3(column.centre.x, bottom + segmentHeight * .5f, column.centre.y);
                             // Include the full frond silhouette and its animated current displacement.
-                            var bounds = new Bounds(centre, new Vector3(diameter, 11f, diameter));
+                            var bounds = new Bounds(centre, new Vector3(diameter, segmentHeight + 4.5f, diameter));
                             if (!GeometryUtility.TestPlanesAABB(frustum, bounds)) continue;
 
                             // Rotate each adjoining segment around the same stipe. Visually
                             // continuous tips stay aligned while successive leaf clusters differ.
-                            float yaw = column.yaw + Mathf.Repeat(segment * 137.50776f, 360f);
+                            float yaw = column.yaw + Mathf.Repeat(segment * twist, 360f);
                             Quaternion rotation = Quaternion.Euler(0, yaw, 0);
                             var matrix = Matrix4x4.TRS(new Vector3(column.centre.x, bottom, column.centre.y),
-                                rotation, new Vector3(width, 1f, width));
+                                rotation, new Vector3(width, stretch, width));
                             batches[variant * 2 + lod].Add(matrix);
                         }
                     }

@@ -7,6 +7,9 @@ Shader "BelowTheSurface/StylizedKelp"
         [Normal][NoScaleOffset] _BumpMap("Baked veins and ridges", 2D) = "bump" {}
         _NormalStrength("Relief strength", Range(0,2)) = 0.85
         _CurrentStrength("Current sway (m)", Range(0,0.8)) = 0.38
+        _BladeLift("Blade lift (m)", Range(0,0.8)) = 0.48
+        _DeepGlow("Deep frond glow", Color) = (0.12,0.92,0.88,1)
+        _GlowStrength("Bioluminescence", Range(0,1)) = 0.48
     }
     SubShader
     {
@@ -36,6 +39,9 @@ Shader "BelowTheSurface/StylizedKelp"
             CBUFFER_START(UnityPerMaterial)
                 half _NormalStrength;
                 float _CurrentStrength;
+                float _BladeLift;
+                half4 _DeepGlow;
+                half _GlowStrength;
             CBUFFER_END
             float _KelpWaterLevel;
             float _KelpDrawRange;
@@ -58,6 +64,7 @@ Shader "BelowTheSurface/StylizedKelp"
                 half4 tangentWS : TEXCOORD2;
                 float2 uv : TEXCOORD3;
                 half fog : TEXCOORD4;
+                half3 blade : TEXCOORD5;
             };
 
             Varyings Vert(Attributes input)
@@ -72,11 +79,23 @@ Shader "BelowTheSurface/StylizedKelp"
                 float s = p.y * .26 + phase + t * .62;
                 float swing = sin(s) + .27 * sin(s * 2.17 - t * .38);
                 float bend = cos(p.y * .33 - phase + t * .49);
-                float leaf = saturate(length(input.positionOS.xz) * .72);
+                // Three atlas quadrants are blades. The last holds stems and gas floats.
+                // Keep the blade sockets pinned and let the tips trail the current.
+                float leaf = 1 - step(.5, input.uv.x) * step(.5, input.uv.y);
+                float tip = leaf * saturate((frac(input.uv.y * 2) - .02734) * 1.058);
+                float flex = tip * tip;
+                float pigment = .5 + .5 * sin(dot(origin.xz, float2(7.31,3.17)));
+                float flutter = sin(p.y * 1.38 + phase + tip * 4.6 - t * 1.64);
+                output.blade = half3(leaf, tip, pigment);
                 // A gentle persistent bend varies the silhouettes of whole stipes.
                 float2 arc = float2(sin(p.y * .12 + phase * 1.9), cos(p.y * .17 + phase * .73));
-                p.xz += arc * .64 + _CurrentStrength * float2(swing, bend) * (.72 + .28 * leaf);
-                p.y += .10 * leaf * sin(p.y * .82 + t * .94 + phase);
+                p.xz += arc * .64 + _CurrentStrength * float2(swing, bend) * .72;
+                p.xz += flex * _CurrentStrength * float2(.64 + .38 * flutter, .42 * swing);
+                p.y += tip * (_BladeLift * (.6 + pigment * .4) + _CurrentStrength * flutter * .46);
+                // Part close fronds gently around the swimmer without physics colliders.
+                float3 away = p - GetCameraPositionWS();
+                float push = tip * saturate(1 - dot(away, away) * .64);
+                p += away * push * push * 1.5;
                 output.positionWS = p;
                 output.positionCS = TransformWorldToHClip(p);
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
@@ -128,11 +147,23 @@ Shader "BelowTheSurface/StylizedKelp"
                 half edge = pow(1 - saturate(abs(dot(normal, eyeDir))), 3.0h);
                 // Muted golden greens in the upper forest transition into blue-green
                 // algae deeper down. A diffuse backlight keeps the blades readable in fog.
+                half leaf = input.blade.x, tip = input.blade.y, pigment = input.blade.z;
+                half3 tint = lerp(half3(.52h,1.05h,1.44h), half3(1.40h,1.13h,.72h), pigment);
+                albedo *= lerp(half3(1,1,1), tint * (.71h + .63h * tip), leaf);
                 half3 abyss = albedo * half3(.35h,.92h,1.13h) + half3(.004h,.018h,.021h);
                 half3 color = lerp(albedo, abyss, deep);
                 color *= .48h + diffuse * (.48h + .25h * nearLight);
                 color += albedo * nearLight * (.13h + transmission) * half3(.91h,1.08h,.78h);
                 color += color * edge * .24h;
+                // Thin edges transmit light, with an occasional luminous midrib below the shelf.
+                half across = abs(frac(input.uv.x * 2) - .5h);
+                half margin = smoothstep(.33h,.47h,across);
+                half rib = 1 - smoothstep(.008h,.044h,across);
+                half glint = leaf * (margin + .38h * rib) * tip;
+                color += glint * nearLight * half3(.15h,.23h,.05h) * (.4h + transmission);
+                half pulse = .72h + .28h * sin(_Time.y * .9 - input.positionWS.y * .85 + pigment * 7);
+                color += _DeepGlow.rgb * _GlowStrength * pulse * deep *
+                         (glint * (.25h + .75h * pigment) + .4h * leaf * smoothstep(.78h,.98h,tip));
                 // Filtered surface light travels through nearby blades. Restrict it
                 // to shallow water and keep it soft enough to avoid visible grids.
                 float2 q = input.positionWS.xz * .82;

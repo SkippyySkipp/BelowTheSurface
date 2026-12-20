@@ -22,7 +22,7 @@ namespace BelowTheSurface.Inventory
         {
             public long balance;
             public int packLevel;
-            public int tankLevel;
+            public int tankLevel, finLevel;
             public bool vacuum;
             public List<Discovery> journal = new();
         }
@@ -73,6 +73,27 @@ namespace BelowTheSurface.Inventory
         internal Action<string, int> OnlineCargo;
         internal bool CargoAction(string action, int index)
         {
+            if (action == "buyFood")
+            {
+                if (index < 0 || index >= 3 || !Near(Station.Gear) || inventory.FoodCount >= PlayerInventory.FoodLimit)
+                    return false;
+                int cost = FoodCost(index);
+                if (Balance < cost || inventory.AddItem(ItemDefinition.Food(index)) != 0) return false;
+                data.balance -= cost;
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
+            if (action == "fins")
+            {
+                int cost = FinCost;
+                if (!Near(Station.Gear) || cost <= 0 || Balance < cost) return false;
+                data.balance -= cost;
+                SetFins(FinLevel + 1);
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
             if (action == "pump")
             {
                 if (!Near(Station.Gear) || (index < 3 && !HasVacuum)) return false;
@@ -97,11 +118,23 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private TankTier[] tanks = { new TankTier(125, 150), new TankTier(300, 220) };
         [SerializeField, Min(1)] private int vacuumPrice = 450;
         [SerializeField, Min(1)] private float hoseLength = 100;
+        [SerializeField] private Vector3Int foodPrices = new Vector3Int(10, 25, 50);
+        internal int FoodCost(int tier) => Mathf.Max(1, foodPrices[tier]);
+        [SerializeField] private int[] finPrices = { 250, 750, 1800 };
+        [SerializeField, Range(.05f, .5f)] private float speedPerLevel = .15f;
+        internal int FinLevel => data.finLevel;
+        internal int FinLimit => finPrices.Length;
+        internal int FinCost => FinLevel < FinLimit ? finPrices[FinLevel] : 0;
+        internal float SwimBonus => speedPerLevel * FinLevel;
+        internal void SetFins(int level)
+        {
+            data.finLevel = Mathf.Clamp(level, 0, FinLimit);
+            motor.FinMultiplier = 1 + SwimBonus;
+        }
         public int TankLevel => data.tankLevel;
         public bool HasVacuum => data.vacuum;
-        public bool UsingVacuum => motor.IsSwimming && VacuumInHand;
-        internal bool VacuumInHand => VacuumTaken && HasVacuum && Boat && sellingStation &&
-            (inventory.SelectedSlot == null || inventory.SelectedSlot.IsEmpty) &&
+        internal bool VacuumInHand => VacuumTaken && HasVacuum && Boat && sellingStation;
+        public bool UsingVacuum => motor.IsSwimming && VacuumInHand && !inventory.NetEquipped &&
             (transform.position - Outlet).sqrMagnitude <= Range * Range;
         internal int NextTankPrice => TankLevel < tanks.Length ? tanks[TankLevel].price : 0;
         internal int NextTankCapacity => TankLevel < tanks.Length ? tanks[TankLevel].capacity : 0;
@@ -175,12 +208,24 @@ namespace BelowTheSurface.Inventory
         }
         public int Level => 1 + TotalCaught / 10;
         public long Balance => data.balance;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal bool GrantDevCash(int amount)
+        {
+            if (OnlineGearPurchase != null || data == null || amount <= 0 ||
+                amount > 1000000 || data.balance > long.MaxValue - amount) return false;
+            data.balance += amount;
+            Save();
+            Sold?.Invoke();
+            return true;
+        }
+#endif
 #if UNITY_EDITOR
         [ContextMenu("Developer/Reset upgrades")]
         private void ResetUpgrades()
         {
             if (!Application.isPlaying || data == null || OnlineGearPurchase != null) return;
             SetPackLevel(0);
+            SetFins(0);
             SetGear(0, false);
             Save();
             Sold?.Invoke();
@@ -227,6 +272,7 @@ namespace BelowTheSurface.Inventory
                 data.journal ??= new List<Discovery>();
             }
             SetPackLevel(data.packLevel);
+            SetFins(data.finLevel);
             SetGear(data.tankLevel, data.vacuum);
         }
 
@@ -259,6 +305,14 @@ namespace BelowTheSurface.Inventory
             entry.longest = Mathf.Max(entry.longest, fish.length);
             Save();
             if (entry.caught == 1) Discovered?.Invoke(species);
+        }
+
+        internal void PearlReward(int value)
+        {
+            if (value <= 0 || OnlineGearPurchase != null) return;
+            data.balance += value;
+            Save();
+            Sold?.Invoke();
         }
 
         public int Sell(InventorySlot slot = null, int index = -1)

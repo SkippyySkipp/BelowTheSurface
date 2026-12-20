@@ -48,6 +48,7 @@ Shader "BelowTheSurface/StylizedOcean"
             SAMPLER(sampler_RippleSlopes);
             float _BTS_Underwater;
             float _BTS_ViewerDepth;
+            float4x4 _CockpitWorldToLocal;
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _ShallowColor;
@@ -195,6 +196,14 @@ Shader "BelowTheSurface/StylizedOcean"
 
             half4 Frag(Varyings input) : SV_Target
             {
+                // Follow Tidefin's rails even when a crest rises above the old depth mask.
+                float4 hull = mul(_CockpitWorldToLocal, float4(input.positionWS, 1));
+                if (hull.w > .5 && hull.z > -2.62 && hull.z < 2.74 && hull.y > -.42 && hull.y < 2.8)
+                {
+                    float beam = .83 - .09 * max(0, -hull.z - 1.2)
+                        - .26 * max(0, hull.z - 1.06) - .41 * max(0, hull.z - 2.08);
+                    clip(abs(hull.x) - beam);
+                }
                 float3 toEye = GetCameraPositionWS() - input.positionWS;
                 float eyeDistance = length(toEye);
                 half3 viewDir = toEye / max(0.001, eyeDistance);
