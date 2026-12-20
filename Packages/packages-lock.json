@@ -1,11 +1,10 @@
 {
   "dependencies": {
     "com.rlabrecque.steamworks.net": {
-      "version": "2025.165.0",
+      "version": "file:com.rlabrecque.steamworks.net",
       "depth": 0,
-      "source": "registry",
-      "dependencies": {},
-      "url": "https://package.openupm.com"
+      "source": "embedded",
+      "dependencies": {}
     },
     "com.unity.2d.sprite": {
       "version": "1.0.0",

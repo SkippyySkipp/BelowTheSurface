@@ -30,6 +30,7 @@ namespace BelowTheSurface.Ocean
         [SerializeField] private Zone[] zones;
         [SerializeField, Min(.1f)] private float cruiseSpeed = .85f;
         [SerializeField, Min(6)] private float radius = 11f;
+        [SerializeField, Range(0, 5)] private int kelpFishPerZone = 3;
         public IReadOnlyList<Zone> Zones => zones;
         public IReadOnlyList<Transform> OnlineObservers { get; set; }
         public bool Replica { get; private set; }
@@ -62,6 +63,7 @@ namespace BelowTheSurface.Ocean
             public Vector3 nextPoint;
             public float nextYaw;
             public bool visible;
+            public bool kelp, kelpAssigned;
         }
 
         private readonly List<Fish> school = new();
@@ -100,24 +102,51 @@ namespace BelowTheSurface.Ocean
                     if (!item || !item.IsFish || !item.HeldModel) continue;
                     for (int j = 0; j < population.count; j++)
                     {
-                        Transform body = Instantiate(item.HeldModel, transform, false).transform;
-                        foreach (var mesh in body.GetComponentsInChildren<Renderer>())
-                            mesh.shadowCastingMode = ShadowCastingMode.Off;
                         // Stratify the shoal so even low-density species cover the vertical range.
                         float t = (j + Range(.2f, .8f)) / population.count;
-                        var fish = new Fish {
-                            body = body, tail = body.Find("Tail"), species = item, zone = zone,
-                            depth = Mathf.Lerp(zone.startsAt + (i == 0 ? 1.8f : .9f), end - .9f, t),
-                            angle = school.Count * 2.39996f, orbit = Range(3.4f, radius),
-                            speed = cruiseSpeed * Range(.65f, 1.23f) * (j % 2 == 0 ? 1 : -1),
-                            centre = transform.position
-                        };
-                        Resize(fish);
-                        school.Add(fish);
-                        body.gameObject.SetActive(false);
+                        float depth = Mathf.Lerp(zone.startsAt + (i == 0 ? 1.8f : .9f), end - .9f, t);
+                        CreateFish(item, zone, depth, j, false);
                     }
                 }
             }
+
+            // Append the kelp fish after all original indices so existing co-op
+            // fish snapshots still refer to the same species.
+            for (int i = 0; i < zones.Length; i++)
+            {
+                Zone zone = zones[i];
+                float end = i + 1 < zones.Length ? zones[i + 1].startsAt : zone.startsAt + 32;
+                var eligible = new List<ItemDefinition>();
+                foreach (var population in zone.populations)
+                    if (population.species && population.species.IsFish && population.species.HeldModel && population.count > 0)
+                        eligible.Add(population.species);
+                if (eligible.Count == 0) continue;
+
+                for (int j = 0; j < kelpFishPerZone; j++)
+                {
+                    float t = (j + Range(.25f, .75f)) / kelpFishPerZone;
+                    float depth = Mathf.Lerp(zone.startsAt + (i == 0 ? 4.4f : .9f), end - .9f, t);
+                    CreateFish(eligible[j % eligible.Count], zone, depth, j, true);
+                }
+            }
+        }
+
+        private void CreateFish(ItemDefinition item, Zone zone, float depth, int index, bool kelp)
+        {
+            Transform body = Instantiate(item.HeldModel, transform, false).transform;
+            foreach (var mesh in body.GetComponentsInChildren<Renderer>())
+                mesh.shadowCastingMode = ShadowCastingMode.Off;
+            var fish = new Fish
+            {
+                body = body, tail = body.Find("Tail"), species = item, zone = zone,
+                depth = depth, angle = school.Count * 2.39996f,
+                orbit = kelp ? Range(2.2f, 3.5f) : Range(3.4f, radius),
+                speed = cruiseSpeed * Range(.65f, 1.23f) * (index % 2 == 0 ? 1 : -1),
+                centre = transform.position, kelp = kelp
+            };
+            Resize(fish);
+            school.Add(fish);
+            body.gameObject.SetActive(false);
         }
 
         private void Resize(Fish fish)
@@ -178,7 +207,20 @@ namespace BelowTheSurface.Ocean
                 }
                 Vector3 drift = eye - f.centre;
                 drift.y = 0;
-                if (drift.sqrMagnitude > radius * radius * 2.25f) f.centre += drift;
+                if (f.kelp && (!f.kelpAssigned || drift.sqrMagnitude > radius * radius))
+                {
+                    if (KelpHabitat.TryFindColumn(new Vector2(eye.x, eye.z), f.depth, f.angle, out var column))
+                    {
+                        f.centre = new Vector3(column.centre.x, f.centre.y, column.centre.y);
+                        f.kelpAssigned = true;
+                    }
+                    else
+                    {
+                        f.centre += drift;
+                        f.kelpAssigned = false;
+                    }
+                }
+                else if (drift.sqrMagnitude > radius * radius * 2.25f) f.centre += drift;
                 f.angle += Time.deltaTime * f.speed * Mathf.Lerp(1f, deepSpeedMultiplier, Mathf.Clamp01(f.depth / 100f)) / f.orbit;
                 float a = f.angle;
                 float bob = Mathf.Sin(time * .8f + a * 3);
