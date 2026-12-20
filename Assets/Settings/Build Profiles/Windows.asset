@@ -22,11 +22,11 @@ MonoBehaviour:
   m_OverrideGlobalSceneList: 1
   m_Scenes:
   - m_enabled: 1
+    m_path: Assets/Scenes/LoadingScreen.unity
+    m_guid: 99c9720ab356a0642a771bea13969a05
+  - m_enabled: 1
     m_path: Assets/BelowTheSurface/Scenes/OceanTest.unity
     m_guid: e43126410234e774d9877692a14db7d6
-  - m_enabled: 1
-    m_path: Assets/Scenes/SampleScene.unity
-    m_guid: 99c9720ab356a0642a771bea13969a05
   m_HasScriptingDefines: 0
   m_ScriptingDefines: []
   m_PlayerSettingsYaml:
@@ -38,7 +38,7 @@ MonoBehaviour:
     - rid: 4524601806919041107
       type: {class: WindowsPlatformSettings, ns: UnityEditor.WindowsStandalone, asm: UnityEditor.WindowsStandalone.Extensions}
       data:
-        m_Development: 0
+        m_Development: 1
         m_ConnectProfiler: 0
         m_BuildWithDeepProfilingSupport: 0
         m_BuildWithCodeCoverage: 0
