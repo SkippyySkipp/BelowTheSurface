@@ -15,7 +15,22 @@ namespace BelowTheSurface.Multiplayer
             public string Identity;
             public int SentCargo = -1, PullTarget;
             public float RescueUntil, WinchUntil;
-            public bool FinishedStroke;
+            public bool FinishedStroke, Arrived, ReleaseRequired;
+            public bool CanRescue()
+            {
+                var motor = Diver.Motor;
+                if (!motor.Hooked || !motor.IsSwimming || Diver.Health.IsDead || motor.Climbing)
+                {
+                    Arrived = false;
+                    return false;
+                }
+                if (Diver.Interaction.CanBoard()) Arrived = true;
+                // Avoid restarting the pull when a passing wave covers the diver.
+                else if (Diver.Vitals.DepthMeters > 1.5f ||
+                    (motor.transform.position - Diver.Profile.Boat.transform.position).sqrMagnitude > 25f)
+                    Arrived = false;
+                return !Arrived;
+            }
             public bool Signalling => Time.unscaledTime < RescueUntil && !Diver.Health.IsDead && !Diver.Motor.Climbing;
             public int Acknowledged;
             public float MovementCredit = MovementStep * 2, LastMoveAt;
@@ -28,16 +43,21 @@ namespace BelowTheSurface.Multiplayer
             if (!server && peers.TryGetValue(1, out var host))
             {
                 host.RescueUntil = RescueKey ? Time.unscaledTime + .25f : 0;
+                if (!Interacting) host.ReleaseRequired = false;
                 host.PullTarget = rescueTarget;
                 host.WinchUntil = WinchKey ? Time.unscaledTime + .2f : 0;
                 if (HookKey) ToggleHook(host);
             }
             UpdateWinch();
-            if (!peers.TryGetValue(rescueTarget, out var target) || !target.Diver.Motor.Hooked || !target.Signalling || !target.Diver.Motor.IsSwimming)
+            if (!peers.TryGetValue(rescueTarget, out var target) || !target.CanRescue())
             {
+                // A held key must never transfer the winch to the next swimmer.
+                if (rescueTarget != 0)
+                    foreach (var helper in peers.Values)
+                        if (helper.Signalling && helper.PullTarget == rescueTarget) helper.ReleaseRequired = true;
                 rescueTarget = 0;
                 foreach (var pair in peers)
-                    if (pair.Value.Diver.Motor.Hooked && pair.Value.Signalling && pair.Value.Diver.Motor.IsSwimming)
+                    if (pair.Value.CanRescue())
                     {
                         rescueTarget = pair.Key;
                         target = pair.Value;
@@ -46,7 +66,7 @@ namespace BelowTheSurface.Multiplayer
             }
             int helpers = 0;
             foreach (var peer in peers.Values)
-                if (rescueTarget != 0 && peer.Signalling && peer.PullTarget == rescueTarget &&
+                if (rescueTarget != 0 && !peer.ReleaseRequired && peer.Signalling && peer.PullTarget == rescueTarget &&
                     peer.Diver.Motor.DeckWork == 0 && peer.Diver.Profile.Focus == Station.Rope)
                 {
                     peer.Diver.Motor.DeckWork = 2;
@@ -65,9 +85,7 @@ namespace BelowTheSurface.Multiplayer
 
         private bool BowInput => Application.isFocused && !panel && !local.Motor.MenuOpen && !local.Inventory.IsOpen && !local.Health.IsDead;
         private bool Interacting => BowInput && UnityEngine.InputSystem.Keyboard.current?.eKey.isPressed == true;
-        private bool RescueKey => local.Motor.IsSwimming
-            ? BowInput && UnityEngine.InputSystem.Keyboard.current?.rKey.isPressed == true
-            : rescueTarget != 0 && Interacting && local.Profile.Focus == Station.Rope;
+        private bool RescueKey => rescueTarget != 0 && Interacting && local.Profile.Focus == Station.Rope;
         private bool WinchKey => Interacting && local.Profile.Focus == Station.Anchor;
         private bool HookKey => BowInput && rescueTarget == 0 &&
             UnityEngine.InputSystem.Keyboard.current?.eKey.wasPressedThisFrame == true && local.Profile.Focus == Station.Rope;
@@ -111,14 +129,13 @@ namespace BelowTheSurface.Multiplayer
         {
             var m = local.Motor;
             string hint = null;
-            if (id == rescueTarget) hint = $"Rescue: {helpers}/3 pulling   /   Release R to stop";
-            else if (m.IsSwimming && m.Hooked) hint = rescueTarget == 0 ? "Hold R to request rescue" : "Rescue line busy";
+            if (id == rescueTarget && helpers > 0 && !local.Interaction.CanBoard()) hint = $"Being pulled aboard   {helpers}/3";
             else if (local.Profile.Focus == Station.Rope)
                 hint = rescueTarget != 0 ? $"Hold E to pull diver   {helpers}/3" :
                     m.Hooked ? "[E] Unclip rescue rope" : "[E] Clip on rescue rope";
             else if (local.Profile.Focus == Station.Anchor)
                 hint = boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold E to raise anchor" : "Hold E to drop anchor";
-            else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Diver needs help at bow ropes";
+            else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Rescue available at bow";
             local.Interaction.RescueHint = hint;
         }
 
@@ -236,12 +253,19 @@ namespace BelowTheSurface.Multiplayer
                         peer.MovementCredit -= MovementStep;
                         peer.RescueUntil = input.rescue ? now + .45f : 0;
                         peer.PullTarget = input.rescueTarget;
+                        if (!input.rescue) peer.ReleaseRequired = false;
                         peer.WinchUntil = input.winch ? now + .45f : 0;
                         diver.Motor.StepNetworkInput(new Vector2(Mathf.Clamp(input.x, -1, 1), Mathf.Clamp(input.z, -1, 1)),
                             input.vertical, input.yaw % 360, input.pitch, input.jump, MovementStep);
                     }
                     break;
-                case "board": diver.Interaction.Climb(); break;
+                case "board":
+                    diver.Interaction.Climb();
+                    diver.Motor.HoldClimb(false);
+                    break;
+                case "holding": diver.Motor.HoldClimb(false); break;
+                case "finishBoard": diver.Motor.HoldClimb(true); break;
+                case "releaseBoard": diver.Motor.DropFromRail(); break;
                 case "takeVacuum": diver.Interaction.ToggleVacuum(); break;
                 case "hook": ToggleHook(peer); break;
                 case "select": diver.Inventory.ToggleSlot(input.slot); break;

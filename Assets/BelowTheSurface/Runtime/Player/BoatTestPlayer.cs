@@ -15,6 +15,29 @@ namespace BelowTheSurface.Player
         [Header("Boarding")]
         [SerializeField, Range(1f, 3f)] private float climbSeconds = 1.85f;
         private Transform climbBoat;
+        internal float ClimbSeconds => climbSeconds;
+        private float holdDeadline;
+        private bool completedHold;
+
+        internal void HoldClimb(bool complete)
+        {
+            if (!Climbing) return;
+            holdDeadline = Time.unscaledTime + .75f;
+            completedHold |= complete;
+        }
+
+        internal void DropFromRail()
+        {
+            if (!Climbing || Replica) return;
+            // Clear the rail even if the legs have already swung over it.
+            Vector3 outside = Grip + climbBoat.TransformDirection(outward) * .75f;
+            outside.y = Mathf.Max(transform.position.y, Grip.y - 1.45f);
+            transform.position = outside;
+            climbBoat = null;
+            controller.enabled = true;
+            verticalVelocity = -2;
+            BoardingRevision++;
+        }
         private Vector3 approach, landing, outward;
         private float climbTime, initialYaw, initialPitch;
         public Vector3 GripLocal { get; private set; }
@@ -168,6 +191,7 @@ namespace BelowTheSurface.Player
             landing = new Vector3(Mathf.Clamp(GripLocal.x, -.21f, .21f), .06f, Mathf.Clamp(GripLocal.z, -1.52f, 1.38f));
             initialYaw = transform.eulerAngles.y;
             initialPitch = pitch;
+            completedHold = false;
             climbTime = Time.time;
             ClimbPhase = 0;
             BoardingRevision++;
@@ -182,7 +206,14 @@ namespace BelowTheSurface.Player
 
         private void AdvanceClimb()
         {
+            if (ServerControlled ? !completedHold && Time.unscaledTime > holdDeadline :
+                menuOpen || !Application.isFocused || Keyboard.current?.spaceKey.isPressed != true)
+            {
+                DropFromRail();
+                return;
+            }
             float t = ClimbPhase = Mathf.Clamp01((Time.time - climbTime) / climbSeconds);
+            if (ServerControlled && !completedHold && t >= 1) return;
             float Ease(float a, float b) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, t));
             Vector3 normal = climbBoat.TransformDirection(outward);
             Vector3 hang = Grip + normal * .41f - Vector3.up * 1.42f;

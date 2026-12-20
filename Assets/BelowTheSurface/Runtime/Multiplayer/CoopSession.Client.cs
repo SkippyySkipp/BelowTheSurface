@@ -22,7 +22,21 @@ namespace BelowTheSurface.Multiplayer
         [Serializable] private class Directory { public Host[] hosts; }
         private Host[] hosts;
         private readonly Queue<CoopInput> unacknowledged = new();
-        private CoopState previousWorld;
+        private readonly List<CoopState> frames = new(6);
+        private float playback, holdStart, nextHold;
+        private bool boarding;
+        private Vector3 beforeStep, correction;
+        private bool stepped;
+
+        private void UpdateBoardHold(bool held)
+        {
+            if (!boarding) return;
+            bool complete = Time.time - holdStart >= local.Motor.ClimbSeconds;
+            if (held && !complete && Time.unscaledTime < nextHold) return;
+            Send(new CoopInput { type = !held ? "releaseBoard" : complete ? "finishBoard" : "holding" });
+            nextHold = Time.unscaledTime + .15f;
+            boarding = held && !complete;
+        }
         private int sequence, boardingRevision;
         private float connectDeadline, lastWorldAt, nextInput;
         private int myId, inventoryRevision;
@@ -121,6 +135,7 @@ namespace BelowTheSurface.Multiplayer
                 hull.rotation = Quaternion.Slerp(hull.rotation, world.boatRotation, blend);
             }
             bool hasInput = !local.Motor.MenuOpen && !panel && Application.isFocused && !local.Health.IsDead;
+            UpdateBoardHold(hasInput && keyboard?.spaceKey.isPressed == true);
             if (hasInput && HookKey) Send(new CoopInput { type = "hook" });
             if (hasInput && keyboard?.spaceKey.wasPressedThisFrame == true) pendingJump = true;
             if (local.Motor.Climbing) pendingJump = false;
@@ -134,18 +149,32 @@ namespace BelowTheSurface.Multiplayer
                 }
             }
             if (world == null || !placed) return;
-            float interval = previousWorld != null ? world.time - previousWorld.time : SnapshotInterval;
-            float t = Mathf.Clamp01((Time.unscaledTime - lastWorldAt) / Mathf.Max(.001f, interval));
-            foreach (var pose in world.divers)
+            // Play buffered poses on one continuous server timeline, even when packets arrive in bursts.
+            float delay = world.time - playback;
+            playback = Mathf.Min(world.time, playback + Time.unscaledDeltaTime *
+                Mathf.Clamp(1 + (delay - .15f) * 1.5f, .88f, 1.15f));
+            while (frames.Count > 2 && frames[1].time <= playback) frames.RemoveAt(0);
+            var previousWorld = frames[0];
+            var frame = frames.Count > 1 ? frames[1] : previousWorld;
+            float t = Mathf.InverseLerp(previousWorld.time, frame.time, playback);
+            if (stepped && !local.Motor.Climbing)
+            {
+                correction *= Mathf.Exp(-18f * Time.unscaledDeltaTime);
+                float remaining = Mathf.Clamp01((nextInput - Time.unscaledTime) / MovementStep);
+                local.Visuals.RenderOffset = Vector3.ClampMagnitude(correction +
+                    (beforeStep - local.Body.position) * remaining, .32f);
+            }
+            else local.Visuals.RenderOffset = Vector3.zero;
+            foreach (var pose in frame.divers)
             {
                 var avatar = local;
                 if (pose.id == myId)
                 {
-                    if (!pose.climb) continue;
+                    if (!pose.climb || !local.Motor.Climbing) continue;
                 }
                 else if (!avatars.TryGetValue(pose.id, out avatar)) continue;
                 DiverPose earlier = pose;
-                var earlierWorld = world;
+                var earlierWorld = frame;
                 if (previousWorld != null)
                     foreach (var old in previousWorld.divers)
                         if (old.id == pose.id && (old.point - pose.point).sqrMagnitude < 6.25f)
@@ -154,8 +183,10 @@ namespace BelowTheSurface.Multiplayer
                             earlierWorld = previousWorld;
                             break;
                         }
-                Vector3 target = RenderPoint(pose, world);
+                Vector3 target = RenderPoint(pose, frame);
                 Vector3 origin = RenderPoint(earlier, earlierWorld);
+                if (!pose.climb && avatar.Motor.Climbing)
+                    avatar.Motor.SetReplicaClimb(null, default, 1);
                 if (pose.climb)
                     avatar.Motor.SetReplicaClimb(hull.transform, pose.grip,
                         Mathf.Lerp(earlier.climb ? earlier.climbPhase : 0, pose.climbPhase, t));
@@ -204,6 +235,8 @@ namespace BelowTheSurface.Multiplayer
             }
             if (unacknowledged.Count >= 120) unacknowledged.Dequeue();
             unacknowledged.Enqueue(input);
+            beforeStep = local.Body.position;
+            stepped = true;
             if (!local.Health.IsDead) Predict(input);
             Send(input);
             pendingJump = false;
@@ -264,7 +297,13 @@ namespace BelowTheSurface.Multiplayer
                 { type = vacuum ? "vacuum" : "tank", revision = inventoryRevision });
             local.Profile.OnlineSell = (slot, specimen) => Send(new CoopInput
                 { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = boat.Storage.revision });
-            local.Interaction.OnlineBoard = () => Send(new CoopInput { type = "board" });
+            local.Interaction.OnlineBoard = () =>
+            {
+                boarding = true;
+                holdStart = Time.time;
+                nextHold = Time.unscaledTime + .15f;
+                Send(new CoopInput { type = "board" });
+            };
             local.Interaction.OnlineVacuum = () => Send(new CoopInput { type = "takeVacuum" });
             local.Interaction.OnlineAction = drop =>
             {
@@ -287,7 +326,14 @@ namespace BelowTheSurface.Multiplayer
         private void ApplyWorld(CoopState state)
         {
             if (state.divers == null || state.fish == null || state.drops == null) return;
-            previousWorld = world;
+            if (world != null && state.time <= world.time) return;
+            if (frames.Count == 0 || state.time - playback > .55f)
+            {
+                frames.Clear();
+                playback = state.time - .15f;
+            }
+            if (frames.Count == 6) frames.RemoveAt(0);
+            frames.Add(state);
             world = state;
             boat.AnchorDown = state.anchorDown;
             boat.WinchDirection = state.direction;
@@ -312,6 +358,8 @@ namespace BelowTheSurface.Multiplayer
                 local.Motor.SetRescue(boat, pose.ropeSide, pose.helpers);
                     if (pose.climb)
                     {
+                        stepped = false;
+                        correction = Vector3.zero;
                         unacknowledged.Clear();
                         local.Motor.SetReplicaClimb(hull.transform, pose.grip, pose.climbPhase);
                         local.Motor.SetNetworkState(false, false, 0);
@@ -323,6 +371,7 @@ namespace BelowTheSurface.Multiplayer
                     }
                     if (local.Motor.Climbing)
                     {
+                        boarding = false;
                         local.Motor.SetReplicaClimb(null, default, 1);
                         local.Motor.RestoreLook(Quaternion.Euler(0, pose.yaw, 0), pose.pitch);
                         nextInput = Time.unscaledTime;
@@ -335,12 +384,24 @@ namespace BelowTheSurface.Multiplayer
                     while (unacknowledged.Count > 0 && unacknowledged.Peek().sequence <= pose.acknowledged)
                         unacknowledged.Dequeue();
                     // Replay from the same point on the client's hull even while it trails the network pose.
+                    Vector3 prior = local.Body.position;
                     Vector3 point = RenderPoint(pose, state);
                     local.Motor.RestoreMotion(point, pose.velocity, pose.fallSpeed, pose.groundedAge, pose.jumpAge,
                         pose.onDeck ? hull : null);
                     local.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake));
                     local.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
                     foreach (var command in unacknowledged) Predict(command);
+                    Vector3 shift = local.Body.position - prior;
+                    if (warped || shift.sqrMagnitude > 1 || pose.health <= 0)
+                    {
+                        stepped = false;
+                        correction = Vector3.zero;
+                    }
+                    else
+                    {
+                        beforeStep += shift;
+                        correction = Vector3.ClampMagnitude(correction - shift, .25f);
+                    }
                     local.Motor.RestoreLook(facing, look);
                     if (!placed) nextInput = Time.unscaledTime;
                     placed = true;
@@ -357,8 +418,6 @@ namespace BelowTheSurface.Multiplayer
                     avatars.Add(pose.id, avatar);
                 }
                 if (Vector3.Distance(avatar.Body.position, pose.point) > 2.5f) avatar.Body.position = pose.point;
-                if (!pose.climb && avatar.Motor.Climbing)
-                    avatar.Motor.SetReplicaClimb(null, default, 1);
                 avatar.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
                 avatar.Nickname = pose.nickname;
                 avatar.RemoteLevel = pose.level;

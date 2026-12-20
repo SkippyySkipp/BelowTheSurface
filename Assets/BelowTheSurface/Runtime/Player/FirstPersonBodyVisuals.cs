@@ -207,9 +207,22 @@ namespace BelowTheSurface.Player
             palette.SetPixel(index, 0, color);
         }
 
+        internal Vector3 RenderOffset;
+        private Vector3 renderedPosition;
+        private bool smoothingGuest;
+
         private void LateUpdate()
         {
             float dt = Time.deltaTime;
+            // On a player host, remote motors advance only when input arrives.
+            if (ThirdPerson && movement.ServerControlled)
+            {
+                if (!smoothingGuest || movement.Climbing || (renderedPosition - transform.position).sqrMagnitude > 1)
+                    renderedPosition = transform.position;
+                smoothingGuest = true;
+                renderedPosition = Vector3.Lerp(renderedPosition, transform.position, 1 - Mathf.Exp(-26 * dt));
+                RenderOffset = renderedPosition - transform.position;
+            }
             stride = Mathf.MoveTowards(stride, movement.enabled ? movement.MovementAmount : 0f, 6f * dt);
             swim = Mathf.MoveTowards(swim, movement.IsSwimming ? 1f : 0f, 4f * dt);
             phase = Mathf.Repeat(phase + dt * Mathf.Lerp(walkFrequency, swimFrequency, swim), 2 * Mathf.PI);
@@ -276,7 +289,8 @@ namespace BelowTheSurface.Player
                 left.forearm.localRotation = Quaternion.Euler(-40 - stroke * 30, 0, 0);
                 right.forearm.localRotation = Quaternion.Euler(-40 + stroke * 30, 0, 0);
             }
-            if (!ThirdPerson) view.localPosition = cameraRest + eyeOffset;
+            body.position += RenderOffset;
+            if (!ThirdPerson) view.localPosition = cameraRest + eyeOffset + transform.InverseTransformVector(RenderOffset);
             UpdateHose(!movement.Climbing && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand));
             if (held != null)
             {

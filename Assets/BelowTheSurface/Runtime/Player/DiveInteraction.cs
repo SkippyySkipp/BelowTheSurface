@@ -40,7 +40,7 @@ namespace BelowTheSurface.Player
             vitals = GetComponent<PlayerVitals>();
             motor = GetComponent<BoatTestPlayer>();
             profile = GetComponent<FishingProfile>();
-            boardHint = "[Space] Climb aboard";
+            boardHint = "Hold Space to climb aboard";
             hud = GetComponent<FishingHUD>();
             marketHint = $"[ {interact} ]   Fish market";
             pickupHint = $"[ {interact} ]   Pick up";
@@ -203,7 +203,7 @@ namespace BelowTheSurface.Player
             ActionSequence++;
         }
 
-        private bool CanBoard()
+        internal bool CanBoard()
         {
             if (!entry || vitals.HeadUnderwater) return false;
             Vector3 p = entry.root.InverseTransformPoint(transform.position);
@@ -215,7 +215,7 @@ namespace BelowTheSurface.Player
         private void Show(string label)
         {
             if (!motor.MenuOpen && !motor.Climbing && motor.enabled && !inventory.IsOpen && Time.time >= feedbackUntil)
-                label = RescueHint ?? label;
+                label = motor.IsSwimming && CanBoard() && label == null ? boardHint : label ?? RescueHint;
             var panel = prompt.transform.parent.gameObject;
             if (panel.activeSelf != (label != null)) panel.SetActive(label != null);
             if (label != null && prompt.text != label) prompt.text = label;
