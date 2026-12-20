@@ -289,9 +289,12 @@ namespace BelowTheSurface.Multiplayer
                     break;
                 case "deposit":
                 case "withdraw":
+<<<<<<< Updated upstream
                 case "buyFood":
                 case "fins":
                 case "hullStorage":
+=======
+>>>>>>> Stashed changes
                 case "hull":
                 case "pump":
                     if (input.revision != peer.Revision || input.cargoRevision != diver.Profile.Cargo.revision ||

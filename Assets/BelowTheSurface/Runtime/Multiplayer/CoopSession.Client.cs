@@ -71,7 +71,9 @@ namespace BelowTheSurface.Multiplayer
                 }
                 OpenPanel();
             }
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            bool localWallet = PlayerHost || (!Connecting && !betaSession && !lanGuest && !steam && myId == 0);
+            bool walletHandled = local.Hud && local.Hud.HandleWallet(localWallet && !panel && !local.Health.IsDead);
+            if (!walletHandled && Keyboard.current?.escapeKey.wasPressedThisFrame == true)
             {
                 if (!panel)
                 {

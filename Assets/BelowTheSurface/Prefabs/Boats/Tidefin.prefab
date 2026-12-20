@@ -1405,15 +1405,23 @@ MonoBehaviour:
   - {fileID: 7126567561027240984}
   - {fileID: 8964689463971043547}
   holdCapacity: 35
+<<<<<<< Updated upstream
   anchorPoint: {x: -0.83, y: 0.55, z: 1.69}
   ropePoint: {x: 0.94, y: 0.55, z: -1.65}
+=======
+>>>>>>> Stashed changes
   hullVisuals: {fileID: 1102200908023029114}
   crownfinModel: {fileID: 919132149155446097, guid: 778ef081673e470b9b8ca32e05baec29, type: 3}
   crownfinPreview: {fileID: 2800000, guid: bcbc81a4fb144da5b17df07d1615bb72, type: 3}
   canopy: {fileID: 2851143208010697833}
   crownfinPrice: 12000
+<<<<<<< Updated upstream
   crownfinCapacities: 280000004b00000064000000
   crownfinStoragePrices: ac0d000034210000
+=======
+  cargoBonus: 25
+  barrelBonus: 15
+>>>>>>> Stashed changes
 --- !u!54 &2919188784945622922
 Rigidbody:
   m_ObjectHideFlags: 0

@@ -145,6 +145,7 @@ Shader "BelowTheSurface/StylizedKelp"
                 float visibility = 1 - smoothstep(range * .64, range, distance);
                 clip(visibility - .001);
                 half3 eyeDir = toEye / max(.001, distance);
+<<<<<<< Updated upstream
                 half leaf = input.blade.x, tip = input.blade.y, pigment = input.blade.z;
                 half3 tint = lerp(half3(.52h,1.05h,1.44h), half3(1.40h,1.13h,.72h), pigment);
                 albedo *= lerp(half3(1,1,1), tint * (.71h + .63h * tip), leaf);
@@ -165,13 +166,27 @@ Shader "BelowTheSurface/StylizedKelp"
                 half pulse = .72h + .28h * sin(_Time.y * .9 - input.positionWS.y * .85 + pigment * 7);
                 color += _DeepGlow.rgb * _GlowStrength * pulse * smoothstep(15, 75, depth) * .35h *
                          (glint * (.25h + .75h * pigment) + .4h * leaf * smoothstep(.78h,.98h,tip));
+=======
+                // Keep the atlas veins and variation, but filter out the warm pigments
+                // first. Light travelling down and back through water loses red fastest.
+                half luminance = dot(albedo, half3(.2126h, .7152h, .0722h));
+                half3 pigment = lerp(albedo, luminance.xxx, .42h);
+                pigment *= lerp(half3(.79h, .94h, .91h), half3(.24h, .67h, .88h), deep);
+                half3 ambient = lerp(half3(.26h, .33h, .39h), half3(.09h, .16h, .23h), deep);
+                half3 direct = min(sun.color, 1.25h) * nearLight;
+                half3 color = pigment * (ambient + direct * (.19h + .64h * diffuse + transmission));
+>>>>>>> Stashed changes
                 // Filtered surface light travels through nearby blades. Restrict it
                 // to shallow water and keep it soft enough to avoid visible grids.
                 float2 q = input.positionWS.xz * .82;
                 float wave = sin(dot(q, float2(.73, 1.27)) + _Time.y * .6 +
                                  sin(dot(q, float2(1.7, -.48)) - _Time.y * .32));
                 half caustic = smoothstep(.78h, 1.0h, wave) * nearLight * nearLight;
+<<<<<<< Updated upstream
                 color += filtered * direct * caustic * .12h;
+=======
+                color += pigment * direct * caustic * .12h;
+>>>>>>> Stashed changes
                 if (_BTS_Underwater > .5)
                 {
                     half3 haze = UnderwaterBackground(-eyeDir);

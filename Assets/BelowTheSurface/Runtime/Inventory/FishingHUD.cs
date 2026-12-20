@@ -3,6 +3,7 @@ using BelowTheSurface.Ocean;
 using BelowTheSurface.Player;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.InputSystem;
 
 namespace BelowTheSurface.Inventory
 {
@@ -29,8 +30,13 @@ namespace BelowTheSurface.Inventory
         private PlayerVitals vitals;
         private readonly List<ItemDefinition> species = new();
         private readonly List<(InventorySlot slot, int index)> catches = new();
+<<<<<<< Updated upstream
         private bool market, pump, deposit, deck, food;
         private Button deckTab, foodTab, hullTab, buyHull;
+=======
+        private bool market, pump, deposit, deck;
+        private Button deckTab, hullTab, buyHull;
+>>>>>>> Stashed changes
         private GameObject hullCard;
         private Text hullStats;
         private bool hull;
@@ -117,6 +123,109 @@ namespace BelowTheSurface.Inventory
             return image;
         }
 
+        private GameObject wallet;
+        private Text walletBalance, walletAmount;
+        private Button creditButton;
+        private int amount;
+
+        private void BuildWallet()
+        {
+            var card = Block(panel.transform.parent, "Wallet", Ink);
+            wallet = card.gameObject;
+            card.raycastTarget = true;
+            Place(card.transform, 0, 0, 494, 298);
+            Place(Label(card.transform, "Title", "Wallet", 28, Color.white).transform, -169, 107, 112, 44);
+            walletBalance = Label(card.transform, "Current balance", "", 23, Gold);
+            walletBalance.alignment = TextAnchor.MiddleRight;
+            walletBalance.resizeTextForBestFit = true;
+            walletBalance.resizeTextMaxSize = 23;
+            Place(walletBalance.transform, 9, 107, 224, 44);
+
+            Button Action(string caption, float x, float y, float width, UnityEngine.Events.UnityAction click)
+            {
+                var button = Instantiate(close, card.transform, false);
+                button.name = caption;
+                button.navigation = new Navigation { mode = Navigation.Mode.None };
+                button.onClick = new Button.ButtonClickedEvent();
+                button.onClick.AddListener(click);
+                Place(button.transform, x, y, width, 44);
+                var label = button.GetComponentInChildren<Text>(true);
+                label.text = caption;
+                label.fontSize = 18;
+                Place(label.transform, 0, 0, width - 8, 42);
+                return button;
+            }
+
+            Action("Close", 183, 107, 84, CloseWallet);
+            Action("+$1,000", -152, 36, 146, () => Credit(1000));
+            Action("+$12,000", 0, 36, 146, () => Credit(12000));
+            Action("+$100,000", 152, 36, 146, () => Credit(100000));
+            Place(Block(card.transform, "Amount background", Slate).transform, -76, -29, 298, 44);
+            walletAmount = Label(card.transform, "Custom amount", "", 19, Color.white);
+            Place(walletAmount.transform, -76, -29, 290, 42);
+            creditButton = Action("Add money", 152, -29, 146, () => Credit(amount));
+            creditButton.image.color = Mint;
+            creditButton.GetComponentInChildren<Text>().color = Ink;
+            Place(Label(card.transform, "Keys", "Type an amount and press Enter    /    Esc to close", 16, Mint).transform,
+                0, -103, 460, 34);
+        }
+
+        private void Credit(int value)
+        {
+            if (!wallet.activeSelf || !profile.CreditWallet(value)) return;
+            SetAmount(0);
+        }
+
+        private void SetAmount(int value)
+        {
+            amount = value;
+            walletAmount.text = amount == 0 ? "Type an amount" : "$" + amount.ToString("N0");
+            walletBalance.text = "$" + profile.Balance.ToString("N0");
+            creditButton.interactable = amount > 0;
+        }
+
+        private void CloseWallet()
+        {
+            wallet.SetActive(false);
+            inventory.MenuOpen = false;
+            motor.SetMenuOpen(false);
+        }
+
+        internal bool HandleWallet(bool allowed)
+        {
+            var keys = Keyboard.current;
+            bool toggle = keys != null && keys.ctrlKey.isPressed && keys.equalsKey.wasPressedThisFrame;
+            if (!wallet || !wallet.activeSelf)
+            {
+                if (!toggle || !allowed || !motor || !motor.enabled || motor.Climbing) return false;
+                if (Open) Close();
+                if (inventory.IsOpen) inventory.SetOpen(false);
+                if (inventory.MenuOpen || motor.MenuOpen) return false;
+                if (!wallet) BuildWallet();
+                wallet.transform.SetAsLastSibling();
+                wallet.SetActive(true);
+                SetAmount(0);
+                inventory.MenuOpen = true;
+                motor.SetMenuOpen(true);
+                return true;
+            }
+            if (!allowed || !motor.enabled || toggle || keys?.escapeKey.wasPressedThisFrame == true)
+                CloseWallet();
+            else if (keys != null)
+            {
+                if (keys.backspaceKey.wasPressedThisFrame) SetAmount(amount / 10);
+                for (int i = 0; i <= 9 && amount < 100000000; i++)
+                {
+                    var digit = i == 0 ? Key.Digit0 : (Key)((int)Key.Digit1 + i - 1);
+                    if (keys[digit].wasPressedThisFrame || keys[(Key)((int)Key.Numpad0 + i)].wasPressedThisFrame)
+                        SetAmount(amount * 10 + i);
+                }
+                if (keys.enterKey.wasPressedThisFrame || keys.numpadEnterKey.wasPressedThisFrame)
+                    Credit(amount);
+            }
+            return true;
+        }
+
         private Button Tab(string caption, float x, bool gear)
         {
             var tab = Instantiate(close, panel.transform, false);
@@ -125,6 +234,7 @@ namespace BelowTheSurface.Inventory
             tab.onClick.AddListener(() =>
             {
                 if (StorageOpen) deposit = gear;
+<<<<<<< Updated upstream
                 else { hull = food = deck = false; pump = !gear; }
                 page = 0;
                 Refresh();
@@ -134,11 +244,23 @@ namespace BelowTheSurface.Inventory
             label.text = caption;
             label.fontSize = 17;
             Place(label.transform, 0, 0, 158, 42);
+=======
+                else { hull = deck = false; pump = !gear; }
+                page = 0;
+                Refresh();
+            });
+            Place(tab.transform, x, 159, 200, 44);
+            var label = tab.GetComponentInChildren<Text>(true);
+            label.text = caption;
+            label.fontSize = 19;
+            Place(label.transform, 0, 0, 196, 42);
+>>>>>>> Stashed changes
             return tab;
         }
 
         private void BuildExchange()
         {
+<<<<<<< Updated upstream
             equipmentTab = Tab("Dive gear", -332, true);
             marketTab = Tab("Fish market", -166, false);
             deckTab = Tab("Boat gear", 0, false);
@@ -151,6 +273,17 @@ namespace BelowTheSurface.Inventory
             foodTab.onClick.AddListener(() => { food = true; hull = deck = pump = false; Refresh(); });
             deckTab.onClick.RemoveAllListeners();
             deckTab.onClick.AddListener(() => { deck = true; hull = food = pump = false; Refresh(); });
+=======
+            equipmentTab = Tab("Diving equipment", -312, true);
+            marketTab = Tab("Fish market", -104, false);
+            deckTab = Tab("Boat gear", 104, false);
+            deckTab.onClick.RemoveAllListeners();
+            deckTab.onClick.AddListener(() => { deck = true; hull = pump = false; Refresh(); });
+            hullTab = Tab("Boat upgrades", 312, false);
+            hullTab.onClick.RemoveAllListeners();
+            hullTab.onClick.AddListener(() => { hull = true; deck = pump = false; Refresh(); });
+            BuildHullCard();
+>>>>>>> Stashed changes
             stock = Label(panel.transform, "Storage summary", "", 18, Mint);
             stock.alignment = TextAnchor.MiddleRight;
             Place(stock.transform, 218, 159, 386, 44);
@@ -183,8 +316,12 @@ namespace BelowTheSurface.Inventory
             buyHull.onClick = new Button.ButtonClickedEvent();
             buyHull.onClick.AddListener(() =>
             {
+<<<<<<< Updated upstream
                 if (Open && ShopOpen && hull)
                     CargoAction(profile.Boat.HasCrownfin ? "hullStorage" : "hull", 0);
+=======
+                if (Open && ShopOpen && hull && !profile.Boat.HasCrownfin) CargoAction("hull", 0);
+>>>>>>> Stashed changes
             });
             Place(buyHull.transform, 246, -97, 272, 52);
             var caption = buyHull.GetComponentInChildren<Text>(true);
@@ -197,6 +334,7 @@ namespace BelowTheSurface.Inventory
         {
             var boat = profile.Boat;
             bool owned = boat.HasCrownfin;
+<<<<<<< Updated upstream
             int price = owned ? boat.CrownfinStorageCost(profile.Cargo) : boat.CrownfinPrice;
             hullStats.text = owned
                 ? $"Your storage\n{profile.CargoCount} / {profile.CargoLimit} items\n" +
@@ -210,6 +348,20 @@ namespace BelowTheSurface.Inventory
             label.text = price <= 0 ? "Max storage" : owned ? $"Expand   ${price:N0}" : $"Upgrade   ${price:N0}";
             footer.text = owned ? "Your vacuum catches and deposits use this space." :
                 "Upgrade the crew’s boat. Everyone keeps their cargo and gear.";
+=======
+            hullStats.text = owned
+                ? $"In service\nCargo   {boat.Capacity} slots\nBarrel   {boat.VacuumCapacity} fish"
+                : $"Upgrade from Tidefin\nCargo   {boat.Capacity}  →  {boat.CrownfinCapacity} slots\nBarrel   {boat.VacuumCapacity}  →  {boat.CrownfinBarrelCapacity} fish";
+            bool affordable = profile.Balance >= boat.CrownfinPrice;
+            buyHull.interactable = !owned && affordable;
+            buyHull.image.color = owned ? Slate : Mint;
+            var label = buyHull.GetComponentInChildren<Text>(true);
+            label.color = owned ? Mint : Ink;
+            label.text = owned ? "Owned" : $"Upgrade   ${boat.CrownfinPrice:N0}";
+            footer.text = owned ? "Crownfin is the crew’s current boat." :
+                affordable ? "Upgrade for the whole crew. All cargo and gear carry over." :
+                $"Earn ${boat.CrownfinPrice - profile.Balance:N0} more to upgrade the crew’s boat.";
+>>>>>>> Stashed changes
         }
 
         private static void SelectTab(Button tab, bool selected)
@@ -269,6 +421,7 @@ namespace BelowTheSurface.Inventory
             for (int i = 0; i < levels.Length; i++)
                 rows[i].icon.transform.parent.gameObject.SetActive(!hull);
             if (hull) { RefreshHull(); return; }
+<<<<<<< Updated upstream
             bool personal = !deck && !pump && !food;
             for (int i = 0; i < levels.Length; i++)
             {
@@ -298,6 +451,8 @@ namespace BelowTheSurface.Inventory
                 footer.text = $"Food: {count} / {PlayerInventory.FoodLimit}    Select food and press {inventory.DropFishKey} underwater.";
                 return;
             }
+=======
+>>>>>>> Stashed changes
             if (deck)
             {
                 string[] labels = { "Rescue pull speed", "Anchor drop speed", "Anchor reel speed" };
@@ -349,6 +504,7 @@ namespace BelowTheSurface.Inventory
 
         private void OnDestroy()
         {
+            if (wallet) Destroy(wallet);
             foreach (var icon in gearIcons)
                 if (icon) { Destroy(icon.texture); Destroy(icon); }
             foreach (var sign in signs) if (sign) Destroy(sign.transform.parent.gameObject);
@@ -491,7 +647,11 @@ namespace BelowTheSurface.Inventory
             inventory.MenuOpen = true;
             motor.SetMenuOpen(true);
             station = sell ? profile.Focus : FishingProfile.Station.Market;
+<<<<<<< Updated upstream
             hull = food = deck = deposit = pump = false;
+=======
+            hull = deck = deposit = pump = false;
+>>>>>>> Stashed changes
             ShowStationPage(sell && station == FishingProfile.Station.Gear);
         }
 
@@ -508,7 +668,10 @@ namespace BelowTheSurface.Inventory
             marketTab.gameObject.SetActive(shop || StorageOpen);
             stock.gameObject.SetActive(market && !shop);
             deckTab.gameObject.SetActive(shop);
+<<<<<<< Updated upstream
             foodTab.gameObject.SetActive(shop);
+=======
+>>>>>>> Stashed changes
             hullTab.gameObject.SetActive(shop);
             hullCard.SetActive(false);
             SelectTab(equipmentTab, shop);
@@ -641,11 +804,17 @@ namespace BelowTheSurface.Inventory
             {
                 shownRevision = StorageRevision;
                 bool left = StorageOpen ? deposit : !pump;
+<<<<<<< Updated upstream
                 SelectTab(equipmentTab, !hull && !food && !deck && left);
                 SelectTab(marketTab, !hull && !food && !deck && !left);
                 SelectTab(foodTab, food);
                 SelectTab(hullTab, hull);
+=======
+                SelectTab(equipmentTab, !deck && !hull && left);
+                SelectTab(marketTab, !deck && !hull && !left);
+>>>>>>> Stashed changes
                 SelectTab(deckTab, deck);
+                SelectTab(hullTab, hull);
                 if (StorageOpen) { RefreshStorage(); return; }
             }
             if (ShopOpen)

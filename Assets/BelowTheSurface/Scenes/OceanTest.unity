@@ -1014,7 +1014,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1260daf1c1798e74e805a2fb4a0772bd, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.KelpForest
   viewer: {fileID: 373035128}
   material: {fileID: 2100000, guid: 94c712362d85f694fb418bd5219acf85, type: 2}
@@ -1527,6 +1527,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Player.BoatTestPlayer
   view: {fileID: 373035125}
   swimAnimation: {fileID: 2115631730}
+  climbSeconds: 1.85
   moveSpeed: 4.2
   groundAcceleration: 20
   airAcceleration: 6
@@ -1545,6 +1546,8 @@ MonoBehaviour:
   mouseSensitivity: 0.12
   pitchLimits: {x: -82, y: 82}
   lockCursorOnStart: 1
+  pullSpeed: 4.5
+  perHelper: 2
 --- !u!114 &303266171
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1560,10 +1563,10 @@ MonoBehaviour:
   movement: {fileID: 303266170}
   view: {fileID: 373035125}
   diverModel: {fileID: 919132149155446097, guid: 062d990de16e4efb8f483c31d4200d03, type: 3}
-  suitColor: {r: 0.0784313725490196, g: 0.38823529411764707, b: 0.38823529411764707, a: 1}
-  accentColor: {r: 0.8941176470588236, g: 0.5882352941176471, b: 0.2235294117647059, a: 1}
-  gloveColor: {r: 0.34509803921568627, g: 0.20784313725490197, b: 0.13333333333333333, a: 1}
-  bootColor: {r: 0.1411764705882353, g: 0.16862745098039217, b: 0.20392156862745098, a: 1}
+  suitColor: {r: 0.078431375, g: 0.3882353, b: 0.3882353, a: 1}
+  accentColor: {r: 0.89411765, g: 0.5882353, b: 0.22352941, a: 1}
+  gloveColor: {r: 0.34509805, g: 0.20784314, b: 0.13333334, a: 1}
+  bootColor: {r: 0.14117648, g: 0.16862746, b: 0.20392157, a: 1}
   bodyScale: 1
   showLegs: 1
   castShadows: 1
@@ -14922,6 +14925,8 @@ MonoBehaviour:
   underwaterSky: {fileID: 2100000, guid: 625010e443ce5f147b65d27b787ace77, type: 2}
   marineSnow: {fileID: 2079551789}
   maximumFog: 0.105
+  dayMinutes: 20
+  startHour: 9
 --- !u!4 &1981270722
 Transform:
   m_ObjectHideFlags: 0
