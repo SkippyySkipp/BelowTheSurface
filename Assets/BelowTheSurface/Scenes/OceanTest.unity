@@ -1559,11 +1559,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Player.FirstPersonBodyVisuals
   movement: {fileID: 303266170}
   view: {fileID: 373035125}
-  diverModel: {fileID: 919132149155446097, guid: 3042b3f0a70b72949bb1f5af7d6a6bea, type: 3}
-  suitColor: {r: 0.06666667, g: 0.33333334, b: 0.41568628, a: 1}
-  accentColor: {r: 1, g: 0.40392157, b: 0.14117648, a: 1}
-  gloveColor: {r: 0.14117648, g: 0.20784314, b: 0.28627452, a: 1}
-  bootColor: {r: 0.09411765, g: 0.14509805, b: 0.20392157, a: 1}
+  diverModel: {fileID: 919132149155446097, guid: 062d990de16e4efb8f483c31d4200d03, type: 3}
+  suitColor: {r: 0.0784313725490196, g: 0.38823529411764707, b: 0.38823529411764707, a: 1}
+  accentColor: {r: 0.8941176470588236, g: 0.5882352941176471, b: 0.2235294117647059, a: 1}
+  gloveColor: {r: 0.34509803921568627, g: 0.20784313725490197, b: 0.13333333333333333, a: 1}
+  bootColor: {r: 0.1411764705882353, g: 0.16862745098039217, b: 0.20392156862745098, a: 1}
   bodyScale: 1
   showLegs: 1
   castShadows: 1

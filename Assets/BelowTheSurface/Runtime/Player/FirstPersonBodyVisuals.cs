@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace BelowTheSurface.Player
 {
-    /// <summary>Poses the joint-centred Pelagic meshes. The motor still owns all collision and input.</summary>
+    /// <summary>Poses the joint-centred suit meshes. The motor still owns all collision and input.</summary>
     [DisallowMultipleComponent]
     public sealed class FirstPersonBodyVisuals : MonoBehaviour
     {
@@ -105,7 +105,7 @@ namespace BelowTheSurface.Player
             if (view == null && Camera.main != null) view = Camera.main.transform;
             if (diverModel == null || movement == null || view == null)
             {
-                Debug.LogError("Assign the Pelagic model, player motor and player camera.", this);
+                Debug.LogError("Assign the diver model, player motor and player camera.", this);
                 enabled = false;
                 return;
             }
