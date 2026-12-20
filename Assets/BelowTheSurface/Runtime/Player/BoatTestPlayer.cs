@@ -265,15 +265,7 @@ namespace BelowTheSurface.Player
 
         private void HandleCursor()
         {
-            Keyboard keyboard = Keyboard.current;
             Mouse mouse = Mouse.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
-            {
-                SetCursorLocked(false);
-                skipLookThisFrame = true;
-                return;
-            }
-
             // A click reaches this component only while the game window has focus.
             if (Application.isFocused && mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
             {

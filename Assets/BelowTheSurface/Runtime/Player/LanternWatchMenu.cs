@@ -21,7 +21,7 @@ namespace BelowTheSurface.Player
         private SteamDiveLobby steam;
         private string returnMessage;
 
-        internal static void Open(Scene scene)
+        internal static void Open(Scene scene, System.Action<VisualElement> bindPause = null)
         {
             var layout = Resources.Load<VisualTreeAsset>("LanternWatch");
             if (!layout)
@@ -43,10 +43,17 @@ namespace BelowTheSurface.Player
             document.panelSettings = controller.panel;
             document.visualTreeAsset = layout;
             menu.SetActive(true);
-            controller.Bind(document.rootVisualElement);
+            var root = document.rootVisualElement;
+            controller.ApplyShade(root);
+            if (bindPause == null) controller.Bind(root);
+            else
+            {
+                controller.panel.sortingOrder = 100;
+                bindPause(root);
+            }
         }
 
-        private void Bind(VisualElement root)
+        private void ApplyShade(VisualElement root)
         {
             shade = new Texture2D(64, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             for (int x = 0; x < shade.width; x++)
@@ -56,6 +63,10 @@ namespace BelowTheSurface.Player
             }
             shade.Apply(false, true);
             root.Q("shade").style.backgroundImage = new StyleBackground(shade);
+        }
+
+        private void Bind(VisualElement root)
+        {
             home = root.Q("home");
             connection = root.Q("connection");
             graphics = root.Q("graphics");
@@ -115,6 +126,60 @@ namespace BelowTheSurface.Player
                     Connect();
             }, TrickleDown.TrickleDown);
 
+            BindGraphics(root);
+        }
+
+        internal static void BindGraphics(VisualElement root)
+        {
+            root.RegisterCallback<ClickEvent>(evt =>
+            {
+                if (evt.target is Button) DiveAudio.Play("Click", .25f);
+            }, TrickleDown.TrickleDown);
+            var displayTab = root.Q<Button>("display-tab");
+            var audioTab = root.Q<Button>("audio-tab");
+            var master = root.Q<Slider>("master");
+            var effects = root.Q<Slider>("effects");
+            var voice = root.Q<Slider>("voice");
+            var chat = root.Q<Toggle>("chat");
+            var mic = root.Q<DropdownField>("mic");
+            master.value = AudioListener.volume;
+            effects.value = DiveAudio.Effects;
+            voice.value = DiveAudio.Voice;
+            chat.value = DiveAudio.Chat;
+            void SelectTab(bool audio)
+            {
+                displayTab.EnableInClassList("selected", !audio);
+                audioTab.EnableInClassList("selected", audio);
+                root.Q("audio-options").EnableInClassList("hidden", !audio);
+                root.Q("display-options").EnableInClassList("hidden", audio);
+                if (!audio) return;
+                var devices = new List<string> { "System default" };
+                devices.AddRange(Microphone.devices);
+                if (DiveAudio.InputDevice != "" && !devices.Contains(DiveAudio.InputDevice))
+                    devices.Add(DiveAudio.InputDevice);
+                mic.choices = devices;
+                mic.SetValueWithoutNotify(DiveAudio.InputDevice == "" ? devices[0] : DiveAudio.InputDevice);
+            }
+            displayTab.clicked += () => SelectTab(false);
+            audioTab.clicked += () => SelectTab(true);
+            SelectTab(false);
+            void SaveAudio()
+            {
+                DiveAudio.Save(master.value, effects.value, voice.value, chat.value, mic.index > 0 ? mic.value : "");
+            }
+            master.RegisterValueChangedCallback(_ => SaveAudio());
+            effects.RegisterValueChangedCallback(_ => SaveAudio());
+            voice.RegisterValueChangedCallback(_ => SaveAudio());
+            chat.RegisterValueChangedCallback(_ => SaveAudio());
+            mic.RegisterValueChangedCallback(_ => SaveAudio());
+            root.Q("graphics").RegisterCallback<DetachFromPanelEvent>(_ => PlayerPrefs.Save());
+            var output = root.Q<Button>("output");
+#if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
+            output.text = "Output  ·  Windows sound settings  ↗";
+            output.clicked += () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:sound") { UseShellExecute = true });
+#else
+            output.SetEnabled(false);
+#endif
             var quality = root.Q<DropdownField>("quality");
             var shadows = root.Q<Toggle>("shadows");
             var display = DiveDisplay.Active;

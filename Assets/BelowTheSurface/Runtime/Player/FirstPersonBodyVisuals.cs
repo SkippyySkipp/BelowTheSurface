@@ -58,6 +58,13 @@ namespace BelowTheSurface.Player
             actionSequence = sequence;
             motion = next;
             actionStart = Time.time;
+            DiveAudio.Play(next switch
+            {
+                DiveInteraction.Motion.Climb => "Timber",
+                DiveInteraction.Motion.Grab => "Flop",
+                DiveInteraction.Motion.Vacuum => "Bubbles",
+                _ => "Splash"
+            }, .36f, transform.position);
         }
         public bool ThirdPerson { get; set; }
         public bool SuppressBody { get; set; }

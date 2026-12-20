@@ -41,6 +41,11 @@ namespace BelowTheSurface.Multiplayer
                 var channel=pair.Value;
                 for(int n=0;n<64 && channel.Read(out string raw);n++) {
                     try {
+                        if (raw == null && channel is SteamDiveChannel audio)
+                        {
+                            RelayVoice(id, audio.VoiceFrame);
+                            continue;
+                        }
                         var input=JsonUtility.FromJson<CoopInput>(raw);
                         if(!peers.ContainsKey(id) && input?.joinCode != joinCode) { channel.Dispose(); break; }
                         string identity = channel is SteamDiveChannel relay ? "steam." + relay.Remote : null;
@@ -187,6 +192,7 @@ namespace BelowTheSurface.Multiplayer
         private void RemovePeer(int id)
         {
             if (!peers.Remove(id, out var peer)) return;
+            peer.Diver.Speech?.Release();
             observers.Remove(peer.Diver.Motor.View);
             peer.Diver.Root.SetActive(false);
             Destroy(peer.Diver.Root);

@@ -13,7 +13,8 @@ namespace BelowTheSurface.Multiplayer
         private readonly IntPtr[] packet = new IntPtr[1];
         private readonly bool serverSide;
         private float rateWindow;
-        private int received;
+        private int received, voiceCount;
+        internal readonly byte[] VoiceFrame = new byte[CoopSession.VoiceBytes];
 
         internal HSteamNetConnection Handle { get; }
         internal CSteamID Remote { get; }
@@ -59,13 +60,23 @@ namespace BelowTheSurface.Multiplayer
             {
                 var data = Marshal.PtrToStructure<SteamNetworkingMessage_t>(packet[0]);
                 float now = Time.unscaledTime;
-                if (now >= rateWindow + 1f) { rateWindow = now; received = 0; }
+                if (now >= rateWindow + 1f) { rateWindow = now; received = voiceCount = 0; }
                 if (data.m_cbSize <= 0 || data.m_cbSize > incoming.Length || (serverSide && ++received > 90))
                 {
                     Close("Invalid Steam packet size or rate.");
                     return false;
                 }
                 Marshal.Copy(data.m_pData, incoming, 0, data.m_cbSize);
+                if (incoming[0] == 0xff)
+                {
+                    if (data.m_cbSize != VoiceFrame.Length || ++voiceCount > (serverSide ? 42 : 126))
+                    {
+                        Close("Invalid voice packet size or rate.");
+                        return false;
+                    }
+                    Buffer.BlockCopy(incoming, 0, VoiceFrame, 0, VoiceFrame.Length);
+                    return true;
+                }
                 message = Utf8.GetString(incoming, 0, data.m_cbSize);
                 return true;
             }
@@ -75,6 +86,18 @@ namespace BelowTheSurface.Multiplayer
                 return false;
             }
             finally { SteamNetworkingMessage_t.Release(packet[0]); }
+        }
+
+        internal void SendVoice(byte[] packet)
+        {
+            if (!Connected || Finished) return;
+            var pinned = GCHandle.Alloc(packet, GCHandleType.Pinned);
+            try
+            {
+                SteamNetworkingSockets.SendMessageToConnection(Handle, pinned.AddrOfPinnedObject(),
+                    (uint)packet.Length, Constants.k_nSteamNetworkingSend_UnreliableNoDelay, out _);
+            }
+            finally { pinned.Free(); }
         }
 
         public void Send(string message) => Send(Utf8.GetBytes(message), false);

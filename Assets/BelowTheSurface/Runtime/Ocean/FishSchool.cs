@@ -160,7 +160,10 @@ namespace BelowTheSurface.Ocean
             foreach (var drop in drops)
             {
                 if (!drop.body || !drop.stack.Item.IsFish) continue;
-                float beat = Mathf.Max(0f, Mathf.Sin(Time.time * 6f + drop.id));
+                float angle = Time.time * 6f + drop.id;
+                float beat = Mathf.Max(0f, Mathf.Sin(angle));
+                if (beat == 0 && Mathf.Sin(angle - Time.deltaTime * 6f) > 0)
+                    Player.DiveAudio.Play("Flop", .36f, drop.body.position);
                 var model = drop.body.GetChild(0);
                 model.localPosition = Vector3.up * (.06f * beat * beat);
                 model.localRotation = Quaternion.Euler(0, 0, 26f * beat * Mathf.Sin(Time.time * 14f + drop.id));

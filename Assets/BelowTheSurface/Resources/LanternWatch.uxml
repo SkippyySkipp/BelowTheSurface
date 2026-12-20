@@ -28,10 +28,25 @@
             <ui:Button name="connection-back" text="Back" class="action"/>
         </ui:VisualElement>
         <ui:VisualElement name="graphics" class="page hidden">
-            <ui:Label text="Settings" class="heading"/>
-            <ui:TextField name="username" label="Username" max-length="20"/>
-            <ui:DropdownField name="quality" label="Graphics quality"/>
-            <ui:Toggle name="shadows" label="Shadows"/>
+            <ui:VisualElement class="settings-card">
+                <ui:VisualElement class="settings-tabs">
+                    <ui:Button name="display-tab" text="Display"/>
+                    <ui:Button name="audio-tab" text="Audio"/>
+                </ui:VisualElement>
+                <ui:VisualElement name="display-options">
+                    <ui:TextField name="username" label="Username" max-length="20"/>
+                    <ui:DropdownField name="quality" label="Graphics quality"/>
+                    <ui:Toggle name="shadows" label="Shadows"/>
+                </ui:VisualElement>
+                <ui:VisualElement name="audio-options" class="hidden">
+                    <ui:Slider name="master" label="Master" low-value="0" high-value="1"/>
+                    <ui:Slider name="effects" label="Game sounds" low-value="0" high-value="1"/>
+                    <ui:Slider name="voice" label="Voices" low-value="0" high-value="1"/>
+                    <ui:Toggle name="chat" label="Nearby voice · Hold X"/>
+                    <ui:DropdownField name="mic" label="Microphone"/>
+                    <ui:Button name="output" text="Output  ·  System default"/>
+                </ui:VisualElement>
+            </ui:VisualElement>
             <ui:Button name="graphics-back" text="Back" class="action"/>
         </ui:VisualElement>
     </ui:VisualElement>

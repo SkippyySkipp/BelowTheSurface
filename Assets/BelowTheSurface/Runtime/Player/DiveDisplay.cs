@@ -44,7 +44,6 @@ namespace BelowTheSurface.Player
         internal static string SlotKey(int slot) => "BelowTheSurface.Expedition.v1." + slot;
         private const string QualityKey = "BelowTheSurface.Display.Quality";
         private const string ShadowsKey = "BelowTheSurface.Display.Shadows";
-        private static readonly string[] Presets = { "Low", "Medium", "High" };
         internal static DiveDisplay Active { get; private set; }
         private UniversalRenderPipelineAsset pipeline;
         private RenderPipelineAsset previous;
@@ -66,6 +65,7 @@ namespace BelowTheSurface.Player
         private void Awake()
         {
             Active = this;
+            gameObject.AddComponent<DiveAudio>();
             DontDestroyOnLoad(gameObject);
             previous = QualitySettings.renderPipeline;
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset source)
@@ -117,14 +117,6 @@ namespace BelowTheSurface.Player
             yield return null;
             loading = false;
             operation = null;
-        }
-
-        internal void SettingsControls()
-        {
-            GUILayout.Label("Graphics");
-            int selected = GUILayout.Toolbar(quality, Presets);
-            bool selectedShadows = GUILayout.Toggle(shadows, "Shadows");
-            SetGraphics(selected, selectedShadows);
         }
 
         internal int GraphicsQuality => quality;

@@ -33,6 +33,7 @@ namespace BelowTheSurface.Multiplayer
 
         private sealed class Diver
         {
+            public SpeechPlayer Speech;
             public string Nickname = "Diver";
             public int RemoteLevel = 1;
             public FirstPersonBodyVisuals Visuals { get; }
@@ -87,6 +88,7 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             local = new Diver(motor);
+            DiveAudio.Follow(motor);
             hull = boat.GetComponent<Rigidbody>();
             foreach (var item in local.Inventory.StarterDefinitions.Concat(
                 school.Zones.SelectMany(zone => zone.populations).Select(group => group.species)))
@@ -119,7 +121,6 @@ namespace BelowTheSurface.Multiplayer
                     boat.LoadHold(InventoryKey);
                     RestoreInventory(local, InventoryKey + ".steam.host");
                     RegisterLocalHost("steam.host");
-                    openPanelNextFrame = true;
                 }
                 else
                 {
@@ -209,6 +210,12 @@ namespace BelowTheSurface.Multiplayer
             else if(lan!=null) { UpdateLanHost(); UpdateClient(); }
             else if (server) UpdateServer();
             else UpdateClient();
+            if (enabled && steam)
+            {
+                UpdateVoice();
+                foreach (var peer in peers.Values) peer.Diver.Speech?.Tick();
+                foreach (var avatar in avatars.Values) avatar.Speech?.Tick();
+            }
         }
 
         private void OnDestroy()

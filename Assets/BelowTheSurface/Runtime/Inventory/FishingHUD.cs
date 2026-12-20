@@ -53,6 +53,7 @@ namespace BelowTheSurface.Inventory
                     if (group.species && !species.Contains(group.species)) species.Add(group.species);
             profile.Discovered += Announce;
             profile.Sold += RefreshBalance;
+            profile.Sold += PlaySale;
             close.onClick.AddListener(Close);
             previous.onClick.AddListener(() =>
             {
@@ -144,6 +145,7 @@ namespace BelowTheSurface.Inventory
             if (!profile) return;
             profile.Discovered -= Announce;
             profile.Sold -= RefreshBalance;
+            profile.Sold -= PlaySale;
         }
 
         private void Announce(ItemDefinition item)
@@ -243,6 +245,8 @@ namespace BelowTheSurface.Inventory
             group.alpha = visible ? 1 : 0;
             group.blocksRaycasts = group.interactable = visible;
         }
+
+        private void PlaySale() => BelowTheSurface.Player.DiveAudio.Play("Bell", .24f);
 
         private void OnGUI()
         {
