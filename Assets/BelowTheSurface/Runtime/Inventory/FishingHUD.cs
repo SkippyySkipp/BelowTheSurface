@@ -37,7 +37,7 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private RectTransform upgradeMenu;
         private bool ShopOpen { get; set; }
         private Button equipmentTab, marketTab;
-        private Text stock, journalCount;
+        private Text stock;
         private readonly Text[] shortcuts = new Text[3];
         private readonly Image[] levels = new Image[3];
         private int page, shownHoldCount, shownHoldValue;
@@ -72,7 +72,6 @@ namespace BelowTheSurface.Inventory
                 });
             }
             if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
-            StyleWallet();
             BuildExchange();
             if (profile.Boat && profile.HoseAnchor) BuildSigns();
             UpdateBalance();
@@ -110,37 +109,6 @@ namespace BelowTheSurface.Inventory
             image.color = color;
             image.raycastTarget = false;
             return image;
-        }
-
-        private void StyleWallet()
-        {
-            var wallet = (RectTransform)balance.transform.parent;
-            wallet.sizeDelta = new Vector2(346, 78);
-            wallet.GetComponent<Image>().color = new Color32(9, 28, 47, 240);
-            Place(wallet.Find("Rule"), -4, 0, 2, 44);
-            for (int i = 0; i < 3; i++)
-                Place(Block(wallet, "Journal stripe", i == 2 ? Gold : Mint).transform,
-                    -153 + 7 * i, -9 + i * 4, 4, 12 + i * 8);
-            var caption = Label(wallet, "Balance caption", "BALANCE", 13, Mint);
-            caption.alignment = TextAnchor.MiddleLeft;
-            Place(caption.transform, -68, 16, 112, 20);
-            Place(balance.transform, -68, -10, 112, 34);
-            balance.resizeTextForBestFit = true;
-            balance.resizeTextMinSize = 14;
-            balance.resizeTextMaxSize = 26;
-            var hint = wallet.Find("Journal hint").GetComponent<Text>();
-            hint.text = "Journal";
-            hint.alignment = TextAnchor.MiddleLeft;
-            hint.color = Color.white;
-            Place(hint.transform, 111, 11, 92, 26);
-            journalCount = Label(wallet, "Species found", "", 15, Mint);
-            journalCount.alignment = TextAnchor.MiddleLeft;
-            Place(journalCount.transform, 113, -12, 96, 23);
-            var key = Block(wallet, "Journal key", Slate);
-            key.sprite = wallet.GetComponent<Image>().sprite;
-            key.type = Image.Type.Sliced;
-            Place(key.transform, 32, 0, 36, 38);
-            Place(Label(key.transform, "Shortcut", "J", 20, Mint).transform, 0, 0, 36, 38);
         }
 
         private Button Tab(string caption, float x, bool gear)
@@ -250,7 +218,6 @@ namespace BelowTheSurface.Inventory
         private void UpdateBalance()
         {
             balance.text = "$" + profile.Balance.ToString("N0");
-            journalCount.text = $"{profile.Journal.Count} / {species.Count} found";
             if (Open && market) summary.text = balance.text;
         }
 
@@ -449,7 +416,7 @@ namespace BelowTheSurface.Inventory
 
         public void RefreshOnline()
         {
-            if (!journalCount) return;
+            if (!profile) return;
             UpdateBalance();
             if (Open) Refresh();
         }
