@@ -12,8 +12,55 @@ namespace BelowTheSurface.Multiplayer
             public Diver Diver;
             public int Seat, Revision, SentRevision = -1;
             public string Identity;
+            public int SentCargo = -1, PullTarget;
+            public float RescueUntil;
+            public bool Signalling => Time.unscaledTime < RescueUntil && !Diver.Health.IsDead && !Diver.Motor.Climbing;
             public int Acknowledged;
             public float MovementCredit = MovementStep * 2, LastMoveAt;
+        }
+
+        // One line per boat. Retain its diver until release, death or disconnect.
+        private int rescueTarget;
+        private void UpdateRescue()
+        {
+            if (PlayerHost && peers.TryGetValue(1, out var host))
+            {
+                host.RescueUntil = RescueKey ? Time.unscaledTime + .25f : 0;
+                host.PullTarget = rescueTarget;
+            }
+            if (!peers.TryGetValue(rescueTarget, out var target) || !target.Signalling || !target.Diver.Motor.IsSwimming)
+            {
+                rescueTarget = 0;
+                foreach (var pair in peers)
+                    if (pair.Value.Signalling && pair.Value.Diver.Motor.IsSwimming)
+                    {
+                        rescueTarget = pair.Key;
+                        target = pair.Value;
+                        break;
+                    }
+            }
+            int helpers = 0;
+            foreach (var peer in peers.Values)
+                if (peer.Signalling && peer.PullTarget == rescueTarget && peer.Diver.Motor.OnDeck) helpers++;
+            foreach (var pair in peers)
+            {
+                var motor = pair.Value.Diver.Motor;
+                int side = 0;
+                if (pair.Key == rescueTarget)
+                    side = motor.RopeSide != 0 ? motor.RopeSide : hull.transform.InverseTransformPoint(motor.transform.position).x < 0 ? -1 : 1;
+                motor.SetRescue(hull.transform, side, helpers);
+            }
+            if (PlayerHost) ShowRescue(1, helpers);
+        }
+
+        private bool RescueKey => Application.isFocused && !panel && !local.Motor.MenuOpen && !local.Inventory.IsOpen &&
+            UnityEngine.InputSystem.Keyboard.current?.rKey.isPressed == true;
+
+        private void ShowRescue(int id, int helpers)
+        {
+            local.Interaction.RescueHint = rescueTarget == 0 ? null :
+                id == rescueTarget ? $"Rescue: {helpers}/3 pulling   /   Release R to detach" :
+                local.Motor.OnDeck ? $"Hold R to pull diver   /   {helpers}/3" : null;
         }
 
         private readonly Dictionary<int, Peer> peers = new();
@@ -128,6 +175,8 @@ namespace BelowTheSurface.Multiplayer
                         peer.Acknowledged = input.sequence;
                         if (peer.MovementCredit < MovementStep) break;
                         peer.MovementCredit -= MovementStep;
+                        peer.RescueUntil = input.rescue ? now + .45f : 0;
+                        peer.PullTarget = input.rescueTarget;
                         diver.Motor.StepNetworkInput(new Vector2(Mathf.Clamp(input.x, -1, 1), Mathf.Clamp(input.z, -1, 1)),
                             input.vertical, input.yaw % 360, input.pitch, input.jump, MovementStep);
                     }
@@ -135,6 +184,13 @@ namespace BelowTheSurface.Multiplayer
                 case "select": diver.Inventory.ToggleSlot(input.slot); break;
                 case "swap":
                     if (input.revision == peer.Revision) diver.Inventory.SwapSlots(input.slot, input.specimen);
+                    break;
+                case "deposit":
+                case "withdraw":
+                case "pump":
+                    if (input.revision != peer.Revision || input.cargoRevision != boat.Storage.revision ||
+                        !diver.Profile.CargoAction(input.type, input.slot))
+                        SendTo(id, new CoopState { type = "purchase_feedback", feedback = "Check capacity, balance or changed stock." });
                     break;
                 case "backpack":
                 case "tank":
@@ -153,7 +209,7 @@ namespace BelowTheSurface.Multiplayer
                     break;
                 case "sell":
                     if (input.revision != peer.Revision) break;
-                    if (input.slot == -1) diver.Profile.Sell();
+                    if (input.slot == -1 && input.cargoRevision == boat.Storage.revision) diver.Profile.Sell();
                     else if (input.slot >= 0 && input.slot < diver.Inventory.Slots.Count)
                         diver.Profile.Sell(diver.Inventory.Slots[input.slot], input.specimen);
                     break;
@@ -201,7 +257,6 @@ namespace BelowTheSurface.Multiplayer
         private void PublishWorld()
         {
             var state = new CoopState { type = "world", time = Time.time, boatPoint = hull.position, boatRotation = hull.rotation,
-                holdCount = boat.HoldCount, holdValue = boat.HoldValue,
                 fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
             int index = 0;
             foreach (var pair in peers)
@@ -211,6 +266,8 @@ namespace BelowTheSurface.Multiplayer
                     boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
+                    helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide,
+                    intake = diver.Interaction.LastMotion == Player.DiveInteraction.Motion.Vacuum ? diver.Interaction.Intake?.ItemId : null,
                     onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.UsingVacuum,
                     actionSequence = diver.Interaction.ActionSequence, climb = diver.Motor.Climbing, climbPhase = diver.Motor.ClimbPhase,
                     motion = (int)diver.Interaction.LastMotion, grip = diver.Motor.GripLocal,
@@ -224,6 +281,11 @@ namespace BelowTheSurface.Multiplayer
 
         private void PublishInventory(int id, Peer peer)
         {
+            if (peer.SentCargo != boat.Storage.revision)
+            {
+                SendTo(id, new CoopState { type = "cargo", cargo = boat.Storage });
+                peer.SentCargo = boat.Storage.revision;
+            }
             if (peer.SentRevision == peer.Revision) return;
             var diver = peer.Diver;
             SendTo(id, new CoopState { type = "inventory", selected = diver.Inventory.SelectedIndex, revision = peer.Revision,

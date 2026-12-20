@@ -1573,7 +1573,7 @@ MonoBehaviour:
   swimSwing: 42
   swimFrequency: 4.4
   bodyBob: 0.018
-  hoseMaterial: {fileID: 2100000, guid: a4d07c7bd4601e648bd3a701dc368a58, type: 2}
+  hoseMaterial: {fileID: 2100000, guid: 23d8ddeceb0ac217b7795deed00e4eb5, type: 2}
   nozzleMaterial: {fileID: 2100000, guid: f03a77b1ab5445c46aabf436d0d3b573, type: 2}
 --- !u!114 &303266172
 MonoBehaviour:

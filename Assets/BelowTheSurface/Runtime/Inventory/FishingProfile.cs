@@ -37,7 +37,48 @@ namespace BelowTheSurface.Inventory
         private BoatTestPlayer motor;
         private PlayerVitals vitals;
         public Boats.BoatPrefab Boat { get; private set; }
-        public Transform HoseAnchor => sellingStation;
+        public Transform HoseAnchor { get; private set; }
+        internal enum Station { Market, Gear, Storage }
+        [SerializeField] private Vector3 gearOffset = new(0, .25f, -.72f);
+        [SerializeField] private Vector3 storageOffset = new(-.28f, .33f, -1.48f);
+        internal Vector3 StationPoint(Station station) => sellingStation.TransformPoint(
+            station == Station.Storage ? storageOffset : station == Station.Gear ? gearOffset : Vector3.up * .25f);
+
+        internal Station Focus
+        {
+            get
+            {
+                Station best = Station.Market;
+                float score = -2;
+                for (int i = 0; i < 3; i++)
+                {
+                    var station = (Station)i;
+                    if (!Near(station)) continue;
+                    float aim = Vector3.Dot(motor.View.forward, (StationPoint(station) - motor.View.position).normalized);
+                    if (aim > score) { score = aim; best = station; }
+                }
+                return best;
+            }
+        }
+
+        internal Action<string, int> OnlineCargo;
+        internal bool CargoAction(string action, int index)
+        {
+            if (action == "pump")
+            {
+                if (!Near(Station.Gear) || !HasVacuum) return false;
+                int price = Boat.Cost(index);
+                if (price <= 0 || Balance < price) return false;
+                data.balance -= price;
+                Boat.Upgrade(index);
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
+            return Near(Station.Storage) && Boat.Transfer(inventory, index, action == "deposit");
+        }
+
+        internal float Range => hoseLength + (Boat ? Boat.ExtraLength : 0);
 
         [Serializable] private struct TankTier
         {
@@ -51,7 +92,7 @@ namespace BelowTheSurface.Inventory
         public bool HasVacuum => data.vacuum;
         public bool UsingVacuum => HasVacuum && Boat && sellingStation && motor.IsSwimming &&
             (inventory.SelectedSlot == null || inventory.SelectedSlot.IsEmpty) &&
-            (transform.position - sellingStation.position).sqrMagnitude <= hoseLength * hoseLength;
+            (transform.position - HoseAnchor.position).sqrMagnitude <= Range * Range;
         internal int NextTankPrice => TankLevel < tanks.Length ? tanks[TankLevel].price : 0;
         internal int NextTankCapacity => TankLevel < tanks.Length ? tanks[TankLevel].capacity : 0;
         internal int VacuumPrice => vacuumPrice;
@@ -68,7 +109,7 @@ namespace BelowTheSurface.Inventory
 
         public bool BuyGear(bool vacuum)
         {
-            if (!AtStation || (vacuum ? HasVacuum || !Boat : TankLevel >= tanks.Length)) return false;
+            if (!Near(Station.Gear) || (vacuum ? HasVacuum || !Boat : TankLevel >= tanks.Length)) return false;
             int price = vacuum ? vacuumPrice : tanks[TankLevel].price;
             if (price < 1 || Balance < price) return false;
             data.balance -= price;
@@ -105,7 +146,7 @@ namespace BelowTheSurface.Inventory
 
         public bool BuyBackpack()
         {
-            if (!AtStation || PackMaxed || Balance < UpgradePrice) return false;
+            if (!Near(Station.Gear) || PackMaxed || Balance < UpgradePrice) return false;
             data.balance -= UpgradePrice;
             SetPackLevel(data.packLevel + 1);
             Save();
@@ -147,9 +188,10 @@ namespace BelowTheSurface.Inventory
         public Action<int, int> OnlineSell { get; set; }
         public event Action<ItemDefinition> Discovered;
         public event Action Sold;
-        public bool AtStation => sellingStation && sellingStation.gameObject.activeInHierarchy &&
+        public bool AtStation => Near(Station.Market) || Near(Station.Gear) || Near(Station.Storage);
+        internal bool Near(Station station) => Boat && sellingStation && sellingStation.gameObject.activeInHierarchy &&
             motor.enabled && !motor.IsSwimming && motor.IsGrounded &&
-            (transform.position - sellingStation.position).sqrMagnitude <= stationReach * stationReach;
+            (transform.position - StationPoint(station)).sqrMagnitude <= stationReach * stationReach;
 
         private void Awake()
         {
@@ -157,6 +199,8 @@ namespace BelowTheSurface.Inventory
             motor = GetComponent<BoatTestPlayer>();
             vitals = GetComponent<PlayerVitals>();
             if (sellingStation) Boat = sellingStation.GetComponentInParent<Boats.BoatPrefab>();
+            HoseAnchor = Boat ? Boat.transform.Find("Deck and hull/Bait barrel") : null;
+            if (!HoseAnchor) HoseAnchor = sellingStation;
             Load(profileId);
         }
 
@@ -207,7 +251,7 @@ namespace BelowTheSurface.Inventory
 
         public int Sell(InventorySlot slot = null, int index = -1)
         {
-            if (!AtStation) return 0;
+            if (!Near(Station.Market)) return 0;
             int proceeds = inventory.RemoveCatch(slot, index);
             if (slot == null && Boat) proceeds += Boat.Unload();
             if (proceeds <= 0) return 0;
