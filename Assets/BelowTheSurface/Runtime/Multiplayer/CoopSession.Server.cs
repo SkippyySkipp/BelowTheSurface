@@ -142,7 +142,7 @@ namespace BelowTheSurface.Multiplayer
                     m.Hooked ? "[E] Unclip rescue rope" : "[E] Clip on rescue rope";
             else if (local.Profile.Focus == Station.Anchor)
                 hint = boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold E to raise anchor" : "Hold E to drop anchor";
-            else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Rescue available at bow";
+            else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Rescue available at stern winch";
             local.Interaction.RescueHint = hint;
         }
 
@@ -291,6 +291,7 @@ namespace BelowTheSurface.Multiplayer
                 case "withdraw":
                 case "buyFood":
                 case "fins":
+                case "hull":
                 case "pump":
                     if (input.revision != peer.Revision || input.cargoRevision != boat.Storage.revision ||
                         !diver.Profile.CargoAction(input.type, input.slot))

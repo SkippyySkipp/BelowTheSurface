@@ -229,10 +229,18 @@ namespace BelowTheSurface.Multiplayer
 
         private void UpdateBowVisuals()
         {
-            if (!drum)
+            if (!bronze)
             {
                 bronze = new Material(local.Visuals.DeckMaterial);
                 bronze.mainTexture = null;
+                bronze.color = new Color(.68f, .38f, .14f);
+                var mount = boat.transform.InverseTransformPoint(local.Profile.Outlet);
+                Fitting("Vacuum collar", boat.transform, mount, new Vector3(.17f, .07f, .17f), 0);
+                Fitting("Hose coupling", boat.transform, mount + Vector3.right * .10f,
+                    new Vector3(.11f, .09f, .11f), 90);
+
+                // The Tidefin prefab already carries both static rigs.
+                if (boat.transform.Find("Port anchor")) return;
                 var coil = new GameObject("Rescue rope coil").AddComponent<LineRenderer>();
                 coil.transform.SetParent(boat.transform, false);
                 coil.transform.position = boat.Bow(true);
@@ -247,11 +255,6 @@ namespace BelowTheSurface.Multiplayer
                     float radius = .055f + i * .0014f;
                     coil.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 0, Mathf.Sin(angle) * radius));
                 }
-                bronze.color = new Color(.68f, .38f, .14f);
-                var mount = boat.transform.InverseTransformPoint(local.Profile.Outlet);
-                Fitting("Vacuum collar", boat.transform, mount, new Vector3(.17f, .07f, .17f), 0);
-                Fitting("Hose coupling", boat.transform, mount + Vector3.right * .10f,
-                    new Vector3(.11f, .09f, .11f), 90);
                 drum = new GameObject("Bow winch").transform;
                 drum.SetParent(boat.transform, false);
                 drum.position = boat.Bow(false);
@@ -271,6 +274,7 @@ namespace BelowTheSurface.Multiplayer
                 foreach (int sign in new[] { -1, 1 })
                     Fitting("Fluke", anchorHead, new Vector3(.1f * sign,-.32f,0), new Vector3(.055f,.14f,.055f), -55 * sign);
             }
+            if (!drum) return;
             anchorVisual = Mathf.MoveTowards(anchorVisual, boat.AnchorDown, Time.deltaTime * 2);
             drum.localRotation = Quaternion.Euler(anchorVisual * 1440, 0, 0);
             Vector3 guide = boat.transform.TransformPoint(new Vector3(-.88f,.6f,1.94f));

@@ -133,36 +133,36 @@ Shader "BelowTheSurface/StylizedKelp"
                 normal = normalize(tangent * detail.x + bitangent * detail.y + normal * detail.z);
                 half3 albedo = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, input.uv).rgb;
                 float depth = max(0, _KelpWaterLevel - input.positionWS.y);
-                half deep = smoothstep(15, 75, depth);
+                half deep = smoothstep(2, 60, depth);
                 half nearLight = exp2(-depth * .036);
                 Light sun = GetMainLight();
                 half diffuse = saturate(dot(normal, sun.direction) * .5h + .5h);
-                half transmission = saturate(dot(-normal, sun.direction)) * .27h * nearLight;
+                half transmission = saturate(dot(-normal, sun.direction)) * .14h * nearLight;
                 float3 toEye = GetCameraPositionWS() - input.positionWS;
                 float distance = length(toEye);
                 float range = _KelpDrawRange > 0 ? _KelpDrawRange : 37;
                 float visibility = 1 - smoothstep(range * .64, range, distance);
                 clip(visibility - .001);
                 half3 eyeDir = toEye / max(.001, distance);
-                half edge = pow(1 - saturate(abs(dot(normal, eyeDir))), 3.0h);
-                // Muted golden greens in the upper forest transition into blue-green
-                // algae deeper down. A diffuse backlight keeps the blades readable in fog.
                 half leaf = input.blade.x, tip = input.blade.y, pigment = input.blade.z;
                 half3 tint = lerp(half3(.52h,1.05h,1.44h), half3(1.40h,1.13h,.72h), pigment);
                 albedo *= lerp(half3(1,1,1), tint * (.71h + .63h * tip), leaf);
-                half3 abyss = albedo * half3(.35h,.92h,1.13h) + half3(.004h,.018h,.021h);
-                half3 color = lerp(albedo, abyss, deep);
-                color *= .48h + diffuse * (.48h + .25h * nearLight);
-                color += albedo * nearLight * (.13h + transmission) * half3(.91h,1.08h,.78h);
-                color += color * edge * .24h;
+                // Keep the atlas veins and variation, but filter out the warm pigments
+                // first. Light travelling down and back through water loses red fastest.
+                half luminance = dot(albedo, half3(.2126h, .7152h, .0722h));
+                half3 filtered = lerp(albedo, luminance.xxx, .42h);
+                filtered *= lerp(half3(.79h, .94h, .91h), half3(.24h, .67h, .88h), deep);
+                half3 ambient = lerp(half3(.26h, .33h, .39h), half3(.09h, .16h, .23h), deep);
+                half3 direct = min(sun.color, 1.25h) * nearLight;
+                half3 color = filtered * (ambient + direct * (.19h + .64h * diffuse + transmission));
                 // Thin edges transmit light, with an occasional luminous midrib below the shelf.
                 half across = abs(frac(input.uv.x * 2) - .5h);
                 half margin = smoothstep(.33h,.47h,across);
                 half rib = 1 - smoothstep(.008h,.044h,across);
                 half glint = leaf * (margin + .38h * rib) * tip;
-                color += glint * nearLight * half3(.15h,.23h,.05h) * (.4h + transmission);
+                color += glint * .38h * nearLight * half3(.15h,.23h,.05h) * (.4h + transmission);
                 half pulse = .72h + .28h * sin(_Time.y * .9 - input.positionWS.y * .85 + pigment * 7);
-                color += _DeepGlow.rgb * _GlowStrength * pulse * deep *
+                color += _DeepGlow.rgb * _GlowStrength * pulse * smoothstep(15, 75, depth) * .35h *
                          (glint * (.25h + .75h * pigment) + .4h * leaf * smoothstep(.78h,.98h,tip));
                 // Filtered surface light travels through nearby blades. Restrict it
                 // to shallow water and keep it soft enough to avoid visible grids.
@@ -170,13 +170,13 @@ Shader "BelowTheSurface/StylizedKelp"
                 float wave = sin(dot(q, float2(.73, 1.27)) + _Time.y * .6 +
                                  sin(dot(q, float2(1.7, -.48)) - _Time.y * .32));
                 half caustic = smoothstep(.78h, 1.0h, wave) * nearLight * nearLight;
-                color += albedo * caustic * half3(.13h,.21h,.11h);
-                // Deep pigments remain legible up close without lighting the surrounding water.
-                color += deep * albedo * half3(.025h,.12h,.17h);
+                color += filtered * direct * caustic * .12h;
                 if (_BTS_Underwater > .5)
                 {
                     half3 haze = UnderwaterBackground(-eyeDir);
-                    color = lerp(haze, MixFogColor(color, haze, input.fog), visibility);
+                    // Gradual water attenuation starts well before the forest draw cutoff.
+                    half3 clarity = exp2(-distance * half3(.115h, .062h, .045h));
+                    color = lerp(haze, MixFogColor(color, haze, input.fog), clarity * visibility);
                     return half4(color, 1);
                 }
                 return half4(MixFog(color, input.fog), 1);

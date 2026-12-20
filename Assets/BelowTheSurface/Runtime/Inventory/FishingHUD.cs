@@ -30,7 +30,10 @@ namespace BelowTheSurface.Inventory
         private readonly List<ItemDefinition> species = new();
         private readonly List<(InventorySlot slot, int index)> catches = new();
         private bool market, pump, deposit, deck, food;
-        private Button deckTab, foodTab;
+        private Button deckTab, foodTab, hullTab, buyHull;
+        private GameObject hullCard;
+        private Text hullStats;
+        private bool hull;
         private FishingProfile.Station station;
         private bool StorageOpen => market && station == FishingProfile.Station.Storage;
         private readonly List<int> cargoRows = new();
@@ -119,29 +122,32 @@ namespace BelowTheSurface.Inventory
             tab.onClick.AddListener(() =>
             {
                 if (StorageOpen) deposit = gear;
-                else { food = deck = false; pump = !gear; }
+                else { hull = food = deck = false; pump = !gear; }
                 page = 0;
                 Refresh();
             });
-            Place(tab.transform, x, 159, 208, 44);
+            Place(tab.transform, x, 159, 160, 44);
             var label = tab.GetComponentInChildren<Text>(true);
             label.text = caption;
-            label.fontSize = 19;
-            Place(label.transform, 0, 0, 204, 42);
+            label.fontSize = 17;
+            Place(label.transform, 0, 0, 158, 42);
             return tab;
         }
 
         private void BuildExchange()
         {
-            equipmentTab = Tab("Diving equipment", -308, true);
-            marketTab = Tab("Fish market", -88, false);
-            deckTab = Tab("Boat gear", 126, false);
-            foodTab = Tab("Fish food", 322, false);
-            Place(foodTab.transform, 322, 159, 180, 44);
+            equipmentTab = Tab("Dive gear", -332, true);
+            marketTab = Tab("Fish market", -166, false);
+            deckTab = Tab("Boat gear", 0, false);
+            foodTab = Tab("Fish food", 332, false);
+            hullTab = Tab("Boat upgrades", 166, false);
+            hullTab.onClick.RemoveAllListeners();
+            hullTab.onClick.AddListener(() => { hull = true; food = deck = pump = false; Refresh(); });
+            BuildHullCard();
             foodTab.onClick.RemoveAllListeners();
-            foodTab.onClick.AddListener(() => { food = true; deck = pump = false; Refresh(); });
+            foodTab.onClick.AddListener(() => { food = true; hull = deck = pump = false; Refresh(); });
             deckTab.onClick.RemoveAllListeners();
-            deckTab.onClick.AddListener(() => { deck = true; food = pump = false; Refresh(); });
+            deckTab.onClick.AddListener(() => { deck = true; hull = food = pump = false; Refresh(); });
             stock = Label(panel.transform, "Storage summary", "", 18, Mint);
             stock.alignment = TextAnchor.MiddleRight;
             Place(stock.transform, 218, 159, 386, 44);
@@ -153,6 +159,52 @@ namespace BelowTheSurface.Inventory
                 levels[i] = Block(track.transform, "Purchased", Mint);
                 levels[i].rectTransform.pivot = new Vector2(0, .5f);
             }
+        }
+
+        private void BuildHullCard()
+        {
+            var card = Block(panel.transform, "Crownfin upgrade", Ink);
+            hullCard = card.gameObject;
+            Place(card.transform, 0, -37, 824, 326);
+            var preview = new GameObject("Crownfin portrait", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            preview.transform.SetParent(card.transform, false);
+            preview.texture = profile.Boat ? profile.Boat.CrownfinPreview : null;
+            preview.raycastTarget = false;
+            Place(preview.transform, -158, 0, 478, 292);
+            var heading = Label(card.transform, "Vessel", "Crownfin", 30, Gold);
+            Place(heading.transform, 246, 106, 300, 46);
+            hullStats = Label(card.transform, "Capacities", "", 19, Color.white);
+            Place(hullStats.transform, 246, 16, 300, 126);
+            buyHull = Instantiate(close, card.transform, false);
+            buyHull.name = "Upgrade shared boat";
+            buyHull.onClick = new Button.ButtonClickedEvent();
+            buyHull.onClick.AddListener(() =>
+            {
+                if (Open && ShopOpen && hull && !profile.Boat.HasCrownfin) CargoAction("hull", 0);
+            });
+            Place(buyHull.transform, 246, -97, 272, 52);
+            var caption = buyHull.GetComponentInChildren<Text>(true);
+            caption.fontSize = 20;
+            Place(caption.transform, 0, 0, 264, 50);
+            hullCard.SetActive(false);
+        }
+
+        private void RefreshHull()
+        {
+            var boat = profile.Boat;
+            bool owned = boat.HasCrownfin;
+            hullStats.text = owned
+                ? $"In service\nCargo   {boat.Capacity} slots\nBarrel   {boat.VacuumCapacity} fish"
+                : $"Upgrade from Tidefin\nCargo   {boat.Capacity}  →  {boat.CrownfinCapacity} slots\nBarrel   {boat.VacuumCapacity}  →  {boat.CrownfinBarrelCapacity} fish";
+            bool affordable = profile.Balance >= boat.CrownfinPrice;
+            buyHull.interactable = !owned && affordable;
+            buyHull.image.color = owned ? Slate : Mint;
+            var label = buyHull.GetComponentInChildren<Text>(true);
+            label.color = owned ? Mint : Ink;
+            label.text = owned ? "Owned" : $"Upgrade   ${boat.CrownfinPrice:N0}";
+            footer.text = owned ? "Crownfin is the crew’s current boat." :
+                affordable ? "Upgrade for the whole crew. All cargo and gear carry over." :
+                $"Earn ${boat.CrownfinPrice - profile.Balance:N0} more to upgrade the crew’s boat.";
         }
 
         private static void SelectTab(Button tab, bool selected)
@@ -208,6 +260,10 @@ namespace BelowTheSurface.Inventory
 
         private void RefreshGear()
         {
+            hullCard.SetActive(hull);
+            for (int i = 0; i < levels.Length; i++)
+                rows[i].icon.transform.parent.gameObject.SetActive(!hull);
+            if (hull) { RefreshHull(); return; }
             bool personal = !deck && !pump && !food;
             for (int i = 0; i < levels.Length; i++)
             {
@@ -263,7 +319,7 @@ namespace BelowTheSurface.Inventory
                     GearRow(i, names[i], details[i], boat.Level(i), boat.MaxLevel(i), boat.Cost(i));
                     if (!profile.HasVacuum) rows[i].sell.interactable = false;
                 }
-                footer.text = profile.HasVacuum ? "Shared boat upgrades" : "Buy a fish vacuum under Diving equipment first.";
+                footer.text = profile.HasVacuum ? "Shared boat upgrades" : "Buy a fish vacuum under Dive gear first.";
                 return;
             }
             stock.text = $"Backpack    {inventory.FishCount} / {inventory.FishCapacity} fish";
@@ -419,7 +475,7 @@ namespace BelowTheSurface.Inventory
             inventory.MenuOpen = true;
             motor.SetMenuOpen(true);
             station = sell ? profile.Focus : FishingProfile.Station.Market;
-            food = deck = deposit = pump = false;
+            hull = food = deck = deposit = pump = false;
             ShowStationPage(sell && station == FishingProfile.Station.Gear);
         }
 
@@ -430,13 +486,15 @@ namespace BelowTheSurface.Inventory
             panel.SetActive(true);
             panel.transform.SetAsLastSibling();
             title.text = !market ? "Dive journal" : shop ? "Upgrade shop" : StorageOpen ? "Boat storage" : "Fish market";
-            equipmentTab.GetComponentInChildren<Text>(true).text = shop ? "Diving equipment" : "Deposit";
-            marketTab.GetComponentInChildren<Text>(true).text = shop ? "Vacuum upgrades" : "Withdraw";
+            equipmentTab.GetComponentInChildren<Text>(true).text = shop ? "Dive gear" : "Deposit";
+            marketTab.GetComponentInChildren<Text>(true).text = shop ? "Vacuum" : "Withdraw";
             equipmentTab.gameObject.SetActive(shop || StorageOpen);
             marketTab.gameObject.SetActive(shop || StorageOpen);
             stock.gameObject.SetActive(market && !shop);
             deckTab.gameObject.SetActive(shop);
             foodTab.gameObject.SetActive(shop);
+            hullTab.gameObject.SetActive(shop);
+            hullCard.SetActive(false);
             SelectTab(equipmentTab, shop);
             SelectTab(marketTab, !shop);
             previous.gameObject.SetActive(!shop);
@@ -567,9 +625,10 @@ namespace BelowTheSurface.Inventory
             {
                 shownRevision = profile.Boat.Storage.revision;
                 bool left = StorageOpen ? deposit : !pump;
-                SelectTab(equipmentTab, !food && !deck && left);
-                SelectTab(marketTab, !food && !deck && !left);
+                SelectTab(equipmentTab, !hull && !food && !deck && left);
+                SelectTab(marketTab, !hull && !food && !deck && !left);
                 SelectTab(foodTab, food);
+                SelectTab(hullTab, hull);
                 SelectTab(deckTab, deck);
                 if (StorageOpen) { RefreshStorage(); return; }
             }

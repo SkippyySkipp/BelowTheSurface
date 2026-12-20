@@ -7,8 +7,10 @@ from math import sin,cos,pi,sqrt,atan2
 from mathutils import Vector as V
 from collections import defaultdict
 
-here=Path(__file__).resolve().parent
-tmp=here.parents[1]/'Library/Tidefin'
+# Sister ships may reuse this loft, trim layout and LOD exporter with a separate atlas.
+here=Path(globals().get('ship_source',__file__)).resolve().parent
+ship=here.name
+tmp=here.parents[1]/'Library'/ship
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
 scene.unit_settings.system='METRIC'
@@ -31,10 +33,10 @@ def mat(name):
     m=bpy.data.materials.new(name)
     m.use_nodes=True
     return m,m.node_tree.nodes.get('Principled BSDF'),m.node_tree
-body,bs,tree=mat('Tidefin')
+body,bs,tree=mat(ship)
 bs.inputs['Roughness'].default_value=.76
 for label in ['Color','Normal']:
-    im=bpy.data.images.load(str(tmp/f'Tidefin_{label}.png'))
+    im=bpy.data.images.load(str(tmp/f'{ship}_{label}.png'))
     im.pack()
     node=tree.nodes.new('ShaderNodeTexImage')
     node.image=im
@@ -695,7 +697,7 @@ def export(levels,seal):
         active=bpy.context.selected_objects[0]
         bpy.context.view_layer.objects.active=active
         if len(objects)>1:bpy.ops.object.join()
-        active.name='Tidefin_LOD'+str(i) if i<3 else 'WaterSeal'
+        active.name=ship+'_LOD'+str(i) if i<3 else 'WaterSeal'
         active.data.name=active.name
         bm=bmesh.new()
         bm.from_mesh(active.data)
@@ -711,7 +713,7 @@ def export(levels,seal):
         out.append(active)
         active.select_set(False)
     for ob in out:ob.select_set(True)
-    bpy.ops.export_scene.fbx(filepath=str(tmp/'Tidefin.fbx'),use_selection=True,
+    bpy.ops.export_scene.fbx(filepath=str(tmp/f'{ship}.fbx'),use_selection=True,
         global_scale=1,apply_unit_scale=True,apply_scale_options='FBX_SCALE_ALL',
         use_space_transform=True,bake_space_transform=True,axis_forward='-Z',axis_up='Y',
         object_types={'MESH'},mesh_smooth_type='OFF',use_triangles=True,
@@ -751,9 +753,9 @@ def deliver():
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active=levels[0][0]
     bpy.ops.file.pack_all()
-    scene.render.filepath='//Tidefin.png'
-    bpy.ops.wm.save_as_mainfile(filepath=str(here/'Tidefin.blend'),compress=True)
-    picture('Tidefin')
+    scene.render.filepath=f'//{ship}.png'
+    bpy.ops.wm.save_as_mainfile(filepath=str(here/f'{ship}.blend'),compress=True)
+    picture(ship)
     if 'review' in sys.argv:
         for level in [1,2]:
             craft.hide_render=True
