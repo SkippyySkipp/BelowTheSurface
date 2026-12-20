@@ -33,6 +33,8 @@ namespace BelowTheSurface.Multiplayer
 
         private sealed class Diver
         {
+            public string Nickname = "Diver";
+            public int RemoteLevel = 1;
             public FirstPersonBodyVisuals Visuals { get; }
             public BoatTestPlayer Motor { get; }
             public PlayerInventory Inventory { get; }
@@ -110,7 +112,11 @@ namespace BelowTheSurface.Multiplayer
                         Disconnect("Could not start the Steam relay listener. Check Steam and try again.");
                         return;
                     }
+                    local.Nickname = steam.DisplayName;
                     local.Profile.Load("steam.host");
+                    PlayerPrefs.SetInt(InventoryKey + ".used", 1);
+                    PlayerPrefs.Save();
+                    boat.LoadHold(InventoryKey);
                     RestoreInventory(local, InventoryKey + ".steam.host");
                     RegisterLocalHost("steam.host");
                     openPanelNextFrame = true;

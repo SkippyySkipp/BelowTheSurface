@@ -24,7 +24,8 @@ namespace BelowTheSurface.Player
         [SerializeField, Min(.1f)] private float catchInterval = .35f;
         private float nextCatch;
         public int ActionSequence { get; private set; }
-        public bool LastActionClimb { get; private set; }
+        public enum Motion { Grab, Climb, Scoop, Vacuum }
+        public Motion LastMotion { get; private set; }
         private float CatchReach => profile.UsingVacuum ? suctionReach : reach;
         private float feedbackUntil;
         private FishingHUD hud;
@@ -46,6 +47,7 @@ namespace BelowTheSurface.Player
 
         private void LateUpdate()
         {
+            if (motor.Climbing) { Show(null); return; }
             if (inventory.MenuOpen && (!hud || !hud.Open)) return;
             var keyboard = Keyboard.current;
             bool pressed = keyboard != null && keyboard[interact].wasPressedThisFrame;
@@ -127,7 +129,7 @@ namespace BelowTheSurface.Player
 
         public string ExecuteNetworkAction(bool drop)
         {
-            if (!motor.enabled || !school) return null;
+            if (!motor.enabled || motor.Climbing || !school) return null;
             if (drop)
             {
                 school.Drop(inventory, eye, motor.IsSwimming);
@@ -147,7 +149,7 @@ namespace BelowTheSurface.Player
         private string PickUp(int index)
         {
             if (!school.PickUp(index, inventory)) return "Inventory full";
-            LastActionClimb = false;
+            LastMotion = Motion.Grab;
             ActionSequence++;
             return "Items recovered";
         }
@@ -159,15 +161,15 @@ namespace BelowTheSurface.Player
             if (!school.Catch(index, inventory, vacuum ? profile : null))
                 return vacuum ? "Boat hold full" : "Inventory full";
             nextCatch = Time.time + catchInterval;
-            LastActionClimb = false;
+            LastMotion = vacuum ? Motion.Vacuum : Motion.Scoop;
             ActionSequence++;
             return (vacuum ? "Boat hold +1   " : "+1   ") + school.SpeciesAt(index).DisplayName;
         }
 
         private void Climb()
         {
-            motor.Board(entry);
-            LastActionClimb = true;
+            if (!motor.BeginClimb(entry.root)) return;
+            LastMotion = Motion.Climb;
             ActionSequence++;
         }
 

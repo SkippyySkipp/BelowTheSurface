@@ -172,6 +172,7 @@ namespace BelowTheSurface.Multiplayer
             }
             int seat = Enumerable.Range(0, Capacity).First(index => !peers.Values.Any(p => p.Seat == index));
             var diver = SpawnDiver(seat, true);
+            diver.Nickname = SteamDiveLobby.CleanName(input.nickname);
             diver.Profile.Load("coop." + key);
             if(PlayerHost) RestoreInventory(diver,InventoryKey+"."+key);
             var peer = new Peer { Diver = diver, Seat = seat, Identity = key, LastMoveAt = Time.unscaledTime };
@@ -205,7 +206,9 @@ namespace BelowTheSurface.Multiplayer
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
                     onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.UsingVacuum,
-                    actionSequence = diver.Interaction.ActionSequence, climb = diver.Interaction.LastActionClimb,
+                    actionSequence = diver.Interaction.ActionSequence, climb = diver.Motor.Climbing, climbPhase = diver.Motor.ClimbPhase,
+                    motion = (int)diver.Interaction.LastMotion, grip = diver.Motor.GripLocal,
+                    nickname = diver.Nickname, level = diver.Profile.Level,
                     pitch = diver.Motor.Pitch, movement = diver.Motor.MovementAmount, grounded = diver.Motor.IsGrounded,
                     swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
                     health = diver.Health.CurrentHealth };

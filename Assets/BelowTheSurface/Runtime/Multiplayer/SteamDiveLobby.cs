@@ -16,7 +16,7 @@ namespace BelowTheSurface.Multiplayer
         private const string GameMarker = "below-the-surface/2e8c1c49";
         private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
         // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
-        private const string Protocol = "1";
+        private const string Protocol = "3";
         private const int VirtualPort = 21367;
         private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
         {
@@ -122,6 +122,18 @@ namespace BelowTheSurface.Multiplayer
         private static bool InMenu => SceneManager.GetActiveScene().name == "LoadingScreen" &&
             DiveDisplay.Active && !DiveDisplay.Active.IsLoading;
 
+        internal int SelectedSlot { get; set; }
+        internal const string NameKey = "BTS.DiverName";
+        internal string DisplayName => CleanName(PlayerPrefs.GetString(NameKey,
+            Ready ? SteamFriends.GetPersonaName() : "Diver"));
+
+        internal static string CleanName(string value)
+        {
+            if (string.IsNullOrWhiteSpace(value)) return "Diver";
+            string name = new string(value.Where(c => char.IsLetterOrDigit(c) || " _-.".Contains(c)).Take(20).ToArray()).Trim();
+            return name.Length == 0 ? "Diver" : name;
+        }
+
         internal void Host()
         {
             if (!Initialize() || Busy) return;
@@ -217,7 +229,7 @@ namespace BelowTheSurface.Multiplayer
             Status = "";
             previousBackgroundSetting = Application.runInBackground;
             Application.runInBackground = true;
-            DiveDisplay.SaveSlot = 0;
+            DiveDisplay.SaveSlot = Hosting ? SelectedSlot : 0;
             DiveDisplay.SessionError = null;
             DiveDisplay.Active.LoadDive();
         }
@@ -339,6 +351,7 @@ namespace BelowTheSurface.Multiplayer
             previousBackgroundSetting = null;
             lobby = owner = CSteamID.Nil;
             Hosting = false;
+            DiveDisplay.SaveSlot = 0;
         }
 
         private void OnDestroy()

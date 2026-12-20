@@ -12,6 +12,16 @@ namespace BelowTheSurface.Player
         [SerializeField] private Transform view;
         [SerializeField] private SwimAnimationController swimAnimation;
 
+        [Header("Boarding")]
+        [SerializeField, Range(1f, 3f)] private float climbSeconds = 1.85f;
+        private Transform climbBoat;
+        private Vector3 approach, landing, outward;
+        private float climbTime, initialYaw, initialPitch;
+        public Vector3 GripLocal { get; private set; }
+        public Vector3 Grip => climbBoat.TransformPoint(GripLocal);
+        public float ClimbPhase { get; private set; }
+        public bool Climbing => climbBoat != null;
+
         [Header("Walking")]
         [SerializeField, Min(0f)] private float moveSpeed = 4.2f;
         [SerializeField, Min(0f)] private float groundAcceleration = 20f;
@@ -103,6 +113,11 @@ namespace BelowTheSurface.Player
 
         private void Update()
         {
+            if (Climbing)
+            {
+                if (!Replica) AdvanceClimb();
+                return;
+            }
             skipLookThisFrame = false;
             if (!ServerControlled && !RemoteAvatar && !menuOpen)
             {
@@ -124,9 +139,83 @@ namespace BelowTheSurface.Player
             swimAnimation = animation;
         }
 
+        public bool BeginClimb(Transform boat)
+        {
+            if (Climbing) return false;
+            float nearest = float.PositiveInfinity;
+            Vector3 swimmer = boat.InverseTransformPoint(transform.position);
+            foreach (var rail in boat.GetComponentsInChildren<BoxCollider>())
+            {
+                if (rail.name is not ("Gunwale" or "Quarter" or "Bow rail" or "Transom")) continue;
+                Vector3 half = rail.size * .5f;
+                Vector3 local = rail.transform.InverseTransformPoint(transform.position) - rail.center;
+                bool stern = rail.name == "Transom";
+                float limit = Mathf.Max(0, (stern ? half.x : half.z) - .2f);
+                Vector3 top = stern ? new Vector3(Mathf.Clamp(local.x, -limit, limit), half.y, 0)
+                    : new Vector3(0, half.y, Mathf.Clamp(local.z, -limit, limit));
+                Vector3 grip = rail.transform.TransformPoint(rail.center + top);
+                Vector3 side = stern ? Vector3.back : Vector3.right * Mathf.Sign(boat.InverseTransformPoint(grip).x);
+                if (Vector3.Dot(swimmer, side) < 0) continue;
+                float distance = Vector3.ProjectOnPlane(grip - transform.position, Vector3.up).sqrMagnitude;
+                if (distance >= nearest) continue;
+                nearest = distance;
+                GripLocal = boat.InverseTransformPoint(grip);
+                outward = side;
+            }
+            if (float.IsInfinity(nearest)) return false;
+            climbBoat = boat;
+            approach = boat.InverseTransformPoint(transform.position);
+            landing = new Vector3(Mathf.Clamp(GripLocal.x, -.21f, .21f), .06f, Mathf.Clamp(GripLocal.z, -1.52f, 1.38f));
+            initialYaw = transform.eulerAngles.y;
+            initialPitch = pitch;
+            climbTime = Time.time;
+            ClimbPhase = 0;
+            BoardingRevision++;
+            controller.enabled = false;
+            groundPlatform = null;
+            IsSwimming = IsGrounded = false;
+            MovementAmount = verticalVelocity = 0;
+            movementVelocity = Vector3.zero;
+            lastJumpPressedTime = lastGroundedTime = float.NegativeInfinity;
+            return true;
+        }
+
+        private void AdvanceClimb()
+        {
+            float t = ClimbPhase = Mathf.Clamp01((Time.time - climbTime) / climbSeconds);
+            float Ease(float a, float b) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, t));
+            Vector3 normal = climbBoat.TransformDirection(outward);
+            Vector3 hang = Grip + normal * .41f - Vector3.up * 1.42f;
+            Vector3 point = Vector3.Lerp(climbBoat.TransformPoint(approach), hang, Ease(0, .28f));
+            // Pull close, press down on the rim, then swing the legs across.
+            point += (Vector3.up * .83f - normal * .23f) * Ease(.28f, .59f);
+            point += Vector3.up * .68f * Ease(.55f, .78f);
+            Vector3 deck = climbBoat.TransformPoint(landing);
+            float height = Mathf.Lerp(point.y, deck.y, Ease(.8f, 1));
+            point = Vector3.Lerp(point, deck, Ease(.59f, .93f));
+            point.y = height;
+            transform.position = point;
+            float yaw = Quaternion.LookRotation(-normal).eulerAngles.y;
+            RestoreLook(Quaternion.Euler(0, Mathf.LerpAngle(initialYaw, yaw, Ease(0, .26f)), 0),
+                Mathf.Lerp(initialPitch, 32, Ease(0, .28f)) + 22 * Ease(.3f, .6f) - 36 * Ease(.65f, 1));
+            if (t < 1) return;
+            climbBoat = null;
+            controller.enabled = true;
+            verticalVelocity = -1;
+        }
+
+        public void SetReplicaClimb(Transform boat, Vector3 grip, float phase)
+        {
+            climbBoat = boat;
+            GripLocal = grip;
+            ClimbPhase = phase;
+            if (!RemoteAvatar) controller.enabled = !boat;
+        }
+
         // Boarding should not carry underwater momentum or the old ground contact onto the deck.
         public void Board(Transform entry)
         {
+            climbBoat = null;
             BoardingRevision++;
             controller.enabled = false;
             transform.SetPositionAndRotation(entry.position, Quaternion.Euler(0, entry.eulerAngles.y, 0));
@@ -149,6 +238,7 @@ namespace BelowTheSurface.Player
 
         public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds)
         {
+            if (Climbing) return;
             stepSeconds = seconds;
             simulationTime += seconds;
             transform.rotation = Quaternion.Euler(0, yaw, 0);

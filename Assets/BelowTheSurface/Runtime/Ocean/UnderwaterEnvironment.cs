@@ -25,6 +25,53 @@ namespace BelowTheSurface.Ocean
         private Color initialSunColor;
         private float initialSunIntensity;
 
+        [Header("Day and night (OceanTest)")]
+        [SerializeField, Min(.1f)] private float dayMinutes = 20;
+        [SerializeField, Range(0, 24)] private float startHour = 9;
+        private Material cycleSky, originalSky;
+        private float exposure, ambientIntensity;
+        private Quaternion sunRotation;
+        private bool cycle;
+
+        private void OnEnable()
+        {
+            cycle = gameObject.scene.name == "OceanTest" && sun;
+            if (!cycle) return;
+            sunRotation = sun.transform.rotation;
+            ambientIntensity = RenderSettings.ambientIntensity;
+            originalSky = RenderSettings.skybox;
+            if (originalSky && originalSky.HasProperty("_Exposure"))
+            {
+                cycleSky = new Material(originalSky);
+                exposure = cycleSky.GetFloat("_Exposure");
+                RenderSettings.skybox = cycleSky;
+            }
+        }
+
+        private void UpdateDay(float seconds, bool submerged)
+        {
+            float angle = Mathf.Repeat(startHour / 24f + seconds / (60f * Mathf.Max(.1f, dayMinutes)), 1f) * 360 - 90;
+            float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
+            float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.12f, .45f, altitude));
+            float brightness = Mathf.Lerp(.12f, 1, light);
+            sun.transform.rotation = Quaternion.Euler(angle < 0 || angle > 180 ? angle + 180 : angle, sunRotation.eulerAngles.y, 0);
+            if (!submerged)
+            {
+                Color dusk = Color.Lerp(new Color(.42f,.59f,1), new Color(1,.52f,.27f),
+                    Mathf.InverseLerp(-.12f, .04f, altitude));
+                sun.color = Color.Lerp(dusk, initialSunColor, Mathf.InverseLerp(.04f, .48f, altitude));
+                sun.intensity = initialSunIntensity * brightness;
+            }
+            else
+            {
+                sun.intensity *= brightness;
+                RenderSettings.ambientLight *= brightness;
+                if (causticLight) causticLight.intensity *= brightness;
+            }
+            RenderSettings.ambientIntensity = ambientIntensity * brightness;
+            if (cycleSky) cycleSky.SetFloat("_Exposure", exposure * brightness);
+        }
+
         private void Awake()
         {
             initialAmbientMode = RenderSettings.ambientMode;
@@ -97,12 +144,28 @@ namespace BelowTheSurface.Ocean
 
             Shader.SetGlobalFloat("_BTS_Underwater", underwater ? 1f : 0f);
             Shader.SetGlobalFloat("_BTS_ViewerDepth", Mathf.Max(0f, depth));
+            if (cycle) UpdateDay(waveTime, underwater);
             wasUnderwater = underwater;
         }
 
         private void OnDisable()
         {
             if (wasUnderwater) RestoreSurfaceLighting();
+            if (cycle)
+            {
+                if (sun)
+                {
+                    sun.transform.rotation = sunRotation;
+                    sun.color = initialSunColor;
+                    sun.intensity = initialSunIntensity;
+                }
+                RenderSettings.ambientIntensity = ambientIntensity;
+                if (cycleSky)
+                {
+                    RenderSettings.skybox = originalSky;
+                    Destroy(cycleSky);
+                }
+            }
             wasUnderwater = false;
             Shader.SetGlobalFloat("_BTS_Underwater", 0f);
             Shader.SetGlobalFloat("_BTS_ViewerDepth", 0f);

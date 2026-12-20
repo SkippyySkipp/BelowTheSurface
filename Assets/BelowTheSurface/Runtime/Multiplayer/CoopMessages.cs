@@ -15,7 +15,7 @@ namespace BelowTheSurface.Multiplayer
     [Serializable] internal sealed class CoopInput
     {
         public string joinCode;
-        public string type, identity;
+        public string type, identity, nickname;
         public int sequence;
         public int version, slot, specimen, revision;
         public float x, z, vertical, yaw, pitch;
@@ -40,7 +40,10 @@ namespace BelowTheSurface.Multiplayer
         public float yaw, pitch, movement, oxygen, depth, health;
         public bool swimming, grounded;
         public bool onDeck, vacuum, climb;
-        public int actionSequence;
+        public int actionSequence, motion, level;
+        public string nickname;
+        public Vector3 grip;
+        public float climbPhase;
     }
 
     [Serializable] internal sealed class CoopState

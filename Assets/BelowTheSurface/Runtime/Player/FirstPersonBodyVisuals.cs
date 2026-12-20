@@ -45,14 +45,18 @@ namespace BelowTheSurface.Player
         private Transform nozzle;
         private int actionSequence;
         private float actionStart = -10f;
-        private bool climbing;
+        private DiveInteraction.Motion motion;
+        private Vector3 cameraRest;
+        private Quaternion netAlignment;
+        public void SetInitialAction(int sequence) => actionSequence = sequence;
+
         public bool NetworkVacuum { get; set; }
 
-        public void ObserveAction(int sequence, bool climb)
+        public void ObserveAction(int sequence, DiveInteraction.Motion next)
         {
             if (sequence == actionSequence) return;
             actionSequence = sequence;
-            climbing = climb;
+            motion = next;
             actionStart = Time.time;
         }
         public bool ThirdPerson { get; set; }
@@ -102,6 +106,7 @@ namespace BelowTheSurface.Player
             foreach (var arms in GetComponentsInChildren<SwimAnimationController>(true))
                 if (arms.transform != transform) arms.gameObject.SetActive(false);
 
+            cameraRest = view.localPosition;
             body = Instantiate(diverModel, transform, false).transform;
             body.name = "First Person Body";
             harness = body.Find("Harness");
@@ -149,6 +154,7 @@ namespace BelowTheSurface.Player
 
         private void OnDisable()
         {
+            if (body && !ThirdPerson && view) view.localPosition = cameraRest;
             if (inventory != null) inventory.Changed -= Equip;
         }
 
@@ -172,6 +178,18 @@ namespace BelowTheSurface.Player
             held = Instantiate(equipped.HeldModel, right.glove, false).transform;
             held.localScale = Vector3.one * equipped.HeldScale;
             held.localPosition = equipped.GripOffset;
+            if (next.ItemId == "fishing_net")
+            {
+                // Fit the imported handle-to-rim axis independently of FBX units.
+                held.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                Bounds bounds = new Bounds(Vector3.zero, Vector3.zero);
+                foreach (var part in held.GetComponentsInChildren<Renderer>())
+                    bounds.Encapsulate(part.bounds);
+                netAlignment = Quaternion.FromToRotation(bounds.center.normalized, Vector3.forward);
+                float netScale = .85f / Mathf.Max(.001f, bounds.size.x, bounds.size.y, bounds.size.z);
+                held.localScale *= netScale;
+                held.localPosition = Vector3.zero;
+            }
         }
 
         private void Tint(int index, Color color)
@@ -199,27 +217,78 @@ namespace BelowTheSurface.Player
 
             Pose(left, -1, down, breath);
             Pose(right, 1, down, breath);
-            if (!movement.Replica) ObserveAction(interaction.ActionSequence, interaction.LastActionClimb);
-            float progress = Mathf.Clamp01((Time.time - actionStart) / (climbing ? .85f : .4f));
-            if (progress < 1)
+            if (!movement.Replica) ObserveAction(interaction.ActionSequence, interaction.LastMotion);
+            const float duration = .68f;
+            float t = Mathf.Clamp01((Time.time - actionStart) / duration);
+            float reach = t < 1 ? Mathf.Sin(Mathf.PI * t) : 0;
+            Vector3 eyeOffset = Vector3.zero;
+            float sweep = 0;
+            if (held && held.gameObject.activeSelf == movement.Climbing)
+                held.gameObject.SetActive(!movement.Climbing);
+            if (movement.Climbing)
             {
-                float reach = Mathf.Sin(Mathf.PI * progress);
-                right.sleeve.Rotate(-55f * reach, 0, 0);
-                right.forearm.Rotate(36f * reach, 0, 0);
-                if (climbing)
-                {
-                    left.sleeve.Rotate(-68f * Mathf.Sin(Mathf.PI * progress * progress), 0, 0);
-                    left.thigh.Rotate(-32f * reach, 0, 0);
-                    body.localPosition += Vector3.down * (.38f * (1 - progress));
-                }
+                float p = movement.ClimbPhase;
+                float Ease(float a, float b) => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(a, b, p));
+                float brace = Ease(.27f, .55f) * (1 - Ease(.7f, .97f));
+                float knee = Ease(.42f, .72f) * (1 - Ease(.78f, 1));
+                harness.Rotate(32 * brace, 0, 0);
+                left.thigh.Rotate(-105 * knee, 0, 0);
+                left.shin.Rotate(95 * knee, 0, 0);
+                right.thigh.Rotate(-48 * brace, 0, 0);
+                right.shin.Rotate(70 * brace, 0, 0);
+                PlantHand(left, -1, Ease(.02f, .26f) * (1 - Ease(.52f, .73f)));
+                PlantHand(right, 1, Ease(.08f, .3f) * (1 - Ease(.56f, .8f)));
+                eyeOffset = Vector3.forward * (.13f * brace) - Vector3.up * (.24f * knee);
             }
-            UpdateHose(ThirdPerson ? NetworkVacuum : profile.UsingVacuum);
+            else if (reach > 0 && motion == DiveInteraction.Motion.Grab)
+            {
+                eyeOffset = new Vector3(0, -.42f, .14f) * reach;
+                body.localPosition += Vector3.down * (.28f * reach);
+                harness.Rotate(48 * reach, 0, 0);
+                left.thigh.Rotate(-46 * reach, 0, 0);
+                right.thigh.Rotate(-46 * reach, 0, 0);
+                left.shin.Rotate(70 * reach, 0, 0);
+                right.shin.Rotate(70 * reach, 0, 0);
+                right.forearm.localRotation = Quaternion.Slerp(right.forearm.localRotation, Quaternion.identity, reach);
+            }
+            else if (motion == DiveInteraction.Motion.Scoop)
+            {
+                sweep = Mathf.Sin(t * 2 * Mathf.PI) * reach;
+                right.sleeve.Rotate(24 * sweep, -35 * reach, 0);
+                right.forearm.Rotate(45 * reach, 0, 0);
+            }
+            if (!ThirdPerson) view.localPosition = cameraRest + eyeOffset;
+            UpdateHose(!movement.Climbing && (ThirdPerson ? NetworkVacuum : profile.UsingVacuum));
             if (held != null)
             {
+                if (equipped.ItemId == "fishing_net")
+                {
+                    held.rotation = transform.rotation * Quaternion.Euler(pitch - 14 + 30 * sweep, -10 - 32 * reach, 0) * netAlignment;
+                    return;
+                }
                 // Keep the label facing the diver while the palm carries the item.
                 held.rotation = transform.rotation * Quaternion.Euler(down * 69f, 0, 2f * breath)
                     * equipped.GripRotation;
             }
+        }
+
+        // Solve shoulder and elbow against a grip that moves with the hull.
+        private void PlantHand(Side arm, int side, float weight)
+        {
+            Vector3 shoulder = arm.sleeve.position;
+            Vector3 target = movement.Grip + transform.right * (.24f * side) + Vector3.up * .035f;
+            target = Vector3.Lerp(arm.glove.position, target, weight);
+            Vector3 upper = arm.forearm.position - shoulder;
+            float a = upper.magnitude;
+            float b = Vector3.Distance(arm.forearm.position, arm.glove.position);
+            Vector3 axis = (target - shoulder).normalized;
+            float d = Mathf.Clamp(Vector3.Distance(target, shoulder), Mathf.Abs(a - b) + .001f, a + b);
+            float along = (a * a - b * b + d * d) / (2 * d);
+            Vector3 pole = Vector3.ProjectOnPlane(transform.right * side - transform.up, axis).normalized;
+            Vector3 elbow = axis * along + pole * Mathf.Sqrt(Mathf.Max(0, a * a - along * along));
+            arm.sleeve.rotation = Quaternion.FromToRotation(upper, elbow) * arm.sleeve.rotation;
+            arm.forearm.rotation = Quaternion.FromToRotation(arm.glove.position - arm.forearm.position,
+                target - arm.forearm.position) * arm.forearm.rotation;
         }
 
         private void UpdateHose(bool active)
@@ -281,7 +350,13 @@ namespace BelowTheSurface.Player
                 elbow = -58f + down * 12f;
                 sweep = 11f;
             }
-            if (!ThirdPerson)
+            if (carrying && equipped.ItemId == "fishing_net")
+            {
+                shoulder = -52 + Mathf.DeltaAngle(0, view.localEulerAngles.x) * .75f;
+                elbow = -52;
+                sweep = 6;
+            }
+            else if (!ThirdPerson)
             {
                 float idle = (1f - swim) * (1f - stride);
                 shoulder += idle * (carrying ? 12f : 28f);

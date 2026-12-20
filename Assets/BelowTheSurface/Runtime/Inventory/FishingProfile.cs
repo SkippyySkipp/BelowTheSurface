@@ -111,6 +111,16 @@ namespace BelowTheSurface.Inventory
             return true;
         }
 
+        public int TotalCaught
+        {
+            get
+            {
+                int total = 0;
+                foreach (var entry in data.journal) total += entry.caught;
+                return total;
+            }
+        }
+        public int Level => 1 + TotalCaught / 10;
         public long Balance => data.balance;
 #if UNITY_EDITOR
         [ContextMenu("Developer/Reset upgrades")]

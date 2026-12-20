@@ -13,6 +13,13 @@
             <ui:Button name="quit" text="Quit" class="action"/>
             <ui:Label name="steam-status" class="error"/>
         </ui:VisualElement>
+        <ui:VisualElement name="saves" class="page hidden">
+            <ui:Label text="Choose an expedition" class="heading"/>
+            <ui:Button name="slot0" class="action"/>
+            <ui:Button name="slot1" class="action"/>
+            <ui:Button name="slot2" class="action"/>
+            <ui:Button name="save-back" text="Back" class="action"/>
+        </ui:VisualElement>
         <ui:VisualElement name="connection" class="page hidden">
             <ui:Label name="connection-title" class="heading"/>
             <ui:TextField name="code" label="Private beta code" max-length="96" password="true"/>
@@ -22,6 +29,7 @@
         </ui:VisualElement>
         <ui:VisualElement name="graphics" class="page hidden">
             <ui:Label text="Settings" class="heading"/>
+            <ui:TextField name="username" label="Username" max-length="20"/>
             <ui:DropdownField name="quality" label="Graphics quality"/>
             <ui:Toggle name="shadows" label="Shadows"/>
             <ui:Button name="graphics-back" text="Back" class="action"/>

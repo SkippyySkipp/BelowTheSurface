@@ -15,6 +15,8 @@ namespace BelowTheSurface.Boats
         [SerializeField, Min(0)] private int upgradeLevel;
 
         private Rigidbody body;
+        private Quaternion restRotation;
+        private bool Anchored => lockHorizontalMovement && !allowDriving;
         private Vector3[] buoyancyPoints;
 
         public BoatProfile Profile => profile;
@@ -24,6 +26,7 @@ namespace BelowTheSurface.Boats
         private void Awake()
         {
             body = GetComponent<Rigidbody>();
+            restRotation = body.rotation;
             ApplyProfile();
         }
 
@@ -53,6 +56,7 @@ namespace BelowTheSurface.Boats
         public void SetDrivingEnabled(bool enabled)
         {
             allowDriving = enabled;
+            body.isKinematic = Anchored;
         }
 
         public void SetUpgradeLevel(int level)
@@ -66,6 +70,7 @@ namespace BelowTheSurface.Boats
                 return;
 
             body.mass = profile.mass;
+            body.isKinematic = Anchored;
             body.linearDamping = profile.airDrag;
             body.angularDamping = profile.rigidbodyAngularDrag;
             body.interpolation = RigidbodyInterpolation.Interpolate;
@@ -78,10 +83,39 @@ namespace BelowTheSurface.Boats
             buoyancyPoints = profile.buoyancyPoints;
         }
 
+        // A kinematic deck carries characters but never receives collision impulses.
+        private void FollowWater()
+        {
+            float height = 0;
+            Vector3 normal = Vector3.zero;
+            int count = 0;
+            foreach (Vector3 point in buoyancyPoints)
+            {
+                Vector3 offset = restRotation * point;
+                if (!WaterHeightSampler.TrySample(body.position + offset, out WaterSample water)) continue;
+                height += water.height - offset.y - profile.targetSubmersion / Mathf.Max(.1f, profile.buoyancyMultiplier);
+                normal += water.normal;
+                count++;
+            }
+            if (count == 0) return;
+            Vector3 target = body.position;
+            target.y = height / count;
+            Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, 7f * Mathf.Deg2Rad, 0);
+            float blend = 1f - Mathf.Exp(-4f * Time.fixedDeltaTime);
+            body.MovePosition(Vector3.Lerp(body.position, target, blend));
+            body.MoveRotation(Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend));
+        }
+
         private void FixedUpdate()
         {
             if (profile == null || buoyancyPoints == null || buoyancyPoints.Length == 0)
                 return;
+
+            if (Anchored)
+            {
+                FollowWater();
+                return;
+            }
 
             // Each point is a damped spring sized from the actual rigidbody mass.
             // This keeps identical tuning stable across differently sized boats.

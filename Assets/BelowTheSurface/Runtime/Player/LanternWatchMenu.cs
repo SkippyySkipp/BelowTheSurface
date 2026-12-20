@@ -11,7 +11,7 @@ namespace BelowTheSurface.Player
     {
         private PanelSettings panel;
         private Texture2D shade;
-        private VisualElement home;
+        private VisualElement home, saves;
         private VisualElement connection;
         private VisualElement graphics;
         private TextField code;
@@ -71,7 +71,37 @@ namespace BelowTheSurface.Player
             returnMessage = DiveDisplay.SessionError;
             DiveDisplay.SessionError = null;
             steam = SteamDiveLobby.Get();
-            hostButton.clicked += () => { returnMessage = null; steam.Host(); };
+            saves = root.Q("saves");
+            hostButton.clicked += () => Show(saves);
+            root.Q<Button>("save-back").clicked += () => Show(home);
+            for (int i = 0; i < 3; i++)
+            {
+                int slot = i == 0 ? 0 : 100 + i;
+                var button = saves.Q<Button>("slot" + i);
+                string key = DiveDisplay.SlotKey(slot);
+                bool used = PlayerPrefs.HasKey(key + ".inventory.used") ||
+                    PlayerPrefs.HasKey(key + ".profile.steam.host") || PlayerPrefs.HasKey(key + ".inventory.steam.host");
+                button.text = $"Save {i + 1}   ·   {(used ? "Continue" : "Empty")}";
+                button.clicked += () =>
+                {
+                    Show(home);
+                    returnMessage = null;
+                    steam.SelectedSlot = slot;
+                    steam.Host();
+                };
+            }
+            var username = graphics.Q<TextField>("username");
+            username.value = steam.DisplayName;
+            username.RegisterValueChangedCallback(evt =>
+            {
+                if (string.IsNullOrWhiteSpace(evt.newValue)) PlayerPrefs.DeleteKey(SteamDiveLobby.NameKey);
+                else PlayerPrefs.SetString(SteamDiveLobby.NameKey, SteamDiveLobby.CleanName(evt.newValue));
+            });
+            username.RegisterCallback<FocusOutEvent>(_ =>
+            {
+                username.SetValueWithoutNotify(steam.DisplayName);
+                PlayerPrefs.Save();
+            });
             joinButton.clicked += () => { returnMessage = null; steam.JoinInvitation(); };
             renderButton.clicked += () => OpenConnection(root, "Render Beta");
             root.Q<Button>("settings").clicked += () => Show(graphics);
@@ -108,6 +138,7 @@ namespace BelowTheSurface.Player
 
         private void Show(VisualElement page)
         {
+            saves.EnableInClassList("hidden", page != saves);
             home.EnableInClassList("hidden", page != home);
             connection.EnableInClassList("hidden", page != connection);
             graphics.EnableInClassList("hidden", page != graphics);

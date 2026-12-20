@@ -15,23 +15,35 @@ namespace BelowTheSurface.Boats
         public BoatAttachmentPoint[] AttachmentPoints => attachmentPoints;
 
         [SerializeField, Min(1)] private int holdCapacity = 100;
-        private readonly System.Collections.Generic.List<(Inventory.ItemDefinition species, Inventory.FishCatch specimen)> hold = new();
+        private string holdKey;
+        internal void LoadHold(string key)
+        {
+            holdKey = key;
+            HoldCount = PlayerPrefs.GetInt(key + ".count");
+            HoldValue = PlayerPrefs.GetInt(key + ".value");
+        }
         public int HoldCount { get; private set; }
         public int HoldValue { get; private set; }
-        internal void SetHoldSummary(int count, int value) { HoldCount = count; HoldValue = value; }
+        internal void SetHoldSummary(int count, int value)
+        {
+            HoldCount = count;
+            HoldValue = value;
+            if (holdKey == null) return;
+            PlayerPrefs.SetInt(holdKey + ".count", count);
+            PlayerPrefs.SetInt(holdKey + ".value", value);
+            PlayerPrefs.Save();
+        }
 
         internal bool Store(Inventory.ItemDefinition species, Inventory.FishCatch specimen)
         {
-            if (hold.Count >= holdCapacity) return false;
-            hold.Add((species, specimen));
-            SetHoldSummary(hold.Count, HoldValue + specimen.price);
+            if (HoldCount >= holdCapacity) return false;
+            SetHoldSummary(HoldCount + 1, HoldValue + specimen.price);
             return true;
         }
 
         internal int Unload()
         {
             int value = HoldValue;
-            hold.Clear();
             SetHoldSummary(0, 0);
             return value;
         }
