@@ -291,6 +291,7 @@ namespace BelowTheSurface.Multiplayer
                 case "withdraw":
                 case "buyFood":
                 case "fins":
+                case "hullStorage":
                 case "hull":
                 case "pump":
                     if (input.revision != peer.Revision || input.cargoRevision != boat.Storage.revision ||

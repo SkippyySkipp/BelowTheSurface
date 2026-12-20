@@ -94,10 +94,20 @@ namespace BelowTheSurface.Inventory
                 Sold?.Invoke();
                 return true;
             }
+            if (action == "hullStorage")
+            {
+                int cost = Boat.CrownfinStorageCost;
+                if (index != 0 || !Near(Station.Gear) || cost <= 0 || Balance < cost) return false;
+                data.balance -= cost;
+                Boat.UpgradeCrownfinStorage();
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
             if (action == "pump" || action == "hull")
             {
                 bool hull = action == "hull";
-                if (!Near(Station.Gear) || (!hull && index < 3 && !HasVacuum)) return false;
+                if (!Near(Station.Gear) || (!hull && (index < 3 && !HasVacuum || index == 0 && Boat.HasCrownfin))) return false;
                 int price = hull ? Boat.CrownfinPrice : Boat.Cost(index);
                 if (price <= 0 || Balance < price) return false;
                 if (hull)

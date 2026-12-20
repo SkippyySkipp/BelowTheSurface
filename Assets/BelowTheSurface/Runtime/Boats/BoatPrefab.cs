@@ -31,7 +31,7 @@ namespace BelowTheSurface.Boats
             public List<Cargo> contents = new();
             public bool crownfin;
             public int legacyCount, legacyValue, revision;
-            public int capacityLevel, lengthLevel, speedLevel, rescueLevel, dropLevel, reelLevel;
+            public int capacityLevel, crownfinStorageLevel, lengthLevel, speedLevel, rescueLevel, dropLevel, reelLevel;
         }
 
         [Header("Crownfin upgrade")]
@@ -40,12 +40,25 @@ namespace BelowTheSurface.Boats
         [SerializeField] private Texture2D crownfinPreview;
         [SerializeField] private BoxCollider canopy;
         [SerializeField, Min(1)] private int crownfinPrice = 12000;
-        [SerializeField, Min(0)] private int cargoBonus = 25, barrelBonus = 15;
+        [SerializeField] private int[] crownfinCapacities = { 40, 75, 100 };
+        [SerializeField] private int[] crownfinStoragePrices = { 3500, 8500 };
         internal Texture2D CrownfinPreview => crownfinPreview;
         internal int CrownfinPrice => crownfinPrice;
         internal bool HasCrownfin => Storage.crownfin;
-        internal int CrownfinCapacity => holdCapacity + cargoBonus;
-        internal int CrownfinBarrelCapacity => Mathf.Min(CrownfinCapacity, BaseBarrelCapacity + barrelBonus);
+        internal int CrownfinStorageLevel => Mathf.Clamp(Storage.crownfinStorageLevel, 0, CrownfinStorageMax);
+        private int CrownfinStorageMax => Mathf.Max(0, Mathf.Min(crownfinStoragePrices.Length, crownfinCapacities.Length - 1));
+        private int CrownfinCapacityAt(int tier) => crownfinCapacities.Length == 0 ? 40 : Mathf.Max(1, crownfinCapacities[tier]);
+        internal int CrownfinStartingCapacity => CrownfinCapacityAt(0);
+        internal int CrownfinNextCapacity => CrownfinCapacityAt(Mathf.Min(CrownfinStorageLevel + 1, CrownfinStorageMax));
+        internal int CrownfinStorageCost => HasCrownfin && CrownfinStorageLevel < CrownfinStorageMax
+            ? crownfinStoragePrices[CrownfinStorageLevel] : 0;
+
+        internal void UpgradeCrownfinStorage()
+        {
+            if (CrownfinStorageCost <= 0) return;
+            Storage.crownfinStorageLevel = CrownfinStorageLevel + 1;
+            SaveHold();
+        }
 
         // Replace only the painted hull meshes. Keep the LOD group, water mask, deck
         // stations, scene-specific fittings and the live rigidbody on the same objects.
@@ -124,15 +137,15 @@ namespace BelowTheSurface.Boats
         [SerializeField, Min(.1f)] private float speedBonus = .5f;
         internal Hold Storage { get; private set; } = new();
         internal System.Func<string, ItemDefinition> Resolve;
-        internal int Capacity => HasCrownfin ? CrownfinCapacity : holdCapacity;
+        internal int Capacity => HasCrownfin ? CrownfinCapacityAt(CrownfinStorageLevel) : holdCapacity;
         private int BaseBarrelCapacity => vacuumCapacities.Length == 0 ? 0 :
             vacuumCapacities[Mathf.Clamp(Storage.capacityLevel, 0, vacuumCapacities.Length - 1)];
-        internal int VacuumCapacity => HasCrownfin ? CrownfinBarrelCapacity : Mathf.Min(holdCapacity, BaseBarrelCapacity);
+        internal int VacuumCapacity => HasCrownfin ? Capacity : Mathf.Min(holdCapacity, BaseBarrelCapacity);
         internal float ExtraLength => extraMetres * Storage.lengthLevel;
         internal float Speed => 1 + speedBonus * Storage.speedLevel;
         public int HoldCount => Storage.legacyCount + Storage.contents.Count;
         public int HoldValue => Storage.legacyValue + Storage.contents.Sum(c => c.fish.price);
-        internal int VacuumCount => Storage.legacyCount + Storage.contents.Count(c => c.vacuum);
+        internal int VacuumCount => HasCrownfin ? HoldCount : Storage.legacyCount + Storage.contents.Count(c => c.vacuum);
         internal int Level(int row) => row switch { 0 => Storage.capacityLevel, 1 => Storage.lengthLevel,
             2 => Storage.speedLevel, 3 => Storage.rescueLevel, 4 => Storage.dropLevel, _ => Storage.reelLevel };
         private int[] Prices(int row) => row switch { 0 => storagePrices, 1 => lengthPrices, 2 => speedPrices,

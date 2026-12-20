@@ -106,7 +106,7 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
-            if (motor.IsSwimming && keyboard?.spaceKey.wasPressedThisFrame == true && CanBoard())
+            if (motor.IsSwimming && keyboard?.spaceKey.isPressed == true && CanBoard())
             {
                 if (OnlineBoard != null) OnlineBoard();
                 else Climb();
@@ -238,9 +238,7 @@ namespace BelowTheSurface.Player
         internal bool CanBoard()
         {
             if (!entry || vitals.HeadUnderwater) return false;
-            Vector3 p = entry.root.InverseTransformPoint(transform.position);
-            float end = Mathf.Clamp(p.z, -2.1f, 2.1f);
-            return new Vector2(p.x, p.z - end).sqrMagnitude < 2.1f * 2.1f;
+            return motor.FindBoardingGrip(entry.root, out _, out _);
         }
 
         internal string RescueHint { get; set; }

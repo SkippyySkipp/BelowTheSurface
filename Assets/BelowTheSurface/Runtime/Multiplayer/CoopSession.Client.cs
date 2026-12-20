@@ -25,12 +25,15 @@ namespace BelowTheSurface.Multiplayer
         private readonly List<CoopState> frames = new(6);
         private float playback, holdStart, holdDuration, nextHold;
         private bool boarding;
+        private float nextBoardRequest;
         private Vector3 beforeStep, correction;
         private bool stepped;
 
         private void UpdateBoardHold(bool held)
         {
             if (!boarding) return;
+            // Wait for the host to acknowledge the climb before timing completion.
+            if (held && !local.Motor.Climbing) return;
             bool complete = Time.time - holdStart >= holdDuration;
             if (held && !complete && Time.unscaledTime < nextHold) return;
             Send(new CoopInput { type = !held ? "releaseBoard" : complete ? "finishBoard" : "holding" });
@@ -299,6 +302,8 @@ namespace BelowTheSurface.Multiplayer
                 { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = boat.Storage.revision });
             local.Interaction.OnlineBoard = () =>
             {
+                if (Time.unscaledTime < nextBoardRequest) return;
+                nextBoardRequest = Time.unscaledTime + .45f;
                 boarding = true;
                 holdStart = Time.time;
                 holdDuration = local.Motor.ClimbSeconds;
@@ -363,6 +368,12 @@ namespace BelowTheSurface.Multiplayer
                 local.Motor.SetRescue(boat, pose.ropeSide, pose.helpers);
                     if (pose.climb)
                     {
+                        if (!local.Motor.Climbing)
+                        {
+                            boarding = true;
+                            holdStart = Time.time;
+                            holdDuration = local.Motor.ClimbSeconds;
+                        }
                         stepped = false;
                         correction = Vector3.zero;
                         unacknowledged.Clear();
