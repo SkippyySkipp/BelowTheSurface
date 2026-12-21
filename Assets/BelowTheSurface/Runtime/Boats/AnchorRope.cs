@@ -15,6 +15,8 @@ namespace BelowTheSurface.Boats
         readonly bool hasEye;
         bool stowed, planted;
         Vector3 restingPoint;
+        static readonly Vector3 RailOffset = new(-.069f, .204f, .117f);
+        static readonly Vector3 DropOffset = new(-.26f, .09f, 0);
 
         internal AnchorRope(BoatPrefab boat, Transform drum, Transform anchor, Material fallback, bool authored)
         {
@@ -26,7 +28,7 @@ namespace BelowTheSurface.Boats
             var hub = hull.InverseTransformPoint(drum.position);
             // Tangent to the wound hemp on the inboard side, then over the cap rail.
             feed = authored ? hub + new Vector3(.066f, .018f, .07f) : hub;
-            rail = authored ? hub + new Vector3(-.069f, .204f, .117f) : stow + Vector3.up * .22f;
+            rail = authored ? hub + RailOffset : stow + Vector3.up * .22f;
             source = boat.RiggingSource;
             line = new GameObject("Anchor rope").AddComponent<MeshRenderer>();
             line.transform.SetParent(hull, false);
@@ -42,7 +44,24 @@ namespace BelowTheSurface.Boats
             if (mesh) Object.Destroy(mesh);
         }
 
-        internal void Update(float progress, float clock)
+        // The host can run without any renderers. Resolve the landing once, in world space,
+        // so delayed clients and late joiners see the anchor on the same patch of ground.
+        internal static Vector3 Landing(BoatPrefab boat)
+        {
+            var hull = boat.transform;
+            var winch = hull.Find("Port anchor/Windlass");
+            if (!winch) return Vector3.zero;
+            return Bottom(winch.position + hull.TransformVector(RailOffset + DropOffset), hull.lossyScale.y * .524f);
+        }
+
+        static Vector3 Bottom(Vector3 point, float height)
+        {
+            float bed = Seafloor.Height(point);
+            point.y = float.IsFinite(bed) ? Mathf.Min(point.y, bed + height) : point.y - 110f;
+            return point;
+        }
+
+        internal void Update(float progress, float clock, Vector3 anchorBottom)
         {
             // Hull upgrades replace the materials on the same renderer.
             if (source && source.sharedMaterial != line.sharedMaterial)
@@ -52,24 +71,24 @@ namespace BelowTheSurface.Boats
             float release = Mathf.SmoothStep(0, 1, progress / .1f);
             float drop = Mathf.InverseLerp(.1f, 1, progress);
             float swing = Mathf.Sin(clock * 2.35f) * Mathf.Sin(drop * Mathf.PI);
-            Vector3 clear = rail + new Vector3(-.26f, .09f, 0);
+            Vector3 clear = rail + DropOffset;
             Vector3 point = hull.TransformPoint(Vector3.Lerp(stow, clear, release));
             point += Vector3.up * (.09f * Mathf.Sin(release * Mathf.PI));
             point += (hull.forward * .11f + hull.right * .042f) * swing;
             if (drop > 0)
             {
                 // Keep the iron still on the bottom as the floating hull pitches.
-                if (planted && drop == 1 &&
+                if (drop == 1 && anchorBottom != Vector3.zero)
+                    point = anchorBottom;
+                else if (planted && drop == 1 &&
                     Vector3.ProjectOnPlane(point - restingPoint, Vector3.up).sqrMagnitude < 4)
                     point = restingPoint;
                 else
                 {
-                    float bed = Seafloor.Height(point);
                     float height = (hasEye ? .524f : .42f) * hull.lossyScale.y;
-                    float travel = float.IsFinite(bed) ? Mathf.Max(0, point.y - bed - height) : 110f;
-                    point.y -= travel * drop;
-                    restingPoint = point;
+                    point = Vector3.Lerp(point, Bottom(point, height), drop);
                 }
+                restingPoint = point;
             }
             planted = drop == 1;
             var hanging = Quaternion.LookRotation(Vector3.ProjectOnPlane(hull.forward, Vector3.up))

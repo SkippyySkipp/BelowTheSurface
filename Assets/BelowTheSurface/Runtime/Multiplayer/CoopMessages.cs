@@ -61,7 +61,7 @@ namespace BelowTheSurface.Multiplayer
         public float time, anchorDown, weatherStart;
         public int direction;
         public long balance;
-        public Vector3 boatPoint;
+        public Vector3 boatPoint, anchorBottom;
         public Quaternion boatRotation;
         public DiverPose[] divers;
         public CoopSession.DiveState dive;

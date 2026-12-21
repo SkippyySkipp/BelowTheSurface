@@ -344,6 +344,7 @@ namespace BelowTheSurface.Multiplayer
             frames.Add(state);
             world = state;
             boat.AnchorDown = state.anchorDown;
+            anchorBottom = state.anchorBottom;
             boat.WinchDirection = state.direction;
             rescueTarget = 0;
             int helpers = 0;

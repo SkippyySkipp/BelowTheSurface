@@ -210,6 +210,7 @@ namespace BelowTheSurface.Multiplayer
 
         private Transform drum, anchorHead;
         private AnchorRope anchorRope;
+        private Vector3 anchorBottom;
         private Material bronze;
         private float anchorVisual;
         private Quaternion drumRest;
@@ -291,7 +292,7 @@ namespace BelowTheSurface.Multiplayer
             if (!drum || !anchorHead) return;
             anchorVisual = Mathf.MoveTowards(anchorVisual, boat.AnchorDown, Time.deltaTime * 2);
             drum.localRotation = drumRest * Quaternion.Euler(anchorVisual * 1440, 0, 0);
-            anchorRope.Update(anchorVisual, OceanRenderer.Active ? OceanRenderer.Active.WaveTime : Time.time);
+            anchorRope.Update(anchorVisual, OceanRenderer.Active ? OceanRenderer.Active.WaveTime : Time.time, anchorBottom);
         }
 
         private void Update()

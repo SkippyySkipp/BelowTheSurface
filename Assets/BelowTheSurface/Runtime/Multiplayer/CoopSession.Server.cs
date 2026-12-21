@@ -127,6 +127,7 @@ namespace BelowTheSurface.Multiplayer
             boat.AnchorDown = Mathf.MoveTowards(boat.AnchorDown, drop ? 1 : 0,
                 Time.deltaTime * speed / (drop ? boat.dropSeconds : boat.reelSeconds));
             if (boat.AnchorDown != (drop ? 1 : 0)) return;
+            anchorBottom = drop ? Boats.AnchorRope.Landing(boat) : Vector3.zero;
             boat.WinchDirection = 0;
             foreach (var peer in peers.Values)
                 if (peer.Diver.Motor.DeckWork != 0) peer.FinishedStroke = true;
@@ -380,7 +381,7 @@ namespace BelowTheSurface.Multiplayer
             var state = new CoopState { type = "world", time = Time.time, boatPoint = hull.position, boatRotation = hull.rotation,
                 floorSeed = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.FloorSeed : 0,
                 weatherStart = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.WeatherStart : 0,
-                anchorDown = boat.AnchorDown, direction = boat.WinchDirection,
+                anchorDown = boat.AnchorDown, anchorBottom = anchorBottom, direction = boat.WinchDirection,
                 dive = dive, fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
             int index = 0;
             foreach (var pair in peers)

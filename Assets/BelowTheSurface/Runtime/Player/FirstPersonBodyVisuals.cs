@@ -332,8 +332,9 @@ namespace BelowTheSurface.Player
             float reach = t < 1 ? Mathf.Sin(Mathf.PI * t) : 0;
             Vector3 eyeOffset = Vector3.zero;
             float sweep = 0;
-            if (held && held.gameObject.activeSelf == movement.Climbing)
-                held.gameObject.SetActive(!movement.Climbing);
+            bool handsBusy = movement.Climbing || movement.DeckWork != 0;
+            if (held && held.gameObject.activeSelf == handsBusy)
+                held.gameObject.SetActive(!handsBusy);
             if (movement.Climbing)
             {
                 float p = movement.ClimbPhase;
@@ -407,7 +408,7 @@ namespace BelowTheSurface.Player
                 Vector3 shake = new(Mathf.Sin(Time.time*43), Mathf.Sin(Time.time*57), 0);
                 view.localPosition = cameraRest + eyeOffset + transform.InverseTransformVector(RenderOffset) + shake*amplitude;
             }
-            UpdateHose(!movement.Climbing && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand));
+            UpdateHose(!handsBusy && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand));
             if (held != null)
             {
                 if (equipped.ItemId == "fishing_net")

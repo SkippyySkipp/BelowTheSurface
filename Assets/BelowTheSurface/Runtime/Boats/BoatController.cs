@@ -23,12 +23,13 @@ namespace BelowTheSurface.Boats
         }
         private Rigidbody body;
         private Quaternion restRotation;
-        private bool Anchored => lockHorizontalMovement && !allowDriving;
+        private bool Anchored => (expedition && expedition.AnchorDown >= 1) ||
+            (lockHorizontalMovement && !allowDriving);
         private Vector3[] buoyancyPoints;
 
         public BoatProfile Profile => profile;
         public int UpgradeLevel => upgradeLevel;
-        public bool DrivingEnabled => allowDriving;
+        public bool DrivingEnabled => allowDriving && !Anchored;
 
         private void Awake()
         {
@@ -127,6 +128,11 @@ namespace BelowTheSurface.Boats
             if (profile == null || buoyancyPoints == null || buoyancyPoints.Length == 0)
                 return;
 
+            if (body.isKinematic != Anchored)
+            {
+                if (Anchored) restRotation = Quaternion.Euler(0, body.rotation.eulerAngles.y, 0);
+                body.isKinematic = Anchored;
+            }
             if (Anchored)
             {
                 FollowWater();
