@@ -18,43 +18,17 @@ namespace BelowTheSurface.Player
         [SerializeField, Range(5, 45)] private float aimAngle = 21;
         private PlayerInventory inventory;
         private PlayerVitals vitals;
-        private PlayerHealth health;
         private BoatTestPlayer motor;
         private FishingProfile profile;
         [SerializeField, Min(1)] private float suctionReach = 5f;
         [SerializeField, Min(.1f)] private float catchInterval = .35f;
-        private float nextCatch, nextFood;
-        [SerializeField, Min(1)] private float foodCooldown = 20f;
-        internal System.Action OnlineFood;
-        internal bool RescuePickerOpen { get; set; }
-        internal System.Func<bool, string> DiveAction;
-        internal void PlayDiveAction(bool scoop)
-        {
-            LastMotion = scoop ? Motion.Scoop : Motion.Pearl;
-            ActionSequence++;
-        }
-        private bool CanFeed => motor.enabled && motor.IsSwimming && vitals.HeadUnderwater &&
-            !motor.Climbing && school && inventory.SelectedSlot?.Item?.IsFood == true && !inventory.SelectedSlot.IsEmpty;
-
-        internal string Feed()
-        {
-            if (!CanFeed) return null;
-            if (Time.time < nextFood) return $"Fish food ready in {Mathf.CeilToInt(nextFood - Time.time)}s";
-            nextFood = Time.time + foodCooldown;
-            var portion = inventory.SelectedSlot;
-            school.ScatterFood(eye, portion.Item.EffectAmount);
-            inventory.RemoveOne(portion);
-            return "Fish food scattered";
-        }
+        private float nextCatch;
         public int ActionSequence { get; private set; }
-        public enum Motion { Grab, Climb, Scoop, Vacuum, Pearl }
-        internal ItemDefinition Intake { get; private set; }
-        public Motion LastMotion { get; private set; }
+        public bool LastActionClimb { get; private set; }
         private float CatchReach => profile.UsingVacuum ? suctionReach : reach;
         private float feedbackUntil;
         private FishingHUD hud;
         private ItemDefinition targetItem;
-        private bool aimingAtFish;
         private string feedback, boardHint, catchHint, marketHint, pickupHint;
         public System.Action<bool> OnlineAction { get; set; }
 
@@ -62,34 +36,16 @@ namespace BelowTheSurface.Player
         {
             inventory = GetComponent<PlayerInventory>();
             vitals = GetComponent<PlayerVitals>();
-            health = GetComponent<PlayerHealth>();
             motor = GetComponent<BoatTestPlayer>();
             profile = GetComponent<FishingProfile>();
-            InteractionText.Apply(prompt, 30, 780, 1.65f);
-            boardHint = "Hold Space to climb aboard";
+            boardHint = $"[ {interact} ]   Climb aboard";
             hud = GetComponent<FishingHUD>();
-            marketHint = $"[ {interact} ]   Fish market";
+            marketHint = $"[ {interact} ]   Upgrade shop";
             pickupHint = $"[ {interact} ]   Pick up";
-        }
-
-        private void OnGUI()
-        {
-            if (Event.current.type != EventType.Repaint || !motor || !motor.enabled || motor.ServerControlled ||
-                motor.RemoteAvatar || motor.MenuOpen || inventory.IsOpen || Cursor.lockState != CursorLockMode.Locked ||
-                (health && health.IsDead)) return;
-
-            int x = Screen.width / 2, y = Screen.height / 2;
-            Color previous = GUI.color;
-            GUI.color = aimingAtFish ? Color.red : Color.white;
-            GUI.DrawTexture(new Rect(x - 6, y - 1, 12, 2), Texture2D.whiteTexture);
-            GUI.DrawTexture(new Rect(x - 1, y - 6, 2, 12), Texture2D.whiteTexture);
-            GUI.color = previous;
         }
 
         private void LateUpdate()
         {
-            aimingAtFish = false;
-            if (motor.Climbing) { Show(null); return; }
             if (inventory.MenuOpen && (!hud || !hud.Open)) return;
             var keyboard = Keyboard.current;
             bool pressed = keyboard != null && keyboard[interact].wasPressedThisFrame;
@@ -106,16 +62,7 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
-            bool dropPressed = keyboard != null && keyboard[inventory.DropFishKey].wasPressedThisFrame &&
-                (!RescuePickerOpen || inventory.DropFishKey != Key.Q);
-            if (!inventory.IsOpen && dropPressed && CanFeed)
-            {
-                if (OnlineFood != null) OnlineFood();
-                else ReceiveFeedback(Feed());
-                Show(feedback);
-                return;
-            }
-            if (motor.enabled && school && dropPressed &&
+            if (motor.enabled && school && keyboard != null && keyboard[inventory.DropFishKey].wasPressedThisFrame &&
                 (OnlineAction != null || school.Drop(inventory, eye, motor.IsSwimming)))
             {
                 OnlineAction?.Invoke(true);
@@ -128,57 +75,28 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
-            if (motor.IsSwimming && keyboard?.spaceKey.isPressed == true && CanBoard())
-            {
-                if (OnlineBoard != null) OnlineBoard();
-                else Climb();
-                return;
-            }
-            string special = motor.IsSwimming && vitals.HeadUnderwater ? DiveAction?.Invoke(pressed) : null;
-            if (special != null)
-            {
-                Show(special);
-                return;
-            }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
-            if (school && school.FindDrop(eye, reach, minDot, out int drop, profile) is ItemDefinition dropped)
+            if (school && school.FindDrop(eye, reach, minDot, out int drop) is ItemDefinition dropped)
             {
-                aimingAtFish = dropped.IsFish;
                 if (pressed && OnlineAction != null) { OnlineAction(false); return; }
                 Show(!pressed ? $"{pickupHint} {dropped.DisplayName}" : PickUp(drop));
                 return;
             }
             if (!motor.IsSwimming)
             {
-                var focus = profile.Focus;
-                if (focus == FishingProfile.Station.Vacuum)
-                {
-                    if (pressed && profile.HasVacuum)
-                    {
-                        if (OnlineVacuum != null) OnlineVacuum();
-                        else ToggleVacuum();
-                    }
-                    Show(!profile.HasVacuum ? "Buy a vacuum at Upgrades" : profile.VacuumTaken ? "[E] Return vacuum" : "[E] Take vacuum");
-                    return;
-                }
-                bool trade = hud && hud.CanTrade && (int)focus >= 0 && (int)focus <= 2;
+                bool trade = hud && hud.CanTrade;
                 if (trade && pressed) hud.Show(true);
-                Show(trade && !pressed ? profile.Focus switch {
-                    FishingProfile.Station.Gear => "[E] Upgrade shop",
-                    FishingProfile.Station.Storage => "[E] Boat storage",
-                    _ => marketHint
-                } : null);
+                Show(trade && !pressed ? marketHint : null);
                 return;
             }
             int target = school && vitals.HeadUnderwater
-                ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
-            aimingAtFish = target >= 0;
+                ? school.FindTarget(eye, CatchReach, minDot) : -1;
             if (target >= 0 && targetItem != school.SpeciesAt(target))
             {
                 targetItem = school.SpeciesAt(target);
                 catchHint = $"[ {interact} ]   Catch {targetItem.DisplayName}";
             }
-            if (target >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) { Show(Time.time < feedbackUntil ? feedback : "Equip fishing net to catch"); return; }
+            if (target >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) { Show("Equip fishing net to catch"); return; }
             if (target >= 0 && pressed)
             {
                 if (OnlineAction != null) OnlineAction(false);
@@ -186,7 +104,11 @@ namespace BelowTheSurface.Player
             }
 
             bool board = CanBoard();
-
+            if (board && pressed && target < 0)
+            {
+                if (OnlineAction != null) OnlineAction(false);
+                else Climb();
+            }
             Show(Time.time < feedbackUntil ? feedback : target >= 0 ? (profile.UsingVacuum ? "[E] Vacuum to boat" : catchHint) : board ? boardHint : null);
         }
 
@@ -194,7 +116,6 @@ namespace BelowTheSurface.Player
 
         internal void DropCarriedItems()
         {
-            profile.VacuumTaken = false;
             if (school) school.DropCarried(inventory, motor.IsSwimming);
         }
 
@@ -206,27 +127,27 @@ namespace BelowTheSurface.Player
 
         public string ExecuteNetworkAction(bool drop)
         {
-            if (!motor.enabled || motor.Climbing || !school) return null;
+            if (!motor.enabled || !school) return null;
             if (drop)
             {
                 school.Drop(inventory, eye, motor.IsSwimming);
                 return null;
             }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
-            if (school.FindDrop(eye, reach, minDot, out int loose, profile))
+            if (school.FindDrop(eye, reach, minDot, out int loose))
                 return PickUp(loose);
             if (!motor.IsSwimming) return null;
-            int fish = vitals.HeadUnderwater ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
+            int fish = vitals.HeadUnderwater ? school.FindTarget(eye, CatchReach, minDot) : -1;
             if (fish >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) return "Equip fishing net to catch";
             if (fish >= 0) return TakeFish(fish);
-
+            if (CanBoard()) Climb();
             return null;
         }
 
         private string PickUp(int index)
         {
             if (!school.PickUp(index, inventory)) return "Inventory full";
-            LastMotion = Motion.Grab;
+            LastActionClimb = false;
             ActionSequence++;
             return "Items recovered";
         }
@@ -236,40 +157,30 @@ namespace BelowTheSurface.Player
             if (Time.time < nextCatch) return null;
             bool vacuum = profile.UsingVacuum;
             if (!school.Catch(index, inventory, vacuum ? profile : null))
-                return !vacuum ? "Inventory full" : profile.CargoCount >= profile.CargoLimit
-                    ? "Boat storage full" : "Vacuum full - withdraw or sell fish";
-            nextCatch = Time.time + catchInterval / (vacuum ? profile.VacuumSpeed : 1);
-            Intake = vacuum ? school.SpeciesAt(index) : null;
-            LastMotion = vacuum ? Motion.Vacuum : Motion.Scoop;
+                return vacuum ? "Boat hold full" : "Inventory full";
+            nextCatch = Time.time + catchInterval;
+            LastActionClimb = false;
             ActionSequence++;
             return (vacuum ? "Boat hold +1   " : "+1   ") + school.SpeciesAt(index).DisplayName;
         }
 
-        internal System.Action OnlineBoard, OnlineVacuum;
-        internal void ToggleVacuum()
+        private void Climb()
         {
-            if (!profile.HasVacuum || profile.Focus != FishingProfile.Station.Vacuum) return;
-            profile.VacuumTaken = !profile.VacuumTaken;
-        }
-
-        internal void Climb()
-        {
-            if (!motor.enabled || !motor.IsSwimming || !CanBoard() || !motor.BeginClimb(entry.root)) return;
-            LastMotion = Motion.Climb;
+            motor.Board(entry);
+            LastActionClimb = true;
             ActionSequence++;
         }
 
-        internal bool CanBoard()
+        private bool CanBoard()
         {
             if (!entry || vitals.HeadUnderwater) return false;
-            return motor.FindBoardingGrip(entry.root, out _, out _);
+            Vector3 p = entry.root.InverseTransformPoint(transform.position);
+            float end = Mathf.Clamp(p.z, -2.1f, 2.1f);
+            return new Vector2(p.x, p.z - end).sqrMagnitude < 2.1f * 2.1f;
         }
 
-        internal string RescueHint { get; set; }
         private void Show(string label)
         {
-            if (!motor.MenuOpen && !motor.Climbing && motor.enabled && !inventory.IsOpen && Time.time >= feedbackUntil)
-                label = motor.IsSwimming && CanBoard() && label == null ? boardHint : label ?? RescueHint;
             var panel = prompt.transform.parent.gameObject;
             if (panel.activeSelf != (label != null)) panel.SetActive(label != null);
             if (label != null && prompt.text != label) prompt.text = label;

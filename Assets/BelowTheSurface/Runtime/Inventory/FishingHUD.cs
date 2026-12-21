@@ -3,11 +3,10 @@ using BelowTheSurface.Ocean;
 using BelowTheSurface.Player;
 using UnityEngine;
 using UnityEngine.UI;
-using UI = UnityEngine.UIElements;
 
 namespace BelowTheSurface.Inventory
 {
-    /// <summary>The field journal and boat stations share inventory and trade actions.</summary>
+    /// <summary>Shared list panel for the market and the player's field journal.</summary>
     public sealed class FishingHUD : MonoBehaviour
     {
         [System.Serializable]
@@ -30,26 +29,20 @@ namespace BelowTheSurface.Inventory
         private PlayerVitals vitals;
         private readonly List<ItemDefinition> species = new();
         private readonly List<(InventorySlot slot, int index)> catches = new();
-        private enum Section { DiveGear, Suits, Vacuum, BoatGear, Hull, Food, Deposit, Withdraw }
-        private Section section;
+        private bool market, pump, deposit, deck;
+        private Button deckTab;
         private FishingProfile.Station station;
-        private bool market;
         private bool StorageOpen => market && station == FishingProfile.Station.Storage;
-        private bool ShopOpen => market && station == FishingProfile.Station.Gear;
-        private bool deposit => section == Section.Deposit;
-        private bool pump => section == Section.Vacuum;
-        private bool food => section == Section.Food;
-        private bool deck => section == Section.BoatGear;
         private readonly List<int> cargoRows = new();
         private int shownRevision;
-        private int StorageRevision => profile.Cargo.revision + profile.Boat.Storage.revision;
         [SerializeField] private RectTransform upgradeMenu;
-        private int page;
+        private bool ShopOpen { get; set; }
+        private Button equipmentTab, marketTab;
+        private Text stock;
+        private readonly Image[] levels = new Image[3];
+        private int page, shownHoldCount, shownHoldValue;
         private float hideAt;
-        private Text xp;
-        private float xpStart;
-        private Vector3 xpOrigin;
-        public bool Open => market || panel.activeSelf;
+        public bool Open => panel.activeSelf;
         public bool CanTrade => profile.AtStation;
 
         private void Start()
@@ -62,23 +55,33 @@ namespace BelowTheSurface.Inventory
                 foreach (var group in zone.populations)
                     if (group.species && !species.Contains(group.species)) species.Add(group.species);
             profile.Discovered += Announce;
-            profile.XpEarned += ShowXp;
             profile.Sold += RefreshBalance;
             profile.Sold += PlaySale;
             close.onClick.AddListener(Close);
             previous.onClick.AddListener(() => { page--; Refresh(); });
             next.onClick.AddListener(() => { page++; Refresh(); });
-            sellAll.gameObject.SetActive(false);
-            foreach (var row in rows) row.sell.gameObject.SetActive(false);
+            sellAll.onClick.AddListener(() => Sell(-1));
+            for (int i = 0; i < rows.Length; i++)
+            {
+                int row = i;
+                rows[i].sell.onClick.AddListener(() =>
+                {
+                    if (StorageOpen) Transfer(row);
+                    else if (ShopOpen) Buy(row);
+                    else Sell(row);
+                });
+            }
             if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
-            InteractionText.Apply(region, 26, 365, 1.45f);
-            InteractionText.Apply(discovery, 28, 640, 1.6f);
+            BuildExchange();
             if (profile.Boat && profile.HoseAnchor) BuildSigns();
             UpdateBalance();
         }
 
         private static readonly Color Gold = new Color32(255, 209, 132, 255);
         private static readonly Color Mint = new Color32(115, 240, 216, 255);
+        private static readonly Color Slate = new Color32(26, 56, 79, 255);
+        private static readonly Color Ink = new Color32(9, 28, 47, 255);
+
         private static void Place(Transform element, float x, float y, float width, float height)
         {
             var rect = (RectTransform)element;
@@ -99,239 +102,80 @@ namespace BelowTheSurface.Inventory
             return text;
         }
 
-        // Build the station overlay once, only for the player who opens it.
-        private LanternWatchMenu stationMenu;
-        private Canvas hiddenHud;
-        private UI.VisualElement view;
-        private readonly List<UI.Button> tabs = new();
-        private StationRow[] listings;
-        private UI.Label note;
-
-        private sealed class StationRow
+        private static Image Block(Transform parent, string name, Color color)
         {
-            internal readonly UI.VisualElement root = new();
-            internal readonly UI.Image icon = new() { scaleMode = ScaleMode.ScaleToFit };
-            internal readonly UI.Label name = new(), detail = new(), price = new();
-            internal readonly UI.Button action = new();
-            internal readonly UI.VisualElement track = new(), fill = new();
+            var image = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            image.transform.SetParent(parent, false);
+            image.color = color;
+            image.raycastTarget = false;
+            return image;
+        }
 
-            internal StationRow(UI.VisualElement parent, System.Action clicked)
+        private Button Tab(string caption, float x, bool gear)
+        {
+            var tab = Instantiate(close, panel.transform, false);
+            tab.name = caption;
+            tab.onClick = new Button.ButtonClickedEvent();
+            tab.onClick.AddListener(() =>
             {
-                root.AddToClassList("line");
-                parent.Add(root);
-                icon.AddToClassList("icon");
-                root.Add(icon);
-                var copy = new UI.VisualElement();
-                copy.AddToClassList("item-copy");
-                root.Add(copy);
-                name.AddToClassList("item-name");
-                detail.AddToClassList("detail");
-                copy.Add(name);
-                copy.Add(detail);
-                track.AddToClassList("track");
-                fill.AddToClassList("track-fill");
-                track.Add(fill);
-                copy.Add(track);
-                price.AddToClassList("price");
-                root.Add(price);
-                action.AddToClassList("action");
-                action.clicked += clicked;
-                root.Add(action);
-            }
+                if (StorageOpen) deposit = gear;
+                else { deck = false; pump = !gear; }
+                page = 0;
+                Refresh();
+            });
+            Place(tab.transform, x, 159, 208, 44);
+            var label = tab.GetComponentInChildren<Text>(true);
+            label.text = caption;
+            label.fontSize = 19;
+            Place(label.transform, 0, 0, 204, 42);
+            return tab;
+        }
 
-            internal void Set(Sprite sprite, string title, string info, string value, string button, bool enabled,
-                int level = 0, int max = 0)
+        private void BuildExchange()
+        {
+            equipmentTab = Tab("Diving equipment", -308, true);
+            marketTab = Tab("Fish market", -88, false);
+            deckTab = Tab("Boat gear", 132, false);
+            deckTab.onClick.RemoveAllListeners();
+            deckTab.onClick.AddListener(() => { deck = true; pump = false; Refresh(); });
+            stock = Label(panel.transform, "Storage summary", "", 18, Mint);
+            stock.alignment = TextAnchor.MiddleRight;
+            Place(stock.transform, 218, 159, 386, 44);
+            for (int i = 0; i < levels.Length; i++)
             {
-                icon.sprite = sprite;
-                name.text = title;
-                detail.text = info;
-                price.text = value;
-                action.text = button;
-                action.SetEnabled(enabled);
-                Visible(track, max > 0);
-                if (max > 0) fill.style.width = UI.Length.Percent(100f * level / max);
+                Transform card = rows[i].icon.transform.parent;
+                var track = Block(card, "Upgrade progress", Ink);
+                Place(track.transform, -104, -34, 376, 4);
+                levels[i] = Block(track.transform, "Purchased", Mint);
+                levels[i].rectTransform.pivot = new Vector2(0, .5f);
             }
         }
 
-        private static void Visible(UI.VisualElement element, bool show) =>
-            element.style.display = show ? UI.DisplayStyle.Flex : UI.DisplayStyle.None;
-
-        private T Find<T>(string id) where T : UI.VisualElement => UI.UQueryExtensions.Q<T>(view, id);
-        private UI.Label Caption(string id) => Find<UI.Label>(id);
-
-        private bool CreateStationMenu()
+        private static void SelectTab(Button tab, bool selected)
         {
-            stationMenu = LanternWatchMenu.Create(gameObject.scene, "BoatStations", 80, true, out view);
-            if (!stationMenu) return false;
-            note = Caption("note");
-            Find<UI.Button>("close").clicked += Close;
-            Find<UI.Button>("prev").clicked += () => { page--; Refresh(); };
-            Find<UI.Button>("next").clicked += () => { page++; Refresh(); };
-            Find<UI.Button>("sell-all").clicked += () => Sell(-1);
-            Find<UI.Button>("purchase").clicked += () =>
-            {
-                if (!ShopOpen) return;
-                if (section == Section.Suits && profile.NextSuit != null) CargoAction("suit", profile.NextSuit.tier);
-                if (section == Section.Hull) CargoAction(profile.Boat.HasCrownfin ? "hullStorage" : "hull", 0);
-            };
-            var strip = Find<UI.VisualElement>("sections");
-            string[] labels = { "Dive gear", "Suits", "Vacuum", "Boat gear", "Boat upgrades", "Food & lures", "Deposit", "Withdraw" };
-            for (int i = 0; i < labels.Length; i++)
-            {
-                var target = (Section)i;
-                var tab = new UI.Button(() => { section = target; page = 0; Refresh(); }) { text = labels[i] };
-                tab.AddToClassList("action");
-                strip.Add(tab);
-                tabs.Add(tab);
-            }
-            var items = Find<UI.VisualElement>("items");
-            listings = new StationRow[rows.Length];
-            for (int i = 0; i < listings.Length; i++)
-            {
-                int row = i;
-                listings[i] = new StationRow(items, () =>
-                {
-                    if (StorageOpen) Transfer(row);
-                    else if (ShopOpen) Buy(row);
-                    else Sell(row);
-                });
-            }
-            return true;
-        }
-
-        private void Preview(Texture2D image, string equipped, string product, string description, string action, bool enabled)
-        {
-            var portrait = Find<UI.Image>("portrait");
-            portrait.image = image;
-            portrait.scaleMode = ScaleMode.ScaleToFit;
-            Caption("equipped").text = equipped;
-            Caption("product").text = product;
-            Caption("description").text = description;
-            var button = Find<UI.Button>("purchase");
-            button.text = action;
-            button.SetEnabled(enabled);
-        }
-
-        private void RefreshSuit()
-        {
-            var active = profile.Suit;
-            var nextSuit = profile.NextSuit;
-            var preview = nextSuit ?? active;
-            var catalog = BiomeCatalog.Current;
-            float limit = profile.DepthLimit;
-            float nextLimit = FishingProfile.LimitFor(preview);
-            string zone = catalog.At(limit - .01f).title;
-            string access = nextSuit == null ? "Fully equipped" : "";
-            if (nextSuit != null)
-            {
-                foreach (var area in catalog.levels)
-                {
-                    if (area.minDepth >= limit && area.minDepth < nextLimit)
-                        access += (access.Length == 0 ? "Unlocks " : " + ") + area.title;
-                }
-            }
-            bool boatReady = profile.Boat && profile.Boat.HullTier >= preview.requiredBoatTier;
-            string rating = float.IsPositiveInfinity(limit) ? "Unlimited depth" : $"{limit:0.#} m  ·  {active.resistance:0.#} bar";
-            string nextRating = float.IsPositiveInfinity(nextLimit) ? $"Unlimited depth   ·   Closed circuit from {preview.safeDepth:0} m" :
-                $"{preview.resistance:0.#} bar   ·   Safe to {preview.safeDepth:0.#} m   ·   Limit {nextLimit:0.#} m";
-            Preview(preview.icon, $"{active.displayName}  ·  {zone}  ·  {rating}",
-                $"Tier {preview.tier}   {preview.displayName}",
-                $"{preview.description}\n{nextRating}\n{access}",
-                nextSuit == null ? "Equipped" : $"Buy and equip   ${preview.price:N0}",
-                nextSuit != null && boatReady && profile.Level >= preview.requiredLevel && profile.Balance >= preview.price);
-            note.text = !boatReady && nextSuit != null ? $"Requires {Boats.BoatPrefab.HullName(preview.requiredBoatTier)}   ·   Level {preview.requiredLevel}" :
-                nextSuit == null ? $"Oxygen efficiency   {active.oxygenEfficiency:0.##}×" :
-                $"Requires level {preview.requiredLevel}   ·   Oxygen efficiency {preview.oxygenEfficiency:0.##}×";
-        }
-
-        private void RefreshHull()
-        {
-            var boat = profile.Boat;
-            bool owned = boat.HasCrownfin;
-            int price = owned ? boat.CrownfinStorageCost(profile.Cargo) : boat.CrownfinPrice;
-            string details = owned
-                ? $"Your storage   {profile.CargoCount} / {profile.CargoLimit} items\n" +
-                    (price > 0 ? $"Next tier   {boat.CrownfinNextCapacity(profile.Cargo)} items" : "Fully upgraded")
-                : $"{boat.CrownfinStartingCapacity} slots per player\nFish and gear";
-            Preview(boat.CrownfinPreview, owned ? "Current vessel" : "Upgrade from Tidefin", "Crownfin", details,
-                price <= 0 ? "Max storage" : owned ? $"Expand   ${price:N0}" : $"Upgrade   ${price:N0}",
-                price > 0 && profile.Balance >= price);
-            note.text = owned ? "Your vacuum catches and deposits use this space." :
-                "Upgrade the crew’s boat. Everyone keeps their cargo and gear.";
-        }
-
-        // Small palette sprites avoid depending on an installed emoji font.
-        private readonly Sprite[] gearIcons = new Sprite[10];
-        private static readonly string[] glyphs =
-        {
-            ".++..++../.+x+.+x+./.+++.+++./.oo..oo../.oo..oo../ooo.oooo./ooo.oooo./ooo.oooo./oo..ooo..",
-            "...xxx.../..x...x../.ooooooo./oo+++++oo/oo.....oo/ooo@@@ooo/o+ooooo+o/o+ooooo+o/.ooooooo.",
-            "...@@@.../....x..../..+++++../.+@@@@@+./.+ooooo+./.+@@@@@+./.+@@@@@+./.+ooooo+./..xxxxx..",
-            ".+++++.../+.....+../+..oo.+../+..oo.+../+.ooooo../+.o@@@o../+.ooooo../x.x...x../xx.......",
-            "........./+++++++++/+ooooooo+/++ooooo++/+o++o++o+/+ooo+ooo+/+o++o++o+/++ooooo++/+++++++++",
-            "..+++++../.+.....+./+..ooo..+/+.o...o.+/+.o.+.o.+/+.o.+.o.+/+..++..o./.+....oo./..++++...",
-            "....o..../...oo..../..oo...+./.oooooo../....oo.../...oo..+./..oo...../.o......./.........",
-            "..ooooo../.o+++++o./o+ooooo+o/o+o...o+o/o+o.o.o+o/o+o.ooo+o/o++o...+o/.ooo+++o./....ooooo",
-            "....+..../...+.+.../....+..../..+++++../....+..o./+...+.ooo/++..+..o./.++++..../....+....",
-            "....+..../...+.+.../....+..o./..++++ooo/....+..o./+...+..o./++..+..../.++++..../....+...."
-        };
-
-        private Sprite GearIcon(int index)
-        {
-            if (gearIcons[index]) return gearIcons[index];
-            var texture = new Texture2D(9, 9, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-            var lines = glyphs[index].Split('/');
-            for (int y = 0; y < 9; y++)
-                for (int x = 0; x < 9; x++)
-                    texture.SetPixel(x, 8 - y, lines[y][x] switch {
-                        'o' => Gold, '+' => Mint, '@' => Color.white, 'x' => Color.gray, _ => Color.clear });
-            texture.Apply(false, true);
-            return gearIcons[index] = Sprite.Create(texture, new Rect(0, 0, 9, 9), Vector2.one * .5f, 9, 0, SpriteMeshType.FullRect);
+            tab.image.color = selected ? Mint : Slate;
+            tab.GetComponentInChildren<Text>(true).color = selected ? Ink : Color.white;
         }
 
         private void GearRow(int i, string name, string detail, int level, int max, int cost)
         {
-            bool available = (i == 0 || profile.GearAvailable) && (!pump || profile.HasVacuum);
+            Row row = rows[i];
+            bool available = i == 0 || profile.GearAvailable;
             bool complete = level >= max;
-            if (food && i == 3 && !complete && !profile.CanUpgradeAttractor)
-            {
-                detail = $"Requires {Boats.BoatPrefab.HullName(profile.AttractorHull)}   ·   {profile.NextRange:0} m range";
-                available = false;
-            }
-            listings[i].Set(GearIcon(i == 3 ? 0 : (deck ? 7 : pump ? 4 : 1) + i),
-                $"{name}    <color=#FFC375>{level} / {max}</color>", detail,
-                complete ? "Owned" : $"${cost:N0}", complete ? "Max" : "Buy",
-                available && !complete && profile.Balance >= cost, level, max);
+            row.name.text = $"{name}    <color=#73F0D8>{level} / {max}</color>";
+            row.info.text = detail;
+            row.value.text = !available ? "Unavailable" : complete ? "Owned" : "$" + cost.ToString("N0");
+            row.value.color = complete ? Mint : Gold;
+            row.sell.interactable = available && !complete;
+            row.sell.GetComponentInChildren<Text>(true).text = complete ? "Max" : "Buy";
+            Place(levels[i].transform, -188, 0, 376f * level / Mathf.Max(1, max), 4);
         }
 
         private void RefreshGear()
         {
-            if (section == Section.Suits) { RefreshSuit(); return; }
-            if (section == Section.Hull) { RefreshHull(); return; }
-            for (int i = 0; i < listings.Length; i++)
-                Visible(listings[i].root, section == Section.DiveGear || food || i < 3);
-            if (food)
-            {
-                int count = inventory.FoodCount;
-                for (int i = 0; i < 3; i++)
-                {
-                    var item = ItemDefinition.Food(i);
-                    int price = profile.FoodCost(i);
-                    bool full = count >= PlayerInventory.FoodLimit;
-                    listings[i].Set(item.Icon, item.DisplayName, item.Description, $"${price:N0}",
-                        full ? "Full" : "Buy", !full && profile.Balance >= price);
-                }
-                string range = profile.AttractorLevel == profile.AttractorLimit ? $"{profile.AttractorRange:0} m range" :
-                    $"Next range   {profile.NextRange:0} m";
-                GearRow(3, "Fish attractor", $"Automatic underwater   ·   {range}",
-                    profile.AttractorLevel, profile.AttractorLimit, profile.AttractorCost);
-                listings[3].icon.sprite = GearIcon(6);
-                note.text = $"Food   {count} / {PlayerInventory.FoodLimit}    ·    Select food and press {inventory.DropFishKey} underwater.";
-                return;
-            }
             if (deck)
             {
-                string[] labels = { "Rescue pull speed", "Anchor drop speed", "Anchor reel speed" };
+                string[] labels = { "Rescue pull", "Anchor drop", "Anchor reel" };
                 for (int i = 0; i < 3; i++)
                 {
                     int level = profile.Boat.Level(i + 3);
@@ -340,83 +184,41 @@ namespace BelowTheSurface.Inventory
                     if (level < max) info += $"   /   Next: {Boats.BoatPrefab.Factor(level + 1):0.#}x";
                     GearRow(i, labels[i], info, level, max, profile.Boat.Cost(i + 3));
                 }
-                note.text = "Shared by everyone aboard";
+                footer.text = "Shared by everyone aboard";
                 return;
             }
             if (pump)
             {
                 var boat = profile.Boat;
+                stock.text = $"Vacuum    {boat.VacuumCount} / {boat.VacuumCapacity}";
                 string[] names = { "Vacuum storage", "Extended hose", "Suction speed" };
-                string[] details = { $"Current limit: {profile.VacuumLimit} fish", $"Current range: {profile.Range:0} m",
-                    $"Current speed: {profile.VacuumSpeed:0.##}x" };
+                string[] details = { $"Current limit: {boat.VacuumCapacity} fish", $"Current range: {profile.Range:0} m",
+                    $"Current speed: {boat.Speed:0.##}x" };
                 for (int i = 0; i < 3; i++)
                 {
-                    if (i == 0 && boat.HasCrownfin)
-                        listings[i].Set(GearIcon(4), "Your storage", "Expand under Boat upgrades", "", "See boat", false);
-                    else GearRow(i, names[i], details[i], boat.Level(i, profile.Cargo), boat.MaxLevel(i), boat.Cost(i, profile.Cargo));
+                    GearRow(i, names[i], details[i], boat.Level(i), boat.MaxLevel(i), boat.Cost(i));
+                    if (!profile.HasVacuum) rows[i].sell.interactable = false;
                 }
-                note.text = profile.HasVacuum ? $"Vacuum storage   {profile.VacuumCount} / {profile.VacuumLimit}" :
-                    "Buy a fish vacuum under Dive gear first.";
+                footer.text = profile.HasVacuum ? "Shared boat upgrades" : "Buy a fish vacuum under Diving equipment first.";
                 return;
             }
+            stock.text = $"Backpack    {inventory.FishCount} / {inventory.FishCapacity} fish";
             GearRow(0, "Backpack", profile.PackMaxed ? $"Carries {inventory.FishCapacity} fish" :
                 $"Carry {profile.NextPackCapacity} fish per dive", profile.PackLevel, profile.MaximumPackLevel, profile.UpgradePrice);
             GearRow(1, "Oxygen tank", profile.TankLevel == profile.MaximumTankLevel ? "Maximum oxygen capacity" :
                 $"Increase capacity to {profile.NextTankCapacity} oxygen", profile.TankLevel, profile.MaximumTankLevel, profile.NextTankPrice);
-            GearRow(2, "Fish vacuum", profile.HasVacuum ? "Take it from the pole beside storage" :
+            GearRow(2, "Fish vacuum", profile.HasVacuum ? "Empty your hand and press E near a fish" :
                 "Send catches directly to the boat", profile.HasVacuum ? 1 : 0, 1, profile.VacuumPrice);
-            GearRow(3, "Swim fins", $"Swim speed: +{profile.SwimBonus * 100:0}%",
-                profile.FinLevel, profile.FinLimit, profile.FinCost);
-            note.text = $"Backpack   {inventory.FishCount} / {inventory.FishCapacity} fish";
+            footer.text = "Choose an upgrade to buy";
         }
 
         private void OnDestroy()
         {
-            if (stationMenu) Destroy(stationMenu.gameObject);
-            foreach (var icon in gearIcons)
-                if (icon) { Destroy(icon.texture); Destroy(icon); }
             foreach (var sign in signs) if (sign) Destroy(sign.transform.parent.gameObject);
             if (!profile) return;
             profile.Discovered -= Announce;
-            profile.XpEarned -= ShowXp;
-            if (xp) Destroy(xp.transform.parent.gameObject);
             profile.Sold -= RefreshBalance;
             profile.Sold -= PlaySale;
-        }
-
-        private void HideStation()
-        {
-            market = false;
-            if (stationMenu) Visible(view, false);
-            if (hiddenHud) hiddenHud.enabled = true;
-            hiddenHud = null;
-        }
-
-        private void OnDisable()
-        {
-            if (!market) return;
-            if (inventory && motor && panel) Close();
-            else HideStation();
-        }
-
-        private void ShowXp(int gained)
-        {
-            if (!xp)
-            {
-                var canvas = new GameObject("Catch XP", typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
-                canvas.renderMode = RenderMode.WorldSpace;
-                canvas.transform.localScale = Vector3.one * .002f;
-                xp = Label(canvas.transform, "XP", "", 38, Gold);
-                xp.fontStyle = FontStyle.Bold;
-                if (!xp.GetComponent<Shadow>()) xp.gameObject.AddComponent<Shadow>();
-                Place(xp.transform, 0, 0, 460, 64);
-            }
-            xpOrigin = profile.CatchPoint;
-            xpStart = Time.unscaledTime;
-            xp.transform.parent.SetPositionAndRotation(xpOrigin, motor.View.rotation);
-            xp.color = Gold;
-            xp.gameObject.SetActive(true);
-            xp.text = $"+{gained} XP";
         }
 
         private void Announce(ItemDefinition item)
@@ -430,7 +232,7 @@ namespace BelowTheSurface.Inventory
         private void UpdateBalance()
         {
             balance.text = "$" + profile.Balance.ToString("N0");
-            if (market && !StorageOpen) Caption("right-value").text = balance.text;
+            if (Open && market) summary.text = balance.text;
         }
 
         private void RefreshBalance()
@@ -441,27 +243,17 @@ namespace BelowTheSurface.Inventory
 
         internal void ShowPurchaseFeedback(string message)
         {
-            if (!market) return;
-            note.text = message;
-            note.AddToClassList("feedback");
+            if (!Open || !market) return;
+            footer.text = message;
         }
+
+
 
         private void Buy(int item)
         {
             if (!Open || !ShopOpen || !profile.Near(FishingProfile.Station.Gear)) return;
-            if (food)
-            {
-                if (item == 3) CargoAction("attractor", profile.AttractorLevel);
-                else CargoAction("buyFood", item);
-                return;
-            }
-            if (item == 3) { if (!deck && !pump) CargoAction("fins", 0); return; }
             if (deck) { CargoAction("pump", item + 3); return; }
-            if (pump)
-            {
-                if (item != 0 || !profile.Boat.HasCrownfin) CargoAction("pump", item);
-                return;
-            }
+            if (pump) { CargoAction("pump", item); return; }
             bool purchased;
             if (item == 0)
             {
@@ -479,12 +271,12 @@ namespace BelowTheSurface.Inventory
             else ShowPurchaseFeedback("Purchase unavailable. Check your balance and upgrade level.");
         }
 
-        private readonly Text[] signs = new Text[7];
-        private int lastRevision = -1, anchorPercent = -1;
+        private readonly Text[] signs = new Text[6];
+        private int lastCount = -1, anchorPercent = -1;
 
         private void BuildSigns()
         {
-            string[] names = { "Market", "Upgrades", "Storage", "Storage count", "E  Anchor", "E  Rope", "Vacuum" };
+            string[] names = { "MARKET", "UPGRADES", "STORAGE", "Storage count", "G  ANCHOR", "T  ROPE" };
             for (int i = 0; i < signs.Length; i++)
             {
                 var canvas = new GameObject(names[i], typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
@@ -492,12 +284,27 @@ namespace BelowTheSurface.Inventory
                 var rect = (RectTransform)canvas.transform;
                 rect.SetParent(profile.Boat.transform, false);
                 rect.sizeDelta = new Vector2(240, 54);
+                rect.localScale = Vector3.one * .0016f;
+<<<<<<< HEAD
+<<<<<<< HEAD
+                rect.position = i == 3 ? profile.HoseAnchor.position + Vector3.up * .59f :
+                    profile.StationPoint((FishingProfile.Station)i) + Vector3.up * .46f;
+                if (i == (int)FishingProfile.Station.Gear && profile.Boat.TryGetComponent<Boats.RescueWinch>(out _))
+                    rect.localPosition += new Vector3(-.08f, -.25f, 0);
+=======
                 var target = (FishingProfile.Station)(i < 3 ? i : i - 1);
                 float height = i == 3 ? .61f : target == FishingProfile.Station.Storage ? .75f : .46f;
                 rect.position = profile.StationPoint(target) + profile.Boat.transform.up * (i == 6 ? .08f : height);
-                var label = signs[i] = Label(rect, "Label", names[i], 36, Color.white);
-                Place(label.transform, 0, 0, 240, 54);
-                InteractionText.Apply(label, i == 3 ? 30 : 36, 240, 1.8f, false);
+>>>>>>> 3f43d60f0bfb6cf3ee10ae4fdee152a701ada236
+=======
+                var target = i == 3 ? FishingProfile.Station.Storage : (FishingProfile.Station)i;
+                float height = i == 3 ? .61f : target == FishingProfile.Station.Storage ? .75f : .46f;
+                rect.position = (i >= 4 ? profile.Boat.Bow(i == 5) : profile.StationPoint(target)) + profile.Boat.transform.up * height;
+>>>>>>> parent of 3f43d60 (Major Update)
+                var plate = Block(rect, "Plate", Ink);
+                Place(plate.transform, 0, 0, 240, 54);
+                signs[i] = Label(rect, "Label", names[i], 32, Mint);
+                Place(signs[i].transform, 0, 0, 240, 54);
             }
         }
 
@@ -505,15 +312,14 @@ namespace BelowTheSurface.Inventory
         {
             if (!signs[0]) return;
             bool visible = motor.enabled && !Open && !motor.IsSwimming && !motor.MenuOpen && !inventory.IsOpen;
-            var focus = visible ? (int)profile.Focus : -1;
+            var focus = visible && CanTrade ? (int)profile.Focus : -1;
             for (int i = 0; i < signs.Length; i++)
             {
                 var sign = signs[i].transform.parent;
                 if (sign.gameObject.activeSelf != visible) sign.gameObject.SetActive(visible);
                 if (!visible) continue;
                 sign.rotation = motor.View.rotation;
-                bool focused = (i < 3 ? i : i - 1) == focus;
-                sign.localScale = Vector3.one * (focused ? .00178f : .0016f);
+                signs[i].color = i == focus ? Gold : Mint;
             }
             if (visible)
             {
@@ -521,30 +327,20 @@ namespace BelowTheSurface.Inventory
                 if (anchorPercent != percent)
                 {
                     anchorPercent = percent;
-                    signs[4].text = percent == 100 ? "E  Raise" : percent == 0 ? "E  Drop" : $"E   {percent}%";
+                    signs[4].text = percent == 100 ? "G  RAISE" : percent == 0 ? "G  DROP" : $"G   {percent}%";
                 }
-                signs[5].text = motor.Hooked ? "T  Unclip" : "T  Clip";
+                signs[5].text = motor.Hooked ? "T  UNCLIP" : "T  CLIP";
             }
-            var boat = profile.Boat;
-            if (lastRevision == StorageRevision) return;
-            lastRevision = StorageRevision;
-            signs[3].text = StorageCount;
+            if (lastCount == profile.Boat.HoldCount) return;
+            lastCount = profile.Boat.HoldCount;
+            signs[3].text = $"{lastCount} / {profile.Boat.Capacity}";
         }
-
-        private string StorageCount => $"{profile.CargoCount} / {profile.CargoLimit}";
 
         private void LateUpdate()
         {
-            if (xp && xp.gameObject.activeSelf)
-            {
-                float t = Mathf.Clamp01((Time.unscaledTime - xpStart) / 1.65f);
-                xp.transform.parent.SetPositionAndRotation(xpOrigin + Vector3.up * (.48f * t), motor.View.rotation);
-                xp.color = Color.Lerp(Gold, Color.clear, Mathf.InverseLerp(.65f, 1, t));
-                if (t >= 1) xp.gameObject.SetActive(false);
-            }
             UpdateSigns();
             if (Open && (!motor.enabled || (market && !profile.Near(station)))) Close();
-            if (Open && market && shownRevision != StorageRevision)
+            if (Open && market && shownRevision != profile.Boat.Storage.revision)
                 Refresh();
             if (hideAt > 0 && Time.time > hideAt)
             {
@@ -554,71 +350,63 @@ namespace BelowTheSurface.Inventory
             bool submerged = vitals.HeadUnderwater;
             var tag = region.transform.parent.gameObject;
             if (submerged != tag.activeSelf) tag.SetActive(submerged);
-            if (submerged)
-            {
-                float stress = profile.Stress;
-                region.color = Color.Lerp(Color.white, new Color(1,.39f,.18f), stress);
-                region.text = profile.OverLimit ? "VISOR CRACKING!  ASCEND" : stress > .04f
-                    ? (stress > .98f ? "Pressure limit" : "High pressure") + $"  {profile.DepthLimit:0.#} m"
-                    : DiveRegion();
-            }
-        }
-
-        private string DiveRegion()
-        {
-            string title = BiomeCatalog.Current.At(profile.PressureDepth).title;
-            if (profile.Suit.tier < 3 || profile.PressureDepth < 6) return title;
-            Vector3 here = profile.transform.position;
-            Vector2 shaft = Seafloor.NearestShaft(here);
-            var course = new Vector3(shaft.x - here.x, 0, shaft.y - here.z);
-            if (course.sqrMagnitude < 64) return title;
-            float turn = Vector3.SignedAngle(profile.transform.forward, course, Vector3.up);
-            string heading = Mathf.Abs(turn) < 15 ? "ahead" : Mathf.Abs(turn) > 157 ? "behind" : turn < 0 ? "left" : "right";
-            return $"{title}   ·   Rift {course.magnitude:0}m {heading}";
+            if (submerged) region.text = school.ZoneAt(vitals.DepthMeters).name;
         }
 
         public void Show(bool sell)
         {
-            if (sell && (!CanTrade || (!stationMenu && !CreateStationMenu()))) return;
+            if (sell && !CanTrade) return;
             if (inventory.IsOpen) inventory.SetOpen(false);
-            if (!sell) HideStation();
             market = sell;
             inventory.MenuOpen = true;
             motor.SetMenuOpen(true);
+            station = sell ? profile.Focus : FishingProfile.Station.Market;
+            deck = deposit = pump = false;
+            ShowStationPage(sell && station == FishingProfile.Station.Gear);
+        }
+
+        private void ShowStationPage(bool shop)
+        {
             page = 0;
-            panel.SetActive(!sell);
-            if (sell)
+            ShopOpen = shop;
+            panel.SetActive(true);
+            panel.transform.SetAsLastSibling();
+            title.text = !market ? "Dive journal" : shop ? "Upgrade shop" : StorageOpen ? "Boat storage" : "Fish market";
+            equipmentTab.GetComponentInChildren<Text>(true).text = shop ? "Diving equipment" : "Deposit";
+            marketTab.GetComponentInChildren<Text>(true).text = shop ? "Vacuum upgrades" : "Withdraw";
+            equipmentTab.gameObject.SetActive(shop || StorageOpen);
+            marketTab.gameObject.SetActive(shop || StorageOpen);
+            stock.gameObject.SetActive(market && !shop);
+            deckTab.gameObject.SetActive(shop);
+            SelectTab(equipmentTab, shop);
+            SelectTab(marketTab, !shop);
+            previous.gameObject.SetActive(!shop);
+            next.gameObject.SetActive(!shop);
+            pageNumber.gameObject.SetActive(!shop);
+            sellAll.gameObject.SetActive(market && !shop && !StorageOpen);
+            empty.gameObject.SetActive(false);
+            summary.color = market ? Gold : Mint;
+            footer.resizeTextForBestFit = true;
+            footer.resizeTextMinSize = 13;
+            footer.resizeTextMaxSize = market ? 18 : 22;
+            if (shop) Place(footer.transform, 0, -244, 810, 50);
+            else Place(footer.transform, 25, -244, 350, 50);
+
+            for (int i = 0; i < rows.Length; i++)
             {
-                // Hide the duplicate balance and quick slots while the station owns the screen.
-                var hud = panel.GetComponentInParent<Canvas>(true);
-                if (hud && hud.enabled)
-                {
-                    hiddenHud = hud;
-                    hud.enabled = false;
-                }
-                Visible(view, true);
-                station = profile.Focus;
-                section = StorageOpen ? Section.Withdraw : Section.DiveGear;
-                Caption("heading").text = ShopOpen ? "UPGRADE <color=#FFC375>SHOP</color>" :
-                    StorageOpen ? "BOAT <color=#FFC375>STORAGE</color>" : "FISH <color=#FFC375>MARKET</color>";
-                Caption("left-key").text = ShopOpen ? "DIVER LEVEL" : StorageOpen ? "VACUUM" : "FISH IN PACK";
-                Caption("right-key").text = StorageOpen ? "STORAGE" : "BALANCE";
-                Visible(Find<UI.VisualElement>("sections"), ShopOpen || StorageOpen);
-                Visible(Find<UI.VisualElement>("totals"), !ShopOpen && !StorageOpen);
-                Visible(Find<UI.Button>("sell-all"), !ShopOpen && !StorageOpen);
-                for (int i = 0; i < tabs.Count; i++)
-                    Visible(tabs[i], StorageOpen ? i >= (int)Section.Deposit : i < (int)Section.Deposit);
-            }
-            else
-            {
-                panel.transform.SetAsLastSibling();
-                title.text = "Dive journal";
-                empty.gameObject.SetActive(false);
-                summary.color = Mint;
-                footer.resizeTextForBestFit = true;
-                footer.resizeTextMinSize = 13;
-                footer.resizeTextMaxSize = 22;
-                Place(footer.transform, 25, -244, 350, 50);
+                Row row = rows[i];
+                Transform card = row.icon.transform.parent;
+                card.gameObject.SetActive(!shop || i < levels.Length);
+                if (shop) Place(card, 0, 78 - i * 104, 824, 92);
+                else if (market) Place(card, 0, 88 - i * 79, 824, 73);
+                else Place(card, 0, 133 - i * 91, 824, 81);
+                row.icon.gameObject.SetActive(!shop);
+                row.sell.gameObject.SetActive(market);
+                row.sell.interactable = true;
+                row.sell.GetComponentInChildren<Text>(true).text = "Sell";
+                row.value.color = Gold;
+                if (i >= levels.Length) continue;
+                levels[i].transform.parent.gameObject.SetActive(shop);
             }
             Refresh();
         }
@@ -627,7 +415,7 @@ namespace BelowTheSurface.Inventory
 
         public void Close()
         {
-            HideStation();
+            ShopOpen = false;
             panel.SetActive(false);
             inventory.MenuOpen = false;
             motor.SetMenuOpen(false);
@@ -635,15 +423,13 @@ namespace BelowTheSurface.Inventory
 
         private void Sell(int row)
         {
-            if (!market || ShopOpen || StorageOpen) return;
-            int index = page * rows.Length + row;
-            if (row >= 0 && index >= catches.Count) return;
+            if (!Open || !market) return;
             if (profile.OnlineSell != null)
             {
                 if (row < 0) profile.OnlineSell(-1, -1);
-                else
+                else if (page * rows.Length + row < catches.Count)
                 {
-                    var entry = catches[index];
+                    var entry = catches[page * rows.Length + row];
                     for (int slot = 0; slot < inventory.Slots.Count; slot++)
                         if (inventory.Slots[slot] == entry.slot) profile.OnlineSell(slot, entry.index);
                 }
@@ -652,7 +438,7 @@ namespace BelowTheSurface.Inventory
             if (row < 0) profile.Sell();
             else
             {
-                var entry = catches[index];
+                var entry = catches[page * rows.Length + row];
                 profile.Sell(entry.slot, entry.index);
             }
             Refresh();
@@ -676,143 +462,114 @@ namespace BelowTheSurface.Inventory
         private void Transfer(int row)
         {
             int n = page * rows.Length + row;
-            if (n < cargoRows.Count && shownRevision == StorageRevision)
+            if (n < cargoRows.Count && shownRevision == profile.Boat.Storage.revision)
                 CargoAction(deposit ? "deposit" : "withdraw", cargoRows[n]);
-        }
-
-        private void Refresh()
-        {
-            if (!market) { RefreshJournal(); return; }
-            shownRevision = StorageRevision;
-            note.RemoveFromClassList("feedback");
-            for (int i = 0; i < tabs.Count; i++)
-                tabs[i].EnableInClassList("active", i == (int)section);
-            bool preview = ShopOpen && (section == Section.Suits || section == Section.Hull);
-            Visible(Find<UI.VisualElement>("preview"), preview);
-            Visible(Find<UI.VisualElement>("items"), !preview);
-            Visible(Caption("nothing"), false);
-            Visible(Find<UI.VisualElement>("pages"), false);
-            Caption("right-value").text = StorageOpen ? StorageCount : balance.text;
-            if (StorageOpen) RefreshStorage();
-            else if (ShopOpen)
-            {
-                Caption("left-value").text = profile.Level.ToString();
-                RefreshGear();
-            }
-            else RefreshMarket();
-        }
-
-        private void ShowPage(int count, string whenEmpty)
-        {
-            int pages = Mathf.Max(1, (count + listings.Length - 1) / listings.Length);
-            page = Mathf.Clamp(page, 0, pages - 1);
-            Visible(Find<UI.VisualElement>("pages"), pages > 1);
-            Find<UI.Button>("prev").SetEnabled(page > 0);
-            Find<UI.Button>("next").SetEnabled(page + 1 < pages);
-            Caption("page").text = $"{page + 1} / {pages}";
-            Visible(Find<UI.VisualElement>("items"), count > 0);
-            Caption("nothing").text = whenEmpty;
-            Visible(Caption("nothing"), count == 0);
-            for (int i = 0; i < listings.Length; i++)
-                Visible(listings[i].root, page * listings.Length + i < count);
         }
 
         private void RefreshStorage()
         {
-            var cargo = profile.Cargo.contents;
+            var boat = profile.Boat;
+            var cargo = boat.Storage.contents;
             cargoRows.Clear();
             for (int i = 0; i < (deposit ? inventory.Slots.Count : cargo.Count); i++)
-                if (!deposit || (!inventory.Slots[i].IsEmpty && inventory.Slots[i].Item.ItemId != "fishing_net")) cargoRows.Add(i);
-            Caption("left-value").text = $"{profile.VacuumCount} / {profile.VacuumLimit}";
-            ShowPage(cargoRows.Count, deposit ? "No items to store. Your net stays with you." :
-                "Your storage is empty. Choose Deposit to store an item.");
-            bool full = deposit && profile.CargoCount >= profile.CargoLimit;
-            note.text = full ? "Storage full. Withdraw an item to make space." :
-                profile.Cargo.legacyCount > 0 ? "Sell older catches at the fish market." :
-                deposit ? "Move one item from your backpack into personal storage." : "Take one item back to your backpack.";
-            for (int i = 0; i < listings.Length; i++)
+                if (!deposit || !inventory.Slots[i].IsEmpty) cargoRows.Add(i);
+            int pages = Mathf.Max(1, (cargoRows.Count + rows.Length - 1) / rows.Length);
+            page = Mathf.Clamp(page, 0, pages - 1);
+            previous.interactable = page > 0;
+            next.interactable = page + 1 < pages;
+            pageNumber.text = $"{page + 1} / {pages}";
+            summary.text = $"Storage   {boat.HoldCount} / {boat.Capacity}";
+            stock.text = $"Vacuum   {boat.VacuumCount} / {boat.VacuumCapacity}";
+            empty.gameObject.SetActive(cargoRows.Count == 0);
+            empty.text = deposit ? "Nothing to deposit" : "No items to withdraw";
+            footer.text = boat.Storage.legacyCount > 0 ? "Older catches: sell at market" : "Shared by the crew";
+            for (int i = 0; i < rows.Length; i++)
             {
-                int n = page * listings.Length + i;
-                if (n >= cargoRows.Count) break;
+                var row = rows[i];
+                int n = page * rows.Length + i;
+                row.icon.transform.parent.gameObject.SetActive(n < cargoRows.Count);
+                if (n >= cargoRows.Count) continue;
                 int index = cargoRows[n];
                 var slot = deposit ? inventory.Slots[index] : null;
-                var item = deposit ? slot.Item : profile.Boat.Resolve(cargo[index].item);
-                string info = deposit ? $"Backpack   ×{slot.Quantity}" : cargo[index].vacuum ? "Vacuum catch" : "Personal storage";
-                string value = "";
-                if (item && item.IsFish)
-                {
-                    var fish = deposit ? slot.Catches[slot.Catches.Count - 1] : cargo[index].fish;
-                    value = $"${fish.price:N0}";
-                    info += $"   ·   {fish.Grade(item)}   ·   {fish.length * 100:F0} cm";
-                }
-                listings[i].Set(item ? item.Icon : null, item ? item.DisplayName : "Unavailable", info, value,
-                    deposit ? "Store" : "Take", item && !full);
+                var item = deposit ? slot.Item : boat.Resolve(cargo[index].item);
+                row.icon.sprite = item ? item.Icon : null;
+                row.icon.color = Color.white;
+                row.name.text = item ? item.DisplayName : "Unavailable";
+                row.info.text = deposit ? $"Backpack   x{slot.Quantity}" : cargo[index].vacuum ? "Vacuum" : "Stored by crew";
+                row.value.text = item && item.IsFish ? "$" + (deposit ? slot.Catches[slot.Catches.Count - 1] : cargo[index].fish).price : "";
+                row.sell.interactable = item && (!deposit || boat.HoldCount < boat.Capacity);
+                row.sell.GetComponentInChildren<Text>(true).text = deposit ? "Store" : "Take";
             }
         }
 
-        private void RefreshMarket()
+        private void Refresh()
         {
+            if (market)
+            {
+                shownRevision = profile.Boat.Storage.revision;
+                bool left = StorageOpen ? deposit : !pump;
+                SelectTab(equipmentTab, !deck && left);
+                SelectTab(marketTab, !deck && !left);
+                SelectTab(deckTab, deck);
+                if (StorageOpen) { RefreshStorage(); return; }
+            }
+            if (ShopOpen)
+            {
+                summary.text = balance.text;
+                RefreshGear();
+                return;
+            }
             catches.Clear();
-            int total = 0;
+            int total = 0, known = 0;
             foreach (var slot in inventory.Slots)
                 for (int i = 0; i < slot.Catches.Count; i++)
                 {
                     catches.Add((slot, i));
                     total += slot.Catches[i].price;
                 }
-
-            int stored = profile.CargoValue;
-            Caption("left-value").text = $"{catches.Count} / {inventory.FishCapacity}";
-            Caption("pack-value").text = $"Backpack   <b>${total:N0}</b>";
-            Caption("hold-value").text = $"Boat storage   <b>${stored:N0}</b>";
-            var all = Find<UI.Button>("sell-all");
-            all.SetEnabled(catches.Count > 0 || stored > 0);
-            all.text = $"Sell All    ${total + stored:N0}";
-            ShowPage(catches.Count, stored > 0 ? "Your backpack is empty. Sell All includes your stored fish." :
-                "No fish to sell yet. Bring your next catch here.");
-            note.text = "Sell All includes fish in your backpack and personal boat storage.";
-            for (int i = 0; i < listings.Length; i++)
-            {
-                int n = page * listings.Length + i;
-                if (n >= catches.Count) break;
-                var entry = catches[n];
-                var item = entry.slot.Item;
-                var fish = entry.slot.Catches[entry.index];
-                listings[i].Set(item.Icon, item.DisplayName,
-                    $"{fish.Grade(item)}   ·   {fish.length * 100:F0} cm   ·   {fish.depth:F1} m deep",
-                    $"${fish.price:N0}", "Sell", true);
-            }
-        }
-
-        private void RefreshJournal()
-        {
-            int known = 0;
             foreach (var item in species)
                 if (profile.Find(item) != null) known++;
-            int pages = Mathf.Max(1, Mathf.CeilToInt((float)species.Count / rows.Length));
+
+            int count = market ? catches.Count : species.Count;
+            int pages = Mathf.Max(1, Mathf.CeilToInt((float)count / rows.Length));
             page = Mathf.Clamp(page, 0, pages - 1);
             previous.interactable = page > 0;
             next.interactable = page + 1 < pages;
             pageNumber.text = $"{page + 1} / {pages}";
-            summary.text = $"{known} / {species.Count} discovered";
-            footer.text = "Catch a species to record it.";
+            shownHoldCount = profile.Boat ? profile.Boat.HoldCount : 0;
+            shownHoldValue = profile.Boat ? profile.Boat.HoldValue : 0;
+            summary.text = market ? balance.text : $"{known} / {species.Count} discovered";
+            stock.text = $"Fish  {count}     /     Storage  {shownHoldCount} items";
+            sellAll.interactable = count > 0 || shownHoldValue > 0;
+            empty.gameObject.SetActive(count == 0);
+            empty.text = shownHoldValue > 0 ? "Your backpack is empty. Use Sell All to sell the boat hold." : "No fish to sell yet.";
+            footer.text = market ? "Total   $" + (total + shownHoldValue).ToString("N0") : "Catch a species to record it.";
             for (int i = 0; i < rows.Length; i++)
             {
                 int n = page * rows.Length + i;
                 Row row = rows[i];
-                row.icon.transform.parent.gameObject.SetActive(n < species.Count);
-                if (n >= species.Count) continue;
-                var item = species[n];
+                row.icon.transform.parent.gameObject.SetActive(n < count);
+                if (n >= count) continue;
+                row.sell.gameObject.SetActive(market);
+                var item = market ? catches[n].slot.Item : species[n];
                 var record = profile.Find(item);
-                bool visible = record != null;
+                bool visible = market || record != null;
                 row.icon.sprite = item.Icon;
                 row.icon.color = visible ? Color.white : new Color32(9, 26, 44, 255);
                 row.name.text = visible ? item.DisplayName : "Undiscovered";
-                row.value.color = Gold;
-                row.value.text = visible ? item.Rarity.ToString() : "";
-                row.info.text = visible
-                    ? $"{record.caught} caught    /    Best {record.longest * 100:F0} cm    /    First at {record.firstDepth:F1} m"
-                    : Habitat(item);
+                if (market)
+                {
+                    var fish = catches[n].slot.Catches[catches[n].index];
+                    row.info.text = $"{item.Rarity}   /   {fish.length * 100:F0} cm   /   {fish.depth:F1} m deep";
+                    row.value.text = $"${fish.price:N0}";
+                }
+                else
+                {
+                    row.value.text = visible ? item.Rarity.ToString() : "";
+                    row.info.text = visible
+                        ? $"{record.caught} caught    /    Best {record.longest * 100:F0} cm    /    First at {record.firstDepth:F1} m"
+                        : Habitat(item);
+                }
             }
         }
 

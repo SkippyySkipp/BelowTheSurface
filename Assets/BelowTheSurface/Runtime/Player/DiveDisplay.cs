@@ -9,36 +9,16 @@ namespace BelowTheSurface.Player
     // Own the runtime pipeline copy so changing quality never edits project assets.
     internal sealed partial class DiveDisplay : MonoBehaviour
     {
-        internal static int SaveSlot { get; set; }
-        internal static BelowTheSurface.Multiplayer.DiveStream GuestConnection;
-
-        internal static string SessionCode { get; set; }
-        internal static string SessionError { get; set; }
-        internal static string PendingBetaCode { get; set; }
-        internal static string SlotRoot(int slot) => "BelowTheSurface.Expedition.v1." + slot;
-        internal static string SlotKey(int slot) => SlotRoot(slot) + PlayerPrefs.GetString(SlotRoot(slot) + ".generation", "");
-
-        internal static void DeleteExpedition(int slot)
-        {
-            string key = SlotKey(slot);
-            foreach (string suffix in new[] { ".inventory.used", ".profile.steam.host", ".inventory.steam.host",
-                         ".inventory", ".inventory.cargo", ".inventory.count", ".inventory.value" })
-                PlayerPrefs.DeleteKey(key + suffix);
-            // Older saves have no guest index. Never allow their progress to reappear in a new expedition.
-            PlayerPrefs.SetString(SlotRoot(slot) + ".generation", "." + System.Guid.NewGuid().ToString("N"));
-            PlayerPrefs.Save();
-        }
         private const string QualityKey = "BelowTheSurface.Display.Quality";
         private const string ShadowsKey = "BelowTheSurface.Display.Shadows";
+        private static readonly string[] Presets = { "Low", "Medium", "High" };
         internal static DiveDisplay Active { get; private set; }
         private UniversalRenderPipelineAsset pipeline;
         private RenderPipelineAsset previous;
         private float shadowDistance;
         private int quality;
         internal bool HighOcean => quality == 2;
-        internal bool IsLoading => loading;
         private bool shadows, loading;
-        private Scene menuScene;
         private AsyncOperation operation;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -51,7 +31,6 @@ namespace BelowTheSurface.Player
         private void Awake()
         {
             Active = this;
-            gameObject.AddComponent<DiveAudio>();
             DontDestroyOnLoad(gameObject);
             previous = QualitySettings.renderPipeline;
             if (GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset source)
@@ -66,27 +45,16 @@ namespace BelowTheSurface.Player
             SceneManager.sceneLoaded += OnLoaded;
         }
 
-        private void Start()
-        {
-            OpenTitleMenu(SceneManager.GetActiveScene());
-        }
-
-        private void OpenTitleMenu(Scene scene)
-        {
-            if (scene.name == "LoadingScreen" && menuScene != scene)
-            {
-                menuScene = scene;
-                LanternWatchMenu.Open(scene);
-            }
-        }
-
         private void OnLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (mode == LoadSceneMode.Single)
-                OpenTitleMenu(scene);
-
-            if (scene.path == "Assets/Scenes/SampleScene.unity" && mode == LoadSceneMode.Single)
-                LoadDive();
+            front = scene.path == "Assets/Scenes/SampleScene.unity";
+            if (front)
+            {
+                screen = "Home";
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+                background = Resources.Load<Texture2D>("DiveMenuBackground");
+            }
         }
 
         internal void LoadDive()
@@ -105,11 +73,11 @@ namespace BelowTheSurface.Player
             operation = null;
         }
 
-        internal int GraphicsQuality => quality;
-        internal bool GraphicsShadows => shadows;
-
-        internal void SetGraphics(int selected, bool selectedShadows)
+        internal void SettingsControls()
         {
+            GUILayout.Label("Graphics");
+            int selected = GUILayout.Toolbar(quality, Presets);
+            bool selectedShadows = GUILayout.Toggle(shadows, "Shadows");
             if (selected == quality && selectedShadows == shadows) return;
             quality = selected;
             shadows = selectedShadows;
@@ -128,6 +96,7 @@ namespace BelowTheSurface.Player
 
         private void OnGUI()
         {
+            if (front && !loading) { DrawFront(); return; }
             if (!loading) return;
             GUI.depth = -100;
             var old = GUI.color;

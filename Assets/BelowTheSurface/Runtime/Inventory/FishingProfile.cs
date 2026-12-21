@@ -21,11 +21,9 @@ namespace BelowTheSurface.Inventory
         private class SaveData
         {
             public long balance;
-            public string suitId;
             public int packLevel;
-            public int tankLevel, finLevel, attractorLevel;
+            public int tankLevel;
             public bool vacuum;
-            public Boats.BoatPrefab.Hold cargo;
             public List<Discovery> journal = new();
         }
 
@@ -40,15 +38,10 @@ namespace BelowTheSurface.Inventory
         private PlayerVitals vitals;
         public Boats.BoatPrefab Boat { get; private set; }
         public Transform HoseAnchor { get; private set; }
-        internal enum Station { None = -1, Market, Gear, Storage, Anchor, Rope, Vacuum }
-        [SerializeField] private Vector3 vacuumMount = new(-.65f, 1.06f, -2.54f);
-        internal bool VacuumTaken;
-        internal Vector3 Outlet => Boat.transform.TransformPoint(vacuumMount);
+        internal enum Station { Market, Gear, Storage }
         private Transform upgradeCrate;
         internal Vector3 StationPoint(Station station)
         {
-            if (station == Station.Vacuum) return Outlet;
-            if (station == Station.Anchor || station == Station.Rope) return Boat.Bow(station == Station.Rope);
             if (station == Station.Gear && upgradeCrate) return upgradeCrate.position;
             if (station == Station.Storage && HoseAnchor) return HoseAnchor.position;
             return sellingStation.TransformPoint(Vector3.up * .25f);
@@ -58,185 +51,37 @@ namespace BelowTheSurface.Inventory
         {
             get
             {
-                Station best = Station.None;
-                float score = .90f;
-                for (int i = 0; i <= (int)Station.Vacuum; i++)
+                Station best = Station.Market;
+                float score = -2;
+                for (int i = 0; i < 3; i++)
                 {
                     var station = (Station)i;
                     if (!Near(station)) continue;
-                    Vector3 point = StationPoint(station);
-                    float aim = Vector3.Dot(motor.View.forward, (point - motor.View.position).normalized);
+                    float aim = Vector3.Dot(motor.View.forward, (StationPoint(station) - motor.View.position).normalized);
                     if (aim > score) { score = aim; best = station; }
                 }
                 return best;
             }
         }
 
-        internal Boats.BoatPrefab.Hold Cargo => data.cargo ??= new();
-        internal int CargoCount => Boats.BoatPrefab.HoldCount(Cargo);
-        internal int CargoValue => Boats.BoatPrefab.HoldValue(Cargo);
-        internal int CargoLimit => Boat.Capacity(Cargo);
-        internal int VacuumCount => Boat.VacuumCount(Cargo);
-        internal int VacuumLimit => Boat.VacuumCapacity(Cargo);
-        internal float VacuumSpeed => Boat ? Boat.Speed(Cargo) : 1;
-        internal void ReceiveCargo(Boats.BoatPrefab.Hold cargo) => data.cargo = cargo;
-        internal void UseLegacyCargo()
-        {
-            if (data.cargo != null || !Boat) return;
-            var old = Boat.Storage;
-            data.cargo = new Boats.BoatPrefab.Hold
-            {
-                contents = new List<Boats.BoatPrefab.Cargo>(old.contents),
-                legacyCount = old.legacyCount, legacyValue = old.legacyValue,
-                capacityLevel = old.capacityLevel, crownfinStorageLevel = old.crownfinStorageLevel,
-                lengthLevel = old.lengthLevel, speedLevel = old.speedLevel
-            };
-            Save();
-        }
-
-        private void CargoChanged()
-        {
-            Cargo.revision++;
-            Save();
-        }
-
-        public SuitCatalog Catalog { get; private set; }
-        public int SuitIndex { get; private set; }
-        public SuitCatalog.Suit Suit => Catalog.suits[SuitIndex];
-        public SuitCatalog.Suit NextSuit => Catalog.ValidUpgrade(SuitIndex+1) ? Catalog.suits[SuitIndex+1] : null;
-        public float DepthLimit => LimitFor(Suit);
-        internal static float LimitFor(SuitCatalog.Suit suit)
-        {
-            var catalog = Ocean.BiomeCatalog.Current;
-            if (catalog)
-                foreach (var level in catalog.levels)
-                    if (level.requiredTier > suit.tier) return Mathf.Min(suit.Limit, level.minDepth);
-            return suit.Limit;
-        }
-        public float SeaLevel => Ocean.OceanRenderer.Active && Ocean.OceanRenderer.Active.Settings
-            ? Ocean.OceanRenderer.Active.Settings.waterLevel : 0;
-        public float PressureDepth => Mathf.Max(0, SeaLevel - transform.position.y);
-        public float Stress => float.IsPositiveInfinity(DepthLimit) ? 0 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Suit.safeDepth, DepthLimit, PressureDepth));
-        public bool OverLimit => PressureDepth > DepthLimit;
-        public bool CanReach(Vector3 point) => !OverLimit && SeaLevel - point.y < DepthLimit;
-
-        private PlayerHealth health;
-        private float exposure;
-        internal float Fracture => Mathf.Clamp01(exposure / Mathf.Max(.1f, Catalog.crackSeconds + Catalog.lethalSeconds));
-
-        private void LateUpdate() => TickPressure(Time.deltaTime);
-
-        // Count elapsed time once per frame, independent of incoming movement packets.
-        // Guests predict the visor effect. Only the host and solo diver run PlayerHealth.
-        internal void TickPressure(float seconds)
-        {
-            if (!health || health.IsDead || !OverLimit)
-            {
-                exposure = 0;
-                return;
-            }
-            float before = exposure;
-            exposure += seconds;
-            float damaging = exposure - Mathf.Max(before, Catalog.crackSeconds);
-            if (damaging > 0 && health.isActiveAndEnabled)
-            {
-                // Integrate a gradually increasing damage rate across the frame.
-                float duration = Mathf.Max(.1f, Catalog.lethalSeconds);
-                float midpoint = exposure - Catalog.crackSeconds - damaging * .5f;
-                float rate = .5f + Mathf.Clamp01(midpoint / duration);
-                health.ApplyDamage(health.MaximumHealth * rate * damaging / duration);
-            }
-        }
-
-        // The highest purchased ID includes all earlier tiers.
-        internal void EquipSuit(string id)
-        {
-            SuitIndex = Catalog.Index(id);
-            data.suitId = Suit.id;
-            vitals.ClosedCircuitDepth = Suit.pressureBalanced ? Suit.safeDepth : float.PositiveInfinity;
-            vitals.OxygenEfficiency = Mathf.Max(.1f, Suit.oxygenEfficiency);
-        }
-
         internal Action<string, int> OnlineCargo;
         internal bool CargoAction(string action, int index)
         {
-            if (action == "suit")
+            if (action == "pump")
             {
-                var next = NextSuit;
-                if (OnlineCargo != null || next == null || index != next.tier || !Near(Station.Gear) ||
-                    !Boat || Boat.HullTier < next.requiredBoatTier || Level < next.requiredLevel || Balance < next.price) return false;
-                data.balance -= next.price;
-                EquipSuit(next.id);
-                Save();
-                Sold?.Invoke();
-                return true;
-            }
-            if (action == "buyFood")
-            {
-                if (index < 0 || index >= 3 || !Near(Station.Gear) || inventory.FoodCount >= PlayerInventory.FoodLimit)
-                    return false;
-                int cost = FoodCost(index);
-                if (Balance < cost || inventory.AddItem(ItemDefinition.Food(index)) != 0) return false;
-                data.balance -= cost;
-                Save();
-                Sold?.Invoke();
-                return true;
-            }
-            if (action == "attractor")
-            {
-                int cost = AttractorCost;
-                if (OnlineCargo != null || !CanUpgradeAttractor || index != AttractorLevel || !Near(Station.Gear) || cost <= 0 || Balance < cost)
-                    return false;
-                data.balance -= cost;
-                SetAttractor(AttractorLevel + 1);
-                Save();
-                Sold?.Invoke();
-                return true;
-            }
-            if (action == "fins")
-            {
-                int cost = FinCost;
-                if (!Near(Station.Gear) || cost <= 0 || Balance < cost) return false;
-                data.balance -= cost;
-                SetFins(FinLevel + 1);
-                Save();
-                Sold?.Invoke();
-                return true;
-            }
-            if (action == "hullStorage")
-            {
-                int cost = Boat.CrownfinStorageCost(Cargo);
-                if (index != 0 || !Near(Station.Gear) || cost <= 0 || Balance < cost) return false;
-                data.balance -= cost;
-                Boat.UpgradeCrownfinStorage(Cargo);
-                CargoChanged();
-                Sold?.Invoke();
-                return true;
-            }
-            if (action == "pump" || action == "hull")
-            {
-                bool hull = action == "hull";
-                if (!Near(Station.Gear) || (!hull && (index < 3 && !HasVacuum || index == 0 && Boat.HasCrownfin))) return false;
-                int price = hull ? Boat.CrownfinPrice : Boat.Cost(index, Cargo);
+                if (!Near(Station.Gear) || (index < 3 && !HasVacuum)) return false;
+                int price = Boat.Cost(index);
                 if (price <= 0 || Balance < price) return false;
-                if (hull)
-                {
-                    if (index != 0 || !Boat.TryUpgradeHull()) return false;
-                }
-                else Boat.Upgrade(index, Cargo);
                 data.balance -= price;
-                if (!hull && index < 3) CargoChanged();
-                else Save();
+                Boat.Upgrade(index);
+                Save();
                 Sold?.Invoke();
                 return true;
             }
-            if ((action != "deposit" && action != "withdraw") || !Near(Station.Storage) ||
-                !Boat.Transfer(Cargo, inventory, index, action == "deposit")) return false;
-            CargoChanged();
-            return true;
+            return Near(Station.Storage) && Boat.Transfer(inventory, index, action == "deposit");
         }
 
-        internal float Range => hoseLength + (Boat ? Boat.ExtraLength(Cargo) : 0);
+        internal float Range => hoseLength + (Boat ? Boat.ExtraLength : 0);
 
         [Serializable] private struct TankTier
         {
@@ -246,41 +91,11 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private TankTier[] tanks = { new TankTier(125, 150), new TankTier(300, 220) };
         [SerializeField, Min(1)] private int vacuumPrice = 450;
         [SerializeField, Min(1)] private float hoseLength = 100;
-        [SerializeField] private Vector3Int foodPrices = new Vector3Int(10, 25, 50);
-        internal int FoodCost(int tier) => Mathf.Max(1, foodPrices[tier]);
-        [Header("Portable fish attractor")]
-        [SerializeField] private int[] attractorPrices = { 1000, 2400, 3800, 6800, 14200 };
-        [SerializeField] private float[] attractorRanges = { 10, 15, 20, 30, 40 };
-        [Tooltip("Minimum hull tier for each lure upgrade, starting with the first purchase.")]
-        [SerializeField] private int[] attractorHullTiers = { 1, 1, 1, 2, 2 };
-        internal int AttractorHull => AttractorLevel < attractorHullTiers.Length ? attractorHullTiers[AttractorLevel] : 1;
-        internal bool CanUpgradeAttractor => Boat && Boat.HullTier >= AttractorHull;
-        internal int AttractorLimit => Mathf.Min(attractorPrices.Length, attractorRanges.Length);
-        internal int AttractorLevel => data.attractorLevel;
-        internal int AttractorCost => AttractorLevel < AttractorLimit ? attractorPrices[AttractorLevel] : 0;
-        internal float AttractorRange => AttractorLevel > 0 ? attractorRanges[AttractorLevel - 1] : 0;
-        internal float NextRange => AttractorLevel < AttractorLimit ? attractorRanges[AttractorLevel] : AttractorRange;
-        internal int ActiveAttractor => motor && motor.enabled && motor.IsSwimming && vitals && vitals.HeadUnderwater &&
-            health && !health.IsDead ? AttractorLevel : 0;
-        internal void SetAttractor(int level) => data.attractorLevel = Mathf.Clamp(level, 0, AttractorLimit);
-
-        [Header("Swim fins")]
-        [SerializeField] private int[] finPrices = { 250, 750, 1800 };
-        [SerializeField, Range(.05f, .5f)] private float speedPerLevel = .15f;
-        internal int FinLevel => data.finLevel;
-        internal int FinLimit => finPrices.Length;
-        internal int FinCost => FinLevel < FinLimit ? finPrices[FinLevel] : 0;
-        internal float SwimBonus => speedPerLevel * FinLevel;
-        internal void SetFins(int level)
-        {
-            data.finLevel = Mathf.Clamp(level, 0, FinLimit);
-            motor.FinMultiplier = 1 + SwimBonus;
-        }
         public int TankLevel => data.tankLevel;
         public bool HasVacuum => data.vacuum;
-        internal bool VacuumInHand => VacuumTaken && HasVacuum && Boat && sellingStation;
-        public bool UsingVacuum => motor.IsSwimming && VacuumInHand && !inventory.NetEquipped &&
-            (transform.position - Outlet).sqrMagnitude <= Range * Range;
+        public bool UsingVacuum => HasVacuum && Boat && sellingStation && motor.IsSwimming &&
+            (inventory.SelectedSlot == null || inventory.SelectedSlot.IsEmpty) &&
+            (transform.position - HoseAnchor.position).sqrMagnitude <= Range * Range;
         internal int NextTankPrice => TankLevel < tanks.Length ? tanks[TankLevel].price : 0;
         internal int NextTankCapacity => TankLevel < tanks.Length ? tanks[TankLevel].capacity : 0;
         internal int VacuumPrice => vacuumPrice;
@@ -310,8 +125,7 @@ namespace BelowTheSurface.Inventory
 
         internal bool StoreCatch(ItemDefinition species, FishCatch specimen)
         {
-            if (!UsingVacuum || !Boat.Store(Cargo, species, specimen)) return false;
-            CargoChanged();
+            if (!UsingVacuum || !Boat.Store(species, specimen)) return false;
             Record(species, specimen);
             Sold?.Invoke();
             return true;
@@ -352,31 +166,14 @@ namespace BelowTheSurface.Inventory
                 return total;
             }
         }
-        internal const int XpPerLevel = 10;
-        internal event Action<int> XpEarned;
-        internal Vector3 CatchPoint { get; set; }
-        public int Level => 1 + TotalCaught / XpPerLevel;
+        public int Level => 1 + TotalCaught / 10;
         public long Balance => data.balance;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        internal bool GrantDevCash(int amount)
-        {
-            if (OnlineGearPurchase != null || data == null || amount <= 0 ||
-                amount > 1000000 || data.balance > long.MaxValue - amount) return false;
-            data.balance += amount;
-            Save();
-            Sold?.Invoke();
-            return true;
-        }
-#endif
 #if UNITY_EDITOR
         [ContextMenu("Developer/Reset upgrades")]
         private void ResetUpgrades()
         {
             if (!Application.isPlaying || data == null || OnlineGearPurchase != null) return;
-            EquipSuit(null);
             SetPackLevel(0);
-            SetFins(0);
-            SetAttractor(0);
             SetGear(0, false);
             Save();
             Sold?.Invoke();
@@ -397,16 +194,13 @@ namespace BelowTheSurface.Inventory
         public bool AtStation => Near(Station.Market) || Near(Station.Gear) || Near(Station.Storage);
         internal bool Near(Station station) => Boat && sellingStation && sellingStation.gameObject.activeInHierarchy &&
             motor.enabled && !motor.IsSwimming && motor.IsGrounded &&
-            (station == Station.Anchor || station == Station.Rope ? Boat.AtBow(motor, station == Station.Rope) :
-            (transform.position - StationPoint(station)).sqrMagnitude <= stationReach * stationReach);
+            (transform.position - StationPoint(station)).sqrMagnitude <= stationReach * stationReach;
 
         private void Awake()
         {
-            Catalog = Resources.Load<SuitCatalog>("Pressure/Suits");
             inventory = GetComponent<PlayerInventory>();
             motor = GetComponent<BoatTestPlayer>();
             vitals = GetComponent<PlayerVitals>();
-            health = GetComponent<PlayerHealth>();
             if (sellingStation) Boat = sellingStation.GetComponentInParent<Boats.BoatPrefab>();
             upgradeCrate = Boat ? Boat.transform.Find("Deck and hull/Stores") : null;
             HoseAnchor = Boat ? Boat.transform.Find("Deck and hull/Bait barrel") : null;
@@ -416,21 +210,15 @@ namespace BelowTheSurface.Inventory
 
         public void Load(string id)
         {
-            // Direct solo play shares the original slot number with Steam Save 1.
-            string prefix = id == "solo" ? DiveDisplay.SlotRoot(DiveDisplay.SaveSlot) : DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
-            saveKey = string.IsNullOrWhiteSpace(id) ? null : prefix + ".profile." + id;
+            saveKey = string.IsNullOrWhiteSpace(id) ? null : DiveDisplay.SlotKey(DiveDisplay.SaveSlot) + ".profile." + id;
             data = new SaveData();
-            exposure = 0;
             if (saveKey != null && PlayerPrefs.HasKey(saveKey))
             {
                 try { data = JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(saveKey)) ?? new SaveData(); }
                 catch (ArgumentException) { Debug.LogWarning("Could not read fishing profile.", this); }
                 data.journal ??= new List<Discovery>();
             }
-            EquipSuit(data.suitId);
             SetPackLevel(data.packLevel);
-            SetFins(data.finLevel);
-            SetAttractor(data.attractorLevel);
             SetGear(data.tankLevel, data.vacuum);
         }
 
@@ -443,12 +231,9 @@ namespace BelowTheSurface.Inventory
         public void ApplyNetworkState(long balance, Discovery[] journal, Func<string, ItemDefinition> resolve, bool announce)
         {
             var previous = data.journal;
-            int before = TotalCaught;
             data.journal = new List<Discovery>(journal);
             if (data.balance != balance) { data.balance = balance; Sold?.Invoke(); }
             if (!announce) return;
-            int gained = TotalCaught - before;
-            if (gained > 0) XpEarned?.Invoke(gained);
             foreach (var entry in journal)
                 if (!previous.Exists(d => d.speciesId == entry.speciesId) && resolve(entry.speciesId) is ItemDefinition item)
                     Discovered?.Invoke(item);
@@ -463,30 +248,16 @@ namespace BelowTheSurface.Inventory
                 data.journal.Add(entry);
             }
             entry.caught++;
-            XpEarned?.Invoke(1);
             entry.longest = Mathf.Max(entry.longest, fish.length);
             Save();
             if (entry.caught == 1) Discovered?.Invoke(species);
-        }
-
-        internal void PearlReward(int value)
-        {
-            if (value <= 0 || OnlineGearPurchase != null) return;
-            data.balance += value;
-            Save();
-            Sold?.Invoke();
         }
 
         public int Sell(InventorySlot slot = null, int index = -1)
         {
             if (!Near(Station.Market)) return 0;
             int proceeds = inventory.RemoveCatch(slot, index);
-            if (slot == null && Boat)
-            {
-                int stored = Boat.Unload(Cargo);
-                if (stored > 0) Cargo.revision++;
-                proceeds += stored;
-            }
+            if (slot == null && Boat) proceeds += Boat.Unload();
             if (proceeds <= 0) return 0;
             data.balance += proceeds;
             Save();

@@ -14,25 +14,23 @@ namespace BelowTheSurface.Boats
         [SerializeField, Range(-1f, 1f)] private float steeringInput;
         [SerializeField, Min(0)] private int upgradeLevel;
 
-        [SerializeField, Min(0)] private float driftSpeed = .2f;
+        [SerializeField, Min(0)] private float driftSpeed = .32f;
         private BoatPrefab expedition;
-        internal void EnableDrift(BoatPrefab boat)
-        {
-            expedition = boat;
-            if (Anchored) body.constraints = RigidbodyConstraints.FreezeRotationY;
-        }
+        internal void EnableDrift(BoatPrefab boat) => expedition = boat;
         private Rigidbody body;
         private Quaternion restRotation;
-        private bool Anchored => lockHorizontalMovement && !allowDriving;
+        private BowAnchor anchor;
+        private bool Anchored => (anchor && anchor.Deployed) || (lockHorizontalMovement && !allowDriving);
         private Vector3[] buoyancyPoints;
 
         public BoatProfile Profile => profile;
         public int UpgradeLevel => upgradeLevel;
-        public bool DrivingEnabled => allowDriving;
+        public bool DrivingEnabled => allowDriving && !Anchored;
 
         private void Awake()
         {
             body = GetComponent<Rigidbody>();
+            anchor = GetComponent<BowAnchor>();
             restRotation = body.rotation;
             ApplyProfile();
         }
@@ -107,13 +105,7 @@ namespace BelowTheSurface.Boats
             if (count == 0) return;
             Vector3 target = body.position;
             target.y = height / count;
-            Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, Mathf.Lerp(7, 21, OceanRenderer.Storm) * Mathf.Deg2Rad, 0);
-            if (OceanRenderer.Storm > 0)
-            {
-                float t = OceanRenderer.Active.WaveTime;
-                up = Quaternion.AngleAxis(OceanRenderer.Storm * (7 * Mathf.Sin(t * 2.6f) + 3 * Mathf.Sin(t * 4.1f)),
-                    body.rotation * Vector3.forward) * up;
-            }
+            Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, 7f * Mathf.Deg2Rad, 0);
             float blend = 1f - Mathf.Exp(-4f * Time.fixedDeltaTime);
             Vector3 next = Vector3.Lerp(body.position, target, blend);
             if (expedition && expedition.AnchorDown < 1)
@@ -127,6 +119,11 @@ namespace BelowTheSurface.Boats
             if (profile == null || buoyancyPoints == null || buoyancyPoints.Length == 0)
                 return;
 
+            if (body.isKinematic != Anchored)
+            {
+                if (Anchored) restRotation = Quaternion.Euler(0, body.rotation.eulerAngles.y, 0);
+                body.isKinematic = Anchored;
+            }
             if (Anchored)
             {
                 FollowWater();

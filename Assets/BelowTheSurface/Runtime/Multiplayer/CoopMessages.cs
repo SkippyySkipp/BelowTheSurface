@@ -34,13 +34,13 @@ namespace BelowTheSurface.Multiplayer
     {
         public int id;
         public int acknowledged, boardingRevision;
-        public string heldItem, intake, suitId;
-        public int helpers, ropeSide, work, activeAttractor;
-        public bool eligible, hooked, vacuumTaken;
+        public string heldItem, intake;
+        public int helpers, ropeSide, work;
+        public bool hooked;
         public Vector3 velocity;
         public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;
-        public float yaw, pitch, movement, oxygen, depth, health, vacuumSpeed;
+        public float yaw, pitch, movement, oxygen, depth, health;
         public bool swimming, grounded;
         public bool onDeck, vacuum, climb;
         public int actionSequence, motion, level;
@@ -51,24 +51,24 @@ namespace BelowTheSurface.Multiplayer
 
     [Serializable] internal sealed class CoopState
     {
-        public string type, feedback, suitId;
-        public int packLevel, finLevel, attractorLevel;
+        public string type, feedback;
+        public int packLevel;
         public int tankLevel;
-        public Boats.BoatPrefab.Hold cargo, boatGear;
+        public Boats.BoatPrefab.Hold cargo;
         public bool hasVacuum, supportsGear;
         public int peer, selected, revision;
-        public int floorSeed;
-        public float time, anchorDown, weatherStart;
+        public float time, anchorDown;
         public int direction;
         public long balance;
+        public int anchorPhase, anchorOperator;
+        public float anchorElapsed;
+        public Vector3 anchorBottom;
         public Vector3 boatPoint;
         public Quaternion boatRotation;
         public DiverPose[] divers;
-        public CoopSession.DiveState dive;
         public FishSchool.FishPose[] fish;
         public FishSchool.DropPose[] drops;
         public CoopSlot[] slots;
         public FishingProfile.Discovery[] journal;
-        public Vector3 catchPoint;
     }
 }
