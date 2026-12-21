@@ -1,0 +1,50 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="LanternWatchStyles.uss"/>
+    <Style src="BoatStations.uss"/>
+    <ui:VisualElement class="stations">
+        <ui:VisualElement name="shade" picking-mode="Ignore" class="shade"/>
+        <ui:VisualElement class="sheet">
+            <ui:VisualElement class="mast">
+                <ui:VisualElement class="stat left-stat">
+                    <ui:Label name="left-key" class="key"/>
+                    <ui:Label name="left-value" class="number"/>
+                </ui:VisualElement>
+                <ui:Label name="heading" text="UPGRADE SHOP" class="title"/>
+                <ui:VisualElement class="rule"/>
+                <ui:VisualElement class="stat right-stat">
+                    <ui:Label name="right-key" class="key"/>
+                    <ui:Label name="right-value" class="number"/>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="sections" class="strip"/>
+            <ui:VisualElement name="totals" class="strip">
+                <ui:Label name="pack-value"/>
+                <ui:VisualElement class="separator"/>
+                <ui:Label name="hold-value"/>
+            </ui:VisualElement>
+            <ui:VisualElement class="body">
+                <ui:VisualElement name="items"/>
+                <ui:Label name="nothing" class="empty"/>
+                <ui:VisualElement name="preview">
+                    <ui:Image name="portrait"/>
+                    <ui:VisualElement class="specs">
+                        <ui:Label name="equipped"/>
+                        <ui:Label name="product"/>
+                        <ui:Label name="description"/>
+                        <ui:Button name="purchase" class="action"/>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="controls">
+                <ui:Button name="close" text="Close" class="action"/>
+                <ui:VisualElement name="pages">
+                    <ui:Button name="prev" text="Previous" class="action"/>
+                    <ui:Label name="page"/>
+                    <ui:Button name="next" text="Next" class="action"/>
+                </ui:VisualElement>
+                <ui:Button name="sell-all" class="action"/>
+            </ui:VisualElement>
+            <ui:Label name="note"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

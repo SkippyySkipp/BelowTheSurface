@@ -23,14 +23,24 @@ namespace BelowTheSurface.Player
 
         internal static void Open(Scene scene, System.Action<VisualElement> bindPause = null)
         {
-            var layout = Resources.Load<VisualTreeAsset>("LanternWatch");
+            var controller = Create(scene, "LanternWatch", bindPause == null ? 0 : 100, false, out var root);
+            if (!controller) return;
+            if (bindPause == null) controller.Bind(root);
+            else bindPause(root);
+        }
+
+        // The station menus share the same theme, scaling and fade as the title and pause screens.
+        internal static LanternWatchMenu Create(Scene scene, string resource, int order, bool centered, out VisualElement root)
+        {
+            root = null;
+            var layout = Resources.Load<VisualTreeAsset>(resource);
             if (!layout)
             {
-                Debug.LogError("The LanternWatch menu layout is missing.");
-                return;
+                Debug.LogError($"The {resource} menu layout is missing.");
+                return null;
             }
 
-            var menu = new GameObject("Lantern Watch");
+            var menu = new GameObject(centered ? "Boat stations" : "Lantern Watch");
             SceneManager.MoveGameObjectToScene(menu, scene);
             menu.SetActive(false);
             var controller = menu.AddComponent<LanternWatchMenu>();
@@ -39,26 +49,27 @@ namespace BelowTheSurface.Player
             controller.panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             controller.panel.referenceResolution = new Vector2Int(1280, 720);
             controller.panel.screenMatchMode = PanelScreenMatchMode.Shrink;
+            controller.panel.sortingOrder = order;
             var document = menu.AddComponent<UIDocument>();
             document.panelSettings = controller.panel;
             document.visualTreeAsset = layout;
             menu.SetActive(true);
-            var root = document.rootVisualElement;
-            controller.ApplyShade(root);
-            if (bindPause == null) controller.Bind(root);
-            else
-            {
-                controller.panel.sortingOrder = 100;
-                bindPause(root);
-            }
+            root = document.rootVisualElement;
+            controller.ApplyShade(root, centered);
+            return controller;
         }
 
-        private void ApplyShade(VisualElement root)
+        private void ApplyShade(VisualElement root, bool centered)
         {
             shade = new Texture2D(64, 1, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
             for (int x = 0; x < shade.width; x++)
             {
-                float alpha = 0.87f * (1f - Mathf.SmoothStep(0f, 1f, x / (shade.width - 1f)));
+                float t = x / (shade.width - 1f);
+                // Carry the station fade past both edges, a little farther on the right.
+                float distance = Mathf.Abs(t - .52f);
+                float alpha = centered
+                    ? Mathf.SmoothStep(.84f, .22f, Mathf.InverseLerp(.32f, .56f, distance))
+                    : .87f * (1f - Mathf.SmoothStep(0f, 1f, t));
                 shade.SetPixel(x, 0, new Color(0.018f, 0.05f, 0.085f, alpha));
             }
             shade.Apply(false, true);
