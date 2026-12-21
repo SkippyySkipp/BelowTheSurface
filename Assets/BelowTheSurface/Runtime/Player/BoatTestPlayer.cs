@@ -61,6 +61,7 @@ namespace BelowTheSurface.Player
 
         [Header("Swimming")]
         [SerializeField, Min(0f)] private float swimSpeed = 3.2f;
+        internal float DriveBonus { get; set; }
         internal float FinMultiplier { get; set; } = 1f;
         internal int DevSwimStep { get; set; }
         [SerializeField, Min(0f)] private float swimAcceleration = 8f;
@@ -92,7 +93,7 @@ namespace BelowTheSurface.Player
         public bool OnDeck => groundPlatform && IsGrounded && !IsSwimming;
         private Vector3 previousPlatformPosition;
         private Quaternion previousPlatformRotation;
-        private bool skipLookThisFrame;
+        private int cursorLockFrame = -1;
         private bool menuOpen;
         private bool wantsCursorLock;
 #if UNITY_EDITOR
@@ -126,6 +127,9 @@ namespace BelowTheSurface.Player
         public bool Replica { get; set; }
         public bool RemoteAvatar { get; set; }
         public bool MenuOpen => menuOpen;
+        internal bool HasGameplayPointer => isActiveAndEnabled && !ServerControlled && !RemoteAvatar &&
+            !menuOpen && !Climbing && Application.isFocused && Cursor.lockState == CursorLockMode.Locked &&
+            cursorLockFrame != Time.frameCount;
         public Transform View => view;
         // A visual lean must not change which station a held interaction is targeting.
         private Vector3 neutralEye;
@@ -171,7 +175,6 @@ namespace BelowTheSurface.Player
                 if (!Replica) AdvanceClimb();
                 return;
             }
-            skipLookThisFrame = false;
             if (!ServerControlled && !RemoteAvatar && !menuOpen)
             {
                 HandleCursor();
@@ -391,19 +394,20 @@ namespace BelowTheSurface.Player
             {
                 wantsCursorLock = true;
                 SetCursorLocked(true);
-                skipLookThisFrame = true;
             }
         }
 
-        private static void SetCursorLocked(bool locked)
+        private void SetCursorLocked(bool locked)
         {
+            // Closing a menu or recapturing the cursor must not also use the held item.
+            if (locked) cursorLockFrame = Time.frameCount;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
             Cursor.visible = !locked;
         }
 
         private void HandleLook()
         {
-            if (skipLookThisFrame || view == null || Mouse.current == null || Cursor.lockState != CursorLockMode.Locked)
+            if (cursorLockFrame == Time.frameCount || view == null || Mouse.current == null || Cursor.lockState != CursorLockMode.Locked)
                 return;
 
             Vector2 look = Mouse.current.delta.ReadValue() * mouseSensitivity;
@@ -599,6 +603,9 @@ namespace BelowTheSurface.Player
             float thrust = pressure && pressure.Catalog ? Mathf.Lerp(1, Mathf.Min(3, 1 + .5f*(pressure.Suit.tier-1)),
                 Mathf.InverseLerp(35, 135, pressure.PressureDepth)) : 1;
             desiredVelocity.y *= thrust;
+            // Thrust follows forward input. Backpedalling and fine lateral steering remain unpowered.
+            float assist = !Pulling && !Hooked && !Struggling ? DriveBonus * Mathf.Clamp01(input.y) : 0;
+            desiredVelocity += forward * (swimSpeed * assist);
             float swimFactor = FinMultiplier * (1 + DevSwimStep * .25f);
             movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity * swimFactor,
                 swimAcceleration * swimFactor * thrust * stepSeconds);

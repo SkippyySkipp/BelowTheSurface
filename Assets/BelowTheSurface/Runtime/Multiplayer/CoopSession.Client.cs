@@ -477,6 +477,7 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Nickname = pose.nickname;
                 avatar.Profile.EquipSuit(pose.suitId);
                 avatar.Profile.ReceiveOptic(pose.optic, pose.opticOn);
+                avatar.Visuals.RemoteGear(pose.fins, pose.tanks, pose.drive, pose.sonar);
                 avatar.RemoteLevel = pose.level;
                 avatar.Visuals.DisplayHeld(Resolve(pose.heldItem), pose.netLevel);
                 avatar.Visuals.SetVisualVelocity(pose.velocity, pose.fallSpeed);
@@ -506,6 +507,7 @@ namespace BelowTheSurface.Multiplayer
                 slots.Add(new InventorySlot(Resolve(slot.item), slot.count, slot.catches ?? Array.Empty<FishCatch>()));
             local.Profile.SetPackLevel(state.packLevel);
             local.Profile.SetFins(state.finLevel);
+            local.Profile.SetExpedition(state.expedition);
             local.Profile.SetTools(state.netLevel, state.weightLevel);
             local.Profile.SetOptics(state.lampLevel, state.visionLevel, state.optic, state.opticOn);
             local.Profile.SetDiveOptions(state.silentLevel, state.rescueDisabled, state.levelOffset);

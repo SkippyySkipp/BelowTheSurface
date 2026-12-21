@@ -1,4 +1,5 @@
 using BelowTheSurface.Ocean;
+using BelowTheSurface.Inventory;
 using UnityEngine;
 using static BelowTheSurface.Ocean.MarineFixture;
 
@@ -14,6 +15,7 @@ namespace BelowTheSurface.Player
         private MarineFixture goggles, breastplate;
         private DiveBeam mainBeam, fillBeam;
         private int installed;
+        private BeamSettings mountedBeam;
         private Vector3 lensCenter, chestCenter;
         private Transform observer;
         private Camera lampCamera;
@@ -25,18 +27,25 @@ namespace BelowTheSurface.Player
             if (breastplate) Destroy(breastplate.gameObject);
             if (mainBeam) Destroy(mainBeam.gameObject);
             if (fillBeam) Destroy(fillBeam.gameObject);
+            if (ThirdPerson)
+                headlamp.Wear(Gear.Lamp, Mathf.Max(0, slot), hood, lensCenter + new Vector3(0,.145f,.147f),
+                    Quaternion.Euler(0,180,0), .68f);
             if (slot == 0) return;
             if (slot > 0)
             {
                 mainBeam = DiveBeam.Mount(body,"Helmet spot",ThirdPerson);
-                if (slot == 3) fillBeam = DiveBeam.Mount(body,"Wide shoulder wash",false,false);
+                var basis = slot == 1 ? basicLamp : slot == 2 ? powerLamp : suitLamp;
+                float range = EquipmentCatalog.Get(Gear.Lamp).Value(slot - 1);
+                float ratio = range / Mathf.Max(1, basis.range);
+                mountedBeam = new BeamSettings(range, basis.angle, basis.brightness * ratio * ratio, basis.color);
+                if (slot >= 3) fillBeam = DiveBeam.Mount(body,"Wide shoulder wash",false,false);
             }
             if (!ThirdPerson) return;
             goggles = MarineFixture.At(hood,slot > 0 ? "Helmet lamp" : "Passive binoculars",lensCenter);
             if (slot > 0)
             {
                 goggles.Box(new(0,.112f,.13f),new(.078f,.053f,.105f),Rubber);
-                goggles.Lamp(new(0,.138f,.165f),.025f+.008f*slot,Lens);
+                goggles.Lamp(new(0,.145f,.23f),Mathf.Min(.03f,.016f + .003f * slot),Lens);
             }
             else
             {
@@ -50,7 +59,7 @@ namespace BelowTheSurface.Player
                 }
             }
             goggles.Finish();
-            if (slot != 3) return;
+            if (slot < 3) return;
             breastplate = MarineFixture.At(harness,"Diver running lights",chestCenter);
             for (int side=-1;side<=1;side+=2)
                 breastplate.Lamp(new(.14f*side,.028f,.187f),.035f,Lens);
@@ -68,7 +77,7 @@ namespace BelowTheSurface.Player
             if (goggles) goggles.gameObject.SetActive(render);
             if (breastplate) breastplate.gameObject.SetActive(render);
             if (installed < 0) return;
-            var settings = installed == 1 ? basicLamp : installed == 2 ? powerLamp : suitLamp;
+            var settings = mountedBeam;
             bool lit = profile.OpticOn && render;
             if (goggles) goggles.Illuminate(settings.color, lit ? 3 : 0);
             if (breastplate) breastplate.Illuminate(settings.color, lit ? 2 : 0);
@@ -89,7 +98,7 @@ namespace BelowTheSurface.Player
                 if (!lampCamera) lampCamera = Camera.main;
                 mainBeam.DrawShaft(lampCamera);
             }
-            if (installed == 3)
+            if (installed >= 3)
             {
                 fillBeam.transform.SetPositionAndRotation(origin-view.up*.22f,facing);
                 fillBeam.Aim(chestLights,lit && !cheap && distance < 625);

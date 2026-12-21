@@ -94,3 +94,11 @@
 #note.feedback { color: var(--menu-accent); }
 .journal .item-copy .detail { white-space: normal; font-size: 16px; }
 .journal .price { margin-right: 0; width: 160px; }
+
+/* Use the hull's sea-glass colour for installed equipment. Keep gold for prices. */
+.outfitter .track { background-color: rgba(108, 198, 199, .21); }
+.outfitter .track-fill { background-color: #66e1d7; }
+.outfitter .icon { width: 64px; height: 64px; margin-right: 18px; }
+.outfitter .line:hover { background-color: rgba(29, 143, 148, .17); }
+.outfitter .line .action:enabled { color: #9af4e7; }
+.outfitter .line .action:hover { color: var(--paper); }

@@ -24,13 +24,3 @@ MonoBehaviour:
   consumable: 0
   useEffect: 0
   effectAmount: 0
-  netUpgrades:
-  - label: Tidebound Net
-    icon: {fileID: 21300000, guid: c0ee73f161504843bd71e7722d50f223, type: 3}
-    model: {fileID: 919132149155446097, guid: dfa707e4f7cd47b6a52378bb123cfd5f, type: 3}
-  - label: Frostfin Net
-    icon: {fileID: 21300000, guid: 52023a212f3a48d8adff7f521de8cd12, type: 3}
-    model: {fileID: 919132149155446097, guid: 1447a256e7be4488b4709b7e7346c91b, type: 3}
-  - label: Abyssal Net
-    icon: {fileID: 21300000, guid: be28ad39b1284e969e794cc6a1e0107e, type: 3}
-    model: {fileID: 919132149155446097, guid: 80ce2e0880c04a1c9fc9ef10d508d625, type: 3}

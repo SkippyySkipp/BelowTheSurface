@@ -4,17 +4,20 @@ Begin in LoadingScreen for a hosted save or open OceanTest for a direct test. Us
 
 ## Controls and prices
 
-- Open **Upgrades → Dive gear**. The existing net, weights and Silent Fins remain on page 2. Pages 3 and 4 cover lights and goggles. Buy tiers in order within each category. A purchase mounts that item with power off. Use Equip or Unequip to swap anything you own. The helmet has one mount.
-- **F** toggles a mounted lamp. **N** toggles goggles. **G** now uses the selected item, including first aid. Previously F used the selected item.
+- Open **Upgrades → Dive gear**. The existing net, weights and Silent Fins remain on page 2. Page 3 covers sonar, propulsion, salvage and cargo. Pages 4 and 5 cover headlamps. Page 6 covers goggles. Buy tiers in order within each category. Buying an optic mounts it with power off. Use Equip or Unequip to swap anything you own. The helmet has one mount.
+- **F** toggles a mounted lamp. **N** toggles goggles. **G** uses the selected item. With the first-aid kit equipped, you can also left-click during gameplay to heal.
 - **E** operates a switch while looking at it from the deck. Tidefin has one at the bow lantern post. Crownfin has two beneath the weather radio beside the port rail. The amber switch controls the deck and the cyan one controls the hull lights.
 - **Tap E** during a grab. The prompt counts accepted presses. A teammate can equip a fishing net, aim at the blacktip within 4.5 m and press **E** to free the diver. Manual and automatic winch retrieval take priority over a grab.
 - **Q** drops a selected fish. Predators can break off a pursuit to eat it. Selected fish food retains its existing scatter action.
 
 | Dive gear | Cost for this tier | Reach or effect | Active detection penalty |
 |---|---:|---|---:|
-| Basic Headlamp | $150 | Warm, narrow 12 m beam | +20% |
-| High-Powered Headlamp | $350 | Wider 25 m beam | +35% |
-| Full Diving Suit Lights | $850 | 40 m headlamp and close shoulder wash | +50% |
+| Basic headlamp | Free | Warm, narrow 12 m beam | +20% |
+| Harbor | $255 | Wider 25 m beam | +35% |
+| Ember | $1,550 | 40 m headlamp and close shoulder wash | +50% |
+| Glacier | $2,880 | 50 m and shoulder wash | +50% |
+| Royal | $8,250 | 60 m and shoulder wash | +50% |
+| Eclipse | $14,940 | 72 m and shoulder wash | +50% |
 | Green Night Vision | $1,100 | Green tint, grain and vignette | None |
 | Natural Color Night Vision | $6,000 | Clear color and increased visibility | None |
 
@@ -41,7 +44,8 @@ The buyer pays for shared refrigeration. Each diver retains their own catch. Sel
 
 | Object and component | Settings |
 |---|---|
-| Player · FirstPersonBodyVisuals | Helmet lights, including range, angle, brightness and tint for each beam |
+| Player · FirstPersonBodyVisuals | Beam angle, tint, reference intensity and reference range |
+| Resources/ExpeditionGear | Actual range and pricing for the [equipment tracks](EXPEDITION_GEAR.md) |
 | Ocean Environment · UnderwaterEnvironment | Natural Light curve in metres, Lit Fog Limit, day length and start hour |
 | Ocean · OceanRenderer | Calm and gale seconds. Developer controls still adjust storm strength, solar time and clock freezing |
 | Boat · BoatPrefab | Crownfin floodlight range, angle, brightness and tint |
@@ -51,7 +55,7 @@ The default blacktip hold ends after 8 accepted presses or 8 seconds. The eel re
 
 ## Networking and saves
 
-Steam lobby protocol **23** and player-hosted game protocol **21** exclude older peers. The separate legacy connection stays at 16. No deployments were made. The host computes prices, ownership, detection, fish consumption, grabs, damage, rescue and payouts. Equipment appearance travels in the normal pose snapshots with the existing view angles. Personal ownership travels with private inventory. Shared hull flags travel with the boat revision. The existing weather clock drives the warning without extra network ticks.
+Steam lobby protocol **25**, player-hosted game protocol **23** and legacy protocol **18** require matching builds. No deployments were made. The host computes prices, ownership, detection, fish consumption, grabs, damage, rescue and payouts. Equipment appearance travels in the normal pose snapshots with the existing view angles. Personal ownership travels with private inventory. Shared hull flags travel with the boat revision. The existing weather clock drives the warning without extra network ticks.
 
 | Multiplayer file | Change |
 |---|---|

@@ -8,7 +8,7 @@
 
 Controls: **WASD** moves, **Mouse** looks, **Space** jumps, and **Esc** releases the cursor.
 
-The player begins on the aft working deck of the Research & Diving Boat. Walk through the lower rooms, use the internal stairs and upper deck, and step from the stern diving platform to test swimming. **Space** swims upward; **Left Ctrl** or **C** swims downward. Health, oxygen, and depth appear at the top right. Press **I** for inventory, **1–8** to select, and **F** to use an oxygen tank or first-aid kit. Wait through several wave cycles and verify the character remains grounded while the boat rocks. Horizontal position and yaw are intentionally locked in this prototype; buoyancy still controls vertical motion, pitch, and roll.
+The player begins on the aft working deck of the Research & Diving Boat. Walk through the lower rooms, use the internal stairs and upper deck, and step from the stern diving platform to test swimming. **Space** swims upward; **Left Ctrl** or **C** swims downward. Health, oxygen, and depth appear at the top right. Press **I** for inventory, **1–8** to select, and **G** to use the selected item. With the first-aid kit equipped, left-click during gameplay to heal. Holding the button or clicking in a menu should never consume another kit. Wait through several wave cycles and verify the character remains grounded while the boat rocks. Horizontal position and yaw are intentionally locked in this prototype; buoyancy still controls vertical motion, pitch, and roll.
 
 ## Useful assets
 

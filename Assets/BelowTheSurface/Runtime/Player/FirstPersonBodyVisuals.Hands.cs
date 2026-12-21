@@ -15,7 +15,12 @@ namespace BelowTheSurface.Player
         private Vector3 liftPoint, liftScale;
         private Material dressings;
         private Texture2D weave;
-        private Mesh rollMesh, wrapMesh;
+        private Mesh wrapMesh;
+        private Vector3 dressingSocket;
+        private Quaternion dressingRotation;
+        private const float KitGrip = .195f;
+        private static readonly Vector3 KitCarryPoint = new(.258f, -.096f, .574f);
+        private static readonly Vector3 KitCarryAngles = new(7, 10, -27);
         private float dressedAt = -10;
         private static Vector3 Palm(float side) => new Vector3(-side*.027f, -.105f, .004f);
 
@@ -118,7 +123,7 @@ namespace BelowTheSurface.Player
                 if (width>0) wrap.localScale=new Vector3(1,width,1);
             }
             if (kit) kit.gameObject.SetActive(treating && !occluded);
-            if (pad) pad.gameObject.SetActive(treating && !occluded && Age>.34f && Age<1.42f);
+            if (pad) pad.gameObject.SetActive(treating && Age<1.42f);
             if (held && held.gameObject.activeSelf != (!HandsBusy && !occluded))
                 held.gameObject.SetActive(!HandsBusy && !occluded);
             draw=MoveTowards(draw,busy || (treating && !HoldingKit) ? 0 : 1,dt*4.8f);
@@ -228,10 +233,10 @@ namespace BelowTheSurface.Player
             }
             else if(equipped.ItemId=="first_aid_kit")
             {
-                grip=eye+sight*new Vector3(.233f,-.137f+bob,.557f);
-                item=sight*Quaternion.Euler(-8,12,-21+3*Sin(phase)*stride);
+                grip=eye+sight*(KitCarryPoint+Vector3.up*bob);
+                item=sight*Quaternion.Euler(KitCarryAngles+Vector3.forward*(3*Sin(phase)*stride));
                 Reach(right,grip,item*Quaternion.LookRotation(Vector3.left,Vector3.up*.24f-Vector3.forward),ready,.94f);
-                socket=Vector3.up*.195f;
+                socket=Vector3.up*KitGrip;
             }
             else
             {
@@ -326,30 +331,29 @@ namespace BelowTheSurface.Player
             weave.Apply(true,true);
             dressings=new Material(nozzleMaterial) { mainTexture=weave, color=Color.white };
             dressings.SetFloat("_Smoothness",.09f);
-            rollMesh=WindGauze(.011f,.0075f,.075f,3.5f,0);
-            wrapMesh=WindGauze(.085f,.003f,.045f,2.4f,.051f);
-            pad=Gauze("Rolled gauze",rollMesh,left.glove);
-            pad.localPosition=Palm(-1);
-            pad.localRotation=Quaternion.Euler(90,0,0);
-            wrap=Gauze("Forearm dressing",wrapMesh,right.forearm);
-            wrap.localPosition=right.glove.localPosition*.72f;
-            wrap.localRotation=Quaternion.Euler(0,0,-5);
-        }
-
-        private Transform Gauze(string label, Mesh mesh, Transform parent)
-        {
-            var strip=new GameObject(label);
+            // The roll stays under the presentation case so its visibility and scale
+            // always follow the same diver, even when their last kit is consumed.
+            pad=kit.Find("GEO-Dressing");
+            if (pad)
+            {
+                dressingSocket=pad.localPosition;
+                dressingRotation=pad.localRotation;
+            }
+            wrapMesh=WindGauze();
+            var strip=new GameObject("Forearm dressing");
             strip.SetActive(false);
-            strip.transform.SetParent(parent,false);
-            strip.AddComponent<MeshFilter>().sharedMesh=mesh;
+            wrap=strip.transform;
+            wrap.SetParent(right.forearm,false);
+            wrap.localPosition=new Vector3(.008f,right.glove.localPosition.y*.73f,0);
+            strip.AddComponent<MeshFilter>().sharedMesh=wrapMesh;
             strip.AddComponent<MeshRenderer>().sharedMaterial=dressings;
-            return strip.transform;
         }
 
-        // Wind a continuous strip around a hollow core or the gauntlet. The sloping
-        // hems and overlapping turns keep their silhouette at first-person distance.
-        private static Mesh WindGauze(float core,float thickness,float width,float turns,float rise)
+        // Follow the tapered, slightly squared cuff shared by the diving suits.
+        private static Mesh WindGauze()
         {
+            const float core=.067f, thickness=.0012f, width=.034f, turns=2.25f, rise=.022f;
+            float Contour(float axis) => Sign(axis)*Pow(Abs(axis),.84f);
             int count=CeilToInt(turns*24);
             var points=new Vector3[(count+1)*4];
             var uv=new Vector2[points.Length];
@@ -364,10 +368,12 @@ namespace BelowTheSurface.Player
             {
                 float t=(float)i/count;
                 float angle=t*turns*2*PI;
-                Vector3 radial=new Vector3(Sin(angle),0,Cos(angle));
-                Vector3 inner=radial*(core+t*turns*thickness)+Vector3.up*((t-.5f)*rise+.0008f*Sin(3*angle));
+                Vector3 radial=new Vector3(Contour(Sin(angle)),0,Contour(Cos(angle)));
+                float y=(t-.5f)*rise+.0008f*Sin(3*angle);
+                Vector3 along=Vector3.up+radial*.12f;
+                Vector3 inner=radial*(core+t*turns*thickness)+Vector3.forward*(.005f*radial.z)+along*y;
                 Vector3 outer=inner+radial*thickness;
-                Vector3 edge=Vector3.up*(.5f*width);
+                Vector3 edge=along*(.5f*width);
                 int k=i*4;
                 points[k]=outer-edge;
                 points[k+1]=outer+edge;
@@ -400,18 +406,28 @@ namespace BelowTheSurface.Player
             float press=Pulse(.42f,.81f,1.12f,1.48f,t);
             float take=Pulse(.05f,.34f,1.09f,1.49f,t);
             float stow=HoldingKit ? 0 : Ease(1.33f,TreatmentSeconds,t);
-            Vector3 target=eye+sight*new Vector3(.233f-.116f*present-.15f*press,
-                -.137f+.066f*present+.024f*press,.557f+.047f*present+.033f*press);
-            Quaternion angle=sight*Quaternion.Euler(-8+14*present,12-19*present,-21-29*present-32*press);
+            Vector3 raised=Vector3.Lerp(KitCarryPoint,new Vector3(.117f,-.071f,.604f),present);
+            Vector3 tilt=Vector3.Lerp(KitCarryAngles,new Vector3(6,-7,-50),present);
+            Vector3 target=eye+sight*Vector3.Lerp(raised,new Vector3(.083f,-.113f,.59f),press);
+            Quaternion angle=sight*Quaternion.Euler(Vector3.Lerp(tilt,new Vector3(-8,12,-53),press));
             var wrist=angle*Quaternion.LookRotation(Vector3.left,Vector3.up*.24f-Vector3.forward);
             Reach(right,target,wrist,1-stow,.96f);
-            kit.SetPositionAndRotation(right.glove.TransformPoint(Palm(1))-angle*Vector3.up*(.195f*kit.lossyScale.y),angle);
-            Vector3 latch=kit.TransformPoint(new Vector3(-.069f,.125f,-.05f));
+            kit.SetPositionAndRotation(right.glove.TransformPoint(Palm(1))-angle*Vector3.up*(KitGrip*kit.lossyScale.y),angle);
+            Vector3 latch=kit.TransformPoint(pad ? dressingSocket : new Vector3(-.069f,.125f,-.05f));
             Vector3 band=Vector3.Lerp(right.forearm.position,right.glove.position,.72f+.086f*Sin(18*t));
             band+=sight*new Vector3(-.067f,.076f,.022f);
-            Vector3 hand=Vector3.Lerp(latch,band,Ease(.38f,.79f,t));
+            // Withdraw perpendicular to the case before sweeping across to the wrist.
+            Vector3 pull=latch-angle*Vector3.forward*(.048f*Ease(.34f,.46f,t));
+            Vector3 hand=Vector3.Lerp(pull,band,Ease(.43f,.79f,t));
             hand+=sight*Vector3.up*(.095f*Pulse(.39f,.57f,.62f,.81f,t));
             Reach(left,hand,sight*Quaternion.Euler(-76,39,-26),take,.89f*Ease(.24f,.38f,t));
+            if (pad)
+            {
+                pad.SetPositionAndRotation(
+                    Vector3.Lerp(latch,left.glove.TransformPoint(Palm(-1)),Ease(.32f,.37f,t)),
+                    Quaternion.Slerp(angle*dressingRotation,left.glove.rotation*Quaternion.Euler(90,0,0),
+                        Ease(.41f,.62f,t)));
+            }
         }
     }
 }

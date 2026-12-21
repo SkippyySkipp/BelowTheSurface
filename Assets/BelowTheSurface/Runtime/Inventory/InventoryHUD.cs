@@ -127,13 +127,11 @@ namespace BelowTheSurface.Inventory
             var grid = pack.Q("grid");
             grid.Clear();
             cells = new Slot[inventory.SlotCapacity];
-            // A full legacy save can get a ninth slot when the fishing net is restored.
-            float height = 100f / Mathf.Max(4, (cells.Length + 1) / 2);
             for (int i = 0; i < cells.Length; i++)
             {
                 int index = i;
                 var cell = cells[i] = new Slot(grid, i, false);
-                cell.root.style.height = Length.Percent(height);
+                cell.root.style.height = 89;
                 cell.root.RegisterCallback<PointerDownEvent>(e =>
                 {
                     if (e.button != 0 || pressed >= 0) return;
@@ -167,7 +165,7 @@ namespace BelowTheSurface.Inventory
             bool moved = dragging;
             cells[from].root.ReleasePointer(e.pointerId);
             Cancel();
-            if (!inventory.IsOpen) return;
+            if (!inventory.IsOpen || !pack.Q("pockets").worldBound.Contains(e.position)) return;
             if (moved)
             {
                 for (int i = 0; i < cells.Length; i++)
@@ -261,16 +259,17 @@ namespace BelowTheSurface.Inventory
             pack.Q<Label>("capacity").text = $"{inventory.FishCount} / {inventory.FishCapacity}";
             pack.Q<Label>("slots-used").text = $"{used} / {cells.Length} slots in use";
             int index = inventory.SelectedIndex;
-            pack.Q<Label>("selection").text = index < 0 ? $"Select with 1–{cells.Length} or click" : $"Slot {index + 1} selected";
+            pack.Q<Label>("selection").text = index < 0 ? $"Select with 1–{Mathf.Min(9, cells.Length)} or click" : $"Slot {index + 1} selected";
             var selected = inventory.SelectedSlot;
             var item = selected == null || selected.IsEmpty ? null : selected.Item;
             pack.Q<Label>("item-title").text = item ? item.NameAt(NetLevel) : "Drag to rearrange";
             string action = "", info = item ? item.Description : "Slots 1–3 appear on your quick bar.";
             if (item)
             {
-                if (item.IsNet) action = $"Up to {NetLevel + 1} fish per scoop";
+                if (item.IsNet) action = $"Up to {(profile ? profile.NetCatchLimit : 1)} fish per scoop";
                 else if (item.IsFood) action = $"[{inventory.DropFishKey}] Scatter underwater";
                 else if (item.IsFish) action = $"[{inventory.DropFishKey}] Drop one";
+                else if (item.UseEffect == ItemUseEffect.RestoreHealth) action = $"Left click or [{inventory.UseKey}] to heal";
                 else if (item.UseEffect != ItemUseEffect.None) action = $"[{inventory.UseKey}] Use";
                 if (selected.Catches.Count > 0)
                 {

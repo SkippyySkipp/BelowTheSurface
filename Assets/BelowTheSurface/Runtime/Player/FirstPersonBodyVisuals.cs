@@ -336,6 +336,7 @@ namespace BelowTheSurface.Player
             UpdateSuit();
             UpdateOverlapFade();
             AnimateDiver(dt);
+            UpdateEquipment();
             UpdateOptic();
             UpdateRescueLine();
             UpdateAttractor(movement.RemoteAvatar ? NetworkAttractor : profile.ActiveAttractor);
@@ -498,7 +499,6 @@ namespace BelowTheSurface.Player
             left?.fingers.Dispose();
             right?.fingers.Dispose();
             if (dressings) Destroy(dressings);
-            if (rollMesh) Destroy(rollMesh);
             if (wrapMesh) Destroy(wrapMesh);
             if (weave) Destroy(weave);
             if (body != null) Destroy(body.gameObject);

@@ -38,7 +38,9 @@
                 <ui:VisualElement class="separator"/>
                 <ui:Label name="selection"/>
             </ui:VisualElement>
-            <ui:VisualElement name="grid"/>
+            <ui:ScrollView name="pockets" mode="Vertical">
+                <ui:VisualElement name="grid"/>
+            </ui:ScrollView>
             <ui:VisualElement class="controls">
                 <ui:Button name="close" class="action"/>
                 <ui:Label name="item-title"/>

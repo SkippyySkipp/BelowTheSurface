@@ -7,8 +7,8 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: FieldGear
-    second: {fileID: 2100000, guid: dc88cc93d2a7a11439bdcc31d4878541, type: 2}
+      name: RescueCase
+    second: {fileID: 2100000, guid: fec21318be8a4e2a88876254f029448d, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

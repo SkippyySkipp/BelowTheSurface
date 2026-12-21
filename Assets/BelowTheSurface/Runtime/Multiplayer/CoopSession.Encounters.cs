@@ -484,10 +484,11 @@ namespace BelowTheSurface.Multiplayer
             }
             if (prompt == null)
             {
+                float reach = local.Profile.Stat(Inventory.Gear.Recovery);
                 for (int i = 0; i < state.pearls.Length; i++)
                 {
                     Vector3 spot = state.pearls[i];
-                    if (spot == Vector3.zero || !local.Profile.CanReach(spot) || !Aimed(eye, spot, 2.75f, .83f)) continue;
+                    if (spot == Vector3.zero || !CanSalvage(local, spot, reach, .83f)) continue;
                     choice = i;
                     prompt = "[E]  Take pearl";
                     break;
@@ -543,7 +544,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if (choice < 0 || choice >= dive.pearls.Length) return;
             Vector3 spot = dive.pearls[choice];
-            if (spot == Vector3.zero || !d.Profile.CanReach(spot) || !Aimed(eye, spot, 3.2f, .73f)) return;
+            if (spot == Vector3.zero || !CanSalvage(d, spot, d.Profile.Stat(Inventory.Gear.Recovery), .73f)) return;
             // Consume before paying to prevent two simultaneous claims.
             dive.pearls[choice] = Vector3.zero;
             pearlReady[choice] = Time.time + school.Zones[choice].pearlCooldown;

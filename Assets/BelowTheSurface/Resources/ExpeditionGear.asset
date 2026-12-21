@@ -1,0 +1,426 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 903295a17185429fbad02ef49bfb3e7f, type: 3}
+  m_Name: ExpeditionGear
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.EquipmentCatalog
+  priceScale: 1
+  masterySuit: 8
+  masteryCatches: 24
+  extraCatchesPerRank: 3
+  starterLamp: {fileID: 919132149155446097, guid: cf9b2a89832b30b4f8e36f9e5315a9bc, type: 3}
+  starterLampIcon: {fileID: 21300000, guid: 92d6e5774290e504980defb8ecc0f06c, type: 3}
+  tracks:
+  - kind: 0
+    title: Dive pack
+    starter: 0
+    masteryGain: 0
+    tiers:
+    - label: Harbor dive pack
+      value: 5
+      suit: 1
+      hull: 1
+      level: 1
+      catches: 6
+      model: {fileID: 919132149155446097, guid: e37a6febb1a7ddf43bf8241b17752761, type: 3}
+      icon: {fileID: 21300000, guid: 2050a71bd662f694e99eb8e341d70d76, type: 3}
+    - label: Ember dive pack
+      value: 10
+      suit: 2
+      hull: 1
+      level: 3
+      catches: 9
+      model: {fileID: 919132149155446097, guid: e2e5e146a2f680845bd53d11b0fe8c02, type: 3}
+      icon: {fileID: 21300000, guid: 88962d1f0b166d6499999e5146283433, type: 3}
+    - label: Glacier dive pack
+      value: 15
+      suit: 3
+      hull: 1
+      level: 7
+      catches: 12
+      model: {fileID: 919132149155446097, guid: 33d4a8f7ee872324daad8ab725769406, type: 3}
+      icon: {fileID: 21300000, guid: 2a4c1c956570b4c4a9ac204efa946b74, type: 3}
+    - label: Royal dive pack
+      value: 21
+      suit: 5
+      hull: 2
+      level: 24
+      catches: 14
+      model: {fileID: 919132149155446097, guid: aa349cc10eeba2c4995541146ff23a92, type: 3}
+      icon: {fileID: 21300000, guid: 0d19990af284d9d4186a91671cb578c9, type: 3}
+    - label: Eclipse dive pack
+      value: 28
+      suit: 7
+      hull: 2
+      level: 43
+      catches: 17
+      model: {fileID: 919132149155446097, guid: 0e5676f94afdc124baec153a4a17863e, type: 3}
+      icon: {fileID: 21300000, guid: 0e98fc029d346354d97d5a727d62f23a, type: 3}
+  - kind: 1
+    title: Oxygen tank
+    starter: 100
+    masteryGain: 0
+    tiers:
+    - label: Harbor oxygen tank
+      value: 150
+      suit: 1
+      hull: 1
+      level: 1
+      catches: 8
+      model: {fileID: 919132149155446097, guid: 5259a8f0550d1b84ca80fe16e3ff297e, type: 3}
+      icon: {fileID: 21300000, guid: 6b5da8257add8d24b89eb90574921ef8, type: 3}
+    - label: Ember oxygen tank
+      value: 220
+      suit: 2
+      hull: 1
+      level: 3
+      catches: 10
+      model: {fileID: 919132149155446097, guid: f04d17212f3426c4da646b09961c18f8, type: 3}
+      icon: {fileID: 21300000, guid: 7285a4ee5ae5a8a4483503eb57b87a8c, type: 3}
+    - label: Glacier oxygen tank
+      value: 300
+      suit: 3
+      hull: 1
+      level: 7
+      catches: 12
+      model: {fileID: 919132149155446097, guid: 9658805011c54e5419eb3049f6e6e7ec, type: 3}
+      icon: {fileID: 21300000, guid: 4f100345745b26245bdd5b731f76e77c, type: 3}
+    - label: Royal oxygen tank
+      value: 395
+      suit: 4
+      hull: 1
+      level: 14
+      catches: 15
+      model: {fileID: 919132149155446097, guid: 96b88782db9012947b0b761e7f575d47, type: 3}
+      icon: {fileID: 21300000, guid: 6b0d81fd659e6324990ddd25df22ca15, type: 3}
+    - label: Eclipse oxygen tank
+      value: 500
+      suit: 6
+      hull: 2
+      level: 33
+      catches: 18
+      model: {fileID: 919132149155446097, guid: 031be042170e894409c083ac72fbf048, type: 3}
+      icon: {fileID: 21300000, guid: 6503583fed2c9c44d8eef5a32d7a598d, type: 3}
+  - kind: 2
+    title: Swim fins
+    starter: 0
+    masteryGain: 0
+    tiers:
+    - label: Harbor swim fins
+      value: 0.15
+      suit: 1
+      hull: 1
+      level: 1
+      catches: 9
+      model: {fileID: 919132149155446097, guid: f30a08523ec3aff40a048a40c354f438, type: 3}
+      icon: {fileID: 21300000, guid: 5286e968b3369a049bb42e5afee5ae63, type: 3}
+    - label: Ember swim fins
+      value: 0.3
+      suit: 2
+      hull: 1
+      level: 3
+      catches: 12
+      model: {fileID: 919132149155446097, guid: 36e1d3eb553a94241890d2abbeab195e, type: 3}
+      icon: {fileID: 21300000, guid: 8cea8bbd63c6e2849899520697583e28, type: 3}
+    - label: Glacier swim fins
+      value: 0.45
+      suit: 3
+      hull: 1
+      level: 7
+      catches: 14
+      model: {fileID: 919132149155446097, guid: 8eb764c794c296e448ab2227f6b206ca, type: 3}
+      icon: {fileID: 21300000, guid: 0d6df8ab40208504ca3536b992722806, type: 3}
+    - label: Royal swim fins
+      value: 0.57
+      suit: 5
+      hull: 2
+      level: 24
+      catches: 17
+      model: {fileID: 919132149155446097, guid: 4fd4a450a24588b4eba94bc9fec371e5, type: 3}
+      icon: {fileID: 21300000, guid: 4a990e980d23f544cab5c32849660926, type: 3}
+    - label: Eclipse swim fins
+      value: 0.68
+      suit: 7
+      hull: 2
+      level: 43
+      catches: 20
+      model: {fileID: 919132149155446097, guid: 1bc8d99cccc0f484190d4a1db3d5d65e, type: 3}
+      icon: {fileID: 21300000, guid: 1ac6bef7a276ad54c95ad4180ad51249, type: 3}
+  - kind: 3
+    title: Fishing net
+    starter: 1
+    masteryGain: 0
+    tiers:
+    - label: Tidebound Net
+      value: 2
+      suit: 1
+      hull: 1
+      level: 1
+      catches: 9
+      model: {fileID: 919132149155446097, guid: dfa707e4f7cd47b6a52378bb123cfd5f, type: 3}
+      icon: {fileID: 21300000, guid: c0ee73f161504843bd71e7722d50f223, type: 3}
+    - label: Frostfin Net
+      value: 3
+      suit: 2
+      hull: 1
+      level: 3
+      catches: 12
+      model: {fileID: 919132149155446097, guid: 1447a256e7be4488b4709b7e7346c91b, type: 3}
+      icon: {fileID: 21300000, guid: 52023a212f3a48d8adff7f521de8cd12, type: 3}
+    - label: Abyssal Net
+      value: 4
+      suit: 3
+      hull: 1
+      level: 7
+      catches: 15
+      model: {fileID: 919132149155446097, guid: 80ce2e0880c04a1c9fc9ef10d508d625, type: 3}
+      icon: {fileID: 21300000, guid: be28ad39b1284e969e794cc6a1e0107e, type: 3}
+    - label: Corsair Net
+      value: 5
+      suit: 5
+      hull: 2
+      level: 24
+      catches: 19
+      model: {fileID: 919132149155446097, guid: 869d61247520fc1489d18ae5c2d7aa67, type: 3}
+      icon: {fileID: 21300000, guid: 754e436e129e46e48abca4ece74c764c, type: 3}
+    - label: Eclipse Net
+      value: 6
+      suit: 7
+      hull: 2
+      level: 43
+      catches: 23
+      model: {fileID: 919132149155446097, guid: 32e2ec8c6954c5b46a7b25e8b4db6533, type: 3}
+      icon: {fileID: 21300000, guid: d363f62a0bcc4cb4a20f268722ef7ba4, type: 3}
+  - kind: 4
+    title: Dive light
+    starter: 12
+    masteryGain: 0
+    tiers:
+    - label: Harbor dive light
+      value: 25
+      suit: 2
+      hull: 1
+      level: 3
+      catches: 8
+      model: {fileID: 919132149155446097, guid: 7e77f6bf942583343be6e0982cc65681, type: 3}
+      icon: {fileID: 21300000, guid: a923ad07eecb7a14b9583b4114fd3ef9, type: 3}
+    - label: Ember dive light
+      value: 40
+      suit: 3
+      hull: 1
+      level: 7
+      catches: 10
+      model: {fileID: 919132149155446097, guid: 1ccf3792cc80f9a4fa917226bb246331, type: 3}
+      icon: {fileID: 21300000, guid: 418c92f59b19c7644acae966078ad4e6, type: 3}
+    - label: Glacier dive light
+      value: 50
+      suit: 4
+      hull: 1
+      level: 14
+      catches: 12
+      model: {fileID: 919132149155446097, guid: a4fbbc42526b0024da468dfb1a1ebe11, type: 3}
+      icon: {fileID: 21300000, guid: 23c1323cac5f4d344a3bc12086830893, type: 3}
+    - label: Royal dive light
+      value: 60
+      suit: 6
+      hull: 2
+      level: 33
+      catches: 15
+      model: {fileID: 919132149155446097, guid: e841d68b97bc492468644896271e41fd, type: 3}
+      icon: {fileID: 21300000, guid: f681fedf4fc3ab74689825ad9bf816a8, type: 3}
+    - label: Eclipse dive light
+      value: 72
+      suit: 8
+      hull: 2
+      level: 53
+      catches: 18
+      model: {fileID: 919132149155446097, guid: 83ce7a7f5f4657142a195b31cf9013fa, type: 3}
+      icon: {fileID: 21300000, guid: 5a7a25da25eafb047981040e6be58a41, type: 3}
+  - kind: 5
+    title: Wreck sonar
+    starter: 0
+    masteryGain: 25
+    tiers:
+    - label: Harbor wreck sonar
+      value: 18
+      suit: 2
+      hull: 1
+      level: 3
+      catches: 9
+      model: {fileID: 919132149155446097, guid: 2c1803c3a1310da4e8c621f416e93bca, type: 3}
+      icon: {fileID: 21300000, guid: 52198294c82383549b4349581648ae25, type: 3}
+    - label: Ember wreck sonar
+      value: 28
+      suit: 3
+      hull: 1
+      level: 7
+      catches: 12
+      model: {fileID: 919132149155446097, guid: 714a20de863a9b048977dafc5403e35b, type: 3}
+      icon: {fileID: 21300000, guid: 720efa6d1c550874b8beb8680102a61f, type: 3}
+    - label: Glacier wreck sonar
+      value: 40
+      suit: 4
+      hull: 1
+      level: 14
+      catches: 14
+      model: {fileID: 919132149155446097, guid: 7a516647a0ff956418dc2495996e7659, type: 3}
+      icon: {fileID: 21300000, guid: cd32bd41a136fd744b17b6b7c09e12e2, type: 3}
+    - label: Royal wreck sonar
+      value: 55
+      suit: 6
+      hull: 2
+      level: 33
+      catches: 16
+      model: {fileID: 919132149155446097, guid: 2307768914d9eb94681b2d29aae5862f, type: 3}
+      icon: {fileID: 21300000, guid: e3d0ed85ea00c044580b84bc566e6af1, type: 3}
+    - label: Eclipse wreck sonar
+      value: 72
+      suit: 8
+      hull: 2
+      level: 53
+      catches: 19
+      model: {fileID: 919132149155446097, guid: 07ad28acc0e800149a86f9a8a1eda219, type: 3}
+      icon: {fileID: 21300000, guid: fabe54df045d7f44d9bc28046f2e8b66, type: 3}
+  - kind: 6
+    title: Dive drive
+    starter: 0
+    masteryGain: 0.18
+    tiers:
+    - label: Harbor dive drive
+      value: 0.12
+      suit: 3
+      hull: 1
+      level: 7
+      catches: 12
+      model: {fileID: 919132149155446097, guid: 37f0d4aca7e132c4a86d5bc6ca4ecd69, type: 3}
+      icon: {fileID: 21300000, guid: 73155b3ea2d636e40a5b0beb36f50a9e, type: 3}
+    - label: Ember dive drive
+      value: 0.22
+      suit: 4
+      hull: 1
+      level: 14
+      catches: 14
+      model: {fileID: 919132149155446097, guid: 471ae813b1860984da6d4e3b0c3b5133, type: 3}
+      icon: {fileID: 21300000, guid: a93c3ee294d74c247895e5d2739e9614, type: 3}
+    - label: Glacier dive drive
+      value: 0.31
+      suit: 5
+      hull: 2
+      level: 24
+      catches: 16
+      model: {fileID: 919132149155446097, guid: 83222b85aed389e4aba8ce442d5cb42c, type: 3}
+      icon: {fileID: 21300000, guid: 45d9667b8f0af2d4d98b02ce9c650cc9, type: 3}
+    - label: Royal dive drive
+      value: 0.39
+      suit: 6
+      hull: 2
+      level: 33
+      catches: 18
+      model: {fileID: 919132149155446097, guid: 8dce0623572e524418be878bf6173fad, type: 3}
+      icon: {fileID: 21300000, guid: 68995a73b49f2b54bb60a29db1288526, type: 3}
+    - label: Eclipse dive drive
+      value: 0.46
+      suit: 8
+      hull: 2
+      level: 53
+      catches: 22
+      model: {fileID: 919132149155446097, guid: c16853eb15279154eb77ba4c5a1cf2fa, type: 3}
+      icon: {fileID: 21300000, guid: 679973f29ef87204daa7699e91461f15, type: 3}
+  - kind: 7
+    title: Salvage claw
+    starter: 3
+    masteryGain: 2.5
+    tiers:
+    - label: Harbor salvage claw
+      value: 4
+      suit: 1
+      hull: 1
+      level: 1
+      catches: 6
+      model: {fileID: 919132149155446097, guid: 654c307272bad4a4880fbbd03b57d488, type: 3}
+      icon: {fileID: 21300000, guid: ee80de47a18162e47a3ea4aedec3f77c, type: 3}
+    - label: Ember salvage claw
+      value: 5
+      suit: 2
+      hull: 1
+      level: 3
+      catches: 8
+      model: {fileID: 919132149155446097, guid: 4272c77e7a77a944fbca57c20d79f1ba, type: 3}
+      icon: {fileID: 21300000, guid: c5b5a4be90a1bba458c6619258c7f482, type: 3}
+    - label: Glacier salvage claw
+      value: 6
+      suit: 4
+      hull: 1
+      level: 14
+      catches: 11
+      model: {fileID: 919132149155446097, guid: 883521f916d72be49b340d237a6c6793, type: 3}
+      icon: {fileID: 21300000, guid: e24b56e42d372964d873f8be136ed158, type: 3}
+    - label: Royal salvage claw
+      value: 7
+      suit: 5
+      hull: 2
+      level: 24
+      catches: 13
+      model: {fileID: 919132149155446097, guid: 67de110a1a298454597bc41b523369c1, type: 3}
+      icon: {fileID: 21300000, guid: 614b5ce1c7fa2ad4095756b8ecf94f6b, type: 3}
+    - label: Eclipse salvage claw
+      value: 8.5
+      suit: 7
+      hull: 2
+      level: 43
+      catches: 16
+      model: {fileID: 919132149155446097, guid: c9ab0ae4332779a40b118b1f7cd4d40d, type: 3}
+      icon: {fileID: 21300000, guid: c25d171f1b14c7a478b99989febc2fed, type: 3}
+  - kind: 8
+    title: Cargo chest
+    starter: 40
+    masteryGain: 0
+    tiers:
+    - label: Harbor cargo chest
+      value: 75
+      suit: 4
+      hull: 2
+      level: 14
+      catches: 14
+      model: {fileID: 919132149155446097, guid: 6b21c7e8b8040d14bbd581261310258e, type: 3}
+      icon: {fileID: 21300000, guid: 3e816948dcac429ea51b1bebeca41350, type: 3}
+    - label: Ember cargo chest
+      value: 100
+      suit: 5
+      hull: 2
+      level: 24
+      catches: 17
+      model: {fileID: 919132149155446097, guid: 52b389e3ae0bbce448d55b0cd100f312, type: 3}
+      icon: {fileID: 21300000, guid: 75c4830735f24f279912b9bbbdc02f2a, type: 3}
+    - label: Glacier cargo chest
+      value: 125
+      suit: 6
+      hull: 2
+      level: 33
+      catches: 19
+      model: {fileID: 919132149155446097, guid: e5a166b47123fdc44914a72c6252631a, type: 3}
+      icon: {fileID: 21300000, guid: eab7bec354e841e3b670fa7ab70c727b, type: 3}
+    - label: Royal cargo chest
+      value: 150
+      suit: 7
+      hull: 2
+      level: 43
+      catches: 22
+      model: {fileID: 919132149155446097, guid: bd6ae17ec4890884382f83d65e79e0db, type: 3}
+      icon: {fileID: 21300000, guid: 0e1abf96bd0a48798c189c83f908d5cf, type: 3}
+    - label: Eclipse cargo chest
+      value: 180
+      suit: 8
+      hull: 2
+      level: 53
+      catches: 25
+      model: {fileID: 919132149155446097, guid: c4301a3b4136ee642917521205e03424, type: 3}
+      icon: {fileID: 21300000, guid: b69d3ab648394ce79c84104797752856, type: 3}

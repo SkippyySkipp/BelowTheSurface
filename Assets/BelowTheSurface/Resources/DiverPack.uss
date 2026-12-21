@@ -1,9 +1,15 @@
 /* The inventory shares the boat station mast, statistics and footer. */
 #backpack.hidden { display: none; }
+#pockets { height: 356px; }
+#pockets .unity-scroller--vertical { width: 10px; margin-left: 8px; background-color: transparent; }
+#pockets .unity-scroller__low-button, #pockets .unity-scroller__high-button { display: none; }
+#pockets .unity-scroller__slider { margin: 0; width: 10px; border-width: 0; }
+#pockets #unity-tracker { background-color: rgba(9, 34, 48, .7); border-width: 0; border-radius: 5px; }
+#pockets #unity-dragger { background-color: #66e1d7; border-width: 0; border-radius: 5px; }
 #grid {
     flex-direction: row;
     flex-wrap: wrap;
-    height: 356px;
+    flex-shrink: 0;
     justify-content: space-between;
     align-content: flex-start;
 }

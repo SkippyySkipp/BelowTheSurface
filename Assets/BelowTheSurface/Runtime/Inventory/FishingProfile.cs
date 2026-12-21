@@ -32,6 +32,7 @@ namespace BelowTheSurface.Inventory
             public long balance;
             public string suitId;
             public int packLevel;
+            public ExpeditionProgress expedition;
             public int tankLevel, finLevel, attractorLevel;
             public int netLevel, weightLevel;
             public int silentLevel, levelOffset;
@@ -244,36 +245,20 @@ namespace BelowTheSurface.Inventory
                 Sold?.Invoke();
                 return true;
             }
-            if (action == "net" || action == "weights")
+            if (action == "net") return BuyEquipment(Gear.Net, index);
+            if (action == "fins") return BuyEquipment(Gear.Fins, index);
+            if (action == "hullStorage") return BuyEquipment(Gear.Hold, index);
+            if (action == "sonar") return BuyEquipment(Gear.Sonar, index);
+            if (action == "drive") return BuyEquipment(Gear.Drive, index);
+            if (action == "recovery") return BuyEquipment(Gear.Recovery, index);
+            if (action == "weights")
             {
-                bool net = action == "net";
-                if (!net && DiveTierRequirement(WeightLevel) != null) return false;
-                int cost = net ? NetCost : WeightCost;
-                if (OnlineCargo != null || !Near(Station.Gear) || index != (net ? NetLevel : WeightLevel) ||
-                    cost <= 0 || Balance < cost) return false;
+                int cost = WeightCost;
+                if (DiveTierRequirement(WeightLevel) != null || OnlineCargo != null || !Near(Station.Gear) ||
+                    index != WeightLevel || cost <= 0 || Balance < cost) return false;
                 data.balance -= cost;
-                SetTools(NetLevel + (net ? 1 : 0), WeightLevel + (net ? 0 : 1));
+                SetTools(NetLevel, WeightLevel + 1);
                 Save();
-                Sold?.Invoke();
-                return true;
-            }
-            if (action == "fins")
-            {
-                int cost = FinCost;
-                if (!Near(Station.Gear) || cost <= 0 || Balance < cost) return false;
-                data.balance -= cost;
-                SetFins(FinLevel + 1);
-                Save();
-                Sold?.Invoke();
-                return true;
-            }
-            if (action == "hullStorage")
-            {
-                int cost = Boat.CrownfinStorageCost(Cargo);
-                if (index != 0 || !Near(Station.Gear) || cost <= 0 || Balance < cost) return false;
-                data.balance -= cost;
-                Boat.UpgradeCrownfinStorage(Cargo);
-                CargoChanged();
                 Sold?.Invoke();
                 return true;
             }
@@ -302,12 +287,6 @@ namespace BelowTheSurface.Inventory
 
         internal float Range => hoseLength + (Boat ? Boat.ExtraLength(Cargo) : 0);
 
-        [Serializable] private struct TankTier
-        {
-            [Min(1)] public int price, capacity;
-            public TankTier(int price, int capacity) { this.price = price; this.capacity = capacity; }
-        }
-        [SerializeField] private TankTier[] tanks = { new TankTier(125, 150), new TankTier(300, 220) };
         [SerializeField, Min(1)] private int vacuumPrice = 450;
         [SerializeField, Min(1)] private float hoseLength = 100;
         [SerializeField] private Vector3Int foodPrices = new Vector3Int(10, 25, 50);
@@ -328,16 +307,14 @@ namespace BelowTheSurface.Inventory
             health && !health.IsDead ? AttractorLevel : 0;
         internal void SetAttractor(int level) => data.attractorLevel = Mathf.Clamp(level, 0, AttractorLimit);
 
-        [Header("Fishing net and diving weights")]
-        [SerializeField] private int[] netPrices = { 110, 230, 450 };
+        [Header("Diving weights")]
         [SerializeField] private int[] weightPrices = { 250, 650, 1400 };
         [SerializeField] private float[] descentBonuses = { .3f, .6f, 1f };
         internal event Action NetChanged;
         internal int NetLevel => data?.netLevel ?? 0;
         internal int WeightLevel => data.weightLevel;
-        internal int NetLimit => Mathf.Min(3, netPrices.Length);
+        internal int NetLimit => EquipmentCatalog.Get(Gear.Net).Count;
         internal int WeightLimit => Mathf.Min(3, Mathf.Min(weightPrices.Length, descentBonuses.Length));
-        internal int NetCost => NetLevel < NetLimit ? netPrices[NetLevel] : 0;
         internal int WeightCost => WeightLevel < WeightLimit ? weightPrices[WeightLevel] : 0;
         // Weights and silent fins share prerequisites. Keep purchased tiers in older saves.
         internal int DiveTierLimit => SuitIndex < 1 ? 1 : Boat && Boat.HasCrownfin ? 3 : 2;
@@ -373,13 +350,9 @@ namespace BelowTheSurface.Inventory
             data.levelOffset = offset;
         }
 
-        [Header("Swim fins")]
-        [SerializeField] private int[] finPrices = { 250, 750, 1800 };
-        [SerializeField, Range(.05f, .5f)] private float speedPerLevel = .15f;
         internal int FinLevel => data.finLevel;
-        internal int FinLimit => finPrices.Length;
-        internal int FinCost => FinLevel < FinLimit ? finPrices[FinLevel] : 0;
-        internal float SwimBonus => speedPerLevel * FinLevel;
+        internal int FinLimit => EquipmentCatalog.Get(Gear.Fins).Count;
+        internal float SwimBonus => Stat(Gear.Fins);
         internal void SetFins(int level)
         {
             data.finLevel = Mathf.Clamp(level, 0, FinLimit);
@@ -390,28 +363,23 @@ namespace BelowTheSurface.Inventory
         internal bool VacuumInHand => VacuumTaken && HasVacuum && Boat && sellingStation;
         public bool UsingVacuum => motor.IsSwimming && VacuumInHand && !inventory.NetEquipped &&
             (transform.position - Outlet).sqrMagnitude <= Range * Range;
-        internal int NextTankPrice => TankLevel < tanks.Length ? tanks[TankLevel].price : 0;
-        internal int NextTankCapacity => TankLevel < tanks.Length ? tanks[TankLevel].capacity : 0;
         internal int VacuumPrice => vacuumPrice;
-        internal int NextPackCapacity => inventory.FishCapacity + fishPerUpgrade;
         public Action<bool> OnlineGearPurchase { get; set; }
         public bool GearAvailable { get; set; } = true;
 
         internal void SetGear(int tankLevel, bool vacuum)
         {
-            data.tankLevel = Mathf.Clamp(tankLevel, 0, tanks.Length);
+            data.tankLevel = Mathf.Clamp(tankLevel, 0, MaximumTankLevel);
             data.vacuum = vacuum;
-            vitals.SetTankCapacity(TankLevel == 0 ? 0 : tanks[TankLevel - 1].capacity);
+            vitals.SetTankCapacity(TankLevel == 0 ? 0 : Mathf.RoundToInt(Stat(Gear.Tank)));
         }
 
         public bool BuyGear(bool vacuum)
         {
-            if (!Near(Station.Gear) || (vacuum ? HasVacuum || !Boat : TankLevel >= tanks.Length)) return false;
-            int price = vacuum ? vacuumPrice : tanks[TankLevel].price;
-            if (price < 1 || Balance < price) return false;
-            data.balance -= price;
-            SetGear(TankLevel + (vacuum ? 0 : 1), vacuum || HasVacuum);
-            if (!vacuum) vitals.RefillOxygen();
+            if (!vacuum) return BuyEquipment(Gear.Tank, TankLevel);
+            if (OnlineCargo != null || !Near(Station.Gear) || HasVacuum || vacuumPrice < 1 || Balance < vacuumPrice) return false;
+            data.balance -= vacuumPrice;
+            SetGear(TankLevel, true);
             Save();
             Sold?.Invoke();
             return true;
@@ -426,31 +394,20 @@ namespace BelowTheSurface.Inventory
             return true;
         }
 
-        [SerializeField, Min(1)] private int upgradePrice = 100;
-        [SerializeField, Min(1)] private int fishPerUpgrade = 5;
-        [SerializeField, Range(1, 6)] private int upgradeLimit = 3;
-        public int UpgradePrice => upgradePrice * (1 + data.packLevel);
-        public bool PackMaxed => data.packLevel >= upgradeLimit;
+        public int UpgradePrice => Cost(Gear.Pack);
+        public bool PackMaxed => PackLevel >= MaximumPackLevel;
         public int PackLevel => data.packLevel;
-        public int MaximumPackLevel => upgradeLimit;
-        public int MaximumTankLevel => tanks.Length;
+        public int MaximumPackLevel => EquipmentCatalog.Get(Gear.Pack).Count;
+        public int MaximumTankLevel => EquipmentCatalog.Get(Gear.Tank).Count;
         public Action RequestUpgrade { get; set; }
 
         public void SetPackLevel(int level)
         {
-            data.packLevel = Mathf.Clamp(level, 0, upgradeLimit);
-            inventory.BackpackBonus = data.packLevel * fishPerUpgrade;
+            data.packLevel = Mathf.Clamp(level, 0, MaximumPackLevel);
+            inventory.BackpackBonus = Mathf.RoundToInt(Stat(Gear.Pack));
         }
 
-        public bool BuyBackpack()
-        {
-            if (!Near(Station.Gear) || PackMaxed || Balance < UpgradePrice) return false;
-            data.balance -= UpgradePrice;
-            SetPackLevel(data.packLevel + 1);
-            Save();
-            Sold?.Invoke();
-            return true;
-        }
+        public bool BuyBackpack() => BuyEquipment(Gear.Pack, PackLevel);
 
         public int TotalCaught
         {
@@ -497,7 +454,13 @@ namespace BelowTheSurface.Inventory
             SetPackLevel(unlock ? MaximumPackLevel : 0);
             SetFins(unlock ? FinLimit : 0);
             SetTools(unlock ? NetLimit : 0, unlock ? WeightLimit : 0);
-            SetOptics(unlock ? 3 : 1, unlock ? 2 : 0, unlock ? Optic : 1, unlock && OpticOn);
+            SetExpedition(unlock ? new ExpeditionProgress
+            {
+                sonar = EquipmentCatalog.Get(Gear.Sonar).Count,
+                recovery = EquipmentCatalog.Get(Gear.Recovery).Count,
+                drive = EquipmentCatalog.Get(Gear.Drive).Count
+            } : default);
+            SetOptics(unlock ? EquipmentCatalog.Get(Gear.Lamp).Count + 1 : 1, unlock ? 2 : 0, unlock ? Optic : 1, unlock && OpticOn);
             data.silentLevel = unlock ? SilentLimit : 0;
             SetAttractor(unlock ? AttractorLimit : 0);
             SetGear(unlock ? MaximumTankLevel : 0, unlock);
@@ -563,6 +526,7 @@ namespace BelowTheSurface.Inventory
                 data.journal ??= new List<Discovery>();
                 data.surveys ??= new List<Survey>();
             }
+            SetExpedition(data.expedition);
             // Grant the starter mount to fresh and pre-headlamp saves only.
             // Preserve a deliberately empty mount or equipped goggles on existing kits.
             inDarkWater = false;

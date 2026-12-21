@@ -45,8 +45,6 @@ namespace BelowTheSurface.Boats
         [SerializeField] private Texture2D crownfinPreview;
         [SerializeField] private BoxCollider canopy;
         [SerializeField, Min(1)] private int crownfinPrice = 12000;
-        [SerializeField] private int[] crownfinCapacities = { 40, 75, 100 };
-        [SerializeField] private int[] crownfinStoragePrices = { 3500, 8500 };
         internal Texture2D CrownfinPreview => crownfinPreview;
         internal int CrownfinPrice => crownfinPrice;
         internal int HullTier => HasCrownfin ? 2 : 1;
@@ -60,17 +58,13 @@ namespace BelowTheSurface.Boats
         internal int ChilledValue(int value) => value + (int)((long)value * ChillLevel / 20);
         internal Vector3 SwitchPoint(bool flood) => transform.TransformPoint(BoatLighting.Switch(HasCrownfin, flood));
         internal int CrownfinStorageLevel(Hold hold) => Mathf.Clamp(hold.crownfinStorageLevel, 0, CrownfinStorageMax);
-        internal int CrownfinStorageMax => Mathf.Max(0, Mathf.Min(crownfinStoragePrices.Length, crownfinCapacities.Length - 1));
-        private int CrownfinCapacityAt(int tier) => crownfinCapacities.Length == 0 ? 40 : Mathf.Max(1, crownfinCapacities[tier]);
+        internal int CrownfinStorageMax => EquipmentCatalog.Get(Gear.Hold).Count;
+        private int CrownfinCapacityAt(int tier) => Mathf.RoundToInt(EquipmentCatalog.Get(Gear.Hold).Value(tier));
         internal int CrownfinStartingCapacity => CrownfinCapacityAt(0);
         internal int CrownfinNextCapacity(Hold hold) => CrownfinCapacityAt(Mathf.Min(CrownfinStorageLevel(hold) + 1, CrownfinStorageMax));
-        internal int CrownfinStorageCost(Hold hold) => HasCrownfin && CrownfinStorageLevel(hold) < CrownfinStorageMax
-            ? crownfinStoragePrices[CrownfinStorageLevel(hold)] : 0;
+        internal int CrownfinStorageCost(Hold hold) => HasCrownfin ?
+            EquipmentCatalog.Current.Cost(Gear.Hold, CrownfinStorageLevel(hold)) : 0;
 
-        internal void UpgradeCrownfinStorage(Hold hold)
-        {
-            if (CrownfinStorageCost(hold) > 0) hold.crownfinStorageLevel = CrownfinStorageLevel(hold) + 1;
-        }
 
         // Replace only the painted hull meshes. Keep the LOD group, water mask, deck
         // stations, scene-specific fittings and the live rigidbody on the same objects.

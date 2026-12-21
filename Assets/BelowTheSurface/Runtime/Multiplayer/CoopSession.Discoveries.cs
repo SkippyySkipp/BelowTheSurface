@@ -113,22 +113,30 @@ namespace BelowTheSurface.Multiplayer
 
         // Clients only send the survey action. Reacquire the chest using the simulated
         // diver's eyes, pressure rating and line of sight before awarding anything.
+        // Both the local prompt and host action use the same reach and occlusion test.
+        static bool CanSalvage(Diver diver, Vector3 point, float reach, float aim)
+        {
+            var eye = diver.Motor.View;
+            return Aimed(eye, point, reach, aim) && diver.Profile.CanReach(point) &&
+                !Physics.Linecast(eye.position, point, Physics.DefaultRaycastLayers &
+                    ~(1 << diver.Motor.gameObject.layer), QueryTriggerInteraction.Ignore);
+        }
+
         bool SurveyTarget(Diver diver, out Site found)
         {
             var eye = diver.Motor.View;
             found = default;
+            float reach = diver.Profile.Stat(Inventory.Gear.Recovery);
             foreach (var mark in landmarks.Values)
             {
                 var site = mark.site;
                 if (site.seed != OceanRenderer.Active.FloorSeed ||
-                    (site.position - eye.position).sqrMagnitude > (site.entry.radius + 4) * (site.entry.radius + 4)) continue;
+                    (site.position - eye.position).sqrMagnitude > (site.entry.radius + reach + 1) * (site.entry.radius + reach + 1)) continue;
                 foreach (var offset in site.entry.interactions)
                 {
                     var point = site.position + site.rotation * offset + Vector3.up * .46f;
-                    if (!Aimed(eye, point, 3, .75f) || diver.Profile.Suit.tier < site.tier ||
-                        !diver.Profile.CanReach(site.position) || !diver.Profile.CanReach(point)) continue;
-                    if (Physics.Linecast(eye.position, point, Physics.DefaultRaycastLayers &
-                        ~(1 << diver.Motor.gameObject.layer), QueryTriggerInteraction.Ignore)) continue;
+                    if (diver.Profile.Suit.tier < site.tier || !diver.Profile.CanReach(site.position) ||
+                        !CanSalvage(diver, point, reach, .75f)) continue;
                     found = site;
                     return true;
                 }

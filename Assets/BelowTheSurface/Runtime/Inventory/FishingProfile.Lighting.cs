@@ -12,16 +12,16 @@ namespace BelowTheSurface.Inventory
         private bool inDarkWater, automaticLamp;
         private float nextSwitch, nextDeckSwitch, nextFloodSwitch;
 
-        internal static int OpticPrice(int slot) => slot switch
+        internal static int OpticPrice(int slot) => slot > 1 ? EquipmentCatalog.Current.Cost(Gear.Lamp, slot - 2) : slot switch
         {
-            1 => 0, 2 => 350, 3 => 850, -1 => 1100, -2 => 6000, _ => 0
+            -1 => 1100, -2 => 6000, _ => 0
         };
 
         internal bool OwnsOptic(int slot) => slot != 0 && slot >= -VisionLevel && slot <= LampLevel;
 
         internal void SetOptics(int lamps, int goggles, int slot, bool active)
         {
-            data.lampLevel = Mathf.Clamp(lamps, 1, 3);
+            data.lampLevel = Mathf.Clamp(lamps, 1, EquipmentCatalog.Get(Gear.Lamp).Count + 1);
             data.visionLevel = Mathf.Clamp(goggles, 0, 2);
             ReceiveOptic(OwnsOptic(slot) ? slot : 0, active);
         }
@@ -30,7 +30,7 @@ namespace BelowTheSurface.Inventory
         internal void ReceiveOptic(int slot, bool active)
         {
             automaticLamp = false;
-            data.optic = slot is >= -2 and <= 3 ? slot : 0;
+            data.optic = slot >= -2 && slot <= EquipmentCatalog.Get(Gear.Lamp).Count + 1 ? slot : 0;
             data.opticOn = active && Optic != 0;
             UpdateLightDetection();
         }
@@ -53,7 +53,7 @@ namespace BelowTheSurface.Inventory
         {
             LightDetectionBonus = !OpticOn || health.IsDead ? 0 : Optic switch
             {
-                1 => .2f, 2 => .35f, 3 => .5f, _ => 0
+                1 => .2f, 2 => .35f, >= 3 => .5f, _ => 0
             };
         }
 
@@ -109,10 +109,11 @@ namespace BelowTheSurface.Inventory
                     Boat.SaveHold();
                     break;
                 case "buyOptic":
+                    if (slot > 0) return slot == LampLevel + 1 && BuyEquipment(Gear.Lamp, slot - 2);
                     int cost = OpticPrice(slot);
-                    if (cost <= 0 || slot != (slot > 0 ? LampLevel + 1 : -VisionLevel - 1) || Balance < cost) return false;
+                    if (cost <= 0 || slot != -VisionLevel - 1 || Balance < cost) return false;
                     data.balance -= cost;
-                    SetOptics(slot > 0 ? slot : LampLevel, slot < 0 ? -slot : VisionLevel, slot, false);
+                    SetOptics(LampLevel, -slot, slot, false);
                     break;
                 case "equipOptic":
                     if (Optic == slot || slot != 0 && !OwnsOptic(slot)) return false;

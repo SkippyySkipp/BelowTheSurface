@@ -68,7 +68,8 @@ namespace BelowTheSurface.Inventory
             }
         }
         public bool NetEquipped => SelectedSlot?.Item?.ItemId == "fishing_net";
-        public int SlotCapacity => slotCapacity;
+        // Each extra catch can be a different species. Keep legacy stacks addressable on downgrade.
+        public int SlotCapacity => Mathf.Max(slotCapacity + BackpackBonus, slots.Count);
         public int SelectedIndex { get; private set; } = -1;
         public bool IsOpen { get; private set; }
         public InventorySlot SelectedSlot => SelectedIndex >= 0 && SelectedIndex < slots.Count ? slots[SelectedIndex] : null;
@@ -90,17 +91,22 @@ namespace BelowTheSurface.Inventory
                 if (IsOpen) SetOpen(false);
                 return;
             }
-            if (keyboard == null || MenuOpen) return;
-            for (int index = 0; index < Mathf.Min(slotCapacity, 9); index++)
+            if (MenuOpen) return;
+            if (keyboard != null)
             {
-                if (keyboard[(Key)((int)Key.Digit1 + index)].wasPressedThisFrame)
+                for (int index = 0; index < Mathf.Min(SlotCapacity, 9); index++)
                 {
+                    if (!keyboard[(Key)((int)Key.Digit1 + index)].wasPressedThisFrame) continue;
                     if (OnlineSelection == null) ToggleSlot(index);
                     else OnlineSelection(index);
                 }
+                if (keyboard[toggleKey].wasPressedThisFrame) SetOpen(!IsOpen);
             }
-            if (keyboard[toggleKey].wasPressedThisFrame) SetOpen(!IsOpen);
-            if (keyboard[useSelectedKey].wasPressedThisFrame)
+
+            bool healClick = Mouse.current?.leftButton.wasPressedThisFrame == true &&
+                !IsOpen && motor && motor.HasGameplayPointer &&
+                SelectedSlot?.Item?.UseEffect == ItemUseEffect.RestoreHealth;
+            if (healClick || keyboard?[useSelectedKey].wasPressedThisFrame == true)
             {
                 if (OnlineUse == null) UseSelectedItem();
                 else OnlineUse();
@@ -121,8 +127,7 @@ namespace BelowTheSurface.Inventory
             slots.Clear();
             foreach (var slot in state)
                 slots.Add(IsOxygenItem(slot.Item) ? new InventorySlot(null, 0, Array.Empty<FishCatch>()) : slot);
-            slotCapacity = Mathf.Max(slotCapacity, slots.Count);
-            SelectedIndex = selected >= 0 && selected < slotCapacity ? selected : -1;
+            SelectedIndex = selected >= 0 && selected < SlotCapacity ? selected : -1;
             Changed?.Invoke();
         }
 
@@ -133,8 +138,8 @@ namespace BelowTheSurface.Inventory
             else SwapSlots(from, to);
         }
 
-        private bool CanMove(int from, int to) => from >= 0 && from < slotCapacity && from < slots.Count &&
-            to >= 0 && to < slotCapacity && from != to && !slots[from].IsEmpty;
+        private bool CanMove(int from, int to) => from >= 0 && from < SlotCapacity && from < slots.Count &&
+            to >= 0 && to < SlotCapacity && from != to && !slots[from].IsEmpty;
 
         internal void SwapSlots(int from, int to)
         {
@@ -153,7 +158,7 @@ namespace BelowTheSurface.Inventory
                 if (starter.item && starter.item.ItemId == "fishing_net")
                 {
                     // Preserve a full legacy pack when returning a previously lost net.
-                    if (slots.Count >= slotCapacity && !slots.Exists(s => s.IsEmpty)) slotCapacity++;
+                    if (slots.Count >= SlotCapacity && !slots.Exists(s => s.IsEmpty)) slotCapacity = slots.Count + 1 - BackpackBonus;
                     AddItem(starter.item);
                     return;
                 }
@@ -173,7 +178,7 @@ namespace BelowTheSurface.Inventory
         // The hotbar and the inventory list share one selection, including empty slots.
         public void ToggleSlot(int index)
         {
-            if (index < 0 || index >= slotCapacity) return;
+            if (index < 0 || index >= SlotCapacity) return;
             SelectedIndex = SelectedIndex == index ? -1 : index;
             Changed?.Invoke();
         }
@@ -188,7 +193,7 @@ namespace BelowTheSurface.Inventory
 
         internal bool CanFitFish(ItemDefinition species)
         {
-            if (slots.Count < slotCapacity) return true;
+            if (slots.Count < SlotCapacity) return true;
             foreach (var slot in slots)
                 if (slot.IsEmpty || (slot.Item == species && slot.Quantity < species.MaximumStack)) return true;
             return false;
@@ -261,7 +266,7 @@ namespace BelowTheSurface.Inventory
                 slots[i] = new InventorySlot(item, stack, specimen);
                 remaining -= stack;
             }
-            while (remaining > 0 && slots.Count < slotCapacity)
+            while (remaining > 0 && slots.Count < SlotCapacity)
             {
                 int stack = Mathf.Min(remaining, item.MaximumStack);
                 slots.Add(new InventorySlot(item, stack, specimen));

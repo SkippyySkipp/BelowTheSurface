@@ -314,6 +314,9 @@ namespace BelowTheSurface.Multiplayer
                 case "withdraw":
                 case "suit":
                 case "buyFood":
+                case "sonar":
+                case "drive":
+                case "recovery":
                 case "fins":
                 case "net":
                 case "weights":
@@ -422,7 +425,8 @@ namespace BelowTheSurface.Multiplayer
                 state.divers[index++] = new DiverPose { id = pair.Key, point = diver.Body.position, yaw = diver.Body.eulerAngles.y,
                     boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
-                    netLevel = diver.Profile.NetLevel,
+                    netLevel = diver.Profile.NetLevel, fins = diver.Profile.FinLevel, tanks = diver.Profile.TankLevel,
+                    drive = diver.Profile.Expedition.drive, sonar = diver.Profile.Expedition.sonar,
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
                     eligible = pair.Value.CanRescue(), vacuumSpeed = diver.Profile.VacuumSpeed, work = diver.Motor.DeckWork, hooked = diver.Motor.Hooked,
                     helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide, emergency = diver.Motor.EmergencyPull,
@@ -480,6 +484,7 @@ namespace BelowTheSurface.Multiplayer
                     count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
                 suitId = diver.Profile.Suit.id, supportsGear = true, finLevel = diver.Profile.FinLevel, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
                 attractorLevel = diver.Profile.AttractorLevel,
+                expedition = diver.Profile.Expedition,
                 netLevel = diver.Profile.NetLevel, weightLevel = diver.Profile.WeightLevel,
                 devSwimStep = diver.Motor.DevSwimStep, devGod = diver.Profile.GodMode, devAir = diver.Vitals.UnlimitedOxygen,
                 optic = diver.Profile.Optic, opticOn = diver.Profile.OpticOn,

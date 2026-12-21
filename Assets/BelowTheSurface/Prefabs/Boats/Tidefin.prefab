@@ -1412,8 +1412,6 @@ MonoBehaviour:
   crownfinPreview: {fileID: 2800000, guid: bcbc81a4fb144da5b17df07d1615bb72, type: 3}
   canopy: {fileID: 2851143208010697833}
   crownfinPrice: 12000
-  crownfinCapacities: 280000004b00000064000000
-  crownfinStoragePrices: ac0d000034210000
 --- !u!54 &2919188784945622922
 Rigidbody:
   m_ObjectHideFlags: 0

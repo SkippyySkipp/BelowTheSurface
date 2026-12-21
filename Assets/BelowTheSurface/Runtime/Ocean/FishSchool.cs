@@ -865,7 +865,7 @@ namespace BelowTheSurface.Ocean
         {
             if (Replica || !inventory.NetEquipped) return 0;
             int extra = 0;
-            while (extra < diver.NetLevel && inventory.FishCount < inventory.FishCapacity)
+            while (extra + 1 < diver.NetCatchLimit && inventory.FishCount < inventory.FishCapacity)
             {
                 int nearest = -1;
                 float best = netRadius * netRadius;

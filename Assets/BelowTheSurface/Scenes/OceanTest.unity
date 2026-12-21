@@ -1669,19 +1669,9 @@ MonoBehaviour:
   sellingStation: {fileID: 918702565}
   stationReach: 1.85
   vacuumMount: {x: -0.65, y: 1.06, z: -2.54}
-  tanks:
-  - price: 125
-    capacity: 150
-  - price: 300
-    capacity: 220
   vacuumPrice: 450
   hoseLength: 100
   foodPrices: {x: 10, y: 25, z: 50}
-  finPrices: fa000000ee02000008070000i
-  speedPerLevel: 0.15
-  upgradePrice: 100
-  fishPerUpgrade: 5
-  upgradeLimit: 3
 --- !u!1 &313154480
 GameObject:
   m_ObjectHideFlags: 0
