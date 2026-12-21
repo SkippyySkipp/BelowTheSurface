@@ -584,6 +584,7 @@ namespace BelowTheSurface.Multiplayer
         private void UpdatePicker()
         {
             candidates.Clear();
+            local.Interaction.RescuePickerOpen = false;
             if (!BowInput || local.Profile.Focus != FishingProfile.Station.Rope || rescueTarget == 0) return;
             if (PlayerHost)
             {
@@ -594,12 +595,12 @@ namespace BelowTheSurface.Multiplayer
                 foreach (var pose in world.divers)
                     if (pose.eligible) candidates.Add((pose.id, pose.nickname));
 
-            var keys = Keyboard.current;
-            if (keys == null || candidates.Count < 2 || Interacting) return;
-            int delta = keys.leftArrowKey.wasPressedThisFrame ? -1 : keys.rightArrowKey.wasPressedThisFrame ? 1 : 0;
-            if (delta == 0) return;
-            int current = candidates.FindIndex(c => c.id == rescueTarget);
-            int next = candidates[(current + delta + candidates.Count) % candidates.Count].id;
+            if (candidates.Count < 2) return;
+            local.Interaction.RescuePickerOpen = true;
+            candidates.Sort((first, second) => first.id.CompareTo(second.id));
+            if (Interacting || Keyboard.current?.qKey.wasPressedThisFrame != true) return;
+            int current = candidates.FindIndex(candidate => candidate.id == rescueTarget);
+            int next = candidates[(current + 1) % candidates.Count].id;
             if (PlayerHost) ChooseDiver(peers[1], next);
             else Send(new CoopInput { type = "chooseDiver", rescueTarget = next });
         }
@@ -626,7 +627,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if (candidates.Count < 2) return;
             float x = Screen.width * .5f - 200;
-            InteractionText.Draw(new Rect(x, 90, 400, 30), "Left / Right   Select diver");
+            InteractionText.Draw(new Rect(x, 90, 400, 30), "[Q]  Next diver");
             for (int i = 0; i < candidates.Count; i++)
             {
                 var entry = candidates[i];

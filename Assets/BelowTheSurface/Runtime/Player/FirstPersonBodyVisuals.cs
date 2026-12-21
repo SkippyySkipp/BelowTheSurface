@@ -371,7 +371,20 @@ namespace BelowTheSurface.Player
                 right.sleeve.Rotate(24 * sweep, -35 * reach, 0);
                 right.forearm.Rotate(45 * reach, 0, 0);
             }
-            if (movement.DeckWork != 0 && !movement.Climbing)
+            if ((movement.DeckWork == 1 || movement.DeckWork == -1) && !movement.Climbing && profile.Boat)
+            {
+                // Follow the same stroke as the crank, including reverse rotation when reeling.
+                float crankPhase = profile.Boat.AnchorDown * 8 * Mathf.PI;
+                float stroke = Mathf.Sin(crankPhase);
+                float extension = Mathf.Cos(crankPhase);
+                bool payingOut = movement.DeckWork > 0;
+                harness.Rotate(payingOut ? 9 : 17, 0, 0);
+                left.sleeve.localRotation = Quaternion.Euler(-62, 12, -15);
+                left.forearm.localRotation = Quaternion.Euler(-51, 0, 0);
+                right.sleeve.localRotation = Quaternion.Euler(-76 + 23 * stroke, 0, 12 + 9 * extension);
+                right.forearm.localRotation = Quaternion.Euler(-40 + 22 * extension, 0, 0);
+            }
+            else if (movement.DeckWork == 2 && !movement.Climbing)
             {
                 float stroke = Mathf.Sin(Time.time * 6f * Mathf.Sign(movement.DeckWork));
                 float liftAngle = movement.DeckWork == 2 ? 38 : 26;

@@ -525,7 +525,7 @@ namespace BelowTheSurface.Inventory
                     anchorPercent = percent;
                     signs[4].text = percent == 100 ? "E  Raise" : percent == 0 ? "E  Drop" : $"E   {percent}%";
                 }
-                signs[5].text = motor.Hooked ? "E  Unclip" : "E  Clip";
+                signs[5].text = motor.Hooked ? "T  Unclip" : "T  Clip";
             }
             var boat = profile.Boat;
             if (lastRevision == StorageRevision) return;

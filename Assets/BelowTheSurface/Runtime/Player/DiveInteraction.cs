@@ -25,6 +25,7 @@ namespace BelowTheSurface.Player
         private float nextCatch, nextFood;
         [SerializeField, Min(1)] private float foodCooldown = 20f;
         internal System.Action OnlineFood;
+        internal bool RescuePickerOpen { get; set; }
         internal System.Func<bool, string> DiveAction;
         internal void PlayDiveAction(bool scoop)
         {
@@ -87,14 +88,16 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
-            if (!inventory.IsOpen && keyboard != null && keyboard[inventory.DropFishKey].wasPressedThisFrame && CanFeed)
+            bool dropPressed = keyboard != null && keyboard[inventory.DropFishKey].wasPressedThisFrame &&
+                (!RescuePickerOpen || inventory.DropFishKey != Key.Q);
+            if (!inventory.IsOpen && dropPressed && CanFeed)
             {
                 if (OnlineFood != null) OnlineFood();
                 else ReceiveFeedback(Feed());
                 Show(feedback);
                 return;
             }
-            if (motor.enabled && school && keyboard != null && keyboard[inventory.DropFishKey].wasPressedThisFrame &&
+            if (motor.enabled && school && dropPressed &&
                 (OnlineAction != null || school.Drop(inventory, eye, motor.IsSwimming)))
             {
                 OnlineAction?.Invoke(true);
