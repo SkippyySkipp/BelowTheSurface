@@ -35,12 +35,15 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Min(.1f)] private float cruiseSpeed = .85f;
         [SerializeField, Min(6)] private float radius = 11f;
         [UnityEngine.Serialization.FormerlySerializedAs("kelpFishPerZone")]
-        [SerializeField, Range(0, 5)] private int bonusFishPerZone = 3;
+        [SerializeField, Range(0, 10)] private int bonusFishPerZone = 7;
         [SerializeField, Range(0, 1)] private float kelpShare = .5f;
 
         [Header("Dive encounters")]
         [SerializeField, Min(8)] internal float sharkDepth = 18;
         [SerializeField, Min(10)] internal float sharkInterval = 36;
+        [SerializeField, Min(5)] internal float eelDepth = 10;
+        [SerializeField, Min(10)] internal float anglerDepth = 40;
+        [SerializeField, Min(10)] internal float predatorInterval = 26;
         [SerializeField, Range(0, 50)] internal float pearlOxygen = 18;
         public IReadOnlyList<Zone> Zones => zones;
         public IReadOnlyList<Transform> OnlineObservers { get; set; }
@@ -82,6 +85,8 @@ namespace BelowTheSurface.Ocean
             public bool visible;
             public bool kelp, assigned;
             public float retryAt;
+            public float summonedUntil;
+            public Vector3 summonPoint;
         }
 
         [Header("Fish food")]
@@ -197,7 +202,16 @@ namespace BelowTheSurface.Ocean
                 }
             }
 
-            // Keep legacy bonus slots at the end so indices still map to the same species.
+            // Network poses use the fish index. Append new swimmers after the original three per band.
+            int original = Mathf.Min(3, bonusFishPerZone);
+            AddBonusFish(0, original);
+            AddBonusFish(original, bonusFishPerZone - original);
+            AssignHabitats();
+        }
+
+        private void AddBonusFish(int offset, int count)
+        {
+            if (count <= 0) return;
             for (int i = 0; i < zones.Length; i++)
             {
                 Zone zone = zones[i];
@@ -208,14 +222,17 @@ namespace BelowTheSurface.Ocean
                         eligible.Add(population.species);
                 if (eligible.Count == 0) continue;
 
-                for (int j = 0; j < bonusFishPerZone; j++)
+                for (int j = 0; j < count; j++)
                 {
-                    float t = (j + Range(.25f, .75f)) / bonusFishPerZone;
+                    float t = (j + Range(.25f, .75f)) / count;
                     float depth = Mathf.Lerp(zone.startsAt + (i == 0 ? 4.4f : .9f), end - .9f, t);
-                    CreateFish(eligible[j % eligible.Count], zone, depth, j);
+                    CreateFish(eligible[(offset + j) % eligible.Count], zone, depth, offset + j);
                 }
             }
+        }
 
+        private void AssignHabitats()
+        {
             // Carry fractional quotas across zones. Odd counts alternate the extra fish.
             float quota = 0;
             foreach (var zone in zones)
@@ -335,6 +352,16 @@ namespace BelowTheSurface.Ocean
             else foreach (var viewer in OnlineObservers) band = Mathf.Max(band, AddAttractor(viewer));
             foreach (var f in school)
             {
+                if (time < f.summonedUntil)
+                {
+                    f.angle += Time.deltaTime * 1.2f;
+                    var radialOffset = new Vector3(Mathf.Sin(f.angle), 0, Mathf.Cos(f.angle));
+                    var spot = f.summonPoint + radialOffset * .65f;
+                    spot.y = Mathf.Max(spot.y, Seafloor.Height(spot) + f.length * .55f);
+                    f.body.SetPositionAndRotation(spot, Quaternion.LookRotation(Vector3.Cross(Vector3.up, radialOffset)));
+                    if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + f.angle), 0);
+                    continue;
+                }
                 Vector3 eye = ClosestObserver(f, sea);
                 float depth = sea - eye.y;
                 if (time < f.returnAt) continue;
@@ -636,7 +663,7 @@ namespace BelowTheSurface.Ocean
         // A downward ray from the camera can clip the top of the player's own capsule.
         // Ignore that capsule while keeping the hull and other obstacles solid.
         private readonly RaycastHit[] blockers = new RaycastHit[8];
-        private bool Obstructed(Transform eye, Vector3 delta)
+        internal bool Obstructed(Transform eye, Vector3 delta)
         {
             for (float d = 1; d < delta.magnitude; d += 1)
             {
@@ -729,6 +756,64 @@ namespace BelowTheSurface.Ocean
 
         public ItemDefinition SpeciesAt(int index) => school[index].species;
 
+        // Reuse a networked fish slot so the test fish can be caught and replicated normally.
+        internal bool Summon(ItemDefinition species, Transform eye)
+        {
+            if (Replica || !species || !species.IsFish) return false;
+            Fish chosen = null;
+            float farthest = -1;
+            foreach (var fish in school)
+            {
+                if (fish.species != species || fish.summonedUntil > Time.time) continue;
+                if (!fish.body.gameObject.activeSelf) { chosen = fish; break; }
+                float distance = (fish.body.position - eye.position).sqrMagnitude;
+                if (distance <= farthest) continue;
+                chosen = fish;
+                farthest = distance;
+            }
+            if (chosen == null) return false;
+            Vector3 spot = eye.position + eye.forward * 2.2f;
+            float sea = WaterHeightSampler.Sample(spot).height;
+            spot.y = Mathf.Clamp(spot.y, Seafloor.Height(spot) + chosen.length * .55f, sea - 1.2f);
+            if (spot.y < Seafloor.Height(spot) + chosen.length * .55f || Obstructed(eye, spot - eye.position)) return false;
+            chosen.summonPoint = spot;
+            chosen.summonedUntil = Time.time + 30;
+            chosen.retryAt = chosen.returnAt = 0;
+            chosen.assigned = chosen.returning = false;
+            chosen.body.position = spot;
+            chosen.body.gameObject.SetActive(true);
+            return true;
+        }
+
+        [SerializeField, Min(.1f)] private float netRadius = 4f;
+        internal float NetRadius => netRadius;
+
+        // Only the authority sweeps, after a successful aimed catch. Each accepted fish
+        // leaves the active pool immediately, so it cannot be taken twice.
+        internal int SweepNet(Transform eye, PlayerInventory inventory, FishingProfile diver)
+        {
+            if (Replica || !inventory.NetEquipped) return 0;
+            int extra = 0;
+            while (extra < diver.NetLevel && inventory.FishCount < inventory.FishCapacity)
+            {
+                int nearest = -1;
+                float best = netRadius * netRadius;
+                for (int i = 0; i < school.Count; i++)
+                {
+                    var fish = school[i];
+                    if (!fish.body.gameObject.activeSelf || fish.zone.startsAt >= diver.DepthLimit) continue;
+                    Vector3 delta = fish.body.position - eye.position;
+                    if (delta.sqrMagnitude > best || !diver.CanReach(fish.body.position) ||
+                        !inventory.CanFitFish(fish.species) || Obstructed(eye, delta)) continue;
+                    nearest = i;
+                    best = delta.sqrMagnitude;
+                }
+                if (nearest < 0 || !Catch(nearest, inventory)) break;
+                extra++;
+            }
+            return extra;
+        }
+
         public bool Catch(int index, PlayerInventory inventory, FishingProfile vacuum = null)
         {
             if (index < 0 || index >= school.Count) return false;
@@ -742,6 +827,7 @@ namespace BelowTheSurface.Ocean
             bool caught = vacuum ? vacuum.StoreCatch(fish.species, new FishCatch(fish.species, fish.length, depth))
                 : inventory.AddFish(fish.species, fish.length, depth);
             if (!caught) return false;
+            fish.summonedUntil = 0;
             fish.body.gameObject.SetActive(false);
             fish.returning = false;
             fish.returnAt = Time.time + fish.zone.respawnSeconds;

@@ -76,9 +76,16 @@ namespace BelowTheSurface.Ocean
             }
         }
 
+        internal void SetHour(OceanRenderer ocean, float hour)
+        {
+            float desired = Mathf.Repeat(hour - startHour, 24) / 24 * 60 * Mathf.Max(.1f, dayMinutes);
+            ocean.SolarOffset = desired - (ocean.SolarFrozen ? 0 : ocean.WaveTime);
+        }
+
         private void UpdateDay(float seconds, bool submerged, float depth, int quality)
         {
-            float angle = Mathf.Repeat(startHour / 24f + seconds / (60f * Mathf.Max(.1f, dayMinutes)), 1f) * 360 - 90;
+            float solar = OceanRenderer.Active ? OceanRenderer.Active.SolarSeconds : seconds;
+            float angle = Mathf.Repeat(startHour / 24f + solar / (60f * Mathf.Max(.1f, dayMinutes)), 1f) * 360 - 90;
             float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.12f, .45f, altitude));
             float brightness = Mathf.Lerp(.12f, 1, light) * Mathf.Lerp(1, .38f, OceanRenderer.Storm);

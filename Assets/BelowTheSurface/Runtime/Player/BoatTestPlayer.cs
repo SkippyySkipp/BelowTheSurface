@@ -62,6 +62,7 @@ namespace BelowTheSurface.Player
         [Header("Swimming")]
         [SerializeField, Min(0f)] private float swimSpeed = 3.2f;
         internal float FinMultiplier { get; set; } = 1f;
+        internal int DevSwimStep { get; set; }
         [SerializeField, Min(0f)] private float swimAcceleration = 8f;
         [SerializeField, Min(0f)] private float verticalSwimSpeed = 2.5f;
         [SerializeField, Min(0f)] private float waterDrag = 3.5f;
@@ -332,7 +333,7 @@ namespace BelowTheSurface.Player
             SetCursorLocked(wantsCursorLock && isActiveAndEnabled && Application.isFocused);
         }
 
-        public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds)
+        public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds, bool weights = false)
         {
             if (Climbing) return;
             stepSeconds = seconds;
@@ -342,7 +343,7 @@ namespace BelowTheSurface.Player
             view.localRotation = Quaternion.Euler(pitch, 0, 0);
             PrepareMovement();
             if (jump && !IsSwimming) lastJumpPressedTime = simulationTime;
-            MoveWithInput(Vector2.ClampMagnitude(move, 1), Mathf.Clamp(vertical, -1, 1));
+            MoveWithInput(Vector2.ClampMagnitude(move, 1), Mathf.Clamp(vertical, -1, 1), weights);
         }
 
         public void RestoreLook(Quaternion facing, float look)
@@ -461,16 +462,16 @@ namespace BelowTheSurface.Player
                     lastJumpPressedTime = Time.time;
             }
 
-            MoveWithInput(input, vertical);
+            MoveWithInput(input, vertical, !menuOpen && keyboard != null && keyboard.shiftKey.isPressed);
         }
 
-        private void MoveWithInput(Vector2 input, float vertical)
+        private void MoveWithInput(Vector2 input, float vertical, bool weights)
         {
             MovementAmount = input.magnitude;
             if (IsSwimming)
             {
                 lastJumpPressedTime = float.NegativeInfinity;
-                MoveSwimming(input, vertical);
+                MoveSwimming(input, vertical, weights);
             }
             else
                 MoveWalking(input);
@@ -538,20 +539,42 @@ namespace BelowTheSurface.Player
         [Header("Rescue line")]
         [SerializeField, Min(1)] private float pullSpeed = 4.5f;
         [SerializeField, Min(.1f)] private float perHelper = 2f;
+        [SerializeField, Min(0)] private float rescueMarginSeconds = 5;
+        [SerializeField, Min(0)] private float rescueMinimumOxygen = 10;
+        internal bool EmergencyPull { get; private set; }
+        internal bool Pulling => EmergencyPull || Helpers > 0;
+
+        private float RetrievalSpeed(Boats.BoatPrefab boat, int hands) =>
+            (pullSpeed + perHelper * Mathf.Max(0, hands - 1)) * Boats.BoatPrefab.Factor(boat.Storage.rescueLevel);
+
+        internal bool NeedsRescue(Boats.BoatPrefab boat, PlayerVitals vitals, int side)
+        {
+            if (vitals.UnlimitedOxygen) return false;
+            // Stay latched through swells until we reach the boarding side.
+            if (EmergencyPull) return true;
+            if (!vitals.HeadUnderwater || vitals.DrainRate <= 0) return false;
+            Vector3 delta = boat.transform.TransformPoint(new Vector3(side * 1.42f, 0, .5f)) - transform.position;
+            delta.y = vitals.DepthMeters;
+            // Only the part above the suit's closed-circuit depth consumes tank oxygen.
+            float openFraction = Mathf.Clamp01(vitals.ClosedCircuitDepth / Mathf.Max(.1f, vitals.DepthMeters));
+            float seconds = delta.magnitude * openFraction / RetrievalSpeed(boat, 1);
+            return vitals.Oxygen <= Mathf.Max(rescueMinimumOxygen, (seconds + rescueMarginSeconds) * vitals.DrainRate);
+        }
         internal bool Hooked;
         internal int DeckWork;
         private Boats.BoatPrefab rescueBoat;
         internal int RopeSide { get; private set; }
         internal int Helpers { get; private set; }
         internal Vector3 RopeAnchor => rescueBoat.Bow(true);
-        internal void SetRescue(Boats.BoatPrefab boat, int side, int helpers)
+        internal void SetRescue(Boats.BoatPrefab boat, int side, int helpers, bool automatic)
         {
+            EmergencyPull = side != 0 && automatic;
             rescueBoat = boat;
             RopeSide = side;
             Helpers = side == 0 ? 0 : Mathf.Clamp(helpers, 0, 3);
         }
 
-        private void MoveSwimming(Vector2 input, float verticalInput)
+        private void MoveSwimming(Vector2 input, float verticalInput, bool weights)
         {
             Vector3 forward = swimInViewDirection && view != null ? view.forward : transform.forward;
             Vector3 desiredDirection = forward * input.y + transform.right * input.x + Vector3.up * verticalInput;
@@ -564,11 +587,12 @@ namespace BelowTheSurface.Player
             float thrust = pressure && pressure.Catalog ? Mathf.Lerp(1, Mathf.Min(3, 1 + .5f*(pressure.Suit.tier-1)),
                 Mathf.InverseLerp(35, 135, pressure.PressureDepth)) : 1;
             desiredVelocity.y *= thrust;
-            movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity * FinMultiplier,
-                swimAcceleration * FinMultiplier * thrust * stepSeconds);
+            float swimFactor = FinMultiplier * (1 + DevSwimStep * .25f);
+            movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity * swimFactor,
+                swimAcceleration * swimFactor * thrust * stepSeconds);
             movementVelocity = Vector3.MoveTowards(movementVelocity, Vector3.zero, waterDrag * 0.15f * stepSeconds);
             verticalVelocity = 0f;
-            if (Helpers > 0 && rescueBoat)
+            if (Pulling && rescueBoat)
             {
                 // Approach outside the gunwale so the capsule clears the keel. Stop at swimming height.
                 var target = rescueBoat.transform.TransformPoint(new Vector3(RopeSide * 1.42f, 0, .5f));
@@ -579,10 +603,15 @@ namespace BelowTheSurface.Player
                     Vector3.ProjectOnPlane(delta, Vector3.up).sqrMagnitude > 1f))
                     delta.y = Mathf.Max(0, delta.y - 1.5f);
                 movementVelocity = Vector3.zero;
-                SwimStep(Vector3.ClampMagnitude(delta, (pullSpeed + perHelper * (Helpers - 1)) * Boats.BoatPrefab.Factor(rescueBoat.Storage.rescueLevel) * stepSeconds));
+                SwimStep(Vector3.ClampMagnitude(delta, RetrievalSpeed(rescueBoat, Helpers) * stepSeconds));
                 return;
             }
-            SwimStep(movementVelocity * stepSeconds);
+            // Scale only the active downward stroke, before terrain and pressure checks.
+            // Keeping the bonus out of velocity prevents residual boost on release.
+            Vector3 motion = movementVelocity * stepSeconds;
+            if (weights && desiredVelocity.y < 0 && motion.y < 0 && pressure)
+                motion.y *= 1 + pressure.DescentBonus(pressure.ActiveWeights);
+            SwimStep(motion);
         }
 
         // The host also simulates divers beyond the local rendered tiles.

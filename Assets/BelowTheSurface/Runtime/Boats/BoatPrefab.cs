@@ -53,7 +53,7 @@ namespace BelowTheSurface.Boats
         };
         internal bool HasCrownfin => Storage.crownfin;
         internal int CrownfinStorageLevel(Hold hold) => Mathf.Clamp(hold.crownfinStorageLevel, 0, CrownfinStorageMax);
-        private int CrownfinStorageMax => Mathf.Max(0, Mathf.Min(crownfinStoragePrices.Length, crownfinCapacities.Length - 1));
+        internal int CrownfinStorageMax => Mathf.Max(0, Mathf.Min(crownfinStoragePrices.Length, crownfinCapacities.Length - 1));
         private int CrownfinCapacityAt(int tier) => crownfinCapacities.Length == 0 ? 40 : Mathf.Max(1, crownfinCapacities[tier]);
         internal int CrownfinStartingCapacity => CrownfinCapacityAt(0);
         internal int CrownfinNextCapacity(Hold hold) => CrownfinCapacityAt(Mathf.Min(CrownfinStorageLevel(hold) + 1, CrownfinStorageMax));

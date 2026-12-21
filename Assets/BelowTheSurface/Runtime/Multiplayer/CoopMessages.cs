@@ -19,7 +19,7 @@ namespace BelowTheSurface.Multiplayer
         public int sequence;
         public int version, slot, specimen, revision;
         public float x, z, vertical, yaw, pitch;
-        public bool jump, rescue, winch;
+        public bool jump, rescue, winch, weights;
         public int cargoRevision, rescueTarget;
     }
 
@@ -36,7 +36,7 @@ namespace BelowTheSurface.Multiplayer
         public int acknowledged, boardingRevision;
         public string heldItem, intake, suitId;
         public int helpers, ropeSide, work, activeAttractor;
-        public bool eligible, hooked, vacuumTaken;
+        public bool eligible, hooked, vacuumTaken, emergency;
         public Vector3 velocity;
         public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;
@@ -53,6 +53,15 @@ namespace BelowTheSurface.Multiplayer
     {
         public string type, feedback, suitId;
         public int packLevel, finLevel, attractorLevel;
+        public int netLevel, weightLevel;
+        public int silentLevel, levelOffset, manualTarget;
+        public bool rescueDisabled;
+        public int devSwimStep;
+        public bool devGod;
+        public bool devAir, solarFrozen;
+        public float solarOffset, stormStrength;
+        public int devLevel;
+        public string devChallenge;
         public int tankLevel;
         public Boats.BoatPrefab.Hold cargo, boatGear;
         public bool hasVacuum, supportsGear;
@@ -72,5 +81,6 @@ namespace BelowTheSurface.Multiplayer
         public FishingProfile.Survey[] surveys;
         public string surveyedKey;
         public Vector3 catchPoint;
+        public Vector3[] catchPoints;
     }
 }

@@ -9875,10 +9875,13 @@ MonoBehaviour:
     pearlCooldown: 75
   cruiseSpeed: 0.85
   radius: 11
-  bonusFishPerZone: 3
+  bonusFishPerZone: 7
   kelpShare: 0.5
   sharkDepth: 18
   sharkInterval: 36
+  eelDepth: 10
+  anglerDepth: 40
+  predatorInterval: 26
   pearlOxygen: 18
   feedingRadius: 10
   feedingSeconds: 10

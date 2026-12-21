@@ -186,6 +186,14 @@ namespace BelowTheSurface.Inventory
 
         public int AddItem(ItemDefinition item, int amount = 1) => Add(item, amount, null);
 
+        internal bool CanFitFish(ItemDefinition species)
+        {
+            if (slots.Count < slotCapacity) return true;
+            foreach (var slot in slots)
+                if (slot.IsEmpty || (slot.Item == species && slot.Quantity < species.MaximumStack)) return true;
+            return false;
+        }
+
         public bool AddFish(ItemDefinition species, float length, float depth)
         {
             if (!species || !species.IsFish) return false;
