@@ -1014,7 +1014,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 1260daf1c1798e74e805a2fb4a0772bd, type: 3}
-  m_Name:
+  m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.KelpForest
   viewer: {fileID: 373035128}
   material: {fileID: 2100000, guid: 94c712362d85f694fb418bd5219acf85, type: 2}
@@ -1436,7 +1436,7 @@ Transform:
   m_GameObject: {fileID: 303266163}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.091, y: 0.258, z: -1.9369999}
+  m_LocalPosition: {x: -17.47, y: 0.258, z: 18.68}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -1527,6 +1527,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Player.BoatTestPlayer
   view: {fileID: 373035125}
   swimAnimation: {fileID: 2115631730}
+  climbSeconds: 1.85
+  galeSlipChance: 0.025
   moveSpeed: 4.2
   groundAcceleration: 20
   airAcceleration: 6
@@ -1545,6 +1547,8 @@ MonoBehaviour:
   mouseSensitivity: 0.12
   pitchLimits: {x: -82, y: 82}
   lockCursorOnStart: 1
+  pullSpeed: 4.5
+  perHelper: 2
 --- !u!114 &303266171
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1560,10 +1564,10 @@ MonoBehaviour:
   movement: {fileID: 303266170}
   view: {fileID: 373035125}
   diverModel: {fileID: 919132149155446097, guid: 062d990de16e4efb8f483c31d4200d03, type: 3}
-  suitColor: {r: 0.0784313725490196, g: 0.38823529411764707, b: 0.38823529411764707, a: 1}
-  accentColor: {r: 0.8941176470588236, g: 0.5882352941176471, b: 0.2235294117647059, a: 1}
-  gloveColor: {r: 0.34509803921568627, g: 0.20784313725490197, b: 0.13333333333333333, a: 1}
-  bootColor: {r: 0.1411764705882353, g: 0.16862745098039217, b: 0.20392156862745098, a: 1}
+  suitColor: {r: 0.078431375, g: 0.3882353, b: 0.3882353, a: 1}
+  accentColor: {r: 0.89411765, g: 0.5882353, b: 0.22352941, a: 1}
+  gloveColor: {r: 0.34509805, g: 0.20784314, b: 0.13333334, a: 1}
+  bootColor: {r: 0.14117648, g: 0.16862746, b: 0.20392157, a: 1}
   bodyScale: 1
   showLegs: 1
   castShadows: 1
@@ -1572,6 +1576,9 @@ MonoBehaviour:
   walkFrequency: 7
   swimSwing: 42
   swimFrequency: 4.4
+  swimLean: 62
+  offhandGrip: {x: -0.035, y: -0.055, z: 0.015}
+  intakeAngles: {x: 180, y: 0, z: 0}
   bodyBob: 0.018
   hoseMaterial: {fileID: 2100000, guid: 23d8ddeceb0ac217b7795deed00e4eb5, type: 2}
   nozzleMaterial: {fileID: 2100000, guid: f03a77b1ab5445c46aabf436d0d3b573, type: 2}
@@ -1597,6 +1604,7 @@ MonoBehaviour:
   aimAngle: 21
   suctionReach: 5
   catchInterval: 0.35
+  foodCooldown: 20
 --- !u!114 &303266173
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1668,6 +1676,9 @@ MonoBehaviour:
     capacity: 220
   vacuumPrice: 450
   hoseLength: 100
+  foodPrices: {x: 10, y: 25, z: 50}
+  finPrices: fa000000ee02000008070000i
+  speedPerLevel: 0.15
   upgradePrice: 100
   fishPerUpgrade: 5
   upgradeLimit: 3
@@ -2342,7 +2353,7 @@ Transform:
   m_GameObject: {fileID: 373035124}
   serializedVersion: 2
   m_LocalRotation: {x: 0.1650476, y: 0, z: 0, w: 0.9862856}
-  m_LocalPosition: {x: 0, y: 1.62, z: 0}
+  m_LocalPosition: {x: 0.0087, y: 1.523, z: 0.092}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -7110,7 +7121,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9103289180253084088, guid: 782c02f0b53e286429aef18a5366fcc9, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 0
+      value: -17.289999
       objectReference: {fileID: 0}
     - target: {fileID: 9103289180253084088, guid: 782c02f0b53e286429aef18a5366fcc9, type: 3}
       propertyPath: m_LocalPosition.y
@@ -7118,7 +7129,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 9103289180253084088, guid: 782c02f0b53e286429aef18a5366fcc9, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 0
+      value: 19.035
       objectReference: {fileID: 0}
     - target: {fileID: 9103289180253084088, guid: 782c02f0b53e286429aef18a5366fcc9, type: 3}
       propertyPath: m_LocalRotation.w
@@ -9819,6 +9830,9 @@ MonoBehaviour:
       count: 16
     - species: {fileID: 11400000, guid: 75b4c4efa74cb414bac47b0dcb6f843b, type: 2}
       count: 8
+    pearlDepthFraction: 0.48
+    pearlValue: 35
+    pearlCooldown: 75
   - name: Reef shelf
     startsAt: 15
     length: {x: 0.39, y: 0.86}
@@ -9830,6 +9844,9 @@ MonoBehaviour:
       count: 10
     - species: {fileID: 11400000, guid: ef7f14ffec1768d49a8a728ced63f7d9, type: 2}
       count: 6
+    pearlDepthFraction: 0.48
+    pearlValue: 35
+    pearlCooldown: 75
   - name: Twilight slope
     startsAt: 40
     length: {x: 0.54, y: 1.18}
@@ -9841,6 +9858,9 @@ MonoBehaviour:
       count: 9
     - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
       count: 8
+    pearlDepthFraction: 0.48
+    pearlValue: 35
+    pearlCooldown: 75
   - name: Midnight waters
     startsAt: 80
     length: {x: 0.7, y: 1.62}
@@ -9850,9 +9870,19 @@ MonoBehaviour:
       count: 9
     - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
       count: 7
+    pearlDepthFraction: 0.48
+    pearlValue: 35
+    pearlCooldown: 75
   cruiseSpeed: 0.85
   radius: 11
-  kelpFishPerZone: 3
+  bonusFishPerZone: 3
+  kelpShare: 0.5
+  sharkDepth: 18
+  sharkInterval: 36
+  pearlOxygen: 18
+  feedingRadius: 10
+  feedingSeconds: 10
+  feedingSpeed: 2
   droppedLifetime: 180
   deepSpeedMultiplier: 2.25
   deepReachFraction: 0.73
@@ -12030,6 +12060,10 @@ MonoBehaviour:
   distanceExponent: 1.2
   followSnap: 1.25
   followTarget: {fileID: 373035125}
+  calmSeconds: 300
+  galeSeconds: 90
+  stormWaveScale: 2.65
+  knockChance: 0.18
 --- !u!23 &1505370029
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -14922,6 +14956,10 @@ MonoBehaviour:
   underwaterSky: {fileID: 2100000, guid: 625010e443ce5f147b65d27b787ace77, type: 2}
   marineSnow: {fileID: 2079551789}
   maximumFog: 0.105
+  dayMinutes: 20
+  startHour: 9
+  shaftStrength: 0.74
+  planktonDensity: 1
 --- !u!4 &1981270722
 Transform:
   m_ObjectHideFlags: 0
