@@ -51,6 +51,8 @@ namespace BelowTheSurface.Player
         }
 
         private VisorFracture visor;
+        private GameObject blackout;
+        private int crackStage;
         private Inventory.FishingProfile diver;
 
         private void Start()
@@ -67,18 +69,66 @@ namespace BelowTheSurface.Player
             frame.SetAsFirstSibling();
             frame.anchorMin = frame.offsetMin = frame.offsetMax = Vector2.zero;
             frame.anchorMax = Vector2.one;
+
+            blackout = new GameObject("Death screen", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+            blackout.SetActive(false);
+            var overlay = blackout.GetComponent<Canvas>();
+            overlay.renderMode = RenderMode.ScreenSpaceOverlay;
+            overlay.sortingOrder = 1000;
+            var scaler = blackout.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280, 720);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            var background = new GameObject("Black", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            background.color = Color.black;
+            var message = new GameObject("You died", typeof(RectTransform), typeof(Text)).GetComponent<Text>();
+            message.font = deathText && deathText.font ? deathText.font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            message.fontSize = 72;
+            message.fontStyle = FontStyle.Bold;
+            message.color = new Color32(239, 49, 55, 255);
+            message.alignment = TextAnchor.MiddleCenter;
+            message.text = "YOU DIED";
+            foreach (var rect in new[] { background.rectTransform, message.rectTransform })
+            {
+                rect.SetParent(blackout.transform, false);
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.offsetMin = rect.offsetMax = Vector2.zero;
+            }
+            if (deathText) deathText.gameObject.SetActive(false);
         }
 
-        private void OnDisable() { if (visor) visor.Show(0); }
-        private void OnDestroy() { if (visor) Destroy(visor.gameObject); }
+        private void OnDisable()
+        {
+            if (visor) visor.Show(0);
+            if (blackout) blackout.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (visor) Destroy(visor.gameObject);
+            if (blackout) Destroy(blackout);
+        }
 
         private int previousHealth = -1, previousOxygen = -1, previousDepth = -1;
 
         // Read after gameplay updates so damage, healing and respawns appear in the same frame.
         private void LateUpdate()
         {
-            if (visor) visor.Show(diver && diver.OverLimit && health && !health.IsDead
-                ? Mathf.Max(.01f, diver.Fracture) : 0);
+            bool dead = health != null ? health.IsDead : deathController != null && deathController.IsDead;
+            if (visor)
+            {
+                float fracture = diver && diver.OverLimit && !dead ? Mathf.Max(.01f, diver.Fracture) : 0;
+                visor.Show(fracture);
+                int stage = Mathf.CeilToInt(fracture * 5);
+                if (stage > crackStage) DiveAudio.Play("VisorSnap", .34f + stage * .07f);
+                crackStage = stage;
+                if (blackout.activeSelf != dead)
+                {
+                    blackout.SetActive(dead);
+                    if (dead) DiveAudio.Play("Implosion", .82f);
+                }
+            }
             if (health != null)
                 DrawMeter(healthFill, healthText, health.CurrentHealth, health.HealthNormalized, "HEALTH", ref previousHealth);
 
@@ -88,9 +138,8 @@ namespace BelowTheSurface.Player
                 DrawDepth();
             }
 
-            if (deathText != null)
+            if (!blackout && deathText != null)
             {
-                bool dead = health != null ? health.IsDead : deathController != null && deathController.IsDead;
                 if (dead != deathText.gameObject.activeSelf) deathText.gameObject.SetActive(dead);
                 if (dead && string.IsNullOrEmpty(deathText.text)) deathText.text = "YOU DIED";
             }

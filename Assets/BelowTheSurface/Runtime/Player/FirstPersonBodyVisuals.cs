@@ -58,6 +58,9 @@ namespace BelowTheSurface.Player
         internal Material DeckMaterial => nozzleMaterial;
         public bool NetworkVacuum { get; set; }
         internal float NetworkVacuumSpeed { get; set; } = 1;
+        internal int NetworkAttractor { get; set; }
+        private LineRenderer ripple;
+        private AudioSource buzz;
 
         public void ObserveAction(int sequence, DiveInteraction.Motion next, ItemDefinition fish = null)
         {
@@ -170,6 +173,7 @@ namespace BelowTheSurface.Player
 
         private void OnDisable()
         {
+            if (ripple) ripple.gameObject.SetActive(false);
             if (body && !ThirdPerson && view) view.localPosition = cameraRest;
             if (inventory != null) inventory.Changed -= Equip;
         }
@@ -394,6 +398,7 @@ namespace BelowTheSurface.Player
                 right.forearm.localRotation = Quaternion.Euler(-40 + stroke * 30, 0, 0);
             }
             body.position += RenderOffset;
+            UpdateAttractor(movement.RemoteAvatar ? NetworkAttractor : profile.ActiveAttractor);
             UpdateSuit();
             UpdateOverlapFade();
             if (!ThirdPerson)
@@ -433,6 +438,49 @@ namespace BelowTheSurface.Player
             arm.sleeve.rotation = Quaternion.FromToRotation(upper, elbow) * arm.sleeve.rotation;
             arm.forearm.rotation = Quaternion.FromToRotation(arm.glove.position - arm.forearm.position,
                 target - arm.forearm.position) * arm.forearm.rotation;
+        }
+
+        private void UpdateAttractor(int level)
+        {
+            if (level <= 0)
+            {
+                if (ripple && ripple.gameObject.activeSelf) ripple.gameObject.SetActive(false);
+                return;
+            }
+            if (!ripple)
+            {
+                var emitter = new GameObject("Attractor pulse");
+                emitter.transform.SetParent(body, false);
+                ripple = emitter.AddComponent<LineRenderer>();
+                ripple.sharedMaterial = hoseMaterial;
+                ripple.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                ripple.useWorldSpace = false;
+                ripple.loop = true;
+                ripple.positionCount = 32;
+                for (int i = 0; i < ripple.positionCount; i++)
+                {
+                    float angle = i * 2 * Mathf.PI / ripple.positionCount;
+                    ripple.SetPosition(i, new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0));
+                }
+                buzz = emitter.AddComponent<AudioSource>();
+                buzz.clip = Resources.Load<AudioClip>("DiveSounds/AttractorBuzz");
+                buzz.loop = true;
+                buzz.playOnAwake = false;
+                buzz.spatialBlend = ThirdPerson ? 1 : 0;
+                buzz.dopplerLevel = 0;
+                buzz.minDistance = 1;
+                buzz.maxDistance = 8;
+                buzz.rolloffMode = AudioRolloffMode.Linear;
+            }
+            if (!ripple.gameObject.activeSelf) ripple.gameObject.SetActive(true);
+            float pulse = Mathf.Repeat(Time.time * (.8f + level * .1f), 1f);
+            ripple.transform.SetPositionAndRotation(view.position - transform.forward * (.45f + pulse * .55f)
+                - Vector3.up * .24f + RenderOffset, transform.rotation);
+            ripple.transform.localScale = Vector3.one * (.09f + .52f * pulse);
+            ripple.widthMultiplier = .014f * (1 - pulse);
+            ripple.startColor = ripple.endColor = new Color(.5f, .95f, 1, 1 - pulse);
+            buzz.volume = DiveAudio.Effects * (.055f + level * .035f);
+            if (!buzz.isPlaying && buzz.clip) buzz.Play();
         }
 
         private LineRenderer rescueLine;

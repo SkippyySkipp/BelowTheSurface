@@ -11,7 +11,7 @@ namespace BelowTheSurface.Player
     {
         private PanelSettings panel;
         private Texture2D shade;
-        private VisualElement home, saves;
+        private VisualElement home, saves, deleteSave;
         private VisualElement connection;
         private VisualElement graphics;
         private TextField code;
@@ -94,16 +94,42 @@ namespace BelowTheSurface.Player
             DiveDisplay.SessionError = null;
             steam = SteamDiveLobby.Get();
             saves = root.Q("saves");
+            deleteSave = root.Q("delete-save");
+            int pendingSlot = -1;
+            System.Action refreshSlot = null;
+            root.Q<Button>("cancel-delete").clicked += () => { pendingSlot = -1; Show(saves); };
+            root.Q<Button>("confirm-delete").clicked += () =>
+            {
+                if (pendingSlot < 0 || steam.Busy || steam.HasLobby) return;
+                DiveDisplay.DeleteExpedition(pendingSlot);
+                refreshSlot();
+                pendingSlot = -1;
+                Show(saves);
+            };
             hostButton.clicked += () => Show(saves);
             root.Q<Button>("save-back").clicked += () => Show(home);
             for (int i = 0; i < 3; i++)
             {
                 int slot = i == 0 ? 0 : 100 + i;
                 var button = saves.Q<Button>("slot" + i);
-                string key = DiveDisplay.SlotKey(slot);
-                bool used = PlayerPrefs.HasKey(key + ".inventory.used") ||
-                    PlayerPrefs.HasKey(key + ".profile.steam.host") || PlayerPrefs.HasKey(key + ".inventory.steam.host");
-                button.text = $"Save {i + 1}   ·   {(used ? "Continue" : "Empty")}";
+                int number = i + 1;
+                bool Used()
+                {
+                    string key = DiveDisplay.SlotKey(slot);
+                    return PlayerPrefs.HasKey(key + ".inventory.used") ||
+                        PlayerPrefs.HasKey(key + ".profile.steam.host") || PlayerPrefs.HasKey(key + ".inventory.steam.host");
+                }
+                void UpdateLabel() => button.text = $"Save {number}   ·   {(Used() ? "Continue" : "Empty")}";
+                UpdateLabel();
+                button.RegisterCallback<PointerDownEvent>(evt =>
+                {
+                    if (evt.button != 1 || steam.Busy || steam.HasLobby || !Used()) return;
+                    evt.StopPropagation();
+                    pendingSlot = slot;
+                    refreshSlot = UpdateLabel;
+                    deleteSave.Q<Label>("delete-title").text = $"Delete Save {number}?";
+                    Show(deleteSave);
+                }, TrickleDown.TrickleDown);
                 button.clicked += () =>
                 {
                     Show(home);
@@ -215,6 +241,7 @@ namespace BelowTheSurface.Player
         private void Show(VisualElement page)
         {
             saves.EnableInClassList("hidden", page != saves);
+            deleteSave.EnableInClassList("hidden", page != deleteSave);
             home.EnableInClassList("hidden", page != home);
             connection.EnableInClassList("hidden", page != connection);
             graphics.EnableInClassList("hidden", page != graphics);

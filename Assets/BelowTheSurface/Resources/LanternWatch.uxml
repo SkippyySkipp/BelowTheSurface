@@ -18,7 +18,14 @@
             <ui:Button name="slot0" class="action"/>
             <ui:Button name="slot1" class="action"/>
             <ui:Button name="slot2" class="action"/>
+            <ui:Label text="Right-click a saved expedition to delete it." class="error"/>
             <ui:Button name="save-back" text="Back" class="action"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="delete-save" class="page hidden">
+            <ui:Label name="delete-title" class="heading"/>
+            <ui:Label text="This clears the expedition for you and your crew. You cannot undo it." class="error"/>
+            <ui:Button name="cancel-delete" text="Cancel" class="action"/>
+            <ui:Button name="confirm-delete" text="Delete" class="action"/>
         </ui:VisualElement>
         <ui:VisualElement name="connection" class="page hidden">
             <ui:Label name="connection-title" class="heading"/>

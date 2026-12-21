@@ -295,6 +295,7 @@ namespace BelowTheSurface.Multiplayer
                 case "suit":
                 case "buyFood":
                 case "fins":
+                case "attractor":
                 case "hullStorage":
                 case "hull":
                 case "pump":
@@ -398,6 +399,7 @@ namespace BelowTheSurface.Multiplayer
                     suitId = diver.Profile.Suit.id, nickname = diver.Nickname, level = diver.Profile.Level,
                     pitch = diver.Motor.Pitch, movement = diver.Motor.MovementAmount, grounded = diver.Motor.IsGrounded,
                     swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
+                    activeAttractor = diver.Profile.ActiveAttractor,
                     health = diver.Health.CurrentHealth };
             }
             SendTo(0, state);
@@ -423,6 +425,8 @@ namespace BelowTheSurface.Multiplayer
                 slots = diver.Inventory.Slots.Select(slot => new CoopSlot { item = slot.Item ? slot.Item.ItemId : null,
                     count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
                 suitId = diver.Profile.Suit.id, supportsGear = true, finLevel = diver.Profile.FinLevel, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
+                attractorLevel = diver.Profile.AttractorLevel,
+                catchPoint = diver.Profile.CatchPoint,
                 packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray() });
             peer.SentRevision = peer.Revision;
         }

@@ -46,6 +46,9 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private RectTransform upgradeMenu;
         private int page;
         private float hideAt;
+        private Text xp;
+        private float xpStart;
+        private Vector3 xpOrigin;
         public bool Open => market || panel.activeSelf;
         public bool CanTrade => profile.AtStation;
 
@@ -59,6 +62,7 @@ namespace BelowTheSurface.Inventory
                 foreach (var group in zone.populations)
                     if (group.species && !species.Contains(group.species)) species.Add(group.species);
             profile.Discovered += Announce;
+            profile.XpEarned += ShowXp;
             profile.Sold += RefreshBalance;
             profile.Sold += PlaySale;
             close.onClick.AddListener(Close);
@@ -171,7 +175,7 @@ namespace BelowTheSurface.Inventory
                 if (section == Section.Hull) CargoAction(profile.Boat.HasCrownfin ? "hullStorage" : "hull", 0);
             };
             var strip = Find<UI.VisualElement>("sections");
-            string[] labels = { "Dive gear", "Suits", "Vacuum", "Boat gear", "Boat upgrades", "Fish food", "Deposit", "Withdraw" };
+            string[] labels = { "Dive gear", "Suits", "Vacuum", "Boat gear", "Boat upgrades", "Food & lures", "Deposit", "Withdraw" };
             for (int i = 0; i < labels.Length; i++)
             {
                 var target = (Section)i;
@@ -295,7 +299,7 @@ namespace BelowTheSurface.Inventory
             if (section == Section.Suits) { RefreshSuit(); return; }
             if (section == Section.Hull) { RefreshHull(); return; }
             for (int i = 0; i < listings.Length; i++)
-                Visible(listings[i].root, section == Section.DiveGear || i < 3);
+                Visible(listings[i].root, section == Section.DiveGear || food || i < 3);
             if (food)
             {
                 int count = inventory.FoodCount;
@@ -307,6 +311,11 @@ namespace BelowTheSurface.Inventory
                     listings[i].Set(item.Icon, item.DisplayName, item.Description, $"${price:N0}",
                         full ? "Full" : "Buy", !full && profile.Balance >= price);
                 }
+                string range = profile.AttractorLevel == profile.AttractorLimit ? $"{profile.AttractorRange:0} m range" :
+                    $"Next range   {profile.NextRange:0} m";
+                GearRow(3, "Fish attractor", $"Automatic underwater   ·   {range}",
+                    profile.AttractorLevel, profile.AttractorLimit, profile.AttractorCost);
+                listings[3].icon.sprite = GearIcon(6);
                 note.text = $"Food   {count} / {PlayerInventory.FoodLimit}    ·    Select food and press {inventory.DropFishKey} underwater.";
                 return;
             }
@@ -359,6 +368,8 @@ namespace BelowTheSurface.Inventory
             foreach (var sign in signs) if (sign) Destroy(sign.transform.parent.gameObject);
             if (!profile) return;
             profile.Discovered -= Announce;
+            profile.XpEarned -= ShowXp;
+            if (xp) Destroy(xp.transform.parent.gameObject);
             profile.Sold -= RefreshBalance;
             profile.Sold -= PlaySale;
         }
@@ -376,6 +387,26 @@ namespace BelowTheSurface.Inventory
             if (!market) return;
             if (inventory && motor && panel) Close();
             else HideStation();
+        }
+
+        private void ShowXp(int gained)
+        {
+            if (!xp)
+            {
+                var canvas = new GameObject("Catch XP", typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.WorldSpace;
+                canvas.transform.localScale = Vector3.one * .002f;
+                xp = Label(canvas.transform, "XP", "", 38, Gold);
+                xp.fontStyle = FontStyle.Bold;
+                if (!xp.GetComponent<Shadow>()) xp.gameObject.AddComponent<Shadow>();
+                Place(xp.transform, 0, 0, 460, 64);
+            }
+            xpOrigin = profile.CatchPoint;
+            xpStart = Time.unscaledTime;
+            xp.transform.parent.SetPositionAndRotation(xpOrigin, motor.View.rotation);
+            xp.color = Gold;
+            xp.gameObject.SetActive(true);
+            xp.text = $"+{gained} XP";
         }
 
         private void Announce(ItemDefinition item)
@@ -408,7 +439,12 @@ namespace BelowTheSurface.Inventory
         private void Buy(int item)
         {
             if (!Open || !ShopOpen || !profile.Near(FishingProfile.Station.Gear)) return;
-            if (food) { if (item < 3) CargoAction("buyFood", item); return; }
+            if (food)
+            {
+                if (item == 3) CargoAction("attractor", profile.AttractorLevel);
+                else CargoAction("buyFood", item);
+                return;
+            }
             if (item == 3) { if (!deck && !pump) CargoAction("fins", 0); return; }
             if (deck) { CargoAction("pump", item + 3); return; }
             if (pump)
@@ -482,11 +518,20 @@ namespace BelowTheSurface.Inventory
             var boat = profile.Boat;
             if (lastRevision == StorageRevision) return;
             lastRevision = StorageRevision;
-            signs[3].text = $"{profile.VacuumCount} / {profile.VacuumLimit}";
+            signs[3].text = StorageCount;
         }
+
+        private string StorageCount => $"{profile.CargoCount} / {profile.CargoLimit}";
 
         private void LateUpdate()
         {
+            if (xp && xp.gameObject.activeSelf)
+            {
+                float t = Mathf.Clamp01((Time.unscaledTime - xpStart) / 1.65f);
+                xp.transform.parent.SetPositionAndRotation(xpOrigin + Vector3.up * (.48f * t), motor.View.rotation);
+                xp.color = Color.Lerp(Gold, Color.clear, Mathf.InverseLerp(.65f, 1, t));
+                if (t >= 1) xp.gameObject.SetActive(false);
+            }
             UpdateSigns();
             if (Open && (!motor.enabled || (market && !profile.Near(station)))) Close();
             if (Open && market && shownRevision != StorageRevision)
@@ -624,7 +669,7 @@ namespace BelowTheSurface.Inventory
             Visible(Find<UI.VisualElement>("items"), !preview);
             Visible(Caption("nothing"), false);
             Visible(Find<UI.VisualElement>("pages"), false);
-            Caption("right-value").text = StorageOpen ? $"{profile.CargoCount} / {profile.CargoLimit}" : balance.text;
+            Caption("right-value").text = StorageOpen ? StorageCount : balance.text;
             if (StorageOpen) RefreshStorage();
             else if (ShopOpen)
             {

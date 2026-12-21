@@ -446,6 +446,7 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Motor.DeckWork = pose.work;
                 avatar.Motor.SetRescue(boat, pose.ropeSide, pose.helpers);
                 avatar.Visuals.NetworkVacuum = pose.vacuum;
+                avatar.Visuals.NetworkAttractor = pose.activeAttractor;
                 avatar.Visuals.NetworkVacuumSpeed = pose.vacuumSpeed;
                 avatar.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake));
                 avatar.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
@@ -464,10 +465,12 @@ namespace BelowTheSurface.Multiplayer
                 slots.Add(new InventorySlot(Resolve(slot.item), slot.count, slot.catches ?? Array.Empty<FishCatch>()));
             local.Profile.SetPackLevel(state.packLevel);
             local.Profile.SetFins(state.finLevel);
+            local.Profile.SetAttractor(state.attractorLevel);
             local.Profile.GearAvailable = state.supportsGear;
             local.Profile.EquipSuit(state.suitId);
             local.Profile.SetGear(state.tankLevel, state.hasVacuum);
             local.Inventory.ApplyNetworkSlots(slots, state.selected);
+            local.Profile.CatchPoint = state.catchPoint;
             local.Profile.ApplyNetworkState(state.balance, state.journal, Resolve, initialInventory);
             inventoryRevision = state.revision;
             initialInventory = true;
@@ -638,7 +641,7 @@ namespace BelowTheSurface.Multiplayer
         private void OnGUI()
         {
             if (server || !enabled) return;
-            if (panel) return;
+            if (panel || local == null || local.Health.IsDead) return;
             DrawCrew();
 
             if (steam && (steam.Hosting || myId != 0))

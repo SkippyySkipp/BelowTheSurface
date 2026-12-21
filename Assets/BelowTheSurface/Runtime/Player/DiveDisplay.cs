@@ -15,7 +15,19 @@ namespace BelowTheSurface.Player
         internal static string SessionCode { get; set; }
         internal static string SessionError { get; set; }
         internal static string PendingBetaCode { get; set; }
-        internal static string SlotKey(int slot) => "BelowTheSurface.Expedition.v1." + slot;
+        internal static string SlotRoot(int slot) => "BelowTheSurface.Expedition.v1." + slot;
+        internal static string SlotKey(int slot) => SlotRoot(slot) + PlayerPrefs.GetString(SlotRoot(slot) + ".generation", "");
+
+        internal static void DeleteExpedition(int slot)
+        {
+            string key = SlotKey(slot);
+            foreach (string suffix in new[] { ".inventory.used", ".profile.steam.host", ".inventory.steam.host",
+                         ".inventory", ".inventory.cargo", ".inventory.count", ".inventory.value" })
+                PlayerPrefs.DeleteKey(key + suffix);
+            // Older saves have no guest index. Never allow their progress to reappear in a new expedition.
+            PlayerPrefs.SetString(SlotRoot(slot) + ".generation", "." + System.Guid.NewGuid().ToString("N"));
+            PlayerPrefs.Save();
+        }
         private const string QualityKey = "BelowTheSurface.Display.Quality";
         private const string ShadowsKey = "BelowTheSurface.Display.Shadows";
         internal static DiveDisplay Active { get; private set; }

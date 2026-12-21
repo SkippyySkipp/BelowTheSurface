@@ -18,6 +18,7 @@ namespace BelowTheSurface.Player
         [SerializeField, Range(5, 45)] private float aimAngle = 21;
         private PlayerInventory inventory;
         private PlayerVitals vitals;
+        private PlayerHealth health;
         private BoatTestPlayer motor;
         private FishingProfile profile;
         [SerializeField, Min(1)] private float suctionReach = 5f;
@@ -61,6 +62,7 @@ namespace BelowTheSurface.Player
         {
             inventory = GetComponent<PlayerInventory>();
             vitals = GetComponent<PlayerVitals>();
+            health = GetComponent<PlayerHealth>();
             motor = GetComponent<BoatTestPlayer>();
             profile = GetComponent<FishingProfile>();
             InteractionText.Apply(prompt, 30, 780, 1.65f);
@@ -73,7 +75,8 @@ namespace BelowTheSurface.Player
         private void OnGUI()
         {
             if (Event.current.type != EventType.Repaint || !motor || !motor.enabled || motor.ServerControlled ||
-                motor.RemoteAvatar || motor.MenuOpen || inventory.IsOpen || Cursor.lockState != CursorLockMode.Locked) return;
+                motor.RemoteAvatar || motor.MenuOpen || inventory.IsOpen || Cursor.lockState != CursorLockMode.Locked ||
+                (health && health.IsDead)) return;
 
             int x = Screen.width / 2, y = Screen.height / 2;
             Color previous = GUI.color;

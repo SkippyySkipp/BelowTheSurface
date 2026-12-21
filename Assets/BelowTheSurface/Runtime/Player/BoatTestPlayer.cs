@@ -93,7 +93,10 @@ namespace BelowTheSurface.Player
         private Quaternion previousPlatformRotation;
         private bool skipLookThisFrame;
         private bool menuOpen;
-        private bool recaptureAfterMenu;
+        private bool wantsCursorLock;
+#if UNITY_EDITOR
+        private bool restoreGameView;
+#endif
         private float simulationTime, stepSeconds;
         public int BoardingRevision { get; private set; }
         public Vector3 Velocity => movementVelocity;
@@ -149,7 +152,11 @@ namespace BelowTheSurface.Player
         private void Start()
         {
             if (view != null) pitch = Mathf.DeltaAngle(0f, view.localEulerAngles.x);
-            if (!ServerControlled && !Replica) SetCursorLocked(lockCursorOnStart);
+            if (!ServerControlled && !Replica && !menuOpen)
+            {
+                wantsCursorLock = lockCursorOnStart;
+                SetCursorLocked(wantsCursorLock);
+            }
         }
 
         private void Update()
@@ -314,8 +321,11 @@ namespace BelowTheSurface.Player
         {
             menuOpen = open;
             if (ServerControlled || RemoteAvatar) return;
-            recaptureAfterMenu = !open && enabled;
-            SetCursorLocked(recaptureAfterMenu && Application.isFocused);
+            wantsCursorLock = !open;
+#if UNITY_EDITOR
+            restoreGameView = !open;
+#endif
+            SetCursorLocked(wantsCursorLock && isActiveAndEnabled && Application.isFocused);
         }
 
         public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds)
@@ -345,20 +355,36 @@ namespace BelowTheSurface.Player
             MovementAmount = movement;
         }
 
+        private void LateUpdate()
+        {
+#if UNITY_EDITOR
+            // GameView disables cursor capture on Escape until its next mouse-down.
+            if (restoreGameView && Keyboard.current?.escapeKey.isPressed != true)
+            {
+                restoreGameView = false;
+                var window = UnityEditor.EditorWindow.focusedWindow;
+                if (window && window.GetType().Name == "GameView" && isActiveAndEnabled && !menuOpen)
+                {
+                    var allow = window.GetType().GetMethod("AllowCursorLockAndHide",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic,
+                        null, new[] { typeof(bool) }, null);
+                    allow?.Invoke(window, new object[] { true });
+                    SetCursorLocked(true);
+                }
+            }
+#endif
+            if (wantsCursorLock && !menuOpen && !ServerControlled && !RemoteAvatar && Application.isFocused &&
+                (Cursor.lockState != CursorLockMode.Locked || Cursor.visible))
+                SetCursorLocked(true);
+        }
+
         private void HandleCursor()
         {
-            // Escape can unlock the Editor cursor after the menu has already closed.
-            if (recaptureAfterMenu && Application.isFocused && Keyboard.current?.escapeKey.isPressed != true)
-            {
-                recaptureAfterMenu = false;
-                SetCursorLocked(true);
-                skipLookThisFrame = true;
-                return;
-            }
             Mouse mouse = Mouse.current;
             // A click reaches this component only while the game window has focus.
             if (Application.isFocused && mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
             {
+                wantsCursorLock = true;
                 SetCursorLocked(true);
                 skipLookThisFrame = true;
             }

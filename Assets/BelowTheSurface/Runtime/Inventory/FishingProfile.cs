@@ -23,7 +23,7 @@ namespace BelowTheSurface.Inventory
             public long balance;
             public string suitId;
             public int packLevel;
-            public int tankLevel, finLevel;
+            public int tankLevel, finLevel, attractorLevel;
             public bool vacuum;
             public Boats.BoatPrefab.Hold cargo;
             public List<Discovery> journal = new();
@@ -181,6 +181,17 @@ namespace BelowTheSurface.Inventory
                 Sold?.Invoke();
                 return true;
             }
+            if (action == "attractor")
+            {
+                int cost = AttractorCost;
+                if (OnlineCargo != null || index != AttractorLevel || !Near(Station.Gear) || cost <= 0 || Balance < cost)
+                    return false;
+                data.balance -= cost;
+                SetAttractor(AttractorLevel + 1);
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
             if (action == "fins")
             {
                 int cost = FinCost;
@@ -236,6 +247,19 @@ namespace BelowTheSurface.Inventory
         [SerializeField, Min(1)] private float hoseLength = 100;
         [SerializeField] private Vector3Int foodPrices = new Vector3Int(10, 25, 50);
         internal int FoodCost(int tier) => Mathf.Max(1, foodPrices[tier]);
+        [Header("Portable fish attractor")]
+        [SerializeField] private int[] attractorPrices = { 1000, 2400, 3800, 6800, 14200 };
+        [SerializeField] private float[] attractorRanges = { 10, 15, 20, 30, 40 };
+        internal int AttractorLimit => Mathf.Min(attractorPrices.Length, attractorRanges.Length);
+        internal int AttractorLevel => data.attractorLevel;
+        internal int AttractorCost => AttractorLevel < AttractorLimit ? attractorPrices[AttractorLevel] : 0;
+        internal float AttractorRange => AttractorLevel > 0 ? attractorRanges[AttractorLevel - 1] : 0;
+        internal float NextRange => AttractorLevel < AttractorLimit ? attractorRanges[AttractorLevel] : AttractorRange;
+        internal int ActiveAttractor => motor && motor.enabled && motor.IsSwimming && vitals && vitals.HeadUnderwater &&
+            health && !health.IsDead ? AttractorLevel : 0;
+        internal void SetAttractor(int level) => data.attractorLevel = Mathf.Clamp(level, 0, AttractorLimit);
+
+        [Header("Swim fins")]
         [SerializeField] private int[] finPrices = { 250, 750, 1800 };
         [SerializeField, Range(.05f, .5f)] private float speedPerLevel = .15f;
         internal int FinLevel => data.finLevel;
@@ -323,7 +347,10 @@ namespace BelowTheSurface.Inventory
                 return total;
             }
         }
-        public int Level => 1 + TotalCaught / 10;
+        internal const int XpPerLevel = 10;
+        internal event Action<int> XpEarned;
+        internal Vector3 CatchPoint { get; set; }
+        public int Level => 1 + TotalCaught / XpPerLevel;
         public long Balance => data.balance;
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
         internal bool GrantDevCash(int amount)
@@ -344,6 +371,7 @@ namespace BelowTheSurface.Inventory
             EquipSuit(null);
             SetPackLevel(0);
             SetFins(0);
+            SetAttractor(0);
             SetGear(0, false);
             Save();
             Sold?.Invoke();
@@ -383,7 +411,9 @@ namespace BelowTheSurface.Inventory
 
         public void Load(string id)
         {
-            saveKey = string.IsNullOrWhiteSpace(id) ? null : DiveDisplay.SlotKey(DiveDisplay.SaveSlot) + ".profile." + id;
+            // Direct solo play shares the original slot number with Steam Save 1.
+            string prefix = id == "solo" ? DiveDisplay.SlotRoot(DiveDisplay.SaveSlot) : DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
+            saveKey = string.IsNullOrWhiteSpace(id) ? null : prefix + ".profile." + id;
             data = new SaveData();
             exposure = 0;
             if (saveKey != null && PlayerPrefs.HasKey(saveKey))
@@ -395,6 +425,7 @@ namespace BelowTheSurface.Inventory
             EquipSuit(data.suitId);
             SetPackLevel(data.packLevel);
             SetFins(data.finLevel);
+            SetAttractor(data.attractorLevel);
             SetGear(data.tankLevel, data.vacuum);
         }
 
@@ -407,9 +438,12 @@ namespace BelowTheSurface.Inventory
         public void ApplyNetworkState(long balance, Discovery[] journal, Func<string, ItemDefinition> resolve, bool announce)
         {
             var previous = data.journal;
+            int before = TotalCaught;
             data.journal = new List<Discovery>(journal);
             if (data.balance != balance) { data.balance = balance; Sold?.Invoke(); }
             if (!announce) return;
+            int gained = TotalCaught - before;
+            if (gained > 0) XpEarned?.Invoke(gained);
             foreach (var entry in journal)
                 if (!previous.Exists(d => d.speciesId == entry.speciesId) && resolve(entry.speciesId) is ItemDefinition item)
                     Discovered?.Invoke(item);
@@ -424,6 +458,7 @@ namespace BelowTheSurface.Inventory
                 data.journal.Add(entry);
             }
             entry.caught++;
+            XpEarned?.Invoke(1);
             entry.longest = Mathf.Max(entry.longest, fish.length);
             Save();
             if (entry.caught == 1) Discovered?.Invoke(species);

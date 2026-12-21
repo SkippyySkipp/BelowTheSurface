@@ -68,12 +68,13 @@ namespace BelowTheSurface.Ocean
         {
             public Transform body, tail;
             public Renderer[] meshes;
-            public Material[] originals;
+            public Mesh[] outlineMeshes;
             public ItemDefinition species;
             public Zone zone;
             public Vector3 centre, food;
             public float feedingUntil, foodSpeed;
             public bool returning;
+            public float response, zoneEnd;
             public float angle, orbit, speed, depth, length, returnAt;
             public Vector3 nextPoint;
             public float nextYaw;
@@ -87,6 +88,36 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Min(1)] private float feedingSeconds = 10f;
         [SerializeField, Min(.1f)] private float feedingSpeed = 2f;
         private readonly List<Fish> school = new();
+        private readonly List<(Vector3 point, float range, int level)> attractors = new(4);
+
+        private float AddAttractor(Transform eye)
+        {
+            if (!eye) return 0;
+            var profile = eye.GetComponentInParent<FishingProfile>();
+            if (!profile || profile.ActiveAttractor == 0) return 0;
+            attractors.Add((eye.position, profile.AttractorRange, profile.ActiveAttractor));
+            return profile.AttractorRange;
+        }
+
+        // A stable fraction of each population responds. Overlapping pulses never stack.
+        private int Attract(Fish fish, float sea, Vector3 radial, float bob, ref Vector3 destination)
+        {
+            int level = 0;
+            float nearest = float.PositiveInfinity;
+            foreach (var pulse in attractors)
+            {
+                if (fish.response > .2f + .07f * pulse.level) continue;
+                float distance = (fish.body.position - pulse.point).sqrMagnitude;
+                if (distance >= nearest || distance > pulse.range * pulse.range) continue;
+                float depth = sea - pulse.point.y;
+                if (depth < fish.zone.startsAt || depth > fish.zoneEnd) continue;
+                nearest = distance;
+                level = pulse.level;
+                destination = pulse.point + radial * (2.35f - .16f * level + .28f * bob);
+                destination.y = Mathf.Min(sea - fish.zone.startsAt - .45f, pulse.point.y + bob * .5f);
+            }
+            return level;
+        }
 
         // Only the host redirects fish. Their normal snapshots carry the result.
         internal System.Action<Vector3> FoodScattered;
@@ -210,7 +241,11 @@ namespace BelowTheSurface.Ocean
                 mesh.shadowCastingMode = ShadowCastingMode.Off;
             var fish = new Fish
             {
-                meshes = meshes, originals = System.Array.ConvertAll(meshes, mesh => mesh.sharedMaterial),
+                response = Mathf.Repeat(school.Count * .618034f + .17f, 1f),
+                zoneEnd = zone == zones[zones.Length - 1] ? float.PositiveInfinity :
+                    zones[System.Array.IndexOf(zones, zone) + 1].startsAt,
+                meshes = meshes, outlineMeshes = System.Array.ConvertAll(meshes,
+                    renderer => renderer.TryGetComponent<MeshFilter>(out var filter) ? filter.sharedMesh : null),
                 body = body, tail = body.Find("Tail"), species = item, zone = zone,
                 depth = depth, angle = school.Count * 2.39996f,
                 speed = cruiseSpeed * Range(.65f, 1.23f) * (index % 2 == 0 ? 1 : -1),
@@ -227,41 +262,43 @@ namespace BelowTheSurface.Ocean
             fish.body.localScale = Vector3.one * (fish.length / .45f);
         }
 
-        private bool highlighted;
-        private readonly Dictionary<Material, Material> galeMaterials = new();
-        private void UpdateHighlight()
+        private Material galeOutline;
+
+        private void LateUpdate()
         {
-            bool active = OceanRenderer.Gale;
-            if (active == highlighted) return;
-            highlighted = active;
+            if (!OceanRenderer.Gale || Application.isBatchMode) return;
+            if (!galeOutline)
+            {
+                var shader = Resources.Load<Shader>("GaleFishOutline");
+                if (!shader || !shader.isSupported) return;
+                galeOutline = new Material(shader);
+            }
+
+            // Draw just the outer rim after the normal body and animated tail have moved.
+            var draw = new RenderParams(galeOutline) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
             foreach (var fish in school)
             {
+                if (!fish.body.gameObject.activeInHierarchy) continue;
                 for (int i = 0; i < fish.meshes.Length; i++)
                 {
-                    var original = fish.originals[i];
-                    if (!original) continue;
-                    if (active && !galeMaterials.ContainsKey(original))
-                    {
-                        // Share one luminous variant per source material, leaving inventory models alone.
-                        var lit = new Material(original);
-                        lit.SetColor("_BaseColor", new Color(.18f, 1.85f, .45f));
-                        lit.EnableKeyword("_EMISSION");
-                        lit.SetColor("_EmissionColor", new Color(.025f, .48f, .11f));
-                        galeMaterials.Add(original, lit);
-                    }
-                    fish.meshes[i].sharedMaterial = active ? galeMaterials[original] : original;
+                    var renderer = fish.meshes[i];
+                    var mesh = fish.outlineMeshes[i];
+                    if (!mesh || !renderer.isVisible || !renderer.enabled) continue;
+                    draw.layer = renderer.gameObject.layer;
+                    draw.worldBounds = renderer.bounds;
+                    for (int part = 0; part < mesh.subMeshCount; part++)
+                        Graphics.RenderMesh(draw, mesh, part, renderer.localToWorldMatrix);
                 }
             }
         }
 
         private void OnDestroy()
         {
-            foreach (var material in galeMaterials.Values) Destroy(material);
+            if (galeOutline) Destroy(galeOutline);
         }
 
         private void Update()
         {
-            UpdateHighlight();
             foreach (var drop in drops)
             {
                 if (!drop.body || !drop.stack.Item.IsFish) continue;
@@ -290,6 +327,10 @@ namespace BelowTheSurface.Ocean
             float time = Time.time;
             var ocean = OceanRenderer.Active;
             float sea = ocean && ocean.Settings ? ocean.Settings.waterLevel : 0;
+            attractors.Clear();
+            float band = 16f;
+            if (OnlineObservers == null) band = Mathf.Max(band, AddAttractor(observer));
+            else foreach (var viewer in OnlineObservers) band = Mathf.Max(band, AddAttractor(viewer));
             foreach (var f in school)
             {
                 Vector3 eye = ClosestObserver(f, sea);
@@ -309,7 +350,7 @@ namespace BelowTheSurface.Ocean
                     if (f.depth < start || f.depth >= start + 32)
                         f.depth = start + Mathf.Repeat(f.depth - start, 32);
                 }
-                if (Mathf.Abs(depth - f.depth) > 16)
+                if (Mathf.Abs(depth - f.depth) > band)
                 {
                     if (f.body.gameObject.activeSelf) f.body.gameObject.SetActive(false);
                     continue;
@@ -346,15 +387,19 @@ namespace BelowTheSurface.Ocean
                 Vector3 position = f.centre + radial * (f.orbit + .36f * bob);
                 position.y = sea + .34f * bob - f.depth;
                 Vector3 tangent = Vector3.Cross(Vector3.up, radial) * Mathf.Sign(f.speed);
+                bool feeding = f.returning && time < f.feedingUntil;
+                int pull = !feeding && f.body.gameObject.activeSelf && attractors.Count > 0
+                    ? Attract(f, sea, radial, bob, ref position) : 0;
+                if (pull > 0) f.returning = true;
                 if (f.returning && f.body.gameObject.activeSelf)
                 {
-                    bool feeding = time < f.feedingUntil;
                     if (feeding) position = f.food + radial * .65f + Vector3.up * (.28f * bob);
                     var delta = position - f.body.position;
                     if (delta.sqrMagnitude > .001f) tangent = delta.normalized;
                     float step = Mathf.Max(feedingSpeed, Mathf.Abs(f.speed) * 1.5f) * Time.deltaTime;
                     if (feeding) step *= f.foodSpeed;
-                    if (!feeding && delta.sqrMagnitude <= step * step) f.returning = false;
+                    else if (pull > 0) step *= .45f + .12f * pull;
+                    else if (delta.sqrMagnitude <= step * step) f.returning = false;
                     position = Vector3.MoveTowards(f.body.position, position, step);
                 }
                 else f.returning = false;
@@ -657,6 +702,7 @@ namespace BelowTheSurface.Ocean
                 (fish.zone.startsAt >= diver.DepthLimit || !diver.CanReach(fish.body.position))) return false;
             float surface = WaterHeightSampler.Sample(fish.body.position).height;
             float depth = Mathf.Max(0, surface - fish.body.position.y);
+            if (diver) diver.CatchPoint = fish.body.position + Vector3.up * (fish.length * .25f + .09f);
             bool caught = vacuum ? vacuum.StoreCatch(fish.species, new FishCatch(fish.species, fish.length, depth))
                 : inventory.AddFish(fish.species, fish.length, depth);
             if (!caught) return false;

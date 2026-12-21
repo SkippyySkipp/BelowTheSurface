@@ -35,7 +35,7 @@ namespace BelowTheSurface.Multiplayer
         public int id;
         public int acknowledged, boardingRevision;
         public string heldItem, intake, suitId;
-        public int helpers, ropeSide, work;
+        public int helpers, ropeSide, work, activeAttractor;
         public bool eligible, hooked, vacuumTaken;
         public Vector3 velocity;
         public float fallSpeed, groundedAge, jumpAge;
@@ -52,7 +52,7 @@ namespace BelowTheSurface.Multiplayer
     [Serializable] internal sealed class CoopState
     {
         public string type, feedback, suitId;
-        public int packLevel, finLevel;
+        public int packLevel, finLevel, attractorLevel;
         public int tankLevel;
         public Boats.BoatPrefab.Hold cargo, boatGear;
         public bool hasVacuum, supportsGear;
@@ -69,5 +69,6 @@ namespace BelowTheSurface.Multiplayer
         public FishSchool.DropPose[] drops;
         public CoopSlot[] slots;
         public FishingProfile.Discovery[] journal;
+        public Vector3 catchPoint;
     }
 }
