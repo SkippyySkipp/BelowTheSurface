@@ -104,21 +104,60 @@ namespace BelowTheSurface.Ocean
             Shader.SetGlobalVectorArray(Tint, colors);
         }
 
-        private void AddMist()
+        // Draw the exit surface of a closed world-space cone for the local diver.
+        internal void DrawShaft(Camera camera)
         {
-            var child = new GameObject("Suspended light");
-            child.transform.SetParent(transform, false);
-            const int sides = 20;
-            var verts = new Vector3[sides + 1];
-            var faces = new int[3 * sides];
+            if (!camera || mist || !isActiveAndEnabled) return;
+            if (!vapor)
+            {
+                var shader = Resources.Load<Shader>("HelmetShaft");
+                if (!shader || !shader.isSupported) return;
+                vapor = new Material(shader);
+                cone = BuildCone(true);
+            }
+            vapor.SetVector("_Source", transform.position);
+            Vector3 axis = transform.forward;
+            float slope = Mathf.Tan(spot.spotAngle * Mathf.Deg2Rad * .5f);
+            vapor.SetVector("_Cone", new Vector4(axis.x, axis.y, axis.z, 1 / slope));
+            vapor.SetColor("_BeamColor", spot.color.linear * Mathf.Clamp01(gain / 24f));
+            float length = Mathf.Min(spot.range, 12f);
+            float radius = length * slope;
+            var draw = new RenderParams(vapor)
+            {
+                camera = camera,
+                shadowCastingMode = ShadowCastingMode.Off,
+                receiveShadows = false
+            };
+            var matrix = Matrix4x4.TRS(transform.position, transform.rotation, new Vector3(radius, radius, length));
+            Graphics.RenderMesh(draw, cone, 0, matrix);
+        }
+
+        private static Mesh BuildCone(bool closed)
+        {
+            int sides = closed ? 40 : 20;
+            var verts = new Vector3[sides + (closed ? 2 : 1)];
+            var faces = new int[(closed ? 6 : 3) * sides];
+            if (closed) verts[sides+1] = Vector3.forward;
             for (int i = 0; i < sides; i++)
             {
                 float angle = i * Mathf.PI * 2 / sides;
                 verts[i + 1] = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 1);
                 faces[3*i+1] = i+1;
                 faces[3*i+2] = (i+1)%sides + 1;
+                if (!closed) continue;
+                int cap = 3 * (sides+i);
+                faces[cap] = sides+1;
+                faces[cap+1] = faces[3*i+2];
+                faces[cap+2] = i+1;
             }
-            cone = new Mesh { name = "Beam scatter", vertices = verts, triangles = faces };
+            return new Mesh { name = "Beam scatter", vertices = verts, triangles = faces };
+        }
+
+        private void AddMist()
+        {
+            var child = new GameObject("Suspended light");
+            child.transform.SetParent(transform, false);
+            cone = BuildCone(false);
             child.AddComponent<MeshFilter>().sharedMesh = cone;
             mist = child.AddComponent<MeshRenderer>();
             mist.shadowCastingMode = ShadowCastingMode.Off;

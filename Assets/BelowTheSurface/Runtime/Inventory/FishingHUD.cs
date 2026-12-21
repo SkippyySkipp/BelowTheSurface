@@ -418,7 +418,8 @@ namespace BelowTheSurface.Inventory
                         owned || !locked && profile.Balance >= price, level, max);
                 }
                 note.text = (lamps ? "F   Suit lights" : "N   Night vision") + $"    {level} / {max}" +
-                    (level == max ? "   Max Level" : "") + "    |    One mount. Purchases equip powered off.";
+                    (level == max ? "   Max Level" : "") +
+                    (lamps ? "    |    Auto-on at 65 m. Press F to toggle." : "    |    One mount. Purchases equip powered off.");
                 return;
             }
             if (page == 1)

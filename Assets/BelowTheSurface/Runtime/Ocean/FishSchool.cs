@@ -266,7 +266,10 @@ namespace BelowTheSurface.Ocean
             Transform body = Instantiate(item.HeldModel, transform, false).transform;
             var meshes = body.GetComponentsInChildren<Renderer>(true);
             foreach (var mesh in meshes)
+            {
                 mesh.shadowCastingMode = ShadowCastingMode.Off;
+                ShadeFish(mesh);
+            }
             var fish = new Fish
             {
                 shoalSlot = school.Count,
@@ -321,8 +324,31 @@ namespace BelowTheSurface.Ocean
             }
         }
 
+        // The fish share palette materials with deck equipment. Only replace them
+        // on swimmers and loose fish, once per source material per school.
+        private readonly Dictionary<Material, Material> scales = new();
+        private Shader shoalShader;
+
+        private void ShadeFish(Renderer mesh)
+        {
+            Material source = mesh.sharedMaterial;
+            if (!source || !source.HasProperty("_BaseMap")) return;
+            if (!scales.TryGetValue(source, out var finish))
+            {
+                if (!shoalShader) shoalShader = Resources.Load<Shader>("Shoal");
+                if (!shoalShader || !shoalShader.isSupported) return;
+                finish = new Material(shoalShader) { name = source.name + " scales", enableInstancing = true };
+                finish.SetTexture("_BaseMap",source.GetTexture("_BaseMap"));
+                if ((source.name == "Twilight" || source.IsKeywordEnabled("_EMISSION")) && source.HasProperty("_EmissionColor"))
+                    finish.SetColor("_EmissionColor",source.GetColor("_EmissionColor"));
+                scales.Add(source,finish);
+            }
+            mesh.sharedMaterial = finish;
+        }
+
         private void OnDestroy()
         {
+            foreach (var finish in scales.Values) Destroy(finish);
             if (galeOutline) Destroy(galeOutline);
         }
 
@@ -560,13 +586,15 @@ namespace BelowTheSurface.Ocean
         private readonly Dictionary<int, Transform> mirroredDrops = new();
         private int nextDropId;
 
-        private static Transform CreateDropBody(ItemDefinition species, float length)
+        private Transform CreateDropBody(ItemDefinition species, float length)
         {
             var anchor = new GameObject("Dropped " + species.DisplayName).transform;
             var model = species.HeldModel
                 ? Instantiate(species.HeldModel, anchor, false)
                 : GameObject.CreatePrimitive(PrimitiveType.Cube);
             model.transform.SetParent(anchor, false);
+            if (species.IsFish)
+                foreach (var mesh in model.GetComponentsInChildren<Renderer>(true)) ShadeFish(mesh);
             model.transform.localScale = Vector3.one * (species.IsFish && length > 0 ? length / .45f :
                 species.HeldModel ? species.HeldScale : .22f);
             foreach (var collider in model.GetComponentsInChildren<Collider>()) collider.enabled = false;

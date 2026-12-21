@@ -117,6 +117,14 @@ Shader "BelowTheSurface/Tidal Garden"
                 float3 n = normalize(cross(ddy(p),ddx(p)));
                 if (dot(n,_WorldSpaceCameraPos-p)<0) n = -n;
                 float dist = distance(_WorldSpaceCameraPos,p);
+                float3 eye = normalize(_WorldSpaceCameraPos-p);
+                float deep = smoothstep(30,95,_BTS_ViewerDepth)*_BTS_Underwater;
+                float nearby = 1-smoothstep(10,34,dist);
+                // Keep sharp silhouettes at the shelf walls. Blend shared normals over the bed.
+                float3 smoothN = i.normal * (dot(i.normal,n)<0 ? -1 : 1);
+                float weight = _Colony > .5 ? .46 : .94*smoothstep(.18,.66,abs(n.y));
+                n = normalize(n + (smoothN-n)*weight*deep);
+                half relief = 0;
                 float t = _Time.y;
                 float2 q = p.xz + p.y*.24;
                 float ripple = sin(6*q.x+1.7*sin(q.y*1.6)+.7*sin(q.x*.6));
@@ -169,6 +177,7 @@ Shader "BelowTheSurface/Tidal Garden"
                     float ledge = smoothstep(.04,.85,n.y);
                     float3 facing = normalize(_WorldSpaceCameraPos-p);
                     float rim = pow(saturate(1-dot(n,facing)),4);
+                    relief = .46*dry-.49*groove+.32*pigment.b;
                     float patina = .94+.19*mottling+.44*pigment.g;
                     albedo = base * patina * half3(1+.15*variation,1-.08*variation,1-.15*variation);
                     albedo *= lerp(half3(.66,.77,.88),half3(1.28,1.16,1.08),ledge);
@@ -197,6 +206,7 @@ Shader "BelowTheSurface/Tidal Garden"
                     float carve = smoothstep(.61,.98,sin(strata-.94)) * smoothstep(-.2,.24,brush.g);
                     float grit = brush.b+.36*wash.b;
                     float stroke = brush.r+.46*wash.r;
+                    relief = .25*(lip-carve)+.38*stroke+.24*grit+.34*brush.g;
                     float shelf = ground*smoothstep(.31,.91,n.y+.11*mottling);
                     float deposit = smoothstep(-.13,.24,.63*wash.g+brush.g+.08*mottling);
                     half3 sand = lerp(albedo*half3(.61,.78,.88),albedo*half3(1.21,1.07,.91),deposit);
@@ -213,18 +223,38 @@ Shader "BelowTheSurface/Tidal Garden"
                     albedo *= 1-.44*smoothstep(.12,.43,-grit);
                     albedo = max(albedo,0);
                 }
+                // Derive a small surface gradient from the existing carved brush texture.
+                // Derivatives are taken before divergent light and material branches.
+                float3 dx = ddx(p), dy = ddy(p);
+                float3 rx = cross(dy,n), ry = cross(n,dx);
+                float det = dot(dx,rx);
+                float3 slope = (rx*ddx(relief)+ry*ddy(relief))*sign(det)/max(abs(det),1e-7);
+                n = normalize(n - slope * (deep*nearby*.034 / (1+.075*length(slope))));
                 float diffuse = .35+.65*saturate(dot(n,normalize(float3(.42,.8,.35))));
-                half3 lit = albedo * diffuse * (.42+sun*.88+caustic*.83) * light;
+                // Local material fill is independent of sunlight and sky shafts.
+                float pigmentLight = max(light, deep*.52);
+                half3 lit = albedo * diffuse * (.42+sun*.88+caustic*.83) * pigmentLight;
                 lit *= lerp(half3(.44,.81,1),half3(.94,1,1),sun);
                 // Retain some pigment in shadow and keep the luminous tips saturated.
-                float deep = smoothstep(70,90,_BTS_ViewerDepth);
-                lit += (1-_Colony)*deep*albedo*.112*light;
-                lit += _Colony * deep * light * albedo * (.22+.16*saturate(n.y));
-                lit += albedo * DiveBeams(p,n);
-                lit += (albedo+lerp(.055,.012,deep))*glow*lerp(2.4,1.67,deep);
+                float abyss = smoothstep(70,90,_BTS_ViewerDepth);
+                lit += (1-_Colony)*abyss*albedo*.112*pigmentLight;
+                lit += _Colony * abyss * pigmentLight * albedo * (.22+.16*saturate(n.y));
+                half3 beam = DiveBeams(p,n);
+                half edge = pow(1-saturate(dot(n,eye)),3);
+                half form = .24+.76*saturate(dot(n,normalize(float3(-.62,.7,.35))));
+                // Keep a cool, short-range bounce on nearby relief without lifting distant black.
+                lit += deep*nearby*(1-light)*albedo*half3(.055,.104,.17)*(form+.38*edge);
+                half3 reflected = albedo*beam*(1+deep*.35*relief);
+                lit += reflected/(1+.48*deep*reflected);
+                half3 luminous = (albedo+lerp(.055,.012,abyss))*glow*lerp(2.4,1.67,abyss);
+                luminous *= lerp(1,.6+.45*form+.57*edge+.47*relief,deep);
+                lit += luminous/(1+.32*deep*luminous);
                 lit += half3(.54,.94,1)*caustic*.16*light;
                 lit *= 1 - bed.r * half3(.96,.83,.69);
-                lit += bed.g * (1-.65*bed.r) * _Spill.rgb*(.91+.09*sin(t+p.z));
+                // Light the sediment with the colony footprint, keeping grain and contact shadows.
+                half3 scatter = (.18+2.55*sqrt(max(albedo,0)))*(.56+.68*form+.56*relief);
+                half3 poolColor = lerp(_Spill.rgb, _Spill.rgb*scatter + .23*albedo,deep);
+                lit += bed.g * (1-.65*bed.r) * poolColor*(.91+.09*sin(t+p.z));
                 if (_Magma > 0 && ground > 0)
                 {
                     // Darkening crust forms over a hotter, drifting current below the cracks.
@@ -234,10 +264,10 @@ Shader "BelowTheSurface/Tidal Garden"
                     float heat = saturate(.64 + .21*sin(q.y*2-t*1.28) + .24*mottling + .09*ripple);
                     float fissure = 1-smoothstep(.006,.018+heat*.111,vein);
                     lit *= .59+.32*vein;
-                    lit += ground * _Magma * heat * (half3(.39,.023,.004)*exp2(-vein*4) +
+                    lit += ground * _Magma * heat * (.83+.36*relief+.22*form) * (half3(.39,.023,.004)*exp2(-vein*4) +
                         fissure*half3(2.1,.22+.23*heat,.012));
                 }
-                float visibility = exp2(-pow(dist*max(.019,unity_FogParams.x*.78),2));
+                float visibility = exp2(-pow(dist*max(.019,unity_FogParams.x*lerp(.78,1,deep)),2));
                 visibility *= 1-_LowDetail*smoothstep(26,39,dist);
                 float3 ray = normalize(p-_WorldSpaceCameraPos);
                 half up = saturate(ray.y*.8+.5);

@@ -8,19 +8,20 @@ namespace BelowTheSurface.Inventory
         internal int LampLevel => data.lampLevel;
         internal int VisionLevel => data.visionLevel;
         internal int Optic => data.optic;
-        internal bool OpticOn => data.opticOn;
+        internal bool OpticOn => data.opticOn || automaticLamp;
+        private bool inDarkWater, automaticLamp;
         private float nextSwitch, nextDeckSwitch, nextFloodSwitch;
 
         internal static int OpticPrice(int slot) => slot switch
         {
-            1 => 150, 2 => 350, 3 => 850, -1 => 1100, -2 => 6000, _ => 0
+            1 => 0, 2 => 350, 3 => 850, -1 => 1100, -2 => 6000, _ => 0
         };
 
         internal bool OwnsOptic(int slot) => slot != 0 && slot >= -VisionLevel && slot <= LampLevel;
 
         internal void SetOptics(int lamps, int goggles, int slot, bool active)
         {
-            data.lampLevel = Mathf.Clamp(lamps, 0, 3);
+            data.lampLevel = Mathf.Clamp(lamps, 1, 3);
             data.visionLevel = Mathf.Clamp(goggles, 0, 2);
             ReceiveOptic(OwnsOptic(slot) ? slot : 0, active);
         }
@@ -28,8 +29,23 @@ namespace BelowTheSurface.Inventory
         // Public appearance from the host can arrive before the private inventory.
         internal void ReceiveOptic(int slot, bool active)
         {
+            automaticLamp = false;
             data.optic = slot is >= -2 and <= 3 ? slot : 0;
             data.opticOn = active && Optic != 0;
+            UpdateLightDetection();
+        }
+
+        private void UpdateAutomaticLamp()
+        {
+            // The host runs this for simulated divers. Clients use the replicated power state.
+            if (OnlineCargo != null || motor.RemoteAvatar || !motor.enabled || health.IsDead) return;
+
+            // Separate thresholds prevent flicker. F can override until the next descent.
+            bool dark = vitals.HeadUnderwater && vitals.DepthMeters >= (inDarkWater ? 55f : 65f);
+            if (dark == inDarkWater) return;
+            inDarkWater = dark;
+            // Automatic power is temporary. Only manual power is stored in the save.
+            automaticLamp = dark && Optic > 0 && OwnsOptic(Optic) && !data.opticOn;
             UpdateLightDetection();
         }
 
@@ -43,6 +59,7 @@ namespace BelowTheSurface.Inventory
 
         private void PowerDown()
         {
+            inDarkWater = false;
             if (!OpticOn) return;
             ReceiveOptic(Optic, false);
             if (OnlineCargo == null && !motor.RemoteAvatar) Save();

@@ -125,7 +125,7 @@ Shader "BelowTheSurface/Abyssal angler"
                     c=(c+float3(.34,.24,.14)*(1-rim))*power*_Pulse*6;
                 float arrival=kind>4.5 ? 1 : kind>3.5 ? saturate(_Reveal*2) : _Reveal;
                 c=lerp(c*.014,c,arrival);
-                float haze=1-exp(-.0032*depth*depth);
+                float haze=1-exp2(-max(.00462,unity_FogParams.x*unity_FogParams.x)*depth*depth);
                 return half4(lerp(c,unity_FogColor.rgb*.34,haze),1);
             }
             ENDHLSL

@@ -16,6 +16,7 @@ namespace BelowTheSurface.Player
         private int installed;
         private Vector3 lensCenter, chestCenter;
         private Transform observer;
+        private Camera lampCamera;
 
         private void MountOptic(int slot)
         {
@@ -73,9 +74,21 @@ namespace BelowTheSurface.Player
             if (breastplate) breastplate.Illuminate(settings.color, lit ? 2 : 0);
             var facing = view.rotation;
             Vector3 origin = ThirdPerson ? hood.TransformPoint(lensCenter + new Vector3(0,.138f,.212f)) :
-                view.position + view.forward*.12f + view.up*.045f;
+                view.position + view.forward*.14f;
+            if (!ThirdPerson && lit && mainBeam.gameObject.activeSelf)
+            {
+                // The lamp follows the helmet through turns, settling straight ahead.
+                var follow = Quaternion.Slerp(mainBeam.transform.rotation, facing,
+                    1f - Mathf.Exp(-16f * Time.deltaTime));
+                facing = Quaternion.RotateTowards(facing, follow, 5f);
+            }
             mainBeam.transform.SetPositionAndRotation(origin,facing);
             mainBeam.Aim(settings,lit);
+            if (lit && !ThirdPerson)
+            {
+                if (!lampCamera) lampCamera = Camera.main;
+                mainBeam.DrawShaft(lampCamera);
+            }
             if (installed == 3)
             {
                 fillBeam.transform.SetPositionAndRotation(origin-view.up*.22f,facing);

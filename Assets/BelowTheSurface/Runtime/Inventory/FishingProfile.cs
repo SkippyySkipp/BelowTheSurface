@@ -150,7 +150,11 @@ namespace BelowTheSurface.Inventory
         private float exposure;
         internal float Fracture => Mathf.Clamp01(exposure / Mathf.Max(.1f, Catalog.crackSeconds + Catalog.lethalSeconds));
 
-        private void LateUpdate() => TickPressure(Time.deltaTime);
+        private void LateUpdate()
+        {
+            TickPressure(Time.deltaTime);
+            UpdateAutomaticLamp();
+        }
 
         // Count elapsed time once per frame, independent of incoming movement packets.
         // Guests predict the visor effect. Only the host and solo diver run PlayerHealth.
@@ -482,7 +486,7 @@ namespace BelowTheSurface.Inventory
             SetPackLevel(unlock ? MaximumPackLevel : 0);
             SetFins(unlock ? FinLimit : 0);
             SetTools(unlock ? NetLimit : 0, unlock ? WeightLimit : 0);
-            SetOptics(unlock ? 3 : 0, unlock ? 2 : 0, unlock ? Optic : 0, unlock && OpticOn);
+            SetOptics(unlock ? 3 : 1, unlock ? 2 : 0, unlock ? Optic : 1, unlock && OpticOn);
             data.silentLevel = unlock ? SilentLimit : 0;
             SetAttractor(unlock ? AttractorLimit : 0);
             SetGear(unlock ? MaximumTankLevel : 0, unlock);
@@ -548,7 +552,11 @@ namespace BelowTheSurface.Inventory
                 data.journal ??= new List<Discovery>();
                 data.surveys ??= new List<Survey>();
             }
-            SetOptics(data.lampLevel, data.visionLevel, data.optic, data.opticOn);
+            // Grant the starter mount to fresh and pre-headlamp saves only.
+            // Preserve a deliberately empty mount or equipped goggles on existing kits.
+            inDarkWater = false;
+            bool starter = data.lampLevel == 0 && data.visionLevel == 0;
+            SetOptics(data.lampLevel, data.visionLevel, starter ? 1 : data.optic, !starter && data.opticOn);
             EquipSuit(data.suitId);
             SetPackLevel(data.packLevel);
             SetFins(data.finLevel);

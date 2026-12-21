@@ -13,6 +13,7 @@ namespace BelowTheSurface.Ocean
         readonly Tile[] pool = new Tile[Side * Side + 3 * 25];
         const int Surface = Row * Row, Padded = Cells + 2;
         readonly Vector3[] points = new Vector3[2 * Surface];
+        readonly Vector3[] normals = new Vector3[2 * Surface];
         readonly Color[] colors = new Color[2 * Surface];
         readonly bool[] openings = new bool[Padded * Padded];
         // Top, underside and at most four exposed edges per cell.
@@ -399,11 +400,24 @@ namespace BelowTheSurface.Ocean
                 colors[i+Surface] = colors[i];
                 colors[i+Surface].a = 0;
             }
+            // Shared edge samples keep lighting continuous across streamed tiles.
+            // These are shading normals only. The swim surface and indices stay exact.
+            for (int i = 0; i < Surface; i++)
+            {
+                Vector3 p = points[i];
+                float left = i%Row == 0 ? Sample(ocean,p.x-Step,p.z,layer) : points[i-1].y;
+                float right = i%Row == Cells ? Sample(ocean,p.x+Step,p.z,layer) : points[i+1].y;
+                float back = i < Row ? Sample(ocean,p.x,p.z-Step,layer) : points[i-Row].y;
+                float front = i >= Surface-Row ? Sample(ocean,p.x,p.z+Step,layer) : points[i+Row].y;
+                normals[i] = new Vector3(left-right,2*Step,back-front).normalized;
+                normals[i+Surface] = -normals[i];
+            }
             int count = BuildIndices(corner,layer);
             float blend = book.Blend(sea-points[Surface/2].y,out var shallow,out var deep);
             tile.lighting.SetVector("_Spill",Color.Lerp(shallow.spillColor,deep.spillColor,blend));
             tile.lighting.SetFloat("_Magma",Mathf.Lerp(shallow.magma,deep.magma,blend));
             tile.mesh.vertices = points;
+            tile.mesh.normals = normals;
             tile.mesh.colors = colors;
             tile.mesh.SetTriangles(triangles,0,count,0,false);
             tile.mesh.RecalculateBounds();

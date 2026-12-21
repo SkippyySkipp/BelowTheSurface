@@ -37,6 +37,8 @@ namespace BelowTheSurface.Ocean
             new Keyframe(80,.14f), new Keyframe(150,.045f), new Keyframe(230,.016f),
             new Keyframe(330,.007f), new Keyframe(450,.0018f));
         [SerializeField, Range(.01f,.06f)] private float litFogLimit = .019f;
+        [SerializeField, Range(.1f,.8f)] private float deepFogDensity = .245f;
+        [SerializeField] private Color deepMist = new(.047f,.094f,.149f);
         private Inventory.FishingProfile observer;
         private FilmGrain grain;
         private Vignette vignette;
@@ -134,14 +136,26 @@ namespace BelowTheSurface.Ocean
                 RenderSettings.fogColor *= Mathf.Sqrt(visibility);
                 float limit = vision > 0 ? litFogLimit * .8f :
                     observer && observer.OpticOn ? litFogLimit : .033f;
-                RenderSettings.fogDensity = Mathf.Min(limit, RenderSettings.fogDensity * (1+.4f*OceanRenderer.Storm));
+                // Let distance obscure the abyss while nearby objects keep their pigment.
+                float deep = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(40, 115, depth));
+                float storm = 1 + .4f * OceanRenderer.Storm;
+                float density = Mathf.Min(limit, RenderSettings.fogDensity * storm);
+                float penetration = vision == 2 ? .68f : vision == 1 ? .78f :
+                    observer && observer.OpticOn ? .82f : 1f;
+                // The biome fog cap only applies above the deep layer. At full depth
+                // the default density leaves 94% at 1 m and under 2% at 8.1 m.
+                float mist = deepFogDensity * penetration * storm;
+                RenderSettings.fogDensity = Mathf.Lerp(density, Mathf.Max(density, mist), deep);
+                RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, deepMist, deep);
                 UpdateDive(seconds, depth, ambient, altitude, quality);
                 sun.intensity *= ambient;
-                RenderSettings.ambientLight *= visibility;
+                float fill = deep * (1 - visibility);
+                RenderSettings.ambientLight = RenderSettings.ambientLight * visibility
+                    + new Color(.28f,.35f,.43f) * fill;
                 if (vision > 0)
                     RenderSettings.ambientLight += new Color(.42f,.49f,.51f) * (visibility-ambient);
                 if (causticLight) causticLight.intensity *= ambient;
-                RenderSettings.ambientIntensity = ambientIntensity * visibility;
+                RenderSettings.ambientIntensity = ambientIntensity * (visibility + .6f * fill);
                 return;
             }
 
