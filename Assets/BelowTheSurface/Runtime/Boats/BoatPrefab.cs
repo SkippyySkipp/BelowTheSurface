@@ -36,6 +36,8 @@ namespace BelowTheSurface.Boats
 
         [Header("Crownfin upgrade")]
         [SerializeField] private Transform hullVisuals;
+        internal MeshRenderer RiggingSource => hullVisuals
+            ? hullVisuals.Find("Tidefin_LOD0")?.GetComponent<MeshRenderer>() : null;
         [SerializeField] private GameObject crownfinModel;
         [SerializeField] private Texture2D crownfinPreview;
         [SerializeField] private BoxCollider canopy;

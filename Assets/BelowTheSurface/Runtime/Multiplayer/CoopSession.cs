@@ -209,12 +209,10 @@ namespace BelowTheSurface.Multiplayer
         }
 
         private Transform drum, anchorHead;
-        private LineRenderer chain;
+        private AnchorRope anchorRope;
         private Material bronze;
         private float anchorVisual;
         private Quaternion drumRest;
-        private Vector3 anchorStow;
-        private Quaternion anchorRest;
 
         private Transform Fitting(string label, Transform parent, Vector3 position, Vector3 scale, float angle)
         {
@@ -249,13 +247,10 @@ namespace BelowTheSurface.Multiplayer
                 anchorHead = rig.Find("Kedge");
                 if (!drum || !anchorHead) return;
                 drumRest = drum.localRotation;
-                anchorStow = boat.transform.InverseTransformPoint(anchorHead.position);
-                anchorRest = Quaternion.Inverse(boat.transform.rotation) * anchorHead.rotation;
-                PrepareChain();
+                anchorRope = new AnchorRope(boat, drum, anchorHead, bronze, true);
                 return;
             }
-            drumRest = anchorRest = Quaternion.identity;
-            anchorStow = new Vector3(-.88f, .48f, 1.94f);
+            drumRest = Quaternion.identity;
             var coil = new GameObject("Rescue rope coil").AddComponent<LineRenderer>();
             coil.transform.SetParent(boat.transform, false);
             coil.transform.position = boat.Bow(true);
@@ -278,45 +273,25 @@ namespace BelowTheSurface.Multiplayer
                 Fitting("Flange", drum, Vector3.right * (.13f * sign), new Vector3(.26f,.018f,.26f), 90);
             Fitting("Crank arm", drum, new Vector3(.156f,.078f,0), new Vector3(.028f,.166f,.028f), 0);
             Fitting("Grip", drum, new Vector3(.206f,.151f,0), new Vector3(.039f,.115f,.039f), 90);
-            PrepareChain();
             anchorHead = new GameObject("Anchor").transform;
             anchorHead.SetParent(boat.transform, false);
+            anchorHead.localPosition = new Vector3(-.88f, .48f, 1.94f);
             Fitting("Shank", anchorHead, Vector3.down * .19f, new Vector3(.045f,.21f,.045f), 0);
             Fitting("Stock", anchorHead, Vector3.down * .08f, new Vector3(.04f,.15f,.04f), 90);
             foreach (int sign in new[] { -1, 1 })
                 Fitting("Fluke", anchorHead, new Vector3(.1f * sign,-.32f,0), new Vector3(.055f,.14f,.055f), -55 * sign);
+            anchorRope = new AnchorRope(boat, drum, anchorHead, bronze, false);
         }
 
-        private void PrepareChain()
+        // Let the hull upgrade and the network snapshot finish before posing the rig.
+        private void LateUpdate()
         {
-            chain = drum.gameObject.AddComponent<LineRenderer>();
-            chain.sharedMaterial = bronze;
-            chain.generateLightingData = true;
-            chain.widthMultiplier = .03f;
-            chain.positionCount = 3;
-        }
-
-        private void UpdateBowVisuals()
-        {
+            if (server || !boat) return;
             if (!bronze) PrepareBowVisuals();
             if (!drum || !anchorHead) return;
             anchorVisual = Mathf.MoveTowards(anchorVisual, boat.AnchorDown, Time.deltaTime * 2);
             drum.localRotation = drumRest * Quaternion.Euler(anchorVisual * 1440, 0, 0);
-            float release = Mathf.SmoothStep(0, 1, anchorVisual * 12);
-            Vector3 guide = boat.transform.TransformPoint(anchorStow + Vector3.left * (.42f * release));
-            float clock = OceanRenderer.Active ? OceanRenderer.Active.WaveTime : Time.time;
-            float swing = Mathf.Sin(clock * 4f) * Mathf.Sin(anchorVisual * Mathf.PI);
-            // Clear the rail first, then lower the flukes to the same bed the divers see.
-            Vector3 point = guide + boat.transform.right * (.33f * swing);
-            float bottom = Seafloor.Height(point);
-            float travel = float.IsFinite(bottom) ? Mathf.Max(0, point.y - bottom - .53f) : 110f;
-            point.y -= travel * Mathf.InverseLerp(.06f, 1, anchorVisual);
-            var hanging = Quaternion.LookRotation(Vector3.ProjectOnPlane(boat.transform.forward, Vector3.up))
-                * Quaternion.Euler(0, 24f * swing, 26f * swing);
-            anchorHead.SetPositionAndRotation(point, Quaternion.Slerp(boat.transform.rotation * anchorRest, hanging, release));
-            chain.SetPosition(0, drum.position);
-            chain.SetPosition(1, guide);
-            chain.SetPosition(2, anchorHead.position);
+            anchorRope.Update(anchorVisual, OceanRenderer.Active ? OceanRenderer.Active.WaveTime : Time.time);
         }
 
         private void Update()
@@ -337,7 +312,6 @@ namespace BelowTheSurface.Multiplayer
             }
             if (!server)
             {
-                UpdateBowVisuals();
                 UpdatePicker();
                 DisplayDive();
             }
@@ -352,6 +326,7 @@ namespace BelowTheSurface.Multiplayer
         private void OnDestroy()
         {
             if (school) school.FoodScattered -= Distract;
+            anchorRope?.Dispose();
             if (bronze) Destroy(bronze);
             socket?.Dispose();
             if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }
