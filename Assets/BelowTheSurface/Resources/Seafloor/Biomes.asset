@@ -197,7 +197,7 @@ MonoBehaviour:
     - name: Sunlit Reef
       startsAt: 0
       length: {x: 0.26, y: 0.55}
-      respawnSeconds: 32
+      respawnSeconds: 21
       populations:
       - species: {fileID: 11400000, guid: 446e5c0c616610449a4e4d8792f26707, type: 2}
         count: 16
@@ -392,7 +392,7 @@ MonoBehaviour:
     - name: Kelp Kingdom
       startsAt: 15
       length: {x: 0.39, y: 0.86}
-      respawnSeconds: 39
+      respawnSeconds: 26
       populations:
       - species: {fileID: 11400000, guid: 75b4c4efa74cb414bac47b0dcb6f843b, type: 2}
         count: 5
@@ -581,7 +581,7 @@ MonoBehaviour:
     - name: Twilight Gardens
       startsAt: 40
       length: {x: 0.54, y: 1.18}
-      respawnSeconds: 47
+      respawnSeconds: 31
       populations:
       - species: {fileID: 11400000, guid: a6310fc0479217b44913dc172b590dcf, type: 2}
         count: 4
@@ -746,7 +746,7 @@ MonoBehaviour:
     - name: Ship Graveyard
       startsAt: 80
       length: {x: 0.65, y: 1.57}
-      respawnSeconds: 32
+      respawnSeconds: 21
       populations:
       - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
         count: 7
@@ -901,7 +901,7 @@ MonoBehaviour:
     - name: Crystal Abyss
       startsAt: 150
       length: {x: 0.71, y: 1.69}
-      respawnSeconds: 35
+      respawnSeconds: 23
       populations:
       - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
         count: 7
@@ -1048,7 +1048,7 @@ MonoBehaviour:
     - name: Volcanic Rift
       startsAt: 230
       length: {x: 0.77, y: 1.8100001}
-      respawnSeconds: 38
+      respawnSeconds: 25
       populations:
       - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
         count: 7
@@ -1211,7 +1211,7 @@ MonoBehaviour:
     - name: Forgotten Civilization
       startsAt: 330
       length: {x: 0.83, y: 1.9300001}
-      respawnSeconds: 41
+      respawnSeconds: 27
       populations:
       - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
         count: 7
@@ -1358,7 +1358,7 @@ MonoBehaviour:
     - name: Dark Lands
       startsAt: 450
       length: {x: 0.89, y: 2.05}
-      respawnSeconds: 44
+      respawnSeconds: 29
       populations:
       - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
         count: 7

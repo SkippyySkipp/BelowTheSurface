@@ -13,7 +13,8 @@ namespace BelowTheSurface.Multiplayer
     [DefaultExecutionOrder(50)]
     public sealed partial class CoopSession : MonoBehaviour
     {
-        private const int Version = 16;
+        // Player-hosted worlds require matching predator and shoal data. Keep the legacy Render handshake.
+        private int Version => steam || lanGuest || lan != null ? 17 : 16;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;

@@ -35,12 +35,15 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Min(.1f)] private float cruiseSpeed = .85f;
         [SerializeField, Min(6)] private float radius = 11f;
         [UnityEngine.Serialization.FormerlySerializedAs("kelpFishPerZone")]
-        [SerializeField, Range(0, 5)] private int bonusFishPerZone = 3;
+        [SerializeField, Range(0, 10)] private int bonusFishPerZone = 7;
         [SerializeField, Range(0, 1)] private float kelpShare = .5f;
 
         [Header("Dive encounters")]
         [SerializeField, Min(8)] internal float sharkDepth = 18;
         [SerializeField, Min(10)] internal float sharkInterval = 36;
+        [SerializeField, Min(5)] internal float eelDepth = 10;
+        [SerializeField, Min(10)] internal float anglerDepth = 40;
+        [SerializeField, Min(10)] internal float predatorInterval = 26;
         [SerializeField, Range(0, 50)] internal float pearlOxygen = 18;
         public IReadOnlyList<Zone> Zones => zones;
         public IReadOnlyList<Transform> OnlineObservers { get; set; }
@@ -197,7 +200,16 @@ namespace BelowTheSurface.Ocean
                 }
             }
 
-            // Keep legacy bonus slots at the end so indices still map to the same species.
+            // Network poses use the fish index. Append new swimmers after the original three per band.
+            int original = Mathf.Min(3, bonusFishPerZone);
+            AddBonusFish(0, original);
+            AddBonusFish(original, bonusFishPerZone - original);
+            AssignHabitats();
+        }
+
+        private void AddBonusFish(int offset, int count)
+        {
+            if (count <= 0) return;
             for (int i = 0; i < zones.Length; i++)
             {
                 Zone zone = zones[i];
@@ -208,14 +220,17 @@ namespace BelowTheSurface.Ocean
                         eligible.Add(population.species);
                 if (eligible.Count == 0) continue;
 
-                for (int j = 0; j < bonusFishPerZone; j++)
+                for (int j = 0; j < count; j++)
                 {
-                    float t = (j + Range(.25f, .75f)) / bonusFishPerZone;
+                    float t = (j + Range(.25f, .75f)) / count;
                     float depth = Mathf.Lerp(zone.startsAt + (i == 0 ? 4.4f : .9f), end - .9f, t);
-                    CreateFish(eligible[j % eligible.Count], zone, depth, j);
+                    CreateFish(eligible[(offset + j) % eligible.Count], zone, depth, offset + j);
                 }
             }
+        }
 
+        private void AssignHabitats()
+        {
             // Carry fractional quotas across zones. Odd counts alternate the extra fish.
             float quota = 0;
             foreach (var zone in zones)
@@ -636,7 +651,7 @@ namespace BelowTheSurface.Ocean
         // A downward ray from the camera can clip the top of the player's own capsule.
         // Ignore that capsule while keeping the hull and other obstacles solid.
         private readonly RaycastHit[] blockers = new RaycastHit[8];
-        private bool Obstructed(Transform eye, Vector3 delta)
+        internal bool Obstructed(Transform eye, Vector3 delta)
         {
             for (float d = 1; d < delta.magnitude; d += 1)
             {
