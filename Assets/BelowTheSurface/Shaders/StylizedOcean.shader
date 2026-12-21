@@ -52,6 +52,7 @@ Shader "BelowTheSurface/StylizedOcean"
             SAMPLER(sampler_BTS_Banks);
             float _BTS_Underwater;
             float _BTS_ViewerDepth;
+            half4 _BTS_WaterTint;
             float4 _DiveSun;
             float _BTS_DiveLight;
             float4x4 _CockpitWorldToLocal;
@@ -258,6 +259,7 @@ Shader "BelowTheSurface/StylizedOcean"
                     half3 sky = _ShallowColor.rgb * _BTS_DiveLight * (.73h+.40h*ripple);
                     sky += half3(.74h,1,.94h) * _DiveSun.w * (.3h+sunSpot*2.4h) * (.72h+.56h*ripple);
                     half3 underside = lerp(_DeepColor.rgb * _BTS_DiveLight, sky, 0.15h + 0.85h * skyWindow);
+                    underside = lerp(underside, _BTS_WaterTint.rgb * _BTS_DiveLight * (.32 + .54*skyWindow), .47*_BTS_WaterTint.a);
                     underside = lerp(unity_FogColor.rgb, underside, transmission);
                     // Fade distant surface fragments into the underwater light gradient.
                     half visibility = 0.96h * exp2(-eyeDistance * 0.042);

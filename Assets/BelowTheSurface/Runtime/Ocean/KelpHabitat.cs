@@ -69,6 +69,15 @@ namespace BelowTheSurface.Ocean
                 360f * Unit(Hash(x, z, 638 + index)), seed);
         }
 
+        internal static bool Grows(Column column,float sea,float bottom)
+        {
+            var ocean = OceanRenderer.Active;
+            if (!ocean || !ocean.HasFloor) return true;
+            if (sea-bottom <= column.topDepth) return false;
+            float t = ocean.Biomes.Blend(sea-bottom,out var a,out var b);
+            return (column.seed & 65535u)/65536f < Mathf.Lerp(a.kelp,b.kelp,t);
+        }
+
         public static int Variant(Column column, int segment)
         {
             if (segment == 0) return 2;
@@ -95,6 +104,13 @@ namespace BelowTheSurface.Ocean
                             continue;
                         float distance = (candidate.centre - ideal).sqrMagnitude;
                         if (distance >= nearest) continue;
+                        var ocean = OceanRenderer.Active;
+                        if (ocean && ocean.HasFloor)
+                        {
+                            float bottom = Seafloor.Height(new Vector3(candidate.centre.x,0,candidate.centre.y));
+                            float sea = ocean.Settings.waterLevel;
+                            if (sea-depth <= bottom || !Grows(candidate,sea,bottom)) continue;
+                        }
                         nearest = distance;
                         column = candidate;
                     }

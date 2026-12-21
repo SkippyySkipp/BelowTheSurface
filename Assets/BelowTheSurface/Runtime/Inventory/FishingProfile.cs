@@ -104,12 +104,49 @@ namespace BelowTheSurface.Inventory
         public int SuitIndex { get; private set; }
         public SuitCatalog.Suit Suit => Catalog.suits[SuitIndex];
         public SuitCatalog.Suit NextSuit => Catalog.ValidUpgrade(SuitIndex+1) ? Catalog.suits[SuitIndex+1] : null;
-        public float DepthLimit => Suit.Limit;
+        public float DepthLimit => LimitFor(Suit);
+        internal static float LimitFor(SuitCatalog.Suit suit)
+        {
+            var catalog = Ocean.BiomeCatalog.Current;
+            if (catalog)
+                foreach (var level in catalog.levels)
+                    if (level.requiredTier > suit.tier) return Mathf.Min(suit.Limit, level.minDepth);
+            return suit.Limit;
+        }
         public float SeaLevel => Ocean.OceanRenderer.Active && Ocean.OceanRenderer.Active.Settings
             ? Ocean.OceanRenderer.Active.Settings.waterLevel : 0;
         public float PressureDepth => Mathf.Max(0, SeaLevel - transform.position.y);
         public float Stress => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Suit.safeDepth, DepthLimit, PressureDepth));
-        public bool CanReach(Vector3 point) => SeaLevel - point.y < DepthLimit && PressureDepth <= DepthLimit + .001f;
+        public bool OverLimit => PressureDepth > DepthLimit;
+        public bool CanReach(Vector3 point) => !OverLimit && SeaLevel - point.y < DepthLimit;
+
+        private PlayerHealth health;
+        private float exposure;
+        internal float Fracture => Mathf.Clamp01(exposure / Mathf.Max(.1f, Catalog.crackSeconds + Catalog.lethalSeconds));
+
+        private void LateUpdate() => TickPressure(Time.deltaTime);
+
+        // Count elapsed time once per frame, independent of incoming movement packets.
+        // Guests predict the visor effect. Only the host and solo diver run PlayerHealth.
+        internal void TickPressure(float seconds)
+        {
+            if (!health || health.IsDead || !OverLimit)
+            {
+                exposure = 0;
+                return;
+            }
+            float before = exposure;
+            exposure += seconds;
+            float damaging = exposure - Mathf.Max(before, Catalog.crackSeconds);
+            if (damaging > 0 && health.isActiveAndEnabled)
+            {
+                // Integrate a gradually increasing damage rate across the frame.
+                float duration = Mathf.Max(.1f, Catalog.lethalSeconds);
+                float midpoint = exposure - Catalog.crackSeconds - damaging * .5f;
+                float rate = .5f + Mathf.Clamp01(midpoint / duration);
+                health.ApplyDamage(health.MaximumHealth * rate * damaging / duration);
+            }
+        }
 
         // The highest purchased ID includes all earlier tiers.
         internal void EquipSuit(string id)
@@ -336,6 +373,7 @@ namespace BelowTheSurface.Inventory
             inventory = GetComponent<PlayerInventory>();
             motor = GetComponent<BoatTestPlayer>();
             vitals = GetComponent<PlayerVitals>();
+            health = GetComponent<PlayerHealth>();
             if (sellingStation) Boat = sellingStation.GetComponentInParent<Boats.BoatPrefab>();
             upgradeCrate = Boat ? Boat.transform.Find("Deck and hull/Stores") : null;
             HoseAnchor = Boat ? Boat.transform.Find("Deck and hull/Bait barrel") : null;
@@ -347,6 +385,7 @@ namespace BelowTheSurface.Inventory
         {
             saveKey = string.IsNullOrWhiteSpace(id) ? null : DiveDisplay.SlotKey(DiveDisplay.SaveSlot) + ".profile." + id;
             data = new SaveData();
+            exposure = 0;
             if (saveKey != null && PlayerPrefs.HasKey(saveKey))
             {
                 try { data = JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(saveKey)) ?? new SaveData(); }

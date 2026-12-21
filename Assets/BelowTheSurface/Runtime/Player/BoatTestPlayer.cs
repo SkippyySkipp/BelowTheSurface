@@ -80,24 +80,6 @@ namespace BelowTheSurface.Player
         private Inventory.FishingProfile pressure;
         internal float SuitStress => pressure && pressure.Catalog ? pressure.Stress : 0;
 
-        // Fixed datum prevents wave crests or animation offsets from granting extra depth.
-        internal void EnforcePressure()
-        {
-            if (!pressure || !pressure.Catalog) return;
-            Vector3 point = transform.position;
-            float boundary = pressure.SeaLevel - pressure.DepthLimit + .01f;
-            if (point.y >= boundary) return;
-            point.y = boundary;
-            bool active = controller.enabled;
-            if (active) controller.enabled = false;
-            transform.position = point;
-            if (active) controller.enabled = true;
-            movementVelocity.y = Mathf.Max(0, movementVelocity.y);
-            verticalVelocity = Mathf.Max(0, verticalVelocity);
-        }
-
-        private void FixedUpdate() => EnforcePressure();
-        private void LateUpdate() => EnforcePressure();
         internal static int EnvironmentMask => ~LayerMask.GetMask("Divers");
         private Vector3 movementVelocity;
         private float verticalVelocity;
@@ -127,7 +109,6 @@ namespace BelowTheSurface.Player
             verticalVelocity = fallSpeed;
             lastGroundedTime = simulationTime - groundedAge;
             lastJumpPressedTime = simulationTime - jumpAge;
-            EnforcePressure();
             groundPlatform = platform;
             if (platform)
             {
@@ -172,7 +153,6 @@ namespace BelowTheSurface.Player
 
         private void Update()
         {
-            EnforcePressure();
             if (Climbing)
             {
                 if (!Replica) AdvanceClimb();
@@ -338,7 +318,6 @@ namespace BelowTheSurface.Player
         public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds)
         {
             if (Climbing) return;
-            EnforcePressure();
             stepSeconds = seconds;
             simulationTime += seconds;
             transform.rotation = Quaternion.Euler(0, yaw, 0);
@@ -570,13 +549,10 @@ namespace BelowTheSurface.Player
                     motion.y = Mathf.Max(motion.y, Seafloor.Height(transform.position + motion) + .12f - transform.position.y);
                 }
             }
+            // Resistance slows the dive but leaves the escape stroke unrestricted.
             if (pressure && motion.y < 0)
-            {
-                motion.y *= Mathf.Lerp(1, .12f, pressure.Stress);
-                motion.y = Mathf.Max(motion.y, pressure.PressureDepth - pressure.DepthLimit + .01f);
-            }
+                motion.y *= Mathf.Lerp(1, .5f, pressure.Stress);
             controller.Move(motion);
-            EnforcePressure();
         }
 
         private void ProbeGround()

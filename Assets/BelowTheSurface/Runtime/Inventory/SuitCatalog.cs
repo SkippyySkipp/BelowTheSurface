@@ -28,6 +28,10 @@ namespace BelowTheSurface.Inventory
         [Range(0,8)] public float vibrationMillimeters = 2.4f;
         [Range(0,1)] public float creakGain = .35f;
 
+        [Header("Visor failure")]
+        [Min(.1f)] public float crackSeconds = 5f;
+        [Min(.1f)] public float lethalSeconds = 15f;
+
         public int Index(string id)
         {
             for (int i = 0; i < suits.Length; i++)

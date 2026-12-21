@@ -69,7 +69,9 @@ namespace BelowTheSurface.Multiplayer
                 if (Time.time < pearlReady[i]) continue;
                 float top = school.Zones[i].startsAt;
                 float bottom = i + 1 < school.Zones.Count ? school.Zones[i+1].startsAt : top + 36;
-                float depth = top + Mathf.Min(11, (bottom - top) * .56f);
+                var treasure = school.Zones[i];
+                if (treasure.pearlValue <= 0) continue;
+                float depth = Mathf.Lerp(top, bottom, treasure.pearlDepthFraction);
                 Vector3 old = dive.pearls[i];
                 Transform explorer = null;
                 bool occupied = false;
@@ -96,7 +98,8 @@ namespace BelowTheSurface.Multiplayer
             foreach (var pair in peers)
             {
                 Diver d = pair.Value.Diver;
-                if (!Diving(d) || d.Vitals.DepthMeters < school.sharkDepth) continue;
+                if (!Diving(d) || d.Vitals.DepthMeters < school.sharkDepth ||
+                    !BiomeCatalog.Current.At(d.Profile.PressureDepth).sharks) continue;
                 float score = Random.value + Mathf.Min(d.Inventory.FishCount, 5) * .12f;
                 if (score <= best) continue;
                 best = score;
@@ -136,6 +139,7 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             if (!peers.TryGetValue(dive.target, out var prey) || !Diving(prey.Diver) ||
+                !BiomeCatalog.Current.At(prey.Diver.Profile.PressureDepth).sharks ||
                 prey.Diver.Vitals.DepthMeters < school.sharkDepth * .55f)
             {
                 Retreat(dive.direction);
@@ -168,7 +172,7 @@ namespace BelowTheSurface.Multiplayer
                 dive.shark += dive.direction * (8 * dt);
             if ((eye - dive.shark - dive.direction * 1.45f).sqrMagnitude < 1.15f * 1.15f)
             {
-                prey.Diver.Health.ApplyDamage(school.biteDamage);
+                prey.Diver.Health.ApplyDamage(BiomeCatalog.Current.At(prey.Diver.Profile.PressureDepth).biteDamage);
                 Retreat(dive.direction);
             }
             else if (Time.time >= phaseUntil) Retreat(dive.direction);
@@ -320,13 +324,13 @@ namespace BelowTheSurface.Multiplayer
             if (spot == Vector3.zero || !d.Profile.CanReach(spot) || !Aimed(eye, spot, 3.2f, .73f)) return;
             // Consume before paying to prevent two simultaneous claims.
             dive.pearls[choice] = Vector3.zero;
-            pearlReady[choice] = Time.time + school.pearlRespawn;
+            pearlReady[choice] = Time.time + school.Zones[choice].pearlCooldown;
             d.Interaction.PlayDiveAction(false);
             foreach (var pair in peers)
             {
                 Diver helper = pair.Value.Diver;
                 if (!Diving(helper) || !helper.Profile.CanReach(spot) || (spot - helper.Motor.View.position).sqrMagnitude > 64) continue;
-                int coins = school.pearlBaseValue * (1 << Mathf.Min(choice, 6));
+                int coins = school.Zones[choice].pearlValue;
                 helper.Profile.PearlReward(coins);
                 bool air = helper.Vitals.RestoreOxygen(school.pearlOxygen);
                 Tell(pair.Key, $"Pearl   +${coins}" + (air ? "   + Oxygen" : ""));

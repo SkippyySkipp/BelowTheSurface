@@ -50,11 +50,35 @@ namespace BelowTheSurface.Player
             deathText = newDeathText;
         }
 
+        private VisorFracture visor;
+        private Inventory.FishingProfile diver;
+
+        private void Start()
+        {
+            if (!movement || !movement.TryGetComponent(out diver)) return;
+            var canvas = GetComponentInParent<Canvas>();
+            if (!canvas) return;
+            visor = new GameObject("Pressure fractures", typeof(RectTransform), typeof(CanvasRenderer),
+                typeof(VisorFracture)).GetComponent<VisorFracture>();
+            visor.enabled = false;
+            visor.raycastTarget = false;
+            var frame = visor.rectTransform;
+            frame.SetParent(canvas.rootCanvas.transform, false);
+            frame.SetAsFirstSibling();
+            frame.anchorMin = frame.offsetMin = frame.offsetMax = Vector2.zero;
+            frame.anchorMax = Vector2.one;
+        }
+
+        private void OnDisable() { if (visor) visor.Show(0); }
+        private void OnDestroy() { if (visor) Destroy(visor.gameObject); }
+
         private int previousHealth = -1, previousOxygen = -1, previousDepth = -1;
 
         // Read after gameplay updates so damage, healing and respawns appear in the same frame.
         private void LateUpdate()
         {
+            if (visor) visor.Show(diver && diver.OverLimit && health && !health.IsDead
+                ? Mathf.Max(.01f, diver.Fracture) : 0);
             if (health != null)
                 DrawMeter(healthFill, healthText, health.CurrentHealth, health.HealthNormalized, "HEALTH", ref previousHealth);
 
@@ -81,14 +105,16 @@ namespace BelowTheSurface.Player
             if (!visible) return;
 
             // The two fill images face opposite directions behind the central badge.
-            float fill = Mathf.Clamp01(vitals.DepthMeters / Mathf.Max(1f, fullScaleDepthMeters));
+            // Match the suit's datum so the warning and gauge agree even in waves.
+            float depth = diver ? diver.PressureDepth : vitals.DepthMeters;
+            float fill = Mathf.Clamp01(depth / Mathf.Max(1f, fullScaleDepthMeters));
             float stress = movement ? movement.SuitStress : 0;
             depthText.color = Color.Lerp(normalColor, warningColor, stress);
             if (depthLeft != null) depthLeft.fillAmount = fill;
             if (depthRight != null) depthRight.fillAmount = fill;
 
             bool compact = depthBar != null;
-            int reading = Mathf.RoundToInt(vitals.DepthMeters * (compact ? 1f : 10f));
+            int reading = Mathf.RoundToInt(depth * (compact ? 1f : 10f));
             if (reading == previousDepth) return;
             previousDepth = reading;
             depthText.text = compact ? $"{reading}m" : $"DEPTH   {reading / 10f:0.0} m";

@@ -57,7 +57,8 @@ namespace BelowTheSurface.Ocean
 #endif
         private bool gameplay;
         internal int FloorSeed { get; set; }
-        internal bool HasFloor => gameplay && settings;
+        internal BiomeCatalog Biomes { get; private set; }
+        internal bool HasFloor => gameplay && settings && Biomes;
         private Seafloor floor;
         internal static float Storm => Active && Active.gameplay ? Active.Intensity : 0;
         internal static bool Gale => Storm >= .5f;
@@ -77,6 +78,7 @@ namespace BelowTheSurface.Ocean
             Active = this;
             gameplay = gameObject.scene.name == "OceanTest";
             WeatherStart = Time.time;
+            if (gameplay) Biomes = BiomeCatalog.Current;
             if (HasFloor)
             {
                 FloorSeed = settings.seabedSeed;

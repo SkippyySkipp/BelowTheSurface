@@ -10,6 +10,7 @@ namespace BelowTheSurface.Player
         private readonly Dictionary<string, AudioClip> clips = new();
         private readonly AudioSource[] effects = new AudioSource[12];
         private AudioSource surface, deep;
+        private readonly AudioSource[] habitats = new AudioSource[2];
         private BoatTestPlayer diver;
         private PlayerVitals vitals;
         private PlayerHealth health;
@@ -46,6 +47,12 @@ namespace BelowTheSurface.Player
             foreach (var clip in Resources.LoadAll<AudioClip>("DiveSounds")) clips[clip.name] = clip;
             surface = Loop("Swell");
             deep = Loop("Below");
+            for (int i = 0; i < habitats.Length; i++)
+            {
+                habitats[i] = gameObject.AddComponent<AudioSource>();
+                habitats[i].loop = true;
+                habitats[i].volume = 0;
+            }
             for (int i = 0; i < effects.Length; i++)
             {
                 var source = new GameObject("Dive effect").AddComponent<AudioSource>();
@@ -104,9 +111,40 @@ namespace BelowTheSurface.Player
             }
         }
 
+        private void MixHabitat(bool submerged)
+        {
+            var ocean = Ocean.OceanRenderer.Active;
+            Ocean.BiomeCatalog.Biome a = null, b = null;
+            float t = 0;
+            if (submerged && ocean && ocean.HasFloor)
+                t = ocean.Biomes.Blend(ocean.Settings.waterLevel-diver.transform.position.y,out a,out b);
+            for (int i = 0; i < habitats.Length; i++)
+            {
+                var source = habitats[i];
+                var band = i == 0 ? a : b;
+                // Retain the current clip when the blend crosses a boundary.
+                if (a != null && a != b && (habitats[1].clip == a.sound || habitats[0].clip == b.sound))
+                    band = i == 0 ? b : a;
+                if (a == b && a != null && i != (habitats[1].clip == a.sound ? 1 : 0)) band = null;
+                float target = 0;
+                if (band != null && band.sound)
+                {
+                    if (source.clip != band.sound && source.volume == 0)
+                    {
+                        source.clip = band.sound;
+                        source.Play();
+                    }
+                    if (source.clip == band.sound) target = Effects * band.volume * (band == a ? 1-t : t);
+                }
+                source.volume = Mathf.MoveTowards(source.volume,target,Time.deltaTime*.36f);
+                if (source.volume == 0 && band == null) { source.Stop(); source.clip = null; }
+            }
+        }
+
         private void Update()
         {
             bool submerged = diver && vitals.HeadUnderwater;
+            MixHabitat(submerged);
             float blend = Time.unscaledDeltaTime * 2;
             surface.volume = Mathf.MoveTowards(surface.volume, Effects * (submerged ? .018f : .34f), blend);
             deep.volume = Mathf.MoveTowards(deep.volume, submerged ? Effects * .4f : 0, blend);

@@ -248,7 +248,6 @@ namespace BelowTheSurface.Multiplayer
             }
             var diver = peer.Diver;
             if (diver.Health.IsDead) return;
-            diver.Motor.EnforcePressure();
             switch (input.type)
             {
                 case "dive":
@@ -386,7 +385,6 @@ namespace BelowTheSurface.Multiplayer
             foreach (var pair in peers)
             {
                 var diver = pair.Value.Diver;
-                diver.Motor.EnforcePressure();
                 state.divers[index++] = new DiverPose { id = pair.Key, point = diver.Body.position, yaw = diver.Body.eulerAngles.y,
                     boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,

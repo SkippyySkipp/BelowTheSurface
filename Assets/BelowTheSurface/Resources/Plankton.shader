@@ -14,7 +14,7 @@ Shader "BelowTheSurface/Plankton"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             float _BTS_ViewerDepth;
-            float4 _DiveSun;
+            float4 _DiveSun, _BTS_Spores;
             struct Input { float3 pos:POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; };
             struct Output { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; float depth:TEXCOORD1; };
             Output Vert(Input i)
@@ -31,7 +31,7 @@ Shader "BelowTheSurface/Plankton"
                 o.tint.a *= saturate((_BTS_ViewerDepth-offset.y)*3);
                 float shimmer = sin(dot(world,float3(1.8,.7,2.3))+_Time.y*1.2);
                 o.tint.a *= (.52+.26*shimmer+.43*_DiveSun.w) * lerp(1,.58,saturate(_BTS_ViewerDepth*.018));
-                o.tint.rgb = lerp(o.tint.rgb,half3(.10,.72,1),saturate(_BTS_ViewerDepth*.014));
+                o.tint.rgb = lerp(o.tint.rgb,_BTS_Spores.rgb,.76*_BTS_Spores.a);
                 return o;
             }
             half4 Frag(Output i):SV_Target

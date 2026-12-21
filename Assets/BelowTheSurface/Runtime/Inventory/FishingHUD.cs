@@ -205,21 +205,23 @@ namespace BelowTheSurface.Inventory
             var active = profile.Suit;
             var nextSuit = profile.NextSuit;
             var preview = nextSuit ?? active;
-            string zone = school.ZoneAt(active.Limit - .01f).name;
-            currentSuit.text = $"{active.displayName}  ·  {zone}  ·  {active.Limit:0.#} m  ·  {active.resistance:0.#} bar";
+            var catalog = BiomeCatalog.Current;
+            float limit = profile.DepthLimit;
+            float nextLimit = FishingProfile.LimitFor(preview);
+            string zone = catalog.At(limit - .01f).title;
+            currentSuit.text = $"{active.displayName}  ·  {zone}  ·  {limit:0.#} m  ·  {active.resistance:0.#} bar";
             suitPortrait.texture = preview.icon;
             suitName.text = $"Tier {preview.tier}   {preview.displayName}";
             string access = nextSuit == null ? "Fully equipped" : "";
             if (nextSuit != null)
             {
-                for (int i = 0; i < school.Zones.Count; i++)
+                foreach (var area in catalog.levels)
                 {
-                    var area = school.Zones[i];
-                    if (area.startsAt >= active.Limit && area.startsAt < preview.Limit)
-                        access += (access.Length == 0 ? "Unlocks " : " + ") + area.name;
+                    if (area.minDepth >= limit && area.minDepth < nextLimit)
+                        access += (access.Length == 0 ? "Unlocks " : " + ") + area.title;
                 }
             }
-            suitDetails.text = $"{preview.description}\n{preview.resistance:0.#} bar   ·   Safe to {preview.safeDepth:0.#} m   ·   Limit {preview.Limit:0.#} m\n{access}";
+            suitDetails.text = $"{preview.description}\n{preview.resistance:0.#} bar   ·   Safe to {preview.safeDepth:0.#} m   ·   Limit {nextLimit:0.#} m\n{access}";
             buySuit.interactable = nextSuit != null && profile.Level >= preview.requiredLevel && profile.Balance >= preview.price;
             buySuit.image.color = buySuit.interactable ? Mint : Slate;
             var label = buySuit.GetComponentInChildren<Text>(true);
@@ -551,9 +553,9 @@ namespace BelowTheSurface.Inventory
             {
                 float stress = profile.Stress;
                 region.color = Color.Lerp(Color.white, new Color(1,.39f,.18f), stress);
-                region.text = stress > .04f
+                region.text = profile.OverLimit ? "VISOR CRACKING!  ASCEND" : stress > .04f
                     ? (stress > .98f ? "Pressure limit" : "High pressure") + $"  {profile.DepthLimit:0.#} m"
-                    : school.ZoneAt(Mathf.Min(vitals.DepthMeters, profile.DepthLimit-.01f)).name;
+                    : BiomeCatalog.Current.At(profile.PressureDepth).title;
             }
         }
 

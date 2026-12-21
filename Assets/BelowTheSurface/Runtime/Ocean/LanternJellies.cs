@@ -8,11 +8,11 @@ namespace BelowTheSurface.Ocean
     // on the wave clock, so clients share the same display without packets.
     internal sealed class LanternJellies : MonoBehaviour
     {
-        private const float Cell = 24, FirstDepth = 28;
+        private const float Cell = 24, FirstDepth = 0;
         private readonly Matrix4x4[] shoals = new Matrix4x4[81];
         private Vector3Int previous;
         private float previousSea = float.NaN;
-        private int count;
+        private int count, lastSeed;
         private Mesh mesh;
         private Material glow;
         private Camera viewer;
@@ -34,7 +34,11 @@ namespace BelowTheSurface.Ocean
                 mesh = MakeJelly();
             }
             var cell = Vector3Int.FloorToInt(new Vector3(eye.x, sea - eye.y - FirstDepth, eye.z) / Cell);
-            if (cell != previous || previousSea != sea) Populate(cell, sea);
+            if (cell != previous || previousSea != sea || lastSeed != ocean.FloorSeed)
+            {
+                lastSeed = ocean.FloorSeed;
+                Populate(cell, sea);
+            }
             if (count == 0) return;
             glow.SetFloat("_JellyTime", ocean.WaveTime);
             glow.SetFloat("_Haze", RenderSettings.fog ? RenderSettings.fogDensity : 0);
@@ -52,7 +56,7 @@ namespace BelowTheSurface.Ocean
             for (int y = Mathf.Max(0, cell.y - 1); y <= cell.y + 1; y++)
             for (int z = cell.z - 1; z <= cell.z + 1; z++)
             {
-                uint seed = unchecked((uint)(x * 73856093 ^ y * 19349663 ^ z * 83492791 ^ 321773));
+                uint seed = unchecked((uint)(x * 73856093 ^ y * 19349663 ^ z * 83492791 ^ lastSeed ^ 321773));
                 float Roll()
                 {
                     seed ^= seed << 13;
@@ -60,10 +64,11 @@ namespace BelowTheSurface.Ocean
                     seed ^= seed << 5;
                     return (seed & 65535) / 65536f;
                 }
-                if (Roll() >= .3f) continue;
+                float chance = Roll();
                 Vector3 centre = new(x * Cell + 4 + 16 * Roll(), sea - FirstDepth - y * Cell - 3 - 18 * Roll(),
                     z * Cell + 4 + 16 * Roll());
-                if (centre.y < Seafloor.Height(centre) + 3) continue;
+                if (chance >= BiomeCatalog.Current.At(sea-centre.y).jellyChance ||
+                    centre.y < Seafloor.Height(centre) + 3) continue;
                 float phase = Roll() * Mathf.PI * 2;
                 for (int i = 0; i < 3; i++)
                 {

@@ -201,6 +201,7 @@ namespace BelowTheSurface.Ocean
             fade.color = gradient;
         }
 
+        private float biomeParticles = 1;
         private void UpdateDive(float seconds, float depth, float brightness, float altitude, int quality)
         {
             if (!wasUnderwater) PrepareDive();
@@ -229,11 +230,11 @@ namespace BelowTheSurface.Ocean
             {
                 marineSnow.transform.position = viewer.position + viewer.forward * 1.6f;
                 var emission = marineSnow.emission;
-                emission.rateOverTime = planktonDensity * (quality == 0 ? 102 : 256);
+                emission.rateOverTime = planktonDensity * biomeParticles * (quality == 0 ? 102 : 256);
                 if (!marineSnow.isPlaying && planktonDensity > 0)
                 {
                     // Seed the water immediately on entry without simulating several seconds of noise.
-                    marineSnow.Emit(quality == 0 ? 100 : 240);
+                    marineSnow.Emit(Mathf.RoundToInt(biomeParticles*(quality == 0 ? 100 : 240)));
                     marineSnow.Play();
                 }
             }
@@ -321,6 +322,16 @@ namespace BelowTheSurface.Ocean
 
                 RenderSettings.ambientMode = AmbientMode.Flat;
                 RenderSettings.ambientLight = Color.Lerp(settings.underwaterAmbient, settings.deepFogColor, depth01);
+                if (ocean && ocean.HasFloor)
+                {
+                    float t = ocean.Biomes.Blend(settings.waterLevel-viewer.position.y,out var a,out var b);
+                    RenderSettings.fogColor = Color.Lerp(a.fog,b.fog,t);
+                    RenderSettings.fogDensity = Mathf.Min(maximumFog,Mathf.Lerp(a.density,b.density,t));
+                    RenderSettings.ambientLight = Color.Lerp(a.ambient,b.ambient,t);
+                    biomeParticles = Mathf.Lerp(a.particles,b.particles,t);
+                    Shader.SetGlobalColor("_BTS_Spores",Color.Lerp(a.plankton,b.plankton,t).linear);
+                    Shader.SetGlobalColor("_BTS_WaterTint",Color.Lerp(a.water,b.water,t).linear);
+                }
                 if (sun != null)
                 {
                     sun.color = Color.Lerp(new Color(0.45f, 0.82f, 0.88f), new Color(0.08f, 0.24f, 0.33f), depth01);
@@ -401,6 +412,8 @@ namespace BelowTheSurface.Ocean
 
         private void RestoreSurfaceLighting()
         {
+            Shader.SetGlobalColor("_BTS_Spores", Color.clear);
+            Shader.SetGlobalColor("_BTS_WaterTint", Color.clear);
             Shader.SetGlobalVector(DiveSun, Vector4.zero);
             Shader.SetGlobalFloat(DiveLight, 0);
             if (marineSnow) marineSnow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);

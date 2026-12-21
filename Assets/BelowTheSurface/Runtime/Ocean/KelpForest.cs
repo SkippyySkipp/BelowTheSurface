@@ -71,6 +71,7 @@ namespace BelowTheSurface.Ocean
                         if (horizontalSq > (range + 2f) * (range + 2f)) continue;
                         float top = sea - column.topDepth;
                         float floor = Seafloor.Height(new Vector3(column.centre.x, 0, column.centre.y));
+                        if (!KelpHabitat.Grows(column,sea,floor)) continue;
                         // Vary the spacing between blades without opening gaps between sections.
                         float stretch = Mathf.Lerp(.92f, 1.22f, (column.seed >> 24) / 255f);
                         float segmentHeight = KelpHabitat.SegmentHeight * stretch;

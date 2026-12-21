@@ -24,6 +24,10 @@ namespace BelowTheSurface.Ocean
             public Vector2 length = new(.28f, .55f);
             [Min(1)] public float respawnSeconds = 32;
             public Population[] populations;
+            [Header("Treasure spawn")]
+            [Range(0,1)] public float pearlDepthFraction = .48f;
+            [Min(0)] public int pearlValue = 35;
+            [Min(5)] public float pearlCooldown = 75;
         }
 
         [SerializeField] private Transform observer;
@@ -36,10 +40,7 @@ namespace BelowTheSurface.Ocean
 
         [Header("Dive encounters")]
         [SerializeField, Min(8)] internal float sharkDepth = 18;
-        [SerializeField, Range(0, 50)] internal float biteDamage = 18;
         [SerializeField, Min(10)] internal float sharkInterval = 36;
-        [SerializeField, Min(15)] internal float pearlRespawn = 75;
-        [SerializeField, Min(1)] internal int pearlBaseValue = 35;
         [SerializeField, Range(0, 50)] internal float pearlOxygen = 18;
         public IReadOnlyList<Zone> Zones => zones;
         public IReadOnlyList<Transform> OnlineObservers { get; set; }
@@ -144,6 +145,7 @@ namespace BelowTheSurface.Ocean
 
         private void Awake()
         {
+            if (BiomeCatalog.Current) zones = BiomeCatalog.Current.Schools();
             if (zones == null || zones.Length == 0) return;
             for (int i = 0; i < zones.Length; i++)
             {

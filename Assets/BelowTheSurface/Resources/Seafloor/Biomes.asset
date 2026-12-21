@@ -1,0 +1,397 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8df20fab62da14c469acc637cc0604ab, type: 3}
+  m_Name: Biomes
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.BiomeCatalog
+  levels:
+  - title: Sunlit Reef
+    minDepth: 0
+    maxDepth: 15
+    requiredTier: 1
+    transition: 3
+    water: {r: 0.34117648, g: 0.8862745, b: 1, a: 1}
+    fog: {r: 0.13725491, g: 0.61960787, b: 0.7764706, a: 1}
+    ambient: {r: 0.5294118, g: 0.8627451, b: 0.93333334, a: 1}
+    sediment: {r: 1, g: 0.88235295, b: 0.64705884, a: 1}
+    plankton: {r: 1, g: 0.9372549, b: 0.6862745, a: 1}
+    density: 0.043
+    particles: 0.68
+    jellyChance: 0
+    sound: {fileID: 8300000, guid: 4fec65ed0e4306d4eaec04aaa3ee6ec4, type: 3}
+    volume: 0.27
+    relief: 1.15
+    wavelength: 10
+    coverage: 0.84
+    kelp: 0.23
+    vegetation:
+    - mesh: {fileID: 6172751610998885591, guid: d3a735a048c28754aa9217f8dcc10fe6, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.56}
+      radius: 0.29
+      distance: 22
+      sways: 1
+      spill: 0
+    - mesh: {fileID: -824601311638836307, guid: 28befc78a8f687748923267d93aedc13, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.56}
+      radius: 0.29
+      distance: 22
+      sways: 1
+      spill: 0
+    - mesh: {fileID: -8461086638890129473, guid: 7fed9f470d0f7f046b86953001144eae, type: 3}
+      weight: 1
+      scale: {x: 0.57, y: 1.39}
+      radius: 0.47
+      distance: 28
+      sways: 1
+      spill: 0
+    - mesh: {fileID: -7550362000585384915, guid: 3985a925b7f173141be1298cc632a230, type: 3}
+      weight: 1
+      scale: {x: 0.57, y: 1.39}
+      radius: 0.47
+      distance: 28
+      sways: 1
+      spill: 0
+    structures:
+    - mesh: {fileID: -3298484559329425717, guid: 8ceee41eea1325040972bf39fd8c8327, type: 3}
+      weight: 1
+      scale: {x: 0.8, y: 1.83}
+      radius: 0.98
+      distance: 41
+      sways: 0
+      spill: 0
+    - mesh: {fileID: -3591203949492549995, guid: f3654bbb00d1ac140ba8d402d526fd34, type: 3}
+      weight: 1
+      scale: {x: 0.8, y: 1.83}
+      radius: 0.98
+      distance: 41
+      sways: 0
+      spill: 0
+    details:
+    - mesh: {fileID: -8023970739125114798, guid: 8426c10cce7ecda4295313732592866b, type: 3}
+      weight: 1
+      scale: {x: 0.48, y: 1.08}
+      radius: 0.21
+      distance: 15
+      sways: 0
+      spill: 0
+    - mesh: {fileID: 5717889311075445909, guid: c86d42f0f16871446a1f44ef8be478b3, type: 3}
+      weight: 1
+      scale: {x: 0.48, y: 1.08}
+      radius: 0.21
+      distance: 15
+      sways: 0
+      spill: 0
+    landmarks:
+    - mesh: {fileID: -3852147130293026619, guid: 9fb62bff2c2af564390dad7ade022174, type: 3}
+      weight: 1
+      scale: {x: 0.87, y: 1.18}
+      radius: 3.65
+      distance: 48
+      sways: 0
+      spill: 0
+    - mesh: {fileID: 6977912705422716229, guid: ce5dc986fea4d744783c1adcd6de2d40, type: 3}
+      weight: 1
+      scale: {x: 0.87, y: 1.18}
+      radius: 3.65
+      distance: 48
+      sways: 0
+      spill: 0
+    - mesh: {fileID: 2681790330761539415, guid: b76f2552e6e26eb4882c435579efad20, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.32}
+      radius: 1.85
+      distance: 40
+      sways: 0
+      spill: 0
+    - mesh: {fileID: 1161444807397296778, guid: 4b7e293a635c5da46a7f754d94ad609f, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.32}
+      radius: 1.85
+      distance: 40
+      sways: 0
+      spill: 0
+    fish:
+    - name: Sunlit Reef
+      startsAt: 0
+      length: {x: 0.26, y: 0.55}
+      respawnSeconds: 32
+      populations:
+      - species: {fileID: 11400000, guid: 446e5c0c616610449a4e4d8792f26707, type: 2}
+        count: 16
+      - species: {fileID: 11400000, guid: 75b4c4efa74cb414bac47b0dcb6f843b, type: 2}
+        count: 8
+      pearlDepthFraction: 0.57
+      pearlValue: 35
+      pearlCooldown: 75
+    sharks: 0
+    biteDamage: 18
+  - title: Kelp Kingdom
+    minDepth: 15
+    maxDepth: 40
+    requiredTier: 2
+    transition: 3
+    water: {r: 0.21960784, g: 0.5921569, b: 0.44313726, a: 1}
+    fog: {r: 0.07058824, g: 0.38039216, b: 0.34509805, a: 1}
+    ambient: {r: 0.34509805, g: 0.6627451, b: 0.6, a: 1}
+    sediment: {r: 0.4392157, g: 0.6666667, b: 0.6313726, a: 1}
+    plankton: {r: 0.69803923, g: 1, b: 0.5411765, a: 1}
+    density: 0.058
+    particles: 1
+    jellyChance: 0
+    sound: {fileID: 8300000, guid: 7a1832b631517704dae00cf3b24a53e0, type: 3}
+    volume: 0.27
+    relief: 2.1
+    wavelength: 15
+    coverage: 0.73
+    kelp: 1
+    vegetation:
+    - mesh: {fileID: -3862735104777680370, guid: b6253652514649e4f80388a427c0892b, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.56}
+      radius: 0.29
+      distance: 22
+      sways: 1
+      spill: 0
+    - mesh: {fileID: 3259958103247680416, guid: 6b0cf0e8a5e6aab45a5a5fa4b2f752d4, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.56}
+      radius: 0.29
+      distance: 22
+      sways: 1
+      spill: 0
+    - mesh: {fileID: -381617414080736741, guid: 73f3d6317267f384cb0dba8580e1df9e, type: 3}
+      weight: 1
+      scale: {x: 0.57, y: 1.39}
+      radius: 0.47
+      distance: 28
+      sways: 1
+      spill: 0
+    - mesh: {fileID: 542970807320883224, guid: d6a88ff07311c494491221cdd2ccd650, type: 3}
+      weight: 1
+      scale: {x: 0.57, y: 1.39}
+      radius: 0.47
+      distance: 28
+      sways: 1
+      spill: 0
+    structures:
+    - mesh: {fileID: 2625759879359157579, guid: 437ae3dc176477d4dacfde75bbeafb8e, type: 3}
+      weight: 1
+      scale: {x: 0.8, y: 1.83}
+      radius: 0.98
+      distance: 41
+      sways: 0
+      spill: 0
+    - mesh: {fileID: -5034783215095208638, guid: 8f58ef8a2c019914d9737983b616a249, type: 3}
+      weight: 1
+      scale: {x: 0.8, y: 1.83}
+      radius: 0.98
+      distance: 41
+      sways: 0
+      spill: 0
+    details:
+    - mesh: {fileID: -2606851859029152434, guid: 09f68129e5d62ce4192aab51a23a4d2b, type: 3}
+      weight: 1
+      scale: {x: 0.48, y: 1.08}
+      radius: 0.21
+      distance: 15
+      sways: 0
+      spill: 0
+    - mesh: {fileID: -5688005570127591956, guid: 2a916ede347a83943be69ccede49ecd9, type: 3}
+      weight: 1
+      scale: {x: 0.48, y: 1.08}
+      radius: 0.21
+      distance: 15
+      sways: 0
+      spill: 0
+    landmarks:
+    - mesh: {fileID: 7948960585953372947, guid: 3d4eadb29d548ce4e9300367cd3a90cc, type: 3}
+      weight: 1
+      scale: {x: 0.87, y: 1.18}
+      radius: 3.65
+      distance: 48
+      sways: 0
+      spill: 0
+    - mesh: {fileID: -3405471897306008456, guid: 5effff2c17632864385a6191c948056a, type: 3}
+      weight: 1
+      scale: {x: 0.87, y: 1.18}
+      radius: 3.65
+      distance: 48
+      sways: 0
+      spill: 0
+    - mesh: {fileID: 2362812029878555322, guid: d66811b48169ef04b87f2e0bf34bce01, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.32}
+      radius: 1.85
+      distance: 40
+      sways: 0
+      spill: 0
+    - mesh: {fileID: 4927163364792092071, guid: d5d725cc5a5878b4bb35250ce0b460ee, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.32}
+      radius: 1.85
+      distance: 40
+      sways: 0
+      spill: 0
+    fish:
+    - name: Kelp Kingdom
+      startsAt: 15
+      length: {x: 0.39, y: 0.86}
+      respawnSeconds: 39
+      populations:
+      - species: {fileID: 11400000, guid: 75b4c4efa74cb414bac47b0dcb6f843b, type: 2}
+        count: 5
+      - species: {fileID: 11400000, guid: a6310fc0479217b44913dc172b590dcf, type: 2}
+        count: 10
+      - species: {fileID: 11400000, guid: ef7f14ffec1768d49a8a728ced63f7d9, type: 2}
+        count: 6
+      pearlDepthFraction: 0.44
+      pearlValue: 70
+      pearlCooldown: 75
+    sharks: 1
+    biteDamage: 18
+  - title: Twilight Gardens
+    minDepth: 40
+    maxDepth: 0
+    requiredTier: 3
+    transition: 6
+    water: {r: 0.28235295, g: 0.20784314, b: 0.49019608, a: 1}
+    fog: {r: 0.14117648, g: 0.09803922, b: 0.25882354, a: 1}
+    ambient: {r: 0.44313726, g: 0.3254902, b: 0.654902, a: 1}
+    sediment: {r: 0.4, g: 0.3137255, b: 0.49803922, a: 1}
+    plankton: {r: 1, g: 0.4745098, b: 0.92941177, a: 1}
+    density: 0.052
+    particles: 1.22
+    jellyChance: 0.84
+    sound: {fileID: 8300000, guid: 83c502489c27fed409464cfb88e50415, type: 3}
+    volume: 0.27
+    relief: 3.4
+    wavelength: 14
+    coverage: 0.86
+    kelp: 0.11
+    vegetation:
+    - mesh: {fileID: -3338012559521905363, guid: 566e14692c35aeb4f82127be3a824c96, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.56}
+      radius: 0.29
+      distance: 22
+      sways: 1
+      spill: 1
+    - mesh: {fileID: -7801291106427538230, guid: 3e486d5951dd6724aaca9d68df3f88d6, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.56}
+      radius: 0.29
+      distance: 22
+      sways: 1
+      spill: 1
+    - mesh: {fileID: -6903446206901338338, guid: 1c2a52d9377daf347985ca90694f9f01, type: 3}
+      weight: 1
+      scale: {x: 0.57, y: 1.39}
+      radius: 0.47
+      distance: 28
+      sways: 1
+      spill: 1
+    - mesh: {fileID: 5940989917944356432, guid: 0034e0cf0e9ec7746a2aae0cd8d3f268, type: 3}
+      weight: 1
+      scale: {x: 0.57, y: 1.39}
+      radius: 0.47
+      distance: 28
+      sways: 1
+      spill: 1
+    structures:
+    - mesh: {fileID: 8551474201963615585, guid: c3184280a9d2daf4281923c744bd78bb, type: 3}
+      weight: 1
+      scale: {x: 0.8, y: 1.83}
+      radius: 0.98
+      distance: 41
+      sways: 0
+      spill: 0
+    - mesh: {fileID: 6616988994714406728, guid: ef613e5e2517d454e8bc77ba9643c19d, type: 3}
+      weight: 1
+      scale: {x: 0.8, y: 1.83}
+      radius: 0.98
+      distance: 41
+      sways: 0
+      spill: 0
+    details:
+    - mesh: {fileID: -3539651423300346623, guid: 502aaa6cf1fcdc94aa5e6875be1848d1, type: 3}
+      weight: 1
+      scale: {x: 0.48, y: 1.08}
+      radius: 0.21
+      distance: 15
+      sways: 0
+      spill: 1
+    - mesh: {fileID: 6841657732158230975, guid: 2cd1f2f1e918ffa4d91a192f56b1f37a, type: 3}
+      weight: 1
+      scale: {x: 0.48, y: 1.08}
+      radius: 0.21
+      distance: 15
+      sways: 0
+      spill: 1
+    landmarks:
+    - mesh: {fileID: 3080869335436067440, guid: 6ac7c10cac8ae3446a1d9160249fe45d, type: 3}
+      weight: 1
+      scale: {x: 0.87, y: 1.18}
+      radius: 3.65
+      distance: 48
+      sways: 0
+      spill: 1
+    - mesh: {fileID: 8922484263329379015, guid: eadc6225c16c37843ac978970d31507a, type: 3}
+      weight: 1
+      scale: {x: 0.87, y: 1.18}
+      radius: 3.65
+      distance: 48
+      sways: 0
+      spill: 1
+    - mesh: {fileID: -8356164454604247684, guid: 72bd34354b459514985a6ad2cc2ae9a2, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.32}
+      radius: 1.85
+      distance: 40
+      sways: 0
+      spill: 1
+    - mesh: {fileID: -5407573251702049525, guid: 0bc69fb43f5118a4eb572dff8576d66a, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.32}
+      radius: 1.85
+      distance: 40
+      sways: 0
+      spill: 1
+    fish:
+    - name: Twilight Gardens
+      startsAt: 40
+      length: {x: 0.54, y: 1.18}
+      respawnSeconds: 47
+      populations:
+      - species: {fileID: 11400000, guid: a6310fc0479217b44913dc172b590dcf, type: 2}
+        count: 4
+      - species: {fileID: 11400000, guid: ef7f14ffec1768d49a8a728ced63f7d9, type: 2}
+        count: 9
+      - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
+        count: 8
+      pearlDepthFraction: 0.29
+      pearlValue: 140
+      pearlCooldown: 75
+    - name: "Twilight Gardens \xB7 Midnight"
+      startsAt: 80
+      length: {x: 0.7, y: 1.62}
+      respawnSeconds: 60
+      populations:
+      - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
+        count: 9
+      - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
+        count: 7
+      pearlDepthFraction: 0.35
+      pearlValue: 280
+      pearlCooldown: 75
+    sharks: 1
+    biteDamage: 22

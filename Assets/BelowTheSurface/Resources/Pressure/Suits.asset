@@ -54,3 +54,5 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   vibrationMillimeters: 2.4
   creakGain: 0.35
+  crackSeconds: 5
+  lethalSeconds: 15
