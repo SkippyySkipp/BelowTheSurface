@@ -1,0 +1,188 @@
+using BelowTheSurface.Ocean;
+using BelowTheSurface.Player;
+using UnityEngine;
+using static BelowTheSurface.Ocean.MarineFixture;
+
+namespace BelowTheSurface.Boats
+{
+    [DefaultExecutionOrder(130)]
+    internal sealed class BoatLighting : MonoBehaviour
+    {
+        private BoatPrefab boat;
+        private Transform viewer, rig;
+        private MaterialPropertyBlock lanternTint;
+        private bool wasLit, deckReady;
+        private bool crown, warned;
+        private MarineFixture deck, underwater, radio, cooler;
+        private readonly MarineFixture[] ports = new MarineFixture[3];
+        private readonly Light[] bulbs = new Light[3];
+        private readonly DiveBeam[] beams = new DiveBeam[3];
+        private static readonly Color Amber = new(1,.65f,.29f);
+
+        internal static Vector3 Switch(bool upgraded, bool flood) => upgraded
+            ? new Vector3(-.69f,1.04f,flood ? -.90f : -1.22f)
+            : new Vector3(0,1.02f,2.56f);
+
+        internal void Setup(BoatPrefab owner, Transform camera)
+        {
+            lanternTint = new MaterialPropertyBlock();
+            boat = owner;
+            viewer = camera;
+            var original = transform.Find("Lantern glow")?.GetComponent<Light>();
+            if (original) original.enabled = false;
+        }
+
+        private MarineFixture Control(bool flood)
+        {
+            var panel = MarineFixture.At(rig, flood ? "Flood switch" : "Deck switch", Switch(crown,flood));
+            if (crown) panel.transform.localRotation = Quaternion.Euler(0,90,0);
+            else panel.transform.localRotation = Quaternion.Euler(0,180,0);
+            panel.Box(new(0,0,-.071f),new(.17f,.22f,.12f),Slate);
+            panel.Box(Vector3.zero,new(.15f,.20f,.03f),Brass);
+            panel.Box(new(0,-.025f,.024f),new(.088f,.11f,.028f),Rubber);
+            panel.Box(new(0,-.02f,.05f),new(.077f,.045f,.043f),flood ? Enamel : Edge);
+            panel.Disc(new(0,.06f,.02f),.022f,.023f,Lens);
+            for (int side=-1;side<=1;side+=2)
+            {
+                panel.Disc(new(.057f*side,.079f,.018f),.007f,.009f,Edge,6);
+                panel.Disc(new(.057f*side,-.079f,.018f),.007f,.009f,Edge,6);
+                panel.Box(new(.054f*side,-.026f,.022f),new(.009f,.081f,.015f),Slate);
+            }
+            panel.Finish();
+            return panel;
+        }
+
+        private void Refit()
+        {
+            if (rig)
+            {
+                rig.gameObject.SetActive(false);
+                Destroy(rig.gameObject);
+            }
+            crown = boat.HasCrownfin;
+            rig = new GameObject("Marine electrical").transform;
+            rig.SetParent(transform,false);
+            deck = Control(false);
+            for (int i=0; i < (crown ? 3 : 1); i++)
+            {
+                // Use the authored swing lantern and Crownfin's two stern cages.
+                Vector3 point = i == 0 ? new Vector3(.272f,1.265f,3.158f) :
+                    new Vector3(i == 1 ? -.91f : .91f,1.86f,-2.12f);
+                var mount = new GameObject("Lantern bounce").transform;
+                mount.SetParent(rig,false);
+                mount.localPosition = point;
+                var bulb = bulbs[i] = mount.gameObject.AddComponent<Light>();
+                bulb.type = LightType.Point;
+                bulb.color = crown ? new Color(1,.84f,.55f) : Amber;
+                bulb.range = crown ? 5.2f : 4.3f;
+                bulb.intensity = crown ? 3.4f : 3.7f;
+                bulb.shadows = LightShadows.None;
+            }
+            deckReady = false;
+            if (!crown) return;
+            underwater = Control(true);
+            for (int i=0; i<3; i++)
+            {
+                float side = i-1;
+                var port = ports[i] = MarineFixture.At(rig,"Keel floodlight",new Vector3(side*.31f,-.46f,side*1.51f));
+                port.transform.localRotation = Quaternion.LookRotation(new Vector3(side*.36f,-1,side*.4f));
+                port.Disc(new(0,0,-.13f),.15f,.27f,Slate);
+                port.Lamp(Vector3.zero,.135f,Lens);
+                port.Finish();
+                beams[i] = DiveBeam.Mount(port.transform,"Hull wash",true);
+                beams[i].transform.localPosition = Vector3.forward*.12f;
+            }
+            radio = MarineFixture.At(rig,"Gale receiver",new(-.73f,1.31f,-1.06f));
+            radio.transform.localRotation = Quaternion.Euler(0,90,0);
+            radio.Box(new(0,-.39f,-.09f),new(.53f,.61f,.055f),Slate);
+            radio.Box(new(0,-.89f,-.09f),new(.09f,.53f,.065f),Brass);
+            radio.Box(new(0,-.693f,-.09f),new(.55f,.032f,.071f),Brass);
+            radio.Box(Vector3.zero,new(.38f,.21f,.16f),Enamel);
+            radio.Box(new(0,0,.084f),new(.35f,.18f,.021f),Rubber);
+            for (int side=-1;side<=1;side+=2)
+            {
+                radio.Box(new(.175f*side,0,.006f),new(.019f,.218f,.174f),Brass);
+                for (int row=-1;row<=1;row+=2)
+                    radio.Disc(new(.174f*side,.089f*row,.098f),.009f,.012f,Edge,6);
+            }
+            radio.Box(new(-.046f,.049f,.099f),new(.192f,.045f,.016f),Brass);
+            radio.Box(new(-.046f,.049f,.108f),new(.175f,.032f,.007f),Edge);
+            for(int mark=0;mark<9;mark++)
+                radio.Box(new(-.121f+.019f*mark,.055f,.113f),new(.003f,mark%2==0?.018f:.009f,.004f),Rubber);
+            radio.Box(new(-.072f,.049f,.116f),new(.006f,.032f,.004f),new Color(.84f,.21f,.07f));
+            radio.Disc(new(.118f,.037f,.1f),.039f,.012f,Brass);
+            radio.Box(new(0,.112f,0),new(.365f,.014f,.156f),Brass);
+            radio.Box(new(-.14f,.18f,0),new(.012f,.28f,.012f),Brass);
+            radio.Disc(new(.118f,.037f,.106f),.032f,.023f,Lens);
+            radio.Disc(new(.118f,-.042f,.106f),.03f,.042f,Brass);
+            radio.Disc(new(.118f,-.042f,.131f),.024f,.012f,Slate);
+            radio.Box(new(.118f,-.031f,.139f),new(.005f,.019f,.006f),Edge);
+            for (int i=0;i<5;i++) radio.Box(new(-.05f,.005f-i*.017f,.103f),new(.172f,.007f,.013f),Brass);
+            radio.Finish();
+            cooler = MarineFixture.At(rig,"Cold hold compressor",new(-.59f,.51f,-2.08f));
+            cooler.Box(Vector3.zero,new(.27f,.4f,.21f),Enamel);
+            cooler.Box(new(.062f,-.201f,-.05f),new(.42f,.049f,.28f),Slate);
+            cooler.Box(new(0,-.28f,0),new(.21f,.158f,.16f),Rubber);
+            for (int side=-1;side<=1;side+=2)
+            {
+                cooler.Box(new(side*.115f,0,.104f),new(.014f,.36f,.015f),Brass);
+                cooler.Disc(new(side*.115f,.16f,.112f),.009f,.014f,Edge,6);
+            }
+            cooler.Box(new(0,.186f,0),new(.29f,.045f,.22f),Edge);
+            for (int i=0;i<6;i++) cooler.Box(new(0,.04f-.03f*i,.107f),new(.194f,.015f,.016f),Slate);
+            cooler.Box(new(0,.116f,.11f),new(.15f,.025f,.015f),Lens);
+            cooler.Finish();
+            cooler.Illuminate(Color.cyan,1.5f);
+        }
+
+        private void LateUpdate()
+        {
+            if (!boat || !viewer) return;
+            if (!rig || crown != boat.HasCrownfin) Refit();
+            bool low = OceanRenderer.SceneryQuality == 0;
+            float distance = (viewer.position-transform.position).sqrMagnitude;
+            bool near = distance < (low ? 900 : 3600);
+            bool lit = boat.Storage.deckLit;
+            if (!deckReady || lit != wasLit)
+            {
+                deckReady = true;
+                wasLit = lit;
+                lanternTint.SetColor("_BaseColor",lit ? new Color(1.4f,1.13f,.63f) : new Color(.19f,.13f,.08f));
+                boat.TintLanternGlass(lanternTint);
+            }
+            deck.Illuminate(Amber,lit ? 2 : 0);
+            for (int i=0; i<(crown ? 3 : 1); i++)
+            {
+                bulbs[i].enabled = lit && near && (!low || i != 1);
+            }
+            if (crown)
+            {
+                cooler.gameObject.SetActive(boat.ChillLevel > 0);
+                bool flood = boat.Storage.floodLit;
+                underwater.Illuminate(Color.cyan,flood ? 2 : 0);
+                for (int i=0;i<3;i++)
+                {
+                    ports[i].Illuminate(boat.flood.color,flood ? 2 : 0);
+                    beams[i].Aim(boat.flood, flood && near && (!low || i == 1));
+                }
+                SignalGale();
+            }
+            DiveBeam.Publish();
+        }
+
+        private void SignalGale()
+        {
+            var ocean = OceanRenderer.Active;
+            if (!ocean) return;
+            float remaining = ocean.GaleCountdown;
+            bool warning = remaining > 0 && remaining <= 30;
+            if (!warning && (remaining < -1 || remaining > 32)) warned = false;
+            if (warning && !warned && (viewer.position-radio.transform.position).sqrMagnitude < 16*16)
+            {
+                warned = true;
+                DiveAudio.Play("GaleRadio",.86f,radio.transform.position);
+            }
+            radio.Illuminate(new Color(1,.25f,.045f), warning && Mathf.Repeat(remaining,1)<.45f ? 4 : 0);
+        }
+    }
+}

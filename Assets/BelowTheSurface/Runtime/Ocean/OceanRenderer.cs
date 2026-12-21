@@ -73,6 +73,7 @@ namespace BelowTheSurface.Ocean
         internal bool HasFloor => gameplay && settings && Biomes;
         private Seafloor floor;
         internal static float Storm => Active && Active.gameplay ? Active.Intensity * Active.StormStrength : 0;
+        internal float GaleCountdown => calmSeconds - Mathf.Repeat(WaveTime - WeatherStart, calmSeconds + galeSeconds);
         internal static bool Gale => Active && Active.gameplay && Active.Intensity >= .5f;
         private float Intensity
         {

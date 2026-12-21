@@ -1,0 +1,111 @@
+using UnityEngine;
+
+namespace BelowTheSurface.Inventory
+{
+    public sealed partial class FishingProfile
+    {
+        // One mount. Positive slots are lamps, negative slots are passive optics.
+        internal int LampLevel => data.lampLevel;
+        internal int VisionLevel => data.visionLevel;
+        internal int Optic => data.optic;
+        internal bool OpticOn => data.opticOn;
+        private float nextSwitch, nextDeckSwitch, nextFloodSwitch;
+
+        internal static int OpticPrice(int slot) => slot switch
+        {
+            1 => 150, 2 => 350, 3 => 850, -1 => 1100, -2 => 6000, _ => 0
+        };
+
+        internal bool OwnsOptic(int slot) => slot != 0 && slot >= -VisionLevel && slot <= LampLevel;
+
+        internal void SetOptics(int lamps, int goggles, int slot, bool active)
+        {
+            data.lampLevel = Mathf.Clamp(lamps, 0, 3);
+            data.visionLevel = Mathf.Clamp(goggles, 0, 2);
+            ReceiveOptic(OwnsOptic(slot) ? slot : 0, active);
+        }
+
+        // Public appearance from the host can arrive before the private inventory.
+        internal void ReceiveOptic(int slot, bool active)
+        {
+            data.optic = slot is >= -2 and <= 3 ? slot : 0;
+            data.opticOn = active && Optic != 0;
+            UpdateLightDetection();
+        }
+
+        private void UpdateLightDetection()
+        {
+            LightDetectionBonus = !OpticOn || health.IsDead ? 0 : Optic switch
+            {
+                1 => .2f, 2 => .35f, 3 => .5f, _ => 0
+            };
+        }
+
+        private void PowerDown()
+        {
+            if (!OpticOn) return;
+            ReceiveOptic(Optic, false);
+            if (OnlineCargo == null && !motor.RemoteAvatar) Save();
+        }
+
+        internal void RequestEquipment(string action, int slot)
+        {
+            if (OnlineCargo != null) OnlineCargo(action, slot);
+            else EquipmentAction(action, slot);
+        }
+
+        private bool EquipmentAction(string action, int slot)
+        {
+            if (OnlineCargo != null || health.IsDead || !motor.enabled) return false;
+            if (action == "powerOptic")
+            {
+                if (Time.time < nextSwitch || !OwnsOptic(Optic) || (slot != 0 && slot != Optic) ||
+                    OpticOn == (slot != 0)) return false;
+                nextSwitch = Time.time + .15f;
+                ReceiveOptic(Optic, slot != 0);
+                Save();
+                return true;
+            }
+            if (action is "deckLight" or "floodlight")
+            {
+                bool flood = action == "floodlight";
+                if (Time.time < (flood ? nextFloodSwitch : nextDeckSwitch) || slot is < 0 or > 1 ||
+                    Focus != (flood ? Station.Floodlight : Station.DeckLight)) return false;
+                var shared = Boat.Storage;
+                if ((flood ? shared.floodLit : shared.deckLit) == (slot == 1)) return false;
+                if (flood) shared.floodLit = slot == 1;
+                else shared.deckLit = slot == 1;
+                if (flood) nextFloodSwitch = Time.time + .25f;
+                else nextDeckSwitch = Time.time + .25f;
+                Boat.SaveHold();
+                return true;
+            }
+
+            if (!Near(Station.Gear)) return false;
+            switch (action)
+            {
+                case "refrigerate":
+                    int price = Boat.ChillPrice;
+                    if (!Boat.HasCrownfin || slot != Boat.ChillLevel || price <= 0 || Balance < price) return false;
+                    data.balance -= price;
+                    Boat.Storage.chillLevel = slot + 1;
+                    Boat.SaveHold();
+                    break;
+                case "buyOptic":
+                    int cost = OpticPrice(slot);
+                    if (cost <= 0 || slot != (slot > 0 ? LampLevel + 1 : -VisionLevel - 1) || Balance < cost) return false;
+                    data.balance -= cost;
+                    SetOptics(slot > 0 ? slot : LampLevel, slot < 0 ? -slot : VisionLevel, slot, false);
+                    break;
+                case "equipOptic":
+                    if (Optic == slot || slot != 0 && !OwnsOptic(slot)) return false;
+                    ReceiveOptic(slot, false);
+                    break;
+                default: return false;
+            }
+            Save();
+            Sold?.Invoke();
+            return true;
+        }
+    }
+}

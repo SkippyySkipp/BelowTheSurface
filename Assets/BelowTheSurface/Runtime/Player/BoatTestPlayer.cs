@@ -543,6 +543,18 @@ namespace BelowTheSurface.Player
         [SerializeField, Min(0)] private float rescueMinimumOxygen = 10;
         internal bool EmergencyPull { get; private set; }
         internal bool Pulling => EmergencyPull || Helpers > 0;
+        private Vector3 tow;
+        private float contactUntil, latchSpeed;
+        internal bool Struggling => Time.time < contactUntil && !Climbing && !Pulling && IsSwimming;
+
+        // Short lease renewed by host simulation or fresh snapshots. A lost release
+        // packet can never leave a diver stuck after the connection closes.
+        internal void PredatorContact(bool held, Vector3 pull = default, float mobility = 0)
+        {
+            contactUntil = held ? Time.time + .65f : 0;
+            tow = pull;
+            latchSpeed = mobility;
+        }
 
         private float RetrievalSpeed(Boats.BoatPrefab boat, int hands) =>
             (pullSpeed + perHelper * Mathf.Max(0, hands - 1)) * Boats.BoatPrefab.Factor(boat.Storage.rescueLevel);
@@ -604,6 +616,12 @@ namespace BelowTheSurface.Player
                     delta.y = Mathf.Max(0, delta.y - 1.5f);
                 movementVelocity = Vector3.zero;
                 SwimStep(Vector3.ClampMagnitude(delta, RetrievalSpeed(rescueBoat, Helpers) * stepSeconds));
+                return;
+            }
+            if (Struggling)
+            {
+                movementVelocity = tow + desiredVelocity * (swimFactor * latchSpeed);
+                SwimStep(movementVelocity * stepSeconds);
                 return;
             }
             // Scale only the active downward stroke, before terrain and pressure checks.

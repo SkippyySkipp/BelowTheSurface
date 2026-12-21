@@ -83,7 +83,7 @@ Shader "BelowTheSurface/TradeSky"
                 cloud += bank.b*(.08+.55*pow(s,4))*sunlight*day*(1-storm);
                 cloud = lerp(cloud,_Horizon,.21*(1-bank.g));
                 sky = lerp(sky,cloud,bank.a);
-                return half4(lerp(_Horizon,sky,smoothstep(-.008,.075,d.y)),1);
+                return half4(lerp(_Horizon,sky*(1-.52*storm),smoothstep(-.008,.075,d.y)),1);
             }
             ENDHLSL
         }

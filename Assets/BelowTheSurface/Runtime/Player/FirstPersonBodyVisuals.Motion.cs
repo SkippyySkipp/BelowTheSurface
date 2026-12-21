@@ -16,7 +16,7 @@ namespace BelowTheSurface.Player
         private Vector3 deckShift;
         private Quaternion workFacing = Quaternion.identity;
         private int lastWork;
-        private bool HandsBusy => movement.Climbing || work > .05f || Treating;
+        private bool HandsBusy => movement.Struggling || movement.Climbing || work > .05f || Treating;
         private float Age => Time.time - actionStart;
         private bool Treating => motion == Motion.Treat && Age < TreatmentSeconds && kit;
         private static float Ease(float start, float end, float t) =>
@@ -113,6 +113,8 @@ namespace BelowTheSurface.Player
             body.localRotation = Quaternion.Slerp(Quaternion.identity,
                 Quaternion.Inverse(transform.rotation)*workFacing,task) *
                 Quaternion.Euler(lean,0,-turn*stride*4 + swim*Sin(swimPhase)*6*strokePower);
+            if (movement.Struggling)
+                body.localRotation *= Quaternion.Euler(6*Sin(Time.time*8), 16*Sin(Time.time*4), 13*Cos(Time.time*5));
             Vector3 pivot = Vector3.up * ((ThirdPerson ? .98f : 1.36f)*bodyScale);
             Vector3 bob = new Vector3(.022f*Sin(phase)*gait+.009f*sway*(1-stride),
                 lift-drop+swim*(.043f*breath+.01f*Cos(swimPhase*2)), -.052f-.09f*compress);
@@ -137,6 +139,7 @@ namespace BelowTheSurface.Player
             if (!ThirdPerson)
             {
                 float amplitude = movement.SuitStress*profile.Catalog.vibrationMillimeters*.001f;
+                if (movement.Struggling && !movement.MenuOpen) amplitude += .008f;
                 Vector3 shake = new Vector3(Sin(Time.time*43),Sin(Time.time*57),0);
                 // Keep the eye above the working shoulder while turning the crank.
                 eyeOffset += transform.InverseTransformVector(RenderOffset+deckShift*task);

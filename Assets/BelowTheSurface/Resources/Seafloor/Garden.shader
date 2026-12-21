@@ -19,6 +19,8 @@ Shader "BelowTheSurface/Tidal Garden"
         Pass
         {
             HLSLPROGRAM
+            #pragma target 3.5
+            #include "../../Shaders/DiveBeams.hlsl"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
@@ -216,8 +218,9 @@ Shader "BelowTheSurface/Tidal Garden"
                 lit *= lerp(half3(.44,.81,1),half3(.94,1,1),sun);
                 // Retain some pigment in shadow and keep the luminous tips saturated.
                 float deep = smoothstep(70,90,_BTS_ViewerDepth);
-                lit += (1-_Colony)*deep*albedo*.112;
-                lit += _Colony * deep * albedo * (.22+.16*saturate(n.y));
+                lit += (1-_Colony)*deep*albedo*.112*light;
+                lit += _Colony * deep * light * albedo * (.22+.16*saturate(n.y));
+                lit += albedo * DiveBeams(p,n);
                 lit += (albedo+lerp(.055,.012,deep))*glow*lerp(2.4,1.67,deep);
                 lit += half3(.54,.94,1)*caustic*.16*light;
                 lit *= 1 - bed.r * half3(.96,.83,.69);
@@ -234,7 +237,7 @@ Shader "BelowTheSurface/Tidal Garden"
                     lit += ground * _Magma * heat * (half3(.39,.023,.004)*exp2(-vein*4) +
                         fissure*half3(2.1,.22+.23*heat,.012));
                 }
-                float visibility = exp2(-pow(dist*max(.037,unity_FogParams.x*.78),2));
+                float visibility = exp2(-pow(dist*max(.019,unity_FogParams.x*.78),2));
                 visibility *= 1-_LowDetail*smoothstep(26,39,dist);
                 float3 ray = normalize(p-_WorldSpaceCameraPos);
                 half up = saturate(ray.y*.8+.5);

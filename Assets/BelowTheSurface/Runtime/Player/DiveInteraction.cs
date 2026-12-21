@@ -128,6 +128,17 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
+            if (motor.enabled && !motor.ServerControlled && !motor.RemoteAvatar && !motor.MenuOpen &&
+                !inventory.IsOpen && !health.IsDead && keyboard != null)
+            {
+                bool lamp = keyboard.fKey.wasPressedThisFrame;
+                if (lamp || keyboard.nKey.wasPressedThisFrame)
+                {
+                    if (lamp ? profile.Optic > 0 : profile.Optic < 0)
+                        profile.RequestEquipment("powerOptic", profile.OpticOn ? 0 : profile.Optic);
+                    else ReceiveFeedback(lamp ? "Equip a lamp at Dive gear" : "Equip goggles at Dive gear");
+                }
+            }
             bool dropPressed = keyboard != null && keyboard[inventory.DropFishKey].wasPressedThisFrame &&
                 (!RescuePickerOpen || inventory.DropFishKey != Key.Q);
             if (!inventory.IsOpen && dropPressed && CanFeed)
@@ -174,6 +185,15 @@ namespace BelowTheSurface.Player
             if (!motor.IsSwimming)
             {
                 var focus = profile.Focus;
+                if (focus is FishingProfile.Station.DeckLight or FishingProfile.Station.Floodlight)
+                {
+                    bool flood = focus == FishingProfile.Station.Floodlight;
+                    bool on = flood ? profile.Boat.Storage.floodLit : profile.Boat.Storage.deckLit;
+                    if (pressed) profile.RequestEquipment(flood ? "floodlight" : "deckLight", on ? 0 : 1);
+                    Show(flood ? on ? "[E] Turn off floodlights" : "[E] Turn on floodlights" :
+                        on ? "[E] Turn off deck lights" : "[E] Turn on deck lights");
+                    return;
+                }
                 if (focus == FishingProfile.Station.Vacuum)
                 {
                     if (pressed && profile.HasVacuum)

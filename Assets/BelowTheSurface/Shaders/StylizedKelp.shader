@@ -27,6 +27,7 @@ Shader "BelowTheSurface/StylizedKelp"
             #pragma multi_compile_instancing
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "DiveBeams.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             TEXTURE2D(_BaseMap);
@@ -155,7 +156,7 @@ Shader "BelowTheSurface/StylizedKelp"
                 filtered *= lerp(half3(.79h, .94h, .91h), half3(.24h, .67h, .88h), deep);
                 half3 ambient = lerp(half3(.26h, .33h, .39h), half3(.09h, .16h, .23h), deep);
                 half3 direct = min(sun.color, 1.25h) * nearLight;
-                half3 color = filtered * (ambient + direct * (.19h + .64h * diffuse + transmission));
+                half3 color = filtered * (DiveBeams(input.positionWS,normal) + ambient * lerp(1,_BTS_DiveLight,_BTS_Underwater) + direct * (.19h + .64h * diffuse + transmission));
                 // Thin edges transmit light, with an occasional luminous midrib below the shelf.
                 half across = abs(frac(input.uv.x * 2) - .5h);
                 half margin = smoothstep(.33h,.47h,across);

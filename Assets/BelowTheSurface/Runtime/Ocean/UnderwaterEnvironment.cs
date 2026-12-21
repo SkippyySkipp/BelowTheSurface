@@ -31,6 +31,19 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Min(.1f)] private float dayMinutes = 20;
         [SerializeField, Range(0, 24)] private float startHour = 9;
         private Material cycleSky, originalSky;
+        [Header("Submerged visibility")]
+        [SerializeField] private AnimationCurve naturalLight = new(
+            new Keyframe(0,1), new Keyframe(15,.94f), new Keyframe(40,.46f),
+            new Keyframe(80,.14f), new Keyframe(150,.045f), new Keyframe(230,.016f),
+            new Keyframe(330,.007f), new Keyframe(450,.0018f));
+        [SerializeField, Range(.01f,.06f)] private float litFogLimit = .019f;
+        private Inventory.FishingProfile observer;
+        private FilmGrain grain;
+        private Vignette vignette;
+        private int vision;
+        private Volume opticalGrade;
+        private LayerMask originalVolumeMask;
+        private ColorAdjustments opticalColor;
         private float ambientIntensity;
         private Color initialEquator, initialGround;
         private static readonly int SurfaceLight = Shader.PropertyToID("_BTS_SurfaceLight");
@@ -51,6 +64,27 @@ namespace BelowTheSurface.Ocean
             surfaceGrade.isGlobal = true;
             bloom = surfaceGrade.profile.Add<Bloom>();
             surfaceColor = surfaceGrade.profile.Add<ColorAdjustments>();
+            if (viewer) observer = viewer.GetComponentInParent<Inventory.FishingProfile>();
+            if (observer && cameraData)
+            {
+                // Isolate the optical grade from the default volume mask used by
+                // the menu, secondary views and HUD. Only the local eye opts in.
+                var mount = new GameObject("Personal optics");
+                mount.transform.SetParent(transform,false);
+                mount.layer = LayerMask.NameToLayer("Divers");
+                originalVolumeMask = cameraData.volumeLayerMask;
+                cameraData.volumeLayerMask = originalVolumeMask.value | (1 << mount.layer);
+                opticalGrade = mount.AddComponent<Volume>();
+                opticalGrade.isGlobal = true;
+                opticalGrade.priority = surfaceGrade.priority + 1;
+                opticalGrade.weight = 0;
+                grain = opticalGrade.profile.Add<FilmGrain>();
+                grain.intensity.Override(.16f);
+                vignette = opticalGrade.profile.Add<Vignette>();
+                vignette.intensity.Override(.21f);
+                vignette.smoothness.Override(.52f);
+                opticalColor = opticalGrade.profile.Add<ColorAdjustments>();
+            }
             surfaceColor.contrast.Override(7f);
             surfaceColor.postExposure.Override(-.10f);
         }
@@ -88,20 +122,26 @@ namespace BelowTheSurface.Ocean
             float angle = Mathf.Repeat(startHour / 24f + solar / (60f * Mathf.Max(.1f, dayMinutes)), 1f) * 360 - 90;
             float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.12f, .45f, altitude));
-            float brightness = Mathf.Lerp(.12f, 1, light) * Mathf.Lerp(1, .38f, OceanRenderer.Storm);
+            float brightness = Mathf.Lerp(.12f, 1, light) * Mathf.Lerp(1, .21f, OceanRenderer.Storm);
             var rotation = Quaternion.Euler(angle, sunRotation.eulerAngles.y, 0);
             Vector3 toSun = rotation * Vector3.back;
             sun.transform.rotation = altitude < 0 ? Quaternion.Euler(angle + 180, sunRotation.eulerAngles.y, 0) : rotation;
             if (submerged)
             {
-                float visibility = Mathf.Lerp(.23f, 1, brightness);
+                float ambient = Mathf.Clamp01(naturalLight.Evaluate(depth)) * brightness;
+                float visibility = Mathf.Max(ambient, vision == 2 ? .98f : vision == 1 ? .71f : 0);
                 Shader.SetGlobalFloat(DiveLight, visibility);
                 RenderSettings.fogColor *= Mathf.Sqrt(visibility);
-                UpdateDive(seconds, depth, brightness, altitude, quality);
-                sun.intensity *= brightness;
-                RenderSettings.ambientLight *= brightness;
-                if (causticLight) causticLight.intensity *= brightness;
-                RenderSettings.ambientIntensity = ambientIntensity * brightness;
+                float limit = vision > 0 ? litFogLimit * .8f :
+                    observer && observer.OpticOn ? litFogLimit : .033f;
+                RenderSettings.fogDensity = Mathf.Min(limit, RenderSettings.fogDensity * (1+.4f*OceanRenderer.Storm));
+                UpdateDive(seconds, depth, ambient, altitude, quality);
+                sun.intensity *= ambient;
+                RenderSettings.ambientLight *= visibility;
+                if (vision > 0)
+                    RenderSettings.ambientLight += new Color(.42f,.49f,.51f) * (visibility-ambient);
+                if (causticLight) causticLight.intensity *= ambient;
+                RenderSettings.ambientIntensity = ambientIntensity * visibility;
                 return;
             }
 
@@ -111,7 +151,7 @@ namespace BelowTheSurface.Ocean
             Color Palette(Color night, Color noon, Color twilight, Color storm)
             {
                 var clear = Color.Lerp(Color.Lerp(night, noon, day), twilight, dusk);
-                return Color.Lerp(clear, storm * Mathf.Lerp(.32f, 1, day), gale);
+                return Color.Lerp(clear, storm * Mathf.Lerp(.16f, .48f, day), gale);
             }
 
             // Linear sky radiance. Send the same horizon to distant water and fog.
@@ -135,7 +175,7 @@ namespace BelowTheSurface.Ocean
             sun.color = Color.Lerp(Color.Lerp(new Color(.46f,.68f,1), initialSunColor, day),
                 new Color(1,.57f,.29f), dusk);
             sun.color = Color.Lerp(sun.color, new Color(.71f,.95f,.96f), gale);
-            sun.intensity = initialSunIntensity * Mathf.Lerp(.31f, 1.37f, day) * Mathf.Lerp(1,.39f,gale);
+            sun.intensity = initialSunIntensity * Mathf.Lerp(.31f, 1.37f, day) * Mathf.Lerp(1,.18f,gale);
         }
 
         private void Awake()
@@ -364,8 +404,19 @@ namespace BelowTheSurface.Ocean
                 var display = Player.DiveDisplay.Active;
                 int quality = display ? display.GraphicsQuality : 2;
                 // Only strong HDR highlights should bloom on a dive. Keep surface grading above water.
+                // Only the scene viewer owns the grade. Replica divers have disabled cameras.
+                vision = underwater && observer && observer.OpticOn ? Mathf.Max(0,-observer.Optic) : 0;
+                bool green = vision == 1;
                 surfaceGrade.weight = quality == 0 ? 0 : 1;
                 surfaceColor.active = !underwater;
+                if (opticalGrade)
+                {
+                    opticalGrade.weight = vision > 0 ? 1 : 0;
+                    grain.active = vignette.active = green;
+                    opticalColor.colorFilter.Override(green ? new Color(.29f,1,.42f) : Color.white);
+                    opticalColor.saturation.Override(green ? -42 : 0);
+                    opticalColor.postExposure.Override(green ? .84f : .47f);
+                }
                 bloom.threshold.Override(underwater ? 1.5f : .94f);
                 bloom.intensity.Override(underwater ? .48f : .21f);
                 bloom.scatter.Override(underwater ? .64f : .55f);
@@ -388,6 +439,15 @@ namespace BelowTheSurface.Ocean
             {
                 if (sun) sun.transform.rotation = sunRotation;
                 if (cameraData) cameraData.antialiasing = originalAA;
+                if (opticalGrade)
+                {
+                    if (cameraData) cameraData.volumeLayerMask = originalVolumeMask;
+                    opticalGrade.enabled = false;
+                    var optics = opticalGrade.profile;
+                    foreach (var effect in optics.components) Destroy(effect);
+                    Destroy(optics);
+                    Destroy(opticalGrade.gameObject);
+                }
                 if (surfaceGrade)
                 {
                     surfaceGrade.enabled = false;

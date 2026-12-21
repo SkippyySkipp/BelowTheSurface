@@ -6,7 +6,7 @@ using UnityEngine.Rendering;
 namespace BelowTheSurface.Ocean
 {
     /// <summary>Each zone starts at its threshold and ends at the next. The last has no floor.</summary>
-    public sealed class FishSchool : MonoBehaviour
+    public sealed partial class FishSchool : MonoBehaviour
     {
         [System.Serializable]
         public struct Population
@@ -45,6 +45,16 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Min(10)] internal float anglerDepth = 40;
         [SerializeField, Min(10)] internal float predatorInterval = 26;
         [SerializeField, Range(0, 50)] internal float pearlOxygen = 18;
+        [Header("Abyssal angler")]
+        [SerializeField, Range(8,16)] internal float anglerDetection = 11;
+        [SerializeField, Range(1,8)] internal float anglerStalk = 3.7f;
+        [SerializeField, Range(.8f,4)] internal float anglerWarning = 1.6f;
+        [SerializeField, Range(.35f,1.5f)] internal float anglerLock = .6f;
+        [SerializeField, Range(.8f,3)] internal float anglerDashSeconds = 1.4f;
+        [SerializeField, Range(8,18)] internal float anglerSpeed = 13;
+        [SerializeField, Range(0,3)] internal float anglerDamageMultiplier = 1.3f;
+        [SerializeField, Range(0,1)] internal float anglerShake = .85f;
+        [SerializeField, Range(0,1)] internal float anglerDarkness = .94f;
         public IReadOnlyList<Zone> Zones => zones;
         public IReadOnlyList<Transform> OnlineObservers { get; set; }
         public bool Replica { get; private set; }
@@ -605,6 +615,7 @@ namespace BelowTheSurface.Ocean
 
         public bool Drop(PlayerInventory inventory, Transform eye, bool swimming)
         {
+            if (Replica) return false;
             var slot = inventory.SelectedSlot;
             if (slot == null || slot.Catches.Count == 0 || !slot.Item.HeldModel) return false;
             if (OnlineObservers != null && drops.Count >= 96) return false;
@@ -701,8 +712,9 @@ namespace BelowTheSurface.Ocean
         {
             point = default;
             lifted = null;
+            if (Replica || index < 0 || index >= drops.Count) return false;
             var drop = drops[index];
-            if (Replica || !drop.body) return false;
+            if (!drop.body) return false;
             point = drop.body.position;
             if (inventory.TryGetComponent<FishingProfile>(out var diver) && !diver.CanReach(drop.body.position)) return false;
             var stack = drop.stack;

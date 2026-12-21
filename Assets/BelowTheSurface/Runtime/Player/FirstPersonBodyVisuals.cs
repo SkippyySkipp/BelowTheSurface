@@ -140,6 +140,8 @@ namespace BelowTheSurface.Player
             left.sleeve.SetParent(harness);
             right.sleeve.SetParent(harness);
             body.Find("Hood").SetParent(harness);
+            lensCenter = harness.Find("Hood").InverseTransformPoint(body.TransformPoint(new Vector3(0,1.609f,0)));
+            chestCenter = harness.InverseTransformPoint(body.TransformPoint(new Vector3(0,1.33f,0)));
             left.thigh.gameObject.SetActive(showLegs);
             right.thigh.gameObject.SetActive(showLegs);
 
@@ -182,6 +184,8 @@ namespace BelowTheSurface.Player
 
         private void OnDisable()
         {
+            if (mainBeam) mainBeam.gameObject.SetActive(false);
+            if (fillBeam) fillBeam.gameObject.SetActive(false);
             if (ripple) ripple.gameObject.SetActive(false);
             if (rescueLine) rescueLine.enabled = false;
             if (body && !ThirdPerson && view) view.localPosition = cameraRest;
@@ -328,6 +332,7 @@ namespace BelowTheSurface.Player
             UpdateSuit();
             UpdateOverlapFade();
             AnimateDiver(dt);
+            UpdateOptic();
             UpdateRescueLine();
             UpdateAttractor(movement.RemoteAvatar ? NetworkAttractor : profile.ActiveAttractor);
             UpdateHose(!HandsBusy && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand));

@@ -8,13 +8,18 @@ namespace BelowTheSurface.Ocean
     // skull, a hinged lower lip and a travelling wave down the spine towards -Z.
     internal sealed class DeepPredatorVisual : MonoBehaviour
     {
-        private const int Jaw = 8, Lure = 9;
-        private const float Hinge = .94f;
+        internal const int Jaw = 8, Lure = 9;
+        internal const float Hinge = .94f;
         private readonly Transform[] joints = new Transform[Lure + 1];
         private readonly Mesh[] shapes = new Mesh[2];
         private SkinnedMeshRenderer body;
         private Texture2D palette, glow;
-        private Material skin;
+        private Material skin, abyss, halo;
+        private Mesh quad;
+        private Transform bulb;
+        private Light spill;
+        private float snap, approach;
+        private bool charging;
         private float phase, gape;
 
         private static Vector3 Pivot(int i) => i switch
@@ -24,6 +29,12 @@ namespace BelowTheSurface.Ocean
             Lure => new Vector3(0, .88f, -1),
             _ => Vector3.back * (1 + .5f * i)
         };
+
+        private void OnEnable()
+        {
+            approach = gape = snap = 0;
+            charging = false;
+        }
 
         private void BuildRig()
         {
@@ -53,30 +64,85 @@ namespace BelowTheSurface.Ocean
             body.shadowCastingMode = ShadowCastingMode.Off;
         }
 
-        internal void Pose(bool angler, bool threatening, bool rushing)
+        private void BuildAngler()
         {
-            if (Application.isBatchMode) return;
+            var bind = new Matrix4x4[joints.Length];
+            for (int i=0; i<bind.Length; i++) bind[i]=Matrix4x4.Translate(-Pivot(i));
+            shapes[1] = new AnglerMesh().Make(bind);
+            abyss = new Material(Resources.Load<Shader>("Abyss/Angler"));
+            halo = new Material(Resources.Load<Shader>("Abyss/AnglerWater"));
+            quad = Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            bulb = new GameObject("Bioluminescent esca").transform;
+            bulb.SetParent(joints[Lure],false);
+            bulb.localPosition = AnglerMesh.Bulb-Pivot(Lure);
+            spill = bulb.gameObject.AddComponent<Light>();
+            spill.type = LightType.Point;
+            spill.shadows = LightShadows.None;
+            spill.color = new Color(.14f,.88f,1);
+            spill.range = 4.2f;
+        }
+
+        internal void Pose(bool angler, bool threatening, bool rushing, Camera observer)
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             if (!body) BuildRig();
             int index = angler ? 1 : 0;
-            if (!shapes[index]) shapes[index] = new Shape(angler).Make();
+            if (!shapes[index])
+            {
+                if (angler) BuildAngler();
+                else shapes[0] = new EelShape().Make();
+            }
+            if (bulb && bulb.gameObject.activeSelf != angler) bulb.gameObject.SetActive(angler);
             if (body.sharedMesh != shapes[index])
             {
                 body.sharedMesh = shapes[index];
-                body.localBounds = new Bounds(new Vector3(0, .4f, -2.3f), new Vector3(6, 5, 6.5f));
+                body.sharedMaterial = angler ? abyss : skin;
+                approach = gape = snap = 0;
+                charging = false;
+                body.localBounds = new Bounds(new Vector3(0, .4f, -2.3f), new Vector3(8, 6.8f, 8));
             }
 
             float dt = Mathf.Min(.1f, Time.deltaTime);
             phase += dt * (angler ? 2.3f : 4.4f) * (rushing ? 2.3f : threatening ? 1.4f : 1);
-            gape = Mathf.MoveTowards(gape, rushing ? 1 : threatening ? .76f : 0, dt * 4);
+            if (angler && charging && !rushing) snap = 1;
+            charging = angler && rushing;
+            snap = Mathf.MoveTowards(snap,0,dt*2.6f);
+            float open = rushing ? 1 : threatening ? .76f : 0;
+            float rate = angler ? (snap > .6f ? 10 : rushing ? 5 : 1.6f) : 4;
+            gape = Mathf.MoveTowards(gape,open,dt*rate);
             joints[0].localRotation = Quaternion.Euler(-4 * gape, 2 * Mathf.Sin(phase), 4 * Mathf.Sin(.56f * phase));
             for (int i = 1; i < Jaw; i++)
             {
                 float bend = angler ? Mathf.Max(0, 5 * i - 15) : 14 + 1.6f * i;
                 joints[i].localRotation = Quaternion.Euler(0, bend * Mathf.Sin(phase - i * 1.19f), 0);
             }
-            joints[Jaw].localRotation = Quaternion.Euler(4 + (angler ? 26 : 38) * gape + 3 * Mathf.Sin(phase), 0, 0);
-            if (angler) joints[Lure].localRotation = Quaternion.Euler(5 * Mathf.Sin(phase), 0, 8 * Mathf.Cos(.75f * phase));
-            skin.SetColor("_EmissionColor", Color.white * (1.5f + gape + .25f * Mathf.Cos(phase)));
+            joints[Jaw].localRotation = Quaternion.Euler(4 + (angler ? 39 : 38) * gape + 3 * Mathf.Sin(phase), 0, 0);
+            if (!angler)
+            {
+                skin.SetColor("_EmissionColor", Color.white * (1.5f + gape + .25f * Mathf.Cos(phase)));
+                return;
+            }
+            joints[Lure].localRotation = Quaternion.Euler(7*Mathf.Sin(phase)-16*gape, 0, 9*Mathf.Cos(.75f*phase));
+            approach += dt;
+            float reveal = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.64f,2.57f,approach));
+            if (threatening) reveal = Mathf.Max(reveal,Mathf.Clamp01(gape*2));
+            abyss.SetFloat("_Reveal",reveal);
+            float pulse = Mathf.SmoothStep(0,1,approach*3) * (1.13f + .29f*Mathf.Cos(phase) + .09f*Mathf.Sin(phase*2)) * (1-.39f*gape);
+            abyss.SetFloat("_Pulse",pulse);
+            abyss.SetFloat("_Threat",gape);
+            abyss.SetVector("_Bulb",bulb.position);
+            float distance = observer ? (observer.transform.position-bulb.position).magnitude : 100;
+            var display = Player.DiveDisplay.Active;
+            spill.enabled = distance < 12 && (!display || display.GraphicsQuality >= 2);
+            spill.intensity = pulse * 2.2f;
+            float nearFade = Mathf.InverseLerp(.5f,2,distance);
+            if (nearFade > 0 && pulse > 0 && distance < 27)
+            {
+                halo.SetFloat("_Flare",pulse*nearFade*Mathf.InverseLerp(27,12,distance));
+                var draw = new RenderParams(halo) { camera=observer, shadowCastingMode=ShadowCastingMode.Off, receiveShadows=false };
+                Graphics.RenderMesh(draw,quad,0,Matrix4x4.TRS(bulb.position,observer.transform.rotation,
+                    Vector3.one*4.25f));
+            }
         }
 
         private void OnDestroy()
@@ -85,6 +151,8 @@ namespace BelowTheSurface.Ocean
             if (palette) Destroy(palette);
             if (glow) Destroy(glow);
             if (skin) Destroy(skin);
+            if (abyss) Destroy(abyss);
+            if (halo) Destroy(halo);
         }
 
         private enum Paint { Ink, Hide, Scale, Belly, Fin, Throat, Gum, Fang, Cyan, Amber, Hot }
@@ -104,16 +172,14 @@ namespace BelowTheSurface.Ocean
             return map;
         }
 
-        private sealed class Shape
+        private sealed class EelShape
         {
-            private readonly bool angler;
             private readonly List<Vector3> vertices = new();
             private readonly List<Vector2> uv = new();
             private readonly List<BoneWeight> weights = new();
             private readonly List<int> indices = new();
             private int hinge;
 
-            public Shape(bool angler) => this.angler = angler;
 
             private void Vertex(Vector3 p, Paint colour)
             {
@@ -168,19 +234,18 @@ namespace BelowTheSurface.Ocean
                 new(1,0), new(.98f,-.21f), new(.9f,-.45f), new(.7f,-.72f), new(.38f,-.94f), new(0,-1)
             };
             private static readonly float[] Eel = { .25f,.235f,.22f,.21f,.19f,.165f,.132f,.1f,.065f,.03f,0 };
-            private static readonly float[] Angler = { 1.13f,1.17f,1.1f,.94f,.74f,.54f,.36f,.21f,.14f,.12f,0 };
 
             private void Flank(int side)
             {
-                var widths = angler ? Angler : Eel;
+                var widths = Eel;
                 var normal = Vector3.right * side;
-                var hide = angler ? Paint.Hide : Paint.Scale;
+                var hide = Paint.Scale;
                 Vector3 Ring(int i, int j) => new(side * Arc[j].x * widths[i],
-                    Arc[j].y * widths[i] * (angler ? .92f : 1.14f), -1.25f - .36f * i);
-                Vector3 Hood(int j) => new(side * Arc[j].x * (angler ? 1.06f : .246f),
-                    Arc[j].y * (angler ? 1.04f : .26f), -.38f - .56f * Arc[j].x * Arc[j].x);
-                Vector3 Lip(int j) => new(side * Arc[j].x * (angler ? .93f : .2f),
-                    Arc[j].y * (angler ? .54f : .104f), -Hinge * Mathf.Pow(Arc[j].x, angler ? 4 : 2));
+                    Arc[j].y * widths[i] * 1.14f, -1.25f - .36f * i);
+                Vector3 Hood(int j) => new(side * Arc[j].x * .246f,
+                    Arc[j].y * .26f, -.38f - .56f * Arc[j].x * Arc[j].x);
+                Vector3 Lip(int j) => new(side * Arc[j].x * .2f,
+                    Arc[j].y * .104f, -Hinge * Mathf.Pow(Arc[j].x, 2));
                 Vector3 Gum(int j) => Vector3.Scale(Lip(j), new Vector3(.91f, .83f, 1));
                 var throat = Vector3.back * 1.2f;
                 for (int j = 0; j < Arc.Length - 1; j++)
@@ -201,7 +266,7 @@ namespace BelowTheSurface.Ocean
                         var b = Vector3.Lerp(Gum(j), Gum(k), t * .5f + .41f);
                         var mid = .5f * (a + b);
                         float length = Mathf.Abs(mid.y) * (t == 0 ? 1.18f : .72f);
-                        Spike(a, b, mid + Vector3.back * (angler ? .09f : .024f),
+                        Spike(a, b, mid + Vector3.back * .024f,
                             mid + new Vector3(-side * .16f, lower ? 1 : -1, -.29f) * length, Paint.Fang);
                     }
                     hinge = 0;
@@ -209,61 +274,35 @@ namespace BelowTheSurface.Ocean
                     for (int i = 0; i < tail; i++)
                     {
                         var colour = j < 2 ? Paint.Hide : j >= 7 ? Paint.Belly : hide;
-                        if (j == 4 && i % 4 != 3) colour = angler ? Paint.Fin : Paint.Cyan;
+                        if (j == 4 && i % 4 != 3) colour = Paint.Cyan;
                         Quad(Ring(i,j), Ring(i,k), Ring(i+1,k), Ring(i+1,j), outwards, colour);
                     }
                     Face(Ring(tail,j), Ring(tail,k), Ring(tail + 1,j), outwards, hide);
                 }
 
-                float r = angler ? .205f : .069f;
+                float r = .069f;
                 var eye = Hood(2);
                 var look = (normal * .55f + Vector3.forward * .83f) * r;
                 Orb(eye, Vector3.one * r, Paint.Ink);
-                Orb(eye + look * .51f, Vector3.one * (.69f * r), angler ? Paint.Amber : Paint.Cyan);
+                Orb(eye + look * .51f, Vector3.one * (.69f * r), Paint.Cyan);
                 Orb(eye + look * 1.05f, new Vector3(.16f,.52f,.16f) * r, Paint.Ink);
                 Spike(Hood(1), Hood(2), Ring(0,2), eye + new Vector3(side, 2.3f, -2) * r, hide);
-                if (angler)
-                    for (int i = 0; i < 3; i++)
-                        Spike(Ring(i,5), Ring(i,7), Ring(i+1,6),
-                            new Vector3(side * (1.9f - .17f * i), -.35f - .32f * i, -2.86f - .18f * i), Paint.Fin);
-            }
-
-            private void Lantern()
-            {
-                hinge = Lure;
-                Vector3 Stem(int i) => new(0, .88f + 1.13f * Mathf.Sin(i * Mathf.PI / 11),
-                    -.39f - .61f * Mathf.Cos(i * Mathf.PI / 11));
-                Vector3 Edge(int i, int j) => Stem(i) + .037f * (Vector3.right * Mathf.Cos(j * Mathf.PI / 3) +
-                    Vector3.Cross(Stem(i+1) - Stem(i-1), Vector3.right).normalized * Mathf.Sin(j * Mathf.PI / 3));
-                for (int i = 0; i < 9; i++)
-                for (int j = 0; j < 6; j++)
-                    Quad(Edge(i,j), Edge(i+1,j), Edge(i+1,j+1), Edge(i,j+1), Edge(i,j) - Stem(i), Paint.Fin);
-                Orb(Stem(9), new Vector3(.16f,.23f,.16f), Paint.Amber);
-                Orb(Stem(9) + Vector3.down * .12f, Vector3.one * .115f, Paint.Hot);
-                hinge = 0;
             }
 
             public Mesh Make()
             {
                 Flank(-1);
                 Flank(1);
-                var widths = angler ? Angler : Eel;
+                var widths = Eel;
                 for (int i = 0; i < 9; i++)
                 {
-                    var basePoint = new Vector3(0, widths[i] * (angler ? .8f : 1), -1.25f - .36f * i);
+                    var basePoint = new Vector3(0, widths[i], -1.25f - .36f * i);
                     var ridge = Vector3.right * widths[i] * .22f;
                     Spike(basePoint - ridge, basePoint + ridge, basePoint + Vector3.back * .48f,
                         basePoint + new Vector3(0, widths[i] * (i % 2 == 0 ? .72f : .47f), -.56f),
-                        angler ? Paint.Fin : Paint.Scale);
+                        Paint.Scale);
                 }
-                if (angler)
-                {
-                    Lantern();
-                    for (int side = -1; side <= 1; side += 2)
-                        Spike(new(-.09f,0,-4), new(.09f,0,-4), new(0,side * .05f,-4.78f),
-                            new(0,side * .72f,-5.08f), Paint.Fin);
-                }
-                var mesh = new Mesh { name = angler ? "Abyssal angler" : "Ribbon eel" };
+                var mesh = new Mesh { name = "Ribbon eel" };
                 mesh.SetVertices(vertices);
                 mesh.SetUVs(0, uv);
                 mesh.SetTriangles(indices, 0);

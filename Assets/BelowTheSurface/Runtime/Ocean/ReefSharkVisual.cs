@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 
 namespace BelowTheSurface.Ocean
 {
-    // +Z is the nose. The host moves the root, only the six visual bones swim.
+    // +Z is the nose. The host moves the root, the jaw and fins move locally.
     internal sealed class ReefSharkVisual : MonoBehaviour
     {
         private Transform[] rig;
@@ -15,7 +15,7 @@ namespace BelowTheSurface.Ocean
 
         private void Awake()
         {
-            if (Application.isBatchMode) return;
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             Transform Bone(string label, Transform parent, float z, float x = 0, float y = 0)
             {
                 var bone = new GameObject(label).transform;
@@ -27,7 +27,8 @@ namespace BelowTheSurface.Ocean
             var spine = Bone("Spine", chest, -.06f);
             var stalk = Bone("Tail stalk", spine, -.51f);
             rig = new[] { chest, spine, stalk, Bone("Crescent tail", stalk, -.51f),
-                Bone("Left fin", chest, .44f, -.27f, -.12f), Bone("Right fin", chest, .44f, .27f, -.12f) };
+                Bone("Left fin", chest, .44f, -.27f, -.12f), Bone("Right fin", chest, .44f, .27f, -.12f),
+                Bone("Mandible", chest, 1.15f, 0,-.135f) };
 
             mesh = Shape.Make();
             mesh.bindposes = System.Array.ConvertAll(rig, joint => joint.worldToLocalMatrix * transform.localToWorldMatrix);
@@ -53,7 +54,7 @@ namespace BelowTheSurface.Ocean
             body.quality = SkinQuality.Bone2;
         }
 
-        internal void Animate(float time, float intensity)
+        internal void Animate(float time, float intensity, float open = 0)
         {
             if (rig == null) return;
             float effort = Mathf.Clamp01(intensity);
@@ -66,6 +67,8 @@ namespace BelowTheSurface.Ocean
             float bank = 5 * Mathf.Sin(.73f * phase) - 9 * effort;
             rig[4].localRotation = Quaternion.Euler(0, -6 * effort, -bank);
             rig[5].localRotation = Quaternion.Euler(0,  6 * effort,  bank);
+            rig[6].localRotation = Quaternion.Slerp(rig[6].localRotation,
+                Quaternion.Euler(29*open,0,0),1-Mathf.Exp(-Time.deltaTime*19));
         }
 
         private void OnDestroy()
@@ -140,12 +143,39 @@ namespace BelowTheSurface.Ocean
                 for (int j = 0; j < tones.Length; j++)
                 {
                     for (int i = 1; i < Sections.Length; i++)
+                    {
+                        wing = j >= 6 && i <= 3 ? 6 : 0;
                         Quad(At(i-1,j), At(i,j), At(i,j+1), At(i-1,j+1),
                             new Vector3(side, contour[j].y + contour[j+1].y, 0), tones[j]);
+                    }
+                    wing = j >= 6 ? 6 : 0;
                     Face(At(0,j), At(0,j+1), new Vector3(0,.015f,1.751f), Vector3.forward, tones[j]);
+                    wing = 0;
                     int tail = Sections.Length - 1;
                     Face(At(tail,j), At(tail,j+1), new Vector3(0,.047f,-1.25f), Vector3.back, tones[j]);
                 }
+
+                // Two independent dark palate surfaces and interlocking serrations
+                // along the seam. Keep the jaw hinge at the third station.
+                for (int row=0; row<2; row++)
+                {
+                    wing = row==0 ? 0 : 6;
+                    Vector3 inward = row==0 ? Vector3.down : Vector3.up;
+                    for (int i=1; i<=3; i++)
+                    {
+                        Vector3 a=At(i-1,6), b=At(i,6);
+                        Quad(a,b,new Vector3(0,b.y,b.z),new Vector3(0,a.y,a.z),inward,Paint.Tip);
+                        for (int k=0; k<4; k++)
+                        {
+                            Vector3 root=Vector3.Lerp(a,b,(k+.33f+row*.26f)/4);
+                            Vector3 tip=root+inward*(.035f+.009f*(k%2))-Vector3.forward*.014f;
+                            Vector3 width=(b-a)*.088f;
+                            Face(root-width,root+width,tip,Vector3.right*side,Paint.Glint);
+                            Face(root-width,root+width,tip,Vector3.left*side,Paint.Belly);
+                        }
+                    }
+                }
+                wing = 0;
 
                 // Fit the gills and smile directly to the same cross sections as the body.
                 Vector3 OnSide(int i, int j, float t) =>

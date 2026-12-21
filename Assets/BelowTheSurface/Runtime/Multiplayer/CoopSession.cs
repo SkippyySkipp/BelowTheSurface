@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Player-hosted worlds must agree on net catches and weighted movement.
-        private int Version => steam || lanGuest || lan != null ? 20 : 16;
+        private int Version => steam || lanGuest || lan != null ? 21 : 16;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
@@ -109,6 +109,7 @@ namespace BelowTheSurface.Multiplayer
             server = Environment.GetCommandLineArgs().Contains("-coop-server");
 #endif
             InitializeDives();
+            if (!server) boat.gameObject.AddComponent<BoatLighting>().Setup(boat, motor.View);
             if (server) StartServer();
             else if (SteamDiveLobby.Active && SteamDiveLobby.Active.HasLobby)
             {
@@ -330,6 +331,9 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDestroy()
         {
+            ReleaseContact();
+            if (foam) Destroy(foam);
+            if (anglerScare) Destroy(anglerScare);
             if (school) school.FoodScattered -= Distract;
             anchorRope?.Dispose();
             if (bronze) Destroy(bronze);

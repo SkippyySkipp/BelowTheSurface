@@ -100,7 +100,7 @@ namespace BelowTheSurface.Player
             leftGrip=rightGrip=.12f*(1-swim)+.27f*run;
             pullingLine=false;
             bool climb=movement.Climbing;
-            bool busy=climb || task>.01f;
+            bool busy=climb || movement.Struggling || task>.01f;
             if (busy && motion==Motion.Treat) actionStart=-10;
             bool treating=Treating;
             if (liftedItem && (busy || motion!=Motion.Grab || Age>=.8f))
@@ -128,7 +128,16 @@ namespace BelowTheSurface.Player
             // Use a virtual eye for replicas so tool arcs also follow their replicated look.
             Vector3 eye=ThirdPerson ? harness.position+Vector3.up*.54f+transform.forward*.06f : view.position;
             bool vacuum=ThirdPerson ? NetworkVacuum : profile.VacuumInHand;
-            if (climb) Mantle();
+            if (movement.Struggling)
+            {
+                for (int sign=-1; sign<=1; sign+=2)
+                {
+                    float t=Time.time*9+sign*1.35f;
+                    Vector3 hand=new(sign*(.24f+.085f*Sin(t)),-.22f+.12f*Cos(t),.39f+.1f*Sin(t));
+                    Reach(sign<0 ? left : right,eye+sight*hand,sight*Quaternion.Euler(-75+18*Cos(t),-sign*15,-sign*39),1,.61f+.35f*Sin(t));
+                }
+            }
+            else if (climb) Mantle();
             else if (busy) WorkDeck(task,crank);
             else if (treating) Treat(eye,sight);
             else

@@ -30,11 +30,14 @@ namespace BelowTheSurface.Boats
         {
             public List<Cargo> contents = new();
             public bool crownfin;
+            public bool deckLit, floodLit;
+            public int chillLevel;
             public int legacyCount, legacyValue, revision;
             public int capacityLevel, crownfinStorageLevel, lengthLevel, speedLevel, rescueLevel, dropLevel, reelLevel;
         }
 
         [Header("Crownfin upgrade")]
+        [SerializeField] internal Ocean.BeamSettings flood = new(19,76,36,new Color(.43f,.85f,1));
         [SerializeField] private Transform hullVisuals;
         internal MeshRenderer RiggingSource => hullVisuals
             ? hullVisuals.Find("Tidefin_LOD0")?.GetComponent<MeshRenderer>() : null;
@@ -52,6 +55,10 @@ namespace BelowTheSurface.Boats
             1 => "Tidefin", 2 => "Crownfin", _ => $"boat tier {tier}"
         };
         internal bool HasCrownfin => Storage.crownfin;
+        internal int ChillLevel => HasCrownfin ? Mathf.Clamp(Storage.chillLevel, 0, 3) : 0;
+        internal int ChillPrice => ChillLevel switch { 0 => 750, 1 => 1800, 2 => 3500, _ => 0 };
+        internal int ChilledValue(int value) => value + (int)((long)value * ChillLevel / 20);
+        internal Vector3 SwitchPoint(bool flood) => transform.TransformPoint(BoatLighting.Switch(HasCrownfin, flood));
         internal int CrownfinStorageLevel(Hold hold) => Mathf.Clamp(hold.crownfinStorageLevel, 0, CrownfinStorageMax);
         internal int CrownfinStorageMax => Mathf.Max(0, Mathf.Min(crownfinStoragePrices.Length, crownfinCapacities.Length - 1));
         private int CrownfinCapacityAt(int tier) => crownfinCapacities.Length == 0 ? 40 : Mathf.Max(1, crownfinCapacities[tier]);
@@ -90,6 +97,18 @@ namespace BelowTheSurface.Boats
                 oldCanopySize = canopy.size;
             }
             return true;
+        }
+
+        internal void TintLanternGlass(MaterialPropertyBlock tint)
+        {
+            if (!PrepareHull()) return;
+            foreach (var part in hullParts)
+            {
+                var renderer = part.filter.GetComponent<MeshRenderer>();
+                var materials = renderer.sharedMaterials;
+                for (int i=0; i<materials.Length; i++)
+                    if (materials[i] && materials[i].name == "Tidefin_Lantern") renderer.SetPropertyBlock(tint,i);
+            }
         }
 
         private void ApplyHull()
@@ -198,7 +217,7 @@ namespace BelowTheSurface.Boats
             ApplyHull();
         }
 
-        private void SaveHold()
+        internal void SaveHold()
         {
             Storage.revision++;
             if (holdKey == null) return;

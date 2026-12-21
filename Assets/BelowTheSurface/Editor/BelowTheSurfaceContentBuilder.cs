@@ -690,7 +690,7 @@ namespace BelowTheSurface.Editor
             text.fontSize = 24;
             text.color = Color.white;
             text.alignment = TextAnchor.MiddleLeft;
-            text.text = "OCEAN TEST  •  Research & Diving Boat\nWASD move  |  Mouse look  |  Space jump / swim up\nLeft Ctrl or C swim down\nI inventory  |  1–8 select  |  F use item\nEsc releases cursor  •  Click captures cursor";
+            text.text = "OCEAN TEST  •  Research & Diving Boat\nWASD move  |  Mouse look  |  Space jump / swim up\nLeft Ctrl or C swim down\nI inventory  |  1–8 select  |  G use item  |  F lamp  |  N vision\nEsc releases cursor  •  Click captures cursor";
             RectTransform textRect = text.rectTransform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;

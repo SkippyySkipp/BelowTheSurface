@@ -27,7 +27,7 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private PlayerHealth health;
         private BoatTestPlayer motor;
         [SerializeField] private Key toggleKey = Key.I;
-        [SerializeField] private Key useSelectedKey = Key.F;
+        [SerializeField] private Key useSelectedKey = Key.G;
         [SerializeField] private Key dropFishKey = Key.Q;
         [SerializeField] private List<InventorySlot> slots = new();
 

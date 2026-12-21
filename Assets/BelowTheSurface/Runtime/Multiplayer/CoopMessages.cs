@@ -35,6 +35,8 @@ namespace BelowTheSurface.Multiplayer
         public int id;
         public int acknowledged, boardingRevision;
         public string heldItem, intake, suitId;
+        public int optic;
+        public bool opticOn;
         public int helpers, ropeSide, work, activeAttractor;
         public bool eligible, hooked, vacuumTaken, emergency;
         public Vector3 velocity;
@@ -54,6 +56,8 @@ namespace BelowTheSurface.Multiplayer
         public string type, feedback, suitId;
         public int packLevel, finLevel, attractorLevel;
         public int netLevel, weightLevel;
+        public int lampLevel, visionLevel, optic;
+        public bool opticOn;
         public int silentLevel, levelOffset, manualTarget;
         public bool rescueDisabled;
         public int devSwimStep;

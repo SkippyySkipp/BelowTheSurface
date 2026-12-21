@@ -266,7 +266,7 @@ namespace BelowTheSurface.Inventory
         }
 
         // Small palette sprites avoid depending on an installed emoji font.
-        private readonly Sprite[] gearIcons = new Sprite[12];
+        private readonly Sprite[] gearIcons = new Sprite[15];
         private static readonly string[] glyphs =
         {
             ".++..++../.+x+.+x+./.+++.+++./.oo..oo../.oo..oo../ooo.oooo./ooo.oooo./ooo.oooo./oo..ooo..",
@@ -280,7 +280,10 @@ namespace BelowTheSurface.Inventory
             "....+..../...+.+.../....+..../..+++++../....+..o./+...+.ooo/++..+..o./.++++..../....+....",
             "....+..../...+.+.../....+..o./..++++ooo/....+..o./+...+..o./++..+..../.++++..../....+....",
             "....++++./...+x.x.+/...+.x.x+/...+x.x.+/...+.x.x+/...o++++./..o....../.o......./o........",
-            "...ooo.../..o...o../..o...o../.ooooooo./.oxxxxxo./oxxx@xxxo/oxx@@@xxo/oxxxxxxxo/ooooooooo"
+            "...ooo.../..o...o../..o...o../.ooooooo./.oxxxxxo./oxxx@xxxo/oxx@@@xxo/oxxxxxxxo/ooooooooo",
+            "........./..ooooo../.oxxxxxo./ox.@@@.xo/ox.@@@.xo/ox.@@@.xo/.oxxxxxo./..ooooo../.........",
+            "........./..ooooo../.o.....o./ooooooooo/o++oxo++o/o++oxo++o/oooo.oooo/........./.........",
+            "....+..../.+..+..+./..+.+.+../...+++.../+++++++++/...+++.../..+.+.+../.+..+..+./....+...."
         };
 
         private Sprite GearIcon(int index)
@@ -345,6 +348,18 @@ namespace BelowTheSurface.Inventory
             }
             if (deck)
             {
+                ShowPage(5, "");
+                if (page == 1)
+                {
+                    var hull = profile.Boat;
+                    int chill = hull.ChillLevel, price = hull.ChillPrice;
+                    listings[0].Set(GearIcon(14), $"Refrigeration    {chill} / 3",
+                        hull.HasCrownfin ? $"Stored fish +{chill * 5}% at sale" + (chill < 3 ? $"   /   Next +{(chill + 1) * 5}%" : "") : "Requires Crownfin",
+                        chill == 3 ? "Owned" : $"${price:N0}", !hull.HasCrownfin ? "Locked" : chill == 3 ? "Max Level" : chill == 0 ? "Buy" : "Upgrade",
+                        hull.HasCrownfin && price > 0 && profile.Balance >= price, chill, 3);
+                    note.text = "Shared cooling for each diver's personal boat storage. Backpack sales are unchanged.";
+                    return;
+                }
                 string[] labels = { "Rescue pull speed", "Anchor drop speed", "Anchor reel speed" };
                 for (int i = 0; i < 3; i++)
                 {
@@ -378,7 +393,34 @@ namespace BelowTheSurface.Inventory
                     "Buy a fish vacuum under Dive gear first.";
                 return;
             }
-            ShowPage(7, "");
+            ShowPage(14, "");
+            if (page >= 2)
+            {
+                bool lamps = page == 2;
+                int max = lamps ? 3 : 2, level = lamps ? profile.LampLevel : profile.VisionLevel;
+                for (int i = 0; i < max; i++)
+                {
+                    int slot = lamps ? i + 1 : -i - 1;
+                    int price = FishingProfile.OpticPrice(slot);
+                    bool owned = profile.OwnsOptic(slot), equipped = profile.Optic == slot, locked = i > level;
+                    var (name, detail) = slot switch
+                    {
+                        1 => ("Basic Headlamp", "12 m narrow beam   /   +20% detection"),
+                        2 => ("High-Powered Headlamp", "25 m wide beam   /   +35% detection"),
+                        3 => ("Full Diving Suit Lights", "40 m and side lights   /   +50% detection"),
+                        -1 => ("Green Night Vision", "Green low-light view   /   silent"),
+                        _ => ("Natural Color Night Vision", "Clear underwater colors   /   silent")
+                    };
+                    listings[i].Set(GearIcon(lamps ? 12 : 13), name,
+                        locked ? $"Requires {(lamps ? "lamp" : "goggles")} level {i}" : detail,
+                        equipped ? "Equipped" : owned ? "Owned" : $"${price:N0}",
+                        equipped ? "Unequip" : owned ? "Equip" : locked ? "Locked" : i == 0 ? "Buy" : "Upgrade",
+                        owned || !locked && profile.Balance >= price, level, max);
+                }
+                note.text = (lamps ? "F   Suit lights" : "N   Night vision") + $"    {level} / {max}" +
+                    (level == max ? "   Max Level" : "") + "    |    One mount. Purchases equip powered off.";
+                return;
+            }
             if (page == 1)
             {
                 int total = 1 + Mathf.Min(profile.NetLevel + 1, profile.NetLimit);
@@ -489,6 +531,13 @@ namespace BelowTheSurface.Inventory
         private void Buy(int item)
         {
             if (!Open || !ShopOpen || !profile.Near(FishingProfile.Station.Gear)) return;
+            if (deck && page == 1) { CargoAction("refrigerate", profile.Boat.ChillLevel); return; }
+            if (section == Section.DiveGear && page >= 2)
+            {
+                int slot = page == 2 ? item + 1 : -item - 1;
+                CargoAction(profile.OwnsOptic(slot) ? "equipOptic" : "buyOptic", profile.Optic == slot ? 0 : slot);
+                return;
+            }
             if (section == Section.DiveGear && page == 1)
             {
                 if (item == 0) CargoAction("net", profile.NetLevel);
@@ -816,7 +865,7 @@ namespace BelowTheSurface.Inventory
                     total += slot.Catches[i].price;
                 }
 
-            int stored = profile.CargoValue;
+            int stored = profile.Boat.ChilledValue(profile.CargoValue);
             Caption("left-value").text = $"{catches.Count} / {inventory.FishCapacity}";
             Caption("pack-value").text = $"Backpack   <b>${total:N0}</b>";
             Caption("hold-value").text = $"Boat storage   <b>${stored:N0}</b>";
@@ -825,7 +874,9 @@ namespace BelowTheSurface.Inventory
             all.text = $"Sell All    ${total + stored:N0}";
             ShowPage(catches.Count, stored > 0 ? "Your backpack is empty. Sell All includes your stored fish." :
                 "No fish to sell yet. Bring your next catch here.");
-            note.text = "Sell All includes fish in your backpack and personal boat storage.";
+            note.text = profile.Boat.ChillLevel > 0
+                ? $"Storage includes +{profile.Boat.ChillLevel * 5}% refrigeration (${stored - profile.CargoValue:N0}). Backpack fish sell at base value."
+                : "Sell All includes fish in your backpack and personal boat storage.";
             for (int i = 0; i < listings.Length; i++)
             {
                 int n = page * listings.Length + i;

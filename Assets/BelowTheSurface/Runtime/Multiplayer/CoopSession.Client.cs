@@ -403,10 +403,12 @@ namespace BelowTheSurface.Multiplayer
                 if (pose.id == myId)
                 {
                     local.Profile.EquipSuit(pose.suitId);
+                    local.Profile.ReceiveOptic(pose.optic, pose.opticOn);
                     local.Profile.VacuumTaken = pose.vacuumTaken;
                     local.Motor.Hooked = pose.hooked;
                     local.Motor.DeckWork = pose.work;
                     local.Motor.SetRescue(boat, pose.ropeSide, pose.helpers, pose.emergency);
+                    ApplyContact(local.Motor, state.dive, pose.id);
                     ShowRescue(myId, helpers);
                     if (pose.climb)
                     {
@@ -479,12 +481,14 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
                 avatar.Nickname = pose.nickname;
                 avatar.Profile.EquipSuit(pose.suitId);
+                avatar.Profile.ReceiveOptic(pose.optic, pose.opticOn);
                 avatar.RemoteLevel = pose.level;
                 avatar.Visuals.DisplayHeld(Resolve(pose.heldItem));
                 avatar.Visuals.SetVisualVelocity(pose.velocity, pose.fallSpeed);
                 avatar.Motor.Hooked = pose.hooked;
                 avatar.Motor.DeckWork = pose.work;
                 avatar.Motor.SetRescue(boat, pose.ropeSide, pose.helpers, pose.emergency);
+                ApplyContact(avatar.Motor, state.dive, pose.id);
                 avatar.Visuals.NetworkVacuum = pose.vacuum;
                 avatar.Visuals.NetworkAttractor = pose.activeAttractor;
                 avatar.Visuals.NetworkVacuumSpeed = pose.vacuumSpeed;
@@ -506,6 +510,7 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.SetPackLevel(state.packLevel);
             local.Profile.SetFins(state.finLevel);
             local.Profile.SetTools(state.netLevel, state.weightLevel);
+            local.Profile.SetOptics(state.lampLevel, state.visionLevel, state.optic, state.opticOn);
             local.Profile.SetDiveOptions(state.silentLevel, state.rescueDisabled, state.levelOffset);
             local.Motor.DevSwimStep = Mathf.Clamp(state.devSwimStep, -3, 8);
             local.Profile.SetAttractor(state.attractorLevel);

@@ -92,6 +92,8 @@ namespace BelowTheSurface.Multiplayer
                 int side = motor.RopeSide != 0 ? motor.RopeSide : hull.transform.InverseTransformPoint(motor.transform.position).x < 0 ? -1 : 1;
                 bool automatic = boat.HasCrownfin && diver.Profile.AutoRescue && pair.Value.CanRescue() &&
                     motor.NeedsRescue(boat, diver.Vitals, side);
+                if ((automatic || manual && helpers > 0) && dive.phase == Hunt.Hold && dive.target == pair.Key)
+                    Retreat(-dive.direction);
                 motor.SetRescue(boat, manual || automatic ? side : 0, manual ? helpers : 0, automatic);
             }
             if (!server) ShowRescue(1, helpers);
@@ -267,7 +269,7 @@ namespace BelowTheSurface.Multiplayer
                 case "dive":
                     if (Time.unscaledTime >= peer.NextDiveAction)
                     {
-                        peer.NextDiveAction = Time.unscaledTime + .25f;
+                        peer.NextDiveAction = Time.unscaledTime + (input.slot == EscapeHold ? .11f : .25f);
                         TryDiveAction(id, peer.Diver, input.slot);
                     }
                     break;
@@ -298,6 +300,11 @@ namespace BelowTheSurface.Multiplayer
                 case "holding": diver.Motor.HoldClimb(false); break;
                 case "finishBoard": diver.Motor.HoldClimb(true); break;
                 case "releaseBoard": diver.Motor.DropFromRail(); break;
+                case "powerOptic":
+                case "deckLight":
+                case "floodlight":
+                    diver.Profile.CargoAction(input.type, input.slot);
+                    break;
                 case "takeVacuum": diver.Interaction.ToggleVacuum(); break;
                 case "hook": ToggleHook(peer); break;
                 case "select": diver.Inventory.ToggleSlot(input.slot); break;
@@ -311,6 +318,9 @@ namespace BelowTheSurface.Multiplayer
                 case "fins":
                 case "net":
                 case "weights":
+                case "buyOptic":
+                case "equipOptic":
+                case "refrigerate":
                 case "silentFins":
                 case "autoRescue":
                 case "attractor":
@@ -387,6 +397,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void RemovePeer(int id)
         {
+            if (dive.phase == Hunt.Hold && dive.target == id) Retreat(-dive.direction);
             if (!peers.Remove(id, out var peer)) return;
             peer.Diver.Speech?.Release();
             observers.Remove(peer.Diver.Motor.View);
@@ -423,6 +434,7 @@ namespace BelowTheSurface.Multiplayer
                     // The grip is boat-relative when climbing, diver-relative when lifting a drop.
                     grip = !diver.Motor.Climbing && diver.Interaction.LastMotion == Player.DiveInteraction.Motion.Grab
                         ? diver.Interaction.PickUpLocal : diver.Motor.GripLocal,
+                    optic = diver.Profile.Optic, opticOn = diver.Profile.OpticOn,
                     suitId = diver.Profile.Suit.id, nickname = diver.Nickname, level = diver.Profile.Level,
                     pitch = diver.Motor.Pitch, movement = diver.Motor.MovementAmount, grounded = diver.Motor.IsGrounded,
                     swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
@@ -455,6 +467,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 SendTo(id, new CoopState { type = "cargo", cargo = cargo, boatGear = new Boats.BoatPrefab.Hold
                 {
+                    deckLit = gear.deckLit, floodLit = gear.floodLit, chillLevel = gear.chillLevel,
                     crownfin = gear.crownfin, revision = gear.revision, rescueLevel = gear.rescueLevel,
                     dropLevel = gear.dropLevel, reelLevel = gear.reelLevel
                 } });
@@ -469,6 +482,8 @@ namespace BelowTheSurface.Multiplayer
                 attractorLevel = diver.Profile.AttractorLevel,
                 netLevel = diver.Profile.NetLevel, weightLevel = diver.Profile.WeightLevel,
                 devSwimStep = diver.Motor.DevSwimStep,
+                optic = diver.Profile.Optic, opticOn = diver.Profile.OpticOn,
+                lampLevel = diver.Profile.LampLevel, visionLevel = diver.Profile.VisionLevel,
                 silentLevel = diver.Profile.SilentLevel, rescueDisabled = !diver.Profile.AutoRescue,
                 levelOffset = diver.Profile.LevelOffset,
                 catchPoints = peer.CatchPoints.Count > 1 ? peer.CatchPoints.ToArray() : null,

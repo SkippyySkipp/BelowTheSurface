@@ -7,7 +7,7 @@ namespace BelowTheSurface.Inventory
 {
     /// <summary>Per-player ledger. Creature and inventory assets never hold a player's save data.</summary>
     [RequireComponent(typeof(PlayerInventory), typeof(BoatTestPlayer))]
-    public sealed class FishingProfile : MonoBehaviour
+    public sealed partial class FishingProfile : MonoBehaviour
     {
         [Serializable]
         public class Discovery
@@ -36,6 +36,8 @@ namespace BelowTheSurface.Inventory
             public int netLevel, weightLevel;
             public int silentLevel, levelOffset;
             public bool rescueDisabled;
+            public int lampLevel, visionLevel, optic;
+            public bool opticOn;
             public bool vacuum;
             public Boats.BoatPrefab.Hold cargo;
             public List<Discovery> journal = new();
@@ -53,13 +55,14 @@ namespace BelowTheSurface.Inventory
         private PlayerVitals vitals;
         public Boats.BoatPrefab Boat { get; private set; }
         public Transform HoseAnchor { get; private set; }
-        internal enum Station { None = -1, Market, Gear, Storage, Anchor, Rope, Vacuum }
+        internal enum Station { None = -1, Market, Gear, Storage, Anchor, Rope, Vacuum, DeckLight, Floodlight }
         [SerializeField] private Vector3 vacuumMount = new(-.65f, 1.06f, -2.54f);
         internal bool VacuumTaken;
         internal Vector3 Outlet => Boat.transform.TransformPoint(vacuumMount);
         private Transform upgradeCrate;
         internal Vector3 StationPoint(Station station)
         {
+            if (station is Station.DeckLight or Station.Floodlight) return Boat.SwitchPoint(station == Station.Floodlight);
             if (station == Station.Vacuum) return Outlet;
             if (station == Station.Anchor || station == Station.Rope) return Boat.Bow(station == Station.Rope);
             if (station == Station.Gear && upgradeCrate) return upgradeCrate.position;
@@ -73,7 +76,7 @@ namespace BelowTheSurface.Inventory
             {
                 Station best = Station.None;
                 float score = .90f;
-                for (int i = 0; i <= (int)Station.Vacuum; i++)
+                for (int i = 0; i <= (int)Station.Floodlight; i++)
                 {
                     var station = (Station)i;
                     if (!Near(station)) continue;
@@ -183,6 +186,8 @@ namespace BelowTheSurface.Inventory
         internal Action<string, int> OnlineCargo;
         internal bool CargoAction(string action, int index)
         {
+            if (action is "buyOptic" or "equipOptic" or "powerOptic" or "deckLight" or "floodlight" or "refrigerate")
+                return EquipmentAction(action, index);
             if (action == "suit")
             {
                 var next = NextSuit;
@@ -477,6 +482,7 @@ namespace BelowTheSurface.Inventory
             SetPackLevel(unlock ? MaximumPackLevel : 0);
             SetFins(unlock ? FinLimit : 0);
             SetTools(unlock ? NetLimit : 0, unlock ? WeightLimit : 0);
+            SetOptics(unlock ? 3 : 0, unlock ? 2 : 0, unlock ? Optic : 0, unlock && OpticOn);
             data.silentLevel = unlock ? SilentLimit : 0;
             SetAttractor(unlock ? AttractorLimit : 0);
             SetGear(unlock ? MaximumTankLevel : 0, unlock);
@@ -507,6 +513,7 @@ namespace BelowTheSurface.Inventory
         public bool AtStation => Near(Station.Market) || Near(Station.Gear) || Near(Station.Storage);
         internal bool Near(Station station) => Boat && sellingStation && sellingStation.gameObject.activeInHierarchy &&
             motor.enabled && !motor.IsSwimming && motor.IsGrounded &&
+            (station != Station.Floodlight || Boat.HasCrownfin) &&
             (station == Station.Anchor || station == Station.Rope ? Boat.AtBow(motor, station == Station.Rope) :
             (transform.position - StationPoint(station)).sqrMagnitude <= stationReach * stationReach);
 
@@ -532,6 +539,7 @@ namespace BelowTheSurface.Inventory
             string prefix = id == "solo" ? DiveDisplay.SlotRoot(DiveDisplay.SaveSlot) : DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
             saveKey = string.IsNullOrWhiteSpace(id) ? null : prefix + ".profile." + id;
             data = new SaveData();
+            nextSwitch = nextDeckSwitch = nextFloodSwitch = 0;
             exposure = 0;
             if (saveKey != null && PlayerPrefs.HasKey(saveKey))
             {
@@ -540,6 +548,7 @@ namespace BelowTheSurface.Inventory
                 data.journal ??= new List<Discovery>();
                 data.surveys ??= new List<Survey>();
             }
+            SetOptics(data.lampLevel, data.visionLevel, data.optic, data.opticOn);
             EquipSuit(data.suitId);
             SetPackLevel(data.packLevel);
             SetFins(data.finLevel);
@@ -548,8 +557,19 @@ namespace BelowTheSurface.Inventory
             SetGear(data.tankLevel, data.vacuum);
         }
 
-        private void OnEnable() => inventory.FishCaught += Record;
-        private void OnDisable() => inventory.FishCaught -= Record;
+        private void OnEnable()
+        {
+            inventory.FishCaught += Record;
+            health.Died += PowerDown;
+            UpdateLightDetection();
+        }
+
+        private void OnDisable()
+        {
+            inventory.FishCaught -= Record;
+            health.Died -= PowerDown;
+            LightDetectionBonus = 0;
+        }
 
         public Discovery Find(ItemDefinition species) => data.journal.Find(d => d.speciesId == species.ItemId);
         public IReadOnlyList<Discovery> Journal => data.journal;
@@ -659,7 +679,7 @@ namespace BelowTheSurface.Inventory
             {
                 int stored = Boat.Unload(Cargo);
                 if (stored > 0) Cargo.revision++;
-                proceeds += stored;
+                proceeds += Boat.ChilledValue(stored);
             }
             if (proceeds <= 0) return 0;
             data.balance += proceeds;
