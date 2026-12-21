@@ -1,7 +1,7 @@
-using System.Text;
+using BelowTheSurface.Player;
 using UnityEngine;
-using UnityEngine.EventSystems;
-using UnityEngine.UI;
+using UnityEngine.UIElements;
+using Text = UnityEngine.UI.Text;
 
 namespace BelowTheSurface.Inventory
 {
@@ -9,174 +9,283 @@ namespace BelowTheSurface.Inventory
     {
         [SerializeField] private PlayerInventory inventory;
         [SerializeField] private GameObject inventoryPanel;
-        [SerializeField] private Text inventoryText;
         [SerializeField] private Text selectedText;
-        [System.Serializable]
-        public struct Cell
-        {
-            public Image background, icon;
-            public Text key, label, quantity;
-        }
-        [SerializeField] private Cell[] cells;
-        [SerializeField] private Text capacity, description, actions;
-        [SerializeField] private Color active = new Color32(20, 118, 127, 255);
-        [SerializeField] private Color occupied = new Color32(34, 65, 88, 255);
-        [SerializeField] private Color vacant = new Color32(19, 42, 61, 255);
-        private readonly StringBuilder builder = new();
-        private int dragFrom = -1;
-        private Image dragIcon;
-
-        private void Start()
-        {
-            if (!inventory || cells == null || cells.Length == 0) return;
-            var canvas = cells[0].background.GetComponentInParent<Canvas>().rootCanvas;
-            dragIcon = new GameObject("Dragged item", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
-            dragIcon.transform.SetParent(canvas.transform, false);
-            dragIcon.rectTransform.sizeDelta = new Vector2(52, 52);
-            dragIcon.raycastTarget = false;
-            dragIcon.gameObject.SetActive(false);
-            for (int i = 0; i < cells.Length; i++)
-            {
-                int slot = i;
-                var target = cells[i].background;
-                target.raycastTarget = true;
-                var events = target.gameObject.AddComponent<EventTrigger>();
-                Bind(events, EventTriggerType.BeginDrag, pointer => BeginDrag(slot, pointer));
-                Bind(events, EventTriggerType.Drag, MoveDragIcon);
-                Bind(events, EventTriggerType.Drop, _ =>
-                {
-                    if (dragFrom >= 0) inventory.Rearrange(dragFrom, slot);
-                });
-                Bind(events, EventTriggerType.EndDrag, _ => EndDrag());
-            }
-        }
-
-        private static void Bind(EventTrigger events, EventTriggerType type, System.Action<PointerEventData> handler)
-        {
-            var entry = new EventTrigger.Entry { eventID = type };
-            entry.callback.AddListener(data => handler((PointerEventData)data));
-            events.triggers.Add(entry);
-        }
-
-        private void BeginDrag(int slot, PointerEventData pointer)
-        {
-            if (!inventory.IsOpen || pointer.button != PointerEventData.InputButton.Left ||
-                slot >= inventory.Slots.Count || inventory.Slots[slot].IsEmpty) return;
-            dragFrom = slot;
-            dragIcon.sprite = inventory.Slots[slot].Item.Icon;
-            dragIcon.transform.SetAsLastSibling();
-            dragIcon.gameObject.SetActive(dragIcon.sprite != null);
-            MoveDragIcon(pointer);
-        }
-
-        private void MoveDragIcon(PointerEventData pointer)
-        {
-            if (dragFrom >= 0 && RectTransformUtility.ScreenPointToWorldPointInRectangle(
-                    (RectTransform)dragIcon.transform.parent, pointer.position, pointer.pressEventCamera, out var point))
-                dragIcon.transform.position = point;
-        }
-
-        private void EndDrag()
-        {
-            dragFrom = -1;
-            if (dragIcon) dragIcon.gameObject.SetActive(false);
-        }
+        private FishingProfile profile;
+        private int NetLevel => profile ? profile.NetLevel : 0;
+        private Canvas canvas;
+        private bool hidingCanvas;
+        private LanternWatchMenu menu;
+        private VisualElement view, hud, pack;
+        private Slot[] cells, quick;
+        private Image ghost;
+        private int pressed = -1;
+        private Vector2 origin;
+        private bool dragging;
+        private long displayedBalance = -1;
 
         public void Configure(PlayerInventory playerInventory, GameObject panel, Text listText, Text selectionText)
         {
             inventory = playerInventory;
             inventoryPanel = panel;
-            inventoryText = listText;
+            if (listText) listText.gameObject.SetActive(false);
             selectedText = selectionText;
+        }
+
+        private sealed class Slot
+        {
+            internal readonly VisualElement root = new();
+            internal readonly Image icon = new() { scaleMode = ScaleMode.ScaleToFit };
+            internal readonly Label name, detail, stack = new();
+
+            internal Slot(VisualElement parent, int index, bool compact)
+            {
+                parent.Add(root);
+                root.AddToClassList("slot");
+                var key = new Label((index + 1).ToString());
+                key.AddToClassList("slot-key");
+                root.Add(key);
+                icon.AddToClassList("icon");
+                root.Add(icon);
+                if (!compact)
+                {
+                    root.AddToClassList("line");
+                    var copy = new VisualElement();
+                    copy.AddToClassList("item-copy");
+                    root.Add(copy);
+                    name = new Label();
+                    name.AddToClassList("item-name");
+                    copy.Add(name);
+                    detail = new Label();
+                    detail.AddToClassList("detail");
+                    copy.Add(detail);
+                }
+                stack.AddToClassList("stack");
+                root.Add(stack);
+            }
+
+            internal void Draw(InventorySlot slot, bool chosen, int netLevel)
+            {
+                bool empty = slot == null || slot.IsEmpty;
+                root.EnableInClassList("chosen", chosen);
+                root.EnableInClassList("vacant", empty);
+                icon.sprite = empty ? null : slot.Item.IconAt(netLevel);
+                stack.text = !empty && slot.Quantity > 1 ? $"×{slot.Quantity}" : "";
+                if (name == null) return;
+                name.text = empty ? "Empty slot" : slot.Item.NameAt(netLevel);
+                detail.text = empty ? "" : slot.Item.IsFish ? slot.Item.Rarity.ToString() :
+                    slot.Item.IsFood ? "Fish food" : slot.Item.UseEffect != ItemUseEffect.None ? "Consumable" : "Equipment";
+            }
+        }
+
+        private void Start()
+        {
+            if (!inventory) return;
+            canvas = GetComponentInParent<Canvas>();
+            menu = LanternWatchMenu.Create(gameObject.scene, "DiverPack", 70, true, out view);
+            if (!menu) return;
+            inventoryPanel.SetActive(false);
+            // The scene keeps the old quick-slot artwork under this component.
+            // The content builder instead attaches it directly to the canvas.
+            if (canvas && canvas.gameObject != gameObject)
+            {
+                foreach (Transform child in transform) child.gameObject.SetActive(false);
+                var selector = canvas.GetComponentInChildren<InventorySlotSelector>(true);
+                if (selector) selector.gameObject.SetActive(false);
+            }
+            if (selectedText) selectedText.gameObject.SetActive(false);
+            if (inventory.TryGetComponent<FishingHUD>(out var fishing)) fishing.HideLegacyWallet();
+            hud = view.Q("dive-hud");
+            pack = view.Q("backpack");
+            ghost = view.Q<Image>("drag");
+            var interaction = inventory.GetComponent<DiveInteraction>();
+            hud.Q<Label>("journal-key").text = interaction ? interaction.JournalKey.ToString() : "J";
+            hud.Q<Label>("pack-key").text = inventory.ToggleKey.ToString();
+            var close = pack.Q<Button>("close");
+            close.text = $"Close    [{inventory.ToggleKey}]";
+            close.clicked += () => inventory.SetOpen(false);
+            var bar = hud.Q("quick");
+            quick = new Slot[Mathf.Min(3, inventory.SlotCapacity)];
+            for (int i = 0; i < quick.Length; i++)
+            {
+                if (i > 0)
+                {
+                    var divider = new VisualElement();
+                    divider.AddToClassList("separator");
+                    bar.Add(divider);
+                }
+                quick[i] = new Slot(bar, i, true);
+            }
+            // Only the open pack accepts input. The wallet and hotbar sit over the game.
+            view.pickingMode = PickingMode.Ignore;
+            hud.Query().ForEach(element => element.pickingMode = PickingMode.Ignore);
+            Refresh();
+        }
+
+        private void BuildGrid()
+        {
+            Cancel();
+            var grid = pack.Q("grid");
+            grid.Clear();
+            cells = new Slot[inventory.SlotCapacity];
+            // A full legacy save can get a ninth slot when the fishing net is restored.
+            float height = 100f / Mathf.Max(4, (cells.Length + 1) / 2);
+            for (int i = 0; i < cells.Length; i++)
+            {
+                int index = i;
+                var cell = cells[i] = new Slot(grid, i, false);
+                cell.root.style.height = Length.Percent(height);
+                cell.root.RegisterCallback<PointerDownEvent>(e =>
+                {
+                    if (e.button != 0 || pressed >= 0) return;
+                    pressed = index;
+                    origin = e.position;
+                    cell.root.CapturePointer(e.pointerId);
+                });
+                cell.root.RegisterCallback<PointerMoveEvent>(Move);
+                cell.root.RegisterCallback<PointerUpEvent>(Release);
+                cell.root.RegisterCallback<PointerCaptureOutEvent>(_ => Cancel());
+            }
+        }
+
+        private void Move(PointerMoveEvent e)
+        {
+            if (pressed < 0 || pressed >= inventory.Slots.Count || inventory.Slots[pressed].IsEmpty) return;
+            Vector2 point = e.position;
+            if (!dragging && (point - origin).sqrMagnitude < 25) return;
+            dragging = true;
+            ghost.sprite = inventory.Slots[pressed].Item.IconAt(NetLevel);
+            point = pack.WorldToLocal(point);
+            ghost.style.left = point.x - 29;
+            ghost.style.top = point.y - 29;
+            ghost.style.display = DisplayStyle.Flex;
+        }
+
+        private void Release(PointerUpEvent e)
+        {
+            if (pressed < 0 || e.button != 0) return;
+            int from = pressed;
+            bool moved = dragging;
+            cells[from].root.ReleasePointer(e.pointerId);
+            Cancel();
+            if (!inventory.IsOpen) return;
+            if (moved)
+            {
+                for (int i = 0; i < cells.Length; i++)
+                    if (i != from && cells[i].root.worldBound.Contains(e.position))
+                    {
+                        inventory.Rearrange(from, i);
+                        break;
+                    }
+            }
+            else if (cells[from].root.worldBound.Contains(e.position))
+            {
+                if (inventory.OnlineSelection != null) inventory.OnlineSelection(from);
+                else inventory.ToggleSlot(from);
+            }
+        }
+
+        private void Cancel()
+        {
+            pressed = -1;
+            dragging = false;
+            if (ghost != null) ghost.style.display = DisplayStyle.None;
         }
 
         private void OnEnable()
         {
-            if (inventory == null) return;
+            if (!inventory) return;
+            profile = inventory.GetComponent<FishingProfile>();
+            if (profile) profile.NetChanged += Refresh;
             inventory.Changed += Refresh;
-            Refresh();
+            if (menu) Refresh();
         }
 
         private void OnDisable()
         {
-            EndDrag();
-            if (inventory != null) inventory.Changed -= Refresh;
+            if (inventory) inventory.Changed -= Refresh;
+            if (profile) profile.NetChanged -= Refresh;
+            Cancel();
+            if (view != null) view.style.display = DisplayStyle.None;
+            RestoreCanvas();
+        }
+
+        private void RestoreCanvas()
+        {
+            if (hidingCanvas && canvas) canvas.enabled = true;
+            hidingCanvas = false;
         }
 
         private void OnDestroy()
         {
-            if (dragIcon) Destroy(dragIcon.gameObject);
+            if (menu) Destroy(menu.gameObject);
+        }
+
+        private void LateUpdate()
+        {
+            if (!menu) return;
+            bool show = !inventory.IsOpen && !inventory.MenuOpen && (!canvas || canvas.enabled);
+            hud.EnableInClassList("hidden", !show);
+            long money = profile ? profile.Balance : 0;
+            if (displayedBalance == money) return;
+            displayedBalance = money;
+            hud.Q<Label>("funds").text = pack.Q<Label>("money").text = "$" + money.ToString("N0");
         }
 
         private void Refresh()
         {
-            EndDrag();
-            if (inventoryPanel != null) inventoryPanel.SetActive(inventory.IsOpen);
-            InventorySlot selected = inventory.SelectedSlot;
-            if (selectedText != null)
-                selectedText.text = selected == null || selected.IsEmpty
-                    ? "" : selected.Item.IsFood ? $"[{inventory.DropFishKey}]  Scatter {selected.Item.DisplayName} underwater"
-                    : selected.Item.IsFish ? $"[{inventory.DropFishKey}]  Drop {selected.Item.DisplayName}"
-                    : $"[{inventory.UseKey}]  Use {selected.Item.DisplayName}";
-
-            if (!inventory.IsOpen || inventoryText == null) return;
-            if (cells != null && cells.Length >= inventory.SlotCapacity)
+            if (!menu) return;
+            if (cells == null || cells.Length != inventory.SlotCapacity) BuildGrid();
+            view.style.display = DisplayStyle.Flex;
+            bool open = inventory.IsOpen;
+            pack.EnableInClassList("hidden", !open);
+            if (!open)
             {
-                DrawGrid(selected);
-                return;
+                Cancel();
+                RestoreCanvas();
             }
-            // The original text-only HUD is still used by the content builder.
-            builder.Clear();
-            for (int i = 0; i < inventory.SlotCapacity; i++)
+            else if (canvas && canvas.enabled)
             {
-                InventorySlot slot = i < inventory.Slots.Count ? inventory.Slots[i] : null;
-                bool highlight = i == inventory.SelectedIndex;
-                if (highlight) builder.Append("<color=#FFD576>");
-                builder.Append(i + 1).Append("     ");
-                if (slot == null || slot.IsEmpty)
-                    builder.Append(highlight ? "Empty" : "<color=#849EAF>Empty</color>");
-                else
-                    builder.Append(slot.Item.DisplayName).Append("   ×").Append(slot.Quantity);
-                if (highlight) builder.Append("</color>");
-                builder.AppendLine();
+                canvas.enabled = false;
+                hidingCanvas = true;
             }
-            builder.Append($"\n<size=21>1–{inventory.SlotCapacity}  Select      {inventory.UseKey}  Use      {inventory.ToggleKey}  Close</size>");
-            inventoryText.text = builder.ToString();
-        }
-
-        private void DrawGrid(InventorySlot selected)
-        {
+            int used = 0;
             for (int i = 0; i < cells.Length; i++)
             {
-                var cell = cells[i];
                 var slot = i < inventory.Slots.Count ? inventory.Slots[i] : null;
-                bool hasItem = slot != null && !slot.IsEmpty;
-                bool chosen = inventory.SelectedIndex == i;
-                cell.background.gameObject.SetActive(i < inventory.SlotCapacity);
-                cell.background.color = chosen ? active : hasItem ? occupied : vacant;
-                cell.icon.sprite = hasItem ? slot.Item.Icon : null;
-                cell.icon.enabled = cell.icon.sprite != null;
-                cell.label.text = hasItem ? slot.Item.DisplayName : chosen ? "Empty" : "";
-                cell.quantity.text = hasItem ? "×" + slot.Quantity : "";
-                cell.key.color = chosen ? new Color32(255, 213, 125, 255) : new Color32(141, 187, 201, 255);
+                bool chosen = i == inventory.SelectedIndex;
+                if (i < quick.Length) quick[i].Draw(slot, chosen, NetLevel);
+                if (open) cells[i].Draw(slot, chosen, NetLevel);
+                if (slot != null && !slot.IsEmpty) used++;
             }
-            capacity.text = $"{inventory.FishCount} / {inventory.FishCapacity}   FISH";
-            bool equipped = selected != null && !selected.IsEmpty;
-            inventoryText.text = equipped ? selected.Item.DisplayName : "Select a slot";
-            description.text = equipped ? selected.Item.Description : "Drag items to rearrange. Number keys equip items.";
-            if (equipped && selected.Catches.Count > 0)
+            if (!open) return;
+            pack.Q<Label>("capacity").text = $"{inventory.FishCount} / {inventory.FishCapacity}";
+            pack.Q<Label>("slots-used").text = $"{used} / {cells.Length} slots in use";
+            int index = inventory.SelectedIndex;
+            pack.Q<Label>("selection").text = index < 0 ? $"Select with 1–{cells.Length} or click" : $"Slot {index + 1} selected";
+            var selected = inventory.SelectedSlot;
+            var item = selected == null || selected.IsEmpty ? null : selected.Item;
+            pack.Q<Label>("item-title").text = item ? item.NameAt(NetLevel) : "Drag to rearrange";
+            string action = "", info = item ? item.Description : "Slots 1–3 appear on your quick bar.";
+            if (item)
             {
-                int total = 0;
-                foreach (var fish in selected.Catches) total += fish.price;
-                var grade = selected.Catches.Count > 0 ? selected.Catches[0].Grade(selected.Item) : selected.Item.Rarity.ToString();
-                foreach (var fish in selected.Catches)
-                    if (fish.gale != selected.Catches[0].gale) { grade = "Mixed grades"; break; }
-                description.text = $"{grade}    /    ${total:N0} for this stack    /    Sell at the boat";
+                if (item.IsNet) action = $"Up to {NetLevel + 1} fish per scoop";
+                else if (item.IsFood) action = $"[{inventory.DropFishKey}] Scatter underwater";
+                else if (item.IsFish) action = $"[{inventory.DropFishKey}] Drop one";
+                else if (item.UseEffect != ItemUseEffect.None) action = $"[{inventory.UseKey}] Use";
+                if (selected.Catches.Count > 0)
+                {
+                    long total = 0;
+                    string grade = selected.Catches[0].Grade(item);
+                    foreach (var fish in selected.Catches)
+                    {
+                        total += fish.price;
+                        if (fish.gale != selected.Catches[0].gale) grade = "Mixed grades";
+                    }
+                    info = $"{grade}    /    ${total:N0} for this stack    /    Sell at the boat";
+                }
             }
-            string use = equipped && selected.Item.UseEffect != ItemUseEffect.None ? $"[ {inventory.UseKey} ]   Use        " : "";
-            if (equipped && selected.Item.IsFood) use = $"[ {inventory.DropFishKey} ]   Scatter underwater        ";
-            if (equipped && selected.Item.IsFish) use = $"[ {inventory.DropFishKey} ]   Drop one        ";
-            actions.text = $"{use}[ {inventory.ToggleKey} ]   Close";
+            pack.Q<Label>("item-action").text = action;
+            pack.Q<Label>("note").text = info;
         }
     }
 }

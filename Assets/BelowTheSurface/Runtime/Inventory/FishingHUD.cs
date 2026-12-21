@@ -48,10 +48,12 @@ namespace BelowTheSurface.Inventory
         private float hideAt;
         private readonly (Text label, float start, Vector3 origin)[] xpLabels = new (Text, float, Vector3)[8];
         private int nextXp;
-        public bool Open => market || panel.activeSelf;
+        public bool Open { get; private set; }
         public bool CanTrade => profile.AtStation;
         private bool showingSites;
-        private Vector2 journalValuePosition;
+        private bool caughtOnly;
+        private readonly List<UI.Button> journalTabs = new();
+        internal void HideLegacyWallet() => balance.transform.parent.gameObject.SetActive(false);
 
         private void Start()
         {
@@ -67,13 +69,7 @@ namespace BelowTheSurface.Inventory
             profile.XpEarned += ShowXp;
             profile.Sold += RefreshBalance;
             profile.Sold += PlaySale;
-            close.onClick.AddListener(Close);
-            previous.onClick.AddListener(() => { page -= JournalStep(); Refresh(); });
-            next.onClick.AddListener(() => { page += JournalStep(); Refresh(); });
-            journalValuePosition = rows[0].value.rectTransform.anchoredPosition;
-            sellAll.gameObject.SetActive(true);
-            sellAll.onClick.AddListener(() => { showingSites = !showingSites; page = 0; Refresh(); });
-            foreach (var row in rows) row.sell.gameObject.SetActive(false);
+            panel.SetActive(false);
             if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
             InteractionText.Apply(region, 26, 365, 1.45f);
             InteractionText.Apply(discovery, 28, 640, 1.6f);
@@ -169,8 +165,8 @@ namespace BelowTheSurface.Inventory
             if (!stationMenu) return false;
             note = Caption("note");
             Find<UI.Button>("close").clicked += Close;
-            Find<UI.Button>("prev").clicked += () => { page--; Refresh(); };
-            Find<UI.Button>("next").clicked += () => { page++; Refresh(); };
+            Find<UI.Button>("prev").clicked += () => { page -= JournalStep(); Refresh(); };
+            Find<UI.Button>("next").clicked += () => { page += JournalStep(); Refresh(); };
             Find<UI.Button>("sell-all").clicked += () => Sell(-1);
             Find<UI.Button>("purchase").clicked += () =>
             {
@@ -188,6 +184,20 @@ namespace BelowTheSurface.Inventory
                 strip.Add(tab);
                 tabs.Add(tab);
             }
+            foreach (string label in new[] { "All species", "Caught", "Discoveries" })
+            {
+                int index = journalTabs.Count;
+                var tab = new UI.Button(() =>
+                {
+                    showingSites = index == 2;
+                    caughtOnly = index == 1;
+                    page = 0;
+                    Refresh();
+                }) { text = label };
+                tab.AddToClassList("action");
+                strip.Add(tab);
+                journalTabs.Add(tab);
+            }
             var items = Find<UI.VisualElement>("items");
             listings = new StationRow[rows.Length];
             for (int i = 0; i < listings.Length; i++)
@@ -195,6 +205,7 @@ namespace BelowTheSurface.Inventory
                 int row = i;
                 listings[i] = new StationRow(items, () =>
                 {
+                    if (!market) return;
                     if (StorageOpen) Transfer(row);
                     else if (ShopOpen) Buy(row);
                     else Sell(row);
@@ -425,13 +436,16 @@ namespace BelowTheSurface.Inventory
             }
             if (page == 1)
             {
-                int total = 1 + Mathf.Min(profile.NetLevel + 1, profile.NetLimit);
+                int preview = Mathf.Min(profile.NetLevel + 1, profile.NetLimit);
+                ItemDefinition net = null;
+                foreach (var slot in inventory.Slots)
+                    if (!slot.IsEmpty && slot.Item.IsNet) { net = slot.Item; break; }
                 int weights = Mathf.Min(profile.WeightLevel + 1, profile.WeightLimit);
-                GearRow(0, "Fishing net", $"Up to {total} fish per scoop   ·   {school.NetRadius:0.#} m radius",
+                GearRow(0, net ? net.NameAt(preview) : "Fishing net", $"Up to {preview + 1} fish per scoop   ·   {school.NetRadius:0.#} m radius",
                     profile.NetLevel, profile.NetLimit, profile.NetCost);
                 GearRow(1, "Diving weights", $"Hold Shift to descend {profile.DescentBonus(weights):0%} faster",
                     profile.WeightLevel, profile.WeightLimit, profile.WeightCost);
-                listings[0].icon.sprite = GearIcon(10);
+                listings[0].icon.sprite = net ? net.IconAt(preview) : GearIcon(10);
                 listings[1].icon.sprite = GearIcon(11);
                 int quiet = Mathf.Min(profile.SilentLevel + 1, profile.SilentLimit);
                 GearRow(2, "Silent fins", $"Predator detection range −{profile.DetectionReduction(quiet):0%}",
@@ -468,6 +482,7 @@ namespace BelowTheSurface.Inventory
 
         private void HideStation()
         {
+            Open = false;
             market = false;
             if (stationMenu) Visible(view, false);
             if (hiddenHud) hiddenHud.enabled = true;
@@ -476,7 +491,7 @@ namespace BelowTheSurface.Inventory
 
         private void OnDisable()
         {
-            if (!market) return;
+            if (!Open) return;
             if (inventory && motor && panel) Close();
             else HideStation();
         }
@@ -685,24 +700,29 @@ namespace BelowTheSurface.Inventory
 
         public void Show(bool sell)
         {
-            if (sell && (!CanTrade || (!stationMenu && !CreateStationMenu()))) return;
+            if ((sell && !CanTrade) || (!stationMenu && !CreateStationMenu())) return;
             if (inventory.IsOpen) inventory.SetOpen(false);
-            if (!sell) HideStation();
+            Open = true;
             market = sell;
             inventory.MenuOpen = true;
             motor.SetMenuOpen(true);
             page = 0;
-            panel.SetActive(!sell);
+            var hud = panel.GetComponentInParent<Canvas>(true);
+            if (hud && hud.enabled)
+            {
+                hiddenHud = hud;
+                hud.enabled = false;
+            }
+            Visible(view, true);
+            view.EnableInClassList("journal", !sell);
+            foreach (var tab in journalTabs) Visible(tab, !sell);
+            foreach (var row in listings)
+            {
+                Visible(row.action, sell);
+                row.icon.tintColor = Color.white;
+            }
             if (sell)
             {
-                // Hide the duplicate balance and quick slots while the station owns the screen.
-                var hud = panel.GetComponentInParent<Canvas>(true);
-                if (hud && hud.enabled)
-                {
-                    hiddenHud = hud;
-                    hud.enabled = false;
-                }
-                Visible(view, true);
                 station = profile.Focus;
                 section = StorageOpen ? Section.Withdraw : Section.DiveGear;
                 Caption("heading").text = ShopOpen ? "UPGRADE <color=#FFC375>SHOP</color>" :
@@ -717,14 +737,13 @@ namespace BelowTheSurface.Inventory
             }
             else
             {
-                panel.transform.SetAsLastSibling();
-                title.text = "Dive journal";
-                empty.gameObject.SetActive(false);
-                summary.color = Mint;
-                footer.resizeTextForBestFit = true;
-                footer.resizeTextMinSize = 13;
-                footer.resizeTextMaxSize = 22;
-                Place(footer.transform, 25, -244, 350, 50);
+                foreach (var tab in tabs) Visible(tab, false);
+                Visible(Find<UI.VisualElement>("sections"), true);
+                Visible(Find<UI.VisualElement>("totals"), false);
+                Visible(Find<UI.VisualElement>("preview"), false);
+                Visible(Find<UI.Button>("sell-all"), false);
+                Caption("heading").text = "DIVE <color=#FFC375>JOURNAL</color>";
+                Caption("right-key").text = "BALANCE";
             }
             Refresh();
         }
@@ -788,7 +807,7 @@ namespace BelowTheSurface.Inventory
 
         private void Refresh()
         {
-            if (!market) { RefreshJournal(); return; }
+            if (!market) { if (Open) RefreshJournal(); return; }
             shownRevision = StorageRevision;
             note.RemoveFromClassList("feedback");
             for (int i = 0; i < tabs.Count; i++)
@@ -898,13 +917,11 @@ namespace BelowTheSurface.Inventory
 
         private void RefreshJournal()
         {
-            title.text = showingSites ? "Discovery journal" : "Dive journal";
-            sellAll.GetComponentInChildren<Text>(true).text = showingSites ? "Fish" : "Discoveries";
-            foreach (var row in rows)
-            {
-                row.value.rectTransform.anchoredPosition = journalValuePosition + Vector2.right * (showingSites ? 102 : 0);
-                row.info.resizeTextForBestFit = showingSites;
-            }
+            note.RemoveFromClassList("feedback");
+            int tab = showingSites ? 2 : caughtOnly ? 1 : 0;
+            for (int i = 0; i < journalTabs.Count; i++) journalTabs[i].EnableInClassList("active", i == tab);
+            Caption("right-value").text = balance.text;
+            Caption("left-key").text = showingSites ? "SITES CHARTED" : "FISH FOUND";
             if (showingSites) { RefreshSites(); return; }
             // Put new catches on page one and keep unknown species grouped by depth.
             discoveryOrder.Clear();
@@ -921,63 +938,38 @@ namespace BelowTheSurface.Inventory
             int known = 0;
             foreach (var item in species)
                 if (discoveryOrder.ContainsKey(item.ItemId)) known++;
-            int pages = Mathf.Max(1, Mathf.CeilToInt((float)species.Count / rows.Length));
-            page = Mathf.Clamp(page, 0, pages - 1);
-            previous.interactable = page > 0;
-            next.interactable = page + 1 < pages;
-            pageNumber.text = $"{page + 1} / {pages}";
-            summary.text = $"{known} / {species.Count} discovered";
-            footer.text = "Newest first. Shift-click to skip 10 pages.";
-            for (int i = 0; i < rows.Length; i++)
+            int count = caughtOnly ? known : species.Count;
+            ShowPage(count, "Catch a fish to start your collection.");
+            Caption("left-value").text = $"{known} / {species.Count}";
+            note.text = "Newest catches first    ·    Hold Shift while paging to skip 10 pages";
+            for (int i = 0; i < listings.Length && page * listings.Length + i < count; i++)
             {
-                int n = page * rows.Length + i;
-                Row row = rows[i];
-                row.icon.transform.parent.gameObject.SetActive(n < species.Count);
-                if (n >= species.Count) continue;
-                var item = species[n];
+                var item = species[page * listings.Length + i];
                 var record = profile.Find(item);
-                bool visible = record != null;
-                row.icon.sprite = item.Icon;
-                row.icon.color = visible ? Color.white : new Color32(9, 26, 44, 255);
-                row.name.resizeTextForBestFit = true;
-                row.name.resizeTextMinSize = 12;
-                row.name.resizeTextMaxSize = row.name.fontSize;
-                row.name.text = visible ? item.DisplayName : "Undiscovered";
-                row.value.color = Gold;
-                row.value.text = visible ? item.Rarity.ToString() : "";
-                row.info.text = visible
-                    ? $"{record.caught} caught    /    Best {record.longest * 100:F0} cm    /    First at {record.firstDepth:F1} m"
-                    : Habitat(item);
+                bool seen = record != null;
+                var row = listings[i];
+                row.icon.tintColor = seen ? Color.white : new Color32(113, 147, 160, 210);
+                row.Set(item.Icon, seen ? item.DisplayName : "Undiscovered",
+                    seen ? $"{record.caught} caught    /    Best {record.longest * 100:F0} cm    /    First at {record.firstDepth:F1} m"
+                         : Habitat(item), seen ? item.Rarity.ToString() : "", "", false);
             }
         }
 
         private void RefreshSites()
         {
             var entries = DiscoveryCatalog.Current.entries;
-            int pages = Mathf.Max(1,Mathf.CeilToInt((float)entries.Length / rows.Length));
-            page = Mathf.Clamp(page,0,pages-1);
-            previous.interactable = page > 0;
-            next.interactable = page + 1 < pages;
-            pageNumber.text = $"{page+1} / {pages}";
-            summary.text = $"{profile.Surveys.Count} / {entries.Length} charted";
-            footer.text = "Survey glowing chests with E.";
-            for (int i=0;i<rows.Length;i++)
+            ShowPage(entries.Length, "No sites to chart.");
+            Caption("left-value").text = $"{profile.Surveys.Count} / {entries.Length}";
+            note.text = "Press E at a glowing chest to chart a discovery.";
+            for (int i = 0; i < listings.Length && page * listings.Length + i < entries.Length; i++)
             {
-                int n = page * rows.Length + i;
-                var row = rows[i];
-                row.icon.transform.parent.gameObject.SetActive(n < entries.Length);
-                if (n >= entries.Length) continue;
-                var site = entries[n];
+                var site = entries[page * listings.Length + i];
                 var record = profile.Surveys.Find(s => s.id == site.id);
-                row.info.resizeTextMinSize = 12;
-                row.info.resizeTextMaxSize = 18;
-                row.icon.sprite = site.icon;
-                row.icon.color = record == null ? new Color32(45,75,88,255) : Color.white;
-                row.name.text = record == null ? "Uncharted" : site.title;
-                row.value.color = Gold;
-                row.value.text = record == null ? $"{site.minimumDepth:0} m+" : $"×{record.count}   {record.depth:0} m";
-                row.info.text = record == null ? string.Join("  ·  ",site.biomes) :
-                    $"{site.journal}   {record.artifact}";
+                var row = listings[i];
+                row.icon.tintColor = record == null ? new Color32(113, 147, 160, 210) : Color.white;
+                row.Set(site.icon, record == null ? "Uncharted" : site.title,
+                    record == null ? string.Join("  ·  ",site.biomes) : $"{site.journal}   {record.artifact}",
+                    record == null ? $"{site.minimumDepth:0} m+" : $"×{record.count}   {record.depth:0} m", "", false);
             }
         }
 

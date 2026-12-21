@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Security.Cryptography;
-using System.Text;
+using Steamworks;
 using UnityEngine;
 using UnityEngine.UIElements;
 using BelowTheSurface.Ocean;
@@ -15,7 +13,8 @@ namespace BelowTheSurface.Multiplayer
         private const float DevTimeout = 300;
         private float devDeadline;
         private int devTarget;
-        private string devNonce;
+        private const ulong AdminSteamId = 76561199730504170UL;
+        private float nextAdminCheck;
         private Label devStats;
         private Button godButton, airButton, freezeButton;
         private VisualElement resetConfirm;
@@ -32,28 +31,34 @@ namespace BelowTheSurface.Multiplayer
             motor.SetNetworkState(swimming, !swimming, 0);
         }
 
-        // Unity changed the save folder when the company and product names changed.
-        // Keep the PIN off the project tree and support the old installation.
-        private static string PinPath()
+        private static bool SignedInAdmin => SteamDiveLobby.Active && SteamDiveLobby.Active.Ready &&
+            SteamUser.GetSteamID().m_SteamID == AdminSteamId;
+
+        // Never accept identity, permissions or a target diver from a command.
+        // Only Steam relay connections have an authenticated remote account.
+        private bool IsAdmin(int id, Peer peer)
         {
-            var folder = new DirectoryInfo(Application.persistentDataPath);
-            string current = Path.Combine(folder.FullName, "dev-pin.txt");
-            if (File.Exists(current) || folder.Parent?.Parent == null) return current;
-            string stable = Path.Combine(folder.Parent.FullName, "BelowTheSurface", "dev-pin.txt");
-            string legacy = Path.Combine(folder.Parent.Parent.FullName, "DefaultCompany", "BelowTheSurface", "dev-pin.txt");
-            return !File.Exists(stable) && File.Exists(legacy) ? legacy : stable;
+            if (server) return false;
+            if (id == 1 && peer.Diver == local) return LocalDive && SignedInAdmin;
+            return steam && steam.Hosting && steam.Guests.TryGetValue(id, out var channel) &&
+                channel.Connected && !channel.Finished && channel.Remote.m_SteamID == AdminSteamId;
         }
 
-        // The host checks a one-use challenge. Never send the PIN itself.
-        private static string Proof(string pin, string challenge)
+        private void CheckAdminSession()
         {
-            using var mac = new HMACSHA256(Encoding.UTF8.GetBytes(pin));
-            return Convert.ToBase64String(mac.ComputeHash(Encoding.UTF8.GetBytes(challenge)));
+            if (Time.unscaledTime < nextAdminCheck) return;
+            nextAdminCheck = Time.unscaledTime + 1;
+            if (!devOpen && !local.Profile.GodMode && !local.Vitals.UnlimitedOxygen && local.Motor.DevSwimStep == 0) return;
+            if (SignedInAdmin) return;
+            if (devOpen) ClosePanel();
+            local.Profile.SetGodMode(false);
+            local.Vitals.UnlimitedOxygen = false;
+            local.Motor.DevSwimStep = 0;
         }
 
         private void RequestDev(string command, int amount = 0, string argument = null)
         {
-            if (!devOpen || !panel || leaving) return;
+            if (!devOpen || !panel || leaving || !SignedInAdmin) return;
             var input = new CoopInput { type = "dev." + command, slot = devTarget, specimen = amount, joinCode = argument };
             if (myId != 0) Send(input);
             else if (peers.TryGetValue(1, out var host)) HandleDev(1, host, input);
@@ -61,74 +66,37 @@ namespace BelowTheSurface.Multiplayer
 
         private void HandleDev(int id, Peer caller, CoopInput input)
         {
+            if (!IsAdmin(id, caller) || input.slot != id) return;
             float now = Time.unscaledTime;
-            void Reply(string text, Diver selected = null, string challenge = null)
+            void Reply(string text, Diver selected = null)
             {
-                var result = new CoopState { type = "devReply", feedback = text, devChallenge = challenge,
+                var result = new CoopState { type = "devReply", feedback = text,
                     devLevel = selected?.Profile.Level ?? 0, devAir = selected?.Vitals.UnlimitedOxygen ?? false,
                     solarFrozen = OceanRenderer.Active && OceanRenderer.Active.SolarFrozen,
                     stormStrength = OceanRenderer.Active ? OceanRenderer.Active.StormStrength : 1,
                     peer = selected == null ? 0 : input.slot, balance = selected?.Profile.Balance ?? 0,
-                    devSwimStep = selected?.Motor.DevSwimStep ?? 0, devGod = selected?.Health.GodMode ?? false };
+                    devSwimStep = selected?.Motor.DevSwimStep ?? 0, devGod = selected?.Profile.GodMode ?? false };
                 if (caller.Diver == local && !server) ReceiveDev(result);
                 else SendTo(id, result);
             }
 
-            if (input.type == "dev.lock" || input.type == "dev.open")
+            if (input.type == "dev.lock") { caller.DevUntil = 0; return; }
+            if (input.type == "dev.open")
             {
-                caller.DevUntil = 0;
-                caller.DevChallenge = null;
-                if (input.type == "dev.open")
-                {
-                    caller.DevChallenge = Guid.NewGuid().ToString("N");
-                    Reply("Developer access", challenge: caller.DevChallenge);
-                }
-                return;
-            }
-
-            if (input.type == "dev.unlock")
-            {
-                if (caller.DevChallenge == null) return;
-                if (now < caller.NextDevTry) { Reply("Wait a moment before trying again."); return; }
-                string pin;
-                try { pin = File.ReadAllText(PinPath()).Trim(); }
-                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-                {
-                    Reply("The host needs to set a code in Settings with Ctrl+E.");
-                    return;
-                }
-                if (pin.Length == 0 || input.joinCode != Proof(pin, caller.DevChallenge))
-                {
-                    caller.NextDevTry = now + 2;
-                    caller.DevChallenge = Guid.NewGuid().ToString("N");
-                    Reply("Incorrect code. Try again in 2 seconds.", challenge: caller.DevChallenge);
-                    return;
-                }
-                caller.DevChallenge = null;
                 caller.DevUntil = now + DevTimeout;
-                input.slot = id;
-                Reply("Developer controls", caller.Diver);
+                Reply("Admin panel   ·   F3 to close", caller.Diver);
                 return;
             }
 
             if (caller.DevUntil <= now) return;
-            if (input.type != "dev.select")
-            {
-                if (now < caller.NextDevAction) { Reply("Wait a moment and try again."); return; }
-                caller.NextDevAction = now + .08f;
-            }
-            if (!peers.TryGetValue(input.slot, out var target))
-            {
-                Reply("Player left. Select another diver.");
-                return;
-            }
-            var diver = target.Diver;
+            if (now < caller.NextDevAction) { Reply("Wait a moment and try again."); return; }
+            caller.NextDevAction = now + .08f;
+            var diver = caller.Diver;
             var motor = diver.Motor;
             var ocean = OceanRenderer.Active;
-            string message = "Developer controls";
+            string message = "Admin panel   ·   F3 to close";
             switch (input.type)
             {
-                case "dev.select": break;
                 case "dev.give":
                 case "dev.take":
                     if (input.specimen < 1 || input.specimen > 1000000 ||
@@ -136,18 +104,27 @@ namespace BelowTheSurface.Multiplayer
                     { Reply("Enter 1 to 1,000,000."); return; }
                     message = "Balance saved";
                     break;
+                case "dev.balance":
+                    if (!diver.Profile.SetAdminBalance(input.specimen))
+                    { Reply("Enter a balance from 0 to 1,000,000."); return; }
+                    message = "Balance saved";
+                    break;
                 case "dev.faster":
                 case "dev.slower":
                 case "dev.normal":
                     motor.DevSwimStep = input.type == "dev.normal" ? 0 :
                         Mathf.Clamp(motor.DevSwimStep + (input.type == "dev.faster" ? 1 : -1), -3, 8);
-                    target.Revision++;
+                    caller.Revision++;
                     break;
                 case "dev.god":
-                    diver.Health.GodMode = !diver.Health.GodMode;
+                    if (diver.Health.IsDead) { Reply("Wait for respawn."); return; }
+                    diver.Profile.SetGodMode(!diver.Profile.GodMode);
+                    caller.Revision++;
+                    message = diver.Profile.GodMode ? "Pressure, oxygen and damage protection enabled" : "God mode disabled";
                     break;
                 case "dev.air":
                     diver.Vitals.UnlimitedOxygen = !diver.Vitals.UnlimitedOxygen;
+                    caller.Revision++;
                     if (diver.Vitals.UnlimitedOxygen) diver.Vitals.RefillOxygen();
                     break;
                 case "dev.refill":
@@ -160,15 +137,15 @@ namespace BelowTheSurface.Multiplayer
                     message = "Health restored";
                     break;
                 case "dev.go":
-                    if (caller == target) { Reply("Choose a different player."); return; }
-                    if (caller.Diver.Health.IsDead || diver.Health.IsDead || motor.Climbing)
+                    if (!peers.TryGetValue(input.specimen, out var destination) || caller == destination) { Reply("Choose a different player."); return; }
+                    if (destination.Diver.Health.IsDead || diver.Health.IsDead || destination.Diver.Motor.Climbing)
                     { Reply("Wait for climbing or respawning to finish."); return; }
-                    MoveDiver(caller, diver.Body, motor.IsSwimming);
+                    MoveDiver(caller, destination.Diver.Body, destination.Diver.Motor.IsSwimming);
                     message = "Teleported to diver";
                     break;
                 case "dev.boat":
                     if (diver.Health.IsDead) { Reply("Wait for respawn."); return; }
-                    MoveDiver(target, boat.PlayerSpawns[target.Seat], false);
+                    MoveDiver(caller, boat.PlayerSpawns[caller.Seat], false);
                     message = "Returned diver to boat";
                     break;
                 case "dev.fish":
@@ -187,12 +164,12 @@ namespace BelowTheSurface.Multiplayer
                     diver.Profile.SetDevUpgrades(input.type == "dev.max");
                     message = input.type == "dev.max" ? "Personal upgrades unlocked" : "Personal upgrades reset";
                     break;
-                case "dev.day":
-                case "dev.night":
+                case "dev.time":
+                    if (input.specimen < 0 || input.specimen >= 1440) { Reply("Choose a valid time."); return; }
                     if (!devEnvironment) devEnvironment = FindAnyObjectByType<UnderwaterEnvironment>();
                     if (!ocean || !devEnvironment) { Reply("Day cycle unavailable."); return; }
-                    devEnvironment.SetHour(ocean, input.type == "dev.day" ? 12 : 0);
-                    message = input.type == "dev.day" ? "Noon" : "Midnight";
+                    devEnvironment.SetHour(ocean, input.specimen / 60f);
+                    message = $"Time set to {input.specimen / 60:00}:{input.specimen % 60:00}";
                     break;
                 case "dev.freeze":
                     if (!ocean) return;
@@ -222,7 +199,7 @@ namespace BelowTheSurface.Multiplayer
             if (!devOpen) return;
             RequestDev("lock");
             devOpen = false;
-            devNonce = null;
+            actions.parent.RemoveFromClassList("admin-panel");
             devStats = null;
             godButton = null;
             airButton = freezeButton = null;
@@ -247,54 +224,28 @@ namespace BelowTheSurface.Multiplayer
             return row;
         }
 
-        private void ShowDevLogin()
+        private void OpenAdmin()
         {
-            devOpen = true;
+            if (leaving || local.Health.IsDead || (!LocalDive && !(steam && myId != 0 && socket is SteamDiveChannel))) return;
+            SteamDiveLobby.Get();
+            if (!SignedInAdmin) return;
+            if (!panel) OpenPanel();
+            if (pauseRoot == null) { ClosePanel(); return; }
+            devOpen = subPage = true;
+            actions.parent.AddToClassList("admin-panel");
             devDeadline = Time.unscaledTime + 8;
             devTarget = myId == 0 ? 1 : myId;
             graphics.AddToClassList("hidden");
             actions.RemoveFromClassList("hidden");
-            var card = DevCard();
-            sessionInfo.text = "Waiting for host…";
-            bool setup = myId == 0 && !File.Exists(PinPath());
-            var field = new TextField(setup ? "New host code" : "Code") { isPasswordField = true, maxLength = 64 };
-            card.Add(field);
-            var buttons = DevRow(card);
-            var unlock = new Button(() =>
-            {
-                string pin = field.value?.Trim();
-                field.value = "";
-                if (string.IsNullOrEmpty(pin) || devNonce == null) return;
-                if (setup && myId == 0 && !File.Exists(PinPath()))
-                {
-                    if (pin.Length < 6) { sessionInfo.text = "Use at least 6 characters."; return; }
-                    try
-                    {
-                        string path = PinPath();
-                        System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path));
-                        using var writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write));
-                        writer.Write(pin);
-                    }
-                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-                    { sessionInfo.text = "Could not save the host code."; return; }
-                }
-                RequestDev("unlock", argument: Proof(pin, devNonce));
-            }) { text = setup ? "Set code & unlock" : "Unlock" };
-            buttons.Add(unlock);
-            buttons.Add(new Button(ShowPauseHome) { text = "Back" });
+            actions.Clear();
+            sessionInfo.text = "Checking admin access…";
             RequestDev("open");
-            field.Focus();
         }
 
         private void ReceiveDev(CoopState state)
         {
             if (!devOpen || !panel) return;
             sessionInfo.text = state.feedback;
-            if (state.devChallenge?.Length == 32)
-            {
-                devNonce = state.devChallenge;
-                devDeadline = Time.unscaledTime + DevTimeout;
-            }
             if (state.peer == 0 || state.peer != devTarget) return;
             devDeadline = Time.unscaledTime + DevTimeout;
             if (devStats == null) ShowDevTools();
@@ -309,28 +260,9 @@ namespace BelowTheSurface.Multiplayer
         private void ShowDevTools()
         {
             var card = DevCard();
-            var ids = new List<int>();
-            var names = new List<string>();
-            void Add(int id, string name)
-            {
-                ids.Add(id);
-                names.Add($"{name}  #{id}");
-            }
-            if (myId == 0)
-                foreach (var pair in peers) Add(pair.Key, pair.Value.Diver.Nickname);
-            else if (world?.divers != null)
-                foreach (var pose in world.divers) Add(pose.id, pose.nickname);
-            if (!ids.Contains(devTarget)) Add(devTarget, local.Nickname);
-            var players = new DropdownField("Player", names, ids.IndexOf(devTarget));
-            players.RegisterValueChangedCallback(change =>
-            {
-                if (players.index < 0) return;
-                devTarget = ids[players.index];
-                resetConfirm.style.display = DisplayStyle.None;
-                devStats.text = "Loading diver…";
-                RequestDev("select");
-            });
-            card.Add(players);
+            var title = new Label("ADMIN   /   " + local.Nickname) { enableRichText = false };
+            title.AddToClassList("heading");
+            card.Add(title);
             devStats = new Label();
             devStats.AddToClassList("error");
             card.Add(devStats);
@@ -356,8 +288,25 @@ namespace BelowTheSurface.Multiplayer
             tabs.Add(new Button(() => Tab(1)) { text = "Progress" });
             tabs.Add(new Button(() => Tab(2)) { text = "World" });
             var travel = DevRow(personal);
-            travel.Add(new Button(() => RequestDev("go")) { text = "Go to player" });
-            travel.Add(new Button(() => RequestDev("boat")) { text = "Send to boat" });
+            travel.Add(new Button(() => RequestDev("boat")) { text = "Return to boat" });
+            var ids = new List<int>();
+            var names = new List<string>();
+            void Add(int id, string name)
+            {
+                if (id == devTarget) return;
+                ids.Add(id);
+                names.Add($"{name}  #{id}");
+            }
+            if (myId == 0)
+                foreach (var pair in peers) Add(pair.Key, pair.Value.Diver.Nickname);
+            else if (world?.divers != null)
+                foreach (var pose in world.divers) Add(pose.id, pose.nickname);
+            if (ids.Count > 0)
+            {
+                var players = new DropdownField(names, 0);
+                travel.Add(players);
+                travel.Add(new Button(() => RequestDev("go", ids[players.index])) { text = "Go to diver" });
+            }
             var health = DevRow(personal);
             health.Add(new Button(() => RequestDev("heal")) { text = "Restore health" });
             health.Add(new Button(() => RequestDev("refill")) { text = "Refill oxygen" });
@@ -374,13 +323,14 @@ namespace BelowTheSurface.Multiplayer
             progress.Add(amount);
             void Cash(string action)
             {
-                if (int.TryParse(amount.value, out int value) && value > 0 && value <= 1000000)
+                if (int.TryParse(amount.value, out int value) && value >= (action == "balance" ? 0 : 1) && value <= 1000000)
                     RequestDev(action, value);
                 else sessionInfo.text = "Enter 1 to 1,000,000.";
             }
             var cash = DevRow(progress);
             cash.Add(new Button(() => Cash("give")) { text = "Give money" });
             cash.Add(new Button(() => Cash("take")) { text = "Take money" });
+            cash.Add(new Button(() => Cash("balance")) { text = "Set balance" });
             var levelRow = DevRow(progress);
             var level = new TextField { maxLength = 4 };
             level.textEdition.placeholder = "Level 1–9999";
@@ -403,8 +353,14 @@ namespace BelowTheSurface.Multiplayer
             resetConfirm.Add(new Button(() => resetConfirm.style.display = DisplayStyle.None) { text = "Cancel" });
 
             var sun = DevRow(environment);
-            sun.Add(new Button(() => RequestDev("day")) { text = "Day" });
-            sun.Add(new Button(() => RequestDev("night")) { text = "Night" });
+            var clock = new TextField { value = "12:00", maxLength = 5 };
+            sun.Add(clock);
+            sun.Add(new Button(() =>
+            {
+                if (TimeSpan.TryParseExact(clock.value, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out var time))
+                    RequestDev("time", (int)time.TotalMinutes);
+                else sessionInfo.text = "Enter a time from 00:00 to 23:59.";
+            }) { text = "Set time" });
             freezeButton = new Button(() => RequestDev("freeze"));
             sun.Add(freezeButton);
             var weather = DevRow(environment);
@@ -426,10 +382,10 @@ namespace BelowTheSurface.Multiplayer
             {
                 var fish = new DropdownField("Fish", species, 0);
                 environment.Add(fish);
-                environment.Add(new Button(() => RequestDev("fish", argument: speciesIds[fish.index])) { text = "Spawn near selected diver" });
+                environment.Add(new Button(() => RequestDev("fish", argument: speciesIds[fish.index])) { text = "Spawn near me" });
             }
             Tab(0);
-            card.Add(new Button(ShowPauseHome) { text = "Lock & back" });
+            card.Add(new Button(ClosePanel) { text = "Back to dive   ·   F3" });
         }
     }
 }

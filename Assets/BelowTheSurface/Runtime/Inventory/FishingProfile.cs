@@ -140,7 +140,7 @@ namespace BelowTheSurface.Inventory
 
         internal void SetGodMode(bool enabled)
         {
-            if (enabled && (OnlineCargo != null || health.IsDead)) return;
+            if (enabled && health.IsDead) return;
             exposure = 0;
             vitals.SetGodMode(enabled);
             if (enabled) health.RestoreHealth(health.MaximumHealth);
@@ -332,7 +332,8 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private int[] netPrices = { 110, 230, 450 };
         [SerializeField] private int[] weightPrices = { 250, 650, 1400 };
         [SerializeField] private float[] descentBonuses = { .3f, .6f, 1f };
-        internal int NetLevel => data.netLevel;
+        internal event Action NetChanged;
+        internal int NetLevel => data?.netLevel ?? 0;
         internal int WeightLevel => data.weightLevel;
         internal int NetLimit => Mathf.Min(3, netPrices.Length);
         internal int WeightLimit => Mathf.Min(3, Mathf.Min(weightPrices.Length, descentBonuses.Length));
@@ -344,10 +345,12 @@ namespace BelowTheSurface.Inventory
             DiveTierLimit == 1 ? "Requires first suit upgrade" : "Requires Crownfin";
         internal int ActiveWeights => Mathf.Min(WeightLevel, DiveTierLimit);
         internal float DescentBonus(int level) => level > 0 ? Mathf.Clamp01(descentBonuses[level - 1]) : 0;
-        internal void SetTools(int net, int weights)
+        internal void SetTools(int net, int weights, bool loading = false)
         {
+            int previous = NetLevel;
             data.netLevel = Mathf.Clamp(net, 0, NetLimit);
             data.weightLevel = Mathf.Clamp(weights, 0, WeightLimit);
+            if (loading || previous != NetLevel) NetChanged?.Invoke();
         }
 
         [Header("Silent fins")]
@@ -470,6 +473,14 @@ namespace BelowTheSurface.Inventory
             Sold?.Invoke();
         }
         public long Balance => data.balance;
+        internal bool SetAdminBalance(int value)
+        {
+            if (OnlineGearPurchase != null || data == null || value < 0 || value > 1000000) return false;
+            data.balance = value;
+            Save();
+            Sold?.Invoke();
+            return true;
+        }
         internal bool AdjustDevCash(int amount)
         {
             if (OnlineGearPurchase != null || data == null || amount == 0 ||
@@ -560,7 +571,7 @@ namespace BelowTheSurface.Inventory
             EquipSuit(data.suitId);
             SetPackLevel(data.packLevel);
             SetFins(data.finLevel);
-            SetTools(data.netLevel, data.weightLevel);
+            SetTools(data.netLevel, data.weightLevel, loading: true);
             SetAttractor(data.attractorLevel);
             SetGear(data.tankLevel, data.vacuum);
         }

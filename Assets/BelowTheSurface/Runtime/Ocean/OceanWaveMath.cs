@@ -18,25 +18,37 @@ namespace BelowTheSurface.Ocean
 
     public static class OceanWaveMath
     {
-        public const int ShaderWaveCount = 4;
+        public const int ShaderWaveCount = 8;
 
         // Shared by the renderer and the CPU sampler. Limit each horizontal derivative
         // so even aligned waves keep a positive horizontal Jacobian (no folded crests).
         internal readonly struct GerstnerWave
         {
             public readonly Vector2 direction;
-            public readonly float amplitude, frequency, speed, horizontal;
+            public readonly float amplitude, frequency, speed, horizontal, phase;
 
-            public GerstnerWave(OceanSettings settings, int index)
+            public GerstnerWave(OceanSettings settings, int index, float time, float scale)
             {
                 var wave = settings.GetWave(index);
                 direction = wave.direction.sqrMagnitude > 0.0001f ? wave.direction.normalized : Vector2.right;
-                amplitude = wave.amplitude * settings.waveHeightMultiplier * OceanRenderer.WaveScale;
+                amplitude = wave.amplitude * scale;
                 frequency = (2f * Mathf.PI / Mathf.Max(0.1f, wave.wavelength)) * settings.waveFrequencyMultiplier;
                 speed = wave.speed * settings.waveSpeedMultiplier;
+                // Offset the trains so a new session doesn't start with all crests aligned.
+                // Keep phase continuous across weather ramps and send it directly to the GPU.
+                phase = index * 2.399963f - time * speed;
                 horizontal = Mathf.Min(amplitude * Mathf.Clamp01(wave.steepness),
                     0.8f / (ShaderWaveCount * Mathf.Max(0.0001f, frequency)));
             }
+        }
+
+        internal static int Prepare(OceanSettings settings, float time, System.Span<GerstnerWave> waves)
+        {
+            int count = Mathf.Min(ShaderWaveCount, settings.waves?.Length ?? 0);
+            float scale = settings.waveHeightMultiplier * OceanRenderer.WaveScale;
+            for (int i = 0; i < count; i++)
+                waves[i] = new GerstnerWave(settings, i, time, scale);
+            return count;
         }
 
         public static WaterSample Sample(OceanSettings settings, Vector3 worldPosition, float time)
@@ -44,16 +56,15 @@ namespace BelowTheSurface.Ocean
             if (settings == null)
                 return new WaterSample(0f, Vector3.up, Vector3.zero);
 
-            int count = Mathf.Min(ShaderWaveCount, settings.waves?.Length ?? 0);
             System.Span<GerstnerWave> waves = stackalloc GerstnerWave[ShaderWaveCount];
-            for (int i = 0; i < count; i++)
-                waves[i] = new GerstnerWave(settings, i);
+            int count = Prepare(settings, time, waves);
 
             // Gerstner moves vertices sideways. Invert that map at the requested world
-            // XZ with two Newton steps, then evaluate the normal and fixed-point speed.
+            // XZ, then evaluate the normal and fixed-point speed. In heavy seas one
+            // more correction keeps the boat on top of the compressed crest.
             Vector2 target = new Vector2(worldPosition.x, worldPosition.z);
             Vector2 origin = target;
-            const int steps = 2;
+            int steps = OceanRenderer.Storm > 0.4f ? 3 : 2;
             for (int pass = 0; ; pass++)
             {
                 Vector2 offset = default, gradient = default, horizontalVelocity = default;
@@ -64,7 +75,7 @@ namespace BelowTheSurface.Ocean
                 {
                     var wave = waves[i];
                     Vector2 d = wave.direction;
-                    float phase = Vector2.Dot(d, origin) * wave.frequency + time * wave.speed;
+                    float phase = Vector2.Dot(d, origin) * wave.frequency + wave.phase;
                     float sin = Mathf.Sin(phase), cos = Mathf.Cos(phase);
                     float compression = wave.horizontal * wave.frequency * sin;
                     xx -= compression * d.x * d.x;
@@ -77,8 +88,8 @@ namespace BelowTheSurface.Ocean
                     }
                     height += wave.amplitude * sin;
                     gradient += d * (wave.amplitude * wave.frequency * cos);
-                    verticalVelocity += wave.amplitude * wave.speed * cos;
-                    horizontalVelocity -= d * (wave.horizontal * wave.speed * sin);
+                    verticalVelocity -= wave.amplitude * wave.speed * cos;
+                    horizontalVelocity += d * (wave.horizontal * wave.speed * sin);
                 }
 
                 float determinant = xx * zz - xz * xz;

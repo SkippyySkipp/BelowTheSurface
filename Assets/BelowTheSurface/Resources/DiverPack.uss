@@ -1,0 +1,74 @@
+/* The inventory shares the boat station mast, statistics and footer. */
+#backpack.hidden { display: none; }
+#grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    height: 356px;
+    justify-content: space-between;
+    align-content: flex-start;
+}
+#grid .line { width: 48%; }
+#grid .icon { margin: 0 18px; }
+#grid .line:hover, .slot.chosen { background-color: rgba(255,195,117,.065); }
+#grid .chosen { border-bottom-color: var(--menu-accent); border-bottom-width: 2px; }
+.slot.chosen .item-name, #selection, #item-action, #funds, .chosen .slot-key { color: var(--menu-accent); }
+.slot-key { color: var(--quiet); font-size: 15px; -unity-font-style: bold; }
+.stack { color: var(--paper); -unity-font-style: bold; font-size: 19px; }
+.vacant .item-name { color: var(--quiet); font-size: 18px; -unity-font-style: normal; }
+#item-title { font-size: 23px; -unity-font-style: bold; max-width: 470px; overflow: hidden; text-overflow: ellipsis; }
+#item-action { position: absolute; right: 6px; }
+#drag { position: absolute; width: 58px; height: 58px; display: none; }
+#wallet, #quick {
+    position: absolute;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(5,24,39,.91);
+    border-bottom-width: 1px;
+    border-bottom-color: var(--hairline);
+    border-radius: 6px;
+}
+#wallet { top: 19px; left: 20px; height: 48px; padding: 0 13px; }
+#funds { font-size: 21px; -unity-font-style: bold; }
+#wallet .separator { margin: 0 12px; }
+.keycap {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: var(--menu-accent);
+    border-width: 1px;
+    border-color: rgba(255,195,117,.52);
+    border-radius: 4px;
+    min-width: 21px;
+    height: 22px;
+    -unity-text-align: middle-center;
+}
+.shortcut { margin: 0 10px 0 4px; font-size: 16px; }
+
+.coins { width: 24px; height: 22px; margin-right: 6px; }
+.coin {
+    position: absolute;
+    top: 12px;
+    width: 21px;
+    height: 10px;
+    border-radius: 10px;
+    background-color: #ffc375;
+    border-width: 1px; border-bottom-width: 3px;
+    border-color: #d89040; border-top-color: #ffe3a4; border-bottom-color: #a85820;
+}
+.coin.second { top: 7px; left: 2px; }
+.coin.top { top: 2px; background-color: #ffda83; }
+#quick { bottom: 20px; padding: 0 4px; }
+#quick .slot {
+    width: 78px;
+    height: 68px;
+    align-items: center;
+    justify-content: center;
+    border-bottom-width: 2px;
+    border-bottom-color: transparent;
+}
+#quick .icon { height: 44px; width: 44px; margin: 2px 0 0 0; }
+#quick .chosen { border-bottom-color: var(--menu-accent); }
+#quick .slot-key { position: absolute; left: 4px; top: 3px; font-size: 13px; }
+#quick .stack { position: absolute; right: 4px; bottom: 2px; font-size: 15px; -unity-text-outline-width: 2px; -unity-text-outline-color: #051827; }
+#quick .vacant .icon { width: 14px; height: 2px; background-color: var(--hairline); }
+#quick .separator { margin: 0; height: 34px; }
+

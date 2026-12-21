@@ -1,0 +1,51 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="LanternWatchStyles.uss"/>
+    <Style src="BoatStations.uss"/>
+    <Style src="DiverPack.uss"/>
+    <ui:VisualElement name="dive-hud" class="stations" picking-mode="Ignore">
+        <ui:VisualElement name="wallet">
+            <ui:VisualElement class="coins">
+                <ui:VisualElement class="coin"/>
+                <ui:VisualElement class="coin second"/>
+                <ui:VisualElement class="coin top"/>
+            </ui:VisualElement>
+            <ui:Label name="funds"/>
+            <ui:VisualElement class="separator"/>
+            <ui:Label name="journal-key" class="keycap"/>
+            <ui:Label text="Journal" class="shortcut"/>
+            <ui:Label name="pack-key" class="keycap"/>
+            <ui:Label text="Inventory" class="shortcut"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="quick"/>
+    </ui:VisualElement>
+    <ui:VisualElement name="backpack" class="stations hidden">
+        <ui:VisualElement name="shade" picking-mode="Ignore" class="shade"/>
+        <ui:VisualElement class="sheet">
+            <ui:VisualElement class="mast">
+                <ui:VisualElement class="stat left-stat">
+                    <ui:Label text="FISH IN PACK" class="key"/>
+                    <ui:Label name="capacity" class="number"/>
+                </ui:VisualElement>
+                <ui:Label text="DIVE &lt;color=#FFC375&gt;INVENTORY&lt;/color&gt;" class="title"/>
+                <ui:VisualElement class="rule"/>
+                <ui:VisualElement class="stat right-stat">
+                    <ui:Label text="BALANCE" class="key"/>
+                    <ui:Label name="money" class="number"/>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="strip">
+                <ui:Label name="slots-used"/>
+                <ui:VisualElement class="separator"/>
+                <ui:Label name="selection"/>
+            </ui:VisualElement>
+            <ui:VisualElement name="grid"/>
+            <ui:VisualElement class="controls">
+                <ui:Button name="close" class="action"/>
+                <ui:Label name="item-title"/>
+                <ui:Label name="item-action"/>
+            </ui:VisualElement>
+            <ui:Label name="note"/>
+        </ui:VisualElement>
+        <ui:Image name="drag" picking-mode="Ignore"/>
+    </ui:VisualElement>
+</ui:UXML>

@@ -92,3 +92,5 @@
 #page { min-width: 94px; -unity-text-align: middle-center; -unity-font-style: bold; }
 #note { height: 44px; }
 #note.feedback { color: var(--menu-accent); }
+.journal .item-copy .detail { white-space: normal; font-size: 16px; }
+.journal .price { margin-right: 0; width: 160px; }

@@ -35,6 +35,7 @@ namespace BelowTheSurface.Multiplayer
         public int id;
         public int acknowledged, boardingRevision;
         public string heldItem, intake, suitId;
+        public int netLevel;
         public int optic;
         public bool opticOn;
         public int helpers, ropeSide, work, activeAttractor;
@@ -65,7 +66,6 @@ namespace BelowTheSurface.Multiplayer
         public bool devAir, solarFrozen;
         public float solarOffset, stormStrength;
         public int devLevel;
-        public string devChallenge;
         public int tankLevel;
         public Boats.BoatPrefab.Hold cargo, boatGear;
         public bool hasVacuum, supportsGear;

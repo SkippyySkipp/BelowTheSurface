@@ -94,7 +94,7 @@ namespace BelowTheSurface.Boats
         // A kinematic deck carries characters but never receives collision impulses.
         private void FollowWater()
         {
-            float height = 0;
+            float height = 0, heave = 0;
             Vector3 normal = Vector3.zero;
             int count = 0;
             foreach (Vector3 point in buoyancyPoints)
@@ -102,19 +102,16 @@ namespace BelowTheSurface.Boats
                 Vector3 offset = restRotation * point;
                 if (!WaterHeightSampler.TrySample(body.position + offset, out WaterSample water)) continue;
                 height += water.height - offset.y - profile.targetSubmersion / Mathf.Max(.1f, profile.buoyancyMultiplier);
+                heave += water.velocity.y;
                 normal += water.normal;
                 count++;
             }
             if (count == 0) return;
             Vector3 target = body.position;
-            target.y = height / count;
+            // Lead the damped deck slightly on a rising swell. All roll and pitch
+            // come from the hull samples, including when a breaker passes broadside.
+            target.y = height / count + Mathf.Clamp(heave / count * .12f, -.19f, .19f);
             Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, Mathf.Lerp(7, 21, OceanRenderer.Storm) * Mathf.Deg2Rad, 0);
-            if (OceanRenderer.Storm > 0)
-            {
-                float t = OceanRenderer.Active.WaveTime;
-                up = Quaternion.AngleAxis(OceanRenderer.Storm * (7 * Mathf.Sin(t * 2.6f) + 3 * Mathf.Sin(t * 4.1f)),
-                    body.rotation * Vector3.forward) * up;
-            }
             float blend = 1f - Mathf.Exp(-4f * Time.fixedDeltaTime);
             Vector3 next = Vector3.Lerp(body.position, target, blend);
             if (expedition && expedition.AnchorDown < 1)

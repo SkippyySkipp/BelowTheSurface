@@ -198,8 +198,8 @@ namespace BelowTheSurface.Player
             liftFrame=profile.Boat && !movement.IsSwimming ? profile.Boat.transform : transform;
             liftPoint=liftFrame.InverseTransformPoint(transform.TransformPoint(localPoint)+RenderOffset);
             if (!item || !item.HasModel) return;
-            liftedItem=item.SpawnModel(body).transform;
-            liftScale=Vector3.one*(item.HeldScale*(item.ItemId=="fishing_net" ? 100 : 1));
+            liftedItem=item.SpawnModel(body, ThirdPerson ? heldNetLevel : profile.NetLevel).transform;
+            liftScale=Vector3.one*item.HeldScale;
             foreach (var collider in liftedItem.GetComponentsInChildren<Collider>()) collider.enabled=false;
         }
 
@@ -210,7 +210,7 @@ namespace BelowTheSurface.Player
             Vector3 grip;
             Quaternion item;
             Vector3 socket;
-            if (equipped.ItemId=="fishing_net")
+            if (equipped.IsNet)
             {
                 float age=motion==Motion.Scoop ? Age : 10;
                 float windup=Pulse(0,.12f,.13f,.28f,age);
@@ -224,7 +224,7 @@ namespace BelowTheSurface.Player
                 var shaft=sight*Quaternion.Euler(-14+17*windup+12*sweep-25*lift,8+yaw,-18+72*sweep-61*lift);
                 Reach(right,grip,shaft,ready,.98f);
                 item=right.glove.rotation*Quaternion.Euler(-90,0,0);
-                socket=new Vector3(0,-.00016f,.000057f);
+                socket=Vector3.zero; // All net pivots are at the center of the wrapped grip.
             }
             else if(equipped.ItemId=="first_aid_kit")
             {
@@ -241,7 +241,7 @@ namespace BelowTheSurface.Player
                 socket=equipped.IsFish ? Vector3.down*.052f : Vector3.zero;
             }
             Vector3 palm=right.glove.TransformPoint(Palm(1));
-            if (!equipped.IsFish && equipped.ItemId!="fishing_net" && equipped.ItemId!="first_aid_kit")
+            if (!equipped.IsFish && !equipped.IsNet && equipped.ItemId!="first_aid_kit")
                 palm=right.glove.TransformPoint(equipped.GripOffset);
             held.SetPositionAndRotation(palm-item*Vector3.Scale(socket,held.lossyScale),item);
         }

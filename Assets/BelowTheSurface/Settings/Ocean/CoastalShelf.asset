@@ -18,26 +18,46 @@ MonoBehaviour:
   waveFrequencyMultiplier: 1
   waveSpeedMultiplier: 1
   waves:
-  - direction: {x: 0.981, y: 0.194}
-    amplitude: 0.23
-    wavelength: 13
-    speed: 0.89
-    steepness: 0.72
-  - direction: {x: 0.245, y: 0.97}
-    amplitude: 0.166
-    wavelength: 7
-    speed: 1.17
-    steepness: 0.64
-  - direction: {x: -0.687, y: 0.727}
-    amplitude: 0.109
-    wavelength: 5
-    speed: 1.54
-    steepness: 0.53
-  - direction: {x: -0.582, y: -0.813}
-    amplitude: 0.064
-    wavelength: 3
-    speed: 1.93
-    steepness: 0.41
+  - direction: {x: 0.92, y: 0.39}
+    amplitude: 0.127
+    wavelength: 33
+    speed: 1.3667
+    steepness: 0.87
+  - direction: {x: 0.77, y: 0.64}
+    amplitude: 0.163
+    wavelength: 19.4
+    speed: 1.7825
+    steepness: 0.93
+  - direction: {x: 1, y: 0.07}
+    amplitude: 0.121
+    wavelength: 14.2
+    speed: 2.0834
+    steepness: 0.92
+  - direction: {x: 0.43, y: 0.9}
+    amplitude: 0.081
+    wavelength: 10.1
+    speed: 2.4704
+    steepness: 0.93
+  - direction: {x: 0.97, y: 0.24}
+    amplitude: 0.057
+    wavelength: 7.3
+    speed: 2.9058
+    steepness: 0.88
+  - direction: {x: 0.92, y: -0.38}
+    amplitude: 0.036
+    wavelength: 5.1
+    speed: 3.4765
+    steepness: 0.87
+  - direction: {x: 0.65, y: 0.76}
+    amplitude: 0.023
+    wavelength: 3.65
+    speed: 4.1094
+    steepness: 0.85
+  - direction: {x: -0.38, y: 0.92}
+    amplitude: 0.014
+    wavelength: 2.4
+    speed: 5.0678
+    steepness: 0.78
   shallowColor: {r: 0.045, g: 0.61, b: 0.67, a: 1}
   deepColor: {r: 0.012, g: 0.095, b: 0.235, a: 1}
   foamColor: {r: 0.83, g: 0.97, b: 1, a: 1}

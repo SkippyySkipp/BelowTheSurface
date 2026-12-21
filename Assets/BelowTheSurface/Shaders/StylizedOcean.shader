@@ -3,6 +3,7 @@ Shader "BelowTheSurface/StylizedOcean"
     Properties
     {
         [NoScaleOffset] _RippleSlopes ("Ripple Slopes and Foam", 2D) = "gray" {}
+        [NoScaleOffset] _BreakerFoam ("Crest bubbles", 2D) = "gray" {}
         _ShallowColor ("Shallow Color", Color) = (0.03, 0.48, 0.66, 1)
         _DeepColor ("Deep Color", Color) = (0.008, 0.12, 0.28, 1)
         _FoamColor ("Foam Color", Color) = (0.75, 0.95, 1, 1)
@@ -46,6 +47,8 @@ Shader "BelowTheSurface/StylizedOcean"
 
             TEXTURE2D(_RippleSlopes);
             SAMPLER(sampler_RippleSlopes);
+            TEXTURE2D(_BreakerFoam);
+            SAMPLER(sampler_BreakerFoam);
             float4 _BTS_SurfaceLight; // day, dusk, storm, cycle active
             float3 _BTS_SkyTint;
             TEXTURE2D(_BTS_Banks);
@@ -56,6 +59,9 @@ Shader "BelowTheSurface/StylizedOcean"
             float4 _DiveSun;
             float _BTS_DiveLight;
             float4x4 _CockpitWorldToLocal;
+            // Packed once per frame by OceanRenderer using the buoyancy spectrum.
+            float4 _WaveShape[8];  // direction, amplitude, wavenumber
+            float4 _WaveMotion[8]; // phase, horizontal excursion, lag rotation
 
             CBUFFER_START(UnityPerMaterial)
                 half4 _ShallowColor;
@@ -64,12 +70,6 @@ Shader "BelowTheSurface/StylizedOcean"
                 float4 _SurfaceParams;
                 float4 _FoamParams;
                 float4 _DetailParams;
-                float4 _Wave0;
-                float4 _Wave1;
-                float4 _Wave2;
-                float4 _Wave3;
-                float4 _WaveSpeeds;
-                float4 _WaveHorizontal;
                 float _PatchSize;
                 float _RippleWarp;
                 float _FoamSize;
@@ -90,9 +90,10 @@ Shader "BelowTheSurface/StylizedOcean"
                 half3 normalWS : TEXCOORD1;
                 float4 screenPos : TEXCOORD2;
                 half fogFactor : TEXCOORD3;
-                half2 crest : TEXCOORD4; // elevation and horizontal compression
+                half4 crest : TEXCOORD4; // elevation, compression, two earlier samples
                 float viewDepth : TEXCOORD5;
                 half2 currents : TEXCOORD6;
+                float2 parcel : TEXCOORD7;
             };
 
             // Signed, continuous gradient noise. Hash the corners in full precision
@@ -128,9 +129,10 @@ Shader "BelowTheSurface/StylizedOcean"
                 float3 offset;
                 float3 tangentX;
                 float3 tangentZ;
+                float3 compression;
             };
 
-            void Gerstner(float4 wave, float speed, float horizontal, float2 xz,
+            void Gerstner(float4 wave, float4 motion, float2 xz,
                           float2 spacing, float range, inout Surface surface)
             {
                 // Keep the near field identical to OceanWaveMath. Remove small waves
@@ -140,12 +142,16 @@ Shader "BelowTheSurface/StylizedOcean"
                 float farLimit = clamp(115.0 / max(wave.w, 0.01), 53.0, 400.0);
                 float strength = resolved * (1 - smoothstep(farLimit * 0.29, farLimit, range));
                 float s, c;
-                sincos(dot(wave.xy, xz) * wave.w + _OceanTime * speed, s, c);
-                float2 shift = wave.xy * (horizontal * strength * strength);
+                sincos(dot(wave.xy, xz) * wave.w + motion.x, s, c);
+                float excursion = motion.y * strength * strength;
+                float2 shift = wave.xy * excursion;
                 surface.offset += float3(shift.x * c, wave.z * strength * s, shift.y * c);
                 float3 derivative = float3(-shift.x * s, wave.z * strength * c, -shift.y * s) * wave.w;
                 surface.tangentX += derivative * wave.x;
                 surface.tangentZ += derivative * wave.y;
+                // sin(phase + lag), then sin(phase + 2*lag) by recurrence.
+                float previous = s * motion.z + c * motion.w;
+                surface.compression += float3(s, previous, 2*motion.z*previous-s) * (wave.w * excursion);
             }
 
             Varyings Vert(Attributes input)
@@ -163,30 +169,19 @@ Shader "BelowTheSurface/StylizedOcean"
                     GradientNoise(Rotate(field, float2(0.6, 0.8)) * 1.91 + float2(-4.72, 12.38)
                                   + t * float2(-0.046, 0.031)));
                 output.currents = currents;
-                xz += currents * (2.35 * smoothstep(18, 65, range));
+                output.parcel = xz;
                 Surface surface;
                 surface.offset = 0;
                 surface.tangentX = float3(1, 0, 0);
                 surface.tangentZ = float3(0, 0, 1);
-                Gerstner(_Wave0, _WaveSpeeds.x, _WaveHorizontal.x, xz, input.uv, range, surface);
-                Gerstner(_Wave1, _WaveSpeeds.y, _WaveHorizontal.y, xz, input.uv, range, surface);
-                Gerstner(_Wave2, _WaveSpeeds.z, _WaveHorizontal.z, xz, input.uv, range, surface);
-                Gerstner(_Wave3, _WaveSpeeds.w, _WaveHorizontal.w, xz, input.uv, range, surface);
-
-                if (_DetailParams.w > 0.5)
-                {
-                    // High quality keeps a pair of broad offshore swells past the local grid.
-                    float scale = smoothstep(28, 92, range) * (_Wave0.z + _Wave1.z) * 0.46;
-                    Gerstner(float4(0.8, -0.6, scale, TWO_PI / 41.0), _WaveSpeeds.x * 0.63,
-                             scale * 0.5, xz, input.uv, range, surface);
-                    Gerstner(float4(0.28, 0.96, scale * 0.74, TWO_PI / 67.0), _WaveSpeeds.y * 0.37,
-                             scale * 0.29, xz, input.uv, range, surface);
-                }
+                surface.compression = 0;
+                [unroll] for (int i = 0; i < 8; i++)
+                    Gerstner(_WaveShape[i], _WaveMotion[i], xz, input.uv, range, surface);
                 positionWS += surface.offset;
                 float3 area = cross(surface.tangentZ, surface.tangentX);
                 output.positionWS = positionWS;
                 output.normalWS = normalize(area);
-                output.crest = half2(surface.offset.y, 1 - area.y);
+                output.crest = half4(surface.offset.y, surface.compression);
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.screenPos = ComputeScreenPos(output.positionCS);
                 output.viewDepth = -TransformWorldToView(positionWS).z;
@@ -204,14 +199,14 @@ Shader "BelowTheSurface/StylizedOcean"
             // One short-lived ring per cell, staggered in space and time.
             half RainRing(float2 xz, float seconds)
             {
-                float2 uv = xz * 1.48;
+                float2 uv = xz * 3.1;
                 float3 seed = frac(floor(uv).xyx * float3(.1031,.103,.0973));
                 seed += dot(seed,seed.yzx+33.33);
                 seed = frac((seed.xxy+seed.yzz)*seed.zyx);
-                float age = frac(seconds*(1.32+seed.x)+seed.z);
+                float age = frac(seconds*(2.6+seed.x)+seed.z);
                 float2 local = frac(uv)-.5+(seed.yz-.5)*.36;
-                float ring = abs(length(local)-.22*age);
-                return (1-smoothstep(.004,.028,ring))*(1-age)*(.32+.5*seed.y);
+                float ring = abs(length(local)-.19*age);
+                return (1-smoothstep(.008,.048,ring))*(1-age)*(.055+.18*seed.y)*smoothstep(.32,.72,seed.x);
             }
 
             half4 Frag(Varyings input) : SV_Target
@@ -231,19 +226,21 @@ Shader "BelowTheSurface/StylizedOcean"
                 float2 xz = input.positionWS.xz;
                 float t = _OceanTime * _DetailParams.z;
                 half2 currents = input.currents;
-                float2 warped = xz + currents * _RippleWarp;
-                float2 uv = warped * (_DetailParams.y * 0.39);
+                float2 wind = _WaveShape[0].xy;
+                float2 warped = input.parcel + currents * _RippleWarp;
+                float2 drift = wind * t;
+                float tile = _DetailParams.y * 0.39;
 
-                // Independent 17, 63 and -38 degree headings, with different periods and flow.
-                half3 fine = Ripple(uv, float2(0.956305, 0.292372), t * float2(0.127, -0.059));
-                half3 chop = Ripple(uv * 0.43, float2(0.453991, 0.891007), t * float2(-0.057, 0.081) + 0.37);
-                half3 broad = Ripple(uv * 0.19, float2(0.788011, -0.615661), t * float2(0.031, 0.018) + 0.71);
+                // Let ripples ride the moving water parcels, with a little crosswind shear.
+                half3 fine = Ripple((warped-drift)*tile, float2(.956305,.292372), t*float2(-.011,.038));
+                half3 chop = Ripple((warped-1.83*drift)*tile*.43, float2(.453991,.891007), t*float2(.013,-.021)+.37);
+                half3 broad = Ripple((warped-2.65*drift)*tile*.19, float2(.788011,-.615661), .71);
                 float range = eyeDistance / _DetailDistance;
                 half fineFade = 1 - smoothstep(0.09, 0.52, range);
                 half chopFade = 1 - smoothstep(0.16, 0.87, range);
                 half broadFade = 1 - smoothstep(0.25, 1.39, range);
                 half2 slope = fine.xy * (0.68h * fineFade) + chop.xy * (0.88h * chopFade) + broad.xy * broadFade;
-                half3 N = normalize(input.normalWS + half3(slope.x, 0, slope.y) * _DetailParams.x);
+                half3 N = normalize(input.normalWS + half3(slope.x, 0, slope.y) * _DetailParams.x * (1+.36*_FoamParams.w));
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
 
                 // Seen from below, the bright patch of sky narrows to a refracted window.
@@ -326,19 +323,25 @@ Shader "BelowTheSurface/StylizedOcean"
                 half lace = fine.b * 0.44h + chop.b * 0.36h + broad.b * 0.20h;
                 half edge = saturate(1 - thickness / max(_FoamParams.x, 0.01));
                 half contact = edge * smoothstep(0.34h, 0.95h, edge + (lace - 0.5h) * 1.1h);
-                // Stretch turbulent patches along the swell and tear their edges with
-                // the packed noise channel. The leading face breaks before the back.
-                float2 front = Rotate(warped + broad.xy * 0.42, float2(0.96, -0.28));
-                float2 flow = front * float2(1.52, 0.82) / _FoamSize + t * float2(0.19, -0.09);
-                half turbulence = GradientNoise(flow);
-                half breaking = smoothstep(0.01h, 0.38h, turbulence + 0.52h * currents.y);
-                half face = saturate(0.57h - 3.6h * dot(input.normalWS.xz, _Wave0.xy));
-                half crestHeight = input.crest.x + 0.13h * (face - 0.5h) + 0.12h * (broad.b - 0.5h);
-                half peak = smoothstep(_FoamParams.z - 0.115h, _FoamParams.z + 0.065h, crestHeight);
-                half streaks = SAMPLE_TEXTURE2D(_RippleSlopes, sampler_RippleSlopes,
-                    front * float2(0.27, 0.081) + 0.033 * chop.xy + t * float2(0.23, -0.055)).b;
-                half bubbles = smoothstep(0.36h, 0.68h, 0.56h * streaks + 0.44h * lace + 0.10h * turbulence);
-                half whitecap = peak * convergence * breaking * bubbles * _FoamParams.y * (0.52h + 0.77h * face);
+                // A plunging front forms only where the trains compress together.
+                // Its trailing wash survives the peak, tears into streaks, then dissolves.
+                half storm = _FoamParams.w;
+                float2 foamXZ = warped - wind * (_OceanTime*.55) + broad.xy*.24;
+                float2 front = Rotate(foamXZ, float2(wind.x,-wind.y)) / max(.1,_FoamSize);
+                half3 cells = SAMPLE_TEXTURE2D(_BreakerFoam, sampler_BreakerFoam,
+                    front*float2(1.12,.72)+.031*chop.xy).rgb;
+                half grain = .51*cells.b + .29*lace + .20*cells.g;
+                half face = saturate(.6 + 1.5*dot(input.normalWS.xz,wind));
+                half start = lerp(.115,.23,storm);
+                half tear = (grain-.5)*.31;
+                half rise = smoothstep(_FoamParams.z*.47,_FoamParams.z*1.28+.01,input.crest.x);
+                half lip = smoothstep(start-.045,start+.15,input.crest.y+tear) * rise;
+                half froth = smoothstep(.34,.74,grain+.11*lip+.18*cells.r);
+                half2 old = smoothstep(start-.055,start+.13,input.crest.zw+tear);
+                half wash = max(old.x*.57,old.y*.29) * smoothstep(.34,.74,grain+.25*cells.r);
+                half whitecap = (lip*(.5+.7*face)*(.08+.92*froth) + wash) *
+                    _FoamParams.y * lerp(1.05,1.82,storm);
+                whitecap *= .46 + .58*cells.g + .39*cells.r;
                 half foam = saturate(max(contact, whitecap));
                 foam *= 1 - smoothstep(27, 78 + 36 * _DetailParams.w, eyeDistance);
                 color = lerp(color, _FoamColor.rgb * sqrt(illumination), foam * _FoamColor.a);

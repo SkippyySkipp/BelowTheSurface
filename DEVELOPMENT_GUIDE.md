@@ -7,7 +7,7 @@ This project keeps game-specific content under `Assets/BelowTheSurface/`. The te
 Open `Assets/BelowTheSurface/Settings/Ocean/CoastalShelf.asset` in the Inspector.
 
 - **Wave Height/Frequency/Speed Multiplier** adjusts the entire region.
-- Each **Wave** controls direction, amplitude, wavelength, speed, and steepness independently.
+- Up to eight **Waves** contribute to the surface and buoyancy. The first direction also guides rain and drifting foam. Speed is angular frequency in radians per second. For a natural deep-water swell use `sqrt(9.81 * 2π / wavelength)` with wavelength in metres.
 - **Shallow/Deep/Foam Color**, opacity, smoothness, reflection strength, foam distance, and crest settings control the surface.
 - **Detail Normal Strength/Scale/Speed** controls inexpensive close-range ripples. Keep the strength subtle for the intended stylized look.
 - The Underwater section controls fog colors, surface density, density added per metre, full-depth distance, and ambient light.
@@ -15,6 +15,8 @@ Open `Assets/BelowTheSurface/Settings/Ocean/CoastalShelf.asset` in the Inspector
 `OceanRenderer` builds one camera-following non-linear grid. Resolution, extent, geometry falloff, and follow snap are exposed on the Ocean object. Higher resolution improves nearby silhouettes but raises vertex cost. `WaterHeightSampler.Sample(position)` provides the synchronized CPU water height, normal, and vertical velocity used by boats and future swimming/vehicle systems.
 
 The surface shader is `Assets/BelowTheSurface/Shaders/StylizedOcean.shader`. Keep expensive fragment work modest because the ocean can cover most of the screen.
+
+In a gale, `OceanBreakers` searches for compressed crests above **Crest Foam Threshold**. `Resources/WaveBreak.shader` draws the airborne lip, spray and impact mist as a separate effect so swimmers and boats still have a single water height. The foam texture and impact sound can be regenerated with `ArtSource/bake_foam.py` and `ArtSource/bake_breaker.py`.
 
 ## Edit and import boats from Blender
 

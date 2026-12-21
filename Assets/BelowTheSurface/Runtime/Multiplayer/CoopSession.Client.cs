@@ -51,8 +51,7 @@ namespace BelowTheSurface.Multiplayer
         private Uri playAddress;
         private VisualElement pauseRoot, actions, graphics;
         private Label sessionInfo;
-        private bool subPage, leaving;
-        private bool godModePage;
+        private bool subPage, leaving, adminKeyDown;
         private bool LocalDive => !server && !leaving && (PlayerHost ||
             (!steam && !Connecting && myId == 0 && !lanGuest && !betaSession));
         private int displayedCount = -1;
@@ -75,13 +74,13 @@ namespace BelowTheSurface.Multiplayer
                 OpenPanel();
             }
             var keyboard = Keyboard.current;
-            bool shortcut = keyboard != null && keyboard.ctrlKey.isPressed &&
-                (keyboard.equalsKey.wasPressedThisFrame || keyboard.numpadEqualsKey.wasPressedThisFrame);
+            CheckAdminSession();
+            bool held = keyboard?.f3Key.isPressed == true;
+            bool shortcut = !adminKeyDown && (held || keyboard?.f3Key.wasPressedThisFrame == true);
+            adminKeyDown = held;
             bool escape = keyboard?.escapeKey.wasPressedThisFrame == true;
-            if (godModePage && (shortcut || escape || local.Health.IsDead || !LocalDive))
-                ClosePanel();
-            else if (shortcut && LocalDive && !panel && !local.Motor.MenuOpen && !local.Health.IsDead)
-                OpenGodMode();
+            if (devOpen && (shortcut || escape || local.Health.IsDead)) ClosePanel();
+            else if (shortcut && (panel || !local.Motor.MenuOpen)) OpenAdmin();
             else if (escape)
             {
                 if (!panel)
@@ -92,16 +91,12 @@ namespace BelowTheSurface.Multiplayer
                 else if (subPage) ShowPauseHome();
                 else if (!Connecting || myId != 0) ClosePanel();
             }
-            var keys = Keyboard.current;
             if (devOpen && Time.unscaledTime >= devDeadline)
             {
-                bool waiting = devNonce == null;
+                bool waiting = devStats == null;
                 ShowPauseHome();
-                sessionInfo.text = waiting ? "No developer response. Check the host version." : "Developer access expired.";
+                sessionInfo.text = waiting ? "No admin response from the host." : "Admin panel timed out.";
             }
-            if (panel && subPage && graphics != null && !graphics.ClassListContains("hidden") &&
-                keys != null && keys.ctrlKey.isPressed && keys.eKey.wasPressedThisFrame &&
-                (!Connecting || myId != 0)) ShowDevLogin();
             if (panel && !subPage && displayedCount != peers.Count + avatars.Count) RefreshSessionInfo();
             if (wakeRequest != null && wakeRequest.isDone)
             {
@@ -483,7 +478,7 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Profile.EquipSuit(pose.suitId);
                 avatar.Profile.ReceiveOptic(pose.optic, pose.opticOn);
                 avatar.RemoteLevel = pose.level;
-                avatar.Visuals.DisplayHeld(Resolve(pose.heldItem));
+                avatar.Visuals.DisplayHeld(Resolve(pose.heldItem), pose.netLevel);
                 avatar.Visuals.SetVisualVelocity(pose.velocity, pose.fallSpeed);
                 avatar.Motor.Hooked = pose.hooked;
                 avatar.Motor.DeckWork = pose.work;
@@ -514,7 +509,11 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.SetTools(state.netLevel, state.weightLevel);
             local.Profile.SetOptics(state.lampLevel, state.visionLevel, state.optic, state.opticOn);
             local.Profile.SetDiveOptions(state.silentLevel, state.rescueDisabled, state.levelOffset);
-            local.Motor.DevSwimStep = Mathf.Clamp(state.devSwimStep, -3, 8);
+            bool admin = steam && SignedInAdmin;
+            local.Motor.DevSwimStep = admin ? Mathf.Clamp(state.devSwimStep, -3, 8) : 0;
+            local.Vitals.UnlimitedOxygen = admin && state.devAir;
+            if (local.Profile.GodMode != (admin && state.devGod))
+                local.Profile.SetGodMode(admin && state.devGod);
             local.Profile.SetAttractor(state.attractorLevel);
             local.Profile.GearAvailable = state.supportsGear;
             local.Profile.EquipSuit(state.suitId);
@@ -553,42 +552,8 @@ namespace BelowTheSurface.Multiplayer
             ShowPauseHome();
         }
 
-        private void OpenGodMode()
-        {
-            OpenPanel();
-            if (pauseRoot == null) { ClosePanel(); return; }
-            godModePage = subPage = true;
-            bool active = local.Profile.GodMode;
-            actions.Clear();
-            sessionInfo.text = "Exploration   ·   This session only";
-            var card = new VisualElement();
-            card.AddToClassList("settings-card");
-            actions.Add(card);
-            var heading = new Label(active ? "God Mode   ·   ON" : "God Mode   ·   OFF");
-            heading.AddToClassList("heading");
-            card.Add(heading);
-            var info = new Label(active && local.Profile.PressureDepth > local.Profile.DepthLimit
-                ? $"You’re below your suit’s {local.Profile.DepthLimit:0.#} m limit. Disabling God Mode here will restart visor cracking."
-                : "Swim at any depth with full oxygen, no visor cracks and no damage. Loot still requires the right suit.");
-            info.style.whiteSpace = WhiteSpace.Normal;
-            info.style.fontSize = 17;
-            info.style.marginBottom = 14;
-            card.Add(info);
-            var toggle = new Button(() =>
-            {
-                if (!godModePage || !LocalDive || local.Health.IsDead) return;
-                local.Profile.SetGodMode(!active);
-                ClosePanel();
-                local.Interaction.ReceiveFeedback(local.Profile.GodMode ? "God Mode enabled" : "God Mode disabled");
-            }) { name = "god-mode-toggle", text = active ? "Disable God Mode" : "Enable God Mode" };
-            toggle.AddToClassList("selected");
-            card.Add(toggle);
-            card.Add(new Button(ClosePanel) { text = "Back to dive   ·   Esc" });
-        }
-
         private void ClosePanel()
         {
-            godModePage = false;
             CloseDev();
             local.Inventory.MenuOpen = false;
             local.Interaction.enabled = true;
@@ -735,7 +700,7 @@ namespace BelowTheSurface.Multiplayer
                 if (DiveAudio.Chat) InteractionText.Draw(new Rect(16, Screen.height - 68, 400, 26), voiceHint ?? "Hold X   Nearby voice", true);
             }
             InteractionText.Draw(new Rect(16, Screen.height - 42, 330, 26),
-                local.Profile.GodMode ? "God Mode ON    Ctrl + =" :
+                local.Profile.GodMode ? "God Mode ON    F3" :
                 lastFailure != null ? "Esc   Co-op disconnected" : "Esc   Menu", true);
         }
 

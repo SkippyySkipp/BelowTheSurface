@@ -179,6 +179,7 @@ namespace BelowTheSurface.Player
         {
             if (inventory == null) return;
             inventory.Changed += Equip;
+            if (profile) profile.NetChanged += Equip;
             Equip();
         }
 
@@ -190,17 +191,22 @@ namespace BelowTheSurface.Player
             if (rescueLine) rescueLine.enabled = false;
             if (body && !ThirdPerson && view) view.localPosition = cameraRest;
             if (inventory != null) inventory.Changed -= Equip;
+            if (profile) profile.NetChanged -= Equip;
         }
 
         private void Equip()
         {
             InventorySlot slot = inventory.SelectedSlot;
-            if (!ThirdPerson) DisplayHeld(slot == null || slot.IsEmpty ? null : slot.Item);
+            if (!ThirdPerson) DisplayHeld(slot == null || slot.IsEmpty ? null : slot.Item, profile ? profile.NetLevel : 0);
         }
 
-        public void DisplayHeld(ItemDefinition next)
+        private int heldNetLevel;
+
+        public void DisplayHeld(ItemDefinition next, int netLevel = 0)
         {
-            if (equipped == next) return;
+            int level = next && next.IsNet ? netLevel : 0;
+            if (equipped == next && heldNetLevel == level) return;
+            heldNetLevel = level;
             if (held != null)
             {
                 held.gameObject.SetActive(false);
@@ -210,11 +216,9 @@ namespace BelowTheSurface.Player
             equipped = next;
             draw = 0;
             if (equipped == null || !equipped.HasModel) return;
-            held = equipped.SpawnModel(right.glove).transform;
+            held = equipped.SpawnModel(right.glove, heldNetLevel).transform;
             held.localScale = Vector3.one * equipped.HeldScale;
             held.localPosition = equipped.GripOffset;
-            // The field net is authored in centimetres with the shaft along local -Y.
-            if (next.ItemId == "fishing_net") held.localScale = Vector3.one * (100f * equipped.HeldScale);
         }
 
         private void Tint(int index, Color color)

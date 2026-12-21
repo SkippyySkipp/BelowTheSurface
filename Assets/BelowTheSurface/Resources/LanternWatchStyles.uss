@@ -17,6 +17,11 @@
 .column.gold-accent {
     --menu-accent: #ffc375;
 }
+.column.admin-panel { width: 482px; }
+.admin-panel > .title { font-size: 28px; }
+.admin-panel .settings-card { width: 482px; }
+.admin-panel .heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-panel .dev-row > .unity-popup-field { width: 156px; }
 .surface-title {
     color: #ffc375;
 }

@@ -14,9 +14,8 @@ namespace BelowTheSurface.Ocean
         private static readonly int SurfaceParamsId = Shader.PropertyToID("_SurfaceParams");
         private static readonly int FoamParamsId = Shader.PropertyToID("_FoamParams");
         private static readonly int DetailParamsId = Shader.PropertyToID("_DetailParams");
-        private static readonly int[] WaveIds = { Shader.PropertyToID("_Wave0"), Shader.PropertyToID("_Wave1"), Shader.PropertyToID("_Wave2"), Shader.PropertyToID("_Wave3") };
-        private static readonly int SpeedsId = Shader.PropertyToID("_WaveSpeeds");
-        private static readonly int HorizontalId = Shader.PropertyToID("_WaveHorizontal");
+        private static readonly int WavesId = Shader.PropertyToID("_WaveShape");
+        private static readonly int MotionId = Shader.PropertyToID("_WaveMotion");
         private static readonly int WaveTimeId = Shader.PropertyToID("_OceanTime");
 
         [field: NoAutoStaticsCleanup]
@@ -38,6 +37,11 @@ namespace BelowTheSurface.Ocean
         private static bool UseHighDetail => Player.DiveDisplay.Active != null && Player.DiveDisplay.Active.HighOcean;
         private MeshRenderer meshRenderer;
         private MaterialPropertyBlock properties;
+        private Texture2D foamTexture;
+        private readonly OceanWaveMath.GerstnerWave[] waves = new OceanWaveMath.GerstnerWave[OceanWaveMath.ShaderWaveCount];
+        private readonly Vector4[] shapes = new Vector4[OceanWaveMath.ShaderWaveCount];
+        private readonly Vector4[] motion = new Vector4[OceanWaveMath.ShaderWaveCount];
+        private OceanBreakers breakers;
         internal Transform Cockpit;
 
         public OceanSettings Settings => settings;
@@ -102,6 +106,7 @@ namespace BelowTheSurface.Ocean
             }
 #if UNITY_EDITOR || !UNITY_SERVER
             meshRenderer = GetComponent<MeshRenderer>();
+            foamTexture = Resources.Load<Texture2D>("BreakerFoam");
             properties = new MaterialPropertyBlock();
             BuildMesh();
             ApplySettings();
@@ -110,6 +115,8 @@ namespace BelowTheSurface.Ocean
 
         private void OnDisable()
         {
+            breakers?.Dispose();
+            breakers = null;
             if (floor) floor.enabled = false;
             if (Active == this)
                 Active = null;
@@ -147,6 +154,12 @@ namespace BelowTheSurface.Ocean
             }
 
             ApplySettings();
+            if (settings && Storm > .1f && followTarget)
+            {
+                breakers ??= new OceanBreakers(foamTexture);
+                breakers.Update(this, followTarget.position, waves, SceneryQuality);
+            }
+            else breakers?.Clear();
 #endif
         }
 
@@ -169,25 +182,30 @@ namespace BelowTheSurface.Ocean
 
             properties ??= new MaterialPropertyBlock();
             properties.Clear();
+            if (foamTexture) properties.SetTexture("_BreakerFoam", foamTexture);
             if (Cockpit) properties.SetMatrix("_CockpitWorldToLocal", Cockpit.worldToLocalMatrix);
             properties.SetColor(ShallowColorId, settings.shallowColor);
             properties.SetColor(DeepColorId, settings.deepColor);
             properties.SetColor(FoamColorId, settings.foamColor);
             properties.SetVector(SurfaceParamsId, new Vector4(settings.opacity, settings.smoothness, settings.reflectionStrength, settings.waterLevel));
-            properties.SetVector(FoamParamsId, new Vector4(settings.intersectionFoamDistance, settings.crestFoamStrength * (1 + Storm * .7f), settings.crestFoamThreshold, 0f));
+            properties.SetVector(FoamParamsId, new Vector4(settings.intersectionFoamDistance, settings.crestFoamStrength, settings.crestFoamThreshold, Storm));
             properties.SetVector(DetailParamsId, new Vector4(settings.detailNormalStrength, settings.detailScale, settings.detailSpeed, highDetail ? 1f : 0f));
             properties.SetFloat(WaveTimeId, WaveTime);
 
-            Vector4 speeds = default, horizontal = default;
+            int count = OceanWaveMath.Prepare(settings, WaveTime, waves);
+            Vector2 wind = count > 0 ? waves[0].direction : Vector2.right;
             for (int i = 0; i < OceanWaveMath.ShaderWaveCount; i++)
             {
-                var wave = new OceanWaveMath.GerstnerWave(settings, i);
-                properties.SetVector(WaveIds[i], new Vector4(wave.direction.x, wave.direction.y, wave.amplitude, wave.frequency));
-                speeds[i] = wave.speed;
-                horizontal[i] = wave.horizontal;
+                if (i >= count) waves[i] = default;
+                var wave = waves[i];
+                shapes[i] = new Vector4(wave.direction.x, wave.direction.y, wave.amplitude, wave.frequency);
+                // Reconstruct earlier compression in the shader without sampling a
+                // history texture. Broken foam drifts downwind more slowly than the crest.
+                float lag = (wave.speed - .55f * wave.frequency * Vector2.Dot(wind, wave.direction)) * .38f;
+                motion[i] = new Vector4(wave.phase, wave.horizontal, Mathf.Cos(lag), Mathf.Sin(lag));
             }
-            properties.SetVector(SpeedsId, speeds);
-            properties.SetVector(HorizontalId, horizontal);
+            properties.SetVectorArray(WavesId, shapes);
+            properties.SetVectorArray(MotionId, motion);
             meshRenderer.SetPropertyBlock(properties);
         }
 

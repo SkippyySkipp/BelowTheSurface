@@ -14,6 +14,7 @@ namespace BelowTheSurface.Player
         [SerializeField] private Text prompt;
         [SerializeField] private Key interact = Key.E;
         [SerializeField] private Key journal = Key.J;
+        internal Key JournalKey => journal;
         [SerializeField, Min(.5f)] private float reach = 2.7f;
         [SerializeField, Range(5, 45)] private float aimAngle = 21;
         private PlayerInventory inventory;

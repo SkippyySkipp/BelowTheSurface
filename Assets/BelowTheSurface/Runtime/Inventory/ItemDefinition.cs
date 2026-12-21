@@ -27,11 +27,40 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private Vector3 gripAngles;
         [SerializeField, Min(.01f)] private float heldScale = 1f;
 
+        [System.Serializable]
+        private struct NetUpgrade
+        {
+            public string label;
+            public Sprite icon;
+            public GameObject model;
+        }
+
+        [Tooltip("Fishing net upgrades in purchase order. Level zero uses the base item.")]
+        [SerializeField] private NetUpgrade[] netUpgrades;
+
+        internal bool IsNet => itemId == "fishing_net";
+
+        // The definition is shared by all divers. Resolve visuals per owner without changing the item.
+        private NetUpgrade Upgrade(int level) =>
+            IsNet && level > 0 && netUpgrades is { Length: > 0 }
+                ? netUpgrades[Mathf.Min(level, netUpgrades.Length) - 1] : default;
+
+        internal string NameAt(int netLevel) => Upgrade(netLevel).label ?? displayName;
+        internal Sprite IconAt(int netLevel)
+        {
+            var sprite = Upgrade(netLevel).icon;
+            return sprite ? sprite : Icon;
+        }
+
         public GameObject HeldModel => heldModel;
         internal int SpeciesNumber { get; private set; }
         internal bool HasModel => SpeciesNumber > 0 || heldModel;
-        internal GameObject SpawnModel(Transform parent) => SpeciesNumber > 0
-            ? Ocean.PelagicBody.Create(SpeciesNumber, parent) : Instantiate(heldModel, parent, false);
+        internal GameObject SpawnModel(Transform parent, int netLevel = 0)
+        {
+            if (SpeciesNumber > 0) return Ocean.PelagicBody.Create(SpeciesNumber, parent);
+            var model = Upgrade(netLevel).model;
+            return Instantiate(model ? model : heldModel, parent, false);
+        }
 
         internal void SetSpecies(int number, FishRarity rank, int price)
         {

@@ -13,6 +13,7 @@ namespace BelowTheSurface.Ocean
             public Vector2 direction;
             [Min(0f)] public float amplitude;
             [Min(0.1f)] public float wavelength;
+            [Tooltip("Angular speed in radians per second. Positive values follow the travel direction.")]
             public float speed;
             [Range(0f, 1f)] public float steepness;
 
@@ -42,13 +43,18 @@ namespace BelowTheSurface.Ocean
         [Min(0f)] public float waveSpeedMultiplier = 1f;
         public Wave[] waves = CoastalWaves();
 
-        // Distinct prime wavelengths (metres) prevent short waves stacking on every swell.
+        // The swell and wind sea travel together, with shorter crossing chop.
+        // Angular speeds use the deep-water dispersion relation sqrt(g * 2 pi / wavelength).
         public static Wave[] CoastalWaves() => new[]
         {
-            new Wave(new Vector2(0.981f, 0.194f), 0.23f, 13f, 0.89f, 0.72f),
-            new Wave(new Vector2(0.245f, 0.97f), 0.166f, 7f, 1.17f, 0.64f),
-            new Wave(new Vector2(-0.687f, 0.727f), 0.109f, 5f, 1.54f, 0.53f),
-            new Wave(new Vector2(-0.582f, -0.813f), 0.064f, 3f, 1.93f, 0.41f)
+            new Wave(new Vector2(0.92f, 0.39f), 0.127f, 33f, 1.3667f, 0.87f),
+            new Wave(new Vector2(0.77f, 0.64f), 0.163f, 19.4f, 1.7825f, 0.93f),
+            new Wave(new Vector2(1f, 0.07f), 0.121f, 14.2f, 2.0834f, 0.92f),
+            new Wave(new Vector2(0.43f, 0.9f), 0.081f, 10.1f, 2.4704f, 0.93f),
+            new Wave(new Vector2(0.97f, 0.24f), 0.057f, 7.3f, 2.9058f, 0.88f),
+            new Wave(new Vector2(0.92f, -0.38f), 0.036f, 5.1f, 3.4765f, 0.87f),
+            new Wave(new Vector2(0.65f, 0.76f), 0.023f, 3.65f, 4.1094f, 0.85f),
+            new Wave(new Vector2(-0.38f, 0.92f), 0.014f, 2.4f, 5.0678f, 0.78f)
         };
 
         [Header("Surface")]
@@ -77,7 +83,7 @@ namespace BelowTheSurface.Ocean
 
         public Wave GetWave(int index)
         {
-            // Unused shader slots must be silent for profiles with fewer than four waves.
+            // Unused shader slots must be silent for shorter profiles.
             return waves != null && index >= 0 && index < waves.Length ? waves[index] : default;
         }
     }

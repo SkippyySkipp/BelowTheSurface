@@ -307,7 +307,7 @@ namespace BelowTheSurface.Ocean
         private void UpdateGale(bool submerged)
         {
             float strength = OceanRenderer.Storm;
-            if (submerged || strength <= .01f || Application.isBatchMode)
+            if (submerged || strength <= .01f || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
             {
                 if (rain && rain.gameObject.activeSelf)
                 {
@@ -330,25 +330,29 @@ namespace BelowTheSurface.Ocean
                 main.maxParticles = 1600;
                 main.startLifetime = .72f;
                 main.startSpeed = 0;
-                main.startSize = new ParticleSystem.MinMaxCurve(.012f, .034f);
+                main.startSize = new ParticleSystem.MinMaxCurve(.008f, .022f);
                 var shape = rain.shape;
                 shape.shapeType = ParticleSystemShapeType.Box;
                 shape.scale = new Vector3(18, .5f, 18);
                 var velocity = rain.velocityOverLifetime;
                 velocity.enabled = true;
                 velocity.space = ParticleSystemSimulationSpace.World;
-                velocity.x = 6;
                 velocity.y = -17;
-                velocity.z = 1;
                 main.startColor = new ParticleSystem.MinMaxGradient(new Color(.55f,.80f,.94f,.56f), new Color(.89f,1,.95f,1));
                 var streaks = rain.GetComponent<ParticleSystemRenderer>();
                 streaks.sharedMaterial = rainMaterial;
                 streaks.renderMode = ParticleSystemRenderMode.Stretch;
-                streaks.velocityScale = .017f;
+                streaks.velocityScale = .013f;
                 streaks.lengthScale = 2;
                 streaks.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            rain.transform.position = viewer.position + new Vector3(-2.5f, 7, -.4f);
+            // Keep rain and windblown foam heading the same way. Start the drops
+            // upwind so they cross the diver's position at eye height.
+            Vector2 wind = settings.GetWave(0).direction.normalized * Mathf.Lerp(3, 7, strength);
+            var drift = rain.velocityOverLifetime;
+            drift.x = wind.x;
+            drift.z = wind.y;
+            rain.transform.position = viewer.position + Vector3.up * 7 - new Vector3(wind.x, 0, wind.y) * (7f/17f);
             var emission = rain.emission;
             emission.rateOverTime = 1750 * strength;
             if (!rain.gameObject.activeSelf) rain.gameObject.SetActive(true);

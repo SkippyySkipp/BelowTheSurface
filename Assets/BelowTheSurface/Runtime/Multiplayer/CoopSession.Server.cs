@@ -15,8 +15,7 @@ namespace BelowTheSurface.Multiplayer
             public int SurveyPass;
             public readonly HashSet<string> SentSurveys = new();
             public readonly List<Vector3> CatchPoints = new(4);
-            public string DevChallenge;
-            public float DevUntil, NextDevTry, NextDevAction;
+            public float DevUntil, NextDevAction;
             public string Identity;
             public int SentCargo = -1, SentBoatGear = -1, PullTarget;
             public float RescueUntil, WinchUntil, NextFoodRequest, NextDiveAction;
@@ -208,7 +207,7 @@ namespace BelowTheSurface.Multiplayer
             PublishWorld();
             foreach(var pair in peers) if(pair.Key!=1) {
                 var diver=pair.Value.Diver;
-                diver.Visuals.DisplayHeld(diver.Inventory.SelectedSlot?.Item);
+                diver.Visuals.DisplayHeld(diver.Inventory.SelectedSlot?.Item, diver.Profile.NetLevel);
                 diver.Visuals.NetworkVacuum=diver.Profile.VacuumInHand;
                 PublishInventory(pair.Key,pair.Value);
             }
@@ -423,6 +422,7 @@ namespace BelowTheSurface.Multiplayer
                 state.divers[index++] = new DiverPose { id = pair.Key, point = diver.Body.position, yaw = diver.Body.eulerAngles.y,
                     boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
+                    netLevel = diver.Profile.NetLevel,
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
                     eligible = pair.Value.CanRescue(), vacuumSpeed = diver.Profile.VacuumSpeed, work = diver.Motor.DeckWork, hooked = diver.Motor.Hooked,
                     helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide, emergency = diver.Motor.EmergencyPull,
@@ -481,7 +481,7 @@ namespace BelowTheSurface.Multiplayer
                 suitId = diver.Profile.Suit.id, supportsGear = true, finLevel = diver.Profile.FinLevel, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
                 attractorLevel = diver.Profile.AttractorLevel,
                 netLevel = diver.Profile.NetLevel, weightLevel = diver.Profile.WeightLevel,
-                devSwimStep = diver.Motor.DevSwimStep,
+                devSwimStep = diver.Motor.DevSwimStep, devGod = diver.Profile.GodMode, devAir = diver.Vitals.UnlimitedOxygen,
                 optic = diver.Profile.Optic, opticOn = diver.Profile.OpticOn,
                 lampLevel = diver.Profile.LampLevel, visionLevel = diver.Profile.VisionLevel,
                 silentLevel = diver.Profile.SilentLevel, rescueDisabled = !diver.Profile.AutoRescue,

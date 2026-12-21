@@ -7,13 +7,8 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: NetRim
-    second: {fileID: 2100000, guid: e8ca19c2ab034b5386d85760d5fad1e6, type: 2}
-  - first:
-      type: UnityEngine:Material
-      assembly: UnityEngine.CoreModule
-      name: NetCord
-    second: {fileID: 2100000, guid: 70df0768e3074c498cb734855cf759b0, type: 2}
+      name: NetInlay
+    second: {fileID: 2100000, guid: 6856df4129cc4783afc2e1afc9c54f39, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0

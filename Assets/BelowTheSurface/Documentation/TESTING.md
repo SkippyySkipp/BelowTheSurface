@@ -32,4 +32,6 @@ Then allow Unity to reimport and choose **Below The Surface → Build Ocean and 
 
 ## Performance target
 
-The ocean uses one 129×129 non-linear grid (about 33k triangles), four vertex waves, one transparent forward pass, and no per-frame mesh rebuild. It follows the camera in snapped increments, concentrating geometry nearby while extending beyond the 1800 m camera range. Boat colliders are compound boxes rather than mesh colliders. This is intended as the GTX 1650 / 1080p baseline; confirm the final frame budget with Unity's Profiler on the target machine once gameplay art and post-processing are present.
+OceanTest uses one camera-following grid (193×193 vertices or 321×321 on High), up to eight waves and one transparent surface pass. The mesh follows the camera in snapped increments without rebuilding each frame. During a gale, up to 32 active breakers share one additional draw. Check the GTX 1650 / 1080p frame budget in Unity's Profiler during a full gale and in calm weather.
+
+Watch a crest from the side. The lip should lift, separate into spray and leave a broken foam trail. Watch the boat from the bow and broadside to check that the hull rises and rolls with the passing waves. Switch graphics quality during a gale and verify that the near-water motion stays continuous. Dive below the surface, resurface, then let the storm clear. Rain and detached spray should disappear underwater and after the storm.
