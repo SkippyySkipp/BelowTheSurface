@@ -1,0 +1,206 @@
+{
+  "piece": "Pelagic fish template",
+  "type": "fish",
+  "reference": "Reef Runner, Twilight Ray and the abyssal angler, 450 mm nominal catch",
+  "view": {
+    "usual_m": 2,
+    "nearest_m": 0.35,
+    "display": "screen1080"
+  },
+  "tris_budget": 3600,
+  "key_dims": {
+    "length": 450
+  },
+  "bevel_tiers_mm": {
+    "primary": 4,
+    "secondary": 2,
+    "small": 1
+  },
+  "parts": [
+    {
+      "name": "trunk",
+      "role": "trunk",
+      "attach_to": "free",
+      "size": [
+        108,
+        154,
+        350
+      ],
+      "build": "loft",
+      "notes": "Tapered peduncle and cheek, swept brow and belly",
+      "count": 1,
+      "shape": {
+        "rake_deg": 12
+      },
+      "made": "rubber",
+      "edges": [
+        {
+          "where": "silhouette",
+          "tier": "sharp"
+        }
+      ]
+    },
+    {
+      "name": "tail",
+      "role": "tail",
+      "attach_to": "trunk",
+      "size": [
+        10,
+        160,
+        100
+      ],
+      "build": "skin",
+      "notes": "Forked swept lobes and fluted margin",
+      "count": 1,
+      "shape": {
+        "rake_deg": 12
+      },
+      "made": "rubber",
+      "edges": [
+        {
+          "where": "silhouette",
+          "tier": "sharp"
+        }
+      ]
+    },
+    {
+      "name": "pectoral",
+      "role": "pectoral",
+      "attach_to": "trunk",
+      "size": [
+        90,
+        55,
+        105
+      ],
+      "build": "skin",
+      "notes": "Paired fan roots sunk into shoulders",
+      "count": 2,
+      "shape": {
+        "rake_deg": 12
+      },
+      "made": "rubber",
+      "edges": [
+        {
+          "where": "silhouette",
+          "tier": "sharp"
+        }
+      ]
+    },
+    {
+      "name": "crest",
+      "role": "crest",
+      "attach_to": "trunk",
+      "size": [
+        5,
+        90,
+        260
+      ],
+      "build": "skin",
+      "notes": "Fin rays and spined or ribbon sail",
+      "count": 1,
+      "shape": {
+        "rake_deg": 12
+      },
+      "made": "rubber",
+      "edges": [
+        {
+          "where": "silhouette",
+          "tier": "sharp"
+        }
+      ]
+    },
+    {
+      "name": "eyes",
+      "role": "eyes",
+      "attach_to": "trunk",
+      "size": [
+        29,
+        29,
+        29
+      ],
+      "build": "revolve",
+      "notes": "Paired iris and pupil disks",
+      "count": 2,
+      "shape": {
+        "rake_deg": 12
+      },
+      "made": "glass",
+      "edges": [
+        {
+          "where": "silhouette",
+          "tier": "sharp"
+        }
+      ]
+    },
+    {
+      "name": "jaw",
+      "role": "jaw",
+      "attach_to": "trunk",
+      "size": [
+        65,
+        37,
+        126
+      ],
+      "build": "loft",
+      "notes": "Open underbite for fanged families",
+      "count": 1,
+      "shape": {
+        "rake_deg": 12
+      },
+      "made": "rubber",
+      "edges": [
+        {
+          "where": "silhouette",
+          "tier": "sharp"
+        }
+      ]
+    },
+    {
+      "name": "fang",
+      "role": "fang",
+      "attach_to": "jaw",
+      "size": [
+        6,
+        28,
+        6
+      ],
+      "build": "sweep",
+      "notes": "Inward taper from gumline",
+      "count": 1,
+      "shape": {
+        "rake_deg": 12
+      },
+      "made": "stone",
+      "edges": [
+        {
+          "where": "silhouette",
+          "tier": "sharp"
+        }
+      ]
+    },
+    {
+      "name": "barbel",
+      "role": "barbel",
+      "attach_to": "trunk",
+      "size": [
+        8,
+        106,
+        116
+      ],
+      "build": "sweep",
+      "notes": "Luminous filament grows out of brow",
+      "count": 1,
+      "shape": {
+        "rake_deg": 12
+      },
+      "made": "rubber",
+      "edges": [
+        {
+          "where": "silhouette",
+          "tier": "sharp"
+        }
+      ]
+    }
+  ],
+  "notes": "Material categories approximate the surface response for the form validator. Use the Pelagic pigment shader on the entire animal."
+}

@@ -37,8 +37,12 @@ namespace BelowTheSurface.Ocean
             new Keyframe(80,.14f), new Keyframe(150,.045f), new Keyframe(230,.016f),
             new Keyframe(330,.007f), new Keyframe(450,.0018f));
         [SerializeField, Range(.01f,.06f)] private float litFogLimit = .019f;
-        [SerializeField, Range(.1f,.8f)] private float deepFogDensity = .245f;
+        [SerializeField, Range(.1f,.8f)] private float deepFogDensity = .185f;
         [SerializeField] private Color deepMist = new(.047f,.094f,.149f);
+        [SerializeField, Range(1, 10)] private float diverLightRadius = 6.5f;
+        [SerializeField, Range(0, 1)] private float diverLightStrength = .34f;
+        private static readonly int DiverLight = Shader.PropertyToID("_BTS_DiverLight");
+        private static readonly int DiverLightColor = Shader.PropertyToID("_BTS_DiverLightColor");
         private Inventory.FishingProfile observer;
         private FilmGrain grain;
         private Vignette vignette;
@@ -142,8 +146,8 @@ namespace BelowTheSurface.Ocean
                 float density = Mathf.Min(limit, RenderSettings.fogDensity * storm);
                 float penetration = vision == 2 ? .68f : vision == 1 ? .78f :
                     observer && observer.OpticOn ? .82f : 1f;
-                // The biome fog cap only applies above the deep layer. At full depth
-                // the default density leaves 94% at 1 m and under 2% at 8.1 m.
+                // In deep water the default fog leaves under 2% contrast beyond
+                // 11 m without a lamp or 14 m with the starter lamp.
                 float mist = deepFogDensity * penetration * storm;
                 RenderSettings.fogDensity = Mathf.Lerp(density, Mathf.Max(density, mist), deep);
                 RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, deepMist, deep);
@@ -352,6 +356,21 @@ namespace BelowTheSurface.Ocean
             rainMaterial.SetFloat("_GaleStrength", strength);
         }
 
+        // A soft light around the local diver, independent of the forward helmet beam.
+        private void UpdateDiverLight(OceanRenderer ocean, float depth)
+        {
+            if (!ocean || !ocean.HasFloor || ocean.Biomes.levels.Length < 3)
+            {
+                Shader.SetGlobalVector(DiverLightColor, Vector4.zero);
+                return;
+            }
+            var third = ocean.Biomes.levels[2];
+            float fade = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, third.transition, depth - third.minDepth));
+            Vector3 center = viewer.position;
+            Shader.SetGlobalVector(DiverLight, new Vector4(center.x, center.y, center.z, 1f / diverLightRadius));
+            Shader.SetGlobalVector(DiverLightColor, new Vector4(.55f, .8f, 1f, 0) * (diverLightStrength * fade));
+        }
+
         private void LateUpdate()
         {
             if (viewer == null && Camera.main != null)
@@ -413,6 +432,7 @@ namespace BelowTheSurface.Ocean
 
             Shader.SetGlobalFloat("_BTS_Underwater", underwater ? 1f : 0f);
             Shader.SetGlobalFloat("_BTS_ViewerDepth", Mathf.Max(0f, depth));
+            UpdateDiverLight(ocean, settings.waterLevel - viewer.position.y);
             if (cycle)
             {
                 var display = Player.DiveDisplay.Active;
@@ -485,6 +505,7 @@ namespace BelowTheSurface.Ocean
             wasUnderwater = false;
             Shader.SetGlobalFloat("_BTS_Underwater", 0f);
             Shader.SetGlobalFloat("_BTS_ViewerDepth", 0f);
+            Shader.SetGlobalVector(DiverLightColor, Vector4.zero);
         }
 
         public void Configure(OceanSettings newSettings, Transform newViewer, Light newSun, Light newCausticLight)

@@ -197,8 +197,8 @@ namespace BelowTheSurface.Player
             if (!body || localPoint==Vector3.zero) return;
             liftFrame=profile.Boat && !movement.IsSwimming ? profile.Boat.transform : transform;
             liftPoint=liftFrame.InverseTransformPoint(transform.TransformPoint(localPoint)+RenderOffset);
-            if (!item || !item.HeldModel) return;
-            liftedItem=Instantiate(item.HeldModel,body,false).transform;
+            if (!item || !item.HasModel) return;
+            liftedItem=item.SpawnModel(body).transform;
             liftScale=Vector3.one*(item.HeldScale*(item.ItemId=="fishing_net" ? 100 : 1));
             foreach (var collider in liftedItem.GetComponentsInChildren<Collider>()) collider.enabled=false;
         }
@@ -309,8 +309,8 @@ namespace BelowTheSurface.Player
         // quantity and validation stay entirely in PlayerInventory.UseSelectedItem.
         private void BeginTreatment(ItemDefinition item)
         {
-            if (!item || !item.HeldModel || !body || kit) return;
-            kit=Instantiate(item.HeldModel,body,false).transform;
+            if (!item || !item.HasModel || !body || kit) return;
+            kit=item.SpawnModel(body).transform;
             kit.localScale=Vector3.one*item.HeldScale;
             kit.name="Field treatment";
             // The folded red selvage repeats along the length of the cotton strip.

@@ -651,8 +651,11 @@ namespace BelowTheSurface.Inventory
                 }
             }
             else if (gained > 0) XpEarned?.Invoke(gained);
+            if (journal.Length == previous.Count) return;
+            var known = new HashSet<string>();
+            foreach (var record in previous) known.Add(record.speciesId);
             foreach (var entry in journal)
-                if (!previous.Exists(d => d.speciesId == entry.speciesId) && resolve(entry.speciesId) is ItemDefinition item)
+                if (!known.Contains(entry.speciesId) && resolve(entry.speciesId) is ItemDefinition item)
                     Discovered?.Invoke(item);
         }
 

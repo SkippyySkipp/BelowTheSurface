@@ -16,6 +16,8 @@ namespace BelowTheSurface.Ocean
         private Mesh quad;
         private float darkness, tremor, impact, shakeScale, nextBeat;
         private Hunt previous;
+        private float flinch;
+        internal void Startle(float amount) => flinch = Mathf.Clamp01(amount);
         private int updated = -1;
         private Quaternion rest;
         private bool displaced;
@@ -57,6 +59,7 @@ namespace BelowTheSurface.Ocean
 
         private void LateUpdate()
         {
+            flinch = Mathf.MoveTowards(flinch, 0, Time.deltaTime*1.65f);
             if (updated != Time.frameCount) previous = Hunt.Away;
             if (previous is Hunt.Away or Hunt.Retreat)
             {
@@ -74,11 +77,11 @@ namespace BelowTheSurface.Ocean
 
         private void BeforeRender(ScriptableRenderContext context, Camera cam)
         {
-            if (cam != eye || displaced || shakeScale <= 0 || tremor+impact <= 0) return;
+            if (cam != eye || displaced || shakeScale <= 0 || tremor+impact+flinch <= 0) return;
             rest = transform.localRotation;
             float t = Time.time;
             float jolt = impact*impact;
-            float amount = shakeScale*(.76f*tremor + 1.4f*jolt);
+            float amount = shakeScale*(.76f*tremor + 1.4f*jolt + 2.2f*flinch*flinch);
             var angles = new Vector3(
                 amount*(.54f*Mathf.Sin(t*43)+.41f*Mathf.Cos(t*76)),
                 amount*(.36f*Mathf.Sin(t*57)+.47f*Mathf.Cos(t*32)),
@@ -105,7 +108,7 @@ namespace BelowTheSurface.Ocean
             RenderPipelineManager.beginCameraRendering -= BeforeRender;
             RenderPipelineManager.endCameraRendering -= AfterRender;
             AfterRender(default,eye);
-            darkness = tremor = impact = 0;
+            darkness = tremor = impact = flinch = 0;
             previous = Hunt.Away;
         }
 

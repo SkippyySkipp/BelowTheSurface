@@ -488,7 +488,7 @@ namespace BelowTheSurface.Multiplayer
                 levelOffset = diver.Profile.LevelOffset,
                 catchPoints = peer.CatchPoints.Count > 1 ? peer.CatchPoints.ToArray() : null,
                 catchPoint = diver.Profile.CatchPoint,
-                packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray(),
+                packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, fishLedger = CoopState.PackJournal(diver.Profile.Journal),
                 surveys = diver.Profile.Surveys.ToArray() });
             peer.SentRevision = peer.Revision;
             peer.CatchPoints.Clear();

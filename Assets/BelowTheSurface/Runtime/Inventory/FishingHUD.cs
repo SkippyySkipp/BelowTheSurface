@@ -62,13 +62,14 @@ namespace BelowTheSurface.Inventory
             foreach (var zone in school.Zones)
                 foreach (var group in zone.populations)
                     if (group.species && !species.Contains(group.species)) species.Add(group.species);
+            species.AddRange(PelagicCatalog.All);
             profile.Discovered += Announce;
             profile.XpEarned += ShowXp;
             profile.Sold += RefreshBalance;
             profile.Sold += PlaySale;
             close.onClick.AddListener(Close);
-            previous.onClick.AddListener(() => { page--; Refresh(); });
-            next.onClick.AddListener(() => { page++; Refresh(); });
+            previous.onClick.AddListener(() => { page -= JournalStep(); Refresh(); });
+            next.onClick.AddListener(() => { page += JournalStep(); Refresh(); });
             journalValuePosition = rows[0].value.rectTransform.anchoredPosition;
             sellAll.gameObject.SetActive(true);
             sellAll.onClick.AddListener(() => { showingSites = !showingSites; page = 0; Refresh(); });
@@ -891,6 +892,10 @@ namespace BelowTheSurface.Inventory
             }
         }
 
+        private readonly Dictionary<string, int> discoveryOrder = new();
+        private int JournalStep() => !market && !showingSites &&
+            UnityEngine.InputSystem.Keyboard.current?.shiftKey.isPressed == true ? 10 : 1;
+
         private void RefreshJournal()
         {
             title.text = showingSites ? "Discovery journal" : "Dive journal";
@@ -901,16 +906,28 @@ namespace BelowTheSurface.Inventory
                 row.info.resizeTextForBestFit = showingSites;
             }
             if (showingSites) { RefreshSites(); return; }
+            // Put new catches on page one and keep unknown species grouped by depth.
+            discoveryOrder.Clear();
+            for (int i=0; i<profile.Journal.Count; i++)
+                discoveryOrder[profile.Journal[i].speciesId] = i+1;
+            species.Sort((a,b) =>
+            {
+                discoveryOrder.TryGetValue(a.ItemId,out int x);
+                discoveryOrder.TryGetValue(b.ItemId,out int y);
+                if (x != y) return y.CompareTo(x);
+                int order = a.SpeciesNumber.CompareTo(b.SpeciesNumber);
+                return order != 0 ? order : string.CompareOrdinal(a.ItemId,b.ItemId);
+            });
             int known = 0;
             foreach (var item in species)
-                if (profile.Find(item) != null) known++;
+                if (discoveryOrder.ContainsKey(item.ItemId)) known++;
             int pages = Mathf.Max(1, Mathf.CeilToInt((float)species.Count / rows.Length));
             page = Mathf.Clamp(page, 0, pages - 1);
             previous.interactable = page > 0;
             next.interactable = page + 1 < pages;
             pageNumber.text = $"{page + 1} / {pages}";
             summary.text = $"{known} / {species.Count} discovered";
-            footer.text = "Catch a species to record it.";
+            footer.text = "Newest first. Shift-click to skip 10 pages.";
             for (int i = 0; i < rows.Length; i++)
             {
                 int n = page * rows.Length + i;
@@ -922,6 +939,9 @@ namespace BelowTheSurface.Inventory
                 bool visible = record != null;
                 row.icon.sprite = item.Icon;
                 row.icon.color = visible ? Color.white : new Color32(9, 26, 44, 255);
+                row.name.resizeTextForBestFit = true;
+                row.name.resizeTextMinSize = 12;
+                row.name.resizeTextMaxSize = row.name.fontSize;
                 row.name.text = visible ? item.DisplayName : "Undiscovered";
                 row.value.color = Gold;
                 row.value.text = visible ? item.Rarity.ToString() : "";
@@ -963,6 +983,12 @@ namespace BelowTheSurface.Inventory
 
         private string Habitat(ItemDefinition item)
         {
+            if (item.SpeciesNumber > 0 && BiomeCatalog.Current)
+            {
+                int band = (item.SpeciesNumber-1) / PelagicCatalog.PerBand;
+                var levels = BiomeCatalog.Current.levels;
+                if (band < levels.Length) return $"{levels[band].title}    /    From {levels[band].minDepth:0} m";
+            }
             foreach (var zone in school.Zones)
                 foreach (var group in zone.populations)
                     if (group.species == item) return $"{zone.name}    /    From {zone.startsAt:0} m";

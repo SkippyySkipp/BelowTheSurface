@@ -28,6 +28,20 @@ namespace BelowTheSurface.Inventory
         [SerializeField, Min(.01f)] private float heldScale = 1f;
 
         public GameObject HeldModel => heldModel;
+        internal int SpeciesNumber { get; private set; }
+        internal bool HasModel => SpeciesNumber > 0 || heldModel;
+        internal GameObject SpawnModel(Transform parent) => SpeciesNumber > 0
+            ? Ocean.PelagicBody.Create(SpeciesNumber, parent) : Instantiate(heldModel, parent, false);
+
+        internal void SetSpecies(int number, FishRarity rank, int price)
+        {
+            SpeciesNumber = number;
+            rarity = rank;
+            baseFishPrice = price;
+            gripOffset = new Vector3(0,-.085f,-.087f);
+            gripAngles = new Vector3(0,-73,0);
+            heldScale = .62f;
+        }
         public Vector3 GripOffset => gripOffset;
         public Quaternion GripRotation => Quaternion.Euler(gripAngles);
         public float HeldScale => heldScale;
@@ -105,7 +119,14 @@ namespace BelowTheSurface.Inventory
         public string ItemId => itemId;
         public string DisplayName => displayName;
         public string Description => description;
-        public Sprite Icon => icon;
+        public Sprite Icon
+        {
+            get
+            {
+                if (!icon && SpeciesNumber > 0) icon = Ocean.PelagicCatalog.Icon(SpeciesNumber-1);
+                return icon;
+            }
+        }
         public int MaximumStack => maximumStack;
         public bool Consumable => consumable;
         public ItemUseEffect UseEffect => useEffect;

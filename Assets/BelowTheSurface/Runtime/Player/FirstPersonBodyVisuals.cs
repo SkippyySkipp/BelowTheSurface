@@ -70,7 +70,7 @@ namespace BelowTheSurface.Player
             if (sequence == actionSequence) return;
             actionSequence = sequence;
             motion = next;
-            if (next == DiveInteraction.Motion.Vacuum && item && item.HeldModel) SendFish(item);
+            if (next == DiveInteraction.Motion.Vacuum && item && item.HasModel) SendFish(item);
             if (next == DiveInteraction.Motion.Treat) BeginTreatment(item);
             if (next == DiveInteraction.Motion.Grab) BeginLift(item, grip);
             actionStart = Time.time;
@@ -209,8 +209,8 @@ namespace BelowTheSurface.Player
             }
             equipped = next;
             draw = 0;
-            if (equipped == null || equipped.HeldModel == null) return;
-            held = Instantiate(equipped.HeldModel, right.glove, false).transform;
+            if (equipped == null || !equipped.HasModel) return;
+            held = equipped.SpawnModel(right.glove).transform;
             held.localScale = Vector3.one * equipped.HeldScale;
             held.localPosition = equipped.GripOffset;
             // The field net is authored in centimetres with the shaft along local -Y.
@@ -422,7 +422,7 @@ namespace BelowTheSurface.Player
         private void SendFish(ItemDefinition fish)
         {
             if (!body || !profile || !profile.Boat) return;
-            var model = Instantiate(fish.HeldModel, body, false).transform;
+            var model = fish.SpawnModel(body).transform;
             var parts = model.GetComponentsInChildren<Renderer>();
             if (parts.Length == 0) { Destroy(model.gameObject); return; }
             var bounds = parts[0].bounds;

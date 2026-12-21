@@ -20,6 +20,7 @@ Shader "BelowTheSurface/Shoal"
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "../Shaders/DiveBeams.hlsl"
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
@@ -80,6 +81,7 @@ Shader "BelowTheSurface/Shoal"
 
                 Light sun = GetMainLight();
                 float3 light = SampleSH(n) + sun.color*(.13+.74*saturate(dot(n,sun.direction)));
+                light += DiverFill(i.world, n);
                 InputData inputData = (InputData)0;
                 inputData.positionWS = i.world;
                 inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.clip);

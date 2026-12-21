@@ -503,7 +503,9 @@ namespace BelowTheSurface.Multiplayer
 
         private void ApplyInventory(CoopState state)
         {
-            if (state.slots == null || state.journal == null || (initialInventory && state.revision < inventoryRevision)) return;
+            if (state.slots == null || (initialInventory && state.revision < inventoryRevision)) return;
+            var journal = state.ReadJournal();
+            if (journal == null) return;
             var slots = new List<InventorySlot>();
             foreach (var slot in state.slots)
                 slots.Add(new InventorySlot(Resolve(slot.item), slot.count, slot.catches ?? Array.Empty<FishCatch>()));
@@ -519,7 +521,7 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.SetGear(state.tankLevel, state.hasVacuum);
             local.Inventory.ApplyNetworkSlots(slots, state.selected);
             local.Profile.CatchPoint = state.catchPoint;
-            local.Profile.ApplyNetworkState(state.balance, state.journal, Resolve, initialInventory, state.catchPoints);
+            local.Profile.ApplyNetworkState(state.balance, journal, Resolve, initialInventory, state.catchPoints);
             local.Profile.ReceiveSurveys(state.surveys);
             inventoryRevision = state.revision;
             initialInventory = true;

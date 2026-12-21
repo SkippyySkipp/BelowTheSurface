@@ -81,7 +81,46 @@ namespace BelowTheSurface.Multiplayer
         public FishSchool.FishPose[] fish;
         public FishSchool.DropPose[] drops;
         public CoopSlot[] slots;
-        public FishingProfile.Discovery[] journal;
+        public string fishLedger;
+
+        // Large species journals share the 128 KiB transport budget with the pack.
+        // Store exact floats and discovery order, independent of the local save format.
+        internal static string PackJournal(System.Collections.Generic.IReadOnlyList<FishingProfile.Discovery> entries)
+        {
+            using var bytes = new System.IO.MemoryStream();
+            using var writer = new System.IO.BinaryWriter(bytes);
+            writer.Write(entries.Count);
+            foreach (var item in entries)
+            {
+                writer.Write(item.speciesId);
+                writer.Write(item.caught);
+                writer.Write(item.firstDepth);
+                writer.Write(item.longest);
+            }
+            return Convert.ToBase64String(bytes.GetBuffer(),0,(int)bytes.Length);
+        }
+
+        internal FishingProfile.Discovery[] ReadJournal()
+        {
+            if (string.IsNullOrEmpty(fishLedger)) return null;
+            try
+            {
+                using var bytes = new System.IO.MemoryStream(Convert.FromBase64String(fishLedger));
+                using var reader = new System.IO.BinaryReader(bytes);
+                int count = reader.ReadInt32();
+                if (count < 0 || count > bytes.Length/13) return null;
+                var result = new FishingProfile.Discovery[count];
+                for (int i=0; i<count; i++)
+                    result[i] = new FishingProfile.Discovery
+                    {
+                        speciesId=reader.ReadString(), caught=reader.ReadInt32(),
+                        firstDepth=reader.ReadSingle(), longest=reader.ReadSingle()
+                    };
+                return result;
+            }
+            catch (FormatException) { return null; }
+            catch (System.IO.IOException) { return null; }
+        }
         public FishingProfile.Survey[] surveys;
         public string surveyedKey;
         public Vector3 catchPoint;

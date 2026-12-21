@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Player-hosted worlds must agree on net catches and weighted movement.
-        private int Version => steam || lanGuest || lan != null ? 21 : 16;
+        private int Version => steam || lanGuest || lan != null ? 22 : 17;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
@@ -95,6 +95,7 @@ namespace BelowTheSurface.Multiplayer
                 school.Zones.SelectMany(zone => zone.populations).Select(group => group.species)))
                 if (item) items[item.ItemId] = item;
 
+            foreach (var species in PelagicCatalog.All) items[species.ItemId] = species;
             boat.Resolve = Resolve;
             if (Ocean.OceanRenderer.Active)
                 Ocean.OceanRenderer.Active.Cockpit = boat.transform.Find("Deck and hull");

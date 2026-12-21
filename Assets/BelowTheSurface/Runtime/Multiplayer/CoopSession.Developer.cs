@@ -418,7 +418,7 @@ namespace BelowTheSurface.Multiplayer
             var speciesIds = new List<string>();
             foreach (var item in items.Values)
             {
-                if (!item || !item.IsFish || !item.HeldModel) continue;
+                if (!item || !item.IsFish || !item.HasModel) continue;
                 species.Add(item.DisplayName);
                 speciesIds.Add(item.ItemId);
             }

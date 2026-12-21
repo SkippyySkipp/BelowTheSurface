@@ -62,7 +62,7 @@ namespace BelowTheSurface.Ocean
         [System.Serializable]
         public struct FishPose
         {
-            public int index;
+            public int index, speciesNumber;
             public Vector3 point;
             public float yaw, length;
         }
@@ -89,6 +89,10 @@ namespace BelowTheSurface.Ocean
             public bool returning;
             public float response, zoneEnd;
             public int shoalSlot;
+            public int pelagicBand = -1;
+            public PelagicBody model;
+            public bool reroll;
+            public float lastScare;
             public float angle, orbit, speed, depth, length, returnAt;
             public Vector3 nextPoint;
             public float nextYaw;
@@ -216,6 +220,7 @@ namespace BelowTheSurface.Ocean
             int original = Mathf.Min(3, bonusFishPerZone);
             AddBonusFish(0, original);
             AddBonusFish(original, bonusFishPerZone - original);
+            AddPelagicSlots();
             AssignHabitats();
         }
 
@@ -398,12 +403,18 @@ namespace BelowTheSurface.Ocean
                     if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + f.angle), 0);
                     continue;
                 }
+                if (f.summonedUntil > 0)
+                {
+                    f.summonedUntil = 0;
+                    f.reroll = true;
+                }
                 Vector3 eye = ClosestObserver(f, sea);
                 float depth = sea - eye.y;
                 if (time < f.returnAt) continue;
                 if (f.returnAt > 0)
                 {
                     f.returnAt = 0;
+                    f.reroll = true;
                     f.angle += Mathf.PI;
                     f.assigned = false;
                     Resize(f);
@@ -415,13 +426,18 @@ namespace BelowTheSurface.Ocean
                     if (f.depth < start || f.depth >= start + 32)
                     {
                         f.depth = start + Mathf.Repeat(f.depth - start, 32);
+                        f.reroll = true;
                         f.assigned = false;
                         f.returning = false;
                     }
                 }
                 if (Mathf.Abs(depth - f.depth) > band)
                 {
-                    if (f.body.gameObject.activeSelf) f.body.gameObject.SetActive(false);
+                    if (f.body.gameObject.activeSelf)
+                    {
+                        f.body.gameObject.SetActive(false);
+                        f.reroll = true;
+                    }
                     continue;
                 }
                 Vector3 drift = eye - f.centre;
@@ -431,6 +447,7 @@ namespace BelowTheSurface.Ocean
                     // Search only on relocation. In shallow or bare water retry occasionally.
                     if (time >= f.retryAt)
                     {
+                        if (drift.sqrMagnitude > radius * radius) f.reroll = true;
                         Vector2 origin = new(eye.x, eye.z);
                         Vector2 anchor;
                         float canopy = f.zone == zones[0] ? Mathf.Max(f.depth, 6.5f) : f.depth;
@@ -480,6 +497,11 @@ namespace BelowTheSurface.Ocean
                     continue;
                 }
                 position.y = Mathf.Max(position.y, bottom);
+                if (f.pelagicBand >= 0)
+                {
+                    if (f.reroll || !f.model) BindSpecies(f, PelagicCatalog.Roll(f.pelagicBand, random));
+                    Approach(f, eye, ref position, ref tangent, time, sea);
+                }
                 f.body.SetPositionAndRotation(position, Quaternion.LookRotation(tangent + Vector3.up * (.15f * Mathf.Cos(time * .8f + a * 3))));
                 if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + a), 0);
                 if (!f.body.gameObject.activeSelf) f.body.gameObject.SetActive(true);
@@ -553,7 +575,7 @@ namespace BelowTheSurface.Ocean
             {
                 var fish = school[i];
                 if (!fish.body.gameObject.activeSelf) continue;
-                poses.Add(new FishPose { index = i, point = fish.body.position, yaw = fish.body.eulerAngles.y, length = fish.length });
+                poses.Add(new FishPose { index = i, speciesNumber = fish.species.SpeciesNumber, point = fish.body.position, yaw = fish.body.eulerAngles.y, length = fish.length });
             }
             return poses.ToArray();
         }
@@ -565,6 +587,11 @@ namespace BelowTheSurface.Ocean
             {
                 if (pose.index < 0 || pose.index >= school.Count) continue;
                 var fish = school[pose.index];
+                if (fish.pelagicBand >= 0)
+                {
+                    if (pose.speciesNumber < 1 || pose.speciesNumber > PelagicCatalog.All.Count) continue;
+                    BindSpecies(fish, PelagicCatalog.All[pose.speciesNumber-1]);
+                }
                 fish.visible = true;
                 fish.nextPoint = pose.point;
                 fish.nextYaw = pose.yaw;
@@ -589,14 +616,14 @@ namespace BelowTheSurface.Ocean
         private Transform CreateDropBody(ItemDefinition species, float length)
         {
             var anchor = new GameObject("Dropped " + species.DisplayName).transform;
-            var model = species.HeldModel
-                ? Instantiate(species.HeldModel, anchor, false)
+            var model = species.HasModel
+                ? species.SpawnModel(anchor)
                 : GameObject.CreatePrimitive(PrimitiveType.Cube);
             model.transform.SetParent(anchor, false);
             if (species.IsFish)
                 foreach (var mesh in model.GetComponentsInChildren<Renderer>(true)) ShadeFish(mesh);
             model.transform.localScale = Vector3.one * (species.IsFish && length > 0 ? length / .45f :
-                species.HeldModel ? species.HeldScale : .22f);
+                species.HasModel ? species.HeldScale : .22f);
             foreach (var collider in model.GetComponentsInChildren<Collider>()) collider.enabled = false;
             return anchor;
         }
@@ -645,7 +672,7 @@ namespace BelowTheSurface.Ocean
         {
             if (Replica) return false;
             var slot = inventory.SelectedSlot;
-            if (slot == null || slot.Catches.Count == 0 || !slot.Item.HeldModel) return false;
+            if (slot == null || slot.Catches.Count == 0 || !slot.Item.HasModel) return false;
             if (OnlineObservers != null && drops.Count >= 96) return false;
             FishCatch fish = slot.Catches[slot.Catches.Count - 1];
             Vector3 forward = inventory.transform.forward;
@@ -804,7 +831,10 @@ namespace BelowTheSurface.Ocean
             float farthest = -1;
             foreach (var fish in school)
             {
-                if (fish.species != species || fish.summonedUntil > Time.time) continue;
+                bool matches = species.SpeciesNumber > 0
+                    ? fish.pelagicBand == (species.SpeciesNumber-1) / PelagicCatalog.PerBand
+                    : fish.species == species;
+                if (!matches || fish.summonedUntil > Time.time) continue;
                 if (!fish.body.gameObject.activeSelf) { chosen = fish; break; }
                 float distance = (fish.body.position - eye.position).sqrMagnitude;
                 if (distance <= farthest) continue;
@@ -816,6 +846,7 @@ namespace BelowTheSurface.Ocean
             float sea = WaterHeightSampler.Sample(spot).height;
             spot.y = Mathf.Clamp(spot.y, Seafloor.Height(spot) + chosen.length * .55f, sea - 1.2f);
             if (spot.y < Seafloor.Height(spot) + chosen.length * .55f || Obstructed(eye, spot - eye.position)) return false;
+            if (species.SpeciesNumber > 0) BindSpecies(chosen, species);
             chosen.summonPoint = spot;
             chosen.summonedUntil = Time.time + 30;
             chosen.retryAt = chosen.returnAt = 0;

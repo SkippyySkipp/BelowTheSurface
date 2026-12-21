@@ -367,13 +367,16 @@ namespace BelowTheSurface.Multiplayer
             ContactEffects(state,visible);
             bool shark = state.hunter == Hunter.Blacktip;
             bool angler = state.hunter == Hunter.Angler;
-            if (visible && angler && diveCamera && anglerScare == null)
+            bool nearShoal = !visible && Diving(local) && !local.Profile.GodMode && !local.Health.GodMode &&
+                !local.Motor.MenuOpen && !panel && !local.Inventory.IsOpen;
+            if ((nearShoal || visible && angler) && diveCamera && anglerScare == null)
                 anglerScare = diveCamera.gameObject.AddComponent<AnglerScare>();
             if (anglerScare)
             {
                 bool target = visible && angler && IsPrey(state) && Diving(local) && !local.Profile.GodMode &&
                     !local.Health.GodMode && !local.Motor.MenuOpen && !panel;
                 anglerScare.Track(target, state, school);
+                if (nearShoal) school.Startle(diveCamera.transform,anglerScare);
             }
             if (blacktip && blacktip.gameObject.activeSelf && (!visible || !shark)) blacktip.gameObject.SetActive(false);
             if (predator && predator.gameObject.activeSelf && (!visible || shark)) predator.gameObject.SetActive(false);
