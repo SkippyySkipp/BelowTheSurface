@@ -24,6 +24,9 @@ namespace BelowTheSurface.Inventory
             public string suitId;
             public int packLevel;
             public int tankLevel, finLevel, attractorLevel;
+            public int netLevel, weightLevel;
+            public int silentLevel, levelOffset;
+            public bool rescueDisabled;
             public bool vacuum;
             public Boats.BoatPrefab.Hold cargo;
             public List<Discovery> journal = new();
@@ -193,6 +196,38 @@ namespace BelowTheSurface.Inventory
                 Sold?.Invoke();
                 return true;
             }
+            if (action == "autoRescue")
+            {
+                if (OnlineCargo != null || !Near(Station.Gear) || !Boat.HasCrownfin || index < 0 || index > 1) return false;
+                data.rescueDisabled = index == 0;
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
+            if (action == "silentFins")
+            {
+                int cost = SilentCost;
+                if (OnlineCargo != null || !Near(Station.Gear) || index != SilentLevel ||
+                    DiveTierRequirement(SilentLevel) != null || cost <= 0 || Balance < cost) return false;
+                data.balance -= cost;
+                data.silentLevel++;
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
+            if (action == "net" || action == "weights")
+            {
+                bool net = action == "net";
+                if (!net && DiveTierRequirement(WeightLevel) != null) return false;
+                int cost = net ? NetCost : WeightCost;
+                if (OnlineCargo != null || !Near(Station.Gear) || index != (net ? NetLevel : WeightLevel) ||
+                    cost <= 0 || Balance < cost) return false;
+                data.balance -= cost;
+                SetTools(NetLevel + (net ? 1 : 0), WeightLevel + (net ? 0 : 1));
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
             if (action == "fins")
             {
                 int cost = FinCost;
@@ -263,6 +298,48 @@ namespace BelowTheSurface.Inventory
         internal int ActiveAttractor => motor && motor.enabled && motor.IsSwimming && vitals && vitals.HeadUnderwater &&
             health && !health.IsDead ? AttractorLevel : 0;
         internal void SetAttractor(int level) => data.attractorLevel = Mathf.Clamp(level, 0, AttractorLimit);
+
+        [Header("Fishing net and diving weights")]
+        [SerializeField] private int[] netPrices = { 110, 230, 450 };
+        [SerializeField] private int[] weightPrices = { 250, 650, 1400 };
+        [SerializeField] private float[] descentBonuses = { .3f, .6f, 1f };
+        internal int NetLevel => data.netLevel;
+        internal int WeightLevel => data.weightLevel;
+        internal int NetLimit => Mathf.Min(3, netPrices.Length);
+        internal int WeightLimit => Mathf.Min(3, Mathf.Min(weightPrices.Length, descentBonuses.Length));
+        internal int NetCost => NetLevel < NetLimit ? netPrices[NetLevel] : 0;
+        internal int WeightCost => WeightLevel < WeightLimit ? weightPrices[WeightLevel] : 0;
+        // Weights and silent fins share prerequisites. Keep purchased tiers in older saves.
+        internal int DiveTierLimit => SuitIndex < 1 ? 1 : Boat && Boat.HasCrownfin ? 3 : 2;
+        internal string DiveTierRequirement(int owned) => owned < DiveTierLimit || DiveTierLimit == 3 ? null :
+            DiveTierLimit == 1 ? "Requires first suit upgrade" : "Requires Crownfin";
+        internal int ActiveWeights => Mathf.Min(WeightLevel, DiveTierLimit);
+        internal float DescentBonus(int level) => level > 0 ? Mathf.Clamp01(descentBonuses[level - 1]) : 0;
+        internal void SetTools(int net, int weights)
+        {
+            data.netLevel = Mathf.Clamp(net, 0, NetLimit);
+            data.weightLevel = Mathf.Clamp(weights, 0, WeightLimit);
+        }
+
+        [Header("Silent fins")]
+        [SerializeField] private int[] silentPrices = { 200, 750, 1200 };
+        [SerializeField] private float[] detectionReductions = { .15f, .30f, .50f };
+        internal int SilentLimit => Mathf.Min(3, Mathf.Min(silentPrices.Length, detectionReductions.Length));
+        internal int SilentLevel => Mathf.Clamp(data.silentLevel, 0, SilentLimit);
+        internal int SilentCost => SilentLevel < SilentLimit ? silentPrices[SilentLevel] : 0;
+        internal float DetectionReduction(int level) => level > 0 ? Mathf.Clamp(detectionReductions[level - 1], 0, .8f) : 0;
+        // Set from the host's equipped light state when wearable lighting is available.
+        internal float LightDetectionBonus { get; set; }
+        internal float DetectionFactor => (1 - DetectionReduction(Mathf.Min(SilentLevel, DiveTierLimit))) *
+            (1 + Mathf.Clamp01(LightDetectionBonus));
+        internal bool AutoRescue => !data.rescueDisabled;
+        internal int LevelOffset => data.levelOffset;
+        internal void SetDiveOptions(int silent, bool disabled, int offset)
+        {
+            data.silentLevel = Mathf.Clamp(silent, 0, SilentLimit);
+            data.rescueDisabled = disabled;
+            data.levelOffset = offset;
+        }
 
         [Header("Swim fins")]
         [SerializeField] private int[] finPrices = { 250, 750, 1800 };
@@ -355,32 +432,45 @@ namespace BelowTheSurface.Inventory
         internal const int XpPerLevel = 10;
         internal event Action<int> XpEarned;
         internal Vector3 CatchPoint { get; set; }
-        public int Level => 1 + TotalCaught / XpPerLevel;
-        public long Balance => data.balance;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
-        internal bool GrantDevCash(int amount)
+        public int Level => Mathf.Max(1, 1 + TotalCaught / XpPerLevel + data.levelOffset);
+        internal void SetDevLevel(int level)
         {
-            if (OnlineGearPurchase != null || data == null || amount <= 0 ||
-                amount > 1000000 || data.balance > long.MaxValue - amount) return false;
-            data.balance += amount;
+            // Keep real catches, discovery records and partial progress intact.
+            data.levelOffset = level - 1 - TotalCaught / XpPerLevel;
+            Save();
+            Sold?.Invoke();
+        }
+        public long Balance => data.balance;
+        internal bool AdjustDevCash(int amount)
+        {
+            if (OnlineGearPurchase != null || data == null || amount == 0 ||
+                amount < -1000000 || amount > 1000000 || (amount > 0 && data.balance > long.MaxValue - amount)) return false;
+            data.balance = Math.Max(0L, data.balance + amount);
             Save();
             Sold?.Invoke();
             return true;
         }
-#endif
-#if UNITY_EDITOR
-        [ContextMenu("Developer/Reset upgrades")]
-        private void ResetUpgrades()
+        internal void SetDevUpgrades(bool unlock)
         {
             if (!Application.isPlaying || data == null || OnlineGearPurchase != null) return;
-            EquipSuit(null);
-            SetPackLevel(0);
-            SetFins(0);
-            SetAttractor(0);
-            SetGear(0, false);
-            Save();
+            EquipSuit(unlock ? Catalog.suits[Catalog.suits.Length - 1].id : null);
+            SetPackLevel(unlock ? MaximumPackLevel : 0);
+            SetFins(unlock ? FinLimit : 0);
+            SetTools(unlock ? NetLimit : 0, unlock ? WeightLimit : 0);
+            data.silentLevel = unlock ? SilentLimit : 0;
+            SetAttractor(unlock ? AttractorLimit : 0);
+            SetGear(unlock ? MaximumTankLevel : 0, unlock);
+            if (!unlock) VacuumTaken = false;
+            Cargo.capacityLevel = unlock ? Boat.MaxLevel(0) : 0;
+            Cargo.lengthLevel = unlock ? Boat.MaxLevel(1) : 0;
+            Cargo.speedLevel = unlock ? Boat.MaxLevel(2) : 0;
+            Cargo.crownfinStorageLevel = unlock ? Boat.CrownfinStorageMax : 0;
+            CargoChanged();
             Sold?.Invoke();
         }
+#if UNITY_EDITOR
+        [ContextMenu("Developer/Reset upgrades")]
+        private void ResetUpgrades() => SetDevUpgrades(false);
 
         [ContextMenu("Developer/Reset currency")]
         private void ResetCurrency()
@@ -430,6 +520,7 @@ namespace BelowTheSurface.Inventory
             EquipSuit(data.suitId);
             SetPackLevel(data.packLevel);
             SetFins(data.finLevel);
+            SetTools(data.netLevel, data.weightLevel);
             SetAttractor(data.attractorLevel);
             SetGear(data.tankLevel, data.vacuum);
         }
@@ -440,7 +531,8 @@ namespace BelowTheSurface.Inventory
         public Discovery Find(ItemDefinition species) => data.journal.Find(d => d.speciesId == species.ItemId);
         public IReadOnlyList<Discovery> Journal => data.journal;
 
-        public void ApplyNetworkState(long balance, Discovery[] journal, Func<string, ItemDefinition> resolve, bool announce)
+        public void ApplyNetworkState(long balance, Discovery[] journal, Func<string, ItemDefinition> resolve, bool announce,
+            Vector3[] catchPoints = null)
         {
             var previous = data.journal;
             int before = TotalCaught;
@@ -448,7 +540,15 @@ namespace BelowTheSurface.Inventory
             if (data.balance != balance) { data.balance = balance; Sold?.Invoke(); }
             if (!announce) return;
             int gained = TotalCaught - before;
-            if (gained > 0) XpEarned?.Invoke(gained);
+            if (gained > 1 && catchPoints?.Length == gained)
+            {
+                foreach (var point in catchPoints)
+                {
+                    CatchPoint = point;
+                    XpEarned?.Invoke(1);
+                }
+            }
+            else if (gained > 0) XpEarned?.Invoke(gained);
             foreach (var entry in journal)
                 if (!previous.Exists(d => d.speciesId == entry.speciesId) && resolve(entry.speciesId) is ItemDefinition item)
                     Discovered?.Invoke(item);

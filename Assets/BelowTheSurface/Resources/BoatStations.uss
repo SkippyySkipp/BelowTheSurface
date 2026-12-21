@@ -51,7 +51,8 @@
     -unity-font-style: bold;
     border-bottom-color: var(--menu-accent);
 }
-.strip .action { min-width: 124px; margin: 0 8px; font-size: 19px; }
+.stations .strip .action { flex-basis: 0; flex-grow: 1; min-width: 0; margin: 0 4px; font-size: 18px; }
+#pack-value, #hold-value { width: 390px; -unity-text-align: middle-center; }
 .separator { width: 1px; height: 19px; margin: 0 28px; background-color: var(--hairline); }
 .body { height: 356px; justify-content: center; }
 #items { height: 100%; }
@@ -59,32 +60,34 @@
     flex-direction: row;
     align-items: center;
     padding: 0 10px;
-    flex-grow: 1;
-    flex-basis: 0;
-    max-height: 118px;
+    /* Keep each station row at the same height on partially filled pages. */
+    height: 25%;
+    flex-shrink: 0;
     border-bottom-width: 1px;
     border-bottom-color: var(--hairline);
 }
 .line:hover .item-name { color: var(--menu-accent); }
 .icon { width: 52px; height: 52px; margin-right: 25px; }
-.item-copy { flex-grow: 1; }
+.item-copy { flex-grow: 1; flex-basis: 0; min-width: 0; }
+.item-copy Label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-name, .price { font-size: 22px; -unity-font-style: bold; }
 .detail, #note, #equipped { color: var(--quiet); font-size: 17px; }
 .track { width: 252px; height: 3px; margin: 5px 0 0 3px; background-color: var(--hairline); }
 .track-fill { background-color: var(--menu-accent); height: 100%; }
-.price { min-width: 120px; -unity-text-align: middle-right; margin-right: 36px; }
-.line .action { min-width: 106px; }
+.price { width: 144px; flex-shrink: 0; -unity-text-align: middle-right; margin-right: 24px; }
+.stations .line .action { width: 112px; flex-shrink: 0; }
 .empty { -unity-text-align: middle-center; white-space: normal; font-size: 23px; }
 #preview { flex-direction: row; align-items: center; justify-content: space-around; }
 #portrait { width: 382px; height: 302px; }
 .specs { width: 500px; align-items: center; }
 .specs Label, #note { width: 100%; white-space: normal; -unity-text-align: middle-center; }
 #product { font-size: 30px; -unity-font-style: bold; margin-top: 12px; }
-#description { margin: 14px 0; font-size: 19px; }
+#description { height: 122px; margin: 14px 0; font-size: 19px; }
+#preview #purchase { width: 330px; }
 #preview .action, .stations #sell-all { -unity-font-style: bold; }
 .controls { height: 62px; }
 .stations #close { position: absolute; left: 2px; top: 10px; }
-.stations #sell-all { position: absolute; right: 2px; top: 10px; }
+.stations #sell-all { position: absolute; right: 2px; top: 10px; width: 292px; -unity-text-align: middle-right; }
 #pages .action { width: 110px; font-size: 18px; }
 #page { min-width: 94px; -unity-text-align: middle-center; -unity-font-style: bold; }
 #note { height: 44px; }

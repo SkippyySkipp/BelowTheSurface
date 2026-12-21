@@ -85,6 +85,8 @@ namespace BelowTheSurface.Ocean
             public bool visible;
             public bool kelp, assigned;
             public float retryAt;
+            public float summonedUntil;
+            public Vector3 summonPoint;
         }
 
         [Header("Fish food")]
@@ -350,6 +352,16 @@ namespace BelowTheSurface.Ocean
             else foreach (var viewer in OnlineObservers) band = Mathf.Max(band, AddAttractor(viewer));
             foreach (var f in school)
             {
+                if (time < f.summonedUntil)
+                {
+                    f.angle += Time.deltaTime * 1.2f;
+                    var radialOffset = new Vector3(Mathf.Sin(f.angle), 0, Mathf.Cos(f.angle));
+                    var spot = f.summonPoint + radialOffset * .65f;
+                    spot.y = Mathf.Max(spot.y, Seafloor.Height(spot) + f.length * .55f);
+                    f.body.SetPositionAndRotation(spot, Quaternion.LookRotation(Vector3.Cross(Vector3.up, radialOffset)));
+                    if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + f.angle), 0);
+                    continue;
+                }
                 Vector3 eye = ClosestObserver(f, sea);
                 float depth = sea - eye.y;
                 if (time < f.returnAt) continue;
@@ -738,6 +750,64 @@ namespace BelowTheSurface.Ocean
 
         public ItemDefinition SpeciesAt(int index) => school[index].species;
 
+        // Reuse a networked fish slot so the test fish can be caught and replicated normally.
+        internal bool Summon(ItemDefinition species, Transform eye)
+        {
+            if (Replica || !species || !species.IsFish) return false;
+            Fish chosen = null;
+            float farthest = -1;
+            foreach (var fish in school)
+            {
+                if (fish.species != species || fish.summonedUntil > Time.time) continue;
+                if (!fish.body.gameObject.activeSelf) { chosen = fish; break; }
+                float distance = (fish.body.position - eye.position).sqrMagnitude;
+                if (distance <= farthest) continue;
+                chosen = fish;
+                farthest = distance;
+            }
+            if (chosen == null) return false;
+            Vector3 spot = eye.position + eye.forward * 2.2f;
+            float sea = WaterHeightSampler.Sample(spot).height;
+            spot.y = Mathf.Clamp(spot.y, Seafloor.Height(spot) + chosen.length * .55f, sea - 1.2f);
+            if (spot.y < Seafloor.Height(spot) + chosen.length * .55f || Obstructed(eye, spot - eye.position)) return false;
+            chosen.summonPoint = spot;
+            chosen.summonedUntil = Time.time + 30;
+            chosen.retryAt = chosen.returnAt = 0;
+            chosen.assigned = chosen.returning = false;
+            chosen.body.position = spot;
+            chosen.body.gameObject.SetActive(true);
+            return true;
+        }
+
+        [SerializeField, Min(.1f)] private float netRadius = 4f;
+        internal float NetRadius => netRadius;
+
+        // Only the authority sweeps, after a successful aimed catch. Each accepted fish
+        // leaves the active pool immediately, so it cannot be taken twice.
+        internal int SweepNet(Transform eye, PlayerInventory inventory, FishingProfile diver)
+        {
+            if (Replica || !inventory.NetEquipped) return 0;
+            int extra = 0;
+            while (extra < diver.NetLevel && inventory.FishCount < inventory.FishCapacity)
+            {
+                int nearest = -1;
+                float best = netRadius * netRadius;
+                for (int i = 0; i < school.Count; i++)
+                {
+                    var fish = school[i];
+                    if (!fish.body.gameObject.activeSelf || fish.zone.startsAt >= diver.DepthLimit) continue;
+                    Vector3 delta = fish.body.position - eye.position;
+                    if (delta.sqrMagnitude > best || !diver.CanReach(fish.body.position) ||
+                        !inventory.CanFitFish(fish.species) || Obstructed(eye, delta)) continue;
+                    nearest = i;
+                    best = delta.sqrMagnitude;
+                }
+                if (nearest < 0 || !Catch(nearest, inventory)) break;
+                extra++;
+            }
+            return extra;
+        }
+
         public bool Catch(int index, PlayerInventory inventory, FishingProfile vacuum = null)
         {
             if (index < 0 || index >= school.Count) return false;
@@ -751,6 +821,7 @@ namespace BelowTheSurface.Ocean
             bool caught = vacuum ? vacuum.StoreCatch(fish.species, new FishCatch(fish.species, fish.length, depth))
                 : inventory.AddFish(fish.species, fish.length, depth);
             if (!caught) return false;
+            fish.summonedUntil = 0;
             fish.body.gameObject.SetActive(false);
             fish.returning = false;
             fish.returnAt = Time.time + fish.zone.respawnSeconds;

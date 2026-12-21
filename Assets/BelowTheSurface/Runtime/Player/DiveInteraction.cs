@@ -242,6 +242,11 @@ namespace BelowTheSurface.Player
             Intake = vacuum ? school.SpeciesAt(index) : null;
             LastMotion = vacuum ? Motion.Vacuum : Motion.Scoop;
             ActionSequence++;
+            if (!vacuum && profile.NetLevel > 0)
+            {
+                int extra = school.SweepNet(eye, inventory, profile);
+                if (extra > 0) return $"+{extra + 1} fish   ·   Net sweep";
+            }
             return (vacuum ? "Boat hold +1   " : "+1   ") + school.SpeciesAt(index).DisplayName;
         }
 

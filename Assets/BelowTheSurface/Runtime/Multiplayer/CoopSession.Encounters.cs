@@ -117,18 +117,31 @@ namespace BelowTheSurface.Multiplayer
         private void LookForPrey()
         {
             float best = -1;
+            float range = 0;
             Hunter selected = default;
             foreach (var pair in peers)
             {
                 Diver d = pair.Value.Diver;
                 if (!Diving(d)) continue;
-                float score = Random.value + Mathf.Min(d.Inventory.FishCount, 5) * .12f;
+                float detection = d.Profile.DetectionFactor;
+                float score = (Random.value + Mathf.Min(d.Inventory.FishCount, 5) * .12f) * detection;
                 if (score <= best) continue;
                 // Cycle through the species that can hunt this diver, one encounter at a time.
                 for (int i = 1; i <= 3; i++)
                 {
                     var candidate = (Hunter)(((int)dive.hunter + i) % 3);
                     if (!CanHunt(d, candidate)) continue;
+                    // A passing hunter only notices a diver inside its hearing radius.
+                    // Give a missed encounter time to pass instead of rerolling every frame.
+                    float radius = candidate == Hunter.Blacktip ? 14 : candidate == Hunter.Eel ? 9 : 11;
+                    float pass = radius * Random.Range(.42f, 1f);
+                    if (pass > radius * detection)
+                    {
+                        nextHunt = Time.time + school.predatorInterval * .5f;
+                        break;
+                    }
+                    // Keep the approach outside biting range, with room for the warning.
+                    range = Mathf.Max(pass, Mathf.Min(radius * detection, radius * .85f));
                     selected = candidate;
                     best = score;
                     dive.target = pair.Key;
@@ -139,7 +152,6 @@ namespace BelowTheSurface.Multiplayer
             var eye = peers[dive.target].Diver.Motor.View;
             turn = Random.value < .5f ? 1 : -1;
             float angle = selected == Hunter.Angler ? 18 : 52;
-            float range = selected == Hunter.Blacktip ? 14 : selected == Hunter.Eel ? 9 : 11;
             flank = Quaternion.Euler(0, eye.eulerAngles.y - turn * angle, 0) * Vector3.forward;
             Vector3 spot = eye.position + flank * range + Vector3.down * 2;
             spot.y = Mathf.Max(spot.y, Seafloor.Height(spot) + 1.2f);
@@ -184,7 +196,8 @@ namespace BelowTheSurface.Multiplayer
             }
             Vector3 eye = prey.Diver.Motor.View.position;
             Vector3 toEye = eye - dive.shark;
-            if (toEye.sqrMagnitude > 23*23) { Retreat(dive.direction); return; }
+            float loseAt = 23 * prey.Diver.Profile.DetectionFactor;
+            if (toEye.sqrMagnitude > loseAt * loseAt) { Retreat(dive.direction); return; }
             if (dive.hunter != Hunter.Blacktip)
             {
                 HuntDiver(prey.Diver, toEye, dt);

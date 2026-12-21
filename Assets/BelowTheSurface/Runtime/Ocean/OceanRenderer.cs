@@ -50,20 +50,29 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Range(1, 4)] private float stormWaveScale = 2.65f;
         [SerializeField, Range(0, 1)] internal float knockChance = .18f;
         internal float WeatherStart;
-#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        internal float StormStrength = 1;
+        // Solar time is separate from waves, weather and the network simulation clock.
+        internal float SolarOffset;
+        internal bool SolarFrozen;
+        internal float SolarSeconds => SolarOffset + (SolarFrozen ? 0 : WaveTime);
+        internal void FreezeSun(bool freeze)
+        {
+            float current = SolarSeconds;
+            SolarFrozen = freeze;
+            SolarOffset = current - (freeze ? 0 : WaveTime);
+        }
         internal void SetGale(bool start)
         {
             // Shift the replicated clock so the ordinary weather cycle takes over.
             WeatherStart = WaveTime - (start ? calmSeconds + Mathf.Min(15, galeSeconds * .3f) : 0);
         }
-#endif
         private bool gameplay;
         internal int FloorSeed { get; set; }
         internal BiomeCatalog Biomes { get; private set; }
         internal bool HasFloor => gameplay && settings && Biomes;
         private Seafloor floor;
-        internal static float Storm => Active && Active.gameplay ? Active.Intensity : 0;
-        internal static bool Gale => Storm >= .5f;
+        internal static float Storm => Active && Active.gameplay ? Active.Intensity * Active.StormStrength : 0;
+        internal static bool Gale => Active && Active.gameplay && Active.Intensity >= .5f;
         private float Intensity
         {
             get

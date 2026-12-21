@@ -96,6 +96,15 @@
     flex-direction: row;
     margin-bottom: 8px;
 }
+/* Reserve space for the longest panel so Back and Lock stay put between tabs. */
+#graphics .settings-card { min-height: 330px; }
+.dev-page { height: 250px; }
+.settings-card .dev-page > Button { flex-grow: 0; }
+.dev-row { height: 42px; }
+.settings-card .dev-row > Button, .settings-tabs > Button { flex-basis: 0; min-width: 0; }
+.dev-row > .unity-text-field { width: 158px; flex-grow: 0; }
+.column > .error { min-height: 40px; }
+.settings-card > .error { min-height: 38px; }
 .settings-card Button {
     flex-grow: 1;
     height: 36px;

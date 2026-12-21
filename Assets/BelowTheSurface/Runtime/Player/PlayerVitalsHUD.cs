@@ -12,6 +12,10 @@ namespace BelowTheSurface.Player
         [SerializeField] private Image oxygenFill;
         [SerializeField] private bool hideFullMeterValues;
 
+        [Header("Damage vignette")]
+        [SerializeField, Range(0f, 1f)] private float damageOpacity = .66f;
+        [SerializeField, Range(.2f, 2f)] private float damageFadeSeconds = .95f;
+
         [Header("Depth")]
         [SerializeField] private GameObject depthBar;
         [SerializeField] private Image depthLeft;
@@ -51,6 +55,9 @@ namespace BelowTheSurface.Player
         }
 
         private VisorFracture visor;
+        private RawImage damageEdges;
+        private Texture2D edgeMask;
+        private float lastHealth, flashStart = float.NegativeInfinity;
         private GameObject blackout;
         private int crackStage;
         private Inventory.FishingProfile diver;
@@ -60,6 +67,7 @@ namespace BelowTheSurface.Player
             if (!movement || !movement.TryGetComponent(out diver)) return;
             var canvas = GetComponentInParent<Canvas>();
             if (!canvas) return;
+            if (health) CreateDamageEdges(canvas.rootCanvas.transform);
             visor = new GameObject("Pressure fractures", typeof(RectTransform), typeof(CanvasRenderer),
                 typeof(VisorFracture)).GetComponent<VisorFracture>();
             visor.enabled = false;
@@ -67,6 +75,7 @@ namespace BelowTheSurface.Player
             var frame = visor.rectTransform;
             frame.SetParent(canvas.rootCanvas.transform, false);
             frame.SetAsFirstSibling();
+            if (damageEdges) damageEdges.rectTransform.SetAsFirstSibling();
             frame.anchorMin = frame.offsetMin = frame.offsetMax = Vector2.zero;
             frame.anchorMax = Vector2.one;
 
@@ -98,14 +107,67 @@ namespace BelowTheSurface.Player
             if (deathText) deathText.gameObject.SetActive(false);
         }
 
+        private void CreateDamageEdges(Transform root)
+        {
+            // Stretch one soft radial mask to the viewport, underneath the visor and HUD.
+            const int size = 128;
+            edgeMask = new Texture2D(size, size, TextureFormat.RGBA32, false)
+                { name = "Damage falloff", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                float u = 2f * x / (size - 1) - 1;
+                float v = 2f * y / (size - 1) - 1;
+                float alpha = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.32f, 1.36f, u * u + v * v));
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte)(255 * alpha));
+            }
+            edgeMask.SetPixels32(pixels);
+            edgeMask.Apply(false, true);
+            damageEdges = new GameObject("Damage vignette", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            damageEdges.enabled = false;
+            damageEdges.raycastTarget = false;
+            damageEdges.texture = edgeMask;
+            var rect = damageEdges.rectTransform;
+            rect.SetParent(root, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            lastHealth = health.CurrentHealth;
+        }
+
+        private void UpdateDamageEdges(bool dead)
+        {
+            // Read the local meter after both solo damage and replicated health updates.
+            float lost = lastHealth - health.CurrentHealth;
+            lastHealth = health.CurrentHealth;
+            float now = Time.unscaledTime;
+            if (dead) flashStart = float.NegativeInfinity;
+            else if (lost > 0 && (lost >= 2 || now - flashStart >= damageFadeSeconds + .2f))
+                flashStart = now; // Continuous oxygen loss must not restart the flash every frame.
+            float t = (now - flashStart) / damageFadeSeconds;
+            damageEdges.enabled = t < 1 && damageOpacity > 0;
+            if (damageEdges.enabled)
+                damageEdges.color = new Color(.94f, .025f, .045f, Mathf.SmoothStep(damageOpacity, 0, t));
+        }
+
+        private void OnEnable()
+        {
+            if (health) lastHealth = health.CurrentHealth;
+        }
+
         private void OnDisable()
         {
+            flashStart = float.NegativeInfinity;
+            if (damageEdges) damageEdges.enabled = false;
             if (visor) visor.Show(0);
             if (blackout) blackout.SetActive(false);
         }
 
         private void OnDestroy()
         {
+            if (damageEdges) Destroy(damageEdges.gameObject);
+            if (edgeMask) Destroy(edgeMask);
             if (visor) Destroy(visor.gameObject);
             if (blackout) Destroy(blackout);
         }
@@ -116,6 +178,7 @@ namespace BelowTheSurface.Player
         private void LateUpdate()
         {
             bool dead = health != null ? health.IsDead : deathController != null && deathController.IsDead;
+            if (damageEdges && health) UpdateDamageEdges(dead);
             if (visor)
             {
                 float fracture = diver && diver.OverLimit && !dead ? Mathf.Max(.01f, diver.Fracture) : 0;

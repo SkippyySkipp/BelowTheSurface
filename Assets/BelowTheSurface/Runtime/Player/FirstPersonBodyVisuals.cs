@@ -508,7 +508,7 @@ namespace BelowTheSurface.Player
             Vector3 anchor = profile.Boat.Bow(true);
             Vector3 chest = transform.position + Vector3.up * 1.1f + transform.right * .22f;
             rescueLine.SetPosition(0, anchor);
-            rescueLine.SetPosition(1, (anchor + chest) * .5f + Vector3.down * (movement.Helpers > 0 ? .04f : .5f));
+            rescueLine.SetPosition(1, (anchor + chest) * .5f + Vector3.down * (movement.Pulling ? .04f : .5f));
             rescueLine.SetPosition(2, chest);
         }
 

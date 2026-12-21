@@ -19,6 +19,8 @@ namespace BelowTheSurface.Player
 
         internal float ClosedCircuitDepth = float.PositiveInfinity;
         internal float OxygenEfficiency = 1;
+        internal bool UnlimitedOxygen { get; set; }
+        internal float DrainRate => underwaterDrainPerSecond / Mathf.Max(.1f, OxygenEfficiency);
         private float submergedTime;
         private bool depletionInvoked;
 
@@ -66,8 +68,9 @@ namespace BelowTheSurface.Player
             if (HeadUnderwater)
             {
                 submergedTime += Time.deltaTime;
-                if (submergedTime > underwaterGraceSeconds && DepthMeters < ClosedCircuitDepth)
-                    Oxygen = Mathf.Max(0f, Oxygen - underwaterDrainPerSecond * Time.deltaTime / OxygenEfficiency);
+                if (UnlimitedOxygen) Oxygen = MaximumOxygen;
+                else if (submergedTime > underwaterGraceSeconds && DepthMeters < ClosedCircuitDepth)
+                    Oxygen = Mathf.Max(0f, Oxygen - DrainRate * Time.deltaTime);
             }
             else
             {

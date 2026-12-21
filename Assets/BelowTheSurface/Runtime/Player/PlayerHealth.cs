@@ -29,6 +29,7 @@ namespace BelowTheSurface.Player
         public float MaximumHealth => maximumHealth;
         public float HealthNormalized => maximumHealth > 0f ? CurrentHealth / maximumHealth : 0f;
         public bool IsDead { get; private set; }
+        internal bool GodMode { get; set; }
 
         public void ApplyNetworkState(float health)
         {
@@ -69,7 +70,7 @@ namespace BelowTheSurface.Player
 
         public void ApplyDamage(float amount)
         {
-            if (IsDead || amount <= 0f)
+            if (GodMode || IsDead || amount <= 0f)
                 return;
 
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);

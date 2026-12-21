@@ -12,6 +12,9 @@ namespace BelowTheSurface.Multiplayer
         {
             public Diver Diver;
             public int Seat, Revision, SentRevision = -1;
+            public readonly List<Vector3> CatchPoints = new(4);
+            public string DevChallenge;
+            public float DevUntil, NextDevTry, NextDevAction;
             public string Identity;
             public int SentCargo = -1, SentBoatGear = -1, PullTarget;
             public float RescueUntil, WinchUntil, NextFoodRequest, NextDiveAction;
@@ -36,7 +39,7 @@ namespace BelowTheSurface.Multiplayer
             public float MovementCredit = MovementStep * 2, LastMoveAt;
         }
 
-        // One line per boat. Retain its diver until release, death or disconnect.
+        // Manual helpers share one target. Each equipped emergency line can run independently.
         private int rescueTarget;
         private void ChooseDiver(Peer operatorPeer, int requested)
         {
@@ -81,11 +84,13 @@ namespace BelowTheSurface.Multiplayer
                 }
             foreach (var pair in peers)
             {
-                var motor = pair.Value.Diver.Motor;
-                int side = 0;
-                if (pair.Key == rescueTarget)
-                    side = motor.RopeSide != 0 ? motor.RopeSide : hull.transform.InverseTransformPoint(motor.transform.position).x < 0 ? -1 : 1;
-                motor.SetRescue(boat, side, helpers);
+                var diver = pair.Value.Diver;
+                var motor = diver.Motor;
+                bool manual = pair.Key == rescueTarget;
+                int side = motor.RopeSide != 0 ? motor.RopeSide : hull.transform.InverseTransformPoint(motor.transform.position).x < 0 ? -1 : 1;
+                bool automatic = boat.HasCrownfin && diver.Profile.AutoRescue && pair.Value.CanRescue() &&
+                    motor.NeedsRescue(boat, diver.Vitals, side);
+                motor.SetRescue(boat, manual || automatic ? side : 0, manual ? helpers : 0, automatic);
             }
             if (!server) ShowRescue(1, helpers);
         }
@@ -137,7 +142,8 @@ namespace BelowTheSurface.Multiplayer
         {
             var m = local.Motor;
             string hint = null;
-            if (id == rescueTarget && helpers > 0 && !local.Interaction.CanBoard()) hint = $"Being pulled aboard   {helpers}/3";
+            if (m.EmergencyPull && !local.Interaction.CanBoard()) hint = "Low oxygen   ·   Emergency rescue";
+            else if (id == rescueTarget && helpers > 0 && !local.Interaction.CanBoard()) hint = $"Being pulled aboard   {helpers}/3";
             else if (local.Profile.Focus == Station.Rope)
                 {
                 string clip = m.Hooked ? "[T] Unclip rope" : "[T] Clip on rope";
@@ -248,6 +254,11 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             var diver = peer.Diver;
+            if (input.type?.StartsWith("dev.", StringComparison.Ordinal) == true)
+            {
+                HandleDev(id, peer, input);
+                return;
+            }
             if (diver.Health.IsDead) return;
             switch (input.type)
             {
@@ -275,7 +286,7 @@ namespace BelowTheSurface.Multiplayer
                         if (!input.rescue) peer.ReleaseRequired = false;
                         peer.WinchUntil = input.winch ? now + .45f : 0;
                         diver.Motor.StepNetworkInput(new Vector2(Mathf.Clamp(input.x, -1, 1), Mathf.Clamp(input.z, -1, 1)),
-                            input.vertical, input.yaw % 360, input.pitch, input.jump, MovementStep);
+                            input.vertical, input.yaw % 360, input.pitch, input.jump, MovementStep, input.weights);
                     }
                     break;
                 case "board":
@@ -296,6 +307,10 @@ namespace BelowTheSurface.Multiplayer
                 case "suit":
                 case "buyFood":
                 case "fins":
+                case "net":
+                case "weights":
+                case "silentFins":
+                case "autoRescue":
                 case "attractor":
                 case "hullStorage":
                 case "hull":
@@ -361,6 +376,7 @@ namespace BelowTheSurface.Multiplayer
             var peer = new Peer { Diver = diver, Seat = seat, Identity = key, LastMoveAt = Time.unscaledTime };
             diver.Inventory.Changed += () => peer.Revision++;
             diver.Profile.Sold += () => peer.Revision++;
+            diver.Profile.XpEarned += _ => peer.CatchPoints.Add(diver.Profile.CatchPoint);
             peers.Add(id, peer);
             observers.Add(diver.Motor.View);
             SendTo(id, new CoopState { type = "joined", peer = id });
@@ -378,9 +394,13 @@ namespace BelowTheSurface.Multiplayer
 
         private void PublishWorld()
         {
+            var ocean = Ocean.OceanRenderer.Active;
             var state = new CoopState { type = "world", time = Time.time, boatPoint = hull.position, boatRotation = hull.rotation,
+                solarFrozen = ocean && ocean.SolarFrozen, solarOffset = ocean ? ocean.SolarOffset : 0,
+                stormStrength = ocean ? ocean.StormStrength : 1,
                 floorSeed = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.FloorSeed : 0,
                 weatherStart = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.WeatherStart : 0,
+                manualTarget = rescueTarget,
                 anchorDown = boat.AnchorDown, anchorBottom = anchorBottom, direction = boat.WinchDirection,
                 dive = dive, fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
             int index = 0;
@@ -392,7 +412,7 @@ namespace BelowTheSurface.Multiplayer
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
                     eligible = pair.Value.CanRescue(), vacuumSpeed = diver.Profile.VacuumSpeed, work = diver.Motor.DeckWork, hooked = diver.Motor.Hooked,
-                    helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide,
+                    helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide, emergency = diver.Motor.EmergencyPull,
                     intake = diver.Interaction.LastMotion == Player.DiveInteraction.Motion.Vacuum ? diver.Interaction.Intake?.ItemId : null,
                     onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
                     actionSequence = diver.Interaction.ActionSequence, climb = diver.Motor.Climbing, climbPhase = diver.Motor.ClimbPhase,
@@ -427,9 +447,15 @@ namespace BelowTheSurface.Multiplayer
                     count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
                 suitId = diver.Profile.Suit.id, supportsGear = true, finLevel = diver.Profile.FinLevel, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
                 attractorLevel = diver.Profile.AttractorLevel,
+                netLevel = diver.Profile.NetLevel, weightLevel = diver.Profile.WeightLevel,
+                devSwimStep = diver.Motor.DevSwimStep,
+                silentLevel = diver.Profile.SilentLevel, rescueDisabled = !diver.Profile.AutoRescue,
+                levelOffset = diver.Profile.LevelOffset,
+                catchPoints = peer.CatchPoints.Count > 1 ? peer.CatchPoints.ToArray() : null,
                 catchPoint = diver.Profile.CatchPoint,
                 packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray() });
             peer.SentRevision = peer.Revision;
+            peer.CatchPoints.Clear();
         }
 
         private void SendTo(int peer, CoopState state)

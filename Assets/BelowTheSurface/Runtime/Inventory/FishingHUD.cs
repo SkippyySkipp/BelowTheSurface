@@ -46,9 +46,8 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private RectTransform upgradeMenu;
         private int page;
         private float hideAt;
-        private Text xp;
-        private float xpStart;
-        private Vector3 xpOrigin;
+        private readonly (Text label, float start, Vector3 origin)[] xpLabels = new (Text, float, Vector3)[8];
+        private int nextXp;
         public bool Open => market || panel.activeSelf;
         public bool CanTrade => profile.AtStation;
 
@@ -261,7 +260,7 @@ namespace BelowTheSurface.Inventory
         }
 
         // Small palette sprites avoid depending on an installed emoji font.
-        private readonly Sprite[] gearIcons = new Sprite[10];
+        private readonly Sprite[] gearIcons = new Sprite[12];
         private static readonly string[] glyphs =
         {
             ".++..++../.+x+.+x+./.+++.+++./.oo..oo../.oo..oo../ooo.oooo./ooo.oooo./ooo.oooo./oo..ooo..",
@@ -273,7 +272,9 @@ namespace BelowTheSurface.Inventory
             "....o..../...oo..../..oo...+./.oooooo../....oo.../...oo..+./..oo...../.o......./.........",
             "..ooooo../.o+++++o./o+ooooo+o/o+o...o+o/o+o.o.o+o/o+o.ooo+o/o++o...+o/.ooo+++o./....ooooo",
             "....+..../...+.+.../....+..../..+++++../....+..o./+...+.ooo/++..+..o./.++++..../....+....",
-            "....+..../...+.+.../....+..o./..++++ooo/....+..o./+...+..o./++..+..../.++++..../....+...."
+            "....+..../...+.+.../....+..o./..++++ooo/....+..o./+...+..o./++..+..../.++++..../....+....",
+            "....++++./...+x.x.+/...+.x.x+/...+x.x.+/...+.x.x+/...o++++./..o....../.o......./o........",
+            "...ooo.../..o...o../..o...o../.ooooooo./.oxxxxxo./oxxx@xxxo/oxx@@@xxo/oxxxxxxxo/ooooooooo"
         };
 
         private Sprite GearIcon(int index)
@@ -293,6 +294,13 @@ namespace BelowTheSurface.Inventory
         {
             bool available = (i == 0 || profile.GearAvailable) && (!pump || profile.HasVacuum);
             bool complete = level >= max;
+            string requirement = section == Section.DiveGear && page == 1 && (i == 1 || i == 2)
+                ? profile.DiveTierRequirement(level) : null;
+            if (requirement != null)
+            {
+                available = false;
+                detail = requirement + $"   ·   Active tier {Mathf.Min(level, profile.DiveTierLimit)}";
+            }
             if (food && i == 3 && !complete && !profile.CanUpgradeAttractor)
             {
                 detail = $"Requires {Boats.BoatPrefab.HullName(profile.AttractorHull)}   ·   {profile.NextRange:0} m range";
@@ -300,7 +308,7 @@ namespace BelowTheSurface.Inventory
             }
             listings[i].Set(GearIcon(i == 3 ? 0 : (deck ? 7 : pump ? 4 : 1) + i),
                 $"{name}    <color=#FFC375>{level} / {max}</color>", detail,
-                complete ? "Owned" : $"${cost:N0}", complete ? "Max" : "Buy",
+                complete ? "Owned" : $"${cost:N0}", requirement != null ? "Locked" : complete ? "Max" : "Buy",
                 available && !complete && profile.Balance >= cost, level, max);
         }
 
@@ -340,7 +348,12 @@ namespace BelowTheSurface.Inventory
                     if (level < max) info += $"   /   Next: {Boats.BoatPrefab.Factor(level + 1):0.#}x";
                     GearRow(i, labels[i], info, level, max, profile.Boat.Cost(i + 3));
                 }
-                note.text = "Shared by everyone aboard";
+                bool upgraded = profile.Boat.HasCrownfin;
+                bool active = upgraded && profile.AutoRescue;
+                Visible(listings[3].root, true);
+                listings[3].Set(GearIcon(7), "Emergency rescue", upgraded ? "Clip on before diving. Pulls you up on low oxygen." :
+                    "Requires Crownfin", active ? "On" : "Off", upgraded ? active ? "Disable" : "Enable" : "Locked", upgraded);
+                note.text = "Crew speed upgrades are shared. Emergency rescue is personal.";
                 return;
             }
             if (pump)
@@ -357,6 +370,24 @@ namespace BelowTheSurface.Inventory
                 }
                 note.text = profile.HasVacuum ? $"Vacuum storage   {profile.VacuumCount} / {profile.VacuumLimit}" :
                     "Buy a fish vacuum under Dive gear first.";
+                return;
+            }
+            ShowPage(7, "");
+            if (page == 1)
+            {
+                int total = 1 + Mathf.Min(profile.NetLevel + 1, profile.NetLimit);
+                int weights = Mathf.Min(profile.WeightLevel + 1, profile.WeightLimit);
+                GearRow(0, "Fishing net", $"Up to {total} fish per scoop   ·   {school.NetRadius:0.#} m radius",
+                    profile.NetLevel, profile.NetLimit, profile.NetCost);
+                GearRow(1, "Diving weights", $"Hold Shift to descend {profile.DescentBonus(weights):0%} faster",
+                    profile.WeightLevel, profile.WeightLimit, profile.WeightCost);
+                listings[0].icon.sprite = GearIcon(10);
+                listings[1].icon.sprite = GearIcon(11);
+                int quiet = Mathf.Min(profile.SilentLevel + 1, profile.SilentLimit);
+                GearRow(2, "Silent fins", $"Predator detection range −{profile.DetectionReduction(quiet):0%}",
+                    profile.SilentLevel, profile.SilentLimit, profile.SilentCost);
+                listings[2].icon.sprite = GearIcon(0);
+                note.text = "Equip your net and press E to scoop. Hold Shift while swimming down to use weights.";
                 return;
             }
             GearRow(0, "Backpack", profile.PackMaxed ? $"Carries {inventory.FishCapacity} fish" :
@@ -379,7 +410,8 @@ namespace BelowTheSurface.Inventory
             if (!profile) return;
             profile.Discovered -= Announce;
             profile.XpEarned -= ShowXp;
-            if (xp) Destroy(xp.transform.parent.gameObject);
+            foreach (var popup in xpLabels)
+                if (popup.label) Destroy(popup.label.transform.parent.gameObject);
             profile.Sold -= RefreshBalance;
             profile.Sold -= PlaySale;
         }
@@ -401,6 +433,9 @@ namespace BelowTheSurface.Inventory
 
         private void ShowXp(int gained)
         {
+            int index = nextXp;
+            nextXp = (nextXp + 1) % xpLabels.Length;
+            Text xp = xpLabels[index].label;
             if (!xp)
             {
                 var canvas = new GameObject("Catch XP", typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
@@ -411,9 +446,8 @@ namespace BelowTheSurface.Inventory
                 if (!xp.GetComponent<Shadow>()) xp.gameObject.AddComponent<Shadow>();
                 Place(xp.transform, 0, 0, 460, 64);
             }
-            xpOrigin = profile.CatchPoint;
-            xpStart = Time.unscaledTime;
-            xp.transform.parent.SetPositionAndRotation(xpOrigin, motor.View.rotation);
+            xpLabels[index] = (xp, Time.unscaledTime, profile.CatchPoint);
+            xp.transform.parent.SetPositionAndRotation(profile.CatchPoint, motor.View.rotation);
             xp.color = Gold;
             xp.gameObject.SetActive(true);
             xp.text = $"+{gained} XP";
@@ -449,13 +483,25 @@ namespace BelowTheSurface.Inventory
         private void Buy(int item)
         {
             if (!Open || !ShopOpen || !profile.Near(FishingProfile.Station.Gear)) return;
+            if (section == Section.DiveGear && page == 1)
+            {
+                if (item == 0) CargoAction("net", profile.NetLevel);
+                if (item == 1) CargoAction("weights", profile.WeightLevel);
+                if (item == 2) CargoAction("silentFins", profile.SilentLevel);
+                return;
+            }
             if (food)
             {
                 if (item == 3) CargoAction("attractor", profile.AttractorLevel);
                 else CargoAction("buyFood", item);
                 return;
             }
-            if (item == 3) { if (!deck && !pump) CargoAction("fins", 0); return; }
+            if (item == 3)
+            {
+                if (deck) CargoAction("autoRescue", profile.AutoRescue ? 0 : 1);
+                else if (!pump) CargoAction("fins", 0);
+                return;
+            }
             if (deck) { CargoAction("pump", item + 3); return; }
             if (pump)
             {
@@ -535,10 +581,12 @@ namespace BelowTheSurface.Inventory
 
         private void LateUpdate()
         {
-            if (xp && xp.gameObject.activeSelf)
+            foreach (var popup in xpLabels)
             {
-                float t = Mathf.Clamp01((Time.unscaledTime - xpStart) / 1.65f);
-                xp.transform.parent.SetPositionAndRotation(xpOrigin + Vector3.up * (.48f * t), motor.View.rotation);
+                var xp = popup.label;
+                if (!xp || !xp.gameObject.activeSelf) continue;
+                float t = Mathf.Clamp01((Time.unscaledTime - popup.start) / 1.65f);
+                xp.transform.parent.SetPositionAndRotation(popup.origin + Vector3.up * (.48f * t), motor.View.rotation);
                 xp.color = Color.Lerp(Gold, Color.clear, Mathf.InverseLerp(.65f, 1, t));
                 if (t >= 1) xp.gameObject.SetActive(false);
             }
