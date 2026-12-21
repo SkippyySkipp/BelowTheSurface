@@ -30,6 +30,47 @@ namespace BelowTheSurface.Ocean
         public string regionName = "Coastal Shelf";
         public float waterLevel;
 
+        public enum Colony { Strata, Rose, Flute, Beacon }
+
+        [Serializable]
+        public struct GardenBand
+        {
+            public Colony species;
+            [Range(0, 1)] public float rockChance;
+            [Range(.25f, 2)] public float scale;
+
+            public GardenBand(Colony species, float rockChance, float scale)
+            {
+                this.species = species;
+                this.rockChance = rockChance;
+                this.scale = scale;
+            }
+        }
+
+        [Header("Seafloor")]
+        public int seabedSeed = 7619;
+        [Min(40)] public float basinSpacing = 105;
+        [Min(85)] public float trenchDepth = 124;
+        [Range(0, 1)] public float gardenDensity = .68f;
+        [Tooltip("One garden per Fish School zone, from the surface down.")]
+        public GardenBand[] gardens =
+        {
+            new(Colony.Rose, .54f, .72f),
+            new(Colony.Rose, .08f, 1.12f),
+            new(Colony.Flute, .19f, 1.35f),
+            new(Colony.Beacon, .14f, 1.5f)
+        };
+        public Gradient sediment = new Gradient
+        {
+            colorKeys = new[]
+            {
+                new GradientColorKey(new Color(.96f,.83f,.58f), 0),
+                new GradientColorKey(new Color(.32f,.77f,.67f), .24f),
+                new GradientColorKey(new Color(.42f,.34f,.64f), .55f),
+                new GradientColorKey(new Color(.12f,.25f,.42f), 1)
+            }
+        };
+
         [Header("Wave Controls")]
         [Min(0f)] public float waveHeightMultiplier = 1f;
         [Min(0.01f)] public float waveFrequencyMultiplier = 1f;

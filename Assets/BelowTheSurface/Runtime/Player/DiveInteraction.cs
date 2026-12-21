@@ -120,7 +120,7 @@ namespace BelowTheSurface.Player
                 return;
             }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
-            if (school && school.FindDrop(eye, reach, minDot, out int drop) is ItemDefinition dropped)
+            if (school && school.FindDrop(eye, reach, minDot, out int drop, profile) is ItemDefinition dropped)
             {
                 if (pressed && OnlineAction != null) { OnlineAction(false); return; }
                 Show(!pressed ? $"{pickupHint} {dropped.DisplayName}" : PickUp(drop));
@@ -149,7 +149,7 @@ namespace BelowTheSurface.Player
                 return;
             }
             int target = school && vitals.HeadUnderwater
-                ? school.FindTarget(eye, CatchReach, minDot) : -1;
+                ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
             if (target >= 0 && targetItem != school.SpeciesAt(target))
             {
                 targetItem = school.SpeciesAt(target);
@@ -190,10 +190,10 @@ namespace BelowTheSurface.Player
                 return null;
             }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
-            if (school.FindDrop(eye, reach, minDot, out int loose))
+            if (school.FindDrop(eye, reach, minDot, out int loose, profile))
                 return PickUp(loose);
             if (!motor.IsSwimming) return null;
-            int fish = vitals.HeadUnderwater ? school.FindTarget(eye, CatchReach, minDot) : -1;
+            int fish = vitals.HeadUnderwater ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
             if (fish >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) return "Equip fishing net to catch";
             if (fish >= 0) return TakeFish(fish);
 

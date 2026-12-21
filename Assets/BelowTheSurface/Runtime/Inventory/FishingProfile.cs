@@ -21,6 +21,7 @@ namespace BelowTheSurface.Inventory
         private class SaveData
         {
             public long balance;
+            public string suitId;
             public int packLevel;
             public int tankLevel, finLevel;
             public bool vacuum;
@@ -99,9 +100,39 @@ namespace BelowTheSurface.Inventory
             Save();
         }
 
+        public SuitCatalog Catalog { get; private set; }
+        public int SuitIndex { get; private set; }
+        public SuitCatalog.Suit Suit => Catalog.suits[SuitIndex];
+        public SuitCatalog.Suit NextSuit => Catalog.ValidUpgrade(SuitIndex+1) ? Catalog.suits[SuitIndex+1] : null;
+        public float DepthLimit => Suit.Limit;
+        public float SeaLevel => Ocean.OceanRenderer.Active && Ocean.OceanRenderer.Active.Settings
+            ? Ocean.OceanRenderer.Active.Settings.waterLevel : 0;
+        public float PressureDepth => Mathf.Max(0, SeaLevel - transform.position.y);
+        public float Stress => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Suit.safeDepth, DepthLimit, PressureDepth));
+        public bool CanReach(Vector3 point) => SeaLevel - point.y < DepthLimit && PressureDepth <= DepthLimit + .001f;
+
+        // The highest purchased ID includes all earlier tiers.
+        internal void EquipSuit(string id)
+        {
+            SuitIndex = Catalog.Index(id);
+            data.suitId = Suit.id;
+            vitals.OxygenEfficiency = Mathf.Max(.1f, Suit.oxygenEfficiency);
+        }
+
         internal Action<string, int> OnlineCargo;
         internal bool CargoAction(string action, int index)
         {
+            if (action == "suit")
+            {
+                var next = NextSuit;
+                if (OnlineCargo != null || next == null || index != next.tier || !Near(Station.Gear) ||
+                    Level < next.requiredLevel || Balance < next.price) return false;
+                data.balance -= next.price;
+                EquipSuit(next.id);
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
             if (action == "buyFood")
             {
                 if (index < 0 || index >= 3 || !Near(Station.Gear) || inventory.FoodCount >= PlayerInventory.FoodLimit)
@@ -273,6 +304,7 @@ namespace BelowTheSurface.Inventory
         private void ResetUpgrades()
         {
             if (!Application.isPlaying || data == null || OnlineGearPurchase != null) return;
+            EquipSuit(null);
             SetPackLevel(0);
             SetFins(0);
             SetGear(0, false);
@@ -300,6 +332,7 @@ namespace BelowTheSurface.Inventory
 
         private void Awake()
         {
+            Catalog = Resources.Load<SuitCatalog>("Pressure/Suits");
             inventory = GetComponent<PlayerInventory>();
             motor = GetComponent<BoatTestPlayer>();
             vitals = GetComponent<PlayerVitals>();
@@ -320,6 +353,7 @@ namespace BelowTheSurface.Inventory
                 catch (ArgumentException) { Debug.LogWarning("Could not read fishing profile.", this); }
                 data.journal ??= new List<Discovery>();
             }
+            EquipSuit(data.suitId);
             SetPackLevel(data.packLevel);
             SetFins(data.finLevel);
             SetGear(data.tankLevel, data.vacuum);

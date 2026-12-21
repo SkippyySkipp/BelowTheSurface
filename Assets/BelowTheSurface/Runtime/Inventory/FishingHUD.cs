@@ -33,7 +33,11 @@ namespace BelowTheSurface.Inventory
         private Button deckTab, foodTab, hullTab, buyHull;
         private GameObject hullCard;
         private Text hullStats;
-        private bool hull;
+        private bool hull, suits;
+        private Button suitTab, buySuit;
+        private GameObject suitCard;
+        private RawImage suitPortrait;
+        private Text suitName, suitDetails, currentSuit;
         private FishingProfile.Station station;
         private bool StorageOpen => market && station == FishingProfile.Station.Storage;
         private readonly List<int> cargoRows = new();
@@ -125,32 +129,36 @@ namespace BelowTheSurface.Inventory
             tab.onClick.AddListener(() =>
             {
                 if (StorageOpen) deposit = gear;
-                else { hull = food = deck = false; pump = !gear; }
+                else { suits = hull = food = deck = false; pump = !gear; }
                 page = 0;
                 Refresh();
             });
-            Place(tab.transform, x, 159, 160, 44);
+            Place(tab.transform, x, 159, 134, 44);
             var label = tab.GetComponentInChildren<Text>(true);
             label.text = caption;
             label.fontSize = 17;
-            Place(label.transform, 0, 0, 158, 42);
+            Place(label.transform, 0, 0, 132, 42);
             return tab;
         }
 
         private void BuildExchange()
         {
-            equipmentTab = Tab("Dive gear", -332, true);
-            marketTab = Tab("Fish market", -166, false);
-            deckTab = Tab("Boat gear", 0, false);
-            foodTab = Tab("Fish food", 332, false);
-            hullTab = Tab("Boat upgrades", 166, false);
+            equipmentTab = Tab("Dive gear", -345, true);
+            suitTab = Tab("Suits", -207, false);
+            marketTab = Tab("Fish market", -69, false);
+            deckTab = Tab("Boat gear", 69, false);
+            hullTab = Tab("Boat upgrades", 207, false);
+            foodTab = Tab("Fish food", 345, false);
+            suitTab.onClick.RemoveAllListeners();
+            suitTab.onClick.AddListener(() => { suits = true; hull = food = deck = pump = false; Refresh(); });
+            BuildSuitCard();
             hullTab.onClick.RemoveAllListeners();
-            hullTab.onClick.AddListener(() => { hull = true; food = deck = pump = false; Refresh(); });
+            hullTab.onClick.AddListener(() => { hull = true; suits = food = deck = pump = false; Refresh(); });
             BuildHullCard();
             foodTab.onClick.RemoveAllListeners();
-            foodTab.onClick.AddListener(() => { food = true; hull = deck = pump = false; Refresh(); });
+            foodTab.onClick.AddListener(() => { food = true; suits = hull = deck = pump = false; Refresh(); });
             deckTab.onClick.RemoveAllListeners();
-            deckTab.onClick.AddListener(() => { deck = true; hull = food = pump = false; Refresh(); });
+            deckTab.onClick.AddListener(() => { deck = true; suits = hull = food = pump = false; Refresh(); });
             stock = Label(panel.transform, "Storage summary", "", 18, Mint);
             stock.alignment = TextAnchor.MiddleRight;
             Place(stock.transform, 218, 159, 386, 44);
@@ -162,6 +170,63 @@ namespace BelowTheSurface.Inventory
                 levels[i] = Block(track.transform, "Purchased", Mint);
                 levels[i].rectTransform.pivot = new Vector2(0, .5f);
             }
+        }
+
+        private void BuildSuitCard()
+        {
+            var card = Block(panel.transform, "Pressure suits", Ink);
+            suitCard = card.gameObject;
+            Place(card.transform, 0, -37, 824, 326);
+            suitPortrait = new GameObject("Suit portrait", typeof(RectTransform), typeof(RawImage)).GetComponent<RawImage>();
+            suitPortrait.transform.SetParent(card.transform, false);
+            Place(suitPortrait.transform, -248, 0, 286, 286);
+            currentSuit = Label(card.transform, "Equipped", "", 18, Mint);
+            Place(currentSuit.transform, 148, 125, 488, 36);
+            suitName = Label(card.transform, "Suit", "", 29, Color.white);
+            Place(suitName.transform, 148, 72, 488, 48);
+            suitDetails = Label(card.transform, "Rating", "", 18, Color.white);
+            Place(suitDetails.transform, 148, -5, 482, 104);
+            buySuit = Instantiate(close, card.transform, false);
+            buySuit.name = "Upgrade pressure suit";
+            buySuit.onClick = new Button.ButtonClickedEvent();
+            buySuit.onClick.AddListener(() =>
+            {
+                if (Open && ShopOpen && suits && profile.NextSuit != null)
+                    CargoAction("suit", profile.NextSuit.tier);
+            });
+            Place(buySuit.transform, 148, -106, 360, 52);
+            var label = buySuit.GetComponentInChildren<Text>(true);
+            label.fontSize = 20;
+            Place(label.transform, 0, 0, 352, 48);
+        }
+
+        private void RefreshSuit()
+        {
+            var active = profile.Suit;
+            var nextSuit = profile.NextSuit;
+            var preview = nextSuit ?? active;
+            string zone = school.ZoneAt(active.Limit - .01f).name;
+            currentSuit.text = $"{active.displayName}  ·  {zone}  ·  {active.Limit:0.#} m  ·  {active.resistance:0.#} bar";
+            suitPortrait.texture = preview.icon;
+            suitName.text = $"Tier {preview.tier}   {preview.displayName}";
+            string access = nextSuit == null ? "Fully equipped" : "";
+            if (nextSuit != null)
+            {
+                for (int i = 0; i < school.Zones.Count; i++)
+                {
+                    var area = school.Zones[i];
+                    if (area.startsAt >= active.Limit && area.startsAt < preview.Limit)
+                        access += (access.Length == 0 ? "Unlocks " : " + ") + area.name;
+                }
+            }
+            suitDetails.text = $"{preview.description}\n{preview.resistance:0.#} bar   ·   Safe to {preview.safeDepth:0.#} m   ·   Limit {preview.Limit:0.#} m\n{access}";
+            buySuit.interactable = nextSuit != null && profile.Level >= preview.requiredLevel && profile.Balance >= preview.price;
+            buySuit.image.color = buySuit.interactable ? Mint : Slate;
+            var label = buySuit.GetComponentInChildren<Text>(true);
+            label.color = buySuit.interactable ? Ink : Color.white;
+            label.text = nextSuit == null ? "Equipped" : $"Buy and equip   ${preview.price:N0}";
+            footer.text = nextSuit == null ? $"Oxygen efficiency   {active.oxygenEfficiency:0.##}×" :
+                $"Diver level {profile.Level}   ·   Requires level {preview.requiredLevel}   ·   Oxygen efficiency {preview.oxygenEfficiency:0.##}×";
         }
 
         private void BuildHullCard()
@@ -265,9 +330,11 @@ namespace BelowTheSurface.Inventory
 
         private void RefreshGear()
         {
+            suitCard.SetActive(suits);
             hullCard.SetActive(hull);
             for (int i = 0; i < levels.Length; i++)
-                rows[i].icon.transform.parent.gameObject.SetActive(!hull);
+                rows[i].icon.transform.parent.gameObject.SetActive(!hull && !suits);
+            if (suits) { RefreshSuit(); return; }
             if (hull) { RefreshHull(); return; }
             bool personal = !deck && !pump && !food;
             for (int i = 0; i < levels.Length; i++)
@@ -480,7 +547,14 @@ namespace BelowTheSurface.Inventory
             bool submerged = vitals.HeadUnderwater;
             var tag = region.transform.parent.gameObject;
             if (submerged != tag.activeSelf) tag.SetActive(submerged);
-            if (submerged) region.text = school.ZoneAt(vitals.DepthMeters).name;
+            if (submerged)
+            {
+                float stress = profile.Stress;
+                region.color = Color.Lerp(Color.white, new Color(1,.39f,.18f), stress);
+                region.text = stress > .04f
+                    ? (stress > .98f ? "Pressure limit" : "High pressure") + $"  {profile.DepthLimit:0.#} m"
+                    : school.ZoneAt(Mathf.Min(vitals.DepthMeters, profile.DepthLimit-.01f)).name;
+            }
         }
 
         public void Show(bool sell)
@@ -491,7 +565,7 @@ namespace BelowTheSurface.Inventory
             inventory.MenuOpen = true;
             motor.SetMenuOpen(true);
             station = sell ? profile.Focus : FishingProfile.Station.Market;
-            hull = food = deck = deposit = pump = false;
+            suits = hull = food = deck = deposit = pump = false;
             ShowStationPage(sell && station == FishingProfile.Station.Gear);
         }
 
@@ -510,6 +584,10 @@ namespace BelowTheSurface.Inventory
             deckTab.gameObject.SetActive(shop);
             foodTab.gameObject.SetActive(shop);
             hullTab.gameObject.SetActive(shop);
+            suitTab.gameObject.SetActive(shop);
+            suitCard.SetActive(false);
+            Place(equipmentTab.transform, shop ? -345 : -332, 159, shop ? 134 : 160, 44);
+            Place(marketTab.transform, shop ? -69 : -166, 159, shop ? 134 : 160, 44);
             hullCard.SetActive(false);
             SelectTab(equipmentTab, shop);
             SelectTab(marketTab, !shop);
@@ -641,8 +719,9 @@ namespace BelowTheSurface.Inventory
             {
                 shownRevision = StorageRevision;
                 bool left = StorageOpen ? deposit : !pump;
-                SelectTab(equipmentTab, !hull && !food && !deck && left);
-                SelectTab(marketTab, !hull && !food && !deck && !left);
+                SelectTab(suitTab, suits);
+                SelectTab(equipmentTab, !suits && !hull && !food && !deck && left);
+                SelectTab(marketTab, !suits && !hull && !food && !deck && !left);
                 SelectTab(foodTab, food);
                 SelectTab(hullTab, hull);
                 SelectTab(deckTab, deck);

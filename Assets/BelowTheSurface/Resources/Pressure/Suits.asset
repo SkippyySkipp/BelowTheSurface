@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9376aa5b0d7fd8e498ef5bbafa56af6d, type: 3}
+  m_Name: Suits
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.SuitCatalog
+  suits:
+  - id: skiff
+    displayName: Skiff
+    description: Light fabric and a compact air supply.
+    tier: 1
+    requiredLevel: 1
+    price: 0
+    safeDepth: 11
+    permittedDepth: 15
+    resistance: 1.5
+    oxygenEfficiency: 1
+    model: {fileID: 919132149155446097, guid: fb8b9cd5790e1284fb39286979579928, type: 3}
+    finish: {fileID: 2100000, guid: 4f28f6571656f1d4bba403a3a19520d3, type: 2}
+    icon: {fileID: 2800000, guid: 5dd97b1ae20974c419fe1883facdfa75, type: 3}
+  - id: breakwater
+    displayName: Breakwater
+    description: Sealed joints and twin breathing tanks.
+    tier: 2
+    requiredLevel: 3
+    price: 300
+    safeDepth: 32
+    permittedDepth: 40
+    resistance: 4
+    oxygenEfficiency: 1.12
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: a1cb4a2017fa8274fa65002c91e4f057, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: hadal
+    displayName: Hadal
+    description: Rigid helmet, chest shell and articulated seals.
+    tier: 3
+    requiredLevel: 7
+    price: 1500
+    safeDepth: 120
+    permittedDepth: 150
+    resistance: 15
+    oxygenEfficiency: 1.35
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 2c0a9e79739543246a20af14bbd793f8, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  vibrationMillimeters: 2.4
+  creakGain: 0.35

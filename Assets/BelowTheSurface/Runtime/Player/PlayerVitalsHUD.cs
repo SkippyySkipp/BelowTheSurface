@@ -82,6 +82,8 @@ namespace BelowTheSurface.Player
 
             // The two fill images face opposite directions behind the central badge.
             float fill = Mathf.Clamp01(vitals.DepthMeters / Mathf.Max(1f, fullScaleDepthMeters));
+            float stress = movement ? movement.SuitStress : 0;
+            depthText.color = Color.Lerp(normalColor, warningColor, stress);
             if (depthLeft != null) depthLeft.fillAmount = fill;
             if (depthRight != null) depthRight.fillAmount = fill;
 

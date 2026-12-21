@@ -56,6 +56,9 @@ namespace BelowTheSurface.Ocean
         }
 #endif
         private bool gameplay;
+        internal int FloorSeed { get; set; }
+        internal bool HasFloor => gameplay && settings;
+        private Seafloor floor;
         internal static float Storm => Active && Active.gameplay ? Active.Intensity : 0;
         internal static bool Gale => Storm >= .5f;
         private float Intensity
@@ -74,6 +77,14 @@ namespace BelowTheSurface.Ocean
             Active = this;
             gameplay = gameObject.scene.name == "OceanTest";
             WeatherStart = Time.time;
+            if (HasFloor)
+            {
+                FloorSeed = settings.seabedSeed;
+#if UNITY_EDITOR || !UNITY_SERVER
+                if (!floor) floor = gameObject.AddComponent<Seafloor>();
+                floor.enabled = true;
+#endif
+            }
 #if UNITY_EDITOR || !UNITY_SERVER
             meshRenderer = GetComponent<MeshRenderer>();
             properties = new MaterialPropertyBlock();
@@ -84,6 +95,7 @@ namespace BelowTheSurface.Ocean
 
         private void OnDisable()
         {
+            if (floor) floor.enabled = false;
             if (Active == this)
                 Active = null;
         }

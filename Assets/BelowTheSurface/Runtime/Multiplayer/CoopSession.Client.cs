@@ -355,6 +355,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 OceanRenderer.Active.NetworkTimeOffset = state.time - Time.time;
                 OceanRenderer.Active.WeatherStart = state.weatherStart;
+                OceanRenderer.Active.FloorSeed = state.floorSeed;
             }
             school.ApplyFish(state.fish);
             school.ApplyDrops(state.drops, Resolve);
@@ -363,6 +364,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (pose.id == myId)
                 {
+                    local.Profile.EquipSuit(pose.suitId);
                     local.Profile.VacuumTaken = pose.vacuumTaken;
                     local.Motor.Hooked = pose.hooked;
                 local.Motor.DeckWork = pose.work;
@@ -437,6 +439,7 @@ namespace BelowTheSurface.Multiplayer
                 if (Vector3.Distance(avatar.Body.position, pose.point) > 2.5f) avatar.Body.position = pose.point;
                 avatar.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
                 avatar.Nickname = pose.nickname;
+                avatar.Profile.EquipSuit(pose.suitId);
                 avatar.RemoteLevel = pose.level;
                 avatar.Visuals.DisplayHeld(Resolve(pose.heldItem));
                 avatar.Motor.Hooked = pose.hooked;
@@ -455,13 +458,14 @@ namespace BelowTheSurface.Multiplayer
 
         private void ApplyInventory(CoopState state)
         {
-            if (state.slots == null || state.journal == null) return;
+            if (state.slots == null || state.journal == null || (initialInventory && state.revision < inventoryRevision)) return;
             var slots = new List<InventorySlot>();
             foreach (var slot in state.slots)
                 slots.Add(new InventorySlot(Resolve(slot.item), slot.count, slot.catches ?? Array.Empty<FishCatch>()));
             local.Profile.SetPackLevel(state.packLevel);
             local.Profile.SetFins(state.finLevel);
             local.Profile.GearAvailable = state.supportsGear;
+            local.Profile.EquipSuit(state.suitId);
             local.Profile.SetGear(state.tankLevel, state.hasVacuum);
             local.Inventory.ApplyNetworkSlots(slots, state.selected);
             local.Profile.ApplyNetworkState(state.balance, state.journal, Resolve, initialInventory);

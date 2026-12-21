@@ -17,6 +17,7 @@ namespace BelowTheSurface.Player
         [SerializeField, Min(0f)] private float underwaterGraceSeconds = 1.25f;
         [SerializeField] private UnityEvent oxygenDepleted;
 
+        internal float OxygenEfficiency = 1;
         private float submergedTime;
         private bool depletionInvoked;
 
@@ -65,7 +66,7 @@ namespace BelowTheSurface.Player
             {
                 submergedTime += Time.deltaTime;
                 if (submergedTime > underwaterGraceSeconds)
-                    Oxygen = Mathf.Max(0f, Oxygen - underwaterDrainPerSecond * Time.deltaTime);
+                    Oxygen = Mathf.Max(0f, Oxygen - underwaterDrainPerSecond * Time.deltaTime / OxygenEfficiency);
             }
             else
             {

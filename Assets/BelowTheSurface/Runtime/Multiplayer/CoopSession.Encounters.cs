@@ -51,6 +51,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if (dive.phase == Hunt.Away) return;
             SwimShark();
+            dive.shark.y = Mathf.Max(dive.shark.y, Seafloor.Height(dive.shark) + 1.2f);
             if (Time.time >= nextScatter)
             {
                 nextScatter = Time.time + .5f;
@@ -85,7 +86,7 @@ namespace BelowTheSurface.Multiplayer
                 if (forward.sqrMagnitude < .5f) forward = Vector3.forward;
                 Vector3 spot = explorer.position + Quaternion.AngleAxis(Random.Range(-33f,33f), Vector3.up) * forward * 6;
                 spot.y = sea - depth;
-                dive.pearls[i] = spot;
+                if (spot.y > Seafloor.Height(spot) + .38f) dive.pearls[i] = spot;
             }
         }
 
@@ -274,7 +275,7 @@ namespace BelowTheSurface.Multiplayer
                 for (int i = 0; i < state.pearls.Length; i++)
                 {
                     Vector3 spot = state.pearls[i];
-                    if (spot == Vector3.zero || !Aimed(eye, spot, 2.75f, .83f)) continue;
+                    if (spot == Vector3.zero || !local.Profile.CanReach(spot) || !Aimed(eye, spot, 2.75f, .83f)) continue;
                     choice = i;
                     prompt = "[E]  Take pearl";
                     break;
@@ -316,7 +317,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if (choice < 0 || choice >= dive.pearls.Length) return;
             Vector3 spot = dive.pearls[choice];
-            if (spot == Vector3.zero || !Aimed(eye, spot, 3.2f, .73f)) return;
+            if (spot == Vector3.zero || !d.Profile.CanReach(spot) || !Aimed(eye, spot, 3.2f, .73f)) return;
             // Consume before paying to prevent two simultaneous claims.
             dive.pearls[choice] = Vector3.zero;
             pearlReady[choice] = Time.time + school.pearlRespawn;
@@ -324,7 +325,7 @@ namespace BelowTheSurface.Multiplayer
             foreach (var pair in peers)
             {
                 Diver helper = pair.Value.Diver;
-                if (!Diving(helper) || (spot - helper.Motor.View.position).sqrMagnitude > 64) continue;
+                if (!Diving(helper) || !helper.Profile.CanReach(spot) || (spot - helper.Motor.View.position).sqrMagnitude > 64) continue;
                 int coins = school.pearlBaseValue * (1 << Mathf.Min(choice, 6));
                 helper.Profile.PearlReward(coins);
                 bool air = helper.Vitals.RestoreOxygen(school.pearlOxygen);

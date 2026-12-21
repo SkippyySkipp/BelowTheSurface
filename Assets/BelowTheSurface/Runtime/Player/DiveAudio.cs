@@ -15,6 +15,7 @@ namespace BelowTheSurface.Player
         private PlayerHealth health;
         private float nextStep, nextCreak, nextCall, nextBreath, nextPulse, nextFlop, lastHealth;
         private bool swimming;
+        private float nextStrain;
         internal static float Effects { get; private set; }
         internal static float Voice { get; private set; }
         internal static bool Chat { get; private set; }
@@ -121,6 +122,12 @@ namespace BelowTheSurface.Player
                 Play("Step", .47f);
                 nextStep = now + .41f;
             }
+            float pressure = diver.SuitStress;
+            if (submerged && pressure > .04f && now >= nextStrain)
+            {
+                Play("Strain", pressure * diver.GetComponent<Inventory.FishingProfile>().Catalog.creakGain);
+                nextStrain = now + Mathf.Lerp(5, 1.65f, pressure);
+            }
             if (diver.OnDeck && now >= nextCreak)
             {
                 Play("Timber", .15f);
@@ -136,7 +143,7 @@ namespace BelowTheSurface.Player
                 Play("Distant", Mathf.Lerp(.08f, .24f, vitals.DepthMeters / 80));
                 nextCall = now + Random.Range(17, 38);
             }
-            if ((health.CurrentHealth < lastHealth || submerged && vitals.OxygenNormalized < .2f) && now >= nextPulse)
+            if ((health.CurrentHealth < lastHealth || submerged && (vitals.OxygenNormalized < .2f || pressure > .8f)) && now >= nextPulse)
             {
                 Play("Pulse", .46f);
                 nextPulse = now + 1.1f;

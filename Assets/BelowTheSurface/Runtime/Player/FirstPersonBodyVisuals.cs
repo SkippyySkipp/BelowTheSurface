@@ -218,6 +218,41 @@ namespace BelowTheSurface.Player
         private Vector3 renderedPosition;
         private bool smoothingGuest;
 
+        private SuitCatalog.Suit worn;
+        private Renderer[] plates = System.Array.Empty<Renderer>();
+
+        // Brassfin uses rigid parts. Attach each shell at its original joint pivot.
+        internal static Renderer[] AttachSuit(Transform rig, SuitCatalog.Suit suit, bool firstPerson)
+        {
+            if (!suit.model) return System.Array.Empty<Renderer>();
+            var joints = rig.GetComponentsInChildren<Transform>(true);
+            var pieces = suit.model.GetComponentsInChildren<MeshFilter>(true);
+            var result = new System.Collections.Generic.List<Renderer>(pieces.Length);
+            foreach (var piece in pieces)
+            {
+                string jointName = piece.name.Substring(piece.name.LastIndexOf('-')+1);
+                if (firstPerson && jointName == "Hood") continue;
+                var joint = System.Array.Find(joints, bone => bone.name == jointName);
+                if (!joint) continue;
+                var plate = new GameObject(piece.name);
+                plate.transform.SetParent(joint, false);
+                plate.AddComponent<MeshFilter>().sharedMesh = piece.sharedMesh;
+                var renderer = plate.AddComponent<MeshRenderer>();
+                renderer.sharedMaterial = suit.finish;
+                result.Add(renderer);
+            }
+            return result.ToArray();
+        }
+
+        private void UpdateSuit()
+        {
+            if (!profile || profile.Suit == worn) return;
+            foreach (var plate in plates) Destroy(plate.gameObject);
+            worn = profile.Suit;
+            plates = AttachSuit(body, worn, !ThirdPerson);
+            foreach (var plate in plates) plate.enabled = !fading;
+        }
+
         private void UpdateOverlapFade()
         {
             if (!ThirdPerson || suitRenderers == null || !Camera.main) return;
@@ -240,6 +275,7 @@ namespace BelowTheSurface.Player
                     overlapFinish.DisableKeyword("_ALPHAPREMULTIPLY_ON");
                 }
                 fading = fade;
+                foreach (var plate in plates) plate.enabled = !fade;
                 foreach (var renderer in suitRenderers)
                 {
                     renderer.sharedMaterial = fade ? overlapFinish : finish;
@@ -345,8 +381,14 @@ namespace BelowTheSurface.Player
                 right.forearm.localRotation = Quaternion.Euler(-40 + stroke * 30, 0, 0);
             }
             body.position += RenderOffset;
+            UpdateSuit();
             UpdateOverlapFade();
-            if (!ThirdPerson) view.localPosition = cameraRest + eyeOffset + transform.InverseTransformVector(RenderOffset);
+            if (!ThirdPerson)
+            {
+                float amplitude = movement.SuitStress * profile.Catalog.vibrationMillimeters * .001f;
+                Vector3 shake = new(Mathf.Sin(Time.time*43), Mathf.Sin(Time.time*57), 0);
+                view.localPosition = cameraRest + eyeOffset + transform.InverseTransformVector(RenderOffset) + shake*amplitude;
+            }
             UpdateHose(!movement.Climbing && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand));
             if (held != null)
             {

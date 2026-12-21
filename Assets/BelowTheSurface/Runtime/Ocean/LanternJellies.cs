@@ -63,6 +63,7 @@ namespace BelowTheSurface.Ocean
                 if (Roll() >= .3f) continue;
                 Vector3 centre = new(x * Cell + 4 + 16 * Roll(), sea - FirstDepth - y * Cell - 3 - 18 * Roll(),
                     z * Cell + 4 + 16 * Roll());
+                if (centre.y < Seafloor.Height(centre) + 3) continue;
                 float phase = Roll() * Mathf.PI * 2;
                 for (int i = 0; i < 3; i++)
                 {

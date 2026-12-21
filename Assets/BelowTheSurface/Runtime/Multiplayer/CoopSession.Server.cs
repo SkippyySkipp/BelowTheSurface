@@ -245,6 +245,7 @@ namespace BelowTheSurface.Multiplayer
             }
             var diver = peer.Diver;
             if (diver.Health.IsDead) return;
+            diver.Motor.EnforcePressure();
             switch (input.type)
             {
                 case "dive":
@@ -289,6 +290,7 @@ namespace BelowTheSurface.Multiplayer
                     break;
                 case "deposit":
                 case "withdraw":
+                case "suit":
                 case "buyFood":
                 case "fins":
                 case "hullStorage":
@@ -373,6 +375,7 @@ namespace BelowTheSurface.Multiplayer
         private void PublishWorld()
         {
             var state = new CoopState { type = "world", time = Time.time, boatPoint = hull.position, boatRotation = hull.rotation,
+                floorSeed = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.FloorSeed : 0,
                 weatherStart = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.WeatherStart : 0,
                 anchorDown = boat.AnchorDown, direction = boat.WinchDirection,
                 dive = dive, fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
@@ -380,6 +383,7 @@ namespace BelowTheSurface.Multiplayer
             foreach (var pair in peers)
             {
                 var diver = pair.Value.Diver;
+                diver.Motor.EnforcePressure();
                 state.divers[index++] = new DiverPose { id = pair.Key, point = diver.Body.position, yaw = diver.Body.eulerAngles.y,
                     boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
@@ -390,7 +394,7 @@ namespace BelowTheSurface.Multiplayer
                     onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
                     actionSequence = diver.Interaction.ActionSequence, climb = diver.Motor.Climbing, climbPhase = diver.Motor.ClimbPhase,
                     motion = (int)diver.Interaction.LastMotion, grip = diver.Motor.GripLocal,
-                    nickname = diver.Nickname, level = diver.Profile.Level,
+                    suitId = diver.Profile.Suit.id, nickname = diver.Nickname, level = diver.Profile.Level,
                     pitch = diver.Motor.Pitch, movement = diver.Motor.MovementAmount, grounded = diver.Motor.IsGrounded,
                     swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
                     health = diver.Health.CurrentHealth };
@@ -417,7 +421,7 @@ namespace BelowTheSurface.Multiplayer
             SendTo(id, new CoopState { type = "inventory", selected = diver.Inventory.SelectedIndex, revision = peer.Revision,
                 slots = diver.Inventory.Slots.Select(slot => new CoopSlot { item = slot.Item ? slot.Item.ItemId : null,
                     count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
-                supportsGear = true, finLevel = diver.Profile.FinLevel, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
+                suitId = diver.Profile.Suit.id, supportsGear = true, finLevel = diver.Profile.FinLevel, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
                 packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray() });
             peer.SentRevision = peer.Revision;
         }
