@@ -18,6 +18,8 @@ MonoBehaviour:
     description: Light fabric and a compact air supply.
     tier: 1
     requiredLevel: 1
+    requiredBoatTier: 1
+    pressureBalanced: 0
     price: 0
     safeDepth: 11
     permittedDepth: 15
@@ -31,6 +33,8 @@ MonoBehaviour:
     description: Sealed joints and twin breathing tanks.
     tier: 2
     requiredLevel: 3
+    requiredBoatTier: 1
+    pressureBalanced: 0
     price: 300
     safeDepth: 32
     permittedDepth: 40
@@ -44,6 +48,8 @@ MonoBehaviour:
     description: Rigid helmet, chest shell and articulated seals.
     tier: 3
     requiredLevel: 7
+    requiredBoatTier: 1
+    pressureBalanced: 0
     price: 1500
     safeDepth: 120
     permittedDepth: 150
@@ -51,6 +57,66 @@ MonoBehaviour:
     oxygenEfficiency: 1.35
     model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
     finish: {fileID: 2100000, guid: 2c0a9e79739543246a20af14bbd793f8, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: hadal_prism
+    displayName: Prism
+    description: Crystal seals and powered ballast.
+    tier: 4
+    requiredLevel: 14
+    requiredBoatTier: 1
+    pressureBalanced: 0
+    price: 10500
+    safeDepth: 210
+    permittedDepth: 230
+    resistance: 23
+    oxygenEfficiency: 2.2
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 3c1a0152ed6fc4c448e14dc3c4cf5a61, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: hadal_caldera
+    displayName: Furnace
+    description: Insulated shell with ceramic seals.
+    tier: 5
+    requiredLevel: 24
+    requiredBoatTier: 2
+    pressureBalanced: 0
+    price: 17000
+    safeDepth: 310
+    permittedDepth: 330
+    resistance: 33
+    oxygenEfficiency: 2.8
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 25273af74af3df945aca2cbf34336eef, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: hadal_temple
+    displayName: Oracle
+    description: Gold-lined pressure compensator.
+    tier: 6
+    requiredLevel: 33
+    requiredBoatTier: 2
+    pressureBalanced: 0
+    price: 32000
+    safeDepth: 430
+    permittedDepth: 450
+    resistance: 45
+    oxygenEfficiency: 3.6
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 2656fdb001192f149bbb35bc7c33d770, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: hadal_maw
+    displayName: Eclipse
+    description: Self-balancing seals and a closed oxygen loop.
+    tier: 7
+    requiredLevel: 43
+    requiredBoatTier: 2
+    pressureBalanced: 1
+    price: 51000
+    safeDepth: 450
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 4.2
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 663acf62e1779724096d1c790e462c9a, type: 2}
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   vibrationMillimeters: 2.4
   creakGain: 0.35

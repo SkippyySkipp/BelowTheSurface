@@ -33,6 +33,8 @@ namespace BelowTheSurface.Ocean
 
         private Mesh generatedMesh;
         private bool highDetail;
+        // Local visibility only. Simulation, seed and floor sampling never depend on the preset.
+        internal static int SceneryQuality => Player.DiveDisplay.Active ? Player.DiveDisplay.Active.GraphicsQuality : 2;
         private static bool UseHighDetail => Player.DiveDisplay.Active != null && Player.DiveDisplay.Active.HighOcean;
         private MeshRenderer meshRenderer;
         private MaterialPropertyBlock properties;

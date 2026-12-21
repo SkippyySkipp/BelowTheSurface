@@ -116,7 +116,7 @@ namespace BelowTheSurface.Inventory
         public float SeaLevel => Ocean.OceanRenderer.Active && Ocean.OceanRenderer.Active.Settings
             ? Ocean.OceanRenderer.Active.Settings.waterLevel : 0;
         public float PressureDepth => Mathf.Max(0, SeaLevel - transform.position.y);
-        public float Stress => Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Suit.safeDepth, DepthLimit, PressureDepth));
+        public float Stress => float.IsPositiveInfinity(DepthLimit) ? 0 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Suit.safeDepth, DepthLimit, PressureDepth));
         public bool OverLimit => PressureDepth > DepthLimit;
         public bool CanReach(Vector3 point) => !OverLimit && SeaLevel - point.y < DepthLimit;
 
@@ -153,6 +153,7 @@ namespace BelowTheSurface.Inventory
         {
             SuitIndex = Catalog.Index(id);
             data.suitId = Suit.id;
+            vitals.ClosedCircuitDepth = Suit.pressureBalanced ? Suit.safeDepth : float.PositiveInfinity;
             vitals.OxygenEfficiency = Mathf.Max(.1f, Suit.oxygenEfficiency);
         }
 
@@ -163,7 +164,7 @@ namespace BelowTheSurface.Inventory
             {
                 var next = NextSuit;
                 if (OnlineCargo != null || next == null || index != next.tier || !Near(Station.Gear) ||
-                    Level < next.requiredLevel || Balance < next.price) return false;
+                    !Boat || Boat.HullTier < next.requiredBoatTier || Level < next.requiredLevel || Balance < next.price) return false;
                 data.balance -= next.price;
                 EquipSuit(next.id);
                 Save();
@@ -184,7 +185,7 @@ namespace BelowTheSurface.Inventory
             if (action == "attractor")
             {
                 int cost = AttractorCost;
-                if (OnlineCargo != null || index != AttractorLevel || !Near(Station.Gear) || cost <= 0 || Balance < cost)
+                if (OnlineCargo != null || !CanUpgradeAttractor || index != AttractorLevel || !Near(Station.Gear) || cost <= 0 || Balance < cost)
                     return false;
                 data.balance -= cost;
                 SetAttractor(AttractorLevel + 1);
@@ -250,6 +251,10 @@ namespace BelowTheSurface.Inventory
         [Header("Portable fish attractor")]
         [SerializeField] private int[] attractorPrices = { 1000, 2400, 3800, 6800, 14200 };
         [SerializeField] private float[] attractorRanges = { 10, 15, 20, 30, 40 };
+        [Tooltip("Minimum hull tier for each lure upgrade, starting with the first purchase.")]
+        [SerializeField] private int[] attractorHullTiers = { 1, 1, 1, 2, 2 };
+        internal int AttractorHull => AttractorLevel < attractorHullTiers.Length ? attractorHullTiers[AttractorLevel] : 1;
+        internal bool CanUpgradeAttractor => Boat && Boat.HullTier >= AttractorHull;
         internal int AttractorLimit => Mathf.Min(attractorPrices.Length, attractorRanges.Length);
         internal int AttractorLevel => data.attractorLevel;
         internal int AttractorCost => AttractorLevel < AttractorLimit ? attractorPrices[AttractorLevel] : 0;

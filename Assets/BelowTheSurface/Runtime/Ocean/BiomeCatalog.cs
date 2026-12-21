@@ -16,7 +16,7 @@ namespace BelowTheSurface.Ocean
             public Vector2 scale = new(.7f,1.35f);
             [Min(.05f)] public float radius = .4f;
             [Min(2)] public float distance = 28;
-            public bool sways, spill;
+            public bool sways, spill, abyss;
         }
 
         [Serializable]
@@ -29,6 +29,10 @@ namespace BelowTheSurface.Ocean
             [Min(1)] public int requiredTier = 1;
             [Min(.1f)] public float transition = 3;
             public Color water, fog, ambient, sediment, plankton;
+            public Color spillColor = new(.49f,.007f,.11f);
+            [Range(0,1)] public float magma;
+            [Tooltip("Target for a typical catch. Zero uses the legacy species value.")]
+            [Min(0)] public int catchValue;
             [Range(.01f,.12f)] public float density;
             [Range(0,2)] public float particles = 1;
             [Range(0,1)] public float jellyChance;
@@ -42,6 +46,9 @@ namespace BelowTheSurface.Ocean
             public Patch[] vegetation = Array.Empty<Patch>();
             public Patch[] structures = Array.Empty<Patch>();
             public Patch[] details = Array.Empty<Patch>();
+            [Tooltip("Low, nonblocking growth and small finds between the larger colonies.")]
+            [Range(0,1)] public float groundDensity = .75f;
+            public Patch[] groundCover = Array.Empty<Patch>();
             public Patch[] landmarks = Array.Empty<Patch>();
             [Tooltip("Fish sub-bands in increasing depth order. Each sub-band supports one pearl spawn.")]
             public FishSchool.Zone[] fish = Array.Empty<FishSchool.Zone>();

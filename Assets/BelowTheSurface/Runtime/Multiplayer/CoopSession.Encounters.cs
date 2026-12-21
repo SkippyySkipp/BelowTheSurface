@@ -80,8 +80,17 @@ namespace BelowTheSurface.Multiplayer
                     if (!Diving(peer.Diver)) continue;
                     var view = peer.Diver.Motor.View;
                     if (old != Vector3.zero && (old - view.position).sqrMagnitude < 26*26) occupied = true;
-                    float distance = depth - (sea - view.position.y);
-                    if (distance > -9 && distance < 12) explorer = view;
+                    // Repeat the final treasure stratum down the endless trench.
+                    float viewerDepth = sea - view.position.y;
+                    float candidate = Mathf.Lerp(top, bottom, treasure.pearlDepthFraction);
+                    if (i == school.Zones.Count-1)
+                        candidate += Mathf.Max(0, Mathf.Round((viewerDepth-candidate)/36f))*36f;
+                    float distance = candidate - viewerDepth;
+                    if (distance > -9 && distance < 12)
+                    {
+                        explorer = view;
+                        depth = candidate;
+                    }
                 }
                 if (occupied || !explorer) continue;
                 Vector3 forward = Vector3.ProjectOnPlane(explorer.forward, Vector3.up).normalized;

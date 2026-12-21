@@ -75,6 +75,7 @@ namespace BelowTheSurface.Ocean
             public float feedingUntil, foodSpeed;
             public bool returning;
             public float response, zoneEnd;
+            public int shoalSlot;
             public float angle, orbit, speed, depth, length, returnAt;
             public Vector3 nextPoint;
             public float nextYaw;
@@ -241,6 +242,7 @@ namespace BelowTheSurface.Ocean
                 mesh.shadowCastingMode = ShadowCastingMode.Off;
             var fish = new Fish
             {
+                shoalSlot = school.Count,
                 response = Mathf.Repeat(school.Count * .618034f + .17f, 1f),
                 zoneEnd = zone == zones[zones.Length - 1] ? float.PositiveInfinity :
                     zones[System.Array.IndexOf(zones, zone) + 1].startsAt,
@@ -344,11 +346,15 @@ namespace BelowTheSurface.Ocean
                     Resize(f);
                 }
                 // Recycle only distant bands to populate arbitrarily deep water with a bounded pool.
-                if (f.zone == zones[zones.Length - 1])
+                if (f.zoneEnd - f.zone.startsAt > 34)
                 {
-                    float start = Mathf.Max(f.zone.startsAt, depth - 16);
+                    float start = Mathf.Clamp(depth - 16, f.zone.startsAt + .6f, f.zoneEnd - 32.6f);
                     if (f.depth < start || f.depth >= start + 32)
+                    {
                         f.depth = start + Mathf.Repeat(f.depth - start, 32);
+                        f.assigned = false;
+                        f.returning = false;
+                    }
                 }
                 if (Mathf.Abs(depth - f.depth) > band)
                 {
@@ -440,6 +446,30 @@ namespace BelowTheSurface.Ocean
         private Vector3 ClosestObserver(Fish fish, float sea)
         {
             if (OnlineObservers == null) return observer ? observer.position : transform.position;
+            // A single nearest-eye choice would strand the whole final shoal
+            // beside the first diver. Split the finite pool across occupied depths.
+            if (fish.zoneEnd - fish.zone.startsAt > 34 && OnlineObservers.Count > 1)
+            {
+                int viewers = 0;
+                for (int i = 0; i < OnlineObservers.Count; i++)
+                {
+                    Vector3 point = OnlineObservers[i].position;
+                    float depth = sea - point.y;
+                    if (depth < fish.zone.startsAt-12 || depth > fish.zoneEnd+12) continue;
+                    viewers++;
+                }
+                if (viewers > 0)
+                {
+                    int index = fish.shoalSlot % viewers;
+                    for (int i = 0; i < OnlineObservers.Count; i++)
+                    {
+                        Vector3 point = OnlineObservers[i].position;
+                        float depth = sea - point.y;
+                        if (depth < fish.zone.startsAt-12 || depth > fish.zoneEnd+12) continue;
+                        if (index-- == 0) return point;
+                    }
+                }
+            }
             Vector3 centre = new(fish.centre.x, sea - fish.depth, fish.centre.z);
             Vector3 nearest = transform.position;
             float shortest = float.PositiveInfinity;

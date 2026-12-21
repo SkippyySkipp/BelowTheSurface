@@ -47,6 +47,10 @@ namespace BelowTheSurface.Ocean
             // Nothing penetrates the water surface. The deep forest is cheaper to render
             // because the existing underwater fog hides distant silhouettes.
             float range = Mathf.Lerp(nearSurfaceRange, deepestRange, Mathf.SmoothStep(0f, 1f, depth / 80f));
+            int quality = OceanRenderer.SceneryQuality;
+            float detail = quality == 0 ? 7 : quality == 2 ? Mathf.Max(18,detailedRange) : detailedRange;
+            if (quality == 2) range = 72;
+            else if (quality == 0) range = Mathf.Min(range,18);
             if (eye.y - sea > 12f)
             {
                 VisibleSegments = VisibleTriangles = 0;
@@ -54,7 +58,7 @@ namespace BelowTheSurface.Ocean
             }
 
             // From the boat only the upper foliage is visible through the surface.
-            if (eye.y > sea) range = Mathf.Min(range, 26f);
+            if (eye.y > sea && quality != 2) range = Mathf.Min(range, 26f);
             GeometryUtility.CalculateFrustumPlanes(viewer, frustum);
             foreach (var batch in batches) batch.Clear();
             var cell = KelpHabitat.Cell(horizontal);
@@ -87,7 +91,7 @@ namespace BelowTheSurface.Ocean
                             float distanceSq = horizontalSq + vertical * vertical;
                             if (distanceSq > (range + 2f) * (range + 2f)) continue;
                             int variant = KelpHabitat.Variant(column, segment);
-                            int lod = distanceSq < detailedRange * detailedRange ? 0 : 1;
+                            int lod = distanceSq < detail * detail ? 0 : 1;
                             float width = column.width * Mathf.Lerp(1f, .81f, Mathf.Clamp01((sea - bottom) / 90f));
                             float diameter = 2f * (3.1f * width + 1.9f);
                             var centre = new Vector3(column.centre.x, bottom + segmentHeight * .5f, column.centre.y);

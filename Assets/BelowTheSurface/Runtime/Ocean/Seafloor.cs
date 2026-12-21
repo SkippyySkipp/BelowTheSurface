@@ -10,7 +10,7 @@ namespace BelowTheSurface.Ocean
     {
         const int Step = 2, Cells = 12, Width = Cells * Step, Row = Cells + 1;
         const int Radius = 3, Side = Radius * 2 + 1;
-        readonly Tile[] pool = new Tile[Side * Side];
+        readonly Tile[] pool = new Tile[Side * Side + 3 * 25];
         readonly Vector3[] points = new Vector3[Row * Row];
         readonly Color[] colors = new Color[Row * Row];
         readonly int[] triangles = new int[Cells * Cells * 6];
@@ -19,7 +19,32 @@ namespace BelowTheSurface.Ocean
         readonly Dictionary<Patch,Mesh> lod = new();
         readonly Plane[] frustum = new Plane[6];
         readonly List<Vector3> footprints = new(192);
-        Material sand, glaze, foliage;
+        Material sand, glaze, foliage, abyss, fronds, wisps, finds, tufts;
+        readonly Dictionary<Patch,Material> finishes = new();
+        Mesh sparks;
+        Material wreck, wreckRibs, salvage;
+        enum Detail { Bed, Colonies, Full }
+        const float LowRange = 22, FullRange = 72;
+        MaterialPropertyBlock fade;
+        Vector3 streamingEye;
+        int quality;
+
+        // Measure to the nearest part of each tile. Generate a few metres ahead
+        // of the fade so approaching a tile doesn't reveal a bare patch of sand.
+        Detail Required(float distanceSq)
+        {
+            if (quality == 2) return Detail.Full;
+            if (quality == 1) return distanceSq <= 38*38 ? Detail.Full : Detail.Colonies;
+            if (distanceSq <= 19*19) return Detail.Full;
+            return distanceSq <= 27*27 ? Detail.Colonies : Detail.Bed;
+        }
+
+        float DrawRange(Patch patch) => quality switch
+        {
+            0 => Mathf.Min(LowRange,patch.distance*.55f),
+            1 => patch.distance,
+            _ => FullRange
+        };
         OceanRenderer ocean;
         BiomeCatalog book;
 
@@ -32,13 +57,45 @@ namespace BelowTheSurface.Ocean
                 { wrapMode = TextureWrapMode.Clamp, name = "Seabed light" };
             public Tile() => lighting.SetTexture("_Footprint",footprint);
             public Vector2Int key;
-            public int seed;
+            public Detail detail;
+            public int seed, layer, largeCount;
+            public Matrix4x4? beacon;
         }
 
-        // Fold broad shelves into channels. Local relief blends continuously across the shelf breaks.
-        static float Sample(OceanRenderer owner, float x, float z)
+        // Each shaft has a clear central route at every depth. The flared lips of
+        // successive terraces retreat independently around that shared centre.
+        const float Interval = 36, First = 112, Pitch = 112;
+        static float Shelf(int layer) => First + Interval*(layer-1);
+        public static Vector2 NearestShaft(Vector3 p) => new(
+            48 + Pitch*Mathf.Round((p.x-48)/Pitch), Pitch*Mathf.Round(p.z/Pitch));
+
+        static float Rim(OceanRenderer owner, float x, float z, int layer)
+        {
+            var shaft = NearestShaft(new Vector3(x,0,z));
+            float phase = (unchecked(owner.FloorSeed ^ layer*73856093) & 65535)*.0625f;
+            float width = layer == 0 ? 11 : 10 + 8*Mathf.PerlinNoise(x*.071f+phase,z*.071f);
+            return Vector2.Distance(new Vector2(x,z),shaft) - width;
+        }
+
+        static bool Open(OceanRenderer owner, float x, float z, int layer) =>
+            Rim(owner,x+Step*.5f,z+Step*.5f,layer) < 0;
+
+        static float Sample(OceanRenderer owner, float x, float z, int layer)
         {
             var config = owner.Settings;
+            float rim = Rim(owner,x,z,layer);
+            if (layer > 0)
+            {
+                float centre = Shelf(layer);
+                var band = owner.Biomes.At(centre);
+                float offset = (unchecked(owner.FloorSeed ^ layer*83492791) & 65535)*.0625f;
+                float ridges = Mathf.PerlinNoise(x/band.wavelength+offset,z/band.wavelength+107);
+                float shelves = Mathf.PerlinNoise(.025f*x+offset,.028f*z+54);
+                float stratumDepth = centre + (ridges-.5f)*band.relief*2 + (shelves-.5f)*8;
+                // Steep rock lips turn down into the next chamber.
+                stratumDepth += 14 * Mathf.SmoothStep(0,1,Mathf.InverseLerp(3,-1,rim));
+                return config.waterLevel-stratumDepth;
+            }
             float spacing = Mathf.Max(40,config.basinSpacing);
             float u = x/spacing, v = z/spacing;
             float phase = (owner.FloorSeed & 65535) * .00373f;
@@ -51,8 +108,10 @@ namespace BelowTheSurface.Ocean
             float depth = 9.6f + 3.4f*curl + 15*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.19f,.44f,basin))
                 + 29*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.51f,.76f,basin))
                 + (config.trenchDepth-54)*Mathf.SmoothStep(0,1,Mathf.InverseLerp(.82f,1.13f,basin));
-            // Rare outer rifts continue past the current suit progression.
+            // Compress outer basins above the first cavern, preserving the nursery.
             depth += config.riftDrop * Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.018f,1.17f,basin));
+            depth = Mathf.Lerp(depth, 88, Mathf.SmoothStep(0,1,Mathf.InverseLerp(25,4,rim)));
+            depth = Mathf.Min(depth, 89) + 5*Mathf.InverseLerp(3,0,rim);
             float t = owner.Biomes.Blend(depth,out var a,out var b);
             float wavelength = Mathf.Lerp(a.wavelength,b.wavelength,t);
             float relief = Mathf.PerlinNoise(x/wavelength+phase,z/wavelength+53)-.5f;
@@ -70,43 +129,123 @@ namespace BelowTheSurface.Ocean
             if (!owner || !owner.HasFloor) return float.NegativeInfinity;
             float x = Mathf.Floor(p.x / Step)*Step, z = Mathf.Floor(p.z / Step)*Step;
             float u = (p.x-x)/Step, v = (p.z-z)/Step;
-            float right = Sample(owner,x+Step,z), top = Sample(owner,x,z+Step);
-            if (u+v <= 1)
+            // Resolve the first support below the query. A shelf already
+            // overhead cannot drag the diver (or a fish) up to another level.
+            float depth = owner.Settings.waterLevel-p.y;
+            int first = depth <= 98 ? 0 : Mathf.Max(1,1+Mathf.FloorToInt((depth-First)/Interval));
+            for (int layer=first;layer<=first+2;layer++)
             {
-                float low = Sample(owner,x,z);
-                normal = new Vector3(low-right,Step,low-top);
-                return low*(1-u-v) + right*u + top*v;
+                if (Open(owner,x,z,layer)) continue;
+                float right = Sample(owner,x+Step,z,layer), top = Sample(owner,x,z+Step,layer);
+                float y;
+                if (u+v <= 1)
+                {
+                    float low = Sample(owner,x,z,layer);
+                    normal = new Vector3(low-right,Step,low-top);
+                    y = low*(1-u-v) + right*u + top*v;
+                }
+                else
+                {
+                    float high = Sample(owner,x+Step,z+Step,layer);
+                    normal = new Vector3(top-high,Step,right-high);
+                    y = high*(u+v-1) + right*(1-v) + top*(1-u);
+                }
+                if (y <= p.y+1.5f) return y;
             }
-            float high = Sample(owner,x+Step,z+Step);
-            normal = new Vector3(top-high,Step,right-high);
-            return high*(u+v-1) + right*(1-v) + top*(1-u);
+            return float.NegativeInfinity;
         }
 
         void Start()
         {
+            fade = new MaterialPropertyBlock();
             ocean = GetComponent<OceanRenderer>();
             book = ocean.Biomes;
-            glaze = Resources.Load<Material>("Seafloor/Colony");
+            var strokes = Resources.Load<Texture2D>("Shoals/Brushwork");
+            Material Painted(string kit)
+            {
+                var mat = new Material(Resources.Load<Material>(kit+"/Colony"));
+                mat.SetTexture("_Brush",strokes);
+                return mat;
+            }
+            glaze = Painted("Seafloor");
             foliage = new Material(glaze);
             foliage.SetFloat("_Sway",1);
+            sparks = MakeWisps();
+            wisps = new Material(Resources.Load<Shader>("Abyss/Wisps"));
+            abyss = Painted("Abyss");
+            finds = Painted("Shoals");
+            Material Timber(Material source, float direction)
+            {
+                var mat = new Material(source);
+                mat.SetTexture("_Timber",finds.GetTexture("_Timber"));
+                mat.SetFloat("_Planks",direction);
+                return mat;
+            }
+            wreck = Timber(abyss,1);
+            wreckRibs = Timber(glaze,1);
+            salvage = Timber(finds,-1);
+            tufts = new Material(finds);
+            tufts.SetFloat("_Sway",1);
+            var small = Resources.Load<GameObject>("Shoals/Outer").GetComponentsInChildren<MeshFilter>(true);
+            fronds = new Material(abyss);
+            fronds.SetFloat("_Sway",1);
             sand = new Material(glaze.shader);
+            sand.SetTexture("_Brush",strokes);
+            var deep = Resources.Load<GameObject>("Abyss/Outer").GetComponentsInChildren<MeshFilter>(true);
             var simplified = Resources.Load<GameObject>("Seafloor/Outer").GetComponentsInChildren<MeshFilter>(true);
             foreach (var band in book.levels)
-            foreach (var table in new[]{band.structures,band.vegetation,band.details,band.landmarks})
+            foreach (var table in new[]{band.structures,band.vegetation,band.details,band.landmarks,band.groundCover})
             foreach (var patch in table)
             {
                 if (!patch.mesh) continue;
+                bool low = table == band.groundCover;
+                finishes[patch] = low ? (patch.sways ? tufts : finds) :
+                    patch.abyss ? (patch.sways ? fronds : abyss) : (patch.sways ? foliage : glaze);
+                string model = patch.mesh.name;
+                if (model.StartsWith("GalleonSpire")) finishes[patch] = wreck;
+                if (model.StartsWith("CanopyCrown")) finishes[patch] = wreckRibs;
+                if (model=="Salvage") finishes[patch] = salvage;
                 batches[patch] = new List<Matrix4x4>(128);
                 string lodName = patch.mesh.name+"_Far";
-                var far = System.Array.Find(simplified,m => m.name == lodName);
+                var far = System.Array.Find(low ? small : patch.abyss ? deep : simplified,m => m.name == lodName);
                 if (!far) continue;
                 lod[patch] = far.sharedMesh;
                 distant[patch] = new List<Matrix4x4>(256);
             }
+        }
+
+        // A single small vertex stream shared by all nearby landmarks. Each
+        // quad stores a stable phase, radius and speed for the current shader.
+        static Mesh MakeWisps()
+        {
+            const int count = 68;
+            var seed = new Stream { state = 107 };
+            var data = new Vector3[count*4];
+            var corners = new Vector2[count*4];
+            var indices = new int[count*6];
+            for (int i=0; i<count; i++)
+            {
+                var phase = new Vector3(seed.Roll(),seed.Roll(),seed.Roll());
+                int v = 4*i, t = 6*i;
+                for (int j=0; j<4; j++)
+                {
+                    data[v+j] = phase;
+                    corners[v+j] = new Vector2((j&1)*2-1,(j&2)-1);
+                }
+                indices[t] = v; indices[t+1] = v+1; indices[t+2] = v+2;
+                indices[t+3] = v+2; indices[t+4] = v+1; indices[t+5] = v+3;
+            }
+            return new Mesh { name="Rift wisps", vertices=data, uv=corners, triangles=indices,
+                bounds=new Bounds(Vector3.up*4,Vector3.one*16) };
+        }
+
+        int BuildIndices(Vector3 corner, int layer)
+        {
             int n = 0;
             for (int z = 0; z < Cells; z++)
             for (int x = 0; x < Cells; x++)
             {
+                if (Open(ocean,corner.x+x*Step,corner.z+z*Step,layer)) continue;
                 int a = z*Row + x;
                 triangles[n++] = a;
                 triangles[n++] = a+Row;
@@ -115,6 +254,7 @@ namespace BelowTheSurface.Ocean
                 triangles[n++] = a+Row;
                 triangles[n++] = a+Row+1;
             }
+            return n;
         }
 
         struct Stream
@@ -177,40 +317,65 @@ namespace BelowTheSurface.Ocean
             return high*(u+v-1) + right*(1-v) + top*(1-u);
         }
 
-        void Fill(Tile tile, Vector2Int key)
+        void Fill(Tile tile, Vector2Int key, int layer)
         {
+            tile.layer = layer;
             tile.key = key;
             tile.seed = ocean.FloorSeed;
             float sea = ocean.Settings.waterLevel;
             var corner = new Vector3(key.x*Width,0,key.y*Width);
+            // Past the last threshold, vary the sediment, cover and ruin
+            // fragments in seeded groups of chambers, independent of tile order.
+            var last = book.levels[book.levels.Length-1];
+            bool endless = layer > 0 && Shelf(layer) > last.minDepth + 2*Interval;
+            var sector = new Stream { state = unchecked((uint)(layer/3*19349663 ^ tile.seed)) };
+            float current = endless ? sector.Roll() : .5f;
+            var relics = endless ? book.levels[(int)(sector.Roll()*book.levels.Length)] : last;
+            var mineral = new Color(.64f+.72f*current,1,1.36f-.72f*current);
             for (int i = 0; i < points.Length; i++)
             {
                 float x = corner.x + i%Row*Step;
                 float z = corner.z + i/Row*Step;
-                float y = Sample(ocean,x,z);
+                float y = Sample(ocean,x,z,layer);
                 points[i] = new Vector3(x,y,z);
                 float t = book.Blend(sea-y,out var a,out var b);
-                colors[i] = Color.Lerp(a.sediment,b.sediment,t).linear;
+                colors[i] = Color.Lerp(a.sediment,b.sediment,t).linear * mineral;
             }
-            bool fresh = tile.mesh.vertexCount == 0;
+            int count = BuildIndices(corner,layer);
+            float blend = book.Blend(sea-points[points.Length/2].y,out var shallow,out var deep);
+            tile.lighting.SetVector("_Spill",Color.Lerp(shallow.spillColor,deep.spillColor,blend));
+            tile.lighting.SetFloat("_Magma",Mathf.Lerp(shallow.magma,deep.magma,blend));
             tile.mesh.vertices = points;
             tile.mesh.colors = colors;
-            if (fresh) tile.mesh.triangles = triangles;
+            tile.mesh.SetTriangles(triangles,0,count,0,false);
             tile.mesh.RecalculateBounds();
             tile.garden.Clear();
+            tile.beacon = null;
+            tile.largeCount = 0;
+            tile.detail = Required(tile.mesh.bounds.SqrDistance(streamingEye));
             footprints.Clear();
             System.Array.Clear(irradiance,0,irradiance.Length);
-            var stream = new Stream { state = unchecked((uint)(key.x*73856093 ^ key.y*19349663 ^ tile.seed)) };
+            if (count > 0 && tile.detail != Detail.Bed)
+                Plant(tile,key,corner,sea,endless,current,relics);
+            tile.footprint.SetPixels32(irradiance);
+            tile.footprint.Apply(false);
+        }
+
+        void Plant(Tile tile, Vector2Int key, Vector3 corner, float sea, bool endless, float current, BiomeCatalog.Biome relics)
+        {
+            int layer = tile.layer;
+            var stream = new Stream { state = unchecked((uint)(key.x*73856093 ^ key.y*19349663 ^ layer*83492791 ^ tile.seed)) };
             // A vault gets a clear approach. Choose on the flatter shelves and align to the contour.
-            if (stream.Roll() < .58f)
+            if (stream.Roll() < (layer == 0 ? .58f : .85f))
             {
                 for (int i = 0; i < 5; i++)
                 {
                     var p = corner + new Vector3(6+12*stream.Roll(),0,6+12*stream.Roll());
-                    p.y = Height(p,out var slope);
+                    p.y = TileHeight(p.x-corner.x,p.z-corner.z,out var slope);
                     slope.Normalize();
                     if (slope.y < .94f) continue;
-                    var item = stream.Pick(book.At(sea-p.y).landmarks);
+                    var habitat = endless && stream.Roll() < .21f ? relics : book.At(sea-p.y);
+                    var item = stream.Pick(habitat.landmarks);
                     if (Place(tile,p,item,ref stream,true)) break;
                 }
             }
@@ -222,7 +387,7 @@ namespace BelowTheSurface.Ocean
                 float t = book.Blend(sea-p.y,out var lower,out var upper);
                 var band = stream.Roll() < t ? upper : lower;
                 float cover = Mathf.PerlinNoise(p.x*.067f + (tile.seed&1023),p.z*.067f+19);
-                if (cover < .34f || stream.Roll() > band.coverage) continue;
+                if (cover < .34f || stream.Roll() > band.coverage*(.5f+current)) continue;
                 bool reef = stream.Roll() < .61f;
                 if (reef && !Place(tile,p,stream.Pick(band.structures),ref stream,false)) continue;
                 int members = 5 + (int)(cover*11);
@@ -235,17 +400,77 @@ namespace BelowTheSurface.Ocean
                     Place(tile,q,stream.Pick(table),ref stream,false);
                 }
             }
-            tile.footprint.SetPixels32(irradiance);
-            tile.footprint.Apply(false);
+            tile.largeCount = tile.garden.Count;
+            if (tile.detail == Detail.Full) Dress(tile,corner,sea,new Stream
+            {
+                state = unchecked((uint)(key.x*19349663 ^ key.y*83492791 ^ layer*73856093 ^ tile.seed ^ 77117))
+            });
         }
 
-        bool Place(Tile tile, Vector3 p, Patch item, ref Stream rng, bool landmark)
+        // Sample loose drifts rather than rows. An independent random stream keeps
+        // the large formations and their approach routes stable when density changes.
+        void Dress(Tile tile, Vector3 corner, float sea, Stream rng)
+        {
+            // Low growth can sit against the feet of an arch without filling
+            // its swimming lane. Keep the wide reservation for the tall colonies.
+            if (tile.largeCount > 0 && footprints[0].y > 2.6f)
+            {
+                var (landmark, pose) = tile.garden[0];
+                var anchor = footprints[0];
+                float radius = anchor.y;
+                bool arch = landmark.mesh.name.Contains("Vault") || landmark.mesh.name.StartsWith("TempleSpire");
+                if (arch)
+                {
+                    var cross = pose.MultiplyVector(Vector3.right*(landmark.abyss ? 2 : 2.6f));
+                    var foot = new Vector3(anchor.x,1.02f,anchor.z);
+                    footprints[0] = foot + cross;
+                    footprints.Add(foot - cross);
+                }
+                var border = new Stream { state = rng.state ^ 0x9e3779b9u };
+                for (int i=0; i<30; i++)
+                {
+                    float angle = border.Roll()*6.283185f;
+                    float distance = radius + .13f + border.Roll()*1.55f;
+                    var p = new Vector3(anchor.x + distance*Mathf.Cos(angle),0,anchor.z + distance*Mathf.Sin(angle));
+                    if (p.x<0 || p.z<0 || p.x>=Width || p.z>=Width) continue;
+                    var band = book.At(sea-TileHeight(p.x,p.z,out _));
+                    if (border.Roll() < band.groundDensity)
+                        Place(tile,p+corner,border.Pick(band.groundCover),ref border,false,true);
+                }
+            }
+            const int trials = 47;
+            for (int j=0; j<trials; j++)
+            {
+                float x = Width*rng.Roll(), z = Width*rng.Roll();
+                float y = TileHeight(x,z,out var n);
+                bool wall = n.sqrMagnitude > 11;
+                float t = book.Blend(sea-y,out var a,out var b);
+                var band = rng.Roll()<t ? b : a;
+                if (band.groundCover.Length==0 || rng.Roll() >= band.groundDensity) continue;
+                float drift = Mathf.PerlinNoise((corner.x+x)*.126f+tile.layer*7.15f,(corner.z+z)*.126f+(tile.seed&1023));
+                int members = wall ? 4 : drift < .32f ? 1 : 3 + (int)(drift*8);
+                float bearing = 6.283185f*rng.Roll();
+                Vector3 along = new(Mathf.Cos(bearing),0,Mathf.Sin(bearing));
+                Vector3 across = new(-along.z,0,along.x);
+                var dominant = rng.Pick(band.groundCover);
+                for(int k=0; k<members; k++)
+                {
+                    var patch = k==0 || rng.Roll()<.42f ? dominant : rng.Pick(band.groundCover);
+                    var p = corner + new Vector3(x,0,z);
+                    if (k!=0) p += along*((rng.Roll()-.5f)*4.8f) + across*((rng.Roll()-.5f)*2.2f);
+                    Place(tile,p,patch,ref rng,false,true);
+                }
+            }
+        }
+
+        bool Place(Tile tile, Vector3 p, Patch item, ref Stream rng, bool landmark, bool low = false)
         {
             if (item == null) return false;
             float size = Mathf.Lerp(item.scale.x,item.scale.y,rng.Roll());
             float radius = item.radius*size;
             float x = p.x - tile.key.x*Width, z = p.z - tile.key.y*Width;
             if (x < radius || z < radius || x > Width-radius || z > Width-radius) return false;
+            if (Rim(ocean,p.x,p.z,tile.layer) < radius + 1.5f) return false;
             foreach (var other in footprints)
             {
                 float dx = x-other.x, dz = z-other.z;
@@ -254,13 +479,13 @@ namespace BelowTheSurface.Ocean
             }
             p.y = TileHeight(x,z,out var n);
             n.Normalize();
-            if (n.y < .58f || p.y+item.mesh.bounds.max.y*size > ocean.Settings.waterLevel-.75f) return false;
+            if (n.y < (low && (item.sways || item.spill) ? .24f : .58f) || p.y+item.mesh.bounds.max.y*size > ocean.Settings.waterLevel-.75f) return false;
             float yaw = rng.Roll()*360;
             if (landmark && radius > 2.6f)
             {
                 yaw = Mathf.Atan2(n.x,n.z)*Mathf.Rad2Deg;
                 var axis = Quaternion.Euler(0,yaw,0)*Vector3.right*2.6f*size;
-                float left = Height(p-axis), right = Height(p+axis);
+                float left = TileHeight(x-axis.x,z-axis.z,out _), right = TileHeight(x+axis.x,z+axis.z,out _);
                 if (Mathf.Abs(left-right) > .91f*size || Mathf.Abs((left+right)*.5f-p.y) > .7f) return false;
                 p.y = Mathf.Min(p.y,Mathf.Min(left,right));
             }
@@ -281,8 +506,10 @@ namespace BelowTheSurface.Ocean
             }
             var align = landmark ? Quaternion.identity : Quaternion.FromToRotation(Vector3.up,n);
             var rotation = align * Quaternion.Euler(0,yaw,0);
-            p -= n * (.065f*size);
-            tile.garden.Add((item,Matrix4x4.TRS(p,rotation,Vector3.one*size)));
+            p -= n * ((low ? .026f : .065f)*size);
+            var pose = Matrix4x4.TRS(p,rotation,Vector3.one*size);
+            tile.garden.Add((item,pose));
+            if (landmark && item.abyss) tile.beacon = pose;
             Stamp(x,z,radius,item.spill);
             footprints.Add(new Vector3(x,radius,z));
             return true;
@@ -292,42 +519,82 @@ namespace BelowTheSurface.Ocean
         {
             var camera = Camera.main;
             if (!camera || !ocean.HasFloor) return;
-            Vector3 eye = camera.transform.position;
+            Vector3 eye = streamingEye = camera.transform.position;
             var center = new Vector2Int(Mathf.FloorToInt(eye.x/Width),Mathf.FloorToInt(eye.z/Width));
             GeometryUtility.CalculateFrustumPlanes(camera,frustum);
             foreach (var batch in batches.Values) batch.Clear();
             foreach (var batch in distant.Values) batch.Clear();
             var draw = new RenderParams(sand) { camera = camera, shadowCastingMode = ShadowCastingMode.Off };
-            int budget = 2;
+            var drift = new RenderParams(wisps) { camera = camera, shadowCastingMode = ShadowCastingMode.Off,
+                receiveShadows = false, lightProbeUsage = LightProbeUsage.Off };
+            wisps.SetFloat("_DriftClock",ocean.WaveTime);
+            quality = OceanRenderer.SceneryQuality;
+            bool low = quality == 0, high = quality == 2;
+            int radius = low ? 2 : Radius;
+            float groundRange = low ? 40 : FullRange;
+            float detailRange = low ? 8 : high ? 21 : 14;
+            float wispRange = low ? 19 : high ? 52 : 29;
+            wisps.SetFloat("_WispRange",wispRange);
+            sand.SetFloat("_LowDetail",low ? 1 : 0);
+            int budget = low ? 2 : 3;
+            float depth = ocean.Settings.waterLevel-eye.y;
+            int nearest = Mathf.Max(1,1+Mathf.RoundToInt((depth-First)/Interval));
             // Concentric rings ensure teleports reveal the nearest terrain first.
-            for (int ring = 0; ring <= Radius; ring++)
-            for (int z = -ring; z <= ring; z++)
-            for (int x = -ring; x <= ring; x++)
+            for (int ring = 0; ring <= radius; ring++)
+            for (int pass=0; pass<4; pass++)
             {
-                if (Mathf.Max(Mathf.Abs(x),Mathf.Abs(z)) != ring) continue;
-                Vector2Int key = center + new Vector2Int(x,z);
-                int slot = (key.x%Side+Side)%Side + Side*((key.y%Side+Side)%Side);
-                var tile = pool[slot];
-                if (tile == null || tile.key != key || tile.seed != ocean.FloorSeed)
+                int layer = pass switch { 0 => 0, 1 => nearest, 2 => nearest+1, _ => nearest-1 };
+                if (pass==0 ? depth>157 : layer<1 || ring>2 || Mathf.Abs(Shelf(layer)-depth)>55) continue;
+                for (int z = -ring; z <= ring; z++)
+                for (int x = -ring; x <= ring; x++)
                 {
-                    if (budget == 0) continue;
-                    budget--;
-                    tile = pool[slot] ??= new Tile();
-                    Fill(tile,key);
-                }
-                if (tile.mesh.bounds.SqrDistance(eye) > 72*72) continue;
-                var bounds = tile.mesh.bounds;
-                bounds.Expand(16);
-                if (!GeometryUtility.TestPlanesAABB(frustum,bounds)) continue;
-                draw.matProps = tile.lighting;
-                Graphics.RenderMesh(draw,tile.mesh,0,Matrix4x4.identity);
-                if (tile.mesh.bounds.SqrDistance(eye) > 52*52) continue;
-                foreach (var (kind,pose) in tile.garden)
-                {
-                    float d = ((Vector3)pose.GetColumn(3)-eye).sqrMagnitude;
-                    if (d >= kind.distance*kind.distance) continue;
-                    if (d > 14*14 && distant.TryGetValue(kind,out var far)) far.Add(pose);
-                    else batches[kind].Add(pose);
+                    if (Mathf.Max(Mathf.Abs(x),Mathf.Abs(z)) != ring) continue;
+                    Vector2Int key = center + new Vector2Int(x,z);
+                    if (low)
+                    {
+                        float dx = Mathf.Max(0,Mathf.Abs((key.x+.5f)*Width-eye.x)-Width*.5f);
+                        float dz = Mathf.Max(0,Mathf.Abs((key.y+.5f)*Width-eye.z)-Width*.5f);
+                        if (dx*dx+dz*dz > 44*44) continue;
+                    }
+                    int slot = (key.x%Side+Side)%Side + Side*((key.y%Side+Side)%Side);
+                    if (layer>0)
+                        slot = Side*Side + layer%3*25 + (key.x%5+5)%5 + 5*((key.y%5+5)%5);
+                    var tile = pool[slot];
+                    bool missing = tile == null || tile.key != key || tile.layer != layer || tile.seed != ocean.FloorSeed;
+                    // Keep displaying valid terrain while the budget catches up with
+                    // a preset change. Reuse denser cached tiles until the slot rolls over.
+                    if (missing || (budget > 0 && tile.detail < Required(tile.mesh.bounds.SqrDistance(eye))))
+                    {
+                        if (budget == 0) continue;
+                        budget--;
+                        tile = pool[slot] ??= new Tile();
+                        Fill(tile,key,layer);
+                    }
+                    var bounds = tile.mesh.bounds;
+                    float tileDistance = bounds.SqrDistance(eye);
+                    if (tile.mesh.GetIndexCount(0)==0 || tileDistance > groundRange*groundRange) continue;
+                    bounds.Expand(16);
+                    if (!GeometryUtility.TestPlanesAABB(frustum,bounds)) continue;
+                    draw.matProps = tile.lighting;
+                    Graphics.RenderMesh(draw,tile.mesh,0,Matrix4x4.identity);
+                    if (low && tileDistance > LowRange*LowRange) continue;
+                    if (tile.beacon is Matrix4x4 beacon && ((Vector3)beacon.GetColumn(3)-eye).sqrMagnitude < (wispRange+7)*(wispRange+7))
+                    {
+                        drift.matProps = tile.lighting;
+                        Graphics.RenderMesh(drift,sparks,0,beacon);
+                    }
+                    if (!high && tileDistance > 52*52) continue;
+                    float coverRange = low ? 16 : high ? FullRange : 30;
+                    int visible = tileDistance > coverRange*coverRange ? tile.largeCount : tile.garden.Count;
+                    for (int index=0; index<visible; index++)
+                    {
+                        var (kind,pose) = tile.garden[index];
+                        float d = ((Vector3)pose.GetColumn(3)-eye).sqrMagnitude;
+                        float range = DrawRange(kind);
+                        if (d >= range*range) continue;
+                        if (d > detailRange*detailRange && distant.TryGetValue(kind,out var far)) far.Add(pose);
+                        else batches[kind].Add(pose);
+                    }
                 }
             }
             draw.matProps = null;
@@ -340,7 +607,13 @@ namespace BelowTheSurface.Ocean
             foreach (var entry in groups)
             {
                 var group = entry.Value;
-                draw.material = entry.Key.sways ? foliage : glaze;
+                if (group.Count == 0) continue;
+                draw.material = finishes[entry.Key];
+                if (quality == 0)
+                {
+                    fade.SetFloat("_FadeDistance",DrawRange(entry.Key));
+                    draw.matProps = fade;
+                }
                 for (int first = 0; first < group.Count; first += 500)
                     Graphics.RenderMeshInstanced(draw, far ? lod[entry.Key] : entry.Key.mesh, 0, group,
                         Mathf.Min(500,group.Count-first), first);
@@ -351,8 +624,18 @@ namespace BelowTheSurface.Ocean
         {
             foreach (var tile in pool)
                 if (tile != null) { Destroy(tile.mesh); Destroy(tile.footprint); }
+            if (sparks) Destroy(sparks);
+            if (wisps) Destroy(wisps);
+            if (wreck) Destroy(wreck);
+            if (wreckRibs) Destroy(wreckRibs);
+            if (salvage) Destroy(salvage);
+            if (glaze) Destroy(glaze);
+            if (abyss) Destroy(abyss);
+            if (finds) Destroy(finds);
+            if (tufts) Destroy(tufts);
             if (sand) Destroy(sand);
             if (foliage) Destroy(foliage);
+            if (fronds) Destroy(fronds);
         }
     }
 }

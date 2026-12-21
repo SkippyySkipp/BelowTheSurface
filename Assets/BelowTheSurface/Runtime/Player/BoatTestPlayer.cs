@@ -551,8 +551,12 @@ namespace BelowTheSurface.Player
 
             Vector3 desiredVelocity = desiredDirection * swimSpeed;
             desiredVelocity.y += verticalInput * Mathf.Max(0f, verticalSwimSpeed - swimSpeed);
+            // Powered ballast on the deep rigs. Keep horizontal steering and fine positioning unchanged.
+            float thrust = pressure && pressure.Catalog ? Mathf.Lerp(1, Mathf.Min(3, 1 + .5f*(pressure.Suit.tier-1)),
+                Mathf.InverseLerp(35, 135, pressure.PressureDepth)) : 1;
+            desiredVelocity.y *= thrust;
             movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity * FinMultiplier,
-                swimAcceleration * FinMultiplier * stepSeconds);
+                swimAcceleration * FinMultiplier * thrust * stepSeconds);
             movementVelocity = Vector3.MoveTowards(movementVelocity, Vector3.zero, waterDrag * 0.15f * stepSeconds);
             verticalVelocity = 0f;
             if (Helpers > 0 && rescueBoat)

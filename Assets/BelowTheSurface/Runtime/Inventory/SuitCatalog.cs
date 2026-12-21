@@ -12,6 +12,8 @@ namespace BelowTheSurface.Inventory
             public string id, displayName;
             [TextArea] public string description;
             [Min(1)] public int tier, requiredLevel;
+            [Min(1)] public int requiredBoatTier = 1;
+            public bool pressureBalanced;
             [Min(0)] public int price;
             [Min(0)] public float safeDepth, permittedDepth;
             [Tooltip("Gauge pressure in bar. Each bar supports ten metres of seawater.")]
@@ -20,7 +22,7 @@ namespace BelowTheSurface.Inventory
             public GameObject model;
             public Material finish;
             public Texture2D icon;
-            public float Limit => Mathf.Min(permittedDepth, resistance * 10);
+            public float Limit => pressureBalanced ? float.PositiveInfinity : Mathf.Min(permittedDepth, resistance * 10);
         }
 
         [Tooltip("Ordered from starter to deepest. IDs are permanent save keys.")]

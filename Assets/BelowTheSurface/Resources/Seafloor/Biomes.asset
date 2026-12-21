@@ -23,6 +23,9 @@ MonoBehaviour:
     ambient: {r: 0.5294118, g: 0.8627451, b: 0.93333334, a: 1}
     sediment: {r: 1, g: 0.88235295, b: 0.64705884, a: 1}
     plankton: {r: 1, g: 0.9372549, b: 0.6862745, a: 1}
+    spillColor: {r: 0.49, g: 0.007, b: 0.11, a: 1}
+    magma: 0
+    catchValue: 12
     density: 0.043
     particles: 0.68
     jellyChance: 0
@@ -40,6 +43,7 @@ MonoBehaviour:
       distance: 22
       sways: 1
       spill: 0
+      abyss: 0
     - mesh: {fileID: -824601311638836307, guid: 28befc78a8f687748923267d93aedc13, type: 3}
       weight: 1
       scale: {x: 0.68, y: 1.56}
@@ -47,6 +51,7 @@ MonoBehaviour:
       distance: 22
       sways: 1
       spill: 0
+      abyss: 0
     - mesh: {fileID: -8461086638890129473, guid: 7fed9f470d0f7f046b86953001144eae, type: 3}
       weight: 1
       scale: {x: 0.57, y: 1.39}
@@ -54,6 +59,7 @@ MonoBehaviour:
       distance: 28
       sways: 1
       spill: 0
+      abyss: 0
     - mesh: {fileID: -7550362000585384915, guid: 3985a925b7f173141be1298cc632a230, type: 3}
       weight: 1
       scale: {x: 0.57, y: 1.39}
@@ -61,6 +67,7 @@ MonoBehaviour:
       distance: 28
       sways: 1
       spill: 0
+      abyss: 0
     structures:
     - mesh: {fileID: -3298484559329425717, guid: 8ceee41eea1325040972bf39fd8c8327, type: 3}
       weight: 1
@@ -69,6 +76,7 @@ MonoBehaviour:
       distance: 41
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: -3591203949492549995, guid: f3654bbb00d1ac140ba8d402d526fd34, type: 3}
       weight: 1
       scale: {x: 0.8, y: 1.83}
@@ -76,6 +84,7 @@ MonoBehaviour:
       distance: 41
       sways: 0
       spill: 0
+      abyss: 0
     details:
     - mesh: {fileID: -8023970739125114798, guid: 8426c10cce7ecda4295313732592866b, type: 3}
       weight: 1
@@ -84,6 +93,7 @@ MonoBehaviour:
       distance: 15
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: 5717889311075445909, guid: c86d42f0f16871446a1f44ef8be478b3, type: 3}
       weight: 1
       scale: {x: 0.48, y: 1.08}
@@ -91,6 +101,65 @@ MonoBehaviour:
       distance: 15
       sways: 0
       spill: 0
+      abyss: 0
+    groundDensity: 0.96
+    groundCover:
+    - mesh: {fileID: 6375912559815005686, guid: 31d16b57eb8f0ea4ebfc6bae71dbffff, type: 3}
+      weight: 4
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 6882968106545526620, guid: 361f9f9abae1aa84e83b289b88c6be5c, type: 3}
+      weight: 5
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -1569280048638955988, guid: 9c80edfef54297943bd8d97fa1a653fe, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -7526897967548277939, guid: ba324b68c8e0058468eda29494d86ad6, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -7942803857870562997, guid: 51c2e3ba140c19e40a80262592bc864a, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.5
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -2952652879766857331, guid: cbe9691272ec982418b370d690ec62f4, type: 3}
+      weight: 1
+      scale: {x: 0.78, y: 1.56}
+      radius: 0.54
+      distance: 29
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -5772191518159213489, guid: dba967db723c08f4aaca38c5b6b6ea73, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.5
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
     landmarks:
     - mesh: {fileID: -3852147130293026619, guid: 9fb62bff2c2af564390dad7ade022174, type: 3}
       weight: 1
@@ -99,6 +168,7 @@ MonoBehaviour:
       distance: 48
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: 6977912705422716229, guid: ce5dc986fea4d744783c1adcd6de2d40, type: 3}
       weight: 1
       scale: {x: 0.87, y: 1.18}
@@ -106,6 +176,7 @@ MonoBehaviour:
       distance: 48
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: 2681790330761539415, guid: b76f2552e6e26eb4882c435579efad20, type: 3}
       weight: 1
       scale: {x: 0.85, y: 1.32}
@@ -113,6 +184,7 @@ MonoBehaviour:
       distance: 40
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: 1161444807397296778, guid: 4b7e293a635c5da46a7f754d94ad609f, type: 3}
       weight: 1
       scale: {x: 0.85, y: 1.32}
@@ -120,6 +192,7 @@ MonoBehaviour:
       distance: 40
       sways: 0
       spill: 0
+      abyss: 0
     fish:
     - name: Sunlit Reef
       startsAt: 0
@@ -145,6 +218,9 @@ MonoBehaviour:
     ambient: {r: 0.34509805, g: 0.6627451, b: 0.6, a: 1}
     sediment: {r: 0.4392157, g: 0.6666667, b: 0.6313726, a: 1}
     plankton: {r: 0.69803923, g: 1, b: 0.5411765, a: 1}
+    spillColor: {r: 0.49, g: 0.007, b: 0.11, a: 1}
+    magma: 0
+    catchValue: 32
     density: 0.058
     particles: 1
     jellyChance: 0
@@ -162,6 +238,7 @@ MonoBehaviour:
       distance: 22
       sways: 1
       spill: 0
+      abyss: 0
     - mesh: {fileID: 3259958103247680416, guid: 6b0cf0e8a5e6aab45a5a5fa4b2f752d4, type: 3}
       weight: 1
       scale: {x: 0.68, y: 1.56}
@@ -169,6 +246,7 @@ MonoBehaviour:
       distance: 22
       sways: 1
       spill: 0
+      abyss: 0
     - mesh: {fileID: -381617414080736741, guid: 73f3d6317267f384cb0dba8580e1df9e, type: 3}
       weight: 1
       scale: {x: 0.57, y: 1.39}
@@ -176,6 +254,7 @@ MonoBehaviour:
       distance: 28
       sways: 1
       spill: 0
+      abyss: 0
     - mesh: {fileID: 542970807320883224, guid: d6a88ff07311c494491221cdd2ccd650, type: 3}
       weight: 1
       scale: {x: 0.57, y: 1.39}
@@ -183,6 +262,7 @@ MonoBehaviour:
       distance: 28
       sways: 1
       spill: 0
+      abyss: 0
     structures:
     - mesh: {fileID: 2625759879359157579, guid: 437ae3dc176477d4dacfde75bbeafb8e, type: 3}
       weight: 1
@@ -191,6 +271,7 @@ MonoBehaviour:
       distance: 41
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: -5034783215095208638, guid: 8f58ef8a2c019914d9737983b616a249, type: 3}
       weight: 1
       scale: {x: 0.8, y: 1.83}
@@ -198,6 +279,7 @@ MonoBehaviour:
       distance: 41
       sways: 0
       spill: 0
+      abyss: 0
     details:
     - mesh: {fileID: -2606851859029152434, guid: 09f68129e5d62ce4192aab51a23a4d2b, type: 3}
       weight: 1
@@ -206,6 +288,7 @@ MonoBehaviour:
       distance: 15
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: -5688005570127591956, guid: 2a916ede347a83943be69ccede49ecd9, type: 3}
       weight: 1
       scale: {x: 0.48, y: 1.08}
@@ -213,6 +296,65 @@ MonoBehaviour:
       distance: 15
       sways: 0
       spill: 0
+      abyss: 0
+    groundDensity: 0.91
+    groundCover:
+    - mesh: {fileID: -2244235598918394633, guid: 9191c7f3d201da44f98715376d1bbed5, type: 3}
+      weight: 4
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 6882968106545526620, guid: 361f9f9abae1aa84e83b289b88c6be5c, type: 3}
+      weight: 4
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 5754497708269428061, guid: 9482d3b748a41a245bc31c1eacb271b3, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -5772191518159213489, guid: dba967db723c08f4aaca38c5b6b6ea73, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.5
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 944441132355737135, guid: 95ea7244c97d07d448c691815fc2708f, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -1569280048638955988, guid: 9c80edfef54297943bd8d97fa1a653fe, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -2952652879766857331, guid: cbe9691272ec982418b370d690ec62f4, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.54
+      distance: 29
+      sways: 1
+      spill: 0
+      abyss: 0
     landmarks:
     - mesh: {fileID: 7948960585953372947, guid: 3d4eadb29d548ce4e9300367cd3a90cc, type: 3}
       weight: 1
@@ -221,6 +363,7 @@ MonoBehaviour:
       distance: 48
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: -3405471897306008456, guid: 5effff2c17632864385a6191c948056a, type: 3}
       weight: 1
       scale: {x: 0.87, y: 1.18}
@@ -228,6 +371,7 @@ MonoBehaviour:
       distance: 48
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: 2362812029878555322, guid: d66811b48169ef04b87f2e0bf34bce01, type: 3}
       weight: 1
       scale: {x: 0.85, y: 1.32}
@@ -235,6 +379,7 @@ MonoBehaviour:
       distance: 40
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: 4927163364792092071, guid: d5d725cc5a5878b4bb35250ce0b460ee, type: 3}
       weight: 1
       scale: {x: 0.85, y: 1.32}
@@ -242,6 +387,7 @@ MonoBehaviour:
       distance: 40
       sways: 0
       spill: 0
+      abyss: 0
     fish:
     - name: Kelp Kingdom
       startsAt: 15
@@ -261,7 +407,7 @@ MonoBehaviour:
     biteDamage: 18
   - title: Twilight Gardens
     minDepth: 40
-    maxDepth: 0
+    maxDepth: 80
     requiredTier: 3
     transition: 6
     water: {r: 0.28235295, g: 0.20784314, b: 0.49019608, a: 1}
@@ -269,6 +415,9 @@ MonoBehaviour:
     ambient: {r: 0.44313726, g: 0.3254902, b: 0.654902, a: 1}
     sediment: {r: 0.4, g: 0.3137255, b: 0.49803922, a: 1}
     plankton: {r: 1, g: 0.4745098, b: 0.92941177, a: 1}
+    spillColor: {r: 0.49, g: 0.007, b: 0.11, a: 1}
+    magma: 0
+    catchValue: 78
     density: 0.052
     particles: 1.22
     jellyChance: 0.84
@@ -286,6 +435,7 @@ MonoBehaviour:
       distance: 22
       sways: 1
       spill: 1
+      abyss: 0
     - mesh: {fileID: -7801291106427538230, guid: 3e486d5951dd6724aaca9d68df3f88d6, type: 3}
       weight: 1
       scale: {x: 0.68, y: 1.56}
@@ -293,6 +443,7 @@ MonoBehaviour:
       distance: 22
       sways: 1
       spill: 1
+      abyss: 0
     - mesh: {fileID: -6903446206901338338, guid: 1c2a52d9377daf347985ca90694f9f01, type: 3}
       weight: 1
       scale: {x: 0.57, y: 1.39}
@@ -300,6 +451,7 @@ MonoBehaviour:
       distance: 28
       sways: 1
       spill: 1
+      abyss: 0
     - mesh: {fileID: 5940989917944356432, guid: 0034e0cf0e9ec7746a2aae0cd8d3f268, type: 3}
       weight: 1
       scale: {x: 0.57, y: 1.39}
@@ -307,6 +459,7 @@ MonoBehaviour:
       distance: 28
       sways: 1
       spill: 1
+      abyss: 0
     structures:
     - mesh: {fileID: 8551474201963615585, guid: c3184280a9d2daf4281923c744bd78bb, type: 3}
       weight: 1
@@ -315,6 +468,7 @@ MonoBehaviour:
       distance: 41
       sways: 0
       spill: 0
+      abyss: 0
     - mesh: {fileID: 6616988994714406728, guid: ef613e5e2517d454e8bc77ba9643c19d, type: 3}
       weight: 1
       scale: {x: 0.8, y: 1.83}
@@ -322,6 +476,7 @@ MonoBehaviour:
       distance: 41
       sways: 0
       spill: 0
+      abyss: 0
     details:
     - mesh: {fileID: -3539651423300346623, guid: 502aaa6cf1fcdc94aa5e6875be1848d1, type: 3}
       weight: 1
@@ -330,6 +485,7 @@ MonoBehaviour:
       distance: 15
       sways: 0
       spill: 1
+      abyss: 0
     - mesh: {fileID: 6841657732158230975, guid: 2cd1f2f1e918ffa4d91a192f56b1f37a, type: 3}
       weight: 1
       scale: {x: 0.48, y: 1.08}
@@ -337,6 +493,57 @@ MonoBehaviour:
       distance: 15
       sways: 0
       spill: 1
+      abyss: 0
+    groundDensity: 0.88
+    groundCover:
+    - mesh: {fileID: -1371065365023091770, guid: a5cda214c622bbd46a40b3c56e11cfdb, type: 3}
+      weight: 4
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -5451581833009533208, guid: 428ca6def358ce249b429efae5c204a1, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.5
+      distance: 20
+      sways: 0
+      spill: 1
+      abyss: 0
+    - mesh: {fileID: -5057269368789491330, guid: af3c5df01a2d21d48a9a4c39624d4d94, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.54
+      distance: 29
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 5597612779628661594, guid: 7d529eeb06364da41bf5a8625062b12f, type: 3}
+      weight: 3
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 944441132355737135, guid: 95ea7244c97d07d448c691815fc2708f, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 7791025647335514271, guid: 715834fb2ea87704bb6c41a6f080990b, type: 3}
+      weight: 3
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
     landmarks:
     - mesh: {fileID: 3080869335436067440, guid: 6ac7c10cac8ae3446a1d9160249fe45d, type: 3}
       weight: 1
@@ -345,6 +552,7 @@ MonoBehaviour:
       distance: 48
       sways: 0
       spill: 1
+      abyss: 0
     - mesh: {fileID: 8922484263329379015, guid: eadc6225c16c37843ac978970d31507a, type: 3}
       weight: 1
       scale: {x: 0.87, y: 1.18}
@@ -352,6 +560,7 @@ MonoBehaviour:
       distance: 48
       sways: 0
       spill: 1
+      abyss: 0
     - mesh: {fileID: -8356164454604247684, guid: 72bd34354b459514985a6ad2cc2ae9a2, type: 3}
       weight: 1
       scale: {x: 0.85, y: 1.32}
@@ -359,6 +568,7 @@ MonoBehaviour:
       distance: 40
       sways: 0
       spill: 1
+      abyss: 0
     - mesh: {fileID: -5407573251702049525, guid: 0bc69fb43f5118a4eb572dff8576d66a, type: 3}
       weight: 1
       scale: {x: 0.85, y: 1.32}
@@ -366,6 +576,7 @@ MonoBehaviour:
       distance: 40
       sways: 0
       spill: 1
+      abyss: 0
     fish:
     - name: Twilight Gardens
       startsAt: 40
@@ -381,17 +592,780 @@ MonoBehaviour:
       pearlDepthFraction: 0.29
       pearlValue: 140
       pearlCooldown: 75
-    - name: "Twilight Gardens \xB7 Midnight"
-      startsAt: 80
-      length: {x: 0.7, y: 1.62}
-      respawnSeconds: 60
-      populations:
-      - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
-        count: 9
-      - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
-        count: 7
-      pearlDepthFraction: 0.35
-      pearlValue: 280
-      pearlCooldown: 75
     sharks: 1
     biteDamage: 22
+  - title: Ship Graveyard
+    minDepth: 80
+    maxDepth: 150
+    requiredTier: 3
+    transition: 8
+    water: {r: 0.11764706, g: 0.4, b: 0.44705883, a: 1}
+    fog: {r: 0.078431375, g: 0.21960784, b: 0.27058825, a: 1}
+    ambient: {r: 0.45490196, g: 0.7176471, b: 0.7490196, a: 1}
+    sediment: {r: 0.54509807, g: 0.47843137, b: 0.3882353, a: 1}
+    plankton: {r: 1, g: 0.7882353, b: 0.42352942, a: 1}
+    spillColor: {r: 0.48, g: 0.14426105, b: 0.012089691, a: 0.48}
+    magma: 0
+    catchValue: 155
+    density: 0.042
+    particles: 0.86
+    jellyChance: 0
+    sound: {fileID: 8300000, guid: 8072df651cb779747b5001326ad069d9, type: 3}
+    volume: 0.34
+    relief: 1.8
+    wavelength: 14
+    coverage: 0.49
+    kelp: 0
+    vegetation:
+    - mesh: {fileID: 7218912677670582508, guid: 9d4fdb34561b7d14c8e06bfb819b453a, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 782350974185651712, guid: 861123bcc72b7cf43a87432f5b9f5e14, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 1
+      abyss: 1
+    structures:
+    - mesh: {fileID: 4156865825287591551, guid: 1f3f0c5f5c335794083eca03c3218611, type: 3}
+      weight: 1
+      scale: {x: 0.72, y: 1.46}
+      radius: 1.38
+      distance: 38
+      sways: 0
+      spill: 0
+      abyss: 1
+    - mesh: {fileID: -2491739448441638861, guid: 1c58cba2757e73c49987de2cf3a0f712, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: -5704726964601082664, guid: 63fed6e3e590236479e0357a9e678cbc, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 1
+      abyss: 1
+    details:
+    - mesh: {fileID: 6825897291465778243, guid: b72e4f6f74182094b8c0409822f2dc50, type: 3}
+      weight: 1
+      scale: {x: 0.55, y: 1.16}
+      radius: 0.44
+      distance: 19
+      sways: 0
+      spill: 1
+      abyss: 1
+    groundDensity: 0.95
+    groundCover:
+    - mesh: {fileID: 6375912559815005686, guid: 31d16b57eb8f0ea4ebfc6bae71dbffff, type: 3}
+      weight: 4
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -1569280048638955988, guid: 9c80edfef54297943bd8d97fa1a653fe, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -7526897967548277939, guid: ba324b68c8e0058468eda29494d86ad6, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 5597612779628661594, guid: 7d529eeb06364da41bf5a8625062b12f, type: 3}
+      weight: 4
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -1187267164591190376, guid: de7e23d6b7e298c44b4c03e8d72f9455, type: 3}
+      weight: 0.7
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 29
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -2952652879766857331, guid: cbe9691272ec982418b370d690ec62f4, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.54
+      distance: 29
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -7942803857870562997, guid: 51c2e3ba140c19e40a80262592bc864a, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.5
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    landmarks:
+    - mesh: {fileID: -7863210988012684201, guid: 234a3ed8c84308a4b90fde0669b62e29, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 5.1
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 7428040428061689000, guid: a3f45027607949545b4986355f96a8cc, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 5.1
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    fish:
+    - name: Ship Graveyard
+      startsAt: 80
+      length: {x: 0.65, y: 1.57}
+      respawnSeconds: 32
+      populations:
+      - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
+        count: 7
+      - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
+        count: 5
+      pearlDepthFraction: 0.32
+      pearlValue: 280
+      pearlCooldown: 84
+    sharks: 1
+    biteDamage: 21
+  - title: Crystal Abyss
+    minDepth: 150
+    maxDepth: 230
+    requiredTier: 4
+    transition: 8
+    water: {r: 0.28235295, g: 0.25490198, b: 0.6392157, a: 1}
+    fog: {r: 0.1254902, g: 0.105882354, b: 0.35686275, a: 1}
+    ambient: {r: 0.52156866, g: 0.4627451, b: 0.8627451, a: 1}
+    sediment: {r: 0.4627451, g: 0.41568628, b: 0.7372549, a: 1}
+    plankton: {r: 0.49411765, g: 1, b: 1, a: 1}
+    spillColor: {r: 0.010185124, g: 0.25007793, b: 0.48, a: 0.48}
+    magma: 0
+    catchValue: 240
+    density: 0.044
+    particles: 1.18
+    jellyChance: 0.74
+    sound: {fileID: 8300000, guid: 9f4bb45c9a393f446b4246772f7d7d64, type: 3}
+    volume: 0.34
+    relief: 3
+    wavelength: 14
+    coverage: 0.65
+    kelp: 0
+    vegetation:
+    - mesh: {fileID: -8439647950486069014, guid: bd27a98b759948d4da4643be6a1813ca, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 8937327214546949751, guid: 73d134226be6811449b721ed4ac8fcfd, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 1
+      abyss: 1
+    structures:
+    - mesh: {fileID: 1055120534505681817, guid: cb3312178d053d743a45ee3c773726b2, type: 3}
+      weight: 1
+      scale: {x: 0.72, y: 1.46}
+      radius: 1.38
+      distance: 38
+      sways: 0
+      spill: 0
+      abyss: 1
+    - mesh: {fileID: -4885782724654349536, guid: fb326729ede5d4744a689bd5e510502e, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: -5445111453605593017, guid: ca4fc42c23b5b584dab3bd51c5968d3b, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 1
+      abyss: 1
+    details:
+    - mesh: {fileID: 6328185796351498925, guid: 8765fa983f5127e42a7f09349c8d9de3, type: 3}
+      weight: 1
+      scale: {x: 0.55, y: 1.16}
+      radius: 0.44
+      distance: 19
+      sways: 0
+      spill: 1
+      abyss: 1
+    groundDensity: 0.89
+    groundCover:
+    - mesh: {fileID: -2244235598918394633, guid: 9191c7f3d201da44f98715376d1bbed5, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -1371065365023091770, guid: a5cda214c622bbd46a40b3c56e11cfdb, type: 3}
+      weight: 3
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -238385616465113274, guid: 98e4afba0bb1cfd42b60c1445e1063a6, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 1
+      abyss: 0
+    - mesh: {fileID: -5057269368789491330, guid: af3c5df01a2d21d48a9a4c39624d4d94, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.54
+      distance: 29
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 5597612779628661594, guid: 7d529eeb06364da41bf5a8625062b12f, type: 3}
+      weight: 4
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 944441132355737135, guid: 95ea7244c97d07d448c691815fc2708f, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    landmarks:
+    - mesh: {fileID: 5145108224950528336, guid: ea5c528bda29ec34b87bbef80d6b9098, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 3.8
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 3747250612171737867, guid: 260df85a469201b438ec0df89fc4885d, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 3.8
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    fish:
+    - name: Crystal Abyss
+      startsAt: 150
+      length: {x: 0.71, y: 1.69}
+      respawnSeconds: 35
+      populations:
+      - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
+        count: 7
+      - species: {fileID: 11400000, guid: ef7f14ffec1768d49a8a728ced63f7d9, type: 2}
+        count: 5
+      pearlDepthFraction: 0.32
+      pearlValue: 460
+      pearlCooldown: 84
+    sharks: 0
+    biteDamage: 24
+  - title: Volcanic Rift
+    minDepth: 230
+    maxDepth: 330
+    requiredTier: 5
+    transition: 8
+    water: {r: 0.3882353, g: 0.11372549, b: 0.19215687, a: 1}
+    fog: {r: 0.22352941, g: 0.07450981, b: 0.13333334, a: 1}
+    ambient: {r: 0.90588236, g: 0.4117647, b: 0.29411766, a: 1}
+    sediment: {r: 0.39607844, g: 0.15294118, b: 0.21960784, a: 1}
+    plankton: {r: 1, g: 0.52156866, b: 0.1764706, a: 1}
+    spillColor: {r: 0.48, g: 0.020309476, b: 0.0008741577, a: 0.48}
+    magma: 1
+    catchValue: 365
+    density: 0.053
+    particles: 1.5
+    jellyChance: 0
+    sound: {fileID: 8300000, guid: adfd3559b5fab514c9845233f74b202f, type: 3}
+    volume: 0.34
+    relief: 3.6
+    wavelength: 14
+    coverage: 0.48
+    kelp: 0
+    vegetation:
+    - mesh: {fileID: 8347369991692086016, guid: 8f942124396bf744d833baa7a3232343, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 8787692484927014674, guid: ed667171e5d60dc4fbf0631024830104, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 1
+      abyss: 1
+    structures:
+    - mesh: {fileID: -7869353119565739332, guid: d3f2466a842483641899b5450d68e7ae, type: 3}
+      weight: 1
+      scale: {x: 0.72, y: 1.46}
+      radius: 1.38
+      distance: 38
+      sways: 0
+      spill: 0
+      abyss: 1
+    - mesh: {fileID: 4883258896080565842, guid: fd0d7ed3be316854087c3dbb533e68e0, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 7505648174652623270, guid: 7d01b4e3e259d634a90b547d86cdfadc, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 1
+      abyss: 1
+    details:
+    - mesh: {fileID: -6921698512183801236, guid: 9a14f5a401bbd6345ad6c53df26b96b5, type: 3}
+      weight: 1
+      scale: {x: 0.55, y: 1.16}
+      radius: 0.44
+      distance: 19
+      sways: 0
+      spill: 1
+      abyss: 1
+    groundDensity: 0.84
+    groundCover:
+    - mesh: {fileID: 4365224006811332675, guid: 746707e692d690b45a3a509f7da7eaa2, type: 3}
+      weight: 6
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 7120595411775626783, guid: 67e1c43005fb2844896ffff1a683bc87, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -4400549670013239381, guid: d0cf597b55c086448998b7fb50abf140, type: 3}
+      weight: 1.6
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.5
+      distance: 20
+      sways: 0
+      spill: 1
+      abyss: 0
+    - mesh: {fileID: -2952652879766857331, guid: cbe9691272ec982418b370d690ec62f4, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.54
+      distance: 29
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 5754497708269428061, guid: 9482d3b748a41a245bc31c1eacb271b3, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    landmarks:
+    - mesh: {fileID: 1562360806071580048, guid: acbf21d7669365049b5c93b4c28615d9, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 3.8
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: -5525658180117293651, guid: 42cdce0fc1534b440a677ba9a681d87b, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 3.8
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    fish:
+    - name: Volcanic Rift
+      startsAt: 230
+      length: {x: 0.77, y: 1.8100001}
+      respawnSeconds: 38
+      populations:
+      - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
+        count: 7
+      - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
+        count: 5
+      pearlDepthFraction: 0.32
+      pearlValue: 720
+      pearlCooldown: 84
+    sharks: 1
+    biteDamage: 27
+  - title: Forgotten Civilization
+    minDepth: 330
+    maxDepth: 450
+    requiredTier: 6
+    transition: 8
+    water: {r: 0.07450981, g: 0.3764706, b: 0.3764706, a: 1}
+    fog: {r: 0.02745098, g: 0.18431373, b: 0.20784314, a: 1}
+    ambient: {r: 0.39215687, g: 0.7490196, b: 0.68235296, a: 1}
+    sediment: {r: 0.2509804, g: 0.50980395, b: 0.5058824, a: 1}
+    plankton: {r: 1, g: 0.8745098, b: 0.58431375, a: 1}
+    spillColor: {r: 0.48, g: 0.26800343, b: 0.027746608, a: 0.48}
+    magma: 0
+    catchValue: 550
+    density: 0.043
+    particles: 1
+    jellyChance: 0.26
+    sound: {fileID: 8300000, guid: 07ff3229dba52f74d811beaef2b8bd8e, type: 3}
+    volume: 0.34
+    relief: 2
+    wavelength: 14
+    coverage: 0.57
+    kelp: 0
+    vegetation:
+    - mesh: {fileID: 942655461254267696, guid: 00e0ba7f44ff9ca43981ea92ed513f26, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 3126419393985893251, guid: 789228d9b4e765a4dbe037300fb3f95a, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 1
+      abyss: 1
+    structures:
+    - mesh: {fileID: -7377851596473195450, guid: 6961c9d82659ca24f80642e230437aa3, type: 3}
+      weight: 1
+      scale: {x: 0.72, y: 1.46}
+      radius: 1.38
+      distance: 38
+      sways: 0
+      spill: 0
+      abyss: 1
+    - mesh: {fileID: -4696944502564595355, guid: ae2a3788c98742c4bae61771986617ad, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 1538260724350080475, guid: 3b7109a197682a64e894d4e7f434a251, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 1
+      abyss: 1
+    details:
+    - mesh: {fileID: -919867427109209856, guid: 4ac64d67e771df748980d9756a8bb7da, type: 3}
+      weight: 1
+      scale: {x: 0.55, y: 1.16}
+      radius: 0.44
+      distance: 19
+      sways: 0
+      spill: 1
+      abyss: 1
+    groundDensity: 0.92
+    groundCover:
+    - mesh: {fileID: -2244235598918394633, guid: 9191c7f3d201da44f98715376d1bbed5, type: 3}
+      weight: 4
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 1328607837693330158, guid: f90056919ac79be4fa8e6d864ec02d20, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.7
+      distance: 29
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 6882968106545526620, guid: 361f9f9abae1aa84e83b289b88c6be5c, type: 3}
+      weight: 3
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -5772191518159213489, guid: dba967db723c08f4aaca38c5b6b6ea73, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.5
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 6375912559815005686, guid: 31d16b57eb8f0ea4ebfc6bae71dbffff, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 5754497708269428061, guid: 9482d3b748a41a245bc31c1eacb271b3, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -2952652879766857331, guid: cbe9691272ec982418b370d690ec62f4, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.54
+      distance: 29
+      sways: 1
+      spill: 0
+      abyss: 0
+    landmarks:
+    - mesh: {fileID: 6525226633189791327, guid: 8dc2c9c5f7c3f15468951fdc0912e6d0, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 3.8
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 6740009991900257297, guid: eb814f7d132dc3e44bdebd9994f7aeca, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 3.8
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    fish:
+    - name: Forgotten Civilization
+      startsAt: 330
+      length: {x: 0.83, y: 1.9300001}
+      respawnSeconds: 41
+      populations:
+      - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
+        count: 7
+      - species: {fileID: 11400000, guid: ef7f14ffec1768d49a8a728ced63f7d9, type: 2}
+        count: 5
+      pearlDepthFraction: 0.32
+      pearlValue: 980
+      pearlCooldown: 84
+    sharks: 0
+    biteDamage: 30
+  - title: Dark Lands
+    minDepth: 450
+    maxDepth: 0
+    requiredTier: 7
+    transition: 8
+    water: {r: 0.0627451, g: 0.047058824, b: 0.12156863, a: 1}
+    fog: {r: 0.03137255, g: 0.023529412, b: 0.078431375, a: 1}
+    ambient: {r: 0.3372549, g: 0.12941177, b: 0.25882354, a: 1}
+    sediment: {r: 0.26666668, g: 0.15294118, b: 0.26666668, a: 1}
+    plankton: {r: 1, g: 0.14117648, b: 0.21568628, a: 1}
+    spillColor: {r: 0.2190773, g: 0.0011655436, b: 0.010185124, a: 0.48}
+    magma: 0
+    catchValue: 830
+    density: 0.069
+    particles: 0.43
+    jellyChance: 0
+    sound: {fileID: 8300000, guid: b71caf002dbaf5e4fb644e1f04a24f31, type: 3}
+    volume: 0.49
+    relief: 4
+    wavelength: 14
+    coverage: 0.34
+    kelp: 0
+    vegetation:
+    - mesh: {fileID: 3524307482533371837, guid: fd982bf14750347409af23dd5ed2b50b, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 0
+      abyss: 1
+    - mesh: {fileID: 5012297053149344006, guid: 6eee9c1ca63eb21408834d3efbe1ef05, type: 3}
+      weight: 1
+      scale: {x: 0.52, y: 1.16}
+      radius: 0.39
+      distance: 23
+      sways: 1
+      spill: 0
+      abyss: 1
+    structures:
+    - mesh: {fileID: 6038130046734297481, guid: d5b1f2d8de4b4b542ae6f8fefe37e58b, type: 3}
+      weight: 1
+      scale: {x: 0.72, y: 1.46}
+      radius: 1.38
+      distance: 38
+      sways: 0
+      spill: 0
+      abyss: 1
+    - mesh: {fileID: 2992425217918574588, guid: 61a07fb1a221b254c9402407ce2c931a, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 0
+      abyss: 1
+    - mesh: {fileID: 2343049872028537872, guid: d29b07606b751ae40a597c0a9acd96d5, type: 3}
+      weight: 1
+      scale: {x: 0.74, y: 1.48}
+      radius: 0.97
+      distance: 35
+      sways: 0
+      spill: 0
+      abyss: 1
+    details:
+    - mesh: {fileID: -4587335659917097230, guid: 0d9517a53687bc94c842307824cf6369, type: 3}
+      weight: 1
+      scale: {x: 0.55, y: 1.16}
+      radius: 0.44
+      distance: 19
+      sways: 0
+      spill: 0
+      abyss: 1
+    groundDensity: 0.71
+    groundCover:
+    - mesh: {fileID: -1371065365023091770, guid: a5cda214c622bbd46a40b3c56e11cfdb, type: 3}
+      weight: 6
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 7120595411775626783, guid: 67e1c43005fb2844896ffff1a683bc87, type: 3}
+      weight: 2
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: -2122720942175676705, guid: af550e0f5b8162242a437bccdea8f7dc, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.54
+      distance: 29
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 7791025647335514271, guid: 715834fb2ea87704bb6c41a6f080990b, type: 3}
+      weight: 3
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.3
+      distance: 20
+      sways: 1
+      spill: 0
+      abyss: 0
+    - mesh: {fileID: 944441132355737135, guid: 95ea7244c97d07d448c691815fc2708f, type: 3}
+      weight: 1
+      scale: {x: 0.68, y: 1.21}
+      radius: 0.39
+      distance: 20
+      sways: 0
+      spill: 0
+      abyss: 0
+    landmarks:
+    - mesh: {fileID: 5320374457290626165, guid: 282c14533fc2d0040994d495098dce4c, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 3.8
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    - mesh: {fileID: 8590033052571677917, guid: 84debb6ba53c12d4ab92df264793429b, type: 3}
+      weight: 1
+      scale: {x: 0.85, y: 1.16}
+      radius: 3.8
+      distance: 49
+      sways: 0
+      spill: 1
+      abyss: 1
+    fish:
+    - name: Dark Lands
+      startsAt: 450
+      length: {x: 0.89, y: 2.05}
+      respawnSeconds: 44
+      populations:
+      - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
+        count: 7
+      - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
+        count: 5
+      pearlDepthFraction: 0.32
+      pearlValue: 1380
+      pearlCooldown: 84
+    sharks: 1
+    biteDamage: 33

@@ -44,6 +44,11 @@ namespace BelowTheSurface.Boats
         [SerializeField] private int[] crownfinStoragePrices = { 3500, 8500 };
         internal Texture2D CrownfinPreview => crownfinPreview;
         internal int CrownfinPrice => crownfinPrice;
+        internal int HullTier => HasCrownfin ? 2 : 1;
+        internal static string HullName(int tier) => tier switch
+        {
+            1 => "Tidefin", 2 => "Crownfin", _ => $"boat tier {tier}"
+        };
         internal bool HasCrownfin => Storage.crownfin;
         internal int CrownfinStorageLevel(Hold hold) => Mathf.Clamp(hold.crownfinStorageLevel, 0, CrownfinStorageMax);
         private int CrownfinStorageMax => Mathf.Max(0, Mathf.Min(crownfinStoragePrices.Length, crownfinCapacities.Length - 1));

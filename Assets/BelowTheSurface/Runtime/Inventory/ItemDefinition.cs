@@ -80,6 +80,24 @@ namespace BelowTheSurface.Inventory
                 FishRarity.Exceptional => 2.2f,
                 _ => 1f
             };
+            var catalog = Ocean.BiomeCatalog.Current;
+            if (catalog)
+            {
+                var area = catalog.At(depthMetres);
+                if (area.catchValue > 0 && area.fish.Length > 0)
+                {
+                    var band = area.fish[0];
+                    foreach (var zone in area.fish)
+                        if (depthMetres >= zone.startsAt) band = zone;
+                    // Bound both quality and size. Keep old saved specimens at their recorded price.
+                    float size = Mathf.InverseLerp(band.length.x, band.length.y, lengthMetres);
+                    float quality = Mathf.InverseLerp(6, 185, baseFishPrice * premium);
+                    float end = area.maxDepth > 0 ? area.maxDepth : area.minDepth + 300;
+                    float depth = Mathf.InverseLerp(area.minDepth, end, depthMetres);
+                    float factor = .80f + .20f * size + .16f * quality + .04f * depth;
+                    return Mathf.Max(1, Mathf.RoundToInt(area.catchValue * factor));
+                }
+            }
             float depthBonus = 1f + Mathf.Min(depthMetres, 300f) * .01f;
             return Mathf.Max(1, Mathf.RoundToInt(baseFishPrice * premium * depthBonus * lengthMetres / .45f));
         }

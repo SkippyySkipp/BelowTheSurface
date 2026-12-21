@@ -17,7 +17,7 @@ Shader "BelowTheSurface/LanternJellies"
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float _JellyTime, _Haze;
+                float _JellyTime, _Haze, _JellyRange;
             CBUFFER_END
 
             struct Input { float3 p:POSITION; float3 uv:TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -49,7 +49,7 @@ Shader "BelowTheSurface/LanternJellies"
                 float3 centre = origin + float3(.62*sin(drift), .36*cos(drift*.78) - .06*cos(beat), .36*cos(drift));
                 float d = distance(centre, GetCameraPositionWS());
                 float fog = d * _Haze;
-                float fade = smoothstep(.55, 1.9, d) * (1 - smoothstep(14, 23, d)) * exp(-.45 * fog * fog);
+                float fade = smoothstep(.55, 1.9, d) * (1 - smoothstep(.61*_JellyRange, _JellyRange, d)) * exp(-.45 * fog * fog);
                 half3 tint = lerp(half3(.08,.97,1), half3(.87,.33,1), .5 + .5*sin(seed*.57));
                 o.light = tint * fade * (.52 + .45*pulse);
                 o.pos = TransformWorldToHClip(centre + TransformObjectToWorldDir(p, false));

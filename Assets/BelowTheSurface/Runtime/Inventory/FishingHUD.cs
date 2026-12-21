@@ -71,7 +71,7 @@ namespace BelowTheSurface.Inventory
             sellAll.gameObject.SetActive(false);
             foreach (var row in rows) row.sell.gameObject.SetActive(false);
             if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
-            InteractionText.Apply(region, 26, 238, 1.45f);
+            InteractionText.Apply(region, 26, 365, 1.45f);
             InteractionText.Apply(discovery, 28, 640, 1.6f);
             if (profile.Boat && profile.HoseAnchor) BuildSigns();
             UpdateBalance();
@@ -230,12 +230,17 @@ namespace BelowTheSurface.Inventory
                         access += (access.Length == 0 ? "Unlocks " : " + ") + area.title;
                 }
             }
-            Preview(preview.icon, $"{active.displayName}  ·  {zone}  ·  {limit:0.#} m  ·  {active.resistance:0.#} bar",
+            bool boatReady = profile.Boat && profile.Boat.HullTier >= preview.requiredBoatTier;
+            string rating = float.IsPositiveInfinity(limit) ? "Unlimited depth" : $"{limit:0.#} m  ·  {active.resistance:0.#} bar";
+            string nextRating = float.IsPositiveInfinity(nextLimit) ? $"Unlimited depth   ·   Closed circuit from {preview.safeDepth:0} m" :
+                $"{preview.resistance:0.#} bar   ·   Safe to {preview.safeDepth:0.#} m   ·   Limit {nextLimit:0.#} m";
+            Preview(preview.icon, $"{active.displayName}  ·  {zone}  ·  {rating}",
                 $"Tier {preview.tier}   {preview.displayName}",
-                $"{preview.description}\n{preview.resistance:0.#} bar   ·   Safe to {preview.safeDepth:0.#} m   ·   Limit {nextLimit:0.#} m\n{access}",
+                $"{preview.description}\n{nextRating}\n{access}",
                 nextSuit == null ? "Equipped" : $"Buy and equip   ${preview.price:N0}",
-                nextSuit != null && profile.Level >= preview.requiredLevel && profile.Balance >= preview.price);
-            note.text = nextSuit == null ? $"Oxygen efficiency   {active.oxygenEfficiency:0.##}×" :
+                nextSuit != null && boatReady && profile.Level >= preview.requiredLevel && profile.Balance >= preview.price);
+            note.text = !boatReady && nextSuit != null ? $"Requires {Boats.BoatPrefab.HullName(preview.requiredBoatTier)}   ·   Level {preview.requiredLevel}" :
+                nextSuit == null ? $"Oxygen efficiency   {active.oxygenEfficiency:0.##}×" :
                 $"Requires level {preview.requiredLevel}   ·   Oxygen efficiency {preview.oxygenEfficiency:0.##}×";
         }
 
@@ -288,6 +293,11 @@ namespace BelowTheSurface.Inventory
         {
             bool available = (i == 0 || profile.GearAvailable) && (!pump || profile.HasVacuum);
             bool complete = level >= max;
+            if (food && i == 3 && !complete && !profile.CanUpgradeAttractor)
+            {
+                detail = $"Requires {Boats.BoatPrefab.HullName(profile.AttractorHull)}   ·   {profile.NextRange:0} m range";
+                available = false;
+            }
             listings[i].Set(GearIcon(i == 3 ? 0 : (deck ? 7 : pump ? 4 : 1) + i),
                 $"{name}    <color=#FFC375>{level} / {max}</color>", detail,
                 complete ? "Owned" : $"${cost:N0}", complete ? "Max" : "Buy",
@@ -550,8 +560,21 @@ namespace BelowTheSurface.Inventory
                 region.color = Color.Lerp(Color.white, new Color(1,.39f,.18f), stress);
                 region.text = profile.OverLimit ? "VISOR CRACKING!  ASCEND" : stress > .04f
                     ? (stress > .98f ? "Pressure limit" : "High pressure") + $"  {profile.DepthLimit:0.#} m"
-                    : BiomeCatalog.Current.At(profile.PressureDepth).title;
+                    : DiveRegion();
             }
+        }
+
+        private string DiveRegion()
+        {
+            string title = BiomeCatalog.Current.At(profile.PressureDepth).title;
+            if (profile.Suit.tier < 3 || profile.PressureDepth < 6) return title;
+            Vector3 here = profile.transform.position;
+            Vector2 shaft = Seafloor.NearestShaft(here);
+            var course = new Vector3(shaft.x - here.x, 0, shaft.y - here.z);
+            if (course.sqrMagnitude < 64) return title;
+            float turn = Vector3.SignedAngle(profile.transform.forward, course, Vector3.up);
+            string heading = Mathf.Abs(turn) < 15 ? "ahead" : Mathf.Abs(turn) > 157 ? "behind" : turn < 0 ? "left" : "right";
+            return $"{title}   ·   Rift {course.magnitude:0}m {heading}";
         }
 
         public void Show(bool sell)

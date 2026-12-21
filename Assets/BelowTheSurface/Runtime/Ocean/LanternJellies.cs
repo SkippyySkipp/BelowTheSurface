@@ -4,12 +4,14 @@ using UnityEngine.Rendering;
 
 namespace BelowTheSurface.Ocean
 {
-    // A moving 3x3x3 window of deterministic shoals. The GPU pulses each bell
+    // A moving, quality-dependent window of deterministic shoals. The GPU pulses each bell
     // on the wave clock, so clients share the same display without packets.
     internal sealed class LanternJellies : MonoBehaviour
     {
         private const float Cell = 24, FirstDepth = 0;
-        private readonly Matrix4x4[] shoals = new Matrix4x4[81];
+        // High covers five cells per axis, with at most three bells in each.
+        private readonly Matrix4x4[] shoals = new Matrix4x4[5*5*5*3];
+        private int radius;
         private Vector3Int previous;
         private float previousSea = float.NaN;
         private int count, lastSeed;
@@ -34,12 +36,16 @@ namespace BelowTheSurface.Ocean
                 mesh = MakeJelly();
             }
             var cell = Vector3Int.FloorToInt(new Vector3(eye.x, sea - eye.y - FirstDepth, eye.z) / Cell);
-            if (cell != previous || previousSea != sea || lastSeed != ocean.FloorSeed)
+            int quality = OceanRenderer.SceneryQuality;
+            int reach = quality == 2 ? 2 : 1;
+            if (cell != previous || previousSea != sea || lastSeed != ocean.FloorSeed || reach != radius)
             {
+                radius = reach;
                 lastSeed = ocean.FloorSeed;
                 Populate(cell, sea);
             }
             if (count == 0) return;
+            glow.SetFloat("_JellyRange",quality == 2 ? 48 : quality == 1 ? 23 : 14);
             glow.SetFloat("_JellyTime", ocean.WaveTime);
             glow.SetFloat("_Haze", RenderSettings.fog ? RenderSettings.fogDensity : 0);
             var batch = new RenderParams(glow) { camera = viewer, layer = gameObject.layer,
@@ -52,9 +58,9 @@ namespace BelowTheSurface.Ocean
             previous = cell;
             previousSea = sea;
             count = 0;
-            for (int x = cell.x - 1; x <= cell.x + 1; x++)
-            for (int y = Mathf.Max(0, cell.y - 1); y <= cell.y + 1; y++)
-            for (int z = cell.z - 1; z <= cell.z + 1; z++)
+            for (int x = cell.x - radius; x <= cell.x + radius; x++)
+            for (int y = Mathf.Max(0, cell.y - radius); y <= cell.y + radius; y++)
+            for (int z = cell.z - radius; z <= cell.z + radius; z++)
             {
                 uint seed = unchecked((uint)(x * 73856093 ^ y * 19349663 ^ z * 83492791 ^ lastSeed ^ 321773));
                 float Roll()
