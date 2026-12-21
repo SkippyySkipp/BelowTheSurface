@@ -101,6 +101,15 @@ namespace BelowTheSurface.Inventory
             if (!Near(Station.Gear)) return false;
             switch (action)
             {
+                case "bellMove":
+                    return Boat.Bell.Command(Boat, slot);
+                case "bellBuy":
+                    if (!Boat.HasCrownfin || Boat.HasBell || Boat.Bell.Blocked || slot != 0 || Boat.bellPrice <= 0 ||
+                        Balance < Boat.bellPrice) return false;
+                    data.balance -= Boat.bellPrice;
+                    Boat.Storage.divingBell = true;
+                    Boat.SaveHold();
+                    break;
                 case "refrigerate":
                     int price = Boat.ChillPrice;
                     if (!Boat.HasCrownfin || slot != Boat.ChillLevel || price <= 0 || Balance < price) return false;

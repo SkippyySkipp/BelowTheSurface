@@ -59,6 +59,17 @@ namespace BelowTheSurface.Multiplayer
                 host.WinchUntil = WinchKey ? Time.unscaledTime + .2f : 0;
                 if (HookKey) ToggleHook(host);
             }
+            if (boat.HasCrownfin)
+            {
+                bool occupied = false;
+                foreach (var peer in peers.Values)
+                    if (!peer.Diver.Health.IsDead && boat.Bell.Near(boat, peer.Diver.Motor.transform.position))
+                    {
+                        occupied = true;
+                        break;
+                    }
+                boat.Bell.Tick(boat, occupied);
+            }
             UpdateWinch();
             if (!peers.TryGetValue(rescueTarget, out var target) || !target.CanRescue())
             {
@@ -119,7 +130,7 @@ namespace BelowTheSurface.Multiplayer
                 var motor = peer.Diver.Motor;
                 motor.DeckWork = 0;
                 if (peer.Diver.Health.IsDead) motor.Hooked = false;
-                if (peer.WinchUntil <= Time.unscaledTime || peer.Diver.Health.IsDead || peer.Diver.Profile.Focus != Station.Anchor)
+                if (boat.Bell.Out || peer.WinchUntil <= Time.unscaledTime || peer.Diver.Health.IsDead || peer.Diver.Profile.Focus != Station.Anchor)
                 {
                     peer.FinishedStroke = false;
                     continue;
@@ -154,7 +165,7 @@ namespace BelowTheSurface.Multiplayer
                     (candidates.Count > 1 ? "\n[Q] Next Diver" : string.Empty) + $"\n{clip}";
             }
             else if (local.Profile.Focus == Station.Anchor)
-                hint = boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold E to raise anchor" : "Hold E to drop anchor";
+                hint = boat.Bell.Out ? "Raise the diving bell first" : boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold E to raise anchor" : "Hold E to drop anchor";
             else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Rescue available at stern winch";
             local.Interaction.RescueHint = hint;
         }
@@ -322,6 +333,8 @@ namespace BelowTheSurface.Multiplayer
                 case "weights":
                 case "buyOptic":
                 case "equipOptic":
+                case "bellBuy":
+                case "bellMove":
                 case "refrigerate":
                 case "silentFins":
                 case "autoRescue":
@@ -416,6 +429,7 @@ namespace BelowTheSurface.Multiplayer
                 floorSeed = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.FloorSeed : 0,
                 weatherStart = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.WeatherStart : 0,
                 manualTarget = rescueTarget,
+                bellDepth = boat.Bell.Depth, bellDirection = boat.Bell.Direction, bellBlocked = boat.Bell.Blocked,
                 anchorDown = boat.AnchorDown, anchorBottom = anchorBottom, direction = boat.WinchDirection,
                 dive = dive, fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
             int index = 0;
@@ -472,7 +486,7 @@ namespace BelowTheSurface.Multiplayer
                 SendTo(id, new CoopState { type = "cargo", cargo = cargo, boatGear = new Boats.BoatPrefab.Hold
                 {
                     deckLit = gear.deckLit, floodLit = gear.floodLit, chillLevel = gear.chillLevel,
-                    crownfin = gear.crownfin, revision = gear.revision, rescueLevel = gear.rescueLevel,
+                    crownfin = gear.crownfin, divingBell = gear.divingBell, revision = gear.revision, rescueLevel = gear.rescueLevel,
                     dropLevel = gear.dropLevel, reelLevel = gear.reelLevel
                 } });
                 peer.SentCargo = cargo.revision;

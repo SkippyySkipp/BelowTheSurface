@@ -370,6 +370,9 @@ namespace BelowTheSurface.Multiplayer
             frames.Add(state);
             world = state;
             boat.AnchorDown = state.anchorDown;
+            boat.Bell.Depth = Mathf.Max(Boats.DivingBell.Dock, state.bellDepth);
+            boat.Bell.Direction = state.bellDirection;
+            boat.Bell.Blocked = state.bellBlocked;
             anchorBottom = state.anchorBottom;
             boat.WinchDirection = state.direction;
             rescueTarget = state.manualTarget;

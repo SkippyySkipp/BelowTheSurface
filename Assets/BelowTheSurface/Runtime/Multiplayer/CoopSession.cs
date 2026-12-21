@@ -292,7 +292,9 @@ namespace BelowTheSurface.Multiplayer
         // Let the hull upgrade and the network snapshot finish before posing the rig.
         private void LateUpdate()
         {
-            if (server || !boat) return;
+            if (!boat) return;
+            boat.Bell.Display(boat);
+            if (server) return;
             if (!bronze) PrepareBowVisuals();
             if (!drum || !anchorHead) return;
             anchorVisual = Mathf.MoveTowards(anchorVisual, boat.AnchorDown, Time.deltaTime * 2);
@@ -337,6 +339,7 @@ namespace BelowTheSurface.Multiplayer
             if (anglerScare) Destroy(anglerScare);
             if (school) school.FoodScattered -= Distract;
             anchorRope?.Dispose();
+            if (boat) boat.Bell.Dispose();
             if (bronze) Destroy(bronze);
             socket?.Dispose();
             if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }
