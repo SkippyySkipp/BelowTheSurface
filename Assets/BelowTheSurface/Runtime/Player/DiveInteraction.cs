@@ -53,6 +53,7 @@ namespace BelowTheSurface.Player
         private float feedbackUntil;
         private FishingHUD hud;
         private ItemDefinition targetItem;
+        private bool aimingAtFish;
         private string feedback, boardHint, catchHint, marketHint, pickupHint;
         public System.Action<bool> OnlineAction { get; set; }
 
@@ -69,8 +70,22 @@ namespace BelowTheSurface.Player
             pickupHint = $"[ {interact} ]   Pick up";
         }
 
+        private void OnGUI()
+        {
+            if (Event.current.type != EventType.Repaint || !motor || !motor.enabled || motor.ServerControlled ||
+                motor.RemoteAvatar || motor.MenuOpen || inventory.IsOpen || Cursor.lockState != CursorLockMode.Locked) return;
+
+            int x = Screen.width / 2, y = Screen.height / 2;
+            Color previous = GUI.color;
+            GUI.color = aimingAtFish ? Color.red : Color.white;
+            GUI.DrawTexture(new Rect(x - 6, y - 1, 12, 2), Texture2D.whiteTexture);
+            GUI.DrawTexture(new Rect(x - 1, y - 6, 2, 12), Texture2D.whiteTexture);
+            GUI.color = previous;
+        }
+
         private void LateUpdate()
         {
+            aimingAtFish = false;
             if (motor.Climbing) { Show(null); return; }
             if (inventory.MenuOpen && (!hud || !hud.Open)) return;
             var keyboard = Keyboard.current;
@@ -125,6 +140,7 @@ namespace BelowTheSurface.Player
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
             if (school && school.FindDrop(eye, reach, minDot, out int drop, profile) is ItemDefinition dropped)
             {
+                aimingAtFish = dropped.IsFish;
                 if (pressed && OnlineAction != null) { OnlineAction(false); return; }
                 Show(!pressed ? $"{pickupHint} {dropped.DisplayName}" : PickUp(drop));
                 return;
@@ -153,6 +169,7 @@ namespace BelowTheSurface.Player
             }
             int target = school && vitals.HeadUnderwater
                 ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
+            aimingAtFish = target >= 0;
             if (target >= 0 && targetItem != school.SpeciesAt(target))
             {
                 targetItem = school.SpeciesAt(target);

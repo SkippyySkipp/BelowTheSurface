@@ -111,6 +111,7 @@ namespace BelowTheSurface.Player
         private Quaternion previousPlatformRotation;
         private bool skipLookThisFrame;
         private bool menuOpen;
+        private bool recaptureAfterMenu;
         private float simulationTime, stepSeconds;
         public int BoardingRevision { get; private set; }
         public Vector3 Velocity => movementVelocity;
@@ -332,7 +333,9 @@ namespace BelowTheSurface.Player
         public void SetMenuOpen(bool open)
         {
             menuOpen = open;
-            if (!ServerControlled) SetCursorLocked(!open && enabled);
+            if (ServerControlled || RemoteAvatar) return;
+            recaptureAfterMenu = !open && enabled;
+            SetCursorLocked(recaptureAfterMenu && Application.isFocused);
         }
 
         public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds)
@@ -365,6 +368,14 @@ namespace BelowTheSurface.Player
 
         private void HandleCursor()
         {
+            // Escape can unlock the Editor cursor after the menu has already closed.
+            if (recaptureAfterMenu && Application.isFocused && Keyboard.current?.escapeKey.isPressed != true)
+            {
+                recaptureAfterMenu = false;
+                SetCursorLocked(true);
+                skipLookThisFrame = true;
+                return;
+            }
             Mouse mouse = Mouse.current;
             // A click reaches this component only while the game window has focus.
             if (Application.isFocused && mouse != null && mouse.leftButton.wasPressedThisFrame && Cursor.lockState != CursorLockMode.Locked)
