@@ -19,6 +19,8 @@ namespace BelowTheSurface.Inventory
             [Tooltip("Gauge pressure in bar. Each bar supports ten metres of seawater.")]
             [Min(.1f)] public float resistance;
             [Min(.1f)] public float oxygenEfficiency = 1;
+            [Tooltip("A full suit supplies a replacement mesh at every Brassfin joint.")]
+            public bool replacesBody;
             public GameObject model;
             public Material finish;
             public Texture2D icon;
@@ -45,9 +47,13 @@ namespace BelowTheSurface.Inventory
         {
             if (index < 1 || index >= suits.Length) return false;
             var next = suits[index];
+            var previous = suits[index-1];
+            // Both endgame suits have unlimited depth. The next must actually improve life support.
+            bool improvedCircuit = previous.pressureBalanced && next.pressureBalanced &&
+                next.safeDepth <= previous.safeDepth && next.oxygenEfficiency > previous.oxygenEfficiency;
             return !string.IsNullOrWhiteSpace(next.id) && Index(next.id) == index &&
-                next.tier == suits[index-1].tier+1 && next.price > 0 &&
-                next.Limit > suits[index-1].Limit && next.safeDepth < next.Limit;
+                next.tier == previous.tier+1 && next.price > 0 &&
+                (next.Limit > previous.Limit || improvedCircuit) && next.safeDepth < next.Limit;
         }
     }
 }

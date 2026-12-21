@@ -69,6 +69,8 @@ namespace BelowTheSurface.Multiplayer
         public FishSchool.DropPose[] drops;
         public CoopSlot[] slots;
         public FishingProfile.Discovery[] journal;
+        public FishingProfile.Survey[] surveys;
+        public string surveyedKey;
         public Vector3 catchPoint;
     }
 }

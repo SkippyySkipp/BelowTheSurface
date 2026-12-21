@@ -126,6 +126,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 half3 albedo = i.tint.rgb*(.85+.082*ripple+.028*sin(q.y*29+7*ripple)+.12*mottling);
                 half glow = 0;
                 half2 bed = 0;
+                half ground = _Colony > .5 ? 1 : i.tint.a;
                 if (_Colony > .5)
                 {
                     // Softly clear close-up leaves from the camera without a transparent pass.
@@ -180,25 +181,33 @@ Shader "BelowTheSurface/Tidal Garden"
                     half3 shale = lerp(half3(.045,.035,.105),half3(.055,.15,.16),sun);
                     shale *= .79+.22*sin(p.y*4+mottling)+.16*mottling;
                     bed = SAMPLE_TEXTURE2D(_Footprint,sampler_Footprint,frac(p.xz/24)).rg;
-                    bed *= 1-_LowDetail*smoothstep(10,21,dist);
+                    bed *= ground*(1-_LowDetail*smoothstep(10,21,dist));
                     // Two scales of the same seamless print break up the sediment.
                     float2 flow = float2(.86*q.x+.52*q.y,-.52*q.x+.86*q.y);
+                    float wall = 1-smoothstep(.12,.62,abs(n.y));
+                    float2 face = float2(.76*p.x+.85*p.z,p.y+.07*mottling);
+                    flow = lerp(flow,face,wall);
                     half3 wash = SAMPLE_TEXTURE2D(_Brush,sampler_Brush,flow*.063).rgb-.5;
-                    float2 fine = q*.224 + .17*wash.g + .026*sin(flow.yx*1.54);
+                    float2 fine = lerp(q,face,wall)*.224 + .17*wash.g + .026*sin(flow.yx*1.54);
                     half3 brush = SAMPLE_TEXTURE2D(_Brush,sampler_Brush,fine).rgb-.5;
                     float strata = flow.y*8.7 + sin(flow.x*2.14) + mottling + 4*wash.g;
                     float lip = smoothstep(.52,.98,sin(strata)) * smoothstep(-.18,.13,brush.g);
                     float carve = smoothstep(.61,.98,sin(strata-.94)) * smoothstep(-.2,.24,brush.g);
                     float grit = brush.b+.36*wash.b;
                     float stroke = brush.r+.46*wash.r;
-                    float shelf = smoothstep(.31,.91,n.y+.11*mottling);
+                    float shelf = ground*smoothstep(.31,.91,n.y+.11*mottling);
                     float deposit = smoothstep(-.13,.24,.63*wash.g+brush.g+.08*mottling);
                     half3 sand = lerp(albedo*half3(.61,.78,.88),albedo*half3(1.21,1.07,.91),deposit);
                     shale *= .96+.37*brush.g+.33*wash.g;
+                    // Layered, cool rock below the shelf. Keep the sand, contact
+                    // shadows and luminous deposits on the inhabited side.
+                    float seam = sin(p.y*2.7 + .9*mottling + 2*wash.g);
+                    half3 rock = (.58*shale + .28*i.tint.rgb) * (.93 + .18*seam + .25*wash.g);
+                    shale = lerp(rock,shale,ground);
                     albedo = lerp(shale,sand,shelf);
                     albedo *= 1+.83*stroke+.52*grit+.18*lip-.21*carve;
                     float fleck = smoothstep(.12,.37,grit) + smoothstep(.18,.42,stroke)*.62;
-                    albedo += (.26*fleck+.028*lip)*half3(1,.76,.43);
+                    albedo += (.26*fleck+.028*lip)*lerp(half3(.13,.22,.28),half3(1,.76,.43),ground);
                     albedo *= 1-.44*smoothstep(.12,.43,-grit);
                     albedo = max(albedo,0);
                 }
@@ -213,7 +222,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 lit += half3(.54,.94,1)*caustic*.16*light;
                 lit *= 1 - bed.r * half3(.96,.83,.69);
                 lit += bed.g * (1-.65*bed.r) * _Spill.rgb*(.91+.09*sin(t+p.z));
-                if (_Magma > 0)
+                if (_Magma > 0 && ground > 0)
                 {
                     // Darkening crust forms over a hotter, drifting current below the cracks.
                     float2 warp = float2(sin(q.y*1.19+mottling), cos(q.x*1.51+q.y*.79));
@@ -222,7 +231,7 @@ Shader "BelowTheSurface/Tidal Garden"
                     float heat = saturate(.64 + .21*sin(q.y*2-t*1.28) + .24*mottling + .09*ripple);
                     float fissure = 1-smoothstep(.006,.018+heat*.111,vein);
                     lit *= .59+.32*vein;
-                    lit += _Magma * heat * (half3(.39,.023,.004)*exp2(-vein*4) +
+                    lit += ground * _Magma * heat * (half3(.39,.023,.004)*exp2(-vein*4) +
                         fissure*half3(2.1,.22+.23*heat,.012));
                 }
                 float visibility = exp2(-pow(dist*max(.037,unity_FogParams.x*.78),2));

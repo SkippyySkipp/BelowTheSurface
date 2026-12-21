@@ -1,0 +1,408 @@
+using UnityEngine;
+using BelowTheSurface.Inventory;
+using static UnityEngine.Mathf;
+using Motion = BelowTheSurface.Player.DiveInteraction.Motion;
+
+namespace BelowTheSurface.Player
+{
+    public sealed partial class FirstPersonBodyVisuals
+    {
+        private float leftGrip, rightGrip;
+        private bool pullingLine;
+        private const float TreatmentSeconds = 1.64f;
+        private Transform kit, pad, wrap, liftedItem;
+        private Transform liftFrame;
+        private Vector3 liftPoint, liftScale;
+        private Material dressings;
+        private Texture2D weave;
+        private Mesh rollMesh, wrapMesh;
+        private float dressedAt = -10;
+        private static Vector3 Palm(float side) => new Vector3(-side*.027f, -.105f, .004f);
+
+        // The glove shells are rigid, but the four fingers below the knuckle seam can
+        // bend around a shaft. Keep the original atlas, seams, metal plates and cuffs.
+        private sealed class FingerCurl
+        {
+            private MeshFilter filter;
+            private Mesh mesh;
+            private Vector3[] rest, positions, normals, baseNormals;
+            private Vector4[] tangents, baseTangents;
+            private float previous = -1;
+            public void Dispose()
+            {
+                if (mesh) Object.Destroy(mesh);
+                mesh = null;
+            }
+
+            public void Set(Transform glove, float side, float amount)
+            {
+                if (!filter) filter=glove.GetComponent<MeshFilter>();
+                if (filter.sharedMesh!=mesh)
+                {
+                    Dispose();
+                    var source=filter.sharedMesh;
+                    if (!source || !source.isReadable) return;
+                    mesh=Object.Instantiate(source);
+                    mesh.MarkDynamic();
+                    filter.sharedMesh=mesh;
+                    rest=mesh.vertices;
+                    positions=mesh.vertices;
+                    baseNormals=mesh.normals;
+                    normals=mesh.normals;
+                    baseTangents=mesh.tangents;
+                    tangents=mesh.tangents;
+                    previous=-1;
+                }
+                if (!mesh || Abs(previous-amount)<.002f) return;
+                previous=amount;
+                for(int i=0;i<rest.Length;i++)
+                {
+                    Vector3 p=rest[i];
+                    if (p.y>-.069f) continue;
+                    bool thumb=side*p.x<-.041f && p.z>.013f;
+                    float roll=thumb ? 26*Ease(.065f,.116f,-p.y) : 88*Ease(.085f,.153f,-p.y);
+                    Quaternion curl=Quaternion.AngleAxis((thumb?side:-side)*roll*amount,Vector3.forward);
+                    var pivot=thumb ? new Vector3(-.048f*side,-.072f,0) : new Vector3(.017f*side,-.109f,0);
+                    positions[i]=pivot+curl*(p-pivot);
+                    normals[i]=curl*baseNormals[i];
+                    if(i<baseTangents.Length)
+                    {
+                        var tangent=baseTangents[i];
+                        var xyz=curl*new Vector3(tangent.x,tangent.y,tangent.z);
+                        tangents[i]=new Vector4(xyz.x,xyz.y,xyz.z,tangent.w);
+                    }
+                }
+                mesh.vertices=positions;
+                mesh.normals=normals;
+                if (tangents.Length!=0) mesh.tangents=tangents;
+            }
+        }
+
+        private void Reach(Side arm, Vector3 target, Quaternion wrist, float weight, float curl)
+        {
+            weight = Clamp01(weight);
+            if(weight<=0) return;
+            float side = arm==right ? 1 : -1;
+            Vector3 goal=target-wrist*(Palm(side)*bodyScale);
+            Quaternion hand=Quaternion.Slerp(arm.glove.rotation,wrist,weight);
+            Vector3 pole = body.right*(side*.74f) - transform.up - transform.forward*.46f;
+            Solve(arm.sleeve,arm.forearm,arm.glove,Vector3.Lerp(arm.glove.position,goal,weight),pole);
+            arm.glove.rotation=hand;
+            if(side>0) rightGrip=Lerp(rightGrip,curl,weight);
+            else leftGrip=Lerp(leftGrip,curl,weight);
+        }
+
+        private static float ScoopYaw(float t) =>
+            26*Ease(0,.13f,t)-63*Ease(.13f,.41f,t)+37*Ease(.41f,.77f,t);
+
+        private void AnimateHands(float dt, float pitch, float task, bool crank)
+        {
+            leftGrip=rightGrip=.12f*(1-swim)+.27f*run;
+            pullingLine=false;
+            bool climb=movement.Climbing;
+            bool busy=climb || task>.01f;
+            if (busy && motion==Motion.Treat) actionStart=-10;
+            bool treating=Treating;
+            if (liftedItem && (busy || motion!=Motion.Grab || Age>=.8f))
+            {
+                liftedItem.gameObject.SetActive(false);
+                Destroy(liftedItem.gameObject);
+                liftedItem=null;
+            }
+            if (wrap)
+            {
+                if (treating && Age>=.78f) dressedAt=actionStart;
+                float elapsed=Time.time-dressedAt;
+                float width=Pulse(.78f,1.03f,5.75f,6.15f,elapsed);
+                wrap.gameObject.SetActive(!occluded && width>0);
+                if (width>0) wrap.localScale=new Vector3(1,width,1);
+            }
+            if (kit) kit.gameObject.SetActive(treating && !occluded);
+            if (pad) pad.gameObject.SetActive(treating && !occluded && Age>.34f && Age<1.42f);
+            if (held && held.gameObject.activeSelf != (!HandsBusy && !occluded))
+                held.gameObject.SetActive(!HandsBusy && !occluded);
+            draw=MoveTowards(draw,busy || (treating && !HoldingKit) ? 0 : 1,dt*4.8f);
+            float aim=Clamp(pitch,-72,75);
+            Quaternion facing=transform.rotation;
+            Quaternion sight=facing*Quaternion.Euler(aim,0,0);
+            // Use a virtual eye for replicas so tool arcs also follow their replicated look.
+            Vector3 eye=ThirdPerson ? harness.position+Vector3.up*.54f+transform.forward*.06f : view.position;
+            bool vacuum=ThirdPerson ? NetworkVacuum : profile.VacuumInHand;
+            if (climb) Mantle();
+            else if (busy) WorkDeck(task,crank);
+            else if (treating) Treat(eye,sight);
+            else
+            {
+                if(held) Carry(eye,sight,pitch);
+                if(vacuum)
+                {
+                    float pulse = motion==Motion.Vacuum ? Pulse(0,.12f,.15f,.37f,Age) : 0;
+                    Reach(left,eye+sight*new Vector3(-.29f,-.26f,.54f+.07f*pulse),
+                        sight*Quaternion.Euler(-87,7,3),SmoothStep(0,1,draw),.63f);
+                }
+                if (Age<.9f && (motion==Motion.Grab || motion==Motion.Pearl))
+                {
+                    var arm=vacuum ? right : left;
+                    float sign=arm==left ? -1 : 1;
+                    float reach=Pulse(0,.33f,.4f,.83f,Age);
+                    Vector3 target=eye+sight*new Vector3(sign*.035f,-.08f,.8f);
+                    if (motion==Motion.Grab)
+                    {
+                        if (liftFrame) target=liftFrame.TransformPoint(liftPoint);
+                        else if (swim<.5f)
+                            target=Vector3.Lerp(target,transform.position+RenderOffset+facing*new Vector3(sign*.058f,.16f,.68f),
+                                InverseLerp(12,55,pitch));
+                    }
+                    Reach(arm,target,sight*Quaternion.Euler(-76,-sign*10,-sign*51),reach,Ease(.22f,.39f,Age));
+                    if (liftedItem)
+                    {
+                        // A distant loose catch comes the last few centimetres to the glove.
+                        // Never stretch the elbow or move the controller to bridge the gap.
+                        Vector3 palm=arm.glove.TransformPoint(Palm(sign));
+                        liftedItem.gameObject.SetActive(!occluded);
+                        liftedItem.SetPositionAndRotation(Vector3.Lerp(target,palm,Ease(.16f,.36f,Age)),facing);
+                        liftedItem.localScale=liftScale*(1-Ease(.59f,.79f,Age));
+                    }
+                }
+                if (motion==Motion.Cast && Age<.66f)
+                {
+                    float toss=Pulse(0,.17f,.21f,.59f,Age);
+                    float release=Ease(.13f,.32f,Age);
+                    Reach(right,eye+sight*new Vector3(.35f-.21f*release,-.3f+.24f*release,.32f+.46f*release),
+                        sight*Quaternion.Euler(-98+22*release,-12,48),toss,1-release);
+                }
+            }
+            left.fingers.Set(left.glove,-1,leftGrip);
+            right.fingers.Set(right.glove,1,rightGrip);
+        }
+
+        private void BeginLift(ItemDefinition item, Vector3 localPoint)
+        {
+            if (liftedItem)
+            {
+                liftedItem.gameObject.SetActive(false);
+                Destroy(liftedItem.gameObject);
+                liftedItem=null;
+            }
+            liftFrame=null;
+            if (!body || localPoint==Vector3.zero) return;
+            liftFrame=profile.Boat && !movement.IsSwimming ? profile.Boat.transform : transform;
+            liftPoint=liftFrame.InverseTransformPoint(transform.TransformPoint(localPoint)+RenderOffset);
+            if (!item || !item.HeldModel) return;
+            liftedItem=Instantiate(item.HeldModel,body,false).transform;
+            liftScale=Vector3.one*(item.HeldScale*(item.ItemId=="fishing_net" ? 100 : 1));
+            foreach (var collider in liftedItem.GetComponentsInChildren<Collider>()) collider.enabled=false;
+        }
+
+        private void Carry(Vector3 eye, Quaternion sight,float pitch)
+        {
+            float ready=SmoothStep(0,1,draw);
+            float bob=.014f*stride*Sin(phase*2)+.008f*Sin(Time.time*1.9f);
+            Vector3 grip;
+            Quaternion item;
+            Vector3 socket;
+            if (equipped.ItemId=="fishing_net")
+            {
+                float age=motion==Motion.Scoop ? Age : 10;
+                float windup=Pulse(0,.12f,.13f,.28f,age);
+                float sweep=Pulse(.1f,.32f,.4f,.76f,age);
+                float lift=Pulse(.27f,.44f,.47f,.76f,age);
+                float yaw=ScoopYaw(age);
+                grip=eye+sight*new Vector3(.295f+.15f*windup-.25f*sweep,
+                    -.29f+bob-.072f*windup+.146f*lift,.506f-.127f*windup+.207f*sweep);
+                // The handle axis and the thumb agree. Roll the hoop through the water,
+                // then rotate the bag down as the catch is lifted out of the stroke.
+                var shaft=sight*Quaternion.Euler(-14+17*windup+12*sweep-25*lift,8+yaw,-18+72*sweep-61*lift);
+                Reach(right,grip,shaft,ready,.98f);
+                item=right.glove.rotation*Quaternion.Euler(-90,0,0);
+                socket=new Vector3(0,-.00016f,.000057f);
+            }
+            else if(equipped.ItemId=="first_aid_kit")
+            {
+                grip=eye+sight*new Vector3(.233f,-.137f+bob,.557f);
+                item=sight*Quaternion.Euler(-8,12,-21+3*Sin(phase)*stride);
+                Reach(right,grip,item*Quaternion.LookRotation(Vector3.left,Vector3.up*.24f-Vector3.forward),ready,.94f);
+                socket=Vector3.up*.195f;
+            }
+            else
+            {
+                grip=eye+sight*new Vector3(.24f,-.257f+bob,.475f);
+                item=transform.rotation*Quaternion.Euler(pitch*.74f,0,bob*160)*equipped.GripRotation;
+                Reach(right,grip,sight*Quaternion.Euler(-76,-19,65),ready,.42f);
+                socket=equipped.IsFish ? Vector3.down*.052f : Vector3.zero;
+            }
+            Vector3 palm=right.glove.TransformPoint(Palm(1));
+            if (!equipped.IsFish && equipped.ItemId!="fishing_net" && equipped.ItemId!="first_aid_kit")
+                palm=right.glove.TransformPoint(equipped.GripOffset);
+            held.SetPositionAndRotation(palm-item*Vector3.Scale(socket,held.lossyScale),item);
+        }
+
+        private void Mantle()
+        {
+            float p=movement.ClimbPhase;
+            for (int i=0;i<2;i++)
+            {
+                float side=i==0?-1:1;
+                float weight=Pulse(.015f+i*.062f,.23f+i*.045f,.49f+i*.08f,.69f+i*.09f,p);
+                var rotation=Quaternion.LookRotation(-side*transform.right,Vector3.up*.24f-transform.forward);
+                Vector3 point=movement.Grip+transform.right*(side*.245f)+Vector3.up*.018f;
+                Reach(i==0?left:right,point,rotation,weight,Ease(.12f,.27f,p)*.8f);
+            }
+        }
+
+        private void WorkDeck(float task,bool crank)
+        {
+            var boat=profile.Boat;
+            if (!boat) return;
+            if (crank)
+            {
+                Transform drum=boat.Windlass;
+                // Sample the rendered knob after the network-smoothed windlass has rotated.
+                Vector3 grip=drum.TransformPoint(boat.HandleLocal);
+                Vector3 axis=drum.right;
+                if (Vector3.Dot(axis,body.forward-body.right)<0) axis=-axis;
+                Quaternion wrist=Quaternion.LookRotation(axis,Vector3.up*.83f-body.forward);
+                Reach(right,grip,wrist,task,Ease(.25f,.91f,task));
+                Vector3 brace=drum.position+boat.transform.up*.175f;
+                Reach(left,brace,Quaternion.LookRotation(-axis,Vector3.up*.21f-body.forward),task,.48f);
+            }
+            else
+            {
+                // One hand stays closed along the taut line while the other recovers.
+                Vector3 lead=boat.Bow(true);
+                Vector3 start=lead+body.rotation*new Vector3(0,.307f,-.085f);
+                Vector3 end=lead+body.rotation*new Vector3(0,.40f,-.36f);
+                if (!occluded)
+                {
+                    pullingLine=true;
+                    PrepareRescueLine(5);
+                    rescueLine.SetPosition(0,lead);
+                    rescueLine.SetPosition(1,start);
+                    rescueLine.SetPosition(2,end);
+                    rescueLine.SetPosition(3,end+body.rotation*new Vector3(.08f,-.09f,-.1f));
+                    rescueLine.SetPosition(4,end+body.rotation*new Vector3(.13f,-.59f,-.08f));
+                }
+                for(int i=0;i<2;i++)
+                {
+                    float t=Repeat(pull+i*.5f,1);
+                    float sign=i==0?-1:1;
+                    float stroke=Ease(0,.57f,t)-Ease(.57f,1,t);
+                    float open=Pulse(.5f,.63f,.89f,1,t);
+                    Vector3 target=Vector3.Lerp(start,end,stroke)+body.rotation*new Vector3(sign*.16f,.135f,0)*open;
+                    // The back of each glove faces out and the thumb points up the rope.
+                    Quaternion grip=Quaternion.LookRotation(end-start,body.right*sign+Vector3.up*.4f);
+                    Reach(i==0?left:right,target,grip*Quaternion.Euler(0,-sign*17*open,-sign*20*open),task,1-open);
+                }
+            }
+        }
+
+        // A separate presentation prop survives consumption of the last stack. Health,
+        // quantity and validation stay entirely in PlayerInventory.UseSelectedItem.
+        private void BeginTreatment(ItemDefinition item)
+        {
+            if (!item || !item.HeldModel || !body || kit) return;
+            kit=Instantiate(item.HeldModel,body,false).transform;
+            kit.localScale=Vector3.one*item.HeldScale;
+            kit.name="Field treatment";
+            // The folded red selvage repeats along the length of the cotton strip.
+            weave=new Texture2D(64,64,TextureFormat.RGB24,true) { name="Field dressing weave" };
+            for (int y=0;y<64;y++)
+            for (int x=0;x<64;x++)
+            {
+                int edge=Min(y,63-y);
+                Color thread=edge>=4 && edge<=7 ? new Color(.77f,.16f,.12f) : new Color(.97f,.91f,.77f);
+                float light=edge<2 ? .7f : (x%4==0 || y%4==0) ? .88f : 1;
+                weave.SetPixel(x,y,thread*light);
+            }
+            weave.Apply(true,true);
+            dressings=new Material(nozzleMaterial) { mainTexture=weave, color=Color.white };
+            dressings.SetFloat("_Smoothness",.09f);
+            rollMesh=WindGauze(.011f,.0075f,.075f,3.5f,0);
+            wrapMesh=WindGauze(.085f,.003f,.045f,2.4f,.051f);
+            pad=Gauze("Rolled gauze",rollMesh,left.glove);
+            pad.localPosition=Palm(-1);
+            pad.localRotation=Quaternion.Euler(90,0,0);
+            wrap=Gauze("Forearm dressing",wrapMesh,right.forearm);
+            wrap.localPosition=right.glove.localPosition*.72f;
+            wrap.localRotation=Quaternion.Euler(0,0,-5);
+        }
+
+        private Transform Gauze(string label, Mesh mesh, Transform parent)
+        {
+            var strip=new GameObject(label);
+            strip.SetActive(false);
+            strip.transform.SetParent(parent,false);
+            strip.AddComponent<MeshFilter>().sharedMesh=mesh;
+            strip.AddComponent<MeshRenderer>().sharedMaterial=dressings;
+            return strip.transform;
+        }
+
+        // Wind a continuous strip around a hollow core or the gauntlet. The sloping
+        // hems and overlapping turns keep their silhouette at first-person distance.
+        private static Mesh WindGauze(float core,float thickness,float width,float turns,float rise)
+        {
+            int count=CeilToInt(turns*24);
+            var points=new Vector3[(count+1)*4];
+            var uv=new Vector2[points.Length];
+            var faces=new int[count*24+12];
+            int index=0;
+            void Quad(int a,int b,int c,int d)
+            {
+                faces[index++]=a; faces[index++]=b; faces[index++]=c;
+                faces[index++]=a; faces[index++]=c; faces[index++]=d;
+            }
+            for (int i=0;i<=count;i++)
+            {
+                float t=(float)i/count;
+                float angle=t*turns*2*PI;
+                Vector3 radial=new Vector3(Sin(angle),0,Cos(angle));
+                Vector3 inner=radial*(core+t*turns*thickness)+Vector3.up*((t-.5f)*rise+.0008f*Sin(3*angle));
+                Vector3 outer=inner+radial*thickness;
+                Vector3 edge=Vector3.up*(.5f*width);
+                int k=i*4;
+                points[k]=outer-edge;
+                points[k+1]=outer+edge;
+                points[k+2]=inner+edge;
+                points[k+3]=inner-edge;
+                float u=angle*(core+t*turns*thickness*.5f)/width;
+                uv[k]=uv[k+3]=new Vector2(u,0);
+                uv[k+1]=uv[k+2]=new Vector2(u,1);
+                if (i==0) Quad(0,1,2,3);
+                else for (int j=0;j<4;j++)
+                {
+                    int next=k+(j+1)%4;
+                    Quad(k+j-4,k+j,next,next-4);
+                }
+            }
+            int end=count*4;
+            Quad(end+3,end+2,end+1,end);
+            var mesh=new Mesh { name="Wound dressing", vertices=points, uv=uv, triangles=faces };
+            mesh.RecalculateNormals();
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+
+        private bool HoldingKit => held && equipped.ItemId=="first_aid_kit";
+
+        private void Treat(Vector3 eye, Quaternion sight)
+        {
+            float t=Age;
+            float present=Pulse(0,.28f,.43f,.72f,t);
+            float press=Pulse(.42f,.81f,1.12f,1.48f,t);
+            float take=Pulse(.05f,.34f,1.09f,1.49f,t);
+            float stow=HoldingKit ? 0 : Ease(1.33f,TreatmentSeconds,t);
+            Vector3 target=eye+sight*new Vector3(.233f-.116f*present-.15f*press,
+                -.137f+.066f*present+.024f*press,.557f+.047f*present+.033f*press);
+            Quaternion angle=sight*Quaternion.Euler(-8+14*present,12-19*present,-21-29*present-32*press);
+            var wrist=angle*Quaternion.LookRotation(Vector3.left,Vector3.up*.24f-Vector3.forward);
+            Reach(right,target,wrist,1-stow,.96f);
+            kit.SetPositionAndRotation(right.glove.TransformPoint(Palm(1))-angle*Vector3.up*(.195f*kit.lossyScale.y),angle);
+            Vector3 latch=kit.TransformPoint(new Vector3(-.069f,.125f,-.05f));
+            Vector3 band=Vector3.Lerp(right.forearm.position,right.glove.position,.72f+.086f*Sin(18*t));
+            band+=sight*new Vector3(-.067f,.076f,.022f);
+            Vector3 hand=Vector3.Lerp(latch,band,Ease(.38f,.79f,t));
+            hand+=sight*Vector3.up*(.095f*Pulse(.39f,.57f,.62f,.81f,t));
+            Reach(left,hand,sight*Quaternion.Euler(-76,39,-26),take,.89f*Ease(.24f,.38f,t));
+        }
+    }
+}

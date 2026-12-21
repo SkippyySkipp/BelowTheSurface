@@ -107,7 +107,7 @@ namespace BelowTheSurface.Multiplayer
             foreach (var pair in peers)
             {
                 Diver d = pair.Value.Diver;
-                if (!Diving(d) || d.Vitals.DepthMeters < school.sharkDepth ||
+                if (d.Profile.GodMode || !Diving(d) || d.Vitals.DepthMeters < school.sharkDepth ||
                     !BiomeCatalog.Current.At(d.Profile.PressureDepth).sharks) continue;
                 float score = Random.value + Mathf.Min(d.Inventory.FishCount, 5) * .12f;
                 if (score <= best) continue;
@@ -147,7 +147,7 @@ namespace BelowTheSurface.Multiplayer
                 if (Time.time >= phaseUntil) dive.phase = Hunt.Away;
                 return;
             }
-            if (!peers.TryGetValue(dive.target, out var prey) || !Diving(prey.Diver) ||
+            if (!peers.TryGetValue(dive.target, out var prey) || prey.Diver.Profile.GodMode || !Diving(prey.Diver) ||
                 !BiomeCatalog.Current.At(prey.Diver.Profile.PressureDepth).sharks ||
                 prey.Diver.Vitals.DepthMeters < school.sharkDepth * .55f)
             {
@@ -283,6 +283,11 @@ namespace BelowTheSurface.Multiplayer
                     return delta.x > 0 ? "Shark!  Turn right" : "Shark!  Turn left";
                 }
             }
+            if (prompt == null && SurveyTarget(local, out var target) && !local.Profile.Surveyed(target.Key))
+            {
+                choice = SurveyAction;
+                prompt = "[E]  Survey " + target.entry.title;
+            }
             if (prompt == null)
             {
                 for (int i = 0; i < state.pearls.Length; i++)
@@ -309,16 +314,24 @@ namespace BelowTheSurface.Multiplayer
                 (delta.sqrMagnitude < .5f || Vector3.Dot(eye.forward, delta.normalized) >= dot);
         }
 
-        private void Tell(int id, string text)
+        private void Tell(int id, string text, string surveyedKey = null)
         {
             if (!server && id == 1) local.Interaction.ReceiveFeedback(text);
-            else SendTo(id, new CoopState { type = "feedback", feedback = text });
+            else SendTo(id, new CoopState { type = "feedback", feedback = text, surveyedKey = surveyedKey });
         }
 
         private void TryDiveAction(int id, Diver d, int choice)
         {
             if (!Diving(d)) return;
             Transform eye = d.Motor.View;
+            if (choice == SurveyAction)
+            {
+                if (!SurveyTarget(d, out var site)) return;
+                string receipt = d.Profile.SurveySite(site);
+                if (receipt != null) d.Interaction.PlayDiveAction(false);
+                Tell(id, receipt ?? "Already surveyed   [J]", site.Key);
+                return;
+            }
             if (choice == Repel)
             {
                 if (dive.phase is not (Hunt.Warn or Hunt.Rush) || !d.Inventory.NetEquipped ||

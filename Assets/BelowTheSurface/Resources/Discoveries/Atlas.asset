@@ -1,0 +1,367 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d3a44bf1ed5859842c2a51826f1ec051, type: 3}
+  m_Name: Atlas
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.DiscoveryCatalog
+  cache: {fileID: 9210740052801937394, guid: 0649ed2d7d1ca6e499dfe656769aae4e, type: 3}
+  density: 0.54
+  entries:
+  - id: skiff
+    title: Minnow's End
+    biomes:
+    - Sunlit Reef
+    - Kelp Kingdom
+    - Twilight Gardens
+    minimumDepth: 5
+    weight: 5
+    separation: 23
+    radius: 5.24
+    variations:
+    - {fileID: 8227516069293410052, guid: 9333335fb350c174da5e874ee58ffc1a, type: 3}
+    - {fileID: 7919649853745167458, guid: 32da3b3283e7c604b93dda69245bd7c1, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Brass hook
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Pearl compass
+      weight: 15
+      saleMultiplier: 1.85
+    journal: A handline still trails from the split bow.
+    icon: {fileID: 21300000, guid: 68efb5c13517a14469e741d511ee6819, type: 3}
+  - id: galleon
+    title: The Bellwether
+    biomes:
+    - Kelp Kingdom
+    - Twilight Gardens
+    - Ship Graveyard
+    - Crystal Abyss
+    - Dark Lands
+    minimumDepth: 21
+    weight: 4
+    separation: 34
+    radius: 8.42
+    variations:
+    - {fileID: 1615705330943948343, guid: 77e0676dca0084e488e8af7af75a0cb6, type: 3}
+    - {fileID: 956554618093774557, guid: c260cf34e47ecbc4087f84f90685e55b, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Spice tin
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Captain's seal
+      weight: 15
+      saleMultiplier: 1.85
+    journal: A torn pennant marks the flooded hold.
+    icon: {fileID: 21300000, guid: 36787cd338d939747aa72bab5fac5ca5, type: 3}
+  - id: portico
+    title: Tidecourt
+    biomes:
+    - Sunlit Reef
+    - Kelp Kingdom
+    - Twilight Gardens
+    - Ship Graveyard
+    - Forgotten Civilization
+    minimumDepth: 8
+    weight: 3
+    separation: 25
+    radius: 6.48
+    variations:
+    - {fileID: 1867426038633802220, guid: e1b9ab9a64121694bbd89e8649673e57, type: 3}
+    - {fileID: 370745845209261014, guid: b603dd4bb4964b74d9200e485596884c, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Mosaic shard
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Sun tablet
+      weight: 15
+      saleMultiplier: 1.85
+    journal: The gate faces a vanished road.
+    icon: {fileID: 21300000, guid: e4fb0bfdbd60f814bbf93484c7318c82, type: 3}
+  - id: geode
+    title: The Glass Choir
+    biomes:
+    - Twilight Gardens
+    - Ship Graveyard
+    - Crystal Abyss
+    - Forgotten Civilization
+    - Dark Lands
+    minimumDepth: 41
+    weight: 4
+    separation: 32
+    radius: 8.15
+    variations:
+    - {fileID: 9137504202775398414, guid: e0e137f3272a91b45a33f6134ce5e09e, type: 3}
+    - {fileID: 6065113063218539583, guid: d4b1df8872a0c3c46936bbc32b301de8, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Prism
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Singing geode
+      weight: 15
+      saleMultiplier: 1.85
+    journal: The walls hum at the turn of the tide.
+    icon: {fileID: 21300000, guid: bc27e7cec17cc904183655a05f6dc6b8, type: 3}
+  - id: whale
+    title: Cathedral of Ribs
+    biomes:
+    - Kelp Kingdom
+    - Twilight Gardens
+    - Ship Graveyard
+    - Crystal Abyss
+    - Dark Lands
+    minimumDepth: 16
+    weight: 3
+    separation: 32
+    radius: 7.53
+    variations:
+    - {fileID: 6022402972899015448, guid: 4ed1e80b2914dee44be6673a843d5c81, type: 3}
+    - {fileID: 4115945957153576773, guid: 22194f732848a72438ddfe85f44b5005, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Ambergris
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Scrimshaw
+      weight: 15
+      saleMultiplier: 1.85
+    journal: A reef grows between the last great ribs.
+    icon: {fileID: 21300000, guid: 616992794c3ff4a4ea730c28484602bb, type: 3}
+  - id: habitat
+    title: Station Nacre
+    biomes:
+    - Kelp Kingdom
+    - Twilight Gardens
+    - Ship Graveyard
+    - Crystal Abyss
+    - Volcanic Rift
+    minimumDepth: 18
+    weight: 3
+    separation: 30
+    radius: 6.32
+    variations:
+    - {fileID: 6608302966393385667, guid: cdf1279f2abca0b4dac64122c1e8bd73, type: 3}
+    - {fileID: 5246705789868484959, guid: 9b7217ec730f16e49a4d01207c586ba9, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Depth gauge
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Survey recorder
+      weight: 15
+      saleMultiplier: 1.85
+    journal: The last sample vial is still warm.
+    icon: {fileID: 21300000, guid: 333e74b10c9b26c44b1f6ecbdac40c59, type: 3}
+  - id: quarter
+    title: The Drowned Ward
+    biomes:
+    - Ship Graveyard
+    - Crystal Abyss
+    - Forgotten Civilization
+    - Dark Lands
+    minimumDepth: 84
+    weight: 5
+    separation: 41
+    radius: 9.27
+    variations:
+    - {fileID: 6776304315684037483, guid: 246312af135b55a4d9d5509b79b506bb, type: 3}
+    - {fileID: 2764372724728597235, guid: 7ab86741f8e2d844a832adfdaac879f0, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: House key
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Mayor's signet
+      weight: 15
+      saleMultiplier: 1.85
+    journal: Lanterns still burn on Lantern Street.
+    icon: {fileID: 21300000, guid: f57b04224def38044a69e32e76f4a390, type: 3}
+  - id: ironclad
+    title: Rusted Leviathan
+    biomes:
+    - Twilight Gardens
+    - Ship Graveyard
+    - Volcanic Rift
+    - Dark Lands
+    minimumDepth: 45
+    weight: 4
+    separation: 34
+    radius: 8.46
+    variations:
+    - {fileID: 2242621202205554607, guid: 7025334845480ab4986e1ef478926090, type: 3}
+    - {fileID: 8455544775574319026, guid: 44a9636d7d07e2243830974501e5bbdf, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Copper valve
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Ship chronometer
+      weight: 15
+      saleMultiplier: 1.85
+    journal: The boilers burst along the waterline.
+    icon: {fileID: 21300000, guid: e1ad986448de0d742bacbf156c3dc220, type: 3}
+  - id: wyrm
+    title: Cinderwing
+    biomes:
+    - Volcanic Rift
+    - Forgotten Civilization
+    - Dark Lands
+    minimumDepth: 232
+    weight: 4
+    separation: 39
+    radius: 8.33
+    variations:
+    - {fileID: 6069993807870391828, guid: b43250bbe7f3cc343b890ff8a3e132f9, type: 3}
+    - {fileID: 221615831263162631, guid: 8b7e5568e373d7b4095ee1c17119def4, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Scale fossil
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Dragon opal
+      weight: 15
+      saleMultiplier: 1.85
+    journal: Obsidian has grown over the wing joints.
+    icon: {fileID: 21300000, guid: 129313ce35c0af24f8ee1c64e6f7ee33, type: 3}
+  - id: sanctum
+    title: Temple of the Ebb
+    biomes:
+    - Twilight Gardens
+    - Crystal Abyss
+    - Forgotten Civilization
+    - Dark Lands
+    minimumDepth: 49
+    weight: 4
+    separation: 38
+    radius: 8.21
+    variations:
+    - {fileID: 667693143107564830, guid: 8e617d58247a26f4a8a74cf569b7fe56, type: 3}
+    - {fileID: 3646876311295024106, guid: 98eb944c682b83e45867343bdd5a8ac1, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Temple coin
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Eclipse idol
+      weight: 15
+      saleMultiplier: 1.85
+    journal: Every carving points toward the deep.
+    icon: {fileID: 21300000, guid: e5920a4ceedc5b84c8477ab805d3080b, type: 3}
+  - id: furnace
+    title: The Ember Organ
+    biomes:
+    - Volcanic Rift
+    - Dark Lands
+    minimumDepth: 235
+    weight: 5
+    separation: 32
+    radius: 7.43
+    variations:
+    - {fileID: 560356959408398419, guid: 3af96c742107f4548b9d579d8623eb4c, type: 3}
+    - {fileID: 9078922744140646794, guid: 822e77bea7fa24b46a8a7325043d278c, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Basalt glass
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Fire pearl
+      weight: 15
+      saleMultiplier: 1.85
+    journal: Hot chimneys whistle in shifting chords.
+    icon: {fileID: 21300000, guid: f798b01d2309d0540aaa9f703ccaff06, type: 3}
+  - id: light
+    title: Last Light
+    biomes:
+    - Sunlit Reef
+    - Kelp Kingdom
+    - Twilight Gardens
+    - Ship Graveyard
+    - Forgotten Civilization
+    minimumDepth: 10
+    weight: 2
+    separation: 29
+    radius: 6.04
+    variations:
+    - {fileID: 2896274241987432377, guid: 3ba3e9f03ce2ad6429ab9ec9250dbfba, type: 3}
+    - {fileID: 1978129347007417257, guid: df6fdfba248cf3343b911b4628ee6f33, type: 3}
+    interactions:
+    - {x: 0, y: 0, z: 0}
+    surveyBonus: 0.45
+    loot:
+    - artifact: Waterlogged log
+      weight: 24
+      saleMultiplier: 0
+    - artifact: Lens fragment
+      weight: 61
+      saleMultiplier: 0.81
+    - artifact: Keeper's watch
+      weight: 15
+      saleMultiplier: 1.85
+    journal: The beacon shines for ships long gone.
+    icon: {fileID: 21300000, guid: 27112f24200f55b4aa2ab77242a1db81, type: 3}

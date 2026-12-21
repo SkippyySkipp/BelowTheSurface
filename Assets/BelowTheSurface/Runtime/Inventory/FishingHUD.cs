@@ -51,6 +51,8 @@ namespace BelowTheSurface.Inventory
         private Vector3 xpOrigin;
         public bool Open => market || panel.activeSelf;
         public bool CanTrade => profile.AtStation;
+        private bool showingSites;
+        private Vector2 journalValuePosition;
 
         private void Start()
         {
@@ -68,7 +70,9 @@ namespace BelowTheSurface.Inventory
             close.onClick.AddListener(Close);
             previous.onClick.AddListener(() => { page--; Refresh(); });
             next.onClick.AddListener(() => { page++; Refresh(); });
-            sellAll.gameObject.SetActive(false);
+            journalValuePosition = rows[0].value.rectTransform.anchoredPosition;
+            sellAll.gameObject.SetActive(true);
+            sellAll.onClick.AddListener(() => { showingSites = !showingSites; page = 0; Refresh(); });
             foreach (var row in rows) row.sell.gameObject.SetActive(false);
             if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
             InteractionText.Apply(region, 26, 365, 1.45f);
@@ -224,6 +228,8 @@ namespace BelowTheSurface.Inventory
             string access = nextSuit == null ? "Fully equipped" : "";
             if (nextSuit != null)
             {
+                if (active.pressureBalanced && preview.pressureBalanced)
+                    access = $"Oxygen efficiency   {active.oxygenEfficiency:0.##}× → {preview.oxygenEfficiency:0.##}×";
                 foreach (var area in catalog.levels)
                 {
                     if (area.minDepth >= limit && area.minDepth < nextLimit)
@@ -566,8 +572,9 @@ namespace BelowTheSurface.Inventory
 
         private string DiveRegion()
         {
+            if (profile.NearbySite != null) return profile.NearbySite + "   ·   Find the glowing chest";
             string title = BiomeCatalog.Current.At(profile.PressureDepth).title;
-            if (profile.Suit.tier < 3 || profile.PressureDepth < 6) return title;
+            if ((!profile.GodMode && profile.Suit.tier < 3) || profile.PressureDepth < 6) return title;
             Vector3 here = profile.transform.position;
             Vector2 shaft = Seafloor.NearestShaft(here);
             var course = new Vector3(shaft.x - here.x, 0, shaft.y - here.z);
@@ -786,6 +793,14 @@ namespace BelowTheSurface.Inventory
 
         private void RefreshJournal()
         {
+            title.text = showingSites ? "Discovery journal" : "Dive journal";
+            sellAll.GetComponentInChildren<Text>(true).text = showingSites ? "Fish" : "Discoveries";
+            foreach (var row in rows)
+            {
+                row.value.rectTransform.anchoredPosition = journalValuePosition + Vector2.right * (showingSites ? 102 : 0);
+                row.info.resizeTextForBestFit = showingSites;
+            }
+            if (showingSites) { RefreshSites(); return; }
             int known = 0;
             foreach (var item in species)
                 if (profile.Find(item) != null) known++;
@@ -813,6 +828,36 @@ namespace BelowTheSurface.Inventory
                 row.info.text = visible
                     ? $"{record.caught} caught    /    Best {record.longest * 100:F0} cm    /    First at {record.firstDepth:F1} m"
                     : Habitat(item);
+            }
+        }
+
+        private void RefreshSites()
+        {
+            var entries = DiscoveryCatalog.Current.entries;
+            int pages = Mathf.Max(1,Mathf.CeilToInt((float)entries.Length / rows.Length));
+            page = Mathf.Clamp(page,0,pages-1);
+            previous.interactable = page > 0;
+            next.interactable = page + 1 < pages;
+            pageNumber.text = $"{page+1} / {pages}";
+            summary.text = $"{profile.Surveys.Count} / {entries.Length} charted";
+            footer.text = "Survey glowing chests with E.";
+            for (int i=0;i<rows.Length;i++)
+            {
+                int n = page * rows.Length + i;
+                var row = rows[i];
+                row.icon.transform.parent.gameObject.SetActive(n < entries.Length);
+                if (n >= entries.Length) continue;
+                var site = entries[n];
+                var record = profile.Surveys.Find(s => s.id == site.id);
+                row.info.resizeTextMinSize = 12;
+                row.info.resizeTextMaxSize = 18;
+                row.icon.sprite = site.icon;
+                row.icon.color = record == null ? new Color32(45,75,88,255) : Color.white;
+                row.name.text = record == null ? "Uncharted" : site.title;
+                row.value.color = Gold;
+                row.value.text = record == null ? $"{site.minimumDepth:0} m+" : $"×{record.count}   {record.depth:0} m";
+                row.info.text = record == null ? string.Join("  ·  ",site.biomes) :
+                    $"{site.journal}   {record.artifact}";
             }
         }
 

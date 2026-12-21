@@ -69,7 +69,7 @@ namespace BelowTheSurface.Player
 
         public void ApplyDamage(float amount)
         {
-            if (IsDead || amount <= 0f)
+            if (IsDead || amount <= 0f || (vitals && vitals.GodMode))
                 return;
 
             CurrentHealth = Mathf.Max(0f, CurrentHealth - amount);

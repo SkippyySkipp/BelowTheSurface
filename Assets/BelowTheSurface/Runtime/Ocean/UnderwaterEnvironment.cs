@@ -38,6 +38,8 @@ namespace BelowTheSurface.Ocean
         private Quaternion sunRotation;
         private bool cycle;
         private Volume surfaceGrade;
+        private Bloom bloom;
+        private ColorAdjustments surfaceColor;
         private UniversalAdditionalCameraData cameraData;
         private AntialiasingMode originalAA;
 
@@ -47,13 +49,10 @@ namespace BelowTheSurface.Ocean
                 originalAA = cameraData.antialiasing;
             surfaceGrade = gameObject.AddComponent<Volume>();
             surfaceGrade.isGlobal = true;
-            var bloom = surfaceGrade.profile.Add<Bloom>();
-            bloom.threshold.Override(.94f);
-            bloom.intensity.Override(.21f);
-            bloom.scatter.Override(.55f);
-            var color = surfaceGrade.profile.Add<ColorAdjustments>();
-            color.contrast.Override(7f);
-            color.postExposure.Override(-.10f);
+            bloom = surfaceGrade.profile.Add<Bloom>();
+            surfaceColor = surfaceGrade.profile.Add<ColorAdjustments>();
+            surfaceColor.contrast.Override(7f);
+            surfaceColor.postExposure.Override(-.10f);
         }
 
         private void OnEnable()
@@ -357,7 +356,12 @@ namespace BelowTheSurface.Ocean
             {
                 var display = Player.DiveDisplay.Active;
                 int quality = display ? display.GraphicsQuality : 2;
-                surfaceGrade.weight = underwater || quality == 0 ? 0 : 1;
+                // Only strong HDR highlights should bloom on a dive. Keep surface grading above water.
+                surfaceGrade.weight = quality == 0 ? 0 : 1;
+                surfaceColor.active = !underwater;
+                bloom.threshold.Override(underwater ? 1.5f : .94f);
+                bloom.intensity.Override(underwater ? .48f : .21f);
+                bloom.scatter.Override(underwater ? .64f : .55f);
                 if (cameraData)
                     cameraData.antialiasing = quality == 2 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
                         quality == 1 ? AntialiasingMode.FastApproximateAntialiasing : originalAA;

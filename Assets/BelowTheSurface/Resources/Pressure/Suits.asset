@@ -15,7 +15,7 @@ MonoBehaviour:
   suits:
   - id: skiff
     displayName: Skiff
-    description: Light fabric and a compact air supply.
+    description: Oilskin canvas, twin tanks and a brass helmet with a glowing grille.
     tier: 1
     requiredLevel: 1
     requiredBoatTier: 1
@@ -25,12 +25,13 @@ MonoBehaviour:
     permittedDepth: 15
     resistance: 1.5
     oxygenEfficiency: 1
+    replacesBody: 1
     model: {fileID: 919132149155446097, guid: fb8b9cd5790e1284fb39286979579928, type: 3}
     finish: {fileID: 2100000, guid: 4f28f6571656f1d4bba403a3a19520d3, type: 2}
     icon: {fileID: 2800000, guid: 5dd97b1ae20974c419fe1883facdfa75, type: 3}
   - id: breakwater
-    displayName: Breakwater
-    description: Sealed joints and twin breathing tanks.
+    displayName: Sovereign
+    description: Amber lamp, navy canvas and luminous twin tanks.
     tier: 2
     requiredLevel: 3
     requiredBoatTier: 1
@@ -40,12 +41,13 @@ MonoBehaviour:
     permittedDepth: 40
     resistance: 4
     oxygenEfficiency: 1.12
-    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
-    finish: {fileID: 2100000, guid: a1cb4a2017fa8274fa65002c91e4f057, type: 2}
-    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 00e46e731203417d89e82bd846916b0c, type: 3}
+    finish: {fileID: 2100000, guid: 04c678ea48aa4087b42bde2bb37870e3, type: 2}
+    icon: {fileID: 2800000, guid: a3db6459b6b84d2fbfeec30e87ac100d, type: 3}
   - id: hadal
-    displayName: Hadal
-    description: Rigid helmet, chest shell and articulated seals.
+    displayName: Eclipse
+    description: Sea-glass helm, twin reservoirs and reinforced joints.
     tier: 3
     requiredLevel: 7
     requiredBoatTier: 1
@@ -55,12 +57,13 @@ MonoBehaviour:
     permittedDepth: 150
     resistance: 15
     oxygenEfficiency: 1.35
-    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
-    finish: {fileID: 2100000, guid: 2c0a9e79739543246a20af14bbd793f8, type: 2}
-    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 60713e79788a47e7a666363a8a58a280, type: 3}
+    finish: {fileID: 2100000, guid: 663acf62e1779724096d1c790e462c9a, type: 2}
+    icon: {fileID: 2800000, guid: 78af398fa79842c3b89980791f46ef6d, type: 3}
   - id: hadal_prism
-    displayName: Prism
-    description: Crystal seals and powered ballast.
+    displayName: Oracle
+    description: Azure lenses, a tide crest and a gold pressure compensator.
     tier: 4
     requiredLevel: 14
     requiredBoatTier: 1
@@ -70,12 +73,13 @@ MonoBehaviour:
     permittedDepth: 230
     resistance: 23
     oxygenEfficiency: 2.2
-    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
-    finish: {fileID: 2100000, guid: 3c1a0152ed6fc4c448e14dc3c4cf5a61, type: 2}
-    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 0dfe10e5457b48889af742ae0f88350f, type: 3}
+    finish: {fileID: 2100000, guid: 2656fdb001192f149bbb35bc7c33d770, type: 2}
+    icon: {fileID: 2800000, guid: 3410789c479f4e3c9a585d718037f54f, type: 3}
   - id: hadal_caldera
     displayName: Furnace
-    description: Insulated shell with ceramic seals.
+    description: Insulated violet mantle with gold-edged ceramic guards.
     tier: 5
     requiredLevel: 24
     requiredBoatTier: 2
@@ -85,12 +89,13 @@ MonoBehaviour:
     permittedDepth: 330
     resistance: 33
     oxygenEfficiency: 2.8
-    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 8524d5064baf4b3891de78362b591cba, type: 3}
     finish: {fileID: 2100000, guid: 25273af74af3df945aca2cbf34336eef, type: 2}
-    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+    icon: {fileID: 2800000, guid: f8edc0837e91415b9ea85dc87277e827, type: 3}
   - id: hadal_temple
-    displayName: Oracle
-    description: Gold-lined pressure compensator.
+    displayName: Prism
+    description: Crystal crown, amethyst seals and powered ballast.
     tier: 6
     requiredLevel: 33
     requiredBoatTier: 2
@@ -100,12 +105,13 @@ MonoBehaviour:
     permittedDepth: 450
     resistance: 45
     oxygenEfficiency: 3.6
-    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
-    finish: {fileID: 2100000, guid: 2656fdb001192f149bbb35bc7c33d770, type: 2}
-    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 78f1ee2be0984522843ce6b5985578a1, type: 3}
+    finish: {fileID: 2100000, guid: 3c1a0152ed6fc4c448e14dc3c4cf5a61, type: 2}
+    icon: {fileID: 2800000, guid: d936c3fb130d4852a73d168826feb6a1, type: 3}
   - id: hadal_maw
-    displayName: Eclipse
-    description: Self-balancing seals and a closed oxygen loop.
+    displayName: Hadal
+    description: Violet winged helm and a closed oxygen loop.
     tier: 7
     requiredLevel: 43
     requiredBoatTier: 2
@@ -115,9 +121,26 @@ MonoBehaviour:
     permittedDepth: 0
     resistance: 45
     oxygenEfficiency: 4.2
+    replacesBody: 1
     model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
-    finish: {fileID: 2100000, guid: 663acf62e1779724096d1c790e462c9a, type: 2}
+    finish: {fileID: 2100000, guid: 2c0a9e79739543246a20af14bbd793f8, type: 2}
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: sovereign
+    displayName: Breakwater
+    description: Crimson fins, three luminous tanks and an efficient oxygen loop.
+    tier: 8
+    requiredLevel: 53
+    requiredBoatTier: 2
+    pressureBalanced: 1
+    price: 84000
+    safeDepth: 450
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: a1cb4a2017fa8274fa65002c91e4f057, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   vibrationMillimeters: 2.4
   creakGain: 0.35
   crackSeconds: 5

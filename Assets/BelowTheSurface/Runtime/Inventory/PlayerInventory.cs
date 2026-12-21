@@ -272,6 +272,8 @@ namespace BelowTheSurface.Inventory
                 ItemUseEffect.RestoreHealth => health != null && health.RestoreHealth(slot.Item.EffectAmount),
                 _ => false
             };
+            if (used && slot.Item.UseEffect == ItemUseEffect.RestoreHealth)
+                GetComponent<DiveInteraction>()?.PlayTreatment(slot.Item);
             if (used && slot.Item.Consumable)
             {
                 slot.Remove(1);

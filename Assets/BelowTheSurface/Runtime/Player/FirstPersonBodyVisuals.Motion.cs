@@ -1,0 +1,229 @@
+using UnityEngine;
+using static UnityEngine.Mathf;
+using Motion = BelowTheSurface.Player.DiveInteraction.Motion;
+
+namespace BelowTheSurface.Player
+{
+    public sealed partial class FirstPersonBodyVisuals
+    {
+        private Vector3 remoteVelocity;
+        private Vector2 direction = Vector2.up;
+        private float remoteFall, air, land, run, turn, previousYaw, previousFall;
+        private float swimPhase, kickPhase, strokePower, work, pull, lastYawTime;
+        private bool wasAirborne, wasClimbing, occluded;
+        private Transform hood;
+        private Renderer chest;
+        private Vector3 deckShift;
+        private Quaternion workFacing = Quaternion.identity;
+        private int lastWork;
+        private bool HandsBusy => movement.Climbing || work > .05f || Treating;
+        private float Age => Time.time - actionStart;
+        private bool Treating => motion == Motion.Treat && Age < TreatmentSeconds && kit;
+        private static float Ease(float start, float end, float t) =>
+            SmoothStep(0, 1, InverseLerp(start, end, t));
+        private static float Pulse(float a, float b, float c, float d, float time) =>
+            Ease(a,b,time) * (1 - Ease(c,d,time));
+
+        internal void SetVisualVelocity(Vector3 velocity, float fall)
+        {
+            remoteVelocity = velocity;
+            remoteFall = fall;
+        }
+
+        private void AnimateDiver(float dt)
+        {
+            if (!hood)
+            {
+                hood = harness.Find("Hood");
+                chest = harness.GetComponent<Renderer>();
+            }
+            bool climbing = movement.Climbing;
+            bool floating = movement.IsSwimming && !climbing;
+            bool jumping = !movement.IsGrounded && !floating && !climbing;
+            float fall = movement.RemoteAvatar ? remoteFall : movement.FallSpeed;
+            Vector3 speed = transform.InverseTransformDirection(movement.RemoteAvatar ? remoteVelocity : movement.Velocity);
+            var planar = new Vector2(speed.x, speed.z);
+            float travel = planar.magnitude;
+            if (travel > .09f)
+                direction = Vector2.Lerp(direction, planar / travel, 1 - Exp(-16 * dt));
+            float pace = Clamp01(travel / 4.2f);
+            if (floating) pace = Clamp01(Max(movement.MovementAmount, speed.magnitude / 3.2f));
+            if (movement.IsGrounded && (wasAirborne || wasClimbing))
+                land = wasClimbing ? .62f : Clamp01(-previousFall / 7f);
+            wasAirborne = jumping;
+            wasClimbing = climbing;
+            previousFall = fall;
+            float yaw = transform.eulerAngles.y;
+            float rate = lastYawTime > 0 ? DeltaAngle(previousYaw,yaw) / Max(.001f,dt) : 0;
+            lastYawTime = Time.time;
+            previousYaw = yaw;
+            turn = Lerp(turn, Clamp(rate / 210, -1, 1), 1 - Exp(-8 * dt));
+            land = MoveTowards(land,0,dt*3.3f);
+            air = MoveTowards(air,jumping ? 1 : 0,dt*7);
+            swim = MoveTowards(swim,floating ? 1 : 0,dt*(climbing ? 6 : 3.6f));
+            stride = MoveTowards(stride, climbing ? 0 : pace, dt*5);
+            run = Ease(.50f,.94f,stride);
+            phase = Repeat(phase + dt * walkFrequency * Lerp(.74f,1.61f,stride), 2*PI);
+            float strokeStep = dt * swimFrequency * Lerp(.37f,1.1f,stride);
+            swimPhase = Repeat(swimPhase + strokeStep,2*PI);
+            kickPhase = Repeat(kickPhase + strokeStep*1.65f,2*PI);
+            strokePower = Lerp(.22f,1,stride);
+            float pitch = DeltaAngle(0, view.localEulerAngles.x);
+            float breath = Sin(Time.time*1.88f);
+            float sway = Sin(Time.time*.93f);
+            int job = climbing ? 0 : movement.DeckWork;
+            if (job != 0) lastWork = job;
+            work = MoveTowards(work,job != 0 ? 1 : 0,dt*4.2f);
+            float task = SmoothStep(0,1,work);
+            var boat = profile.Boat;
+            bool crank = Abs(lastWork)==1 && boat && boat.Windlass;
+            float squat = 0;
+            if (job != 0 && boat)
+            {
+                // Shift weight over the tool without changing network position or hull collision.
+                Vector3 station = crank ? boat.Windlass.TransformPoint(new Vector3(boat.HandleLocal.x,0,0))
+                    : boat.Bow(true);
+                Vector3 aim = Vector3.ProjectOnPlane(station-transform.position,Vector3.up);
+                workFacing = aim.sqrMagnitude > .01f ? Quaternion.LookRotation(aim) : transform.rotation;
+                deckShift = aim - workFacing * new Vector3(crank ? .195f : 0,0,crank ? .57f : .715f);
+            }
+            if (crank && task > 0)
+            {
+                Vector3 handle = boat.Windlass.TransformPoint(boat.HandleLocal);
+                squat = Clamp01((.81f - (handle.y-transform.position.y))/.41f);
+            }
+            pull = Repeat(pull + dt*1.12f,1);
+            float walk = (1-swim)*(1-air)*(1-task);
+            float gait = Ease(.005f,.45f,stride)*walk;
+            float lean = swim * Lerp(24,swimLean,stride);
+            if (ThirdPerson) lean += swim * Clamp(pitch*.66f,-47,52) * strokePower;
+            float lift = -Cos(2*phase)*bodyBob*(.65f+run)*gait;
+            float grab = motion == Motion.Grab ? Pulse(0,.31f,.4f,.83f,Age)*(1-swim)*(1-task) : 0;
+            if (grab>0 && liftFrame)
+                grab *= InverseLerp(1.4f,.19f,liftFrame.TransformPoint(liftPoint).y-transform.position.y);
+            float brace = 0, knee = 0;
+            if (climbing)
+            {
+                brace = Pulse(.21f,.47f,.66f,.97f,movement.ClimbPhase);
+                knee = Pulse(.38f,.63f,.75f,.98f,movement.ClimbPhase);
+            }
+            float compress = .12f*land + .31f*grab + task*(crank ? .14f+.13f*squat : .12f);
+            float drop = compress + .026f*gait + .036f*run*gait + .008f;
+            body.localScale = Vector3.one*bodyScale;
+            body.localRotation = Quaternion.Slerp(Quaternion.identity,
+                Quaternion.Inverse(transform.rotation)*workFacing,task) *
+                Quaternion.Euler(lean,0,-turn*stride*4 + swim*Sin(swimPhase)*6*strokePower);
+            Vector3 pivot = Vector3.up * ((ThirdPerson ? .98f : 1.36f)*bodyScale);
+            Vector3 bob = new Vector3(.022f*Sin(phase)*gait+.009f*sway*(1-stride),
+                lift-drop+swim*(.043f*breath+.01f*Cos(swimPhase*2)), -.052f-.09f*compress);
+            if (!ThirdPerson) bob.z -= .10f*InverseLerp(10,80,pitch)*(1-task);
+            body.localPosition = bob + pivot - body.localRotation*pivot;
+            body.position += RenderOffset + deckShift*task;
+            float torso = breath*.95f + (4+8*run)*gait*direction.y + 10*land+45*grab+31*brace;
+            torso += task*(crank ? 35+9*squat : 22+5*Cos(4*PI*pull));
+            if (!ThirdPerson) torso -= 10*InverseLerp(10,80,pitch)*(1-task)*(1-swim);
+            float twist = -Cos(phase)*(5+5*run)*gait + 8*Sin(swimPhase)*strokePower*swim;
+            if (motion == Motion.Scoop) twist += ScoopYaw(Age)*.28f;
+            harness.localRotation = Quaternion.Euler(torso,twist+turn*7,-1.3f*sway-2*gait*Sin(phase));
+            hood.localRotation = Quaternion.Euler(Clamp(pitch*.55f - torso*.6f - swim*27,-42,44),
+                -twist*.76f + turn*8, sway*1.2f);
+
+            float stroke = (ThirdPerson ? 1 : 0)*swim;
+            PoseLeg(left,-1,gait,fall,brace,knee,stroke);
+            PoseLeg(right,1,gait,fall,brace,knee,stroke);
+            PoseArm(left,-1,gait,breath,fall,pitch);
+            PoseArm(right,1,gait,breath,fall,pitch);
+            Vector3 eyeOffset = new Vector3(0,-.18f*grab-.048f*land-.15f*knee,.085f*brace);
+            if (!ThirdPerson)
+            {
+                float amplitude = movement.SuitStress*profile.Catalog.vibrationMillimeters*.001f;
+                Vector3 shake = new Vector3(Sin(Time.time*43),Sin(Time.time*57),0);
+                // Keep the eye above the working shoulder while turning the crank.
+                eyeOffset += transform.InverseTransformVector(RenderOffset+deckShift*task);
+                // The back-mounted tanks and breathing hose share the torso mesh.
+                // Hide them only while the camera is inside the forward-leaning suit.
+                bool inside = task > .05f || climbing || grab > .09f;
+                chest.shadowCastingMode = inside && castShadows ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly :
+                    castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
+                chest.enabled = !inside || castShadows;
+                eyeOffset.y -= task*(crank ? .15f+.045f*squat : .15f);
+                eyeOffset.z += (crank ? .09f : .015f)*task + .07f*grab;
+                view.localPosition = cameraRest + eyeOffset + shake*amplitude;
+            }
+            AnimateHands(dt,pitch,task,crank);
+        }
+
+        private void PoseLeg(Side limb, float side, float gait, float fall, float brace, float knee, float remoteSwim)
+        {
+            float t = Repeat(phase/(2*PI)+(side<0 ? .5f : 0),1);
+            // During stance the ankle travels back at deck speed. The recovery arc clears the toes.
+            float support = Lerp(.59f,.37f,run);
+            float swing = InverseLerp(support,1,t);
+            float arc = Sin(PI*swing);
+            float length = Min(.67f,stride*4.2f*support*2*PI/Max(.01f,walkFrequency*Lerp(.74f,1.61f,stride)));
+            float step = length*(t<support ? .5f-t/support : Ease(0,1,swing)-.5f)*gait;
+            var foot = new Vector3(side*(.13f+.049f*work) + direction.x*step*.62f,
+                .113f+(.108f+run*.19f)*arc*gait, direction.y*step+side*(.024f+.126f*work));
+            Vector3 target = transform.position + Quaternion.Slerp(transform.rotation,workFacing,SmoothStep(0,1,work)) *
+                (foot*bodyScale) + RenderOffset + deckShift*SmoothStep(0,1,work);
+            limb.thigh.localRotation = limb.shin.localRotation = limb.boot.localRotation = Quaternion.identity;
+            Solve(limb.thigh,limb.shin,limb.boot,target,body.forward+side*body.right*.16f);
+            limb.boot.rotation = body.rotation*Quaternion.Euler(arc*(18+run*23)*gait,side*7,0);
+            float kick = side*Sin(kickPhase);
+            float flutter = (15+swimSwing*.25f)*kick*strokePower;
+            float tuck = air * InverseLerp(-6,3,fall);
+            float bend = 14 + strokePower*(13+side*Sin(kickPhase-.87f)*20);
+            float blend = Max(swim,air);
+            if (movement.Climbing) blend=1;
+            float thigh = Lerp(-12*air - tuck*(side<0 ? 46:8),flutter - 12*(1-stride)+remoteSwim*4,swim);
+            float shin = Lerp(air*26 + tuck*(side<0 ? 28:62),bend,swim);
+            if (movement.Climbing)
+            {
+                thigh = side<0 ? -106*knee-14*brace : -55*brace;
+                shin = side<0 ? 103*knee+14*brace : 77*brace;
+            }
+            limb.thigh.localRotation=Quaternion.Slerp(limb.thigh.localRotation,Quaternion.Euler(thigh,0,side*4),blend);
+            limb.shin.localRotation=Quaternion.Slerp(limb.shin.localRotation,Quaternion.Euler(shin,0,0),blend);
+            limb.boot.localRotation=Quaternion.Slerp(limb.boot.localRotation,Quaternion.Euler(28*swim+18*air,side*7,0),blend);
+        }
+
+        private void PoseArm(Side arm, float side, float gait, float breath, float fall, float pitch)
+        {
+            // Oppose the advancing leg. Let the wrist lag the shoulder.
+            float beat = side*Cos(phase);
+            float shoulder = 6 + breath*.9f + gait*(beat*walkSwing*(1.24f+.63f*run)*direction.y+run*16);
+            float elbow = -13 - gait*(14+run*43 + 10*side*Cos(phase-.59f));
+            float sweep = 5.5f+breath*.8f + gait*direction.x*beat*12;
+            shoulder -= air*(22+side*Clamp(fall*6,-36,36)) + land*22;
+            elbow -= 17*air;
+            sweep += air*(25+side*7)+land*8;
+            float cycle = swimPhase + (side<0 ? PI : 0);
+            float power = swimSwing*strokePower;
+            float reach = Sin(cycle), recovery = Cos(cycle);
+            float swimPitch = (ThirdPerson ? 0 : pitch*.76f) - Lerp(23,62,stride) - DeltaAngle(0,body.localEulerAngles.x);
+            shoulder = Lerp(shoulder,swimPitch - reach*power*.79f,swim);
+            elbow = Lerp(elbow,-31-19*recovery*strokePower,swim);
+            sweep = Lerp(sweep,Lerp(27,16,stride)+(.42f-.40f*recovery)*power,swim);
+            arm.sleeve.localRotation=Quaternion.Euler(shoulder-handHeight,side*swim*12,side*sweep);
+            arm.forearm.localRotation=Quaternion.Euler(elbow,-side*(3+swim*18),-side*4);
+            arm.glove.localRotation=Quaternion.Euler(6+gait*side*5*Sin(phase),side*5,side*swim*(32+reach*18));
+        }
+
+        // Two-link solve in world space. The bend pole selects the elbow/knee side.
+        private static void Solve(Transform root, Transform hinge, Transform tip, Vector3 target, Vector3 pole)
+        {
+            Vector3 delta=target-root.position;
+            if (delta.sqrMagnitude<.000001f) return;
+            Vector3 axis=delta.normalized;
+            Vector3 upper=hinge.position-root.position;
+            float a=upper.magnitude, b=Vector3.Distance(hinge.position,tip.position);
+            float d=Clamp(delta.magnitude,Abs(a-b)+.001f,a+b-.0004f);
+            float along=(a*a-b*b+d*d)/(2*d);
+            Vector3 outward=Vector3.ProjectOnPlane(pole,axis);
+            if(outward.sqrMagnitude<.0001f) outward=Vector3.Cross(axis,root.right);
+            Vector3 elbow=axis*along+outward.normalized*Sqrt(Max(0,a*a-along*along));
+            root.rotation=Quaternion.FromToRotation(upper,elbow)*root.rotation;
+            hinge.rotation=Quaternion.FromToRotation(tip.position-hinge.position,axis*d-elbow)*hinge.rotation;
+        }
+    }
+}

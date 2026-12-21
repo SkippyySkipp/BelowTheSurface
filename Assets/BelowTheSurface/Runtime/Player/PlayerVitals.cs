@@ -21,6 +21,15 @@ namespace BelowTheSurface.Player
         internal float OxygenEfficiency = 1;
         private float submergedTime;
         private bool depletionInvoked;
+        internal bool GodMode { get; private set; }
+
+        internal void SetGodMode(bool enabled)
+        {
+            GodMode = enabled;
+            if (!enabled) return;
+            submergedTime = 0;
+            RefillOxygen();
+        }
 
         public float Oxygen { get; private set; }
         private float tankCapacity;
@@ -63,6 +72,12 @@ namespace BelowTheSurface.Player
 
             DepthMeters = Mathf.Max(0f, water.height - samplePosition.y);
             HeadUnderwater = DepthMeters > 0.05f;
+            // Depth and submersion still drive the ocean, HUD and swimming controls.
+            if (GodMode)
+            {
+                RefillOxygen();
+                return;
+            }
             if (HeadUnderwater)
             {
                 submergedTime += Time.deltaTime;

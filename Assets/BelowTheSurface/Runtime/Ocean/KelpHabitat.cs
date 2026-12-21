@@ -74,6 +74,7 @@ namespace BelowTheSurface.Ocean
             var ocean = OceanRenderer.Active;
             if (!ocean || !ocean.HasFloor) return true;
             if (!float.IsFinite(bottom) || sea-bottom <= column.topDepth) return false;
+            if (Seafloor.Reserved(ocean,column.centre.x,column.centre.y,0,1.2f)) return false;
             float t = ocean.Biomes.Blend(sea-bottom,out var a,out var b);
             return (column.seed & 65535u)/65536f < Mathf.Lerp(a.kelp,b.kelp,t);
         }

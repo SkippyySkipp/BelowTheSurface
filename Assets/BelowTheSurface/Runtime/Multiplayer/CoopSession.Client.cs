@@ -52,6 +52,9 @@ namespace BelowTheSurface.Multiplayer
         private VisualElement pauseRoot, actions, graphics;
         private Label sessionInfo;
         private bool subPage, leaving;
+        private bool godModePage;
+        private bool LocalDive => !server && !leaving && (PlayerHost ||
+            (!steam && !Connecting && myId == 0 && !lanGuest && !betaSession));
         private int displayedCount = -1;
         private bool Connecting => wakeRequest != null || socket != null;
 
@@ -71,7 +74,15 @@ namespace BelowTheSurface.Multiplayer
                 }
                 OpenPanel();
             }
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+            var keyboard = Keyboard.current;
+            bool shortcut = keyboard != null && keyboard.ctrlKey.isPressed &&
+                (keyboard.equalsKey.wasPressedThisFrame || keyboard.numpadEqualsKey.wasPressedThisFrame);
+            bool escape = keyboard?.escapeKey.wasPressedThisFrame == true;
+            if (godModePage && (shortcut || escape || local.Health.IsDead || !LocalDive))
+                ClosePanel();
+            else if (shortcut && LocalDive && !panel && !local.Motor.MenuOpen && !local.Health.IsDead)
+                OpenGodMode();
+            else if (escape)
             {
                 if (!panel)
                 {
@@ -130,7 +141,6 @@ namespace BelowTheSurface.Multiplayer
                 Disconnect("The game server stopped responding.");
                 return;
             }
-            var keyboard = Keyboard.current;
             if (world != null && placed)
             {
                 float blend = 1 - Mathf.Exp(-Time.deltaTime * 20f);
@@ -232,8 +242,11 @@ namespace BelowTheSurface.Multiplayer
                 input.winch = WinchKey;
                 input.rescue = RescueKey;
                 input.rescueTarget = rescueTarget;
-                input.x = Axis(keyboard.dKey.isPressed, keyboard.aKey.isPressed);
-                input.z = Axis(keyboard.wKey.isPressed, keyboard.sKey.isPressed);
+                Vector2 pace = local.Motor.Pace(new Vector2(
+                    Axis(keyboard.dKey.isPressed, keyboard.aKey.isPressed),
+                    Axis(keyboard.wKey.isPressed, keyboard.sKey.isPressed)), keyboard.shiftKey.isPressed);
+                input.x = pace.x;
+                input.z = pace.y;
                 input.vertical = Axis(keyboard.spaceKey.isPressed, keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed);
             }
             if (unacknowledged.Count >= 120) unacknowledged.Dequeue();
@@ -261,7 +274,13 @@ namespace BelowTheSurface.Multiplayer
             {
                 case "rejected": Disconnect(state.feedback); break;
                 case "joined": ActivateCoop(state.peer); break;
-                case "feedback" when myId != 0: local.Interaction.ReceiveFeedback(state.feedback); break;
+                case "surveyed" when myId != 0:
+                    local.Profile.ConfirmSurvey(state.surveyedKey);
+                    break;
+                case "feedback" when myId != 0:
+                    local.Profile.ConfirmSurvey(state.surveyedKey);
+                    local.Interaction.ReceiveFeedback(state.feedback);
+                    break;
                 case "purchase_feedback" when myId != 0:
                     local.Root.GetComponent<FishingHUD>().ShowPurchaseFeedback(state.feedback);
                     break;
@@ -408,7 +427,7 @@ namespace BelowTheSurface.Multiplayer
                     Vector3 point = RenderPoint(pose, state);
                     local.Motor.RestoreMotion(point, pose.velocity, pose.fallSpeed, pose.groundedAge, pose.jumpAge,
                         pose.onDeck ? hull : null);
-                    local.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake));
+                    local.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake), pose.grip);
                     local.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
                     foreach (var command in unacknowledged) Predict(command);
                     Vector3 shift = local.Body.position - prior;
@@ -443,13 +462,14 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Profile.EquipSuit(pose.suitId);
                 avatar.RemoteLevel = pose.level;
                 avatar.Visuals.DisplayHeld(Resolve(pose.heldItem));
+                avatar.Visuals.SetVisualVelocity(pose.velocity, pose.fallSpeed);
                 avatar.Motor.Hooked = pose.hooked;
                 avatar.Motor.DeckWork = pose.work;
                 avatar.Motor.SetRescue(boat, pose.ropeSide, pose.helpers);
                 avatar.Visuals.NetworkVacuum = pose.vacuum;
                 avatar.Visuals.NetworkAttractor = pose.activeAttractor;
                 avatar.Visuals.NetworkVacuumSpeed = pose.vacuumSpeed;
-                avatar.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake));
+                avatar.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake), pose.grip);
                 avatar.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
             }
             var removed = new List<int>();
@@ -473,6 +493,7 @@ namespace BelowTheSurface.Multiplayer
             local.Inventory.ApplyNetworkSlots(slots, state.selected);
             local.Profile.CatchPoint = state.catchPoint;
             local.Profile.ApplyNetworkState(state.balance, state.journal, Resolve, initialInventory);
+            local.Profile.ReceiveSurveys(state.surveys);
             inventoryRevision = state.revision;
             initialInventory = true;
             local.Root.GetComponent<FishingHUD>().RefreshOnline();
@@ -503,8 +524,42 @@ namespace BelowTheSurface.Multiplayer
             ShowPauseHome();
         }
 
+        private void OpenGodMode()
+        {
+            OpenPanel();
+            if (pauseRoot == null) { ClosePanel(); return; }
+            godModePage = subPage = true;
+            bool active = local.Profile.GodMode;
+            actions.Clear();
+            sessionInfo.text = "Exploration   ·   This session only";
+            var card = new VisualElement();
+            card.AddToClassList("settings-card");
+            actions.Add(card);
+            var heading = new Label(active ? "God Mode   ·   ON" : "God Mode   ·   OFF");
+            heading.AddToClassList("heading");
+            card.Add(heading);
+            var info = new Label(active && local.Profile.PressureDepth > local.Profile.DepthLimit
+                ? $"You’re below your suit’s {local.Profile.DepthLimit:0.#} m limit. Disabling God Mode here will restart visor cracking."
+                : "Swim at any depth with full oxygen, no visor cracks and no damage. Loot still requires the right suit.");
+            info.style.whiteSpace = WhiteSpace.Normal;
+            info.style.fontSize = 17;
+            info.style.marginBottom = 14;
+            card.Add(info);
+            var toggle = new Button(() =>
+            {
+                if (!godModePage || !LocalDive || local.Health.IsDead) return;
+                local.Profile.SetGodMode(!active);
+                ClosePanel();
+                local.Interaction.ReceiveFeedback(local.Profile.GodMode ? "God Mode enabled" : "God Mode disabled");
+            }) { name = "god-mode-toggle", text = active ? "Disable God Mode" : "Enable God Mode" };
+            toggle.AddToClassList("selected");
+            card.Add(toggle);
+            card.Add(new Button(ClosePanel) { text = "Back to dive   ·   Esc" });
+        }
+
         private void ClosePanel()
         {
+            godModePage = false;
             local.Inventory.MenuOpen = false;
             local.Interaction.enabled = true;
             local.Motor.SetMenuOpen(false);
@@ -650,6 +705,7 @@ namespace BelowTheSurface.Multiplayer
                 if (DiveAudio.Chat) InteractionText.Draw(new Rect(16, Screen.height - 68, 400, 26), voiceHint ?? "Hold X   Nearby voice", true);
             }
             InteractionText.Draw(new Rect(16, Screen.height - 42, 330, 26),
+                local.Profile.GodMode ? "God Mode ON    Ctrl + =" :
                 lastFailure != null ? "Esc   Co-op disconnected" : "Esc   Menu", true);
         }
 
@@ -753,8 +809,7 @@ namespace BelowTheSurface.Multiplayer
 
         #if UNITY_EDITOR || DEVELOPMENT_BUILD
         private Button devTab;
-        private bool CanManageDive => panel && !server && !leaving && (PlayerHost ||
-            (!steam && !Connecting && myId == 0 && !lanGuest && !betaSession));
+        private bool CanManageDive => panel && LocalDive;
 
         private void ShowDevLogin()
         {

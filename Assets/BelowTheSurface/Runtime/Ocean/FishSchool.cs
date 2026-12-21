@@ -668,10 +668,15 @@ namespace BelowTheSurface.Ocean
             return index >= 0 ? drops[index].stack.Item : null;
         }
 
-        public bool PickUp(int index, PlayerInventory inventory)
+        public bool PickUp(int index, PlayerInventory inventory) => PickUp(index, inventory, out _, out _);
+
+        internal bool PickUp(int index, PlayerInventory inventory, out Vector3 point, out ItemDefinition lifted)
         {
+            point = default;
+            lifted = null;
             var drop = drops[index];
             if (Replica || !drop.body) return false;
+            point = drop.body.position;
             if (inventory.TryGetComponent<FishingProfile>(out var diver) && !diver.CanReach(drop.body.position)) return false;
             var stack = drop.stack;
             int recovered = 0;
@@ -691,6 +696,7 @@ namespace BelowTheSurface.Ocean
             }
             if (stack.IsEmpty)
             {
+                lifted = stack.Item;
                 drops.RemoveAt(index);
                 Destroy(drop.body.gameObject);
             }

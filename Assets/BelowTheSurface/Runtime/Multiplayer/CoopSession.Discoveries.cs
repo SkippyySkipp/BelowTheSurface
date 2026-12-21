@@ -1,0 +1,139 @@
+using System.Collections.Generic;
+using BelowTheSurface.Ocean;
+using UnityEngine;
+using Site = BelowTheSurface.Ocean.Seafloor.Site;
+
+namespace BelowTheSurface.Multiplayer
+{
+    public sealed partial class CoopSession
+    {
+        const int SurveyAction = -2;
+        sealed class Landmark
+        {
+            public Site site;
+            public GameObject root;
+            public Renderer trim;
+            public GameObject[] caches;
+            public string key;
+            public int seen;
+        }
+
+        readonly List<Site> nearby = new(96);
+        readonly Dictionary<Vector3Int, Landmark> landmarks = new();
+        readonly Dictionary<(DiscoveryCatalog.Entry, int), Stack<Landmark>> reserves = new();
+        readonly List<Vector3Int> retired = new();
+        float nextStream;
+        int pass, streamedSeed;
+        Vector3 previousEye;
+
+        void StreamDiscoveries()
+        {
+            var ocean = OceanRenderer.Active;
+            if (!ocean || !ocean.HasFloor || !DiscoveryCatalog.Current) return;
+            Vector3 eye = local.Motor.View.position;
+            if (Time.unscaledTime < nextStream && streamedSeed == ocean.FloorSeed &&
+                (eye - previousEye).sqrMagnitude < 25) return;
+            previousEye = eye;
+            nextStream = Time.unscaledTime + .2f;
+            pass++;
+            nearby.Clear();
+            int quality = OceanRenderer.SceneryQuality;
+            if (!server) Seafloor.Nearby(ocean, eye, quality switch
+            { 0 => 31, 1 => 45, _ => 62 }, nearby);
+            float trimRange = quality switch { 0 => 20, 1 => 33, _ => 62 };
+            // Remote divers need solids for host-side CharacterController simulation.
+            foreach (var observer in observers)
+                if (observer && (server || observer != local.Motor.View))
+                    Seafloor.Nearby(ocean, observer.position, 26, nearby);
+            if (streamedSeed != ocean.FloorSeed)
+            {
+                RecycleDistant();
+                streamedSeed = ocean.FloorSeed;
+            }
+            local.Profile.NearbySite = null;
+            foreach (var site in nearby)
+            {
+                if (!landmarks.TryGetValue(site.cell, out var mark))
+                {
+                    GameObject prefab = site.entry.variations[site.variation];
+                    if (!prefab) continue;
+                    var poolKey = (site.entry, site.variation);
+                    if (!reserves.TryGetValue(poolKey, out var pool))
+                        reserves.Add(poolKey, pool = new Stack<Landmark>());
+                    if (!pool.TryPop(out mark))
+                    {
+                        mark = new Landmark
+                        {
+                            root = Instantiate(prefab, transform),
+                            caches = new GameObject[site.entry.interactions.Length]
+                        };
+                        // The outer LOD keeps the full solid silhouette and collision.
+                        foreach (Transform part in mark.root.transform)
+                            if (part.name.EndsWith("Trim", System.StringComparison.Ordinal))
+                                mark.trim = part.GetComponent<Renderer>();
+                        for (int i = 0; i < mark.caches.Length; i++)
+                            mark.caches[i] = Instantiate(DiscoveryCatalog.Current.cache, mark.root.transform);
+                    }
+                    mark.site = site;
+                    mark.key = site.Key;
+                    mark.root.transform.SetPositionAndRotation(site.position, site.rotation);
+                    for (int i = 0; i < mark.caches.Length; i++)
+                        mark.caches[i].transform.localPosition = site.entry.interactions[i];
+                    mark.root.SetActive(true);
+                    landmarks.Add(site.cell, mark);
+                }
+                mark.seen = pass;
+                float distanceSquared = (site.position - eye).sqrMagnitude;
+                if (mark.trim)
+                    mark.trim.enabled = !server && distanceSquared < trimRange * trimRange;
+                bool visible = !server && !local.Profile.Surveyed(mark.key);
+                if (visible && distanceSquared < (site.entry.radius + 3) * (site.entry.radius + 3))
+                    local.Profile.NearbySite = site.entry.title;
+                foreach (var chest in mark.caches)
+                    if (chest.activeSelf != visible) chest.SetActive(visible);
+            }
+            RecycleDistant();
+        }
+
+        void RecycleDistant()
+        {
+            retired.Clear();
+            foreach (var pair in landmarks)
+            {
+                var mark = pair.Value;
+                if (mark.seen == pass) continue;
+                retired.Add(pair.Key);
+                mark.root.SetActive(false);
+                var pool = reserves[(mark.site.entry, mark.site.variation)];
+                if (pool.Count < 2) pool.Push(mark);
+                else Destroy(mark.root);
+            }
+            foreach (var cell in retired) landmarks.Remove(cell);
+        }
+
+        // Clients only send the survey action. Reacquire the chest using the simulated
+        // diver's eyes, pressure rating and line of sight before awarding anything.
+        bool SurveyTarget(Diver diver, out Site found)
+        {
+            var eye = diver.Motor.View;
+            found = default;
+            foreach (var mark in landmarks.Values)
+            {
+                var site = mark.site;
+                if (site.seed != OceanRenderer.Active.FloorSeed ||
+                    (site.position - eye.position).sqrMagnitude > (site.entry.radius + 4) * (site.entry.radius + 4)) continue;
+                foreach (var offset in site.entry.interactions)
+                {
+                    var point = site.position + site.rotation * offset + Vector3.up * .46f;
+                    if (!Aimed(eye, point, 3, .75f) || diver.Profile.Suit.tier < site.tier ||
+                        !diver.Profile.CanReach(site.position) || !diver.Profile.CanReach(point)) continue;
+                    if (Physics.Linecast(eye.position, point, Physics.DefaultRaycastLayers &
+                        ~(1 << diver.Motor.gameObject.layer), QueryTriggerInteraction.Ignore)) continue;
+                    found = site;
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+}

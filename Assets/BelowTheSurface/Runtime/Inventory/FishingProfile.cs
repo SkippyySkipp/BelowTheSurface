@@ -18,6 +18,15 @@ namespace BelowTheSurface.Inventory
         }
 
         [Serializable]
+        public class Survey
+        {
+            public string id, artifact, lastKey;
+            public Vector3 location;
+            public float depth;
+            public int count;
+        }
+
+        [Serializable]
         private class SaveData
         {
             public long balance;
@@ -27,6 +36,7 @@ namespace BelowTheSurface.Inventory
             public bool vacuum;
             public Boats.BoatPrefab.Hold cargo;
             public List<Discovery> journal = new();
+            public List<Survey> surveys = new();
         }
 
         [Tooltip("Give each local profile a distinct ID. Leave blank for a transient player.")]
@@ -65,7 +75,7 @@ namespace BelowTheSurface.Inventory
                     var station = (Station)i;
                     if (!Near(station)) continue;
                     Vector3 point = StationPoint(station);
-                    float aim = Vector3.Dot(motor.View.forward, (point - motor.View.position).normalized);
+                    float aim = Vector3.Dot(motor.View.forward, (point - motor.StationEye).normalized);
                     if (aim > score) { score = aim; best = station; }
                 }
                 return best;
@@ -116,9 +126,19 @@ namespace BelowTheSurface.Inventory
         public float SeaLevel => Ocean.OceanRenderer.Active && Ocean.OceanRenderer.Active.Settings
             ? Ocean.OceanRenderer.Active.Settings.waterLevel : 0;
         public float PressureDepth => Mathf.Max(0, SeaLevel - transform.position.y);
-        public float Stress => float.IsPositiveInfinity(DepthLimit) ? 0 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Suit.safeDepth, DepthLimit, PressureDepth));
-        public bool OverLimit => PressureDepth > DepthLimit;
-        public bool CanReach(Vector3 point) => !OverLimit && SeaLevel - point.y < DepthLimit;
+        internal bool GodMode => vitals && vitals.GodMode;
+        public float Stress => GodMode || float.IsPositiveInfinity(DepthLimit) ? 0 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Suit.safeDepth, DepthLimit, PressureDepth));
+        public bool OverLimit => !GodMode && PressureDepth > DepthLimit;
+        // Exploring beyond the suit rating never authorizes a deeper catch or survey.
+        public bool CanReach(Vector3 point) => PressureDepth <= DepthLimit && SeaLevel - point.y < DepthLimit;
+
+        internal void SetGodMode(bool enabled)
+        {
+            if (enabled && (OnlineCargo != null || health.IsDead)) return;
+            exposure = 0;
+            vitals.SetGodMode(enabled);
+            if (enabled) health.RestoreHealth(health.MaximumHealth);
+        }
 
         private PlayerHealth health;
         private float exposure;
@@ -416,6 +436,8 @@ namespace BelowTheSurface.Inventory
 
         public void Load(string id)
         {
+            if (GodMode) SetGodMode(false);
+            sessionFinds.Clear();
             // Direct solo play shares the original slot number with Steam Save 1.
             string prefix = id == "solo" ? DiveDisplay.SlotRoot(DiveDisplay.SaveSlot) : DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
             saveKey = string.IsNullOrWhiteSpace(id) ? null : prefix + ".profile." + id;
@@ -426,6 +448,7 @@ namespace BelowTheSurface.Inventory
                 try { data = JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(saveKey)) ?? new SaveData(); }
                 catch (ArgumentException) { Debug.LogWarning("Could not read fishing profile.", this); }
                 data.journal ??= new List<Discovery>();
+                data.surveys ??= new List<Survey>();
             }
             EquipSuit(data.suitId);
             SetPackLevel(data.packLevel);
@@ -439,6 +462,57 @@ namespace BelowTheSurface.Inventory
 
         public Discovery Find(ItemDefinition species) => data.journal.Find(d => d.speciesId == species.ItemId);
         public IReadOnlyList<Discovery> Journal => data.journal;
+
+        // Saved profiles query the individual receipts on demand. Only a transient
+        // profile needs an in-session set. Network snapshots stay bounded by type count.
+        private readonly HashSet<string> sessionFinds = new();
+        internal List<Survey> Surveys => data.surveys;
+        internal string NearbySite { get; set; }
+        internal void ConfirmSurvey(string key)
+        {
+            if (saveKey == null && !string.IsNullOrEmpty(key)) sessionFinds.Add(key);
+        }
+        internal void ReceiveSurveys(Survey[] surveys)
+        {
+            if (surveys == null) return;
+            data.surveys = new List<Survey>(surveys);
+            foreach (var survey in surveys) ConfirmSurvey(survey.lastKey);
+        }
+
+        internal bool Surveyed(string key)
+        {
+            if (saveKey != null) return PlayerPrefs.HasKey(saveKey + ".site." + key);
+            return sessionFinds.Contains(key);
+        }
+
+        internal string SurveySite(Ocean.Seafloor.Site site)
+        {
+            if (site.entry == null || OnlineCargo != null || !CanReach(site.position) ||
+                Suit.tier < site.tier || site.depth > DepthLimit) return null;
+            string key = site.Key;
+            if (Surveyed(key)) return null;
+            var record = Surveys.Find(s => s.id == site.entry.id);
+            var loot = site.entry.Roll(site.loot);
+            float factor = loot.saleMultiplier + (record == null ? site.entry.surveyBonus : 0);
+            int award = Mathf.Max(0, Mathf.RoundToInt(site.catchValue * factor));
+            if (data.balance > long.MaxValue - award) return null;
+            if (record == null)
+            {
+                record = new Survey { id = site.entry.id };
+                Surveys.Add(record);
+            }
+            record.count++;
+            record.location = site.position;
+            record.depth = site.depth;
+            record.lastKey = key;
+            record.artifact = loot.artifact;
+            if (saveKey == null) sessionFinds.Add(key);
+            else PlayerPrefs.SetInt(saveKey + ".site." + key,1);
+            data.balance += award;
+            Save();
+            Sold?.Invoke();
+            return loot.artifact + (award > 0 ? $"   +${award}" : "   ·   Logged") + "   [J]";
+        }
 
         public void ApplyNetworkState(long balance, Discovery[] journal, Func<string, ItemDefinition> resolve, bool announce)
         {

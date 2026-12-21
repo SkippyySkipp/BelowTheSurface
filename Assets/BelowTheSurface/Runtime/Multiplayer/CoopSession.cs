@@ -13,7 +13,7 @@ namespace BelowTheSurface.Multiplayer
     [DefaultExecutionOrder(50)]
     public sealed partial class CoopSession : MonoBehaviour
     {
-        private const int Version = 16;
+        private const int Version = 17;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
@@ -248,6 +248,7 @@ namespace BelowTheSurface.Multiplayer
                 anchorHead = rig.Find("Kedge");
                 if (!drum || !anchorHead) return;
                 drumRest = drum.localRotation;
+                boat.BindWindlass(drum, new Vector3(-.306f, .134f, 0));
                 anchorRope = new AnchorRope(boat, drum, anchorHead, bronze, true);
                 return;
             }
@@ -273,7 +274,8 @@ namespace BelowTheSurface.Multiplayer
             foreach (int sign in new[] { -1, 1 })
                 Fitting("Flange", drum, Vector3.right * (.13f * sign), new Vector3(.26f,.018f,.26f), 90);
             Fitting("Crank arm", drum, new Vector3(.156f,.078f,0), new Vector3(.028f,.166f,.028f), 0);
-            Fitting("Grip", drum, new Vector3(.206f,.151f,0), new Vector3(.039f,.115f,.039f), 90);
+            var grip = Fitting("Grip", drum, new Vector3(.206f,.151f,0), new Vector3(.039f,.115f,.039f), 90);
+            boat.BindWindlass(drum, grip.localPosition);
             anchorHead = new GameObject("Anchor").transform;
             anchorHead.SetParent(boat.transform, false);
             anchorHead.localPosition = new Vector3(-.88f, .48f, 1.94f);
@@ -297,6 +299,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void Update()
         {
+            StreamDiscoveries();
             if (steam && steam.Hosting)
             {
                 UpdatePlayerHost(steam.Guests, steam.ConnectedAt, steam.LobbyId);

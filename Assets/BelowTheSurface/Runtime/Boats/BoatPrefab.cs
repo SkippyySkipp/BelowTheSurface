@@ -135,6 +135,15 @@ namespace BelowTheSurface.Boats
         internal bool AtBow(Player.BoatTestPlayer motor, bool rope) => motor.OnDeck &&
             (motor.transform.position - Bow(rope)).sqrMagnitude <= bowReach * bowReach;
         [SerializeField, Min(.25f)] internal float dropSeconds = 4, reelSeconds = 6;
+        // Model-space centre of the wooden knob on the rotating drum.
+        internal Transform Windlass { get; private set; }
+        internal Vector3 HandleLocal { get; private set; }
+        internal void BindWindlass(Transform drum, Vector3 grip)
+        {
+            Windlass = drum;
+            HandleLocal = grip;
+        }
+
         internal float AnchorDown;
         internal int WinchDirection;
         internal static float Factor(int level) => level switch { 0 => 1, 1 => 1.2f, 2 => 1.5f, _ => 2 };

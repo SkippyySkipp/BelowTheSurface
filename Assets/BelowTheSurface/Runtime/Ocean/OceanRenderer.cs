@@ -59,6 +59,7 @@ namespace BelowTheSurface.Ocean
 #endif
         private bool gameplay;
         internal int FloorSeed { get; set; }
+        internal readonly Seafloor.DiscoveryMap Discoveries = new();
         internal BiomeCatalog Biomes { get; private set; }
         internal bool HasFloor => gameplay && settings && Biomes;
         private Seafloor floor;

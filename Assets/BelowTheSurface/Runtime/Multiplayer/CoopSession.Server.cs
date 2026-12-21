@@ -12,6 +12,8 @@ namespace BelowTheSurface.Multiplayer
         {
             public Diver Diver;
             public int Seat, Revision, SentRevision = -1;
+            public int SurveyPass;
+            public readonly HashSet<string> SentSurveys = new();
             public string Identity;
             public int SentCargo = -1, SentBoatGear = -1, PullTarget;
             public float RescueUntil, WinchUntil, NextFoodRequest, NextDiveAction;
@@ -393,10 +395,14 @@ namespace BelowTheSurface.Multiplayer
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
                     eligible = pair.Value.CanRescue(), vacuumSpeed = diver.Profile.VacuumSpeed, work = diver.Motor.DeckWork, hooked = diver.Motor.Hooked,
                     helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide,
-                    intake = diver.Interaction.LastMotion == Player.DiveInteraction.Motion.Vacuum ? diver.Interaction.Intake?.ItemId : null,
+                    intake = diver.Interaction.LastMotion is Player.DiveInteraction.Motion.Vacuum or Player.DiveInteraction.Motion.Treat
+                        or Player.DiveInteraction.Motion.Grab ? diver.Interaction.Intake?.ItemId : null,
                     onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
                     actionSequence = diver.Interaction.ActionSequence, climb = diver.Motor.Climbing, climbPhase = diver.Motor.ClimbPhase,
-                    motion = (int)diver.Interaction.LastMotion, grip = diver.Motor.GripLocal,
+                    motion = (int)diver.Interaction.LastMotion,
+                    // The grip is boat-relative when climbing, diver-relative when lifting a drop.
+                    grip = !diver.Motor.Climbing && diver.Interaction.LastMotion == Player.DiveInteraction.Motion.Grab
+                        ? diver.Interaction.PickUpLocal : diver.Motor.GripLocal,
                     suitId = diver.Profile.Suit.id, nickname = diver.Nickname, level = diver.Profile.Level,
                     pitch = diver.Motor.Pitch, movement = diver.Motor.MovementAmount, grounded = diver.Motor.IsGrounded,
                     swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
@@ -409,6 +415,20 @@ namespace BelowTheSurface.Multiplayer
         private void PublishInventory(int id, Peer peer)
         {
             var diver = peer.Diver;
+            // On reconnect the journal only carries the latest site of each type.
+            // Restore older receipts as the guest reaches those chunks again.
+            if (peer.SurveyPass != pass)
+            {
+                peer.SurveyPass = pass;
+                if (peer.SentSurveys.Count > 512) peer.SentSurveys.Clear();
+                foreach (var mark in landmarks.Values)
+                {
+                    if ((mark.site.position - diver.Motor.View.position).sqrMagnitude > 26 * 26 ||
+                        peer.SentSurveys.Contains(mark.key) || !diver.Profile.Surveyed(mark.key)) continue;
+                    peer.SentSurveys.Add(mark.key);
+                    SendTo(id, new CoopState { type = "surveyed", surveyedKey = mark.key });
+                }
+            }
             var cargo = diver.Profile.Cargo;
             var gear = boat.Storage;
             if (peer.SentCargo != cargo.revision || peer.SentBoatGear != gear.revision)
@@ -428,7 +448,8 @@ namespace BelowTheSurface.Multiplayer
                 suitId = diver.Profile.Suit.id, supportsGear = true, finLevel = diver.Profile.FinLevel, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
                 attractorLevel = diver.Profile.AttractorLevel,
                 catchPoint = diver.Profile.CatchPoint,
-                packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray() });
+                packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, journal = diver.Profile.Journal.ToArray(),
+                surveys = diver.Profile.Surveys.ToArray() });
             peer.SentRevision = peer.Revision;
         }
 

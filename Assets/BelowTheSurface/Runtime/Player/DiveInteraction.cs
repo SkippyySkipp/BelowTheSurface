@@ -43,11 +43,33 @@ namespace BelowTheSurface.Player
             nextFood = Time.time + foodCooldown;
             var portion = inventory.SelectedSlot;
             school.ScatterFood(eye, portion.Item.EffectAmount);
+            Cast();
             inventory.RemoveOne(portion);
             return "Fish food scattered";
         }
         public int ActionSequence { get; private set; }
-        public enum Motion { Grab, Climb, Scoop, Vacuum, Pearl }
+        public enum Motion { Grab, Climb, Scoop, Vacuum, Pearl, Treat, Cast }
+
+        internal void PlayTreatment(ItemDefinition kit)
+        {
+            Intake = kit;
+            LastMotion = Motion.Treat;
+            ActionSequence++;
+        }
+
+        private float nextSwing;
+        private void SwingEmptyNet()
+        {
+            if (!inventory.NetEquipped || profile.UsingVacuum || Time.time < nextSwing) return;
+            nextSwing = Time.time + .63f;
+            PlayDiveAction(true);
+        }
+
+        private void Cast()
+        {
+            LastMotion = Motion.Cast;
+            ActionSequence++;
+        }
         internal ItemDefinition Intake { get; private set; }
         public Motion LastMotion { get; private set; }
         private float CatchReach => profile.UsingVacuum ? suctionReach : reach;
@@ -118,7 +140,8 @@ namespace BelowTheSurface.Player
             if (motor.enabled && school && dropPressed &&
                 (OnlineAction != null || school.Drop(inventory, eye, motor.IsSwimming)))
             {
-                OnlineAction?.Invoke(true);
+                if (OnlineAction != null) OnlineAction(true);
+                else Cast();
                 feedbackUntil = 0;
                 Show(null);
                 return;
@@ -185,6 +208,11 @@ namespace BelowTheSurface.Player
                 else ReceiveFeedback(TakeFish(target));
             }
 
+            if (target < 0 && pressed && inventory.NetEquipped && !profile.UsingVacuum)
+            {
+                if (OnlineAction != null) OnlineAction(false);
+                else SwingEmptyNet();
+            }
             bool board = CanBoard();
 
             Show(Time.time < feedbackUntil ? feedback : target >= 0 ? (profile.UsingVacuum ? "[E] Vacuum to boat" : catchHint) : board ? boardHint : null);
@@ -209,7 +237,7 @@ namespace BelowTheSurface.Player
             if (!motor.enabled || motor.Climbing || !school) return null;
             if (drop)
             {
-                school.Drop(inventory, eye, motor.IsSwimming);
+                if (school.Drop(inventory, eye, motor.IsSwimming)) Cast();
                 return null;
             }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
@@ -219,13 +247,18 @@ namespace BelowTheSurface.Player
             int fish = vitals.HeadUnderwater ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
             if (fish >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) return "Equip fishing net to catch";
             if (fish >= 0) return TakeFish(fish);
+            SwingEmptyNet();
 
             return null;
         }
 
+        internal Vector3 PickUpLocal { get; private set; }
+
         private string PickUp(int index)
         {
-            if (!school.PickUp(index, inventory)) return "Inventory full";
+            if (!school.PickUp(index, inventory, out var point, out var lifted)) return "Inventory full";
+            PickUpLocal = transform.InverseTransformPoint(point);
+            Intake = lifted;
             LastMotion = Motion.Grab;
             ActionSequence++;
             return "Items recovered";

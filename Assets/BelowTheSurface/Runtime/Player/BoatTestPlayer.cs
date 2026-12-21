@@ -126,6 +126,9 @@ namespace BelowTheSurface.Player
         public bool RemoteAvatar { get; set; }
         public bool MenuOpen => menuOpen;
         public Transform View => view;
+        // A visual lean must not change which station a held interaction is targeting.
+        private Vector3 neutralEye;
+        internal Vector3 StationEye => view.parent ? view.parent.TransformPoint(neutralEye) : view.position;
         public float Pitch => pitch;
 
         public bool IsSwimming { get; private set; }
@@ -145,6 +148,7 @@ namespace BelowTheSurface.Player
             }
             if (view == null && Camera.main != null)
                 view = Camera.main.transform;
+            if (view) neutralEye = view.localPosition;
             if (swimAnimation == null)
                 swimAnimation = GetComponentInChildren<SwimAnimationController>(true);
         }
@@ -436,6 +440,10 @@ namespace BelowTheSurface.Player
             }
         }
 
+        // Preserve full-speed movement by default. The same analog magnitude is sent to the host.
+        internal Vector2 Pace(Vector2 input, bool walk) =>
+            Vector2.ClampMagnitude(input, 1f) * (walk && !IsSwimming ? .43f : 1f);
+
         private void HandleMovement()
         {
             Keyboard keyboard = ServerControlled ? null : Keyboard.current;
@@ -445,9 +453,10 @@ namespace BelowTheSurface.Player
             {
                 input.x = (keyboard.dKey.isPressed ? 1f : 0f) - (keyboard.aKey.isPressed ? 1f : 0f);
                 input.y = (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f);
-                input = Vector2.ClampMagnitude(input, 1f);
+                input = Pace(input, keyboard.shiftKey.isPressed);
                 vertical = (keyboard.spaceKey.isPressed ? 1f : 0f) -
-                    (keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed ? 1f : 0f);
+                    ((keyboard.leftCtrlKey.isPressed && !keyboard.equalsKey.isPressed && !keyboard.numpadEqualsKey.isPressed)
+                        || keyboard.cKey.isPressed ? 1f : 0f);
                 if (!IsSwimming && keyboard.spaceKey.wasPressedThisFrame)
                     lastJumpPressedTime = Time.time;
             }
@@ -579,21 +588,15 @@ namespace BelowTheSurface.Player
         // The host also simulates divers beyond the local rendered tiles.
         private void SwimStep(Vector3 motion)
         {
-            float rise = Seafloor.Height(transform.position + motion) + .12f - transform.position.y;
-            if (rise > motion.y)
-            {
-                float speedLimit = motion.magnitude;
-                motion.y = rise;
-                if (rise > 0)
-                {
-                    motion = Vector3.ClampMagnitude(motion, speedLimit);
-                    motion.y = Mathf.Max(motion.y, Seafloor.Height(transform.position + motion) + .12f - transform.position.y);
-                }
-            }
             // Resistance slows the dive but leaves the escape stroke unrestricted.
             if (pressure && motion.y < 0)
                 motion.y *= Mathf.Lerp(1, .5f, pressure.Stress);
-            controller.Move(motion);
+            // A powered ascent during a long frame can cross several metres.
+            // Sample inside each grid cell before advancing the capsule.
+            int steps = Mathf.Max(1,Mathf.CeilToInt(motion.magnitude / .5f));
+            Vector3 step = motion / steps;
+            for (int i = 0; i < steps; i++)
+                controller.Move(Seafloor.SwimMotion(transform.position,step,controller.height));
         }
 
         private void ProbeGround()
