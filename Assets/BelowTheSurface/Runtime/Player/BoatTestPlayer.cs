@@ -148,6 +148,10 @@ namespace BelowTheSurface.Player
             !menuOpen && !Climbing && Application.isFocused && Cursor.lockState == CursorLockMode.Locked &&
             cursorLockFrame != Time.frameCount;
         public Transform View => view;
+        internal void SnareRoll(float roll)
+        {
+            if(view) view.localRotation=Quaternion.Euler(pitch,0,roll);
+        }
         // A visual lean must not change which station a held interaction is targeting.
         private Vector3 neutralEye;
         internal Vector3 StationEye => view.parent ? view.parent.TransformPoint(neutralEye) : view.position;
@@ -525,7 +529,10 @@ namespace BelowTheSurface.Player
             if (!OnDeck && IsNearBoat()) lastJumpPressedTime = float.NegativeInfinity;
             bool bufferedJump = simulationTime - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = simulationTime - lastGroundedTime <= coyoteTime;
-            if (bufferedJump && canJump)
+            var vessel = OnDeck && pressure ? pressure.Boat : null;
+            bool guarded = vessel && vessel.TransitGuard && groundPlatform.transform == vessel.transform;
+            if (guarded) lastJumpPressedTime = float.NegativeInfinity;
+            if (bufferedJump && canJump && !guarded)
             {
                 verticalVelocity = Mathf.Sqrt(jumpHeight * 2f * gravity);
                 groundPlatform = null;
@@ -555,6 +562,21 @@ namespace BelowTheSurface.Player
                 fall = Mathf.Max(deckCorrection, fall);
             }
             else bootsPlanted = false;
+            if (guarded)
+            {
+                Quaternion inverse = Quaternion.Inverse(groundPlatform.rotation);
+                Vector3 local = inverse * (transform.position + motion - groundPlatform.position);
+                // Hull contours are authored before the prefab's uniform scale.
+                float scale = groundPlatform.transform.lossyScale.x;
+                Vector3 safe = vessel.SafeDeckPoint(local/scale,controller.radius/scale);
+                Vector3 inward = safe*scale-local;
+                if (inward.sqrMagnitude > .00000001f)
+                {
+                    motion += groundPlatform.rotation * inward;
+                    Vector3 normal = Vector3.ProjectOnPlane(groundPlatform.rotation * inward,Vector3.up).normalized;
+                    movementVelocity -= normal * Mathf.Min(0, Vector3.Dot(movementVelocity,normal));
+                }
+            }
             Vector3 riding = transform.position + platformDelta;
             CollisionFlags flags = controller.Move(Boats.DivingBell.Passage(transform.position, motion + Vector3.up * fall, CabinSeat));
             if (OnDeck && pressure && !Carried && input.sqrMagnitude > .001f)
@@ -705,6 +727,23 @@ namespace BelowTheSurface.Player
                 float up = hit.normal.y;
                 deckCorrection = lift - hit.distance + (controller.skinWidth + .005f +
                     (controller.radius - radius) * (1 - up)) / up;
+            }
+            else if (groundPlatform && pressure && pressure.Boat && pressure.Boat.TransitGuard &&
+                groundPlatform.transform == pressure.Boat.transform)
+            {
+                // A pitching gunwale can obscure the ground probe for a step. Preserve the
+                // existing ride across that seam, never attach a swimmer or a boarding diver.
+                float scale = groundPlatform.transform.lossyScale.x;
+                Vector3 local = Quaternion.Inverse(groundPlatform.rotation) *
+                    (transform.position + platformDelta - groundPlatform.position) / scale;
+                if (local.y > -.2f && local.y < .8f &&
+                    (pressure.Boat.SafeDeckPoint(local,controller.radius/scale)-local).sqrMagnitude < .25f)
+                {
+                    deckCorrection = Mathf.Min(0,(.1f-local.y)*scale);
+                    IsGrounded = true;
+                    lastGroundedTime = simulationTime;
+                    return;
+                }
             }
             if (candidate == groundPlatform)
                 return;

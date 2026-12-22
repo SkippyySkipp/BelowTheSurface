@@ -142,16 +142,18 @@ namespace BelowTheSurface.Ocean
         internal System.Action<Vector3> FoodScattered;
 
         // A passing predator scatters the shoal before the diver sees it.
-        internal void ScatterFrom(Vector3 predator)
+        internal void ScatterFrom(Vector3 predator) => ScatterFrom(predator,4.5f,Vector3.zero);
+        internal void ScatterFrom(Vector3 predator,float radius,Vector3 beam)
         {
             foreach (var fish in school)
             {
                 if (!fish.body.gameObject.activeSelf || fish.returnAt > 0) continue;
                 var away = fish.body.position - predator;
-                if (away.sqrMagnitude > 4.5f * 4.5f) continue;
+                if (away.sqrMagnitude > radius*radius || fish.summonedUntil>Time.time) continue;
+                if(beam!=Vector3.zero && Vector3.Dot(away.normalized,beam)<.945f) continue;
                 fish.food = fish.body.position + Vector3.ProjectOnPlane(away, Vector3.up).normalized * 3f;
-                fish.foodSpeed = 2.1f;
-                fish.feedingUntil = Time.time + .85f;
+                fish.foodSpeed = radius>10 ? 4.7f : 2.1f;
+                fish.feedingUntil = Time.time + (radius>10 ? 1.8f : .85f);
                 fish.returning = true;
             }
         }
@@ -322,6 +324,7 @@ namespace BelowTheSurface.Ocean
             }
 
             // Draw just the outer rim after the normal body and animated tail have moved.
+            galeOutline.SetColor("_Rim",OceanRenderer.Active.FrontColor);
             var draw = new RenderParams(galeOutline) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
             foreach (var fish in school)
             {
@@ -367,6 +370,67 @@ namespace BelowTheSurface.Ocean
             if (galeOutline) Destroy(galeOutline);
         }
 
+        // Only wild swimmers use these volumes. Loose catches have their own physics and replication.
+        internal static Vector3 ClearWater(Vector3 point,float length)
+        {
+            var ocean=OceanRenderer.Active;
+            if (!ocean) return point;
+            float pad=.14f+length*.62f;
+            Avoid(ocean.Vessel,ref point,pad);
+            Avoid(ocean.OtherVessel,ref point,pad);
+            return point;
+        }
+
+        static void Avoid(Boats.BoatPrefab boat,ref Vector3 point,float pad)
+        {
+            if (!boat) return;
+            var root=boat.transform;
+            var offset=point-root.position;
+            if (Mathf.Abs(offset.x)>28+pad || Mathf.Abs(offset.z)>28+pad) return;
+            if (boat.HasBell && Mathf.Abs(offset.y+boat.Bell.Depth)<5.8f+pad)
+            {
+                var bell=boat.Bell;
+                // Local() measures from a player's feet, while swimmers are centred on their mesh.
+                var p=bell.Local(boat,point-Vector3.up*.8f);
+                float open=Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,12,bell.Depth));
+                float r=Mathf.Lerp(1.25f,4.88f,open)+pad;
+                if(Mathf.Abs(p.y)>Mathf.Lerp(.53f,4.88f,open)+pad) r=0;
+                bool inside=p.sqrMagnitude<r*r;
+                if (inside)
+                {
+                    var axis=new Vector2(p.x,p.z);
+                    if(axis.sqrMagnitude<.0001f) axis=Vector2.right;
+                    axis=axis.normalized*Mathf.Sqrt(r*r-p.y*p.y);
+                    p.x=axis.x;
+                    p.z=axis.y;
+                }
+                if (open>.53f && p.z>3-pad && p.z<7.94f+pad && Mathf.Abs(p.y)<1.85f+pad && Mathf.Abs(p.x)<1.65f+pad)
+                {
+                    p.x=Mathf.Sign(p.x)*(1.65f+pad);
+                    inside=true;
+                }
+                if(inside) point=bell.Point(boat,p);
+            }
+            if(offset.y < -2.4f-pad) return;
+            var local=root.InverseTransformPoint(point);
+            float margin=pad/root.lossyScale.x;
+            float width=(boat.HasWorkDeck ? boat.HalfBeam : .9f)+margin;
+            float bottom=(boat.HasWorkDeck ? -1.02f : -.73f)-margin;
+            if(local.y<bottom || Mathf.Abs(local.x)>width ||
+                local.z>(boat.HasWorkDeck ? boat.BowLength : 2.65f)+margin ||
+                local.z<-(boat.HasWorkDeck ? boat.SternLength : 2.65f)-margin) return;
+            if(width-Mathf.Abs(local.x)<local.y-bottom) local.x=Mathf.Sign(local.x)*width;
+            else local.y=bottom;
+            point=root.TransformPoint(local);
+            float floor=Seafloor.Height(point)+pad;
+            if(point.y<floor)
+            {
+                local.x=Mathf.Sign(local.x)*width;
+                point=root.TransformPoint(local);
+                point.y=Mathf.Max(point.y,Seafloor.Height(point)+pad);
+            }
+        }
+
         private void Update()
         {
             foreach (var drop in drops)
@@ -407,7 +471,7 @@ namespace BelowTheSurface.Ocean
                     var radialOffset = new Vector3(Mathf.Sin(f.angle), 0, Mathf.Cos(f.angle));
                     var spot = f.summonPoint + radialOffset * .65f;
                     spot.y = Mathf.Max(spot.y, Seafloor.Height(spot) + f.length * .55f);
-                    f.body.SetPositionAndRotation(spot, Quaternion.LookRotation(Vector3.Cross(Vector3.up, radialOffset)));
+                    f.body.SetPositionAndRotation(ClearWater(spot,f.length), Quaternion.LookRotation(Vector3.Cross(Vector3.up, radialOffset)));
                     if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + f.angle), 0);
                     continue;
                 }
@@ -515,7 +579,7 @@ namespace BelowTheSurface.Ocean
                     if (f.reroll || !f.model) BindSpecies(f, PelagicCatalog.Roll(f.pelagicBand, random));
                     Approach(f, eye, ref position, ref tangent, time, sea);
                 }
-                f.body.SetPositionAndRotation(position, Quaternion.LookRotation(tangent + Vector3.up * (.15f * Mathf.Cos(time * .8f + a * 3))));
+                f.body.SetPositionAndRotation(ClearWater(position,f.length), Quaternion.LookRotation(tangent + Vector3.up * (.15f * Mathf.Cos(time * .8f + a * 3))));
                 if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + a), 0);
                 if (!f.body.gameObject.activeSelf) f.body.gameObject.SetActive(true);
             }
@@ -633,7 +697,7 @@ namespace BelowTheSurface.Ocean
                 var start = cursor < from.Length ? from[cursor] : pose;
                 if (start.index != pose.index || start.speciesNumber != pose.speciesNumber ||
                     (start.point - pose.point).sqrMagnitude > 25f) start = pose;
-                school[pose.index].body.SetPositionAndRotation(Vector3.Lerp(start.point, pose.point, t),
+                school[pose.index].body.SetPositionAndRotation(ClearWater(Vector3.Lerp(start.point, pose.point, t),pose.length),
                     Quaternion.Euler(0, Mathf.LerpAngle(start.yaw, pose.yaw, t), 0));
             }
         }
@@ -901,7 +965,7 @@ namespace BelowTheSurface.Ocean
             FollowReef(point,heading);
             foreach (var fish in escorts)
             {
-                fish.body.position=fish.summonPoint;
+                fish.body.position=ClearWater(fish.summonPoint,fish.length);
                 fish.body.gameObject.SetActive(true);
             }
         }
@@ -944,7 +1008,7 @@ namespace BelowTheSurface.Ocean
             chosen.summonedUntil = Time.time + 30;
             chosen.retryAt = chosen.returnAt = 0;
             chosen.assigned = chosen.returning = false;
-            chosen.body.position = spot;
+            chosen.body.position = ClearWater(spot,chosen.length);
             chosen.body.gameObject.SetActive(true);
             return true;
         }

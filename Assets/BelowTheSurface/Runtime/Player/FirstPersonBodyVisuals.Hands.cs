@@ -129,8 +129,8 @@ namespace BelowTheSurface.Player
             }
             if (kit) kit.gameObject.SetActive(treating && !occluded);
             if (pad) pad.gameObject.SetActive(treating && Age<1.42f);
-            if (held && held.gameObject.activeSelf != (!HandsBusy && !occluded))
-                held.gameObject.SetActive(!HandsBusy && !occluded);
+            if (held && held.gameObject.activeSelf != (field==0 && !HandsBusy && !occluded))
+                held.gameObject.SetActive(field==0 && !HandsBusy && !occluded);
             draw=MoveTowards(draw,busy || (treating && !HoldingKit) ? 0 : 1,dt*4.8f);
             float aim=Clamp(pitch,-72,75);
             Quaternion facing=transform.rotation;
@@ -185,12 +185,12 @@ namespace BelowTheSurface.Player
             else if (treating) Treat(eye,sight);
             else
             {
-                if(held) Carry(eye,sight,pitch);
+                if(held && field==0) Carry(eye,sight,pitch);
                 if(vacuum)
                 {
                     float pulse = motion==Motion.Vacuum ? Pulse(0,.12f,.15f,.37f,Age) : 0;
                     float inspect = InspectCatch;
-                    Reach(left,eye+sight*new Vector3(-.27f+.069f*inspect,-.305f+.043f*inspect,.55f+.045f*pulse-.083f*inspect),
+                    Reach(left,eye+sight*Framed(new Vector3(-.27f+.069f*inspect,-.305f+.043f*inspect,.55f+.045f*pulse-.083f*inspect)),
                         sight*Quaternion.Euler(-80,9+35*inspect,-9),SmoothStep(0,1,draw),.94f);
                 }
                 if (Age<.9f && (motion==Motion.Grab || motion==Motion.Pearl))
@@ -217,14 +217,16 @@ namespace BelowTheSurface.Player
                         liftedItem.localScale=liftScale*(1-Ease(.59f,.79f,Age));
                     }
                 }
-                if (motion==Motion.Cast && Age<.66f)
+                float castAge=Age*(equipped && equipped.IsFood ? 1 : 3.4f);
+                if (motion==Motion.Cast && castAge<.66f)
                 {
-                    float toss=Pulse(0,.17f,.21f,.59f,Age);
-                    float release=Ease(.13f,.32f,Age);
+                    float toss=Pulse(0,.17f,.21f,.59f,castAge);
+                    float release=Ease(.13f,.32f,castAge);
                     Reach(right,eye+sight*new Vector3(.35f-.21f*release,-.3f+.24f*release,.32f+.46f*release),
                         sight*Quaternion.Euler(-98+22*release,-12,48),toss,1-release);
                 }
             }
+            if(field!=0) FieldPose(eye,sight,occluded || busy);
             left.fingers.Set(left.glove,-1,leftGrip);
             right.fingers.Set(right.glove,1,rightGrip);
         }
@@ -247,6 +249,15 @@ namespace BelowTheSurface.Player
             foreach (var collider in liftedItem.GetComponentsInChildren<Collider>()) collider.enabled=false;
         }
 
+        // Offset camera-relative grips before solving the arm. Never scale bones or move world contacts.
+        Vector3 Framed(Vector3 offset)
+        {
+            offset.x*=handFraming;
+            offset.y*=handFraming;
+            offset.z+=(1-handFraming)*.11f;
+            return offset;
+        }
+
         private void Carry(Vector3 eye, Quaternion sight,float pitch)
         {
             float ready=SmoothStep(0,1,draw);
@@ -261,8 +272,8 @@ namespace BelowTheSurface.Player
                 float sweep=Pulse(.1f,.32f,.4f,.76f,age);
                 float lift=Pulse(.27f,.44f,.47f,.76f,age);
                 float yaw=ScoopYaw(age);
-                grip=eye+sight*new Vector3(.295f+.15f*windup-.25f*sweep,
-                    -.29f+bob-.072f*windup+.146f*lift,.506f-.127f*windup+.207f*sweep);
+                grip=eye+sight*Framed(new Vector3(.295f+.15f*windup-.25f*sweep,
+                    -.29f+bob-.072f*windup+.146f*lift,.506f-.127f*windup+.207f*sweep));
                 // The handle axis and the thumb agree. Roll the hoop through the water,
                 // then rotate the bag down as the catch is lifted out of the stroke.
                 var shaft=sight*Quaternion.Euler(-14+17*windup+12*sweep-25*lift,8+yaw,-18+72*sweep-61*lift);
@@ -272,21 +283,21 @@ namespace BelowTheSurface.Player
             }
             else if(equipped.IsFood)
             {
-                grip=eye+sight*new Vector3(.235f,-.205f+bob,.465f);
+                grip=eye+sight*Framed(new Vector3(.235f,-.205f+bob,.465f));
                 item=sight*Quaternion.Euler(-25,16,5);
                 Reach(right,grip,sight*Quaternion.Euler(-69,-16,63),ready,.72f);
                 socket=new Vector3(.029f,-.051f,-.012f);
             }
             else if(equipped.ItemId=="first_aid_kit")
             {
-                grip=eye+sight*(KitCarryPoint+Vector3.up*bob);
+                grip=eye+sight*Framed(KitCarryPoint+Vector3.up*bob);
                 item=sight*Quaternion.Euler(KitCarryAngles+Vector3.forward*(3*Sin(phase)*stride));
                 Reach(right,grip,item*Quaternion.LookRotation(Vector3.left,Vector3.up*.24f-Vector3.forward),ready,.94f);
                 socket=Vector3.up*KitGrip;
             }
             else
             {
-                grip=eye+sight*new Vector3(.24f,-.257f+bob,.475f);
+                grip=eye+sight*Framed(new Vector3(.24f,-.257f+bob,.475f));
                 item=transform.rotation*Quaternion.Euler(pitch*.74f,0,bob*160)*equipped.GripRotation;
                 Reach(right,grip,sight*Quaternion.Euler(-76,-19,65),ready,.42f);
                 socket=equipped.IsFish ? Vector3.down*.052f : Vector3.zero;
@@ -357,6 +368,7 @@ namespace BelowTheSurface.Player
         {
             if (!item || !item.HasModel || !body || kit) return;
             kit=item.SpawnModel(body).transform;
+            if (!ThirdPerson) ShadeGear(kit);
             kit.localScale=Vector3.one*item.HeldScale;
             kit.name="Field treatment";
             // The folded red selvage repeats along the length of the cotton strip.

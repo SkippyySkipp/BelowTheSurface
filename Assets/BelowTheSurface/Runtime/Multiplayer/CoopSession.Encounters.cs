@@ -6,8 +6,8 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        internal enum Hunt { Away, Circle, Warn, Rush, Retreat, Hold, Forage, Feed, Strike }
-        internal enum Hunter { Blacktip, Eel, Angler }
+        internal enum Hunt { Away, Circle, Warn, Rush, Retreat, Hold, Forage, Feed, Strike, Rise }
+        internal enum Hunter { Blacktip, Eel, Angler, Ray, Siren, Mimic }
 
         // Only the host rolls encounters. Send positions in the existing world snapshot.
         [System.Serializable]
@@ -17,7 +17,7 @@ namespace BelowTheSurface.Multiplayer
             public Vector3 shark, direction; // Shared predator position, retaining the original wire name.
             public Hunter hunter;
             public Hunt phase;
-            public int target, presses, required;
+            public int target, presses, required, mimicId;
             // Latched for the retreat so a missed snapshot cannot turn a dodge into a hit.
             public bool anglerHit;
         }
@@ -48,6 +48,8 @@ namespace BelowTheSurface.Multiplayer
 
         private void SimulateDive()
         {
+            StormSearch();
+            ListenForDivers();
             if (Time.time >= nextSearch)
             {
                 nextSearch = Time.time + .5f;
@@ -118,7 +120,7 @@ namespace BelowTheSurface.Multiplayer
             };
         }
 
-        private float HuntRate => 1f + .2f * Mathf.Max(0, peers.Count - 1);
+        private float HuntRate => (1f + .2f * Mathf.Max(0, peers.Count - 1)) * (OceanRenderer.Gale && OceanRenderer.Active.Front>=3 ? 1.45f : 1);
 
         private void LookForPrey()
         {
@@ -132,6 +134,8 @@ namespace BelowTheSurface.Multiplayer
                 if (Protected(d) || !Diving(d) ||
                     (boat.HasBell && boat.Bell.Ready && Boats.CabinLock.InLock(boat.Bell.Local(boat,d.Body.position)))) continue;
                 float detection = d.Profile.DetectionFactor;
+                if (d.Profile.UsingVacuum && pair.Value.pumpMemory>=3 && Time.time<pair.Value.heardUntil)
+                    detection*=1.18f;
                 float score = (Random.value + Mathf.Min(d.Inventory.FishCount, 5) * .12f) * detection;
                 if (score <= best) continue;
                 // Cycle through the species that can hunt this diver, one encounter at a time.
@@ -165,9 +169,12 @@ namespace BelowTheSurface.Multiplayer
             Vector3 spot = eye.position + flank * range + Vector3.down * 2;
             spot.y = Mathf.Max(spot.y, Seafloor.Height(spot) + 1.2f);
             if (spot.y > eye.position.y + 3 || school.Obstructed(eye, spot - eye.position)) return;
+            pursuitStart = eye.position;
+            escapeAxis = (eye.position - spot).normalized;
             dive.shark = spot;
             passedMeals.Clear();
             dive.anglerHit = false;
+            wounds=0;
             dive.hunter = selected;
             dive.direction = (eye.position - spot).normalized;
             dive.phase = Hunt.Circle;
@@ -177,12 +184,27 @@ namespace BelowTheSurface.Multiplayer
 
         private void Distract(Vector3 bait)
         {
-            if ((dive.phase is Hunt.Circle or Hunt.Warn) && (bait - dive.shark).sqrMagnitude < 16*16)
+            if ((dive.phase is Hunt.Circle or Hunt.Warn or Hunt.Rise) && (bait - dive.shark).sqrMagnitude < 16*16)
                 Retreat((bait - dive.shark).normalized);
+        }
+
+        private Vector3 pursuitStart, escapeAxis;
+        internal static bool BrokePursuit(Hunter hunter, Vector3 travel, Vector3 away)
+        {
+            // Measure the diver's progress in world space. A faster circling predator can
+            // otherwise keep its distance constant even during a sustained retreat.
+            return hunter != Hunter.Angler && Vector3.Dot(travel,away) >= (hunter == Hunter.Eel ? 3.2f : 5f);
+        }
+
+        internal static float AnglerImpact(float separation)
+        {
+            if (separation > 3.45f) return 0;
+            return Mathf.Lerp(.92f,.78f,Mathf.InverseLerp(1.55f,3.45f,separation));
         }
 
         private void Retreat(Vector3 course)
         {
+            if(StormActor(dive.hunter)) { nextStalker=Time.time+5; nextVoice=Time.time+20; }
             ReleaseContact();
             dive.direction = (course + Vector3.down * .33f).normalized;
             dive.phase = Hunt.Retreat;
@@ -194,6 +216,7 @@ namespace BelowTheSurface.Multiplayer
         private void SwimPredator()
         {
             float dt = Mathf.Min(Time.deltaTime, .1f);
+            if (dive.phase == Hunt.Rise) { FollowAscent(dt); return; }
             if (dive.phase == Hunt.Strike) { DriveStrike(dt); return; }
             if (dive.phase == Hunt.Retreat)
             {
@@ -201,6 +224,7 @@ namespace BelowTheSurface.Multiplayer
                 if (Time.time >= phaseUntil) dive.phase = Hunt.Away;
                 return;
             }
+            if(StormActor(dive.hunter)) { StormPursuit(dt); return; }
             if (dive.phase is Hunt.Circle or Hunt.Warn || dive.phase == Hunt.Hold && dive.hunter == Hunter.Eel)
                 SeekMeal();
             if (dive.phase is Hunt.Forage or Hunt.Feed)
@@ -232,6 +256,11 @@ namespace BelowTheSurface.Multiplayer
             }
             Vector3 eye = prey.Diver.Motor.View.position;
             Vector3 toEye = eye - dive.shark;
+            if (dive.phase is Hunt.Circle or Hunt.Warn && BrokePursuit(dive.hunter,eye-pursuitStart,escapeAxis))
+            {
+                Retreat(-toEye.normalized);
+                return;
+            }
             float loseAt = 23 * prey.Diver.Profile.DetectionFactor;
             if (toEye.sqrMagnitude > loseAt * loseAt) { Retreat(dive.direction); return; }
             if (dive.hunter != Hunter.Blacktip)
@@ -305,24 +334,27 @@ namespace BelowTheSurface.Multiplayer
                     return;
                 }
                 dive.phase = Hunt.Rush;
-                phaseUntil = Time.time + (eel ? 3.8f : school.anglerLock + school.anglerDashSeconds);
+                dive.direction = toEye.normalized;
+                phaseUntil = Time.time + (eel ? 1.35f : school.anglerLock + school.anglerDashSeconds);
                 return;
             }
 
-            // The eel tracks for a short chase. The angler locks its heading and gives
-            // clients a moment to see the dodge cue before committing to a straight dash.
-            if (eel) dive.direction = Vector3.RotateTowards(dive.direction, toEye.normalized, 1.45f * dt, 0);
-            else if (Time.time < phaseUntil - school.anglerDashSeconds) return;
-            dive.shark += dive.direction * ((eel ? school.eelSpeed : school.anglerSpeed) * dt);
-            float reach = eel ? 1.05f : 1.55f;
-            Vector3 delta = dive.shark - view.position;
-            if (delta.sqrMagnitude < reach * reach)
+            // Both rushes commit to one heading. Sweep the whole step to handle a slow host.
+            if (!eel && Time.time < phaseUntil - school.anglerDashSeconds) return;
+            float step = (eel ? school.eelSpeed : school.anglerSpeed) * dt;
+            float along = Vector3.Dot(toEye,dive.direction);
+            Vector3 delta = dive.direction * Mathf.Clamp(along,0,step) - toEye;
+            dive.shark += dive.direction * step;
+            float miss = delta.magnitude;
+            // Jaw contact is immediate. The pressure pulse only lands at closest approach.
+            if (miss <= (eel ? 1.05f : 1.55f) || (!eel && along <= step && AnglerImpact(miss)>0))
             {
-                if (!school.Obstructed(view, delta))
+                if (!school.Obstructed(view, -toEye))
                 {
                     float bite = BiomeCatalog.Current.At(diver.Profile.PressureDepth).biteDamage;
                     float before = diver.Health.CurrentHealth;
-                    diver.Health.ApplyDamage(Mathf.Round(bite * (eel ? school.eelDamageMultiplier : school.anglerDamageMultiplier)));
+                    float burn = diver.Health.MaximumHealth * AnglerImpact(miss) * (school.anglerDamageMultiplier / 1.3f);
+                    diver.Health.ApplyDamage(Mathf.Round(eel ? bite * school.eelDamageMultiplier : burn));
                     if (eel) { Seize(diver); return; }
                     dive.anglerHit = diver.Health.CurrentHealth < before;
                 }
@@ -337,7 +369,7 @@ namespace BelowTheSurface.Multiplayer
                     Retreat(side.normalized * passSide - dive.direction*.28f);
                 }
             }
-            else if (Time.time >= phaseUntil) Retreat(dive.direction);
+            else if (along <= step || Time.time >= phaseUntil) Retreat(dive.direction);
         }
 
         private Vector3 predatorPoint;
@@ -396,12 +428,22 @@ namespace BelowTheSurface.Multiplayer
                 anglerScare.Track(target, state, school);
                 if (nearShoal) school.Startle(diveCamera.transform,anglerScare);
             }
+            bool ray = state.hunter==Hunter.Ray;
+            if (riser!=null && (!visible || !ray)) riser.root.gameObject.SetActive(false);
             if (blacktip && blacktip.gameObject.activeSelf && (!visible || !shark)) blacktip.gameObject.SetActive(false);
-            if (predator && predator.gameObject.activeSelf && (!visible || shark)) predator.gameObject.SetActive(false);
+            if (predator && predator.gameObject.activeSelf && (!visible || shark || ray || StormActor(state.hunter))) predator.gameObject.SetActive(false);
+            ShowPhantoms(state,visible,eye);
+            if(visible && StormActor(state.hunter)) { previousHunt=state.phase; return; }
             if (!visible)
             {
                 previousHunt = Hunt.Away;
                 visibility = 0;
+                return;
+            }
+            if (ray)
+            {
+                ShowRay(state,clock,eye);
+                previousHunt=state.phase;
                 return;
             }
             if (shark && !blacktip)
@@ -463,14 +505,16 @@ namespace BelowTheSurface.Multiplayer
             Transform eye = local.Motor.View;
             int choice = Repel;
             string prompt = null;
+            if(state.phase==Hunt.Rise && IsPrey(state))
+                return "Below you!   Stop rising or swim sideways";
             if (state.phase == Hunt.Hold)
             {
                 if (IsPrey(state))
                 {
                     choice = EscapeHold;
-                    prompt = $"Tap [E] to break free    {state.presses} / {state.required}";
+                    prompt = (state.hunter==Hunter.Eel?"Swim up or ":"") + $"Tap [E] to break free    {state.presses} / {state.required}";
                 }
-                else if (state.hunter == Hunter.Blacktip && Aimed(eye,state.shark,school.netRescueReach,.45f))
+                else if (Aimed(eye,state.shark,school.netRescueReach,.45f))
                 {
                     if (!local.Inventory.NetEquipped) return "Equip your net to free the diver";
                     choice = AssistHold;
@@ -479,8 +523,9 @@ namespace BelowTheSurface.Multiplayer
             }
             if (state.hunter != Hunter.Blacktip && IsPrey(state) && state.phase is (Hunt.Warn or Hunt.Rush))
             {
-                if (state.hunter == Hunter.Eel) return "Rattlejaw eel!  Swim away!";
-                return state.phase == Hunt.Warn ? "Anglerfish!  Get ready to dodge!" : "Swim sideways!";
+                if(StormActor(state.hunter)) return "Siren!  Swim toward your crew!";
+                if (state.hunter == Hunter.Eel) return "Rattlejaw!  Swim away or dodge sideways!";
+                return state.phase == Hunt.Warn ? "Angler!  Clear the rush by 4 m!" : "Dodge wide!  Avoid the shockwave!";
             }
             if (state.hunter == Hunter.Blacktip && state.phase is (Hunt.Warn or Hunt.Rush))
             {

@@ -16,7 +16,7 @@ namespace BelowTheSurface.Multiplayer
         private const string GameMarker = "below-the-surface/2e8c1c49";
         private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
         // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
-        private const string Protocol = "34";
+        private const string Protocol = "38";
         private const int VirtualPort = 21367;
         private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
         {
@@ -46,6 +46,7 @@ namespace BelowTheSurface.Multiplayer
         internal static SteamDiveLobby Active { get; private set; }
         internal string Status { get; private set; }
         internal bool Busy => pending || HasLobby;
+        internal string Account => SteamUser.GetSteamID().m_SteamID.ToString();
         internal bool Ready => initialized && SteamUser.BLoggedOn();
         internal bool HasInvite => invite.IsLobby();
         internal bool HasLobby => lobby.IsLobby();

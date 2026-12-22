@@ -7,12 +7,42 @@ namespace BelowTheSurface.Inventory
         // Ten independent milestones, preferences, one-time tips and twelve quarter-metre ticks.
         // One integer travels only to the owning peer, outside inventory revisions.
         internal enum Lesson { Walk, Anchor, Rope, Swim, Depth, Fish, Board, Sell, Gear, Journal,
-            Skip, Restart, TipsOff, TipsOn, Storm, Predator, Pressure, Vacuum, Ship, Habitat }
+            Skip, Restart, TipsOff, TipsOn, Storm, Predator, Pressure, Vacuum, Ship, Habitat, Ranks=28 }
         private const int Complete = 1023, SkipFlag = 1024, TipsDisabled = 2048, WalkTick = 1 << 20;
         internal int Guide => data.guide;
+        internal bool ShowRanks => (Guide & SkipFlag)==0 && TipsEnabled && Unseen(Lesson.Ranks);
         internal bool Learning => (Guide & SkipFlag) == 0 && (Guide & Complete) != Complete;
         internal bool TipsEnabled => (Guide & TipsDisabled) == 0;
-        internal int QuarterMetres => Guide >> 20;
+        internal int QuarterMetres => (Guide >> 20) & 15;
+        // Bits 24–27 persist the next passage independently of skip and walk progress.
+        private const int PassageMask = 15 << 24;
+        internal int Destination => (Guide >> 24) & 15;
+        internal bool OnDeck => motor && motor.OnDeck;
+        // The winch starts braking on the first stroke. At the 11 m/s limit the
+        // hull coasts another 8.6 m, leaving just over half a second to react.
+        internal const int DropLead = 16;
+        internal bool TryPassage(out Vector3 site, out int distance)
+        {
+            site = default;
+            distance = 0;
+            var ocean = Ocean.OceanRenderer.Active;
+            if (!ocean || !ocean.HasFloor || !Boat || Destination == 0) return false;
+            var p = Boat.transform.position;
+            float z = Ocean.Seafloor.ShelfCenter(ocean.FloorSeed, Destination, p.x);
+            site = new Vector3(p.x, ocean.Settings.waterLevel, z);
+            distance = Mathf.Max(0, Mathf.CeilToInt(z - p.z));
+            return true;
+        }
+
+        internal int DistanceToShelf => TryPassage(out _, out int distance) ? distance : 0;
+
+        private void ChartPassage(int tier)
+        {
+            // Eclipse covers both the gardens and the graveyard. Later suits
+            // each open the next biome, and Breakwater invites a deeper pass.
+            int shelf = tier == 2 ? 1 : tier == 3 ? 3 : Mathf.Clamp(tier+1,1,15);
+            ReceiveGuide((Guide & ~PassageMask) | (shelf << 24));
+        }
         internal bool GuideReady, CelebrateDive, PredatorNearby;
         private float walked;
 
@@ -59,7 +89,10 @@ namespace BelowTheSurface.Inventory
 
         private void TrackDive()
         {
-            if (OnlineCargo != null || motor.RemoteAvatar || !Learning || !Boat) return;
+            if (OnlineCargo != null || motor.RemoteAvatar || !Boat) return;
+            if (Boat.AnchorDown >= 1 && TryPassage(out _, out int distance) && distance <= DropLead)
+                ChangeGuide(Guide & ~PassageMask);
+            if (!Learning) return;
             if (Boat.AnchorDown >= 1) LessonDone(Lesson.Anchor);
             if (health && health.IsDead) return;
             if (motor.Hooked && !motor.ChamberLine) LessonDone(Lesson.Rope);
@@ -75,10 +108,13 @@ namespace BelowTheSurface.Inventory
             if (OnlineCargo != null) { OnlineCargo("guide",(int)action); return; }
             switch (action)
             {
+                case Lesson.Ranks:
+                    if (ShowRanks && Near(Station.Gear)) ChangeGuide(Guide | (1 << (int)action));
+                    break;
                 case Lesson.Gear: if (Near(Station.Gear)) LessonDone(action); break;
                 case Lesson.Journal: LessonDone(action); break;
                 case Lesson.Skip: ChangeGuide(Guide | SkipFlag); break;
-                case Lesson.Restart: walked = 0; ChangeGuide(Guide & TipsDisabled); break;
+                case Lesson.Restart: walked = 0; ChangeGuide(Guide & (TipsDisabled | PassageMask)); break;
                 case Lesson.TipsOn: ChangeGuide(Guide & ~TipsDisabled); break;
                 case Lesson.TipsOff: ChangeGuide(Guide | TipsDisabled); break;
                 default:

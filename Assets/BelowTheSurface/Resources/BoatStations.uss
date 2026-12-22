@@ -102,3 +102,22 @@
 .outfitter .line:hover { background-color: rgba(29, 143, 148, .17); }
 .outfitter .line .action:enabled { color: #9af4e7; }
 .outfitter .line .action:hover { color: var(--paper); }
+
+.stations #drives { position: absolute; right: 2px; top: 10px; width: 180px; }
+#rank-lesson {
+    position: absolute;
+    top: 0; bottom: 0; left: 0; right: 0;
+    align-items: center; justify-content: center;
+    background-color: rgba(3, 15, 27, .86);
+}
+#rank-card {
+    width: 540px; max-width: 90%;
+    background-color: #102f42;
+    border-radius: 18px;
+    border-top-color: #77dfcf; border-top-width: 4px;
+    padding: 30px;
+}
+#rank-title { color: #ffc375; font-size: 33px; margin: 8px 0 10px 0; }
+.rank-copy { white-space: normal; color: #fff1d9; font-size: 20px; margin-bottom: 18px; }
+#rank-next { align-self: flex-end; width: 232px; }
+.outfitter .item-copy .detail { white-space: normal; font-size: 16px; }

@@ -24,9 +24,10 @@ Shader "BelowTheSurface/Gale Fish Outline"
                 return clipPos;
             }
 
+            half4 _Rim;
             half4 Frag() : SV_Target
             {
-                return half4(.055h, 1.0h, .22h, 1.0h);
+                return _Rim;
             }
             ENDHLSL
         }

@@ -44,6 +44,25 @@ namespace BelowTheSurface.Inventory
         public Key DropFishKey => dropFishKey;
         public Key ToggleKey => toggleKey;
         [SerializeField, Min(1)] private int startingFishCapacity = 5;
+        internal int Electrify(int limit)
+        {
+            var candidates=new List<(InventorySlot stack,int index)>();
+            foreach(var slot in slots)
+                if(slot!=null && !slot.IsEmpty && slot.Item.IsFish)
+                    for(int i=0;i<slot.Catches.Count;i++)
+                        if(!slot.Catches[i].electrified) candidates.Add((slot,i));
+            int take=Mathf.Min(limit,candidates.Count);
+            for(int i=0;i<take;i++)
+            {
+                int j=UnityEngine.Random.Range(i,candidates.Count);
+                var entry=candidates[j];
+                candidates[j]=candidates[i];
+                entry.stack.Charge(entry.index);
+            }
+            if(take>0) Changed?.Invoke();
+            return take;
+        }
+
         public int BackpackBonus { get; set; }
         public int FishCapacity => startingFishCapacity + BackpackBonus;
         internal const int FoodLimit = 3;
@@ -67,7 +86,8 @@ namespace BelowTheSurface.Inventory
                 return count;
             }
         }
-        public bool NetEquipped => SelectedSlot?.Item?.ItemId == "fishing_net";
+        internal bool FieldHeld;
+        public bool NetEquipped => !FieldHeld && SelectedSlot?.Item?.ItemId == "fishing_net";
         // Each extra catch can be a different species. Keep legacy stacks addressable on downgrade.
         public int SlotCapacity => Mathf.Max(slotCapacity + BackpackBonus, slots.Count);
         public int SelectedIndex { get; private set; } = -1;
@@ -106,7 +126,7 @@ namespace BelowTheSurface.Inventory
             bool healClick = Mouse.current?.leftButton.wasPressedThisFrame == true &&
                 !IsOpen && motor && motor.HasGameplayPointer &&
                 SelectedSlot?.Item?.UseEffect == ItemUseEffect.RestoreHealth;
-            if (healClick || keyboard?[useSelectedKey].wasPressedThisFrame == true)
+            if (!FieldHeld && (healClick || keyboard?[useSelectedKey].wasPressedThisFrame == true))
             {
                 if (OnlineUse == null) UseSelectedItem();
                 else OnlineUse();
@@ -215,7 +235,21 @@ namespace BelowTheSurface.Inventory
         {
             var slot = SelectedSlot;
             if (slot == null || slot.Catches.Count == 0) return;
-            RemoveOne(slot);
+            slot.Remove(1);
+            if (slot.IsEmpty)
+            {
+                int previous=SelectedIndex;
+                SelectedIndex=-1;
+                // Continue in hotbar order, skipping equipment and consumables.
+                for(int step=1;step<slots.Count;step++)
+                {
+                    int next=(previous+step)%slots.Count;
+                    if(slots[next].Catches.Count==0 || slots[next].Item?.IsFish!=true) continue;
+                    SelectedIndex=next;
+                    break;
+                }
+            }
+            Changed?.Invoke();
         }
 
         internal void RemoveOne(InventorySlot slot)

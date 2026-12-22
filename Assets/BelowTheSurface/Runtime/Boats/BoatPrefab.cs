@@ -31,7 +31,7 @@ namespace BelowTheSurface.Boats
             public List<Cargo> contents = new();
             public bool crownfin, divingBell;
             public PressureHull pressureHull;
-            public int bellPressure, bellLowering, bellRetrieval, bellGlow, bellCameras;
+            public int bellPressure, bellLowering, bellRetrieval, bellGlow, propellers;
             public bool windward, undertow; // Read pre-flotilla saves.
             public int fleetTier;
             // Older fleet saves can carry a hull tier instead of the ownership flag.
@@ -51,7 +51,7 @@ namespace BelowTheSurface.Boats
         [SerializeField] private GameObject crownfinModel;
         [SerializeField] private Texture2D crownfinPreview;
         [SerializeField] private BoxCollider canopy;
-        [SerializeField, Min(1)] private int crownfinPrice = 12000;
+        [SerializeField, Min(1)] private int crownfinPrice = 8000;
         internal Texture2D TidefinPreview => Resources.Load<Texture2D>("Fleet/Hull01View");
         internal Texture2D CrownfinPreview => crownfinPreview;
         internal int TidefinCapacity => holdCapacity;
@@ -179,7 +179,7 @@ namespace BelowTheSurface.Boats
         [Header("Crownfin • Nautilus diving bell")]
         [SerializeField, Min(1)] internal int bellPrice = 6000;
         [SerializeField, Range(1, 12)] internal float pumpSeconds = 5;
-        [SerializeField, Range(.4f, 5)] internal float unzipSeconds = 1.55f;
+        [SerializeField, Range(.4f, 5)] internal float unzipSeconds = 1.55f/1.5f;
         [SerializeField, Min(12)] internal float bellDepth = 100;
         [SerializeField, Min(.1f)] internal float bellDropSpeed = 3, bellReelSpeed = 2;
         [System.Serializable]
@@ -209,14 +209,11 @@ namespace BelowTheSurface.Boats
         internal float ReturnSpeed => CabinValue(2);
         [SerializeField, Min(0)] internal float cabinIntensity = 2.8f, searchIntensity = 7;
         [SerializeField] private int[] glowCosts = {1500,2200,3800};
-        [SerializeField] private int[] cameraCosts = {2000,2800,6800};
         internal int UnderLevel => Mathf.Clamp(Storage.bellGlow,0,3);
-        internal int CameraTier => Mathf.Clamp(Storage.bellCameras,0,3);
-        internal int CameraCount => CameraTier == 3 ? 6 : CameraTier+1;
-        internal int SecurityPrice(bool optics)
+        internal int LightingPrice()
         {
-            int i = optics ? CameraTier : UnderLevel;
-            int[] list = optics ? cameraCosts : glowCosts;
+            int i=UnderLevel;
+            var list=glowCosts;
             return list != null && i < 3 && i < list.Length ? SharedPrice(list[i]) : 0;
         }
         [SerializeField, Range(1,100)] internal int impactDamage=27;
@@ -256,7 +253,31 @@ namespace BelowTheSurface.Boats
             HandleLocal = grip;
         }
 
-        internal float AnchorDown;
+        internal float AnchorDown = 1;
+        internal bool TransitGuard => AnchorDown < 1 && (WinchDirection >= 0 || Underway);
+
+        // Constrain the capsule in moving deck space, including the open boarding notches.
+        // Use the same contour on the host and on a predicting client.
+        internal Vector3 SafeDeckPoint(Vector3 local, float radius)
+        {
+            float pad = Mathf.Max(.19f,radius*.72f);
+            float width;
+            if (!HasWorkDeck)
+            {
+                local.z = Mathf.Clamp(local.z,-1.94f+pad,1.98f-pad);
+                width = .695f;
+            }
+            else
+            {
+                local.z = Mathf.Clamp(local.z,-SternLength+pad,BowLength-.72f);
+                float bow = Mathf.Clamp01((local.z-2.12f)/(BowLength-2.12f));
+                width = HalfBeam - (HalfBeam-.098f)*Mathf.Pow(bow,MetalHull ? 1.55f : 2.05f);
+                if (local.z < -2.8f) width -= .16f;
+            }
+            float side = Mathf.Max(0,width-pad);
+            local.x = Mathf.Clamp(local.x,-side,side);
+            return local;
+        }
         internal bool Underway, AllAboard;
         internal bool Uncrewed;
         internal int WinchDirection;
@@ -268,6 +289,12 @@ namespace BelowTheSurface.Boats
         internal int Capacity(Hold hold) => HasCrownfin ? CrownfinCapacityAt(CrownfinStorageLevel(hold)) + HoldBonus : holdCapacity;
         internal int VacuumCapacity(Hold hold) => HasCrownfin ? Capacity(hold) : vacuumCapacities.Length == 0 ? 0 :
             Mathf.Min(holdCapacity, vacuumCapacities[Mathf.Clamp(hold.capacityLevel, 0, vacuumCapacities.Length - 1)]);
+        internal float NextVacuumStat(int row,Hold hold) => row switch
+        {
+            0 => Mathf.Min(holdCapacity,vacuumCapacities[hold.capacityLevel+1]),
+            1 => extraMetres,
+            _ => speedBonus
+        };
         internal float ExtraLength(Hold hold) => extraMetres * hold.lengthLevel;
         internal float Speed(Hold hold) => 1 + speedBonus * hold.speedLevel;
         internal static int HoldCount(Hold hold) => hold.legacyCount + hold.contents.Count;

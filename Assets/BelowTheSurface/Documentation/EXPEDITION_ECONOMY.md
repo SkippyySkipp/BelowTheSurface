@@ -8,18 +8,18 @@ The sample route buys available pack, oxygen, fins, net and propulsion upgrades 
 
 | Suit | Fishing ground | Gold per dive | Min per dive | Gold/min | Gear buys | Min per buy | Gear + hull | Next suit | Dives to suit | Min to suit |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | Sunlit Reef | 87 | 1.36 | 64 | 4 | 2.72 | 385 | 300 | 8 | 10.9 |
-| 2 | Kelp Kingdom | 430 | 1.69 | 255 | 4 | 2.95 | 1,380 | 1,500 | 7 | 11.8 |
-| 3 | Ship Graveyard | 2,904 | 2.31 | 1,257 | 5 | 3.70 | 10,075 | 10,500 | 8 | 18.5 |
-| 4 | Crystal Abyss | 4,698 | 2.44 | 1,924 | 2 | 9.77 | 18,960 | 17,000 | 8 | 19.5 |
-| 5 | Volcanic Rift | 9,045 | 2.76 | 3,275 | 4 | 4.14 | 24,090 | 32,000 | 6 | 16.6 |
-| 6 | Forgotten Civilization | 14,354 | 3.02 | 4,748 | 2 | 7.56 | 19,800 | 51,000 | 5 | 15.1 |
-| 7 | Dark Lands | 26,668 | 3.70 | 7,199 | 3 | 6.17 | 49,800 | 84,000 | 5 | 18.5 |
+| 1 | Sunlit Reef | 86 | 1.36 | 63 | 4 | 1.70 | 215 | 140 | 5 | 6.8 |
+| 2 | Kelp Kingdom | 425 | 1.64 | 259 | 4 | 2.05 | 755 | 1,150 | 5 | 8.2 |
+| 3 | Ship Graveyard | 2,848 | 2.29 | 1,242 | 5 | 2.29 | 5,550 | 7,200 | 5 | 11.5 |
+| 4 | Crystal Abyss | 4,698 | 2.44 | 1,924 | 2 | 7.33 | 11,830 | 15,500 | 6 | 14.7 |
+| 5 | Volcanic Rift | 8,972 | 2.76 | 3,255 | 4 | 3.45 | 13,250 | 30,000 | 5 | 13.8 |
+| 6 | Forgotten Civilization | 14,354 | 3.02 | 4,749 | 2 | 7.56 | 10,890 | 55,000 | 5 | 15.1 |
+| 7 | Dark Lands | 27,849 | 3.76 | 7,409 | 3 | 5.01 | 27,390 | 90,000 | 4 | 15.0 |
 
-Across 47 dives the route averages **6,891 gold per dive**, **2.36 minutes per dive** and **2,920 gold/min**. That is 24 gear purchases, one per 2.0 dives or 4.6 minutes on average. The final suit arrives at 110.9 minutes.
+Across 35 dives the route averages **7,800 gold per dive**, **2.43 minutes per dive** and **3,209 gold/min**. That is 24 gear purchases, one per 1.5 dives or 3.5 minutes on average. The final suit arrives at 85.1 minutes.
 
-- At 5 seconds per aimed catch, this route takes 95.1 minutes.
-- At 10 seconds per aimed catch, this route takes 137.2 minutes.
+- At 5 seconds per aimed catch, this route takes 71.8 minutes.
+- At 10 seconds per aimed catch, this route takes 104.4 minutes.
 
 ## Local catch values and fully equipped dives
 
@@ -42,51 +42,51 @@ Compare the previous rank with the offered rank, holding other tracks at the hig
 
 | Upgrade | Suit / level / hull | Gold | Stat before → after | Gold/min before → after | Change |
 |---|---|---:|---|---:|---:|
-| Harbor dive pack | 1 / 1 / 1 | 70 | 0 → 5 pack bonus | 61.3 → 87.0 | +41.9% |
-| Ember dive pack | 2 / 3 / 1 | 290 | 5 → 10 pack bonus | 231.4 → 279.9 | +21.0% |
-| Glacier dive pack | 3 / 7 / 1 | 1,860 | 10 → 15 pack bonus | 1,226.9 → 1,447.5 | +18.0% |
-| Royal dive pack | 5 / 24 / 2 | 5,110 | 15 → 21 pack bonus | 3,229.7 → 3,749.0 | +16.1% |
-| Eclipse dive pack | 7 / 43 / 2 | 14,110 | 21 → 28 pack bonus | 7,165.9 → 8,277.8 | +15.5% |
-| Harbor oxygen tank | 1 / 1 / 1 | 95 | 100 → 150 air | 83.2 → 87.0 | +4.7% |
-| Ember oxygen tank | 2 / 3 / 1 | 320 | 150 → 220 air | 279.9 → 279.9 | +0.0% |
-| Glacier oxygen tank | 3 / 7 / 1 | 1,860 | 220 → 300 air | 1,447.5 → 1,447.5 | +0.0% |
-| Royal oxygen tank | 4 / 14 / 1 | 3,600 | 300 → 395 air | 2,114.7 → 2,114.7 | +0.0% |
-| Eclipse oxygen tank | 6 / 33 / 2 | 9,900 | 395 → 500 air | 5,249.2 → 5,249.2 | +0.0% |
-| Harbor swim fins | 1 / 1 / 1 | 110 | 0 → 0.15 swim bonus | 85.3 → 87.0 | +2.0% |
-| Ember swim fins | 2 / 3 / 1 | 385 | 0.15 → 0.3 swim bonus | 273.0 → 279.9 | +2.5% |
-| Glacier swim fins | 3 / 7 / 1 | 2,170 | 0.3 → 0.45 swim bonus | 1,389.4 → 1,447.5 | +4.2% |
-| Royal swim fins | 5 / 24 / 2 | 6,205 | 0.45 → 0.57 swim bonus | 3,631.8 → 3,749.0 | +3.2% |
-| Eclipse swim fins | 7 / 43 / 2 | 16,600 | 0.57 → 0.68 swim bonus | 8,015.3 → 8,277.8 | +3.3% |
-| Tidebound Net | 1 / 1 / 1 | 110 | 1 → 2 scoop limit | 63.7 → 87.0 | +36.6% |
-| Frostfin Net | 2 / 3 / 1 | 385 | 2 → 3 scoop limit | 251.4 → 279.9 | +11.3% |
-| Abyssal Net | 3 / 7 / 1 | 2,325 | 3 → 4 scoop limit | 1,390.1 → 1,447.5 | +4.1% |
-| Corsair Net | 5 / 24 / 2 | 6,935 | 4 → 5 scoop limit | 3,671.7 → 3,749.0 | +2.1% |
-| Eclipse Net | 7 / 43 / 2 | 19,090 | 5 → 6 scoop limit | 8,195.0 → 8,277.8 | +1.0% |
-| Harbor dive light | 2 / 3 / 1 | 255 | 12 → 25 beam m | 279.9 → 279.9 | +0.0% |
-| Ember dive light | 3 / 7 / 1 | 1,550 | 25 → 40 beam m | 1,412.1 → 1,447.5 | +2.5% |
-| Glacier dive light | 4 / 14 / 1 | 2,880 | 40 → 50 beam m | 2,098.3 → 2,114.7 | +0.8% |
-| Royal dive light | 6 / 33 / 2 | 8,250 | 50 → 60 beam m | 5,221.8 → 5,249.2 | +0.5% |
-| Eclipse dive light | 8 / 53 / 2 | 14,940 | 60 → 72 beam m | 8,284.1 → 8,320.8 | +0.4% |
-| Harbor wreck sonar | 2 / 3 / 1 | 290 | 0 → 18 scan m | 24.2 → 32.5 | +34.4% |
-| Ember wreck sonar | 3 / 7 / 1 | 1,860 | 18 → 28 scan m | 158.8 → 180.2 | +13.5% |
-| Glacier wreck sonar | 4 / 14 / 1 | 3,360 | 28 → 40 scan m | 281.0 → 319.7 | +13.8% |
-| Royal wreck sonar | 6 / 33 / 2 | 8,800 | 40 → 55 scan m | 747.2 → 856.9 | +14.7% |
-| Eclipse wreck sonar | 8 / 53 / 2 | 15,770 | 55 → 72 scan m | 1,322.4 → 1,509.2 | +14.1% |
-| Harbor dive drive | 3 / 7 / 1 | 1,860 | 0 → 0.12 forward bonus | 1,441.1 → 1,447.5 | +0.4% |
-| Ember dive drive | 4 / 14 / 1 | 3,360 | 0.12 → 0.22 forward bonus | 2,108.7 → 2,114.7 | +0.3% |
-| Glacier dive drive | 5 / 24 / 2 | 5,840 | 0.22 → 0.31 forward bonus | 3,742.3 → 3,749.0 | +0.2% |
-| Royal dive drive | 6 / 33 / 2 | 9,900 | 0.31 → 0.39 forward bonus | 5,242.5 → 5,249.2 | +0.1% |
-| Eclipse dive drive | 8 / 53 / 2 | 18,260 | 0.39 → 0.46 forward bonus | 8,314.5 → 8,320.8 | +0.1% |
-| Harbor salvage claw | 1 / 1 / 1 | 70 | 3 → 4 reach m | 9.0 → 9.0 | +0.9% |
-| Ember salvage claw | 2 / 3 / 1 | 255 | 4 → 5 reach m | 32.1 → 32.5 | +1.1% |
-| Glacier salvage claw | 4 / 14 / 1 | 2,640 | 5 → 6 reach m | 315.8 → 319.7 | +1.2% |
-| Royal salvage claw | 5 / 24 / 2 | 4,745 | 6 → 7 reach m | 490.0 → 495.7 | +1.2% |
-| Eclipse salvage claw | 7 / 43 / 2 | 13,280 | 7 → 8.5 reach m | 1,297.5 → 1,322.4 | +1.9% |
-| Harbor cargo chest | 4 / 14 / 2 | 3,360 | 40 → 75 hold slots | 1,726.2 → 1,888.0 | +9.4% |
-| Ember cargo chest | 5 / 24 / 2 | 6,205 | 75 → 100 hold slots | 3,293.9 → 3,397.0 | +3.1% |
-| Glacier cargo chest | 6 / 33 / 2 | 10,450 | 100 → 125 hold slots | 4,793.5 → 4,878.2 | +1.8% |
-| Royal cargo chest | 7 / 43 / 2 | 18,260 | 125 → 150 hold slots | 7,675.5 → 7,769.7 | +1.2% |
-| Eclipse cargo chest | 8 / 53 / 2 | 20,750 | 150 → 180 hold slots | 7,807.6 → 7,888.7 | +1.0% |
+| Harbor dive pack | 1 / 1 / 1 | 40 | 0 → 5 pack bonus | 61.3 → 87.0 | +41.9% |
+| Ember dive pack | 2 / 4 / 1 | 160 | 5 → 10 pack bonus | 231.4 → 279.9 | +21.0% |
+| Glacier dive pack | 3 / 9 / 1 | 1,025 | 10 → 15 pack bonus | 1,226.9 → 1,447.5 | +18.0% |
+| Royal dive pack | 5 / 25 / 2 | 2,810 | 15 → 21 pack bonus | 3,229.7 → 3,749.0 | +16.1% |
+| Eclipse dive pack | 7 / 47 / 2 | 7,760 | 21 → 28 pack bonus | 7,165.9 → 8,277.8 | +15.5% |
+| Harbor oxygen tank | 1 / 1 / 1 | 55 | 100 → 150 air | 83.2 → 87.0 | +4.7% |
+| Ember oxygen tank | 2 / 4 / 1 | 175 | 150 → 220 air | 279.9 → 279.9 | +0.0% |
+| Glacier oxygen tank | 3 / 9 / 1 | 1,025 | 220 → 300 air | 1,447.5 → 1,447.5 | +0.0% |
+| Royal oxygen tank | 4 / 16 / 1 | 1,980 | 300 → 395 air | 2,114.7 → 2,114.7 | +0.0% |
+| Eclipse oxygen tank | 6 / 36 / 2 | 5,445 | 395 → 500 air | 5,249.2 → 5,249.2 | +0.0% |
+| Harbor swim fins | 1 / 1 / 1 | 60 | 0 → 0.15 swim bonus | 85.3 → 87.0 | +2.0% |
+| Ember swim fins | 2 / 4 / 1 | 210 | 0.15 → 0.3 swim bonus | 273.0 → 279.9 | +2.5% |
+| Glacier swim fins | 3 / 9 / 1 | 1,195 | 0.3 → 0.45 swim bonus | 1,389.4 → 1,447.5 | +4.2% |
+| Royal swim fins | 5 / 25 / 2 | 3,415 | 0.45 → 0.57 swim bonus | 3,631.8 → 3,749.0 | +3.2% |
+| Eclipse swim fins | 7 / 47 / 2 | 9,130 | 0.57 → 0.68 swim bonus | 8,015.3 → 8,277.8 | +3.3% |
+| Tidebound Net | 1 / 1 / 1 | 60 | 1 → 2 scoop limit | 63.7 → 87.0 | +36.6% |
+| Frostfin Net | 2 / 4 / 1 | 210 | 2 → 3 scoop limit | 251.4 → 279.9 | +11.3% |
+| Abyssal Net | 3 / 9 / 1 | 1,280 | 3 → 4 scoop limit | 1,390.1 → 1,447.5 | +4.1% |
+| Corsair Net | 5 / 25 / 2 | 3,815 | 4 → 5 scoop limit | 3,671.7 → 3,749.0 | +2.1% |
+| Eclipse Net | 7 / 47 / 2 | 10,500 | 5 → 6 scoop limit | 8,195.0 → 8,277.8 | +1.0% |
+| Harbor dive light | 2 / 4 / 1 | 140 | 12 → 25 beam m | 279.9 → 279.9 | +0.0% |
+| Ember dive light | 3 / 9 / 1 | 850 | 25 → 40 beam m | 1,412.1 → 1,447.5 | +2.5% |
+| Glacier dive light | 4 / 16 / 1 | 1,585 | 40 → 50 beam m | 2,098.3 → 2,114.7 | +0.8% |
+| Royal dive light | 6 / 36 / 2 | 4,540 | 50 → 60 beam m | 5,221.8 → 5,249.2 | +0.5% |
+| Eclipse dive light | 8 / 59 / 2 | 8,215 | 60 → 72 beam m | 8,284.1 → 8,320.8 | +0.4% |
+| Harbor wreck sonar | 2 / 4 / 1 | 160 | 0 → 18 scan m | 24.2 → 32.5 | +34.4% |
+| Ember wreck sonar | 3 / 9 / 1 | 1,025 | 18 → 28 scan m | 158.8 → 180.2 | +13.5% |
+| Glacier wreck sonar | 4 / 16 / 1 | 1,850 | 28 → 40 scan m | 281.0 → 319.7 | +13.8% |
+| Royal wreck sonar | 6 / 36 / 2 | 4,840 | 40 → 55 scan m | 747.2 → 856.9 | +14.7% |
+| Eclipse wreck sonar | 8 / 59 / 2 | 8,675 | 55 → 72 scan m | 1,322.4 → 1,509.2 | +14.1% |
+| Harbor dive drive | 3 / 9 / 1 | 1,025 | 0 → 0.12 forward bonus | 1,441.1 → 1,447.5 | +0.4% |
+| Ember dive drive | 4 / 16 / 1 | 1,850 | 0.12 → 0.22 forward bonus | 2,108.7 → 2,114.7 | +0.3% |
+| Glacier dive drive | 5 / 25 / 2 | 3,210 | 0.22 → 0.31 forward bonus | 3,742.3 → 3,749.0 | +0.2% |
+| Royal dive drive | 6 / 36 / 2 | 5,445 | 0.31 → 0.39 forward bonus | 5,242.5 → 5,249.2 | +0.1% |
+| Eclipse dive drive | 8 / 59 / 2 | 10,045 | 0.39 → 0.46 forward bonus | 8,314.5 → 8,320.8 | +0.1% |
+| Harbor salvage claw | 1 / 1 / 1 | 40 | 3 → 4 reach m | 9.0 → 9.0 | +0.9% |
+| Ember salvage claw | 2 / 4 / 1 | 140 | 4 → 5 reach m | 32.1 → 32.5 | +1.1% |
+| Glacier salvage claw | 4 / 16 / 1 | 1,450 | 5 → 6 reach m | 315.8 → 319.7 | +1.2% |
+| Royal salvage claw | 5 / 25 / 2 | 2,610 | 6 → 7 reach m | 490.0 → 495.7 | +1.2% |
+| Eclipse salvage claw | 7 / 47 / 2 | 7,305 | 7 → 8.5 reach m | 1,297.5 → 1,322.4 | +1.9% |
+| Harbor cargo chest | 4 / 16 / 2 | 1,850 | 40 → 75 hold slots | 1,726.2 → 1,888.0 | +9.4% |
+| Ember cargo chest | 5 / 25 / 2 | 3,415 | 75 → 100 hold slots | 3,293.9 → 3,397.0 | +3.1% |
+| Glacier cargo chest | 6 / 36 / 2 | 5,750 | 100 → 125 hold slots | 4,793.5 → 4,878.2 | +1.8% |
+| Royal cargo chest | 7 / 47 / 2 | 10,045 | 125 → 150 hold slots | 7,675.5 → 7,769.7 | +1.2% |
+| Eclipse cargo chest | 8 / 59 / 2 | 11,410 | 150 → 180 hold slots | 7,807.6 → 7,888.7 | +1.0% |
 
 ## What the next suit unlocks
 
@@ -108,13 +108,13 @@ Compare stock final gear with five extra ranks on a single track. The drive uses
 
 | Equipment | First rank | Five ranks total | Stat before → after | Gold/min before → after |
 |---|---:|---:|---:|---:|
-| Wreck sonar | 19,920 | 124,500 | 72 → 84.5 | 1,509.2 → 1,640.9 |
-| Dive drive | 19,920 | 124,500 | 0.46 → 0.55 | 8,320.8 → 8,328.2 |
-| Salvage claw | 19,920 | 124,500 | 8.5 → 9.75 | 1,509.2 → 1,537.3 |
+| Wreck sonar | 10,955 | 68,475 | 72 → 84.5 | 1,509.2 → 1,640.9 |
+| Dive drive | 10,955 | 68,475 | 0.46 → 0.55 | 8,320.8 → 8,328.2 |
+| Salvage claw | 10,955 | 68,475 | 8.5 → 9.75 | 1,509.2 → 1,537.3 |
 
 ## Inputs and limits
 
-- One catch awards one XP. Level up every 10 catches. The Crownfin costs 12,000. Suit costs and gates come from Suits.asset. Equipment uses the best base catch value unlocked by the required suit times the tier catch budget and global price scale, rounded to the nearest five.
+- One catch awards one XP. Level up every 10 catches. The Crownfin costs 8,000. Suit costs and gates come from Suits.asset. Equipment uses the best base catch value unlocked by the required suit times the tier catch budget and global price scale, rounded to the nearest five.
 - The net targets pelagic fish in calm water. Integrate the 25 rarity rolls per family and uniform lengths using the game's sale formula at the midpoint of each band. Ignore storms, lures, refrigeration, legacy species, first visits and deaths.
 - Allow 22 s on deck, a 24 m horizontal round trip, 3.2 m/s swimming and straight vertical travel with depth thrust. Budget 15% spare oxygen at 1.65 units/s before suit efficiency. Stop charging air below a closed-circuit suit's threshold. Ignore acceleration, grace time, obstructions and pressure slowdown.
 - Assume 7 s per aimed sweep and a 55% conditional chance per additional fish inside the net radius. In darkness, assume longer beams save up to a quarter of search time. Fog, water clarity and terrain can reduce the benefit.

@@ -1418,10 +1418,6 @@ MonoBehaviour:
   - 1500
   - 2200
   - 3800
-  cameraCosts:
-  - 2000
-  - 2800
-  - 6800
   pressureLevels:
   - {price: 8000, value: 150}
   - {price: 10000, value: 200}
@@ -1435,7 +1431,7 @@ MonoBehaviour:
   - {price: 3500, value: 6}
   - {price: 7500, value: 10}
   pumpSeconds: 5
-  unzipSeconds: 1.55
+  unzipSeconds: 1.0333333
   bellDepth: 100
   bellDropSpeed: 3
   bellReelSpeed: 2
@@ -1447,7 +1443,7 @@ MonoBehaviour:
   crownfinModel: {fileID: 919132149155446097, guid: 778ef081673e470b9b8ca32e05baec29, type: 3}
   crownfinPreview: {fileID: 2800000, guid: bcbc81a4fb144da5b17df07d1615bb72, type: 3}
   canopy: {fileID: 2851143208010697833}
-  crownfinPrice: 12000
+  crownfinPrice: 8000
 --- !u!54 &2919188784945622922
 Rigidbody:
   m_ObjectHideFlags: 0

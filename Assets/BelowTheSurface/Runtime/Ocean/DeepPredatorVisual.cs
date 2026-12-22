@@ -17,6 +17,7 @@ namespace BelowTheSurface.Ocean
         private Material skin, abyss, halo;
         private Mesh quad;
         private Transform bulb;
+        private AbyssFigure lureFish;
         private Light spill;
         private float snap, approach;
         private bool charging;
@@ -75,6 +76,7 @@ namespace BelowTheSurface.Ocean
             bulb = new GameObject("Bioluminescent esca").transform;
             bulb.SetParent(joints[Lure],false);
             bulb.localPosition = AnglerMesh.Bulb-Pivot(Lure);
+            lureFish = new AbyssFigure(bulb,OceanSign.Bait,1);
             spill = bulb.gameObject.AddComponent<Light>();
             spill.type = LightType.Point;
             spill.shadows = LightShadows.None;
@@ -127,6 +129,14 @@ namespace BelowTheSurface.Ocean
             float reveal = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.64f,2.57f,approach));
             if (threatening) reveal = Mathf.Max(reveal,Mathf.Clamp01(gape*2));
             abyss.SetFloat("_Reveal",reveal);
+            // Only a luminous pattern on the esca. Never add a catch or a second hitbox.
+            bool tempting = reveal < .99f;
+            if (lureFish.root.gameObject.activeSelf != tempting) lureFish.root.gameObject.SetActive(tempting);
+            if (tempting)
+            {
+                lureFish.root.localRotation = Quaternion.Euler(0,76+18*Mathf.Sin(phase*2),8);
+                lureFish.Draw(Time.time,Mathf.Clamp01(approach*4)*(1-reveal),1);
+            }
             float pulse = Mathf.SmoothStep(0,1,approach*3) * (1.13f + .29f*Mathf.Cos(phase) + .09f*Mathf.Sin(phase*2)) * (1-.39f*gape);
             abyss.SetFloat("_Pulse",pulse);
             abyss.SetFloat("_Threat",gape);
@@ -147,6 +157,7 @@ namespace BelowTheSurface.Ocean
 
         private void OnDestroy()
         {
+            lureFish?.Dispose();
             foreach (var shape in shapes) if (shape) Destroy(shape);
             if (palette) Destroy(palette);
             if (glow) Destroy(glow);

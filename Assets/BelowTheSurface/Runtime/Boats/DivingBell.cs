@@ -67,6 +67,17 @@ namespace BelowTheSurface.Boats
 
         // There is one shared boat per ocean. Test the actual eye/waist of each observer.
         private static readonly System.Collections.Generic.List<DivingBell> cabins = new(2);
+        internal static bool Sheltered(Vector3 world)
+        {
+            foreach (var cabin in cabins)
+            {
+                if(!cabin.Ready || !cabin.model) continue;
+                var p=cabin.model.transform.InverseTransformPoint(world);
+                if(Room(p) || CabinLock.InLock(p)) return true;
+            }
+            return false;
+        }
+
         internal static bool Dry(Vector3 world)
         {
             foreach (var cabin in cabins)
@@ -172,6 +183,7 @@ namespace BelowTheSurface.Boats
         internal void Tick(BoatPrefab boat, bool occupied)
         {
             Blocked = occupied || Lock.Busy || Wreck || Repairer!=0;
+            if (boat.AnchorDown < 1) shallow=false;
             if (Blocked || boat.AnchorDown < 1 || !boat.HasBell) Direction = 0;
             if (Direction == 0) return;
             float speed = Direction > 0 ? boat.LowerSpeed : boat.ReturnSpeed;

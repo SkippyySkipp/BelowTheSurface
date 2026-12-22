@@ -146,8 +146,10 @@ namespace BelowTheSurface.Player
                 // Keep the eye above the working shoulder while turning the crank.
                 eyeOffset += transform.InverseTransformVector(RenderOffset+deckShift*task);
                 // The back-mounted tanks and breathing hose share the torso mesh.
-                // Hide them only while the camera is inside the forward-leaning suit.
-                bool inside = task > .05f || climbing || grab > .09f;
+                // The hose swings over the eye during the forward swim lean. Keep its
+                // shadow, restoring the chest when looking down at the suit or walking.
+                bool inside = task > .05f || climbing || grab > .09f ||
+                    ((floating || swim > .01f) && pitch < 32);
                 chest.shadowCastingMode = inside && castShadows ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly :
                     castShadows ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
                 chest.enabled = !inside || castShadows;

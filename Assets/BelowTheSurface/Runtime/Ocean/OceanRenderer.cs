@@ -6,7 +6,7 @@ namespace BelowTheSurface.Ocean
     [DisallowMultipleComponent]
     [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
     [NoAutoStaticsCleanup]
-    public sealed class OceanRenderer : MonoBehaviour
+    public sealed partial class OceanRenderer : MonoBehaviour
     {
         private static readonly int ShallowColorId = Shader.PropertyToID("_ShallowColor");
         private static readonly int DeepColorId = Shader.PropertyToID("_DeepColor");
@@ -48,7 +48,7 @@ namespace BelowTheSurface.Ocean
         public float NetworkTimeOffset { get; set; }
         public float WaveTime => Time.time + NetworkTimeOffset;
 
-        [Header("Green Gale (gameplay only)")]
+        [Header("Weather (gameplay only)")]
         [SerializeField, Min(1)] private float calmSeconds = 300;
         [SerializeField, Min(15)] private float galeSeconds = 90;
         [SerializeField, Range(1, 4)] private float stormWaveScale = 2.65f;
@@ -75,7 +75,7 @@ namespace BelowTheSurface.Ocean
         internal BiomeCatalog Biomes { get; private set; }
         internal bool HasFloor => gameplay && settings && Biomes;
         private Seafloor floor;
-        internal static float Storm => Active && Active.gameplay ? Active.Intensity * Active.StormStrength : 0;
+        internal static float Storm => Active && Active.gameplay ? Mathf.Clamp01(Active.Intensity * Active.StormStrength) : 0;
         internal float GaleCountdown => calmSeconds - Mathf.Repeat(WaveTime - WeatherStart, calmSeconds + galeSeconds);
         internal static bool Gale => Active && Active.gameplay && Active.Intensity >= .5f;
         private float Intensity
@@ -87,7 +87,7 @@ namespace BelowTheSurface.Ocean
                 return Mathf.SmoothStep(0, 1, Mathf.Clamp01(Mathf.Min(phase, galeSeconds - phase) / ramp));
             }
         }
-        internal static float WaveScale => Active ? Mathf.Lerp(1, Active.stormWaveScale, Storm) : 1;
+        internal static float WaveScale => Active ? Mathf.Lerp(1, Active.stormWaveScale, Storm * Active.WaveForce) : 1;
 
         private void OnEnable()
         {

@@ -19,7 +19,7 @@ namespace BelowTheSurface.Player
         [SerializeField, Range(.08f,.6f)] private float fadeSeconds = .2f;
         [SerializeField] private Color ink = Color.white, gold = new(1,.76f,.4f);
         [SerializeField] private Color ocean = new(.018f,.094f,.16f,.91f);
-        private static readonly string[] Titles = { "Explore the Boat", "Drop the Anchor", "Attach Your Rescue Rope",
+        private static readonly string[] Titles = { "Explore the Boat", "Secure the Boat", "Attach Your Rescue Rope",
             "Enter the Ocean", "Take Your First Dive", "Catch Your First Fish", "Return to the Boat",
             "Sell Your Catch", "Explore the Upgrade Shop", "Open Your Journal" };
         private static readonly string[] Tips = {
@@ -35,6 +35,12 @@ namespace BelowTheSurface.Player
         private string header, title, copy, counter, progress;
         private Camera camera;
         private Transform fish;
+        private PassageBuoys buoys;
+        private Vector3? waterMark;
+        private Color signal;
+        private string sailingCue;
+        private int soundedFor;
+        private bool urgent;
         private Vector3? mark;
         private Texture2D wash;
         private GUIStyle font;
@@ -60,6 +66,9 @@ namespace BelowTheSurface.Player
             Action("Disable Tutorial", Lesson.Skip, "First Dive disabled");
             tips.RegisterValueChangedCallback(e => owner.GuideRequest(e.newValue ? Lesson.TipsOn : Lesson.TipsOff));
             options.Add(tips);
+            var steady=new Toggle("Reduced motion · Siren spin"){value=PlayerPrefs.GetInt("BTS.Steady")==1};
+            steady.RegisterValueChangedCallback(e=>{ PlayerPrefs.SetInt("BTS.Steady",e.newValue?1:0);PlayerPrefs.Save(); });
+            options.Add(steady);
             options.Add(status);
             void Select(bool active)
             {
@@ -106,7 +115,7 @@ namespace BelowTheSurface.Player
         internal void Tick(bool active, FishingProfile p, PlayerInventory bag, PlayerVitals vitals,
             FishSchool school, Transform eye, Key interact, Key journal)
         {
-            mark = null;
+            mark = waterMark = null;
             visible = active && p && p.GuideReady && p.Boat;
             if (!visible) { hold = opacity = 0; return; }
             float dt = Time.unscaledDeltaTime;
@@ -114,6 +123,58 @@ namespace BelowTheSurface.Player
             {
                 notice = 0;
                 if (SkipHeld(Keyboard.current?.f10Key.isPressed == true,dt)) p.GuideRequest(Lesson.Skip);
+            }
+            if (p.Destination == 0) soundedFor = 0;
+            if (p.OnDeck && !p.PredatorNearby)
+            {
+                var boat = p.Boat;
+                bool route = p.TryPassage(out var site, out int distance);
+                bool lowering = boat.WinchDirection > 0;
+                bool raising = boat.AnchorDown >= 1 || boat.WinchDirection < 0;
+                bool arriving = route && distance <= FishingProfile.DropLead && !raising;
+                int remaining = Mathf.Max(0, distance - FishingProfile.DropLead);
+                bool ready = route && !raising && remaining <= Mathf.CeilToInt(boat.SpeedAt(boat.Installed)*3);
+                if (route)
+                {
+                    if (!camera) camera = Camera.main;
+                    urgent = arriving || ready;
+                    signal = urgent ? gold : new Color(.28f,1,.89f);
+                    if (camera)
+                    {
+                        waterMark = site;
+                        buoys ??= new PassageBuoys();
+                        buoys.Show(camera,site,PassageBuoys.Clearance(boat),signal);
+                    }
+                    sailingCue = lowering ? $"LOWERING   {Mathf.RoundToInt(100*boat.AnchorDown)}%" :
+                        arriving ? "DROP ANCHOR NOW" : raising ? $"DIVE SITE   {distance} m" : $"ANCHOR IN   {remaining} m";
+                    if (arriving && !lowering && soundedFor != p.Destination)
+                    {
+                        soundedFor = p.Destination;
+                        DiveAudio.Play("Bell",.55f);
+                    }
+                }
+                if (route || (p.TipsEnabled && boat.AnchorDown < 1 && !p.CelebrateDive))
+                {
+                    header = boat.Bell.Out ? "RETRIEVE THE BELL" : lowering ? "LOWERING ANCHOR" :
+                        raising ? "SAIL TO DEEPER WATER" : arriving ? "DROP ANCHOR NOW" :
+                        ready ? "GET READY TO ANCHOR" : "UNDER WAY";
+                    copy = boat.Bell.Out ? "Bring the diving bell back up before raising the anchor." :
+                        lowering ? "Keep holding [E] until the anchor is fully down." :
+                        raising ? "Hold [E] at the winch to raise anchor. With everyone aboard, you’ll sail toward the red buoys." :
+                        arriving ? "Face the anchor winch and hold [E] to stop here." :
+                        ready ? "Face the anchor winch. Hold [E] when the countdown hits zero." :
+                        route ? "Stay by the anchor winch. Watch for the gold lights and listen for the bell." :
+                        "Hold [E] at the winch to drop anchor before diving. The boat waits for everyone to board.";
+                    if (!boat.Bell.Out && (raising || lowering || arriving || ready))
+                    {
+                        mark = p.StationPoint(Station.Anchor);
+                        if (!camera) camera = Camera.main;
+                    }
+                    opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
+                    notice = 0;
+                    displayed = -1;
+                    return;
+                }
             }
             if (!p.Learning)
             {
@@ -186,8 +247,8 @@ namespace BelowTheSurface.Player
                 _ => "0 / 1"
             };
             copy = step switch {
-                Lesson.Walk => "Use [WASD] to move around the boat.",
-                Lesson.Anchor => "Approach the bow and hold [E] at the anchor to lower it.",
+                Lesson.Walk => "Your boat starts anchored. Use [WASD] to explore the deck.",
+                Lesson.Anchor => "Hold [E] at the bow to lower the anchor before diving.",
                 Lesson.Rope => "Press [T] at the rope station to attach your safety rope.",
                 Lesson.Swim => "Jump off the boat and enter the water.",
                 Lesson.Depth => "Swim down to 5 meters. Keep an eye on your oxygen.",
@@ -200,7 +261,11 @@ namespace BelowTheSurface.Player
             };
         }
 
-        internal void Dispose() { if (wash) Object.Destroy(wash); }
+        internal void Dispose()
+        {
+            buoys?.Dispose();
+            if (wash) Object.Destroy(wash);
+        }
 
         internal void Draw()
         {
@@ -231,6 +296,28 @@ namespace BelowTheSurface.Player
                 font.alignment = align;
                 font.normal.textColor = color;
                 GUI.Label(new Rect(a,b,width,120),text,font);
+            }
+            if (waterMark.HasValue && camera)
+            {
+                // Keep the stop call readable when looking down to operate the winch.
+                var aim = camera.WorldToScreenPoint(waterMark.Value+Vector3.up*2.88f);
+                bool ahead = aim.z>0 && aim.x>0 && aim.x<Screen.width;
+                float cx = ahead ? Mathf.Clamp(aim.x/s,135,w-135) : w*.5f;
+                float cy = ahead ? Mathf.Clamp(h-aim.y/s-82,115,h*.5f-90) : 124;
+                if (cx+125>x && cy<y+204) cx=x-135;
+                float width = 244;
+                Box(new(cx-width*.5f,cy,width,39),ocean);
+                Box(new(cx-width*.5f,cy+37,width,2),signal);
+                Label(cx-width*.5f,cy+7,width,sailingCue,20,signal,TextAnchor.UpperCenter);
+                if (ahead && !urgent)
+                {
+                    var pivot = new Vector2(cx,cy+51+2*Mathf.Sin(Time.unscaledTime*3));
+                    var saved = GUI.matrix;
+                    GUIUtility.RotateAroundPivot(45,pivot);
+                    Box(new(pivot.x-7,pivot.y-7,14,14),signal);
+                    Box(new(pivot.x-4,pivot.y-4,8,8),ocean);
+                    GUI.matrix = saved;
+                }
             }
             if (mark.HasValue && camera)
             {

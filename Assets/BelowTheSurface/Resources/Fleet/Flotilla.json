@@ -1,20 +1,20 @@
 {
   "ships": [
-    {"name":"Minnow",   "description":"Cedar launch · twin light controls", "price":18000, "beam":1.58, "bow":4.50, "stern":4.20, "paint":"168B88", "trim":"F1B459", "signal":"4EF5D9"},
-    {"name":"Sunskip",  "description":"Coral lugger · sunburst canvas",     "price":24000, "beam":1.61, "bow":4.92, "stern":4.28, "paint":"B54432", "trim":"FFC574", "signal":"FFD06C"},
-    {"name":"Bluebell", "description":"Harbor tug · bell and smokestack",    "price":30000, "beam":1.66, "bow":4.62, "stern":4.74, "paint":"29639C", "trim":"F3BC69", "signal":"65E9FF"},
-    {"name":"Verdigris","description":"Salvage tender · copper davit",      "price":36000, "beam":1.69, "bow":5.09, "stern":4.97, "paint":"137466", "trim":"EE9553", "signal":"3CF3CC"},
-    {"name":"Marigold", "description":"Lantern ferry · gilded galleries",   "price":42000, "beam":1.74, "bow":5.20, "stern":5.06, "paint":"CC7025", "trim":"FFCF73", "signal":"7EF4DC"},
-    {"name":"Spindrift","description":"Ocean ketch · two reefed sails",     "price":48000, "beam":1.77, "bow":5.64, "stern":5.24, "paint":"117A98", "trim":"F5BB63", "signal":"36ECFF"},
-    {"name":"Petrel",   "description":"Fast patrol launch · swept fins",    "price":54000, "beam":1.79, "bow":5.88, "stern":4.80, "paint":"347594", "trim":"CEDFE5", "signal":"34E5FF"},
-    {"name":"Sounder",  "description":"Survey vessel · sonar and radar",    "price":60000, "beam":1.81, "bow":5.57, "stern":5.58, "paint":"18506B", "trim":"FFB15A", "signal":"2AF5F6"},
-    {"name":"Starveil", "description":"Astral clipper · amethyst wings",     "price":66000, "saveId":12, "beam":1.87, "bow":6.14, "stern":5.54, "paint":"633398", "trim":"F8B97E", "signal":"C45AFF"},
-    {"name":"Redshift", "description":"Eclipse flagship · scarlet orrery",  "price":72000, "saveId":13, "beam":1.94, "bow":6.33, "stern":5.83, "paint":"911E36", "trim":"ED956F", "signal":"FF233E"},
-    {"name":"Iceblink", "description":"Polar recovery ship · 23.7 m hull", "price":78000, "saveId":11, "beam":2.98, "bow":9.63, "stern":8.57, "sideDeck":1.41, "aftDeck":2.90, "paint":"80B5C8", "trim":"FFAD54", "signal":"55DFFF"},
-    {"name":"Brasswake","description":"Paddle steamer · 26.5 m","price":84000,"beam":3.34,"bow":10.45,"stern":9.93,"sideDeck":1.39,"aftDeck":3.66,"paint":"187B79","trim":"FFC06C","signal":"FFA047","style":"river"},
-    {"name":"Koiwind","description":"Battened junk · 29.8 m","price":90000,"beam":3.65,"bow":11.72,"stern":11.2,"sideDeck":1.55,"aftDeck":4.16,"paint":"DA3826","trim":"FFBF59","signal":"FF6035","style":"junk"},
-    {"name":"Manta","description":"Winged hydrofoil · 32.9 m","price":96000,"beam":3.92,"bow":13.36,"stern":11.95,"sideDeck":1.55,"aftDeck":4.37,"paint":"205ED8","trim":"B9E9FF","signal":"27E8FF","style":"foil"},
-    {"name":"Hadal","description":"Crimson alien dreadnought · 36.1 m","price":102000,"beam":4.37,"bow":14.04,"stern":13.73,"sideDeck":1.88,"aftDeck":5.96,"paint":"94142B","trim":"DE7860","signal":"FF0D27","style":"scarlet"},
-    {"name":"Solstice","description":"Violet alien flagship · 40 m","price":108000,"beam":4.78,"bow":15.91,"stern":14.86,"sideDeck":2.04,"aftDeck":6.58,"paint":"6725B6","trim":"FBB773","signal":"C64CFF","style":"violet"}
+    {"name":"Minnow",   "description":"Cedar launch · twin light controls", "price":12000, "beam":1.58, "bow":4.50, "stern":4.20, "paint":"168B88", "trim":"F1B459", "signal":"4EF5D9"},
+    {"name":"Sunskip",  "description":"Coral lugger · sunburst canvas",     "price":16000, "beam":1.61, "bow":4.92, "stern":4.28, "paint":"B54432", "trim":"FFC574", "signal":"FFD06C"},
+    {"name":"Bluebell", "description":"Harbor tug · bell and smokestack",    "price":20000, "beam":1.66, "bow":4.62, "stern":4.74, "paint":"29639C", "trim":"F3BC69", "signal":"65E9FF"},
+    {"name":"Verdigris","description":"Salvage tender · copper davit",      "price":24000, "beam":1.69, "bow":5.09, "stern":4.97, "paint":"137466", "trim":"EE9553", "signal":"3CF3CC"},
+    {"name":"Marigold", "description":"Lantern ferry · gilded galleries",   "price":28000, "beam":1.74, "bow":5.20, "stern":5.06, "paint":"CC7025", "trim":"FFCF73", "signal":"7EF4DC"},
+    {"name":"Spindrift","description":"Ocean ketch · two reefed sails",     "price":33000, "beam":1.77, "bow":5.64, "stern":5.24, "paint":"117A98", "trim":"F5BB63", "signal":"36ECFF"},
+    {"name":"Petrel",   "description":"Fast patrol launch · swept fins",    "price":38000, "beam":1.79, "bow":5.88, "stern":4.80, "paint":"347594", "trim":"CEDFE5", "signal":"34E5FF"},
+    {"name":"Sounder",  "description":"Survey vessel · sonar and radar",    "price":43000, "beam":1.81, "bow":5.57, "stern":5.58, "paint":"18506B", "trim":"FFB15A", "signal":"2AF5F6"},
+    {"name":"Starveil", "description":"Astral clipper · amethyst wings",     "price":49000, "saveId":12, "beam":1.87, "bow":6.14, "stern":5.54, "paint":"633398", "trim":"F8B97E", "signal":"C45AFF"},
+    {"name":"Redshift", "description":"Eclipse flagship · scarlet orrery",  "price":55000, "saveId":13, "beam":1.94, "bow":6.33, "stern":5.83, "paint":"911E36", "trim":"ED956F", "signal":"FF233E"},
+    {"name":"Iceblink", "description":"Polar recovery ship · 23.7 m hull", "price":62000, "saveId":11, "beam":2.98, "bow":9.63, "stern":8.57, "sideDeck":1.41, "aftDeck":2.90, "paint":"80B5C8", "trim":"FFAD54", "signal":"55DFFF"},
+    {"name":"Brasswake","description":"Paddle steamer · 26.5 m","price":69000,"beam":3.34,"bow":10.45,"stern":9.93,"sideDeck":1.39,"aftDeck":3.66,"paint":"187B79","trim":"FFC06C","signal":"FFA047","style":"river"},
+    {"name":"Koiwind","description":"Battened junk · 29.8 m","price":76000,"beam":3.65,"bow":11.72,"stern":11.2,"sideDeck":1.55,"aftDeck":4.16,"paint":"DA3826","trim":"FFBF59","signal":"FF6035","style":"junk"},
+    {"name":"Manta","description":"Winged hydrofoil · 32.9 m","price":84000,"beam":3.92,"bow":13.36,"stern":11.95,"sideDeck":1.55,"aftDeck":4.37,"paint":"205ED8","trim":"B9E9FF","signal":"27E8FF","style":"foil"},
+    {"name":"Hadal","description":"Crimson alien dreadnought · 36.1 m","price":93000,"beam":4.37,"bow":14.04,"stern":13.73,"sideDeck":1.88,"aftDeck":5.96,"paint":"94142B","trim":"DE7860","signal":"FF0D27","style":"scarlet"},
+    {"name":"Solstice","description":"Violet alien flagship · 40 m","price":103000,"beam":4.78,"bow":15.91,"stern":14.86,"sideDeck":2.04,"aftDeck":6.58,"paint":"6725B6","trim":"FBB773","signal":"C64CFF","style":"violet"}
   ]
 }

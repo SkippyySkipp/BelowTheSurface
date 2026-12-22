@@ -11,6 +11,8 @@ namespace BelowTheSurface.Multiplayer
         private sealed class Peer
         {
             public Diver Diver;
+            public int heardSequence, pumpMemory;
+            public float heardUntil, ascending, scatterAfter, nextRiseRoll;
             public int Seat, Revision, SentRevision = -1, SentGuide = -1;
             public int SurveyPass;
             public readonly HashSet<string> SentSurveys = new();
@@ -131,9 +133,6 @@ namespace BelowTheSurface.Multiplayer
         {
             var bell = boat.Bell;
             bell.Occupants = 0;
-            int watcher = bell.Security.owner;
-            if (watcher > 0)
-                bell.ValidateMonitor(watcher, crewPeers.TryGetValue(watcher,out var viewer) && !viewer.Diver.Health.IsDead && viewer.Diver.Profile.AtComputer);
             bool blocked = false, held = false;
             int operatorId = 0;
             Vector3 waist = default;
@@ -229,7 +228,11 @@ namespace BelowTheSurface.Multiplayer
                     (candidates.Count > 1 ? "\n[Q] Next Diver" : string.Empty) + $"\n{clip}";
             }
             else if (local.Profile.Focus == Station.Anchor)
-                hint = boat.Bell.Out ? "Raise the diving bell first" : boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold E to raise anchor" : "Hold E to drop anchor";
+                hint = boat.Bell.Out ? "Raise the diving bell first" :
+                    boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold E to raise anchor" :
+                    boat.WinchDirection > 0 ? "Keep holding E to lower anchor" :
+                    local.Profile.DistanceToShelf > Inventory.FishingProfile.DropLead ? "Hold E to stop early" :
+                    "Hold E to drop anchor";
             else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Rescue available at the starboard winch";
             local.Interaction.RescueHint = hint;
         }
@@ -343,6 +346,7 @@ namespace BelowTheSurface.Multiplayer
             if (diver.Health.IsDead) return;
             switch (input.type)
             {
+                case "fieldUse": UseTool(id,diver,input.slot); break;
                 case "dive":
                     if (Time.unscaledTime >= peer.NextDiveAction)
                     {
@@ -379,9 +383,7 @@ namespace BelowTheSurface.Multiplayer
                 case "holding": diver.Motor.HoldClimb(false); break;
                 case "finishBoard": diver.Motor.HoldClimb(true); break;
                 case "releaseBoard": diver.Motor.DropFromRail(); break;
-                case "screen":
                 case "relay":
-                case "aim":
                 case "treat":
                 case "habitatRope":
                 case "habitatHose":
@@ -398,6 +400,8 @@ namespace BelowTheSurface.Multiplayer
                     break;
                 case "deposit":
                 case "withdraw":
+                case "field":
+                case "appearance":
                 case "suit":
                 case "buyFood":
                 case "sonar":
@@ -413,6 +417,7 @@ namespace BelowTheSurface.Multiplayer
                 case "supply":
                 case "panel":
                 case "bellOptics":
+                case "propeller":
                 case "bellUpgrade":
                 case "bellDial":
                 case "bellPanel":
@@ -451,9 +456,11 @@ namespace BelowTheSurface.Multiplayer
                     string result = diver.Interaction.Feed();
                     if (result != null) SendTo(id, new CoopState { type = "feedback", feedback = result });
                     break;
+                case "suction":
                 case "interact":
                 case "drop":
-                    string feedback = diver.Interaction.ExecuteNetworkAction(input.type == "drop");
+                    if (input.type=="drop" && input.slot!=diver.Inventory.SelectedIndex) break;
+                    string feedback = diver.Interaction.ExecuteNetworkAction(input.type == "drop", input.type == "suction");
                     if (feedback != null) SendTo(id, new CoopState { type = "feedback", feedback = feedback });
                     break;
                 case "sell":
@@ -517,6 +524,7 @@ namespace BelowTheSurface.Multiplayer
             var ocean = Ocean.OceanRenderer.Active;
             var state = new WorldState { type = "world", snapshotId = ++snapshotId, time = Time.time, twoBoats = secondary != null,
                 solarFrozen = ocean && ocean.SolarFrozen, solarOffset = ocean ? ocean.SolarOffset : 0,
+                front=ocean ? ocean.Front : (byte)0, lightning=lightning, bolt=bolt, boltAt=boltAt,
                 stormStrength = ocean ? ocean.StormStrength : 1,
                 floorSeed = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.FloorSeed : 0,
                 weatherStart = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.WeatherStart : 0,
@@ -548,6 +556,8 @@ namespace BelowTheSurface.Multiplayer
                         (Player.DiveInteraction.Motion.Grab or Player.DiveInteraction.Motion.Vacuum or Player.DiveInteraction.Motion.Cast)
                         ? diver.Interaction.PickUpLocal : diver.Motor.GripLocal,
                     optic = diver.Profile.Optic, opticOn = diver.Profile.OpticOn,
+                    costume=(byte)diver.Profile.Expedition.costume, armament=diver.tool, swing=diver.swing,
+                    spearPoint=diver.tip, spearDir=diver.aim,
                     suitId = diver.Profile.Suit.id, nickname = diver.Nickname, level = diver.Profile.Level,
                     pitch = diver.Motor.Pitch, movement = diver.Motor.MovementAmount, grounded = diver.Motor.IsGrounded,
                     swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
@@ -565,7 +575,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     deckLit = gear.deckLit, floodLit = gear.floodLit, chillLevel = gear.chillLevel,
                     crownfin = gear.crownfin, fleetTier = gear.fleetTier, hullTier = gear.hullTier,
-                    pressureHull = gear.pressureHull, bellGlow = gear.bellGlow, bellCameras = gear.bellCameras,
+                    pressureHull = gear.pressureHull, bellGlow = gear.bellGlow, propellers = gear.propellers,
                     bellPressure = gear.bellPressure, bellLowering = gear.bellLowering, bellRetrieval = gear.bellRetrieval,
                     divingBell = gear.divingBell, revision = gear.revision, rescueLevel = gear.rescueLevel,
                     dropLevel = gear.dropLevel, reelLevel = gear.reelLevel

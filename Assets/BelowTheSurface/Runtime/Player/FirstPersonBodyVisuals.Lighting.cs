@@ -1,6 +1,7 @@
 using BelowTheSurface.Ocean;
 using BelowTheSurface.Inventory;
 using UnityEngine;
+using UnityEngine.Rendering.Universal;
 using static BelowTheSurface.Ocean.MarineFixture;
 
 namespace BelowTheSurface.Player
@@ -19,10 +20,63 @@ namespace BelowTheSurface.Player
         private Vector3 lensCenter, chestCenter;
         private Transform observer;
         private Camera lampCamera;
+        private Light instrumentLight;
+        private float beamPower = 1, requestedPower = 1, nextMeter;
+        // Both URP presets support light layers. Keep the near suit and props
+        // on sun + soft reflected light, outside the direct helmet/shoulder cones.
+        internal const uint InstrumentLayer = 2;
+        private static void ShadeGear(Transform root)
+        {
+            foreach (var piece in root.GetComponentsInChildren<Renderer>(true))
+                piece.renderingLayerMask = InstrumentLayer;
+        }
+
+        private void SetInstrumentLight(bool on)
+        {
+            if (ThirdPerson) return;
+            if (!instrumentLight && on)
+            {
+                var source = new GameObject("Reflected instrument light");
+                source.transform.SetParent(body,false);
+                instrumentLight = source.AddComponent<Light>();
+                instrumentLight.type = LightType.Point;
+                instrumentLight.shadows = LightShadows.None;
+                instrumentLight.color = new Color(.76f,.89f,1);
+                instrumentLight.intensity = .22f;
+                instrumentLight.range = 2.2f;
+                instrumentLight.GetUniversalAdditionalLightData().renderingLayers = InstrumentLayer;
+            }
+            if (!instrumentLight) return;
+            instrumentLight.enabled = on;
+            if (on) instrumentLight.transform.position = view.position - view.forward*.32f + view.up*.21f;
+        }
+
+        internal static float Exposure(float brightness,float metres)
+        {
+            // Inverse-square attenuation otherwise clips a painted surface at arm's length.
+            return Mathf.Clamp01(1.65f * metres * metres / Mathf.Max(1,brightness));
+        }
+
+        private float Meter(BeamSettings settings,Vector3 origin,Vector3 direction)
+        {
+            if (Time.unscaledTime >= nextMeter)
+            {
+                nextMeter = Time.unscaledTime + .05f;
+                int mask = Physics.DefaultRaycastLayers & BoatTestPlayer.EnvironmentMask;
+                requestedPower = Physics.Raycast(origin,direction,out var hit,settings.range,mask,QueryTriggerInteraction.Ignore)
+                    ? Exposure(settings.brightness,hit.distance) : 1;
+            }
+            // Suppress a close reflection immediately. Recover gradually when looking away.
+            beamPower = Mathf.Min(requestedPower, Mathf.MoveTowards(beamPower,requestedPower,Time.deltaTime*2.8f));
+            return beamPower;
+        }
 
         private void MountOptic(int slot)
         {
             installed = slot;
+            SetInstrumentLight(false);
+            nextMeter = 0;
+            beamPower = requestedPower = 1;
             if (goggles) Destroy(goggles.gameObject);
             if (breastplate) Destroy(breastplate.gameObject);
             if (mainBeam) Destroy(mainBeam.gameObject);
@@ -80,7 +134,9 @@ namespace BelowTheSurface.Player
                 facing = Quaternion.RotateTowards(facing, follow, 5f);
             }
             mainBeam.transform.SetPositionAndRotation(origin,facing);
-            mainBeam.Aim(settings,lit);
+            SetInstrumentLight(lit);
+            float power = lit ? Meter(settings,origin,facing*Vector3.forward) : 1;
+            mainBeam.Aim(settings,lit,power);
             if (lit && !ThirdPerson)
             {
                 if (!lampCamera) lampCamera = Camera.main;
@@ -89,7 +145,7 @@ namespace BelowTheSurface.Player
             if (installed >= 3)
             {
                 fillBeam.transform.SetPositionAndRotation(origin-view.up*.22f,facing);
-                fillBeam.Aim(chestLights,lit && !cheap && distance < 625);
+                fillBeam.Aim(chestLights,lit && !cheap && distance < 625,Mathf.Min(.4f,power));
             }
         }
     }

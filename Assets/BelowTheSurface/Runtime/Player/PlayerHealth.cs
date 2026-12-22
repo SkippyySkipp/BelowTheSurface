@@ -92,6 +92,15 @@ namespace BelowTheSurface.Player
             vitals = playerVitals;
         }
 
+        // No impact impulses, wounds, death callbacks or knockback on crew hits.
+        internal void PlayfulHit(float amount)
+        {
+            if(IsDead || GodMode || CurrentHealth<=1 || amount<=0) return;
+            // Don't push a healthy teammate across the movement-penalty threshold.
+            CurrentHealth=Mathf.Max(Critical?1:criticalThreshold,CurrentHealth-amount);
+            HealthChanged?.Invoke(CurrentHealth);
+        }
+
         public void ApplyDamage(float amount)
         {
             if (GodMode || IsDead || amount <= 0f || (vitals && vitals.GodMode))

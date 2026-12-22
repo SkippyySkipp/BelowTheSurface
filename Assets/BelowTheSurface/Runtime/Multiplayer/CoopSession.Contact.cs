@@ -23,9 +23,14 @@ namespace BelowTheSurface.Multiplayer
                 motor.PredatorContact(false);
                 return;
             }
+            if(StormActor(state.hunter))
+            {
+                motor.PredatorContact(true,state.hunter==Hunter.Siren?Vector3.down*descentSpeed:Vector3.zero);
+                return;
+            }
             bool eel = state.hunter == Hunter.Eel;
             motor.PredatorContact(true, eel ? Vector3.zero : state.direction * school.towSpeed,
-                eel ? school.latchMobility : 0);
+                eel ? Mathf.Max(.84f,school.latchMobility) : 0);
         }
 
         private void Seize(Diver victim)
@@ -44,9 +49,9 @@ namespace BelowTheSurface.Multiplayer
             bool eel = dive.hunter == Hunter.Eel;
             dive.phase = Hunt.Hold;
             dive.presses = 0;
-            dive.required = eel ? 3 : school.escapePresses;
+            dive.required = eel ? 2 : school.escapePresses;
             nextStruggle = Time.time;
-            phaseUntil = Time.time + (eel ? school.latchDuration : school.holdDuration);
+            phaseUntil = Time.time + (eel ? school.latchDuration+1.2f : school.holdDuration);
             dive.direction = Vector3.ProjectOnPlane(dive.direction, Vector3.up).normalized;
             if (dive.direction.sqrMagnitude < .1f) dive.direction = Vector3.forward;
             Tow(victim,0);
@@ -54,7 +59,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void Tow(Diver victim, float dt)
         {
-            if (Time.time >= phaseUntil || Protected(victim))
+            if (Time.time >= phaseUntil || Protected(victim) || dive.hunter==Hunter.Eel && victim.Motor.Velocity.y>.48f)
             {
                 Retreat(-dive.direction);
                 return;
@@ -83,7 +88,7 @@ namespace BelowTheSurface.Multiplayer
                 if (++dive.presses >= dive.required) Retreat(-dive.direction);
                 return;
             }
-            if (action != AssistHold || dive.hunter != Hunter.Blacktip || !diver.Inventory.NetEquipped) return;
+            if (action != AssistHold || !diver.Inventory.NetEquipped) return;
             Transform eye = diver.Motor.View;
             if (!Aimed(eye,dive.shark,school.netRescueReach,.45f) ||
                 school.Obstructed(eye,dive.shark-eye.position)) return;
@@ -130,7 +135,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void ContactEffects(DiveState state, bool visible)
         {
-            bool held = visible && state.phase == Hunt.Hold;
+            bool held = visible && state.phase == Hunt.Hold && state.hunter!=Hunter.Mimic;
             if (!held)
             {
                 if (bubbles && bubbles.isPlaying) bubbles.Stop();

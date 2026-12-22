@@ -13,6 +13,8 @@ namespace BelowTheSurface.Player
         private readonly AudioSource[] habitats = new AudioSource[2];
         private BoatTestPlayer diver;
         private PlayerVitals vitals;
+        private Inventory.FishingProfile listener;
+        private AudioLowPassFilter hush;
         private PlayerHealth health;
         private float nextStep, nextCreak, nextCall, nextBreath, nextPulse, nextFlop, lastHealth;
         private bool swimming;
@@ -46,6 +48,8 @@ namespace BelowTheSurface.Player
             InputDevice = PlayerPrefs.GetString("BTS.Input", "");
             foreach (var clip in Resources.LoadAll<AudioClip>("DiveSounds")) clips[clip.name] = clip;
             surface = Loop("Swell");
+            hush=gameObject.AddComponent<AudioLowPassFilter>();
+            hush.enabled=false;
             deep = Loop("Below");
             for (int i = 0; i < habitats.Length; i++)
             {
@@ -82,6 +86,7 @@ namespace BelowTheSurface.Player
         {
             if (!active) return;
             active.diver = player;
+            active.listener=player.GetComponent<Inventory.FishingProfile>();
             active.vitals = player.GetComponent<PlayerVitals>();
             active.health = player.GetComponent<PlayerHealth>();
             active.lastHealth = active.health.CurrentHealth;
@@ -104,7 +109,7 @@ namespace BelowTheSurface.Player
                 source.spatialBlend = point.HasValue ? 1 : 0;
                 if (point.HasValue) source.transform.position = point.Value;
                 source.pitch = Random.Range(.88f, 1.12f);
-                source.volume = gain * Effects;
+                source.volume = gain * Effects * (active.listener ? 1-.66f*active.listener.VoidWeight : 1);
                 source.clip = clip;
                 source.Play();
                 break;
@@ -144,16 +149,20 @@ namespace BelowTheSurface.Player
         private void Update()
         {
             bool submerged = diver && vitals.HeadUnderwater;
+            bool sheltered=diver && Boats.DivingBell.Sheltered(diver.View.position);
+            float shadow=listener ? listener.Blackout ? .93f : listener.VoidWeight : 0;
+            if(hush.enabled!=(shadow>.005f))hush.enabled=shadow>.005f;
+            if(hush.enabled)hush.cutoffFrequency=Mathf.Lerp(8000,390,Mathf.Sqrt(shadow));
             MixHabitat(submerged);
             float blend = Time.unscaledDeltaTime * 2;
-            surface.volume = Mathf.MoveTowards(surface.volume, Effects * (submerged ? .018f : .34f), blend);
+            surface.volume = Mathf.MoveTowards(surface.volume, Effects * (sheltered ? .012f : submerged ? .018f : .34f), blend);
             deep.volume = Mathf.MoveTowards(deep.volume, submerged ? Effects * .4f : 0, blend);
             if (!diver || !diver.enabled) return;
             float now = Time.time;
             if (swimming != diver.IsSwimming)
             {
                 swimming = diver.IsSwimming;
-                Play("Splash", .53f);
+                if(!sheltered) Play("Splash", .53f);
             }
             if (diver.OnDeck && diver.MovementAmount > .15f && now >= nextStep)
             {

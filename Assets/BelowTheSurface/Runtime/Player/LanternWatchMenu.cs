@@ -7,6 +7,7 @@ using UnityEngine.UIElements;
 
 namespace BelowTheSurface.Player
 {
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     internal sealed class LanternWatchMenu : MonoBehaviour
     {
         private PanelSettings panel;
@@ -166,6 +167,13 @@ namespace BelowTheSurface.Player
             BindGraphics(root);
         }
 
+        const string FovPreference="BTS.FieldOfView";
+        internal const int DefaultFov=85;
+        internal static int FieldOfView { get; private set; }=DefaultFov;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void ReadFov() => FieldOfView=Mathf.Clamp(PlayerPrefs.GetInt(FovPreference,DefaultFov),60,120);
+
         internal static void BindGraphics(VisualElement root)
         {
             root.RegisterCallback<ClickEvent>(evt =>
@@ -174,6 +182,19 @@ namespace BelowTheSurface.Player
             }, TrickleDown.TrickleDown);
             var displayTab = root.Q<Button>("display-tab");
             var audioTab = root.Q<Button>("audio-tab");
+            var displayOptions=root.Q("display-options");
+            var fov=new SliderInt(60,120) { name="field-of-view", value=FieldOfView };
+            void Number() => fov.label=$"Field of view  {fov.value}°";
+            Number();
+            fov.RegisterValueChangedCallback(e =>
+            {
+                FieldOfView=e.newValue;
+                Number();
+                PlayerPrefs.SetInt(FovPreference,FieldOfView);
+            });
+            fov.RegisterCallback<DetachFromPanelEvent>(_=>PlayerPrefs.Save());
+            displayOptions.Add(fov);
+            displayOptions.Add(new Button(()=>fov.value=DefaultFov) { text="Reset FOV to default  ·  85°" });
             var master = root.Q<Slider>("master");
             var effects = root.Q<Slider>("effects");
             var voice = root.Q<Slider>("voice");

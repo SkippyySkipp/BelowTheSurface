@@ -8,7 +8,8 @@ namespace BelowTheSurface.Inventory
         internal int LampLevel => data.lampLevel;
         internal int VisionLevel => data.visionLevel;
         internal int Optic => data.optic;
-        internal bool OpticOn => data.opticOn || automaticLamp;
+        internal bool Blackout;
+        internal bool OpticOn => !Blackout && (data.opticOn || automaticLamp);
         private bool inDarkWater, automaticLamp;
         private float nextSwitch, nextDeckSwitch, nextFloodSwitch;
 
@@ -83,8 +84,7 @@ namespace BelowTheSurface.Inventory
                 Boat.SaveHold();
                 return true;
             }
-            if (action is "screen" or "relay" or "aim")
-                return Boat && (AtComputer || action == "screen" && slot == 0) && Boat.Bell.Control(Boat,motor.CabinSeat,action,slot);
+            if (action == "relay") return Boat && AtLights && Boat.Bell.SetLight(Boat,slot);
             if (action == "treat")
             {
                 if (slot == 1 && AtBerth) return health.Treat(true);
@@ -137,6 +137,7 @@ namespace BelowTheSurface.Inventory
                     lift.Target = Boats.DivingBell.Dock;
                     return lift.Command(Boat,-1);
                 }
+                if (!lift.Out) lift.Target = lift.SetPoint;
                 return lift.Command(Boat,lift.Direction != 0 ? 0 : lift.Target > lift.Depth || !lift.Out ? 1 : -1);
             }
             if (!Near(Station.Gear)) return false;
@@ -154,13 +155,17 @@ namespace BelowTheSurface.Inventory
                     Boat.SaveHold();
                     break;
                 case "bellOptics":
-                    bool cameras = slot >= 10;
-                    if (!Boat.HasBell || slot != (cameras ? 10+Boat.CameraTier : Boat.UnderLevel)) return false;
-                    int quote = Boat.SecurityPrice(cameras);
+                    if (!Boat.HasBell || slot!=Boat.UnderLevel) return false;
+                    int quote=Boat.LightingPrice();
                     if (quote <= 0 || Balance < quote) return false;
                     data.balance -= quote;
-                    if (cameras) Boat.Storage.bellCameras++;
-                    else Boat.Storage.bellGlow++;
+                    Boat.Storage.bellGlow++;
+                    Boat.SaveHold();
+                    break;
+                case "propeller":
+                    if (!Boat || !motor.OnDeck || slot!=Boat.Installed || Boat.DrivePrice<=0 || Balance<Boat.DrivePrice) return false;
+                    data.balance-=Boat.DrivePrice;
+                    Boat.Storage.propellers=slot+1;
                     Boat.SaveHold();
                     break;
                 case "bellUpgrade":

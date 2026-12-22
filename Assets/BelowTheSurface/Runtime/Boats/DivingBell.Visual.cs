@@ -244,7 +244,9 @@ namespace BelowTheSurface.Boats
             innerRunner = Resources.Load<AnimationClip>("DiveBell/InnerRunner");
             outerRunner = Resources.Load<AnimationClip>("DiveBell/OuterRunner");
             cradle = Resources.Load<AnimationClip>("DiveBell/Cradle");
-            if (!asset || !shader || !innerRunner || !outerRunner || !cradle || !asset.transform.Find("GEO-Collision"))
+            var shell=Resources.Load<GameObject>("DiveBell/ShellPhysics");
+            var physicsMesh=shell ? shell.GetComponentInChildren<MeshFilter>(true) : null;
+            if (!asset || !shader || !innerRunner || !outerRunner || !cradle || !physicsMesh || !physicsMesh.sharedMesh || !physicsMesh.sharedMesh.isReadable)
             {
                 missing = true;
                 Debug.LogError("Missing Nautilus mesh, motion clip, pressure shader or shell collision.");
@@ -258,24 +260,23 @@ namespace BelowTheSurface.Boats
             surfaces = model.GetComponentsInChildren<MeshRenderer>(true);
             foreach (var renderer in surfaces)
             {
-                if (renderer.name == "GEO-Collision")
-                {
-                    renderer.enabled = false;
-                    renderer.gameObject.AddComponent<MeshCollider>().sharedMesh = renderer.GetComponent<MeshFilter>().sharedMesh;
-                    continue;
-                }
                 var materials = renderer.sharedMaterials;
                 for (int i = 0; i < materials.Length; i++) materials[i] = Finish(materials[i].name);
                 renderer.sharedMaterials = materials;
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.localBounds = new Bounds(Vector3.up, Vector3.one*18);
             }
+            // The small shell is exported in model space, with open window sectors.
+            var collision=Object.Instantiate(shell,t,false);
+            var boundary=collision.GetComponentInChildren<MeshFilter>(true);
+            boundary.GetComponent<Renderer>().enabled=false;
+            boundary.gameObject.AddComponent<MeshCollider>().sharedMesh=boundary.sharedMesh;
             // Independent kinematic body, never part of the boat's mass or deck contacts.
             var body = model.AddComponent<Rigidbody>();
             body.isKinematic = true;
             body.useGravity = false;
             Equip();
-            InstallSecurity();
+            InstallLighting();
             InstallDamage();
             innerPull = t.Find("GEO-InnerPull");
             outerPull = t.Find("GEO-OuterPull");
@@ -291,9 +292,9 @@ namespace BelowTheSurface.Boats
                 float z = i*.5f;
                 Solid(new(0,-1.39f,z),new(2*Mathf.Sqrt(18.42f-z*z),.18f,.504f));
             }
-            foreach (float a in new[]{1.39f,-1.39f,2.89f,-.63f,-2.37f})
+            foreach (float a in new[]{1.73f,-1.73f,2.89f,-.63f,-2.94f})
             {
-                bool med = a == -2.37f;
+                bool med = a == -2.94f;
                 Solid(new Vector3(Mathf.Sin(a),0,Mathf.Cos(a))*(med?3.21f:3.51f)-Vector3.up*.63f,
                     med ? new(1,1,2.11f) : new(1.24f,1.42f,.84f),a*Mathf.Rad2Deg);
             }
@@ -325,22 +326,22 @@ namespace BelowTheSurface.Boats
             float pack = 1 - Mathf.InverseLerp(Dock, Deployed, displayedDepth);
             mount.position = boat.transform.position - Vector3.up*.48f;
             Effects(boat);
-            SecurityPose(boat);
+            UpdateLighting(boat);
             if (previousPack != pack || innerZip != Lock.inner || outerZip != Lock.outer)
             {
-                float speed = Time.deltaTime * 2;
+                float speed = Time.deltaTime * Mathf.Max(2, 2/boat.unzipSeconds);
                 innerZip = Mathf.MoveTowards(innerZip,Lock.inner,speed);
                 outerZip = Mathf.MoveTowards(outerZip,Lock.outer,speed);
                 foreach (var surface in surfaces)
                 {
-                    if (surface.transform == mount || surface.transform == heads[0] || surface.transform == heads[6]) continue;
+                    if (surface.transform == mount || surface.transform == heads[0]) continue;
                     if (surface.transform == sleeve)
                     {
                         surface.enabled = pack > .78f;
                         cradle.SampleAnimation(sleeve.gameObject,pack);
                         continue;
                     }
-                    if (surface.name != "GEO-Rig" && surface.name != "GEO-Collision") surface.enabled = pack < .978f;
+                    if (surface.name != "GEO-Rig") surface.enabled = pack < .978f;
                     if (surface.transform == innerPull || surface.transform == outerPull) continue;
                     block.SetFloat(Pack,pack);
                     block.SetFloat(Zip,surface.name == "GEO-OuterZip" ? outerZip : surface.name == "GEO-InnerZip" ? innerZip : 0);
@@ -377,7 +378,7 @@ namespace BelowTheSurface.Boats
 
         internal void Dispose()
         {
-            DisposeSecurity();
+            if (beamMesh) Object.Destroy(beamMesh);
             cabins.Remove(this);
             if (model) Object.Destroy(model);
             if (station) Object.Destroy(station.gameObject);

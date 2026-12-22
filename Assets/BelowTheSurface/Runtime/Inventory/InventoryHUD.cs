@@ -18,6 +18,7 @@ namespace BelowTheSurface.Inventory
         private VisualElement view, hud, pack;
         private Slot[] cells, quick;
         private Image ghost;
+        private readonly Image[] fieldBadges=new Image[6];
         private int pressed = -1;
         private Vector2 origin;
         private bool dragging;
@@ -100,6 +101,15 @@ namespace BelowTheSurface.Inventory
             var interaction = inventory.GetComponent<DiveInteraction>();
             hud.Q<Label>("journal-key").text = interaction ? interaction.JournalKey.ToString() : "J";
             hud.Q<Label>("pack-key").text = inventory.ToggleKey.ToString();
+            var strip=pack.Q<Label>("selection").parent;
+            for(int i=0;i<fieldBadges.Length;i++)
+            {
+                var badge=fieldBadges[i]=new Image{image=Resources.Load<Texture2D>("Abyss/Kit"+i),scaleMode=ScaleMode.ScaleToFit};
+                badge.style.width=38;
+                badge.style.height=38;
+                badge.style.marginLeft=5;
+                strip.Add(badge);
+            }
             var close = pack.Q<Button>("close");
             close.text = $"Close    [{inventory.ToggleKey}]";
             close.clicked += () => inventory.SetOpen(false);
@@ -256,6 +266,13 @@ namespace BelowTheSurface.Inventory
                 if (slot != null && !slot.IsEmpty) used++;
             }
             if (!open) return;
+            if(profile)
+                for(int i=0;i<fieldBadges.Length;i++)
+                {
+                    int rank=profile.FieldRank(i);
+                    fieldBadges[i].style.display=rank>0?DisplayStyle.Flex:DisplayStyle.None;
+                    fieldBadges[i].tooltip=FishingProfile.FieldNames[i]+(i<4?$" ×{rank}  [H]":i==4?"  [K]":"  [V]");
+                }
             pack.Q<Label>("capacity").text = $"{inventory.FishCount} / {inventory.FishCapacity}";
             pack.Q<Label>("slots-used").text = $"{used} / {cells.Length} slots in use";
             int index = inventory.SelectedIndex;
@@ -268,7 +285,7 @@ namespace BelowTheSurface.Inventory
             {
                 if (item.IsNet) action = $"Up to {(profile ? profile.NetCatchLimit : 1)} fish per scoop";
                 else if (item.IsFood) action = $"[{inventory.DropFishKey}] Scatter underwater";
-                else if (item.IsFish) action = $"[{inventory.DropFishKey}] Drop one";
+                else if (item.IsFish) action = $"[{inventory.DropFishKey}] Drop one · Hold to repeat";
                 else if (item.UseEffect == ItemUseEffect.RestoreHealth) action = $"Left click or [{inventory.UseKey}] to heal";
                 else if (item.UseEffect != ItemUseEffect.None) action = $"[{inventory.UseKey}] Use";
                 if (selected.Catches.Count > 0)
@@ -278,7 +295,7 @@ namespace BelowTheSurface.Inventory
                     foreach (var fish in selected.Catches)
                     {
                         total += fish.price;
-                        if (fish.gale != selected.Catches[0].gale) grade = "Mixed grades";
+                        if (fish.gale != selected.Catches[0].gale || fish.electrified != selected.Catches[0].electrified) grade = "Mixed grades";
                     }
                     info = $"{grade}    /    ${total:N0} for this stack    /    Sell at the boat";
                 }

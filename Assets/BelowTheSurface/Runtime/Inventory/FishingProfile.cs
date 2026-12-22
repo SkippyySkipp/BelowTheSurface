@@ -53,7 +53,7 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private Transform sellingStation;
         [SerializeField, Min(.5f)] private float stationReach = 1.85f;
         private SaveData data;
-        private string saveKey;
+        private string saveKey,legacySites;
         private PlayerInventory inventory;
         private BoatTestPlayer motor;
         private PlayerVitals vitals;
@@ -61,6 +61,10 @@ namespace BelowTheSurface.Inventory
         public Transform HoseAnchor { get; private set; }
         internal enum Station { None = -1, Market, Gear, Storage, Anchor, Rope, Vacuum, DeckLight, Floodlight }
         [SerializeField] private Vector3 vacuumMount = new(-.65f, 1.06f, -2.54f);
+        // Transient, observer-only impressions. Never saved or used for physics.
+        internal float VoidWeight;
+        internal string StrangeEcho;
+        internal bool DepthEcho;
         internal bool VacuumTaken;
         internal bool ChamberHose;
         internal Vector3 DeckOutlet => OutletOn(Boat);
@@ -89,7 +93,7 @@ namespace BelowTheSurface.Inventory
         {
             if ((int)station >= 0 && (int)station <= 2 && InCabin)
             {
-                float a = station == Station.Gear ? -.63f : station == Station.Storage ? -1.39f : 1.39f;
+                float a = station == Station.Gear ? -.63f : station == Station.Storage ? -1.73f : 1.73f;
                 return Boat.Bell.Point(Boat,new Vector3(3.22f*Mathf.Sin(a),-.22f,3.22f*Mathf.Cos(a)));
             }
             if (station is Station.DeckLight or Station.Floodlight) return Boat.SwitchPoint(station == Station.Floodlight);
@@ -100,7 +104,7 @@ namespace BelowTheSurface.Inventory
             return sellingStation.TransformPoint(Vector3.up * .25f);
         }
 
-        internal bool AtComputer
+        internal bool AtLights
         {
             get
             {
@@ -114,7 +118,7 @@ namespace BelowTheSurface.Inventory
             get
             {
                 if (!InCabin || !motor.IsGrounded) return false;
-                var point = Boat.Bell.Point(Boat,new(-2.24f,-.35f,-2.30f));
+                var point = Boat.Bell.Point(Boat,new(-.64f,-.35f,-3.14f));
                 var delta = point - motor.StationEye;
                 return delta.sqrMagnitude < 4.2f && Vector3.Dot(delta.normalized,motor.View.forward) > .88f;
             }
@@ -253,7 +257,8 @@ namespace BelowTheSurface.Inventory
         internal Action<string, int> OnlineCargo;
         internal bool CargoAction(string action, int index)
         {
-            if (action is "buyOptic" or "equipOptic" or "powerOptic" or "deckLight" or "floodlight" or "refrigerate" or "bellBuy" or "bellMove" or "bellDial" or "bellPanel" or "bellHome" or "bellUpgrade" or "habitatHose" or "habitatRope" or "treat" or "screen" or "relay" or "aim" or "bellOptics" or "supply" or "panel")
+            if (action is "field" or "appearance") return FieldAction(action,index);
+            if (action is "buyOptic" or "equipOptic" or "powerOptic" or "deckLight" or "floodlight" or "refrigerate" or "bellBuy" or "bellMove" or "bellDial" or "bellPanel" or "bellHome" or "propeller" or "bellUpgrade" or "habitatHose" or "habitatRope" or "treat" or "relay" or "bellOptics" or "supply" or "panel")
                 return EquipmentAction(action, index);
             if (action == "suit")
             {
@@ -262,6 +267,8 @@ namespace BelowTheSurface.Inventory
                     !Boat || Boat.HullTier < next.requiredBoatTier || Level < next.requiredLevel || Balance < next.price) return false;
                 data.balance -= next.price;
                 EquipSuit(next.id);
+                data.expedition.costume=0;
+                ChartPassage(next.tier);
                 Save();
                 Sold?.Invoke();
                 return true;
@@ -382,7 +389,7 @@ namespace BelowTheSurface.Inventory
         // Weights and silent fins share prerequisites. Keep purchased tiers in older saves.
         internal int DiveTierLimit => SuitIndex < 1 ? 1 : Boat && Boat.HasCrownfin ? 3 : 2;
         internal string DiveTierRequirement(int owned) => owned < DiveTierLimit || DiveTierLimit == 3 ? null :
-            DiveTierLimit == 1 ? "Requires first suit upgrade" : "Requires Crownfin";
+            DiveTierLimit == 1 ? "Requires " + Catalog.suits[1].displayName : "Requires Crownfin";
         internal int ActiveSilent => Mathf.Min(SilentLevel, DiveTierLimit);
         internal int ActiveWeights => Mathf.Min(WeightLevel, DiveTierLimit);
         internal float DescentBonus(int level) => level > 0 ? Mathf.Clamp01(descentBonuses[level - 1]) : 0;
@@ -488,6 +495,7 @@ namespace BelowTheSurface.Inventory
         internal event Action<int> XpEarned;
         internal Vector3 CatchPoint { get; set; }
         public int Level => Mathf.Max(1, 1 + TotalCaught / XpPerLevel + data.levelOffset);
+        internal int CatchesToLevel(int level) => Mathf.Max(0,(level-1-data.levelOffset)*XpPerLevel-TotalCaught);
         internal void SetDevLevel(int level)
         {
             // Keep real catches, discovery records and partial progress intact.
@@ -520,12 +528,15 @@ namespace BelowTheSurface.Inventory
             SetPackLevel(unlock ? MaximumPackLevel : 0);
             SetFins(unlock ? FinLimit : 0);
             SetTools(unlock ? NetLimit : 0, unlock ? WeightLimit : 0);
-            SetExpedition(unlock ? new ExpeditionProgress
-            {
-                sonar = EquipmentCatalog.Get(Gear.Sonar).Count,
-                recovery = EquipmentCatalog.Get(Gear.Recovery).Count,
-                drive = EquipmentCatalog.Get(Gear.Drive).Count
-            } : default);
+            var personal=Expedition;
+            personal.sonar=unlock?EquipmentCatalog.Get(Gear.Sonar).Count:0;
+            personal.recovery=unlock?EquipmentCatalog.Get(Gear.Recovery).Count:0;
+            personal.drive=unlock?EquipmentCatalog.Get(Gear.Drive).Count:0;
+            personal.sonarMastery=personal.driveMastery=personal.recoveryMastery=0;
+            personal.knife=personal.cast=personal.recall=unlock?3:0;
+            personal.spear=unlock?4:0;
+            personal.costume=0;
+            SetExpedition(personal);
             SetOptics(unlock ? EquipmentCatalog.Get(Gear.Lamp).Count + 1 : 1, unlock ? 2 : 0, unlock ? Optic : 1, unlock && OpticOn);
             data.silentLevel = unlock ? SilentLimit : 0;
             SetAttractor(unlock ? AttractorLimit : 0);
@@ -582,6 +593,8 @@ namespace BelowTheSurface.Inventory
             // Direct solo play shares the original slot number with Steam Save 1.
             string prefix = id == "solo" ? DiveDisplay.SlotRoot(DiveDisplay.SaveSlot) : DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
             saveKey = string.IsNullOrWhiteSpace(id) ? null : prefix + ".profile." + id;
+            string previousHost=PlayerPrefs.GetString(prefix+".profile.owner","");
+            legacySites=previousHost.Length>0 && id=="coop.steam."+previousHost ? prefix+".profile.steam.host.site." : null;
             data = new SaveData();
             nextSwitch = nextDeckSwitch = nextFloodSwitch = 0;
             exposure = 0;
@@ -661,7 +674,7 @@ namespace BelowTheSurface.Inventory
 
         internal bool Surveyed(string key)
         {
-            if (saveKey != null) return PlayerPrefs.HasKey(saveKey + ".site." + key);
+            if (saveKey != null) return PlayerPrefs.HasKey(saveKey + ".site." + key) || legacySites!=null && PlayerPrefs.HasKey(legacySites+key);
             return sessionFinds.Contains(key);
         }
 

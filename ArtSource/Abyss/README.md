@@ -1,21 +1,21 @@
 # Beyond Twilight Gardens
 
-Use the OceanTest scene in Unity 6000.7.0f1. Both launch points are on the nursery shelf. The bow faces the next drop along world +Z. Follow the HUD bearing and distance to the next shelf. Swim forward over each edge and surface anywhere. After raising the anchor with everybody aboard, the boat accelerates to 2.6 m/s. Start lowering the anchor to slow to the nursery drift and finish the stroke to stop.
+Use the OceanTest scene in Unity 6000.7.0f1. Both launch points are on the nursery shelf. The bow faces the next drop along world +Z. Follow the HUD bearing and distance to the next shelf. Swim forward over each edge and surface anywhere. Both boats start anchored. Raise the anchor with everybody aboard to accelerate to 6.2 m/s. Lowering the anchor starts braking. Finish the stroke to leave the deck.
 
 ## Balance sheet
 
 | Region | Depth in metres | Required equipment | Mean normal catch | Next purchase | Catches at mean |
 | --- | --- | --- | ---: | --- | ---: |
-| Sunlit Reef | 0–15 | Skiff | $11.07 | Sovereign $300 | 28 |
-| Kelp Kingdom | 15–40 | Sovereign | $30.02 | Eclipse $1,500 | 50 |
+| Sunlit Reef | 0–15 | Skiff | $11.07 | Sovereign $140 | 13 |
+| Kelp Kingdom | 15–40 | Sovereign | $30.02 | Eclipse $1,150 | 39 |
 | Twilight Gardens | 40–80 | Eclipse | $74.96 | Same suit to 150 m | |
-| Ship Graveyard | 80–150 | Eclipse | $158.21 | Oracle $10,500 | 67 |
-| Crystal Abyss | 150–230 | Oracle | $244.34 | Crownfin $12,000 and Furnace $17,000 | 119 |
-| Volcanic Rift | 230–330 | Furnace | $372.56 | Prism $32,000 | 86 |
-| Forgotten Civilization | 330–450 | Prism | $559.94 | Hadal $51,000 | 92 |
-| Dark Lands | 450 onward | Hadal | $847.19 | Breakwater $84,000 (optional) | 100 |
+| Ship Graveyard | 80–150 | Eclipse | $158.21 | Oracle $7,200 | 46 |
+| Crystal Abyss | 150–230 | Oracle | $244.34 | Crownfin $8,000 and Furnace $15,500 | 97 |
+| Volcanic Rift | 230–330 | Furnace | $372.56 | Prism $30,000 | 81 |
+| Forgotten Civilization | 330–450 | Prism | $559.94 | Hadal $55,000 | 99 |
+| Dark Lands | 450 onward | Hadal | $847.19 | Breakwater $90,000 (optional) | 107 |
 
-Means use the configured population counts and 100 equally spaced length samples per species at the band midpoint, using 600 m for the last band. Counts round up from zero savings. Existing Crownfin owners need about 70 Crystal catches for Furnace alone. The estimates exclude storm premiums, pearls, bonus fish, downtime, cargo limits and other spending. They are starting values for playtesting.
+Means use the configured population counts and 100 equally spaced length samples per species at the band midpoint, using 600 m for the last band. Counts round up from zero savings and only cover the listed prices. See [Passage pacing](../../Assets/BelowTheSurface/Documentation/PASSAGE_PACING.md) for the effects of level gates, tools, sailing and crew size. Existing Crownfin owners need about 64 Crystal catches for Furnace alone. The estimates exclude storm premiums, pearls, bonus fish, downtime, cargo limits and other spending. They are starting values for playtesting.
 
 * Resources/Seafloor/Biomes.asset and Ocean/BiomeCatalog define habitat thresholds, atmosphere, generation and catchValue. Inventory/ItemDefinition bounds normal prices to 80–120% of that value before integer rounding. Size, rarity, species and location contribute. The depth bonus saturates 300 m into the last region. Existing gale catches still receive their 1.75 multiplier. Inventory and boat cargo retain the sale price recorded at capture.
 * Resources/Pressure/Suits.asset, Inventory/SuitCatalog, FishingProfile and FishingHUD control progression. Each suit has an individual model, portrait and material on the Brassfin rig. Furnace and later suits and attractor upgrades four and five require hull tier 2 at purchase. Owned gear remains available on another boat. Extend BoatPrefab.HullTier and HullName when adding new hulls. Set requiredBoatTier for each suit and attractorHullTiers on FishingProfile. Host and local purchases share the checks.

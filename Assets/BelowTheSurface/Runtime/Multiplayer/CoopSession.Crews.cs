@@ -26,7 +26,11 @@ namespace BelowTheSurface.Multiplayer
             reserve.Divers = primary.boat.Divers;
             reserve.GetComponent<BoatController>().EnableDrift(reserve);
             if (replica) ReplicaHull(secondary);
-            else if (PlayerHost) reserve.LoadHold(InventoryKey + ".second");
+            else
+            {
+                if (PlayerHost) reserve.LoadHold(InventoryKey + ".second");
+                secondary.Moor();
+            }
             if (!server) reserve.gameObject.AddComponent<BoatLighting>().Setup(reserve,local.Motor.View);
         }
 
@@ -59,7 +63,7 @@ namespace BelowTheSurface.Multiplayer
         }
 
         private static bool SharedPurchase(CoopInput order) =>
-            order.type is "hull" or "supply" or "bellBuy" or "bellOptics" or "bellUpgrade" or "refrigerate"
+            order.type is "hull" or "supply" or "bellBuy" or "bellOptics" or "propeller" or "bellUpgrade" or "refrigerate"
             || order.type == "pump" && order.slot >= 3;
 
         private void UpdateCrews()
@@ -83,7 +87,7 @@ namespace BelowTheSurface.Multiplayer
             state.boatPoint = crew.hull.position;
             state.boatRotation = crew.hull.rotation;
             state.manualTarget = crew.target;
-            state.surveillance = vessel.HasBell ? bell.Security : null;
+            state.lights = vessel.HasBell ? bell.Lights : null;
             state.bellWreck = bell.Wreck;
             state.draining = bell.Pumping;
             state.shallow = bell.shallow;

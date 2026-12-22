@@ -5,6 +5,7 @@ Shader "BelowTheSurface/Angler water"
         _Veil("Darkness",Float)=0
         _Flare("Glow",Float)=0
         _Impact("Impact",Float)=0
+        _Blackout("Blackout",Float)=0
         [Enum(UnityEngine.Rendering.CompareFunction)] _Depth("Depth test",Float)=4
         [Enum(UnityEngine.Rendering.BlendMode)] _Dest("Destination",Float)=1
     }
@@ -20,7 +21,7 @@ Shader "BelowTheSurface/Angler water"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float _Veil,_Flare,_Impact;
+                float _Veil,_Flare,_Impact,_Blackout;
             CBUFFER_END
             struct Varyings { float4 clip: SV_POSITION; float2 p: TEXCOORD0; };
             Varyings Vert(float3 vertex:POSITION)
@@ -40,6 +41,8 @@ Shader "BelowTheSurface/Angler water"
                 }
                 float edge=smoothstep(.18,1.19,r);
                 float alpha=saturate(_Veil*(.72+.31*edge)+_Impact*.10);
+                // A dark pressure wave contracts to a tunnel and clears without a white flash.
+                alpha=max(alpha,saturate(_Blackout*(.99+.56*edge)));
                 float ring=smoothstep(.58,1.24,r);
                 return half4(float3(.0008,.002,.005)*alpha+float3(.009,.028,.037)*_Impact*ring,alpha);
             }

@@ -16,7 +16,8 @@ namespace BelowTheSurface.Ocean
         private Mesh quad;
         private float darkness, tremor, impact, shakeScale, nextBeat;
         private Hunt previous;
-        private float flinch;
+        private float flinch, blackout;
+        private bool hitPlayed;
         internal void Startle(float amount) => flinch = Mathf.Clamp01(amount);
         private int updated = -1;
         private Quaternion rest;
@@ -36,9 +37,13 @@ namespace BelowTheSurface.Ocean
             updated = Time.frameCount;
             Hunt phase = target ? state.phase : Hunt.Away;
             shakeScale = settings.anglerShake;
-            if (phase == Hunt.Retreat && state.anglerHit && previous is Hunt.Rush or Hunt.Warn)
+            if (!state.anglerHit || state.phase != Hunt.Retreat) hitPlayed = false;
+            if (phase == Hunt.Retreat && state.anglerHit && !hitPlayed)
             {
+                hitPlayed = true;
+                blackout = 1.7f;
                 impact = 1;
+                darkness = 1;
                 DiveAudio.Play("AnglerBite",.82f);
             }
             if (target && phase is Hunt.Circle or Hunt.Warn or Hunt.Rush)
@@ -64,11 +69,13 @@ namespace BelowTheSurface.Ocean
             if (previous is Hunt.Away or Hunt.Retreat)
             {
                 float speed = previous == Hunt.Away ? 3.7f : 1.18f;
+                blackout = previous == Hunt.Away ? 0 : Mathf.Max(0,blackout-Time.deltaTime);
                 darkness = Mathf.MoveTowards(darkness,0,Time.deltaTime*speed);
                 tremor = Mathf.MoveTowards(tremor,0,Time.deltaTime*speed*2);
                 impact = Mathf.MoveTowards(impact,0,Time.deltaTime*speed);
             }
-            if (darkness <= 0 && impact <= 0) return;
+            if (darkness <= 0 && impact <= 0 && blackout <= 0) return;
+            veil.SetFloat("_Blackout",Mathf.SmoothStep(0,1,blackout/1.1f));
             veil.SetFloat("_Veil",darkness);
             veil.SetFloat("_Impact",impact*impact);
             var draw = new RenderParams(veil) { camera=eye, shadowCastingMode=ShadowCastingMode.Off, receiveShadows=false };
@@ -108,7 +115,8 @@ namespace BelowTheSurface.Ocean
             RenderPipelineManager.beginCameraRendering -= BeforeRender;
             RenderPipelineManager.endCameraRendering -= AfterRender;
             AfterRender(default,eye);
-            darkness = tremor = impact = flinch = 0;
+            darkness = tremor = impact = flinch = blackout = 0;
+            hitPlayed = false;
             previous = Hunt.Away;
         }
 

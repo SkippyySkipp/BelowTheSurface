@@ -81,6 +81,21 @@ namespace BelowTheSurface.Player
                 _ => "Splash"
             }, .36f, transform.position);
         }
+        internal Transform PreviewRig(Transform parent,SuitCatalog.Suit suit)
+        {
+            var rig=Instantiate(diverModel,parent,false).transform;
+            bool replace=suit.replacesBody && suit.model && suit.finish;
+            var parts=replace?suit.model.GetComponentsInChildren<MeshFilter>(true):null;
+            foreach(var joint in rig.GetComponentsInChildren<MeshFilter>())
+            {
+                var part=replace?System.Array.Find(parts,m=>m.name.EndsWith("-"+joint.name,System.StringComparison.Ordinal)):null;
+                if(part) joint.sharedMesh=part.sharedMesh;
+                joint.GetComponent<Renderer>().sharedMaterial=part?suit.finish:finish;
+            }
+            if(!replace) AttachSuit(rig,suit,false);
+            return rig;
+        }
+        internal Renderer[] SilhouetteParts => suitRenderers;
         public bool ThirdPerson { get; set; }
         public bool SuppressBody { get; set; }
 
@@ -109,6 +124,7 @@ namespace BelowTheSurface.Player
         {
             movement = playerMovement;
             view = cameraTransform;
+            playerLens=null;
         }
 
         private void Awake()
@@ -157,6 +173,7 @@ namespace BelowTheSurface.Player
             bodyFinish = finish;
             foreach (var part in suitRenderers)
             {
+                if (!ThirdPerson) part.renderingLayerMask = InstrumentLayer;
                 part.sharedMaterial = finish;
                 part.shadowCastingMode = castShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             }
@@ -184,6 +201,7 @@ namespace BelowTheSurface.Player
         private void OnDisable()
         {
             ClearHose();
+            SetInstrumentLight(false);
             if (mainBeam) mainBeam.gameObject.SetActive(false);
             if (fillBeam) fillBeam.gameObject.SetActive(false);
             if (ripple) ripple.gameObject.SetActive(false);
@@ -216,6 +234,7 @@ namespace BelowTheSurface.Player
             draw = 0;
             if (equipped == null || !equipped.HasModel) return;
             held = equipped.SpawnModel(right.glove, heldNetLevel).transform;
+            if (!ThirdPerson) ShadeGear(held);
             held.localScale = Vector3.one * equipped.HeldScale;
             held.localPosition = equipped.GripOffset;
         }
@@ -250,6 +269,7 @@ namespace BelowTheSurface.Player
                 plate.transform.SetParent(joint, false);
                 plate.AddComponent<MeshFilter>().sharedMesh = piece.sharedMesh;
                 var renderer = plate.AddComponent<MeshRenderer>();
+                if (firstPerson) renderer.renderingLayerMask = InstrumentLayer;
                 renderer.sharedMaterial = suit.finish;
                 result.Add(renderer);
             }
@@ -258,13 +278,13 @@ namespace BelowTheSurface.Player
 
         private void UpdateSuit()
         {
-            if (!profile || profile.Suit == worn) return;
+            if (!profile || profile.Appearance == worn) return;
             foreach (var plate in plates)
             {
                 plate.enabled = false;
                 Destroy(plate.gameObject);
             }
-            worn = profile.Suit;
+            worn = profile.Appearance;
             // Keep the animated transforms, grip points and local helmet shadow rules.
             // Changing back to an overlay restores the original body under its plates.
             bool replace = worn.replacesBody && worn.model && worn.finish;
@@ -318,8 +338,23 @@ namespace BelowTheSurface.Player
             occluded = opacity <= .12f;
         }
 
+        Camera playerLens;
+        int appliedFov;
+        float handFraming=1;
+
         private void LateUpdate()
         {
+            if(!ThirdPerson && !movement.RemoteAvatar && !movement.ServerControlled && view &&
+               (appliedFov!=LanternWatchMenu.FieldOfView || !playerLens))
+            {
+                if (view.TryGetComponent(out playerLens))
+                {
+                    appliedFov=LanternWatchMenu.FieldOfView;
+                    playerLens.fieldOfView=appliedFov;
+                    handFraming=Mathf.Clamp(Mathf.Tan(appliedFov*Mathf.Deg2Rad*.5f) /
+                        Mathf.Tan(LanternWatchMenu.DefaultFov*Mathf.Deg2Rad*.5f),.66f,1.18f);
+                }
+            }
             float dt = Time.deltaTime;
             // On a player host, remote motors advance only when input arrives.
             if (ThirdPerson && movement.ServerControlled)
@@ -340,7 +375,11 @@ namespace BelowTheSurface.Player
             UpdateRescueLine();
             if (movement.HasPanel && profile.Boat)
             {
-                if (!replacement) replacement=profile.Boat.Bell.PanelGlass(body);
+                if (!replacement)
+                {
+                    replacement=profile.Boat.Bell.PanelGlass(body);
+                    if (replacement && !ThirdPerson) ShadeGear(replacement);
+                }
                 if (replacement)
                 {
                     replacement.localScale=Vector3.one*.36f;
@@ -418,6 +457,10 @@ namespace BelowTheSurface.Player
         {
             if (overlapFinish) Destroy(overlapFinish);
             if (hoseMesh) Destroy(hoseMesh);
+            if(arcs) Destroy(arcs.GetComponent<ParticleSystemRenderer>().sharedMaterial);
+            if(steel!=null) foreach(var m in steel) Destroy(m);
+            if(blade) Destroy(blade);
+            if(harpoon) Destroy(harpoon);
             if (sleeve) Destroy(sleeve);
             left?.fingers.Dispose();
             right?.fingers.Dispose();

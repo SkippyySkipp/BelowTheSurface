@@ -10,8 +10,6 @@ Shader "BelowTheSurface/Nautilus"
         _Water ("Waterline", Float) = 0
         _Beam ("Shaft", Float) = 0
         _Loss ("Damage", Float) = 0
-        _Monitor ("Video panel", Float) = 0
-        _Video ("Feed", 2D) = "black" {}
         _Write ("Depth", Float) = 1
     }
     SubShader
@@ -30,9 +28,8 @@ Shader "BelowTheSurface/Nautilus"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
-                float _Weave, _Glow, _Zip, _Pack, _Water, _Write, _Monitor, _Loss, _Beam;
+                float _Weave, _Glow, _Zip, _Pack, _Water, _Write, _Loss, _Beam;
             CBUFFER_END
-            TEXTURE2D(_Video); SAMPLER(sampler_Video);
             struct Data { float4 clip : SV_POSITION; float3 pos : TEXCOORD0; float3 normal : TEXCOORD1; float2 tex : TEXCOORD2; float fog : TEXCOORD3; };
             Data Vert(float3 p : POSITION, float3 n : NORMAL, float2 uv : TEXCOORD0)
             {
@@ -67,11 +64,6 @@ Shader "BelowTheSurface/Nautilus"
             {
                 if (_Beam>.5)
                     return half4(.28,.7,1,.069*pow(saturate(1-v.tex.y),2));
-                if (_Monitor>.5)
-                {
-                    float3 frame=SAMPLE_TEXTURE2D(_Video,sampler_Video,v.tex).rgb;
-                    return half4(frame*(.94+.06*sin(v.tex.y*720)),1);
-                }
                 float3 eye = GetWorldSpaceNormalizeViewDir(v.pos);
                 float3 n = normalize(v.normal);
                 n *= dot(n,eye)<0 ? -1 : 1;

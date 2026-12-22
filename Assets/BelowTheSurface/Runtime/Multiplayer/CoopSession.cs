@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 34 : lanGuest || lan != null ? 33 : 28;
+        private int Version => steam ? 38 : lanGuest || lan != null ? 37 : 32;
         private const int Seats = 3;
         internal const int Capacity = 2 * Seats;
         internal const float MovementStep = 1f / 30f;
@@ -43,6 +43,10 @@ namespace BelowTheSurface.Multiplayer
         private sealed class Diver
         {
             public SpeechPlayer Speech;
+            public byte tool,swing;
+            public Vector3 tip,aim;
+            public float nextSwing,nextKit,returnAt,remaining;
+            public bool counted,due;
             public string Nickname = "Diver";
             public int RemoteLevel = 1;
             public FirstPersonBodyVisuals Visuals { get; }
@@ -82,8 +86,8 @@ namespace BelowTheSurface.Multiplayer
 
         private void Awake()
         {
-            var motor = FindFirstObjectByType<BoatTestPlayer>();
-            school = FindFirstObjectByType<FishSchool>();
+            var motor = FindAnyObjectByType<BoatTestPlayer>();
+            school = FindAnyObjectByType<FishSchool>();
             var vessel = GameObject.Find("Boat")?.GetComponent<BoatPrefab>();
             if (!motor || !vessel || !school || vessel.PlayerSpawns.Length < Seats)
             {
@@ -141,7 +145,13 @@ namespace BelowTheSurface.Multiplayer
                         return;
                     }
                     local.Nickname = steam.DisplayName;
-                    local.Profile.Load("steam.host");
+                    string account="coop.steam."+steam.Account;
+                    string root=DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".profile.";
+                    if(!PlayerPrefs.HasKey(root+"owner") && PlayerPrefs.HasKey(root+"steam.host") &&
+                        !PlayerPrefs.HasKey(root+account))
+                        PlayerPrefs.SetString(root+account,PlayerPrefs.GetString(root+"steam.host"));
+                    if(!PlayerPrefs.HasKey(root+"owner")) PlayerPrefs.SetString(root+"owner",steam.Account);
+                    local.Profile.Load(account);
                     PlayerPrefs.SetInt(InventoryKey + ".used", 1);
                     PlayerPrefs.Save();
                     boat.LoadHold(InventoryKey);
@@ -195,6 +205,11 @@ namespace BelowTheSurface.Multiplayer
             }
         }
 
+        private void Start()
+        {
+            if (primary != null && !local.Motor.Replica) primary.Moor();
+        }
+
         private string InventoryKey => DiveDisplay.SlotKey(DiveDisplay.SaveSlot) + ".inventory";
 
         private void RegisterLocalHost(string identity)
@@ -234,6 +249,7 @@ namespace BelowTheSurface.Multiplayer
             if (current == null) return;
             primary.Display(local, server, current == primary);
             secondary?.Display(local, server, current == secondary);
+            if(!server) ObserveOcean();
         }
 
         private void Update()
@@ -251,6 +267,8 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (!server && peers.Count == 0) peers.Add(1, new Peer { Diver = local });
                 UpdateCrews();
+                SimulateWeather();
+                SimulateTools();
                 SimulateDive();
                 SimulateMigration();
             }
@@ -258,6 +276,8 @@ namespace BelowTheSurface.Multiplayer
             {
                 local.Interaction.AssistHint = CarryPrompt(local);
                 UpdatePicker();
+                DisplayWeather();
+                DisplayTools();
                 DisplayDive();
                 DisplayMigration();
             }
@@ -271,6 +291,8 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDestroy()
         {
+            ClearAtmosphere();
+            DisposeStorms();
             giant?.Dispose();
             ReleaseContact();
             if (foam) Destroy(foam);

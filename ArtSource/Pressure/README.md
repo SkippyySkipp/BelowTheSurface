@@ -5,13 +5,13 @@ Open Assets/BelowTheSurface/Resources/Pressure/Suits.asset in the Inspector. Kee
 | Suit | Diver level | Cost | Safe / maximum metres | Gauge bar | Oxygen efficiency |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Skiff | 1 | Free | 11 / 15 | 1.5 | 1 |
-| Sovereign | 3 | 300 | 32 / 40 | 4 | 1.12 |
-| Eclipse | 7 | 1500 | 120 / 150 | 15 | 1.35 |
-| Oracle | 14 | 10500 | 210 / 230 | 23 | 2.2 |
-| Furnace | 24 | 17000 | 310 / 330 | 33 | 2.8 |
-| Prism | 33 | 32000 | 430 / 450 | 45 | 3.6 |
-| Hadal | 43 | 51000 | closed circuit from 450 / unlimited | self-balancing | 4.2 |
-| Breakwater | 53 | 84000 | closed circuit from 450 / unlimited | self-balancing | 5 |
+| Sovereign | 4 | 140 | 32 / 40 | 4 | 1.12 |
+| Eclipse | 9 | 1150 | 120 / 150 | 15 | 1.35 |
+| Oracle | 16 | 7200 | 210 / 230 | 23 | 2.2 |
+| Furnace | 25 | 15500 | 310 / 330 | 33 | 2.8 |
+| Prism | 36 | 30000 | 430 / 450 | 45 | 3.6 |
+| Hadal | 47 | 55000 | closed circuit from 450 / unlimited | self-balancing | 4.2 |
+| Breakwater | 59 | 90000 | closed circuit from 450 / unlimited | self-balancing | 5 |
 
 ## Balancing
 

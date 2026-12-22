@@ -25,7 +25,13 @@ namespace BelowTheSurface.Multiplayer
             private AnchorRope anchorRope;
             internal Vector3 anchorBottom;
             private Material bronze;
-            private float anchorVisual;
+            private float anchorVisual = 1;
+            internal void Moor()
+            {
+                boat.AnchorDown = anchorVisual = 1;
+                boat.Underway = false;
+                anchorBottom = AnchorRope.Landing(boat);
+            }
             private Quaternion drumRest;
 
             private Transform Fitting(string label, Transform parent, Vector3 position, Vector3 scale, float angle)
@@ -113,7 +119,7 @@ namespace BelowTheSurface.Multiplayer
                 if (!boat) return;
                 boat.Bell.Display(boat);
                 if (server) return;
-                if (own && local != null) boat.Bell.Monitor(local.Profile,local.Motor,local.Inventory,local.Health);
+
                 if (!bronze) PrepareBowVisuals(local);
                 UpdateRescueCoil();
                 if (!drum || !anchorHead) return;

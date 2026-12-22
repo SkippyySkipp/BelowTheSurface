@@ -227,6 +227,14 @@ namespace BelowTheSurface.Player
             if (depthRight != null) depthRight.fillAmount = fill;
 
             bool compact = depthBar != null;
+            if(diver && diver.DepthEcho && stress<.01f)
+            {
+                int whole=Mathf.RoundToInt(depth);
+                if(previousDepth==-whole-2)return;
+                previousDepth=-whole-2;
+                depthText.text=compact ? $"{whole}m\n-9999" : $"DEPTH   {whole} m    /    ECHO   -9999";
+                return;
+            }
             int reading = Mathf.RoundToInt(depth * (compact ? 1f : 10f));
             if (reading == previousDepth) return;
             previousDepth = reading;

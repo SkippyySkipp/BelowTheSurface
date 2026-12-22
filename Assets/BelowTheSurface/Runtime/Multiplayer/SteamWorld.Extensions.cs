@@ -45,12 +45,12 @@ namespace BelowTheSurface.Multiplayer
             var l=s.bellLock;
             w.Write(l.owner); w.Write(l.pump); w.Write(l.water); w.Write(l.inner); w.Write(l.outer);
             w.Write(l.openingFromLock); w.Write(l.closing);
-            var video=s.surveillance;
-            w.Write(video!=null);
-            if (video==null) return;
-            w.Write(video.channel); w.Write(video.owner); w.Write(video.dark); w.Write(video.under);
-            foreach(int aim in video.aim) w.Write(aim);
-            foreach(int beam in video.beam) w.Write(beam);
+            var lamps=s.lights;
+            w.Write(lamps!=null);
+            if(lamps==null)return;
+            w.Write(lamps.dark); w.Write(lamps.under);
+            foreach(int aim in lamps.aim) w.Write(aim);
+            foreach(int beam in lamps.beam) w.Write((byte)beam);
         }
 
         private static void Habitat(BinaryReader r,VesselState s)
@@ -61,10 +61,9 @@ namespace BelowTheSurface.Multiplayer
             s.bellLock=new CabinLock { owner=r.ReadInt32(),pump=r.ReadInt32(),water=r.ReadSingle(),inner=r.ReadSingle(),
                 outer=r.ReadSingle(),openingFromLock=r.ReadBoolean(),closing=r.ReadBoolean() };
             if(!r.ReadBoolean())return;
-            var video=s.surveillance=new DivingBell.Surveillance { channel=r.ReadInt32(),owner=r.ReadInt32(),
-                dark=r.ReadBoolean(),under=r.ReadBoolean() };
-            for(int i=0;i<video.aim.Length;i++)video.aim[i]=r.ReadInt32();
-            for(int i=0;i<video.beam.Length;i++)video.beam[i]=r.ReadInt32();
+            var lamps=s.lights=new DivingBell.LightBank { dark=r.ReadBoolean(),under=r.ReadBoolean() };
+            for(int i=0;i<4;i++) lamps.aim[i]=r.ReadInt32();
+            for(int i=0;i<4;i++) lamps.beam[i]=r.ReadByte();
         }
 
         // Only presentation poses are quantized. Never round host catch tests or diver physics.

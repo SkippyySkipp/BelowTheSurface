@@ -30,8 +30,10 @@ public static class NetworkCheck
             point=new(12.34567f*Mathf.Cos(i),-7.452f-i*.241f,37.66666f*Mathf.Sin(i)),yaw=i*31.453f%360,length=.67121f};
         if(equipment) {
             s.bellLock=new CabinLock{owner=2,pump=1,water=.57f,closing=true};
-            s.surveillance=new DivingBell.Surveillance {owner=1,channel=2};
-            s.surveillance.aim[9]=112;
+            s.dive.hunter=CoopSession.Hunter.Ray;
+            s.dive.phase=CoopSession.Hunt.Rise;
+            s.lights=new DivingBell.LightBank {under=true};
+            s.lights.aim[3]=112;
             s.migration=new Migration{id="Reef",start=12,center=new(0,-5,42),curl=1};
             s.bellDepth=21;s.bellTarget=32;s.ingress=.24f;
         }
@@ -39,18 +41,37 @@ public static class NetworkCheck
         {
             s.twoBoats=true;
             s.second=new VesselState{boatPoint=new(43,.6f,32),boatRotation=Quaternion.identity,anchorDown=.42f,
-                bellDepth=12,bellLock=new CabinLock{owner=4},surveillance=equipment?new DivingBell.Surveillance():null};
+                bellDepth=12,bellLock=new CabinLock{owner=4},lights=equipment?new DivingBell.LightBank():null};
             for(int i=3;i<players;i++)s.divers[i].crew=1;
         }
         var encoded=SteamWorld.Encode(s);
         var copy=SteamWorld.Decode(encoded,encoded.Length);
+        if(players==4 && fish==90 && !equipment)
+        {
+            var start=System.GC.GetAllocatedBytesForCurrentThread();
+            for(int iteration=0;iteration<128;iteration++) SteamWorld.Encode(s);
+            long perTick=(System.GC.GetAllocatedBytesForCurrentThread()-start)/128;
+            if(perTick>=encoded.Length) Debug.Log($"WIRE encoder warm allocation {perTick} bytes/snapshot");
+        }
+        if(players==4) {
+            var sample=SteamWorld.Decode(encoded,encoded.Length);
+            sample.front=4; sample.lightning=8; sample.bolt=Vector3.up; sample.boltAt=sample.time;
+            sample.divers[0].armament=5; sample.divers[0].spearDir=Vector3.forward;
+            sample.divers[0].costume=2; sample.divers[0].swing=97;
+            sample.dive.hunter=CoopSession.Hunter.Mimic; sample.dive.mimicId=3;
+            var payload=SteamWorld.Encode(sample);
+            var echo=SteamWorld.Decode(payload,payload.Length);
+            Require(echo.front==4 && echo.bolt==Vector3.up && echo.lightning==8 && echo.divers[0].costume==2 &&
+                echo.divers[0].spearDir==Vector3.forward && echo.divers[0].swing==97 && echo.dive.mimicId==3,"storm payload");
+        }
+        if(equipment)Require(copy.dive.hunter==CoopSession.Hunter.Ray && copy.dive.phase==CoopSession.Hunt.Rise,"ascent hunter");
         if(players>3)Require(copy.twoBoats && copy.second.bellLock.owner==4 && copy.second.boatPoint==s.second.boatPoint &&
             copy.divers[3].crew==1 && copy.second.anchorDown==.42f,"second crew");
         Require(copy.snapshotId==401 && copy.divers.Length==players && copy.divers[1].carrying,"divers");
         Require(copy.fish.Length==fish && copy.divers[0].point==s.divers[0].point,"physics");
         for(int i=0;i<fish;i++)Require((copy.fish[i].point-s.fish[i].point).magnitude<.009f &&
             Mathf.Abs(Mathf.DeltaAngle(copy.fish[i].yaw,s.fish[i].yaw))<.005f,"fish precision");
-        if(equipment) Require(copy.surveillance.aim[9]==112 && copy.migration.center==s.migration.center &&
+        if(equipment) Require(copy.lights.aim[3]==112 && copy.migration.center==s.migration.center &&
             copy.bellLock.owner==2 && copy.bellLock.water==.57f && copy.divers[0].chamberLine,"habitat");
         if(encoded.Length>8192)
         {

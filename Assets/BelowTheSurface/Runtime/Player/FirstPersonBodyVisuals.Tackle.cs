@@ -18,7 +18,8 @@ namespace BelowTheSurface.Player
         private const float Rim = .389f, GlassFront = .186f, GlassBack = -.068f;
         private const float DrawIn = .51f, BellTime = .14f, GlassTime = .6f, RearTime = .11f;
         private const float ThroughTool = BellTime + GlassTime + RearTime;
-        private const float InTubeScale = .44f;
+        // Sleeve radius is 47 mm. Fit the entire silhouette, including fins, inside bends.
+        private const float InTubeScale = .18f;
 
         // Roll the tool across the sight line as the catch enters the glass. Use
         // all live catches so a second suction stroke cannot snap the wrist back.
@@ -41,11 +42,21 @@ namespace BelowTheSurface.Player
         {
             if (!body || !profile || !profile.Boat) return;
             var model = fish.SpawnModel(body).transform;
+            if (!ThirdPerson) ShadeGear(model);
             var parts = model.GetComponentsInChildren<Renderer>();
             if (parts.Length == 0) { Destroy(model.gameObject); return; }
-            var bounds = parts[0].bounds;
-            foreach (var part in parts) bounds.Encapsulate(part.bounds);
-            Vector3 scale = model.localScale * (.43f / Mathf.Max(.001f, bounds.size.magnitude));
+            // Measure in model space, independent of the animated hand and first-frame renderer bounds.
+            var bounds = new Bounds(Vector3.zero,Vector3.zero);
+            var inverse=model.worldToLocalMatrix;
+            foreach(var part in parts)
+            {
+                var box=part.localBounds;
+                var matrix=inverse*part.localToWorldMatrix;
+                for(int i=0;i<8;i++) bounds.Encapsulate(matrix.MultiplyPoint3x4(box.center+
+                    Vector3.Scale(box.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1))));
+            }
+            float diameter=2*Mathf.Max(bounds.min.magnitude,bounds.max.magnitude);
+            Vector3 scale=Vector3.one*(.43f/Mathf.Max(.38f,diameter)/Mathf.Max(.01f,body.lossyScale.x));
             model.localScale = scale;
             model.position = transform.TransformPoint(localPoint);
             float speed = movement.RemoteAvatar ? NetworkVacuumSpeed : profile.VacuumSpeed;
@@ -77,6 +88,7 @@ namespace BelowTheSurface.Player
                 if (nozzle) Destroy(nozzle.gameObject);
                 nozzleStyle = style;
                 nozzle = Instantiate(kit.intakes[style].model, body, false).transform;
+                if (!ThirdPerson) ShadeGear(nozzle);
                 if (!hose) BuildHose();
                 sleeve.SetColor("_Tint", kit.lights[style]);
             }
@@ -161,7 +173,7 @@ namespace BelowTheSurface.Player
                 }
                 else
                 {
-                    fish.model.localScale = fish.scale*InTubeScale;
+                    fish.model.localScale = fish.scale*(InTubeScale*Mathf.Clamp01((1-progress)*14));
                     float along = progress < .22f ? Mathf.Lerp(2,Bend,progress/.22f) :
                         Mathf.Lerp(Bend,Rings-1,(progress-.22f)/.78f);
                     int n = Mathf.Min((int)along, Rings-2);
@@ -271,6 +283,7 @@ namespace BelowTheSurface.Player
             for (int i = 0; i < food.Length; i++)
             {
                 food[i] = Instantiate(prefab, body, false).transform;
+                if (!ThirdPerson) ShadeGear(food[i]);
                 Destroy(food[i].gameObject, 4.1f);
             }
             for (float t = 0; t < 4; t += Time.deltaTime)

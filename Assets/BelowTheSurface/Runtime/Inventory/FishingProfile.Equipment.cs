@@ -7,6 +7,9 @@ namespace BelowTheSurface.Inventory
     [Serializable]
     internal struct ExpeditionProgress
     {
+        public int knife, spear, cast, recall, costume, storms;
+        public int basic, improved, advanced, elite;
+        public bool mimicSeen;
         public int sonar, drive, recovery;
         public int sonarMastery, driveMastery, recoveryMastery;
     }
@@ -22,6 +25,14 @@ namespace BelowTheSurface.Inventory
             progress.sonarMastery = Mathf.Max(0, progress.sonarMastery);
             progress.driveMastery = Mathf.Max(0, progress.driveMastery);
             progress.recoveryMastery = Mathf.Max(0, progress.recoveryMastery);
+            progress.knife=Mathf.Clamp(progress.knife,0,3);
+            progress.spear=Mathf.Clamp(progress.spear,0,4);
+            progress.cast=Mathf.Clamp(progress.cast,0,3);
+            progress.recall=Mathf.Clamp(progress.recall,0,3);
+            progress.basic=Mathf.Clamp(progress.basic,0,2);
+            progress.improved=Mathf.Clamp(progress.improved,0,2-progress.basic);
+            progress.advanced=Mathf.Clamp(progress.advanced,0,2-progress.basic-progress.improved);
+            progress.elite=Mathf.Clamp(progress.elite,0,2-progress.basic-progress.improved-progress.advanced);
             data.expedition = progress;
             motor.DriveBonus = Stat(Gear.Drive);
         }
@@ -51,8 +62,12 @@ namespace BelowTheSurface.Inventory
             int rank = Owned(kind);
             var next = track.At(rank + 1);
             int required = rank < track.Count ? next.suit : Mathf.Max(next.suit, EquipmentCatalog.Current.masterySuit);
-            if (!Boat || Boat.HullTier < next.hull) return "Requires " + Boats.BoatPrefab.HullName(next.hull);
-            if (Suit.tier < required || Level < next.level) return $"Suit {required} / Lv {next.level}";
+            string needs="";
+            void Add(string label) => needs+=needs.Length==0 ? label : " + "+label;
+            if (!Boat || Boat.HullTier < next.hull) Add(Boats.BoatPrefab.HullName(next.hull));
+            if (Suit.tier < required) Add(Catalog.suits[Mathf.Clamp(required-1,0,Catalog.suits.Length-1)].displayName);
+            if (Level < next.level) Add($"Level {next.level}");
+            if(needs.Length>0) return "Requires "+needs;
             return null;
         }
 

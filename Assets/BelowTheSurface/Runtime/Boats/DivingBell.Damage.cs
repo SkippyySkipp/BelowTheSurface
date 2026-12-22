@@ -123,9 +123,8 @@ namespace BelowTheSurface.Boats
                 shell.breach=i;
                 Wreck=Blocked=true;
                 Lock=new CabinLock { outer=1,water=1 };
-                ReleaseMonitor();
-                Security.under=false;
-                System.Array.Clear(Security.beam,0,4);
+                Lights.under=false;
+                System.Array.Clear(Lights.beam,0,4);
             }
             boat.SaveHold();
             return Wreck;

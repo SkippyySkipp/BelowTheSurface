@@ -186,7 +186,7 @@ namespace BelowTheSurface.Multiplayer
                     if (!OceanRenderer.Active) { Reply("Ocean unavailable."); return; }
                     bool start = input.type == "dev.gale";
                     OceanRenderer.Active.SetGale(start);
-                    message = start ? "Green Gale started" : "Normal weather cycle resumed";
+                    message = start ? "Storm started" : "Normal weather cycle resumed";
                     break;
                 default: return;
             }
@@ -364,7 +364,7 @@ namespace BelowTheSurface.Multiplayer
             freezeButton = new Button(() => RequestDev("freeze"));
             sun.Add(freezeButton);
             var weather = DevRow(environment);
-            weather.Add(new Button(() => RequestDev("gale")) { text = "Start Green Gale" });
+            weather.Add(new Button(() => RequestDev("gale")) { text = "Start storm" });
             weather.Add(new Button(() => RequestDev("calm")) { text = "End storm" });
             var strength = new SliderInt("Strength %", 10, 100) { value = OceanRenderer.Active ?
                 Mathf.RoundToInt(OceanRenderer.Active.StormStrength * 100) : 100, showInputField = true };

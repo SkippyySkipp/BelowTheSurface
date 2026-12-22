@@ -138,6 +138,15 @@ public class FleetCheck : MonoBehaviour
             Check(p.Balance==50000-(id==4?charge:0),"simultaneous shared order "+id);
         }
         Check(second.Storage.revision==quote+1 && second.Level(3)==1 && main.Level(3)==0,"one charge on correct boat");
+        int sharedCost=second.DrivePrice;
+        var participant=Read(roster[4],"Diver");
+        var buyer=(FishingProfile)participant.GetType().GetProperty("Profile",F).GetValue(participant);
+        long gold=buyer.Balance;
+        var driveOrder=new CoopInput {type="propeller",slot=0,quotePlayers=6,boatRevision=second.Storage.revision,
+            revision=(int)Read(roster[4],"Revision"),cargoRevision=buyer.Cargo.revision};
+        Call(session,"HandleInput",4,driveOrder,"fleet-qa-4");
+        Call(session,"HandleInput",4,driveOrder,"fleet-qa-4");
+        Check(second.Installed==1 && main.Installed==0 && buyer.Balance==gold-sharedCost,"one shared propeller per crew");
         main.AnchorDown=.1f;
         second.AnchorDown=.87f;
         Call(session,"LateUpdate");
@@ -199,7 +208,26 @@ public class FleetCheck : MonoBehaviour
         p.Load(null);
         PlayerPrefs.DeleteKey(prefix);
         PlayerPrefs.DeleteKey(prefix+"2");
-        var root = Resources.Load<VisualTreeAsset>("LanternWatch").CloneTree();
+        var options=LanternWatchMenu.Create(p.gameObject.scene,"LanternWatch",0,false,out var root);
+        LanternWatchMenu.BindGraphics(root.Q("graphics"));
+        var lens=root.Q<SliderInt>("field-of-view");
+        int original=lens.value;
+        var diverView=p.GetComponent<BoatTestPlayer>();
+        var rig=p.GetComponent<FirstPersonBodyVisuals>();
+        var camera=diverView.View.GetComponent<Camera>();
+        diverView.ServerControlled=false;
+        lens.value=120;
+        Call(rig,"LateUpdate");
+        Check(camera.fieldOfView==120 && (float)Read(rig,"handFraming")>1,"wide camera and grip");
+        Check(lens.lowValue==60 && lens.highValue==120 && LanternWatchMenu.FieldOfView==120 && lens.label.Contains("120"),"wide field of view");
+        lens.value=60;
+        Call(rig,"LateUpdate");
+        Check(camera.fieldOfView==60 && (float)Read(rig,"handFraming")<1,"narrow camera and grip");
+        Check(PlayerPrefs.GetInt("BTS.FieldOfView")==60 && LanternWatchMenu.DefaultFov==85,"narrow and default FOV");
+        lens.value=original;
+        Call(rig,"LateUpdate");
+        diverView.ServerControlled=true;
+        Destroy(options.gameObject);
         FirstDive.BindSettings(root.Q("graphics"),p);
         Check(root.Query<Button>().ToList().Any(b=>b.text=="Restart Tutorial"),"tutorial settings");
     }
@@ -219,6 +247,19 @@ public class FleetCheck : MonoBehaviour
         var env=FindAnyObjectByType<UnderwaterEnvironment>();
         env.SetHour(OceanRenderer.Active,15.65f);
         motor.ServerControlled=true;
+        profile.Load(null);
+        Check(boat.AnchorDown==1 && !boat.TransitGuard && !boat.Underway,"moored at launch");
+        Check(FirstPersonBodyVisuals.Exposure(955,.5f)*955<.5f && FirstPersonBodyVisuals.Exposure(955,40)==1,"near and far lamp");
+        Check(CoopSession.BrokePursuit(CoopSession.Hunter.Eel,Vector3.right*3.3f,Vector3.right) &&
+            !CoopSession.BrokePursuit(CoopSession.Hunter.Eel,Vector3.left*4,Vector3.right),"swim away from eel");
+        Check(CoopSession.AnglerImpact(1)>.90f && CoopSession.AnglerImpact(3)>.78f && CoopSession.AnglerImpact(3.5f)==0,"angler blast edge");
+        for(int tier=2;tier<=8;tier++)
+        {
+            Call(profile,"ChartPassage",tier);
+            Check(profile.TryPassage(out var goal,out int meters) && meters>FishingProfile.DropLead &&
+                Seafloor.ShelfIndex(OceanRenderer.Active.FloorSeed,goal.x,goal.z)==profile.Destination,"buoys over new shelf "+tier);
+            Check(profile.Destination==(tier==2?1:tier==3?3:tier+1) && profile.DistanceToShelf>0 && profile.QuarterMetres==0,"course "+tier);
+        }
         profile.Load(null);
         if (SessionState.GetBool("crewsOnly",false))
         {
@@ -244,8 +285,6 @@ public class FleetCheck : MonoBehaviour
         int firstSeed=Seafloor.WorldSeed(worldKey);
         Check(firstSeed==Seafloor.WorldSeed(worldKey) && firstSeed!=Seafloor.WorldSeed(worldKey+"2"),"save seed");
         PlayerPrefs.DeleteKey(worldKey+".shelfSeed");PlayerPrefs.DeleteKey(worldKey+"2.shelfSeed");
-        profile.AdjustDevCash(850000);
-        profile.AdjustDevCash(250000);
         var cam=Camera.main;
         var rt=new RenderTexture(1360,800,24,RenderTextureFormat.DefaultHDR);
         void Picture(string file,Vector3 position,Vector3 aim,float fov)
@@ -255,7 +294,7 @@ public class FleetCheck : MonoBehaviour
             Canvas.ForceUpdateCanvases();
             var signs=hull.GetComponentsInChildren<Canvas>().Where(x=>x.enabled && x.name!="Depth telemetry").ToArray();
             if(!file.EndsWith("Dock"))foreach(var sign in signs)sign.enabled=false;
-            foreach(var part in renderers)part.enabled=false;
+            if(!file.StartsWith("Lamp"))foreach(var part in renderers)part.enabled=false;
             cam.targetTexture=rt;cam.fieldOfView=fov;
             cam.transform.position=hull.TransformPoint(position);
             cam.transform.LookAt(hull.TransformPoint(aim),hull.up);
@@ -284,8 +323,429 @@ public class FleetCheck : MonoBehaviour
         var peers=(IDictionary)Read(session,"peers");
         var peer=System.Activator.CreateInstance(typeof(CoopSession).GetNestedType("Peer",BindingFlags.NonPublic));
         Write(peer,"Diver",Read(session,"local"));
+        // Exercise the actual server hit path, including the one-shot scare flag.
+        var predatorState=(CoopSession.DiveState)Read(session,"dive");
+        var diverHealth=profile.GetComponent<PlayerHealth>();
+        motor.RestoreMotion(hull.position+new Vector3(10,5,10),Vector3.zero,0,1,1,null);
+        foreach(float gap in new[]{4f,2.7f,.2f})
+        {
+            var toEye=new Vector3(gap,0,.12f);
+            predatorState.shark=motor.View.position-toEye;
+            predatorState.direction=Vector3.forward;
+            predatorState.hunter=CoopSession.Hunter.Angler;
+            predatorState.phase=CoopSession.Hunt.Rush;
+            predatorState.anglerHit=false;
+            Write(session,"phaseUntil",Time.time+.1f);
+            Call(session,"HuntDiver",Read(session,"local"),toEye,1f/30);
+            Check(predatorState.phase==CoopSession.Hunt.Retreat && predatorState.anglerHit==(gap<3.45f) &&
+                Mathf.Abs(diverHealth.CurrentHealth-diverHealth.MaximumHealth*(1-CoopSession.AnglerImpact(gap)))<1,"angler pass "+gap);
+            diverHealth.RestoreHealth(diverHealth.MaximumHealth);
+        }
+        predatorState.phase=CoopSession.Hunt.Away;
+        predatorState.anglerHit=false;
+        predatorState.hunter=CoopSession.Hunter.Blacktip;
+        Stand(0,-1.42f);
+        Aim(Station.Gear);
+        profile.SetAdminBalance(140);
+        Check(!profile.CargoAction("suit",2) && profile.CatchesToLevel(4)==30,"Sovereign level lock");
+        profile.SetDevLevel(4);
+        profile.SetAdminBalance(139);
+        Check(!profile.CargoAction("suit",2),"Sovereign funds lock");
+        profile.SetAdminBalance(140);
+        Check(profile.CargoAction("suit",2) && profile.Balance==0 && profile.Destination==1,"Sovereign sets course");
+        var launch=body.position;
+        Check(profile.CargoAction("appearance",0) && profile.SuitIndex==1 && profile.Appearance==profile.Catalog.suits[0],"appearance does not downgrade");
+        Check(!profile.CargoAction("appearance",2) && profile.CargoAction("appearance",-1),"wardrobe ownership");
+        profile.SetAdminBalance(20000);
+        Check(!profile.CargoAction("field",5) && !profile.CargoAction("field",6),"blade prerequisites");
+        Check(profile.CargoAction("field",4) && !profile.CargoAction("field",4) && profile.CargoAction("field",5),"one knife and unsharpened spear");
+        Check(profile.CargoAction("field",7) && profile.CargoAction("field",17) && !profile.CargoAction("field",27),"recall gates");
+        Check(profile.CargoAction("field",0) && profile.CargoAction("field",3) && !profile.CargoAction("field",2) &&
+            profile.Balance==16150 && !profile.HealKit(diverHealth),"personal med kit capacity, price and full health");
+        diverHealth.ApplyDamage(7);
+        Check(profile.HealKit(diverHealth) && diverHealth.CurrentHealth==100 && profile.Kits==1,"kit clamp");
+        diverHealth.PlayfulHit(1000);
+        Check(!diverHealth.Critical,"crew hit has no mobility penalty");
+        diverHealth.ApplyDamage(1);
+        diverHealth.PlayfulHit(1000);
+        Check(!diverHealth.IsDead && diverHealth.CurrentHealth==1,"crew damage floor");
+        diverHealth.RestoreHealth(100);
+        Call(session,"Shock",1,Read(session,"local"));
+        Check(diverHealth.CurrentHealth==35,"lightning damage");
+        diverHealth.RestoreHealth(100);
+        var shockCatch=new FishCatch{price=100,gale=true};
+        Check(shockCatch.Charge() && !shockCatch.Charge() && shockCatch.price==135 &&
+            JsonUtility.FromJson<FishCatch>(JsonUtility.ToJson(shockCatch)).electrified,"one enchantment and persistence");
+        profile.SetAdminBalance(0);
+        var navigator=new FirstDive();
+        void CheckRoute(string expected)
+        {
+            navigator.Tick(true,profile,profile.GetComponent<PlayerInventory>(),profile.GetComponent<PlayerVitals>(),
+                FindAnyObjectByType<FishSchool>(),motor.View,UnityEngine.InputSystem.Key.E,UnityEngine.InputSystem.Key.J);
+            Check((string)Read(navigator,"header")==expected && Read(navigator,"waterMark")!=null,
+                $"passage {expected} vs {Read(navigator,"header")} on deck {motor.OnDeck}");
+        }
+        boat.AnchorDown=1;
+        CheckRoute("SAIL TO DEEPER WATER");
+        profile.GuideRequest(FishingProfile.Lesson.Restart);
+        Check(profile.Destination==1,"tutorial restart preserves marked site");
+        float dockZ=Shelf(1,launch.x);
+        var targetPoint=new Vector3(launch.x,launch.y,dockZ);
+        Picture("PassageBuoys",hull.InverseTransformPoint(targetPoint+new Vector3(0,2.1f,-18)),
+            hull.InverseTransformPoint(targetPoint+Vector3.up*1.25f),58);
+        var nearBuoy=targetPoint+Vector3.left*PassageBuoys.Clearance(boat);
+        // Camera.Render consumes the render-only submission. Submit the same pair for the detail view.
+        CheckRoute("SAIL TO DEEPER WATER");
+        var markers=Read(navigator,"buoys");
+        var beaconMesh=(Mesh)Read(markers,"buoy");
+        Check(beaconMesh.vertexCount<20000 && beaconMesh.subMeshCount==1 &&
+            ((Material)Read(markers,"enamel")).shader.isSupported,"shared buoy mesh and shader");
+        Debug.Log($"BUOY {beaconMesh.vertexCount} vertices, {beaconMesh.GetIndexCount(0)/3} triangles");
+        Picture("PassageDetail",hull.InverseTransformPoint(nearBuoy+new Vector3(1.55f,2.38f,-4.3f)),
+            hull.InverseTransformPoint(nearBuoy+Vector3.up*1.39f),54);
+        Check(!ShaderUtil.ShaderHasError(((Material)Read(markers,"enamel")).shader),"buoy shader compiled");
+        env.SetHour(OceanRenderer.Active,18.26f);
+        Call(env,"LateUpdate");
+        CheckRoute("SAIL TO DEEPER WATER");
+        Picture("PassageDusk",hull.InverseTransformPoint(nearBuoy+new Vector3(-2,2.72f,-5.1f)),
+            hull.InverseTransformPoint(nearBuoy+Vector3.up*1.44f),49);
+        env.SetHour(OceanRenderer.Active,15.65f);
+        Call(env,"LateUpdate");
+        boat.AnchorDown=0;
+        CheckRoute("UNDER WAY");
+        body.position=hull.position=targetPoint-Vector3.forward*(FishingProfile.DropLead+3);
+        Stand(0,-1.42f);
+        CheckRoute("GET READY TO ANCHOR");
+        Check((string)Read(navigator,"sailingCue")=="ANCHOR IN   3 m","countdown to drop cue");
+        boat.AnchorDown=1;
+        Call(profile,"TrackDive");
+        Check(profile.Destination==1,"stopping early keeps the course");
+        boat.AnchorDown=0;
+        body.position=hull.position=targetPoint-Vector3.forward*(FishingProfile.DropLead-.1f);
+        Stand(0,-1.42f);
+        CheckRoute("DROP ANCHOR NOW");
+        Picture("PassageAboard",hull.InverseTransformPoint(motor.View.position),
+            hull.InverseTransformPoint(targetPoint+Vector3.up*1.64f),63);
+        Check((int)Read(navigator,"soundedFor")==1,"arrival bell");
+        boat.WinchDirection=1;
+        boat.AnchorDown=.4f;
+        CheckRoute("LOWERING ANCHOR");
+        Call(profile,"TrackDive");
+        Check(profile.Destination==1,"buoys stay until anchor is down");
+        boat.WinchDirection=0;
+        navigator.Dispose();
+        body.position=hull.position=targetPoint;
+        boat.AnchorDown=1;
+        Call(profile,"TrackDive");
+        Check(profile.Destination==0,"mooring completes course");
+        body.position=hull.position=launch;
+        Physics.SyncTransforms();
+        profile.Load(null);
+        profile.AdjustDevCash(850000);
+        profile.AdjustDevCash(250000);
+        var visuals=profile.GetComponent<FirstPersonBodyVisuals>();
+        for(int tier=1;tier<=21;tier++)
+            Check(CoopSession.FearStage(tier)==Mathf.Min(4,(tier-1)/4),"horror progression "+tier);
+        var sites=new System.Collections.Generic.HashSet<OceanSign>();
+        for(int layer=6;layer<=9;layer++)
+        {
+            var kind=CoopSession.LocateSite(worldSeed,layer,0,out var spot,out int siteId);
+            Check(kind!=OceanSign.None && sites.Add(kind) &&
+                CoopSession.LocateSite(worldSeed,layer,0,out var repeat,out int repeatKey)==kind && repeat==spot && repeatKey==siteId &&
+                Seafloor.ShelfIndex(worldSeed,spot.x,spot.z)==layer,"seeded site "+kind);
+        }
+        Check(CoopSession.LocateSite(worldSeed,5,0,out _,out _)==OceanSign.None,"no shallow site");
+        foreach(string cue in new[]{"KeelKnock","VisorKnock","Undertone","DeadChannel","ShelfSong","OtherBreath"})
+            Check(Resources.Load<AudioClip>("DiveSounds/"+cue),"sound "+cue);
+        var offshore=new Vector3(18,-42,Shelf(5,18));
+        foreach(var sound in new[]{"SurfThunder","FalseVoice","VeilSong","VeilCry","Edge","ReelSteel","Patch"})
+            Check(Resources.Load<AudioClip>("DiveSounds/"+sound),"storm sound "+sound);
+        for(int i=0;i<8;i++) Check(Resources.Load<Texture2D>("Abyss/Kit"+i),"field icon "+i);
+        var singer=new SirenVisual(session.transform);
+        singer.Pose(offshore,Vector3.forward,5,1,false,true);
+        var sirenSkins=singer.root.GetComponentsInChildren<SkinnedMeshRenderer>();
+        Check(sirenSkins.Length==2 && sirenSkins.Count(m=>m.enabled)==1 && sirenSkins.All(m=>m.bones.Length>=16 && m.sharedMaterials.Length==2 && m.sharedMaterial.shader.isSupported),"Siren rig");
+        Picture("EncounterSiren",hull.InverseTransformPoint(offshore+new Vector3(4,.77f,2.15f)),hull.InverseTransformPoint(offshore+new Vector3(0,.09f,-.63f)),43);
+        Picture("SirenClose",hull.InverseTransformPoint(offshore+new Vector3(.47f,.57f,2.36f)),hull.InverseTransformPoint(offshore+new Vector3(0,.52f,.88f)),34);
+        var sirenMesh=new Mesh();
+        var closeSiren=sirenSkins.Single(m=>m.enabled);
+        closeSiren.BakeMesh(sirenMesh);
+        var restPose=sirenMesh.vertices;
+        for(int k=0;k<28;k++) singer.Pose(offshore,Vector3.forward,4,1,true,true,1f/60);
+        // Let Unity refresh the skinned vertex buffer after the swim portrait.
+        yield return null;
+        foreach(var claw in closeSiren.bones.Where(t=>t.name=="ClawsL" || t.name=="ClawsR"))
+            Check(singer.root.InverseTransformPoint(claw.position).z>.68f,"siren reaches forward with "+claw.name+" "+singer.root.InverseTransformPoint(claw.position));
+        Picture("SirenLunge",hull.InverseTransformPoint(offshore+new Vector3(2.06f,.37f,3.28f)),hull.InverseTransformPoint(offshore+new Vector3(0,.18f,.39f)),45);
+        Check(sirenSkins.All(m=>m.bones.Any(t=>t.name=="ClawsL") && m.bones.Any(t=>t.name=="ClawsR")),"articulated claws on both meshes");
+        closeSiren.BakeMesh(sirenMesh);
+        Check(sirenMesh.vertices.Where((v,j)=>(v-restPose[j]).sqrMagnitude>.000001f).Count()>50,"siren attack deformation");
+        Destroy(sirenMesh);
+        singer.Pose(offshore,Vector3.back,20,1,true,false);
+        Check(sirenSkins.Count(m=>m.enabled && m.name.EndsWith("Distant"))==1,"Siren distant mesh");
+        singer.Dispose();
+        Check(new[]{1,2,3,4}.Select(CoopSession.MimicLimit).SequenceEqual(new[]{5,7,10,12}),"eligible storm limits");
+        foreach(OceanSign kind in System.Enum.GetValues(typeof(OceanSign)))
+        {
+            if(kind==OceanSign.None)continue;
+            var spot=offshore;
+            if(kind is OceanSign.Forest or OceanSign.Village or OceanSign.Door)spot.y=Seafloor.Height(spot);
+            var fig=new AbyssFigure(session.transform,kind,123,spot);
+            fig.root.position=spot;
+            if(kind is OceanSign.Reflection or OceanSign.EmptySuit)fig.Mirror(visuals,false);
+            fig.Draw(7,1,1);
+            var parts=fig.root.GetComponentsInChildren<MeshRenderer>();
+            Check(parts.Length>0 && parts.All(m=>m.sharedMaterial.shader.isSupported && m.bounds.size.sqrMagnitude>0) &&
+                !fig.root.GetComponentInChildren<Collider>(),"atmospheric model "+kind);
+            if(kind is OceanSign.Iris or OceanSign.Door or OceanSign.Ray or OceanSign.Reflection or OceanSign.Village or OceanSign.Wake)
+            {
+                float range=kind switch {OceanSign.Ray=>4,OceanSign.Reflection=>3,OceanSign.Door=>6,OceanSign.Wake=>23,_=>14};
+                var aim=spot+Vector3.up*(kind is OceanSign.Door or OceanSign.Village?1.7f:kind==OceanSign.Reflection?.9f:0);
+                var from=aim+new Vector3(kind==OceanSign.Wake?range:1,range*.19f,range);
+                Picture("Encounter"+kind,hull.InverseTransformPoint(from),hull.InverseTransformPoint(aim),65);
+            }
+            fig.Dispose();
+        }
+        Call(env,"LateUpdate");
+        var testVitals=profile.GetComponent<PlayerVitals>();
+        peers[77]=peer;
+        for(int mode=0;mode<3;mode++)
+        {
+            motor.RestoreMotion(offshore,Vector3.up*2,0,1,1,null);
+            motor.SetNetworkState(true,false,1);
+            testVitals.ApplyNetworkState(100,42);
+            Physics.SyncTransforms();
+            Check((bool)Call(session,"BeginAscent",77,Read(session,"local")),"clear water ascent "+mode);
+            Call(session,"FollowAscent",.1f);
+            Check(predatorState.phase==CoopSession.Hunt.Rise && predatorState.shark.y<motor.View.position.y-8,"tracking "+mode);
+            if(mode==0)motor.RestoreMotion(offshore,Vector3.zero,0,1,1,null);
+            if(mode==1)motor.RestoreMotion(offshore+Vector3.right*5,Vector3.up*2,0,1,1,null);
+            if(mode==2)
+            {
+                Write(session,"trackingSince",Time.time-7.1f);
+                predatorState.shark=motor.View.position-Vector3.up*1.3f;
+            }
+            for(int j=0;j<10 && predatorState.phase==CoopSession.Hunt.Rise;j++)Call(session,"FollowAscent",.1f);
+            Check(predatorState.phase==CoopSession.Hunt.Retreat &&
+                Mathf.Abs(diverHealth.CurrentHealth-diverHealth.MaximumHealth*(mode==2?.64f:1))<1,"ascent outcome "+mode);
+            diverHealth.RestoreHealth(diverHealth.MaximumHealth);
+        }
+        {
+            var sea=OceanRenderer.Active;
+            var gear=profile.Expedition;
+            var saved=sea.WeatherStart;
+            var host=Read(session,"local");
+            motor.RestoreMotion(offshore,Vector3.zero,0,1,1,null);
+            motor.SetNetworkState(true,false,1);
+            testVitals.ApplyNetworkState(100,42);
+            motor.View.rotation=Quaternion.identity;
+            Physics.SyncTransforms();
+            sea.SetGale(true);
+            Check(OceanRenderer.Gale,"storm onset");
+            for(byte index=0;index<5;index++)
+            {
+                sea.Front=index;
+                Check(sea.StormTitle.Length>0 && sea.WaveForce>=.5f && sea.WaveForce<=1.01f,"front "+index);
+            }
+            predatorState.phase=CoopSession.Hunt.Away;
+            profile.SetExpedition(new ExpeditionProgress{storms=12,knife=1,spear=1});
+            Call(session,"StormSearch");
+            Check(predatorState.hunter==CoopSession.Hunter.Mimic && predatorState.phase==CoopSession.Hunt.Circle,
+                $"eligible mimic, storms {profile.Expedition.storms}   phase {predatorState.phase}   depth {testVitals.DepthMeters}   due {Read(host,"due")}");
+            Write(session,"phaseStart",Time.time-2);
+            Call(session,"StormPursuit",.05f);
+            Check(profile.Expedition.mimicSeen,"mimic completion");
+            var copyDiver=new FalseDiver(session.transform,visuals,profile.Appearance);
+            copyDiver.Pose(offshore,Vector3.forward,0,1,false,false);
+            Check(copyDiver.root.GetComponentsInChildren<MeshFilter>().Length>8 && !copyDiver.root.Find("LeftGlove") &&
+                !copyDiver.root.GetComponentInChildren<ParticleSystem>(),"mimic missing hand and no breath");
+            copyDiver.Pose(offshore,Vector3.forward,3,1,true,false);
+            copyDiver.Dispose();
+            predatorState.shark=motor.View.position+Vector3.forward*2;
+            Call(session,"StormPursuit",.05f);
+            Check(predatorState.phase==CoopSession.Hunt.Retreat,"starter mimic harmless");
+            predatorState.phase=CoopSession.Hunt.Away;
+            Write(session,"nextStalker",0f);
+            Write(session,"checkWaterAt",0f);
+            Write(host,"due",true);
+            Call(session,"StormSearch");
+            Check(predatorState.phase==CoopSession.Hunt.Away,"completed mimic cannot target again");
+            predatorState.hunter=CoopSession.Hunter.Siren;
+            predatorState.shark=motor.View.position+Vector3.forward*1.8f;
+            Call(session,"BeginSnare",Read(session,"local"));
+            Check(motor.Struggling && predatorState.required==11,"siren grip");
+            sea.SetGale(false);
+            Call(session,"StormPursuit",.05f);
+            Check(!motor.Struggling && predatorState.phase==CoopSession.Hunt.Retreat,"calm releases grip");
+            predatorState.hunter=CoopSession.Hunter.Eel;
+            Call(session,"Seize",host);
+            Check(predatorState.required==2,"shorter jaw escape");
+            Call(session,"Struggle",predatorState.target,host,-3);
+            Write(session,"nextStruggle",0f);
+            Call(session,"Struggle",predatorState.target,host,-3);
+            Check(!motor.Struggling && predatorState.phase==CoopSession.Hunt.Retreat,"solo jaw release");
+            predatorState.phase=CoopSession.Hunt.Circle;
+            predatorState.shark=motor.View.position+motor.View.forward;
+            Write(session,"wounds",0f);
+            Call(session,"UseTool",77,host,1);
+            Call(session,"UseTool",77,host,3);
+            Call(session,"UseTool",77,host,3);
+            Check((float)Read(session,"wounds")==22,"host damage and attack cooldown");
+            Write(host,"nextSwing",0f);
+            Call(session,"UseTool",77,host,3);
+            Check(predatorState.phase==CoopSession.Hunt.Retreat,"knife repels predator");
+            Write(host,"nextSwing",0f);
+            Write(host,"swing",(byte)0);
+            Call(session,"UseTool",77,host,2);
+            Call(session,"UseTool",77,host,4);
+            Check((byte)Read(host,"tool")==3,"spear launch");
+            Call(session,"UseTool",77,host,4);
+            Check((byte)Read(host,"swing")==1,"single spear");
+            Write(host,"tool",(byte)4);
+            Write(host,"tip",motor.View.position+Vector3.forward);
+            Call(session,"UseTool",77,host,2);
+            Check((byte)Read(host,"tool")==2,"manual recovery");
+            Write(host,"tool",(byte)4);
+            profile.SetExpedition(new ExpeditionProgress{knife=1,spear=1,recall=1});
+            Call(session,"SimulateTools");
+            Check((byte)Read(host,"tool")==5,"automatic return");
+            Write(host,"tip",motor.View.TransformPoint(.24f,-.27f,.48f));
+            Call(session,"SimulateTools");
+            Check((byte)Read(host,"tool")==2,"returned to hand");
+            foreach(byte item in new byte[]{1,2})
+            {
+                visuals.SetField(item,0,Vector3.zero,Vector3.forward);
+                Call(visuals,"FieldPose",motor.View.position,motor.View.rotation,false);
+                Check(visuals.CarriedModel && visuals.CarriedModel.GetComponent<MeshFilter>().sharedMesh.vertexCount>200,"forged tool "+item);
+            }
+            visuals.SetField(0,0,Vector3.zero,Vector3.forward);
+            Write(host,"tool",(byte)0);
+            Call(session,"SimulateTools");
+            sea.WeatherStart=saved;
+            sea.Front=0;
+            profile.SetExpedition(gear);
+        }
+        peers.Remove(77);
+        predatorState.phase=CoopSession.Hunt.Away;
+        predatorState.hunter=CoopSession.Hunter.Blacktip;
+        predatorState.target=0;
+        testVitals.ApplyNetworkState(100,0);
+        int oldGuide=profile.Guide;
+        profile.ReceiveGuide(1024);
+        motor.RestoreMotion(offshore,Vector3.zero,0,1,1,null);
+        motor.SetNetworkState(true,false,1);
+        testVitals.ApplyNetworkState(100,42);
+        Call(session,"BeginSign",OceanSign.Reflection,motor.View);
+        Call(session,"AnimateSign",motor.View,true,.1f,7f);
+        Check(Read(session,"apparition")!=null && predatorState.phase==CoopSession.Hunt.Away,"private sighting independent of predator");
+        Call(session,"AnimateSign",motor.View,false,.1f,7.1f);
+        Check((bool)Read(session,"surfaced") && (float)Read(session,"duration")<=10.3f,"reflection waits underwater");
+        profile.PredatorNearby=true;
+        Call(session,"ObserveOcean");
+        Check(Read(session,"apparition")==null,"real predator preempts apparition");
+        profile.PredatorNearby=false;
+        for(int layer=6;layer<=9;layer++)
+        {
+            if(CoopSession.LocateSite(worldSeed,layer,0,out var sitePoint,out _)!=OceanSign.Void)continue;
+            motor.RestoreMotion(sitePoint,Vector3.zero,0,1,1,null);
+            testVitals.ApplyNetworkState(91,-sitePoint.y);
+            Write(session,"nextSiteScan",0f);
+            Write(session,"quietUntil",-1f);
+            Call(session,"ObserveOcean");
+            Check(profile.VoidWeight>.95f && !profile.DepthEcho && motor.SuitStress>.01f,"real pressure warning suppresses false reading");
+            var initialSuit=profile.Suit.id;
+            profile.EquipSuit(profile.Catalog.suits.Last().id);
+            Call(session,"ObserveOcean");
+            Check(profile.VoidWeight>.95f && profile.DepthEcho &&
+                Mathf.Abs(testVitals.DepthMeters+sitePoint.y)<.01f && testVitals.Oxygen==91,$"Void keeps vital data {profile.VoidWeight} echo {profile.DepthEcho} stress {motor.SuitStress}");
+            profile.EquipSuit(initialSuit);
+            profile.PredatorNearby=true;
+            Call(session,"ObserveOcean");
+            Check(profile.VoidWeight==0 && !profile.DepthEcho,"Void recedes for real threats");
+            profile.PredatorNearby=false;
+            motor.RestoreMotion(offshore,Vector3.zero,0,1,1,null);
+            Write(session,"nextSiteScan",0f);
+            Call(session,"ObserveOcean");
+            Check(Read(session,"landmark")==null && profile.VoidWeight==0 && !profile.DepthEcho,"leave site");
+        }
+        profile.ReceiveGuide(oldGuide);
+        testVitals.ApplyNetworkState(100,0);
+        var fishingNet=profile.GetComponent<PlayerInventory>().StarterDefinitions.First(item=>item && item.IsNet);
+        Stand(0,0);
+        profile.SetOptics(6,0,6,true);
+        visuals.DisplayHeld(fishingNet,5);
+        for(int frame=0;frame<19;frame++){yield return null; Move(Vector2.zero);}
+        var held=(Transform)Read(visuals,"held");
+        var reflected=(Light)Read(visuals,"instrumentLight");
+        var lamp=((DiveBeam)Read(visuals,"mainBeam")).GetComponent<Light>();
+        Check(reflected && reflected.enabled && reflected.renderingLayerMask==2 && lamp.enabled &&
+            (lamp.renderingLayerMask & 2)==0 && held && held.GetComponentsInChildren<Renderer>(true).All(m=>m.renderingLayerMask==2),"light layer isolation");
+        Picture("LampNet",hull.InverseTransformPoint(cam.transform.position),hull.InverseTransformPoint(cam.transform.position+cam.transform.forward),cam.fieldOfView);
+        motor.RestoreMotion(launch+new Vector3(5,-5,5),Vector3.zero,0,1,1,null);
+        motor.SetNetworkState(true,false,0);
+        for(int frame=0;frame<18;frame++){yield return null; Move(Vector2.zero);}
+        Check(lamp.isActiveAndEnabled && reflected.isActiveAndEnabled && motor.IsSwimming,"lamp on while submerged");
+        Picture("LampDive",hull.InverseTransformPoint(cam.transform.position),hull.InverseTransformPoint(cam.transform.position+cam.transform.forward),cam.fieldOfView);
+        profile.EquipSuit(profile.Catalog.suits[3].id);
+        profile.SetOptics(6,2,-2,true);
+        motor.RestoreMotion(new Vector3(0,-170,Shelf(5)),Vector3.zero,0,1,1,null);
+        motor.SetNetworkState(true,false,1);
+        for(int frame=0;frame<42;frame++)
+        {
+            motor.StepNetworkInput(Vector2.zero,1,0,frame<18 ? 72 : frame<30 ? 0 : -72,false,1f/30);
+            yield return null;
+            if (frame==17 || frame==29 || frame==41)
+            {
+                Picture("LampAscend"+frame,hull.InverseTransformPoint(cam.transform.position),hull.InverseTransformPoint(cam.transform.position+cam.transform.forward),cam.fieldOfView);
+            }
+        }
+        var torso=(Renderer)Read(visuals,"chest");
+        foreach(var suit in profile.Catalog.suits)
+        {
+            profile.EquipSuit(suit.id);
+            motor.RestoreMotion(launch+new Vector3(5,-5,5),Vector3.zero,0,1,1,null);
+            motor.SetNetworkState(true,false,1);
+            motor.StepNetworkInput(Vector2.up,1,0,-80,false,1f/30);
+            yield return null;
+            Check(motor.IsSwimming && (!torso.enabled || torso.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly)
+                && held.gameObject.activeInHierarchy,"clear ascent "+suit.displayName);
+        }
+        profile.EquipSuit(profile.Catalog.suits[0].id);
+        profile.SetOptics(1,0,1,false);
+        Call(visuals,"Equip");
+        yield return null;
+        Check(!reflected.enabled,"reflected light switches off");
+        Stand(0,0);
+        boat.AnchorDown=0;
+        boat.Underway=true;
+        boat.Storage.propellers=1;
+        bool stayedOnBoard=true;
+        for(int frame=0;frame<100;frame++)
+        {
+            boat.Uncrewed=false;
+            boat.AllAboard=motor.OnDeck;
+            yield return null;
+            motor.StepNetworkInput(Vector2.right,0,hull.eulerAngles.y,0,true,1f/30);
+            if(!motor.OnDeck && stayedOnBoard)
+            {
+                Debug.Log("Lost ride "+frame+" "+hull.InverseTransformPoint(motor.transform.position)+" fall "+motor.FallSpeed);
+                stayedOnBoard=false;
+            }
+        }
+        Check((float)Read(boat.GetComponent<BoatController>(),"forwardSpeed")>6.9f &&
+            (float)Read(boat,"spin")>.2f,"powered travel and wash");
+        boat.Storage.propellers=0;
+        Check(torso.enabled && torso.shadowCastingMode!=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly,"chest restored on deck");
+        Check(body.position.z-launch.z>11 && stayedOnBoard && motor.OnDeck,"sail under load "+(body.position.z-launch.z)+" aboard "+motor.OnDeck);
+        boat.AnchorDown=1;
+        boat.Underway=false;
+        yield return null;
+        body.position=hull.position=launch;
+        Physics.SyncTransforms();
+        Stand(0,0);
+        boat.AnchorDown=0;
         const int total = 18;
-        Check((float)Read(boat,"bowReach")>0 && boat.pumpSeconds==5 && boat.unzipSeconds>0,"winch and lock settings");
+        Check((float)Read(boat,"bowReach")>0 && boat.pumpSeconds==5 && Mathf.Abs(boat.unzipSeconds*1.5f-1.55f)<.001f,"winch and lock settings");
         Check(BoatPrefab.HullCount==total,"18 hulls");
         foreach(int i in new[]{3,4,15})
         {
@@ -320,6 +780,13 @@ public class FleetCheck : MonoBehaviour
                     shop.Show(true);
                     var root=(VisualElement)Read(shop,"view");
                     var section=Read(shop,"section");
+                    Write(shop,"section",System.Enum.Parse(section.GetType(),"Field"));
+                    Call(shop,"Refresh");
+                    Check(root.Q<Button>("next").enabledSelf,"medical shelf");
+                    Write(shop,"section",System.Enum.Parse(section.GetType(),"Suits"));
+                    Call(shop,"Refresh");
+                    Check(root.Q<UnityEngine.UIElements.Image>("portrait").image is RenderTexture,"wardrobe camera");
+                    Call(shop,"EndPreview");
                     Write(shop,"section",System.Enum.Parse(section.GetType(),"Hull"));
                     for(int page=1;page<=total;page++)
                     {
@@ -339,6 +806,29 @@ public class FleetCheck : MonoBehaviour
                 Check(bought&&profile.Balance==previous-boat.HullCost(n),"buy "+tag);
                 if(!bought)boat.ReceiveHold(new BoatPrefab.Hold{crownfin=true,fleetTier=n>=3?n:0,rescueLevel=1});
             }
+            if(n<=2) Stand(0,-1.42f); else Stand(.55f,-1.904f);
+            Aim(Station.Gear);
+            int cap=n>=13?6:Mathf.Min(n,5);
+            Check((FishSchool.ClearWater(hull.position,.6f)-hull.position).magnitude>.7f,"hull exclusion "+tag);
+            var under=hull.position+Vector3.down*3;
+            Check(FishSchool.ClearWater(under,.6f)==under,"clear below "+tag);
+            Check(boat.DriveLimit==cap,"drive slots "+tag);
+            if(boat.Installed<cap)
+            {
+                int old=boat.Installed;
+                long funds=profile.Balance;
+                int price=boat.DrivePrice;
+                Check(profile.CargoAction("propeller",old) && profile.Balance==funds-price &&
+                    !profile.CargoAction("propeller",old),"purchase once "+tag);
+            }
+            Call(boat,"LateUpdate");
+            Check(boat.Installed==cap && !profile.CargoAction("propeller",cap) &&
+                Mathf.Abs(boat.SpeedAt(cap)-(6.2f+.8f*cap))<.01f,"drive speed and cap "+tag);
+            var drives=(Transform)Read(boat,"bank");
+            Check(drives && drives.childCount==cap+1 && drives.GetChild(0).Find("Rotor") &&
+                drives.GetComponent<AudioSource>().clip,"stern model and audio "+tag);
+            if(n==1 || n==5 || n==13) Picture("Drives"+n,
+                new Vector3(1.2f,-1.78f,drives.localPosition.z-2.6f),drives.localPosition,63);
             if(n==2)
             {
                 Stand(0,-1.42f); Aim(Station.Gear);
@@ -347,7 +837,19 @@ public class FleetCheck : MonoBehaviour
                 Write(shop,"section",System.Enum.Parse(Read(shop,"section").GetType(),"BoatGear"));
                 Write(shop,"page",1);
                 Call(shop,"Refresh");
-                Check(((VisualElement)Read(shop,"view")).Q<Label>("page").text=="2 / 2","boat gear bell page");
+                Check(((VisualElement)Read(shop,"view")).Q<Label>("page").text=="2 / 3","boat gear bell page");
+                profile.GuideRequest(FishingProfile.Lesson.Restart);
+                profile.GuideRequest(FishingProfile.Lesson.TipsOn);
+                Check(profile.ShowRanks,"rank replay");
+                var sheet=(VisualElement)Read(shop,"view");
+                Check(sheet.Q<Button>("drives").style.display.value==DisplayStyle.Flex,"propellers shortcut");
+                Write(shop,"page",2);
+                Call(shop,"Refresh");
+                Check(sheet.Q<Label>("page").text=="3 / 3" && sheet.Q<Button>("drives").style.display.value==DisplayStyle.None,
+                    "propeller page");
+                Write(shop,"page",1);
+                profile.GuideRequest(FishingProfile.Lesson.Ranks);
+                Check(!profile.ShowRanks && profile.Learning,"rank once independent of milestones");
                 long beforeBell=profile.Balance;
                 Check(profile.CargoAction("bellBuy",0)&&boat.HasBell&&profile.Balance==beforeBell-boat.bellPrice,"bell purchase");
                 Check(!profile.CargoAction("bellBuy",0),"bell already owned");
@@ -367,9 +869,8 @@ public class FleetCheck : MonoBehaviour
                 for(int step=0;step<3;step++)
                 {
                     Check(profile.CargoAction("bellOptics",step),"underglow "+step);
-                    Check(profile.CargoAction("bellOptics",10+step),"optics "+step);
                 }
-                Check(boat.CameraCount==6 && boat.UnderLevel==3 && !profile.CargoAction("bellOptics",13),"security limit");
+                Check(boat.LightingPrice()==0 && boat.UnderLevel==3 && !profile.CargoAction("bellOptics",13),"lighting limit");
                 Check(boat.PressureRating==250 && boat.LowerSpeed==12 && boat.ReturnSpeed==10,"maximum rating");
                 var previousPosition = body.position;
                 body.position = hull.position = new Vector3(0,previousPosition.y,Shelf(4));
@@ -392,7 +893,30 @@ public class FleetCheck : MonoBehaviour
                 Shot("Stowed",new(6,0,9),new(0,1,0),46);
                 var console=(Transform)Read(b,"station");
                 var center=hull.InverseTransformPoint(console.position);
+                Check(((UnityEngine.UI.Text)Read(b,"statusLabel")).text==b.Status(boat) && ((UnityEngine.UI.Text)Read(b,"depthLabel")).text.Contains("5"),
+                    "console telemetry");
+                Check(console.GetComponentsInChildren<MeshRenderer>().Length==3 && !console.GetComponentInChildren<Collider>(),
+                    "console batched without physics");
                 Picture("NautilusConsole",center+new Vector3(-.53f,.42f,1.16f),center,44);
+                Stand(0,-1.42f);
+                Aim(Station.Gear);
+                Check(!b.AtPanel(boat,motor),"upgrade crate separate from lift");
+                foreach(var onFace in new[]{new Vector3(.279f,.06f,-.12f),new Vector3(.337f,-.119f,-.12f)})
+                {
+                    motor.View.rotation=Quaternion.LookRotation(console.TransformPoint(onFace)-motor.StationEye);
+                    Check(b.AtPanel(boat,motor),"gauge and key focus "+onFace);
+                }
+                float savedTarget=b.Target;
+                b.Target=185;
+                Pose(200);
+                Write(b,"nextRefresh",0f);
+                b.Display(boat);
+                Check(((UnityEngine.UI.Text)Read(b,"targetLabel")).text=="185 m" &&
+                    ((UnityEngine.UI.Text)Read(b,"limitLabel")).text=="250 m","console rating and target");
+                var digits=(UnityEngine.UI.Text)Read(b,"depthLabel");
+                Check(digits.preferredWidth<digits.rectTransform.rect.width,"three-digit depth fits display");
+                Picture("NautilusDeep",center+new Vector3(-.65f,.13f,1.15f),center,38);
+                b.Target=savedTarget;
                 Pose(15);
                 Shot("Rig",new(14,0,20),new(0,5,0),52);
                 var runner=(Transform)Read(b,"innerPull");
@@ -447,30 +971,41 @@ public class FleetCheck : MonoBehaviour
                 var room=b.Local(boat,motor.transform.position);
                 Check(DivingBell.Room(room) && !motor.IsSwimming,"walk into cabin "+room);
                 Advance(new(0,-.5f,3.1f),false,55);
-                foreach(var place in new[]{(1.39f,Station.Market),(-1.39f,Station.Storage),(-.63f,Station.Gear)})
+                foreach(var place in new[]{(1.73f,Station.Market),(-1.73f,Station.Storage),(-.63f,Station.Gear)})
                 {
                     Place(new Vector3(Mathf.Sin(place.Item1)*2.19f,-.43f,Mathf.Cos(place.Item1)*2.19f));
                     for(int j=0;j<9;j++)Move(Vector2.zero);
                     Aim(place.Item2);
                 }
                 Check(!b.Lock.Busy,"release after entry");
+                var shell=((GameObject)Read(b,"model")).GetComponentInChildren<MeshCollider>();
+                Check(shell && shell.sharedMesh.isReadable && shell.enabled,"readable expanded shell");
+                Check(DivingBell.Sheltered(b.Point(boat,lockPos)) && DivingBell.Dry(b.Point(boat,Vector3.zero)),"weather shelter");
+                Check((FishSchool.ClearWater(b.Point(boat,Vector3.zero),.5f)-b.Point(boat,Vector3.zero)).magnitude>5,"relocate cabin swimmer");
+                for(int port=0;port<4;port++)
+                {
+                    var axis=b.Local(boat,b.Window(boat,port)-Vector3.up*.8f).normalized;
+                    Place(axis*2.4f-Vector3.up*.47f);
+                    for(int j=0;j<7;j++)Move(Vector2.zero);
+                    var travel=new Vector2(axis.x,axis.z);
+                    for(int j=0;j<32;j++)Move(travel);
+                    var exit=b.Local(boat,motor.transform.position);
+                    Check(motor.IsSwimming && exit.magnitude>4.65f,"exit port "+port+" "+exit);
+                    Place(axis*5.8f-Vector3.up*.16f);
+                    for(int j=0;j<30;j++)Move(-travel);
+                    var entry=b.Local(boat,motor.transform.position);
+                    Check(!motor.IsSwimming && entry.magnitude<3.95f,"enter port "+port+" "+entry);
+                }
+
                 Place(new Vector3(.64f,-.43f,-2.27f));
                 for(int j=0;j<10;j++)Move(Vector2.zero);
                 motor.View.LookAt(b.Point(boat,new(.86f,.245f,-3.43f))+motor.View.position-motor.StationEye);
-                Check(profile.AtComputer&&profile.CargoAction("screen",1),"access security");
-                Check(!b.Control(boat,2,"screen",1)&&!b.Control(boat,2,"relay",1),"exclusive control");
-                Check(profile.CargoAction("relay",1)&&profile.CargoAction("relay",2)&&profile.CargoAction("aim",6120070),"operate lights");
+                Check(profile.AtLights && profile.CargoAction("relay",1) && profile.CargoAction("relay",2) &&
+                    profile.CargoAction("relay",10) && b.Lights.under && b.Lights.beam[0]==1 && b.Lights.aim[0]==110070,"switchboard");
                 b.Display(boat);
-                var bag=profile.GetComponent<PlayerInventory>();
-                var hp=profile.GetComponent<PlayerHealth>();
-                b.Monitor(profile,motor,bag,hp);
-                Check(b.Watching&&Read(b,"feed") is RenderTexture rt1 && rt1.IsCreated(),"local CCTV");
-                Check(profile.CargoAction("screen",0),"release CCTV");
-                b.Monitor(profile,motor,bag,hp);
-                Check(!motor.MenuOpen&&!bag.MenuOpen,"return cursor");
-                Place(new Vector3(-1.37f,-.43f,-1.54f));
+                Place(new Vector3(-.36f,-.43f,-1.63f));
                 for(int j=0;j<10;j++)Move(Vector2.zero);
-                motor.View.LookAt(b.Point(boat,new(-2.24f,-.35f,-2.30f))+motor.View.position-motor.StationEye);
+                motor.View.LookAt(b.Point(boat,new(-.64f,-.35f,-3.14f))+motor.View.position-motor.StationEye);
                 var patient=profile.GetComponent<PlayerHealth>();
                 patient.ApplyDamage(76);
                 Check(patient.Critical && motor.Injured && !patient.IsDead,"critical injury");
@@ -593,7 +1128,7 @@ public class FleetCheck : MonoBehaviour
                 b.Display(boat);
                 Check(!DivingBell.Dry(b.Point(boat,Vector3.zero))&&!b.Command(boat,-1),"flood disabled");
                 boat.ReceiveHold(JsonUtility.FromJson<BoatPrefab.Hold>(JsonUtility.ToJson(boat.Storage)));
-                Check(boat.Condition.stage==1 && boat.Condition.loss[0]==100 && boat.CameraCount==6,"damage saved");
+                Check(boat.Condition.stage==1 && boat.Condition.loss[0]==100 && boat.LightingPrice()==0,"damage saved");
                 for(int j=0;j<70;j++)b.Service(boat,0,-1,null,.05f);
                 Check(b.Ingress==1,"flood reaches ceiling");
                 boat.Condition.stock[2]=0;
@@ -612,11 +1147,22 @@ public class FleetCheck : MonoBehaviour
             }
             boat.ReceiveHold(JsonUtility.FromJson<BoatPrefab.Hold>(JsonUtility.ToJson(boat.Storage)));
             Check(boat.HasBell==(n>=2),"bell ownership "+tag);
+            Check(PassageBuoys.Clearance(boat) > boat.KeelClearance+1.05f,"buoy clearance "+tag);
             Check(boat.HullTier==n&&boat.Storage.hullTier==n&&boat.Storage.rescueLevel==1&&profile.Cargo.legacyCount==3,"save "+tag);
             Check(boat.HullPreview(n),"preview "+tag);
             Check(profile.CargoLimit==(n==1?35:40+10*(n-2)),"hold "+tag+" "+profile.CargoLimit);
             Physics.SyncTransforms();
             for(int k=0;k<12;k++){yield return null;Move(Vector2.zero);}
+            float savedAnchor=boat.AnchorDown;
+            boat.AnchorDown=0;
+            foreach(int edge in new[]{-1,1})
+            {
+                Stand(0,0);
+                for(int j=0;j<50;j++)Move(Vector2.right*edge);
+                Check(motor.OnDeck && Mathf.Abs(hull.InverseTransformPoint(motor.transform.position).x)<(boat.HasWorkDeck?boat.HalfBeam:.7f),"underway rail "+tag+" "+edge);
+            }
+            boat.AnchorDown=savedAnchor;
+            Stand(0,0);
             var dock=boat.GetComponentInChildren<VacuumDock>();
             Check(dock && Vector3.Distance(dock.transform.position,profile.Outlet)<.01f &&
                 dock.GetComponent<MeshRenderer>().sharedMaterials[1].color==boat.DockPaint,"vacuum fitting "+tag);
@@ -929,8 +1475,76 @@ public class FleetCheck : MonoBehaviour
         var firstTitle=(Label)Read(rows.GetValue(0),"name");
         Check(book.Open && firstTitle.text==catalog.entries[0].title,"journal giant entry");
         book.Close();
+        profile.SetExpedition(new ExpeditionProgress{knife=2,spear=3,cast=1,recall=3,elite=1,basic=1,costume=1});
+        profile.RecordStorm(true);
+        profile.Load(save);
+        Check(profile.Expedition.knife==2 && profile.Expedition.spear==3 && profile.Expedition.cast==1 &&
+            profile.Expedition.recall==3 && profile.Kits==2 && profile.Expedition.costume==1 && profile.Expedition.mimicSeen,"persistent personal kit and encounter");
         profile.Load(null);
+        Check(profile.Kits==0 && !profile.Expedition.mimicSeen,"independent profile");
         PlayerPrefs.DeleteKey(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".profile."+save);
+        var pack=profile.GetComponent<PlayerInventory>();
+        var species=surveySchool.SpeciesAt(0);
+        var previousSlots=pack.Slots.ToArray();
+        int previousSlot=pack.SelectedIndex;
+        pack.ApplyNetworkSlots(new[]{new InventorySlot(species,1,new FishCatch(species,.4f,2)),
+            new InventorySlot(fishingNet,1),new InventorySlot(species,1,new FishCatch(species,.4f,2))},0);
+        Check(pack.FishCount==2,"stock drops");
+        Check(pack.Electrify(12)==2 && pack.Electrify(12)==0 && pack.Slots[0].Catches[0].electrified &&
+            pack.Slots[2].Catches[0].electrified,"partial lightning inventory without stacking");
+        int loose=surveySchool.CaptureDrops().Length;
+        interaction.ExecuteNetworkAction(true);
+        interaction.ExecuteNetworkAction(true);
+        Check(pack.FishCount==1 && surveySchool.CaptureDrops().Length==loose+1 &&
+            Mathf.Abs((float)Read(interaction,"nextDrop")-Time.time-.2f)<.001f,"one physical fish per drop interval");
+        Write(interaction,"nextDrop",0f);
+        Check(pack.SelectedIndex==2,"skip net to next catch");
+        interaction.ExecuteNetworkAction(true);
+        Check(pack.FishCount==0 && surveySchool.CaptureDrops().Length==loose+2,"repeat until empty");
+        pack.RestoreNet();
+        pack.ToggleSlot(pack.Slots.ToList().FindIndex(s=>s.Item && s.Item.IsNet));
+        Write(interaction,"nextDrop",0f);
+        interaction.ExecuteNetworkAction(true);
+        Check(pack.NetEquipped && surveySchool.CaptureDrops().Length==loose+2,"drop cannot discard net");
+        pack.ToggleSlot(pack.SelectedIndex);
+        profile.SetGear(0,true);
+        profile.VacuumTaken=true;
+        motor.RestoreMotion(boat.transform.position+new Vector3(13,-4,0),Vector3.zero,0,1,1,null);
+        motor.SetNetworkState(true,false,0);
+        motor.View.rotation=Quaternion.LookRotation(Vector3.right);
+        profile.GetComponent<PlayerVitals>().ApplyNetworkState(100,3);
+        Physics.SyncTransforms();
+        Check(profile.UsingVacuum && surveySchool.Summon(species,motor.View) &&
+            surveySchool.Summon(species,motor.View),"prime suction");
+        int stock=profile.VacuumCount;
+        interaction.ExecuteNetworkAction(false,true);
+        interaction.ExecuteNetworkAction(false,true);
+        Check(profile.VacuumCount==stock+1 && interaction.LastMotion==DiveInteraction.Motion.Vacuum,"no double suction");
+        Write(interaction,"nextCatch",0f);
+        interaction.ExecuteNetworkAction(false,true);
+        Check(profile.VacuumCount==stock+2,"next suction target");
+        profile.Cargo.legacyCount=profile.VacuumLimit;
+        Write(interaction,"nextCatch",0f);
+        surveySchool.Summon(species,motor.View);
+        int seq=interaction.ActionSequence;
+        interaction.ExecuteNetworkAction(false,true);
+        Check(interaction.ActionSequence==seq,"full vacuum stops");
+        profile.Cargo.legacyCount=0;
+        profile.VacuumTaken=false;
+        profile.Load(null);
+        pack.ApplyNetworkSlots(previousSlots,previousSlot);
+        var key="fleetPropQA"+System.Guid.NewGuid().ToString("N");
+        var shipCopy=Instantiate(boat);
+        shipCopy.gameObject.SetActive(false);
+        shipCopy.LoadHold(key);
+        shipCopy.Storage.propellers=1;
+        shipCopy.SaveHold();
+        shipCopy.LoadHold(key+"2");
+        Check(shipCopy.Installed==0,"different world has no propellers");
+        shipCopy.LoadHold(key);
+        Check(shipCopy.Installed==1,"propellers survive reload");
+        PlayerPrefs.DeleteKey(key+".cargo");
+        Destroy(shipCopy.gameObject);
         TestCrews(session,profile,surveySchool);
         Debug.Log("FLEET DONE "+checks+" checks, "+fails+" failed.");
         EditorApplication.Exit(fails==0?0:1);

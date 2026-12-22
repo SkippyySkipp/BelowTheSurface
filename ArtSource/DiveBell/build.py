@@ -69,7 +69,7 @@ for i in range(16):
         for offset in [0,-.108]:
             if opening:continue
             grid([[skin(L+pitch*u,bot+(top-bot)*v,offset) for u in steps(8)] for v in steps(n)],ivory,False,offset<0)
-        if not opening or i in ports:
+        if not opening:
             part='Collision'
             for rev in [True,False]:
                 grid([[skin(L+pitch*u,bot+(top-bot)*v,-.065,False) for u in steps(2)] for v in steps(3)],ink,False,rev)
@@ -183,7 +183,7 @@ for side,z in [('Inner',4.25),('Outer',7.24)]:
     part='Vestibule'
 # Consoles arranged around the perimeter, including a med berth and oxygen rack.
 part='Interior'
-for i,(a,color) in enumerate([(1.39,orange),(2.89,mint),(-1.39,gold),(-.63,blue)]):
+for i,(a,color) in enumerate([(1.73,orange),(2.89,mint),(-1.73,gold),(-.63,blue)]):
     n=unit(a);u=unit(a+pi/2);p=n*3.51
     def B(x,y,z,w,h,d,m):box(p+u*x+Y*y+n*z,w,h,d,m,a)
     B(0,-.781,0,1.22,1.03,.708,rubber)
@@ -193,7 +193,17 @@ for i,(a,color) in enumerate([(1.39,orange),(2.89,mint),(-1.39,gold),(-.63,blue)
         B(x,-.676,-.454,.102,.12,.062,gold)
     B(0,-.264,0,1.39,.116,.88,steel)
     for j in range(4):B(0,-1.08+.067*j,-.397,.644,.035,.033,ink)
-    if i==2:
+    if i==1:
+        # Brass switchboard with four projector switches, no computer or feed.
+        B(0,.21,.19,1.13,.77,.17,steel)
+        B(0,.21,.09,1.04,.69,.08,rubber)
+        for k in range(4):
+            q=p+u*(k-1.5)*.234+Y*.22
+            disk(q,n,.088,.144,gold,16)
+            disk(q-n*.078,n,.061,.043,mint,16)
+            B((k-1.5)*.234,.422,.01,.184,.04,.064,orange)
+        for x in (-.32,.32):B(x,-.158,-.194,.23,.117,.18,mint if x<0 else gold)
+    elif i==2:
         B(0,-.116,0,1.23,.238,.76,gold)
         for x in (-.42,.42):B(x,-.122,0,.09,.277,.78,rubber)
     else:
@@ -204,13 +214,13 @@ for i,(a,color) in enumerate([(1.39,orange),(2.89,mint),(-1.39,gold),(-.63,blue)
         for k in range(10):
             for j in range(3):B(-.39+.069*k,-.187,-.284+.069*j,.06,.035,.052,seam)
         disk(p+u*.412-Y*.189-n*.218,Y,.079,.051,orange)
-p=unit(-2.37)*3.21
+p=unit(-2.94)*3.21
 for h,w,l,m in [(-.95,.895,1.98,steel),(-.575,1.03,2.15,rubber),(-.43,.96,2.1,ivory),(-.305,.82,1.07,blue)]:
-    box(p+Y*h,w,.68 if h<-.8 else .177,l,m,-2.37)
-box(p+unit(-2.37+pi/2)*.76-Y*.29,.83,.16,.49,seam,-2.37)
-for i in range(2):box(p-Y*.203,.36 if i else .119,.022,.119 if i else .36,ivory,-2.37)
+    box(p+Y*h,w,.68 if h<-.8 else .177,l,m,-2.94)
+box(p+unit(-2.94+pi/2)*.76-Y*.29,.83,.16,.49,seam,-2.94)
+for i in range(2):box(p-Y*.203,.36 if i else .119,.022,.119 if i else .36,ivory,-2.94)
 for i in range(3):
-    q=unit(2.2+.103*i)*3.83
+    q=unit(.52+.103*i)*3.83
     disk(q-Y*.67,Y,.162,1.22,[red,ivory,orange][i])
     for h in (-1.16,-.24):disk(q+Y*h,Y,.174,.076,rubber)
     disk(q,Y,.046,.19,gold)
@@ -245,34 +255,31 @@ for i in range(8):disk(unit(i*tau/8)*.344-Y*.063,Y,.037,.046,steel,6)
 part='Interior'
 # Corner hardware, berth headboard, gas bottle cradle and buckles.
 for i in range(3):
-    a=2.2+.103*i
+    a=.52+.103*i
     for y in (-.98,-.38):
         disk(unit(a)*3.83+Y*y,Y,.173,.083,rubber)
         box(unit(a)*3.66+Y*y,.08,.1,.067,gold,a)
-for a in [1.39,2.89,-1.39,-.63]:
+for a in [1.73,2.89,-1.73,-.63]:
     for s in (-1,1):
         n=unit(a);u=unit(a+pi/2)
         for y in (-1.13,-.4):
             disk(n*3.055+u*.48*s+Y*y,n,.028,.047,rubber,6)
         box(n*3.51+u*.562*s-Y*1.24,.157,.12,.83,ink,a)
-a=-2.37;n=unit(a);u=unit(a+pi/2);p=n*3.21
+a=-2.94;n=unit(a);u=unit(a+pi/2);p=n*3.21
 for s in (-1,1):
     tube([p+u*s*.482+n*z+Y*y for y,z in [(-.58,.36),(-.15,.36),(-.091,.289),(-.091,-.71),(-.15,-.78),(-.58,-.78)]],.032,steel)
 box(p+n*.725-Y*.255,.78,.207,.37,ivory,a)
 box(p+u*.79+Y*.063,.689,.429,.11,ink,a)
 for j in range(14):
     box(p+u*(.52+j*.039)+Y*(.041+.096*sin(1.78*j)*exp(-.26*abs(j-6)))-n*.06,.024,.039,.018,mint,a)
-# Instanced pressure-rated pan heads. Unity places and aims the two local-space meshes.
-for part,scale in [('Optic',.68),('Projector',1)]:
+# Instanced pressure-rated pan heads. Unity places and aims the projector mesh.
+for part,scale in [('Projector',1)]:
     def lens(z,r,h,m):disk(Z*(z*scale),Z,r*scale,h*scale,m,24)
-    for z,r,h,m in [(-.083,.245,.335,ivory),(-.235,.251,.058,rubber),(-.29,.176,.052,steel),(.08,.269,.081,rubber),(.14,.254,.048,gold),(.181,.227,.067,ink),(.217,.17,.033,blue if part=='Optic' else glow),(.242,.139,.031,ink if part=='Optic' else ivory)]:
+    for z,r,h,m in [(-.083,.245,.335,ivory),(-.235,.251,.058,rubber),(-.29,.176,.052,steel),(.08,.269,.081,rubber),(.14,.254,.048,gold),(.181,.227,.067,ink),(.217,.17,.033,glow),(.242,.139,.031,ivory)]:
         lens(z,r,h,m)
     for i in range(8):
         v=X*cos(i*pi/4)+Y*sin(i*pi/4)
         disk((Z*.167+v*.241)*scale,Z,.012*scale,.019*scale,steel,6)
-        if part=='Optic':
-            disk((Z*.214+v*.191)*scale,Z,.019*scale,.019*scale,mint if i!=2 else red,8)
-    if part=='Optic':lens(.268,.093,.042,blue)
     box(Y*.255*scale,.43*scale,.044*scale,.68*scale,steel)
     for sign in (-1,1):
         box(X*(sign*.277*scale)-Y*.151*scale,.078*scale,.39*scale,.14*scale,rubber)
@@ -297,10 +304,16 @@ for name,(vertices,faces,ids) in parts.items():
         for loop in face.loop_indices:
             p=mesh.vertices[mesh.loops[loop].vertex_index].co
             uv.data[loop].uv=(p[(axis+1)%3],p[(axis+2)%3])
-    if name in ('Collision','Sleeve','Mount','Optic','Projector'):obj.hide_render=True
+    if name in ('Collision','Sleeve','Mount','Projector'):obj.hide_render=True
     print(name,len(faces))
 b.ops.object.select_all(action='SELECT')
+collision=b.data.objects['GEO-Collision']
+collision.select_set(False)
 b.ops.export_scene.fbx(filepath=str(res/'Nautilus.fbx'),use_selection=True,object_types={'MESH'},apply_scale_options='FBX_SCALE_ALL',bake_space_transform=True,axis_forward='-Z',axis_up='Y',bake_anim=False,add_leaf_bones=False)
+# Read/write is needed only for the small physics asset.
+b.ops.object.select_all(action='DESELECT')
+collision.select_set(True)
+b.ops.export_scene.fbx(filepath=str(res/'ShellPhysics.fbx'),use_selection=True,object_types={'MESH'},apply_scale_options='FBX_SCALE_ALL',bake_space_transform=True,axis_forward='-Z',axis_up='Y',bake_anim=False)
 scene.render.engine='CYCLES';scene.cycles.samples=5
 scene.render.resolution_x=960;scene.render.resolution_y=760;scene.render.resolution_percentage=100
 scene.world=b.data.worlds.new('Pelagic');scene.world.color=(.027,.093,.145)
@@ -314,7 +327,7 @@ def view(name,p,q,lens):
     b.ops.render.render(write_still=True)
 b.context.preferences.filepaths.save_version=0
 view('Preview',(-12,-16,4.3),(0,-.58,.89),33)
-for name in ('Collision','Sleeve','Mount','Optic','Projector'):b.data.objects['GEO-'+name].hide_set(True)
+for name in ('Collision','Sleeve','Mount','Projector'):b.data.objects['GEO-'+name].hide_set(True)
 # Save to a fresh path so Windows preview handlers cannot block Blender's rename.
 import tempfile,shutil
 with tempfile.TemporaryDirectory() as tmp:

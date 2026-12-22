@@ -33,6 +33,8 @@ namespace BelowTheSurface.Multiplayer
     [Serializable] internal struct DiverPose
     {
         public int id;
+        public byte armament, swing, costume;
+        public Vector3 spearPoint, spearDir;
         public int acknowledged, boardingRevision, crew;
         public string heldItem, intake, suitId;
         public int netLevel, fins, tanks, drive, sonar, vacuumFinish, ballast, stealth;
@@ -56,7 +58,7 @@ namespace BelowTheSurface.Multiplayer
     {
         public int manualTarget;
         public float anchorDown;
-        public Boats.DivingBell.Surveillance surveillance;
+        public Boats.DivingBell.LightBank lights;
         public Boats.CabinLock bellLock;
         public int bellOccupants;
         public float bellDepth, bellTarget;
@@ -82,6 +84,10 @@ namespace BelowTheSurface.Multiplayer
         public float solarOffset, stormStrength;
         public int floorSeed;
         public float time, weatherStart;
+        public byte front;
+        public int lightning;
+        public Vector3 bolt;
+        public float boltAt;
         public DiverPose[] divers;
         public CoopSession.DiveState dive;
         public FishSchool.FishPose[] fish;

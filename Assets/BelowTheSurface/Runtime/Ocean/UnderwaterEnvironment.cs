@@ -137,7 +137,7 @@ namespace BelowTheSurface.Ocean
             float angle = Mathf.Repeat(startHour / 24f + solar / (60f * Mathf.Max(.1f, dayMinutes)), 1f) * 360 - 90;
             float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.12f, .45f, altitude));
-            float brightness = Mathf.Lerp(.12f, 1, light) * Mathf.Lerp(1, .21f, OceanRenderer.Storm);
+            float brightness = Mathf.Lerp(.12f, 1, light) * Mathf.Lerp(1, (OceanRenderer.Active?OceanRenderer.Active.FrontLight:1), OceanRenderer.Storm);
             var rotation = Quaternion.Euler(angle, sunRotation.eulerAngles.y, 0);
             Vector3 toSun = rotation * Vector3.back;
             sun.transform.rotation = altitude < 0 ? Quaternion.Euler(angle + 180, sunRotation.eulerAngles.y, 0) : rotation;
@@ -151,7 +151,7 @@ namespace BelowTheSurface.Ocean
                     observer && observer.OpticOn ? litFogLimit : .033f;
                 // Let distance obscure the abyss while nearby objects keep their pigment.
                 float deep = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(40, 115, depth));
-                float storm = 1 + .4f * OceanRenderer.Storm;
+                float storm = 1 + (OceanRenderer.Active?OceanRenderer.Active.Mist:0) * OceanRenderer.Storm;
                 float density = Mathf.Min(limit, RenderSettings.fogDensity * storm);
                 float penetration = vision == 2 ? .68f : vision == 1 ? .78f :
                     observer && observer.OpticOn ? .82f : 1f;
@@ -201,12 +201,17 @@ namespace BelowTheSurface.Ocean
             RenderSettings.ambientGroundColor = Palette(new(.065f,.108f,.18f), new(.17f,.34f,.38f), new(.26f,.16f,.23f), new(.10f,.22f,.26f));
             sun.color = Color.Lerp(Color.Lerp(new Color(.46f,.68f,1), initialSunColor, day),
                 new Color(1,.57f,.29f), dusk);
-            sun.color = Color.Lerp(sun.color, new Color(.71f,.95f,.96f), gale);
-            sun.intensity = initialSunIntensity * Mathf.Lerp(.31f, 1.37f, day) * Mathf.Lerp(1,.18f,gale);
+            sun.color = Color.Lerp(sun.color, Color.Lerp(Color.white,(OceanRenderer.Active?OceanRenderer.Active.FrontColor:Color.white),.28f), gale);
+            sun.intensity = initialSunIntensity * Mathf.Lerp(.31f, 1.37f, day) * Mathf.Lerp(1,(OceanRenderer.Active?OceanRenderer.Active.FrontLight:1),gale);
         }
 
         private void Awake()
         {
+            if (sun)
+            {
+                var daylight = sun.GetUniversalAdditionalLightData();
+                daylight.renderingLayers = (uint)daylight.renderingLayers | Player.FirstPersonBodyVisuals.InstrumentLayer;
+            }
             initialAmbientMode = RenderSettings.ambientMode;
             initialFog = RenderSettings.fog;
             initialFogMode = RenderSettings.fogMode;
@@ -363,7 +368,7 @@ namespace BelowTheSurface.Ocean
             drift.z = wind.y;
             rain.transform.position = viewer.position + Vector3.up * 7 - new Vector3(wind.x, 0, wind.y) * (7f/17f);
             var emission = rain.emission;
-            emission.rateOverTime = 1750 * strength;
+            emission.rateOverTime = OceanRenderer.Active.Rain * strength;
             if (!rain.gameObject.activeSelf) rain.gameObject.SetActive(true);
             if (!rain.isPlaying) rain.Play();
             rainMaterial.SetFloat("_GaleStrength", strength);
@@ -471,7 +476,32 @@ namespace BelowTheSurface.Ocean
                     cameraData.antialiasing = quality == 2 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
                         quality == 1 ? AntialiasingMode.FastApproximateAntialiasing : originalAA;
                 UpdateDay(waveTime, underwater, depth, quality);
-                UpdateGale(underwater);
+                if(underwater && observer && observer.VoidWeight>0)
+                {
+                    float shadow=observer.VoidWeight;
+                    RenderSettings.fogColor=Color.Lerp(RenderSettings.fogColor,new Color(.002f,.004f,.01f),shadow);
+                    RenderSettings.fogDensity=Mathf.Lerp(RenderSettings.fogDensity,.54f,shadow);
+                    RenderSettings.ambientLight*=1-.96f*shadow;
+                    if(sun)sun.intensity*=1-.94f*shadow;
+                    if(opticalGrade)
+                    {
+                        opticalGrade.weight=1;
+                        opticalColor.postExposure.Override(Mathf.Lerp(vision==0?0:green?.84f:.47f,-3.3f,shadow));
+                    }
+                }
+                var weather=OceanRenderer.Active;
+                if(weather && !Boats.DivingBell.Sheltered(viewer.position))
+                {
+                    float flash=weather.Flash;
+                    if(flash>0 && sun) sun.intensity+=flash*(underwater?.12f:1.2f);
+                    RenderSettings.ambientLight+=new Color(.32f,.36f,.49f)*flash*(underwater?.13f:1);
+                    if(weather.Front==4 && OceanRenderer.Storm>0 && opticalGrade && (!observer || observer.VoidWeight==0))
+                    {
+                        opticalGrade.weight=Mathf.Max(opticalGrade.weight,OceanRenderer.Storm);
+                        opticalColor.postExposure.Override(Mathf.Lerp(vision==0?0:green?.84f:.47f,vision>0?.25f:-1.42f,OceanRenderer.Storm));
+                    }
+                }
+                UpdateGale(underwater || Boats.DivingBell.Sheltered(viewer.position));
             }
             wasUnderwater = underwater;
         }

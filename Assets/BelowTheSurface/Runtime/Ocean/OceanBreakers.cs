@@ -168,7 +168,7 @@ namespace BelowTheSurface.Ocean
         public void Update(OceanRenderer ocean, Vector3 eye, Wave[] waves, int quality)
         {
             float time = ocean.WaveTime;
-            if (!material || eye.y < ocean.Settings.waterLevel - 2 || OceanRenderer.Storm < .28f)
+            if (!material || Boats.DivingBell.Sheltered(eye) || eye.y < ocean.Settings.waterLevel - 2 || OceanRenderer.Storm < .28f)
             {
                 Clear();
                 return;

@@ -42,9 +42,19 @@
                     <ui:Label name="page"/>
                     <ui:Button name="next" text="Next" class="action"/>
                 </ui:VisualElement>
+                <ui:Button name="drives" text="Propellers" class="action hidden"/>
                 <ui:Button name="sell-all" class="action"/>
             </ui:VisualElement>
             <ui:Label name="note"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="rank-lesson" class="hidden">
+            <ui:VisualElement name="rank-card">
+                <ui:Label class="key" text="FIRST DIVE    /    OUTFITTER"/>
+                <ui:Label name="rank-title" text="How gear ranks work"/>
+                <ui:Label class="rank-copy" text="Each item has its own rank. Buy the next upgrade to raise it by one. Your diver level is separate."/>
+                <ui:Label class="rank-copy" text="Buy ranks in order. Check the row for what improves and any suit, boat or diver level you need first."/>
+                <ui:Button name="rank-next" text="Browse upgrades" class="action"/>
+            </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

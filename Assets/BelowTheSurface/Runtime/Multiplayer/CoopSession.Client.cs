@@ -422,10 +422,11 @@ namespace BelowTheSurface.Multiplayer
             };
             local.Interaction.OnlineFood = () => Send(new CoopInput { type = "food", revision = inventoryRevision, slot = local.Inventory.SelectedIndex });
             local.Interaction.OnlineVacuum = () => Send(new CoopInput { type = "takeVacuum" });
+            local.Interaction.OnlineSuction = () => Send(new CoopInput { type = "suction" });
             local.Interaction.OnlineAction = drop =>
             {
 
-                Send(new CoopInput { type = drop ? "drop" : "interact" });
+                Send(new CoopInput { type = drop ? "drop" : "interact", slot=local.Inventory.SelectedIndex });
             };
             school.StartReplica();
             if (!steam)
@@ -444,7 +445,7 @@ namespace BelowTheSurface.Multiplayer
             boat.Bell.Depth = Mathf.Max(Boats.DivingBell.Dock, state.bellDepth);
             boat.Bell.Direction = state.bellDirection;
             boat.Bell.Blocked = state.bellBlocked;
-            if (state.surveillance?.aim?.Length == 10 && state.surveillance.beam?.Length == 4) boat.Bell.Security = state.surveillance;
+            if (state.lights?.aim?.Length == 4 && state.lights.beam?.Length == 4) boat.Bell.Lights = state.lights;
             boat.Bell.Wreck=state.bellWreck;
             boat.Bell.shallow=state.shallow;
             boat.Bell.Pumping=state.draining;
@@ -508,6 +509,7 @@ namespace BelowTheSurface.Multiplayer
             lastWorldAt = Time.unscaledTime;
             if (OceanRenderer.Active)
             {
+                OceanRenderer.Active.Front = state.front;
                 OceanRenderer.Active.WeatherStart = state.weatherStart;
                 OceanRenderer.Active.SolarFrozen = state.solarFrozen;
                 OceanRenderer.Active.SolarOffset = state.solarOffset;
@@ -520,6 +522,7 @@ namespace BelowTheSurface.Multiplayer
                 if (pose.id == myId)
                 {
                     if (local.Profile.Suit.id != pose.suitId) local.Profile.EquipSuit(pose.suitId);
+                    ApplyTool(local,pose);
                     local.Profile.ReceiveOptic(pose.optic, pose.opticOn);
                     local.Profile.VacuumTaken = pose.vacuumTaken;
                     local.Motor.Hooked = pose.hooked;
@@ -606,6 +609,7 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Health.ApplyNetworkState(pose.health);
                 avatar.Nickname = pose.nickname;
                 if (avatar.Profile.Suit.id!=pose.suitId) avatar.Profile.EquipSuit(pose.suitId);
+                ApplyTool(avatar,pose);
                 avatar.Profile.ReceiveOptic(pose.optic, pose.opticOn);
                 avatar.Visuals.RemoteGear(pose.fins, pose.tanks, pose.drive, pose.sonar,
                     pose.vacuumFinish, pose.ballast, pose.stealth);
@@ -802,7 +806,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void DrawName(Camera view, Diver diver)
         {
-            if (diver == local || !diver.Root.activeInHierarchy || diver.Health.IsDead) return;
+            if (diver == impersonated || diver == local || !diver.Root.activeInHierarchy || diver.Health.IsDead) return;
             Vector3 head = diver.Body.position + Vector3.up * (diver.Motor.IsSwimming ? 1.6f : 2.15f);
             Vector3 screen = view.WorldToScreenPoint(head);
             if (screen.z <= 0 || (head - view.transform.position).sqrMagnitude > 625) return;
@@ -834,8 +838,10 @@ namespace BelowTheSurface.Multiplayer
         {
             if (server || !enabled) return;
             if (panel || local == null || local.Health.IsDead) return;
-            if (boat && boat.Bell.Watching) { boat.Bell.DrawSecurity(boat); return; }
+
             DrawCrew();
+            FieldHint();
+            DrawImpostor();
             if (showNetwork && socket != null && networkText != null)
             {
                 InteractionText.Draw(new Rect(16, Screen.height - 128, 960, 26), networkText, true);

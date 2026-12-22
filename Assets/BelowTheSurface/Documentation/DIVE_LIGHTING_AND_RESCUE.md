@@ -13,13 +13,15 @@ Begin in LoadingScreen for a hosted save or open OceanTest for a direct test. Us
 | Dive gear | Cost for this tier | Reach or effect | Active detection penalty |
 |---|---:|---|---:|
 | Basic headlamp | Free | Warm, narrow 12 m beam | +20% |
-| Harbor | $255 | Wider 25 m beam | +35% |
-| Ember | $1,550 | 40 m headlamp and close shoulder wash | +50% |
-| Glacier | $2,880 | 50 m and shoulder wash | +50% |
-| Royal | $8,250 | 60 m and shoulder wash | +50% |
-| Eclipse | $14,940 | 72 m and shoulder wash | +50% |
+| Harbor | $140 | Wider 25 m beam | +35% |
+| Ember | $850 | 40 m headlamp and close shoulder wash | +50% |
+| Glacier | $1,585 | 50 m and shoulder wash | +50% |
+| Royal | $4,540 | 60 m and shoulder wash | +50% |
+| Eclipse | $8,215 | 72 m and shoulder wash | +50% |
 | Green Night Vision | $1,100 | Green tint, grain and vignette | None |
 | Natural Color Night Vision | $6,000 | Clear color and increased visibility | None |
+
+In first person, held tools and suit pieces receive sunlight and a soft fill while the lamp is on. A close obstruction reduces the beam intensity until the path clears.
 
 Lights use the existing Silent Fins multiplier. Gear switched off adds no detection penalty. The diver keeps purchased equipment, mounted selection and power preference in the personal profile. Death turns power off while retaining the mount and ownership.
 

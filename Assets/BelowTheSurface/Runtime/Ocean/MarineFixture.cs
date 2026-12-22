@@ -46,6 +46,39 @@ namespace BelowTheSurface.Ocean
             }
         }
 
+        // Clipped corners and a chamfered rim for painted instrument housings.
+        // The viewing face is at p, with the backing extending along local +Z.
+        internal void Bezel(Vector3 p, Vector2 size, float depth, float clip, float bevel, Color tint)
+        {
+            float x = size.x*.5f, y = size.y*.5f;
+            Vector3 Corner(int i, float inset, float z)
+            {
+                float w=x-inset, h=y-inset, c=clip-.586f*inset;
+                Vector2 q = (i & 7) switch {
+                    0 => new(-w+c,h), 1 => new(w-c,h), 2 => new(w,h-c), 3 => new(w,-h+c),
+                    4 => new(w-c,-h), 5 => new(-w+c,-h), 6 => new(-w,-h+c), _ => new(-w,h-c)
+                };
+                return p + new Vector3(q.x,q.y,z);
+            }
+            Vector3 back = p+Vector3.forward*depth;
+            for (int i=0;i<8;i++)
+            {
+                var a=Corner(i,bevel,0); var b=Corner(i+1,bevel,0);
+                var c=Corner(i,0,bevel); var d=Corner(i+1,0,bevel);
+                var e=Corner(i,0,depth); var f=Corner(i+1,0,depth);
+                Quad(p,a,b,b,tint);
+                Quad(a,c,d,b,Color.Lerp(tint,Color.white,i==0?.26f:.075f));
+                Quad(c,e,f,d,Color.Lerp(tint,Rubber,.24f));
+                Quad(back,f,e,e,tint);
+            }
+        }
+
+        internal void Inlay(Vector3 a, Vector3 b, float width, Color tint)
+        {
+            var n = Vector3.Cross(Vector3.forward,b-a).normalized*(width*.5f);
+            Quad(a+n,b+n,b-n,a-n,tint);
+        }
+
         internal void Disc(Vector3 center, float radius, float thickness, Color tint, int sides = 12)
         {
             Vector3 back = center - Vector3.forward*thickness*.5f;

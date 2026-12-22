@@ -33,10 +33,10 @@ MonoBehaviour:
     displayName: Sovereign
     description: Amber lamp, navy canvas and luminous twin tanks.
     tier: 2
-    requiredLevel: 3
+    requiredLevel: 4
     requiredBoatTier: 1
     pressureBalanced: 0
-    price: 300
+    price: 140
     safeDepth: 32
     permittedDepth: 40
     resistance: 4
@@ -49,10 +49,10 @@ MonoBehaviour:
     displayName: Eclipse
     description: Sea-glass helm, twin reservoirs and reinforced joints.
     tier: 3
-    requiredLevel: 7
+    requiredLevel: 9
     requiredBoatTier: 1
     pressureBalanced: 0
-    price: 1500
+    price: 1150
     safeDepth: 120
     permittedDepth: 150
     resistance: 15
@@ -65,10 +65,10 @@ MonoBehaviour:
     displayName: Oracle
     description: Azure lenses, a tide crest and a gold pressure compensator.
     tier: 4
-    requiredLevel: 14
+    requiredLevel: 16
     requiredBoatTier: 1
     pressureBalanced: 0
-    price: 10500
+    price: 7200
     safeDepth: 210
     permittedDepth: 230
     resistance: 23
@@ -81,10 +81,10 @@ MonoBehaviour:
     displayName: Furnace
     description: Insulated violet mantle with gold-edged ceramic guards.
     tier: 5
-    requiredLevel: 24
+    requiredLevel: 25
     requiredBoatTier: 2
     pressureBalanced: 0
-    price: 17000
+    price: 15500
     safeDepth: 310
     permittedDepth: 330
     resistance: 33
@@ -97,10 +97,10 @@ MonoBehaviour:
     displayName: Prism
     description: Crystal crown, amethyst seals and powered ballast.
     tier: 6
-    requiredLevel: 33
+    requiredLevel: 36
     requiredBoatTier: 2
     pressureBalanced: 0
-    price: 32000
+    price: 30000
     safeDepth: 430
     permittedDepth: 450
     resistance: 45
@@ -113,10 +113,10 @@ MonoBehaviour:
     displayName: Hadal
     description: Violet winged helm and a closed oxygen loop.
     tier: 7
-    requiredLevel: 43
+    requiredLevel: 47
     requiredBoatTier: 2
     pressureBalanced: 1
-    price: 51000
+    price: 55000
     safeDepth: 450
     permittedDepth: 0
     resistance: 45
@@ -129,10 +129,10 @@ MonoBehaviour:
     displayName: Breakwater
     description: Crimson fins, three luminous tanks and an efficient oxygen loop.
     tier: 8
-    requiredLevel: 53
+    requiredLevel: 59
     requiredBoatTier: 2
     pressureBalanced: 1
-    price: 84000
+    price: 90000
     safeDepth: 450
     permittedDepth: 0
     resistance: 45

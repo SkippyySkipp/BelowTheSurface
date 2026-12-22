@@ -36,6 +36,8 @@ namespace BelowTheSurface.Player
                     installed = rank;
                     if (!model) return;
                     item = Instantiate(model, joint, false);
+                    var owner = joint.GetComponentInParent<FirstPersonBodyVisuals>();
+                    if (owner && !owner.ThirdPerson) ShadeGear(item.transform);
                     item.transform.SetLocalPositionAndRotation(offset, rotation);
                     item.transform.localScale = Vector3.one * scale;
                 }
