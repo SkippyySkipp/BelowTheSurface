@@ -136,6 +136,7 @@ public class FleetCheck : MonoBehaviour
                         Check(root.Q<Label>("product").text==BoatPrefab.HullName(page),"label "+page);
                         Check(root.Q<UnityEngine.UIElements.Image>("portrait").image==boat.HullPreview(page),"picture "+page);
                     }
+                    Check(!profile.CargoAction("bellBuy",0),"bell locked on Tidefin");
                     shop.Close();
                     Aim(Station.Gear);
                 }
@@ -145,7 +146,25 @@ public class FleetCheck : MonoBehaviour
                 Check(bought&&profile.Balance==previous-boat.HullCost(n),"buy "+tag);
                 if(!bought)boat.ReceiveHold(new BoatPrefab.Hold{crownfin=true,fleetTier=n>=3?n:0,rescueLevel=1});
             }
+            if(n==2)
+            {
+                Stand(0,-1.42f); Aim(Station.Gear);
+                var shop=profile.GetComponent<FishingHUD>();
+                shop.Show(true);
+                Write(shop,"section",System.Enum.Parse(Read(shop,"section").GetType(),"BoatGear"));
+                Write(shop,"page",1);
+                Call(shop,"Refresh");
+                Check(((VisualElement)Read(shop,"view")).Q<Label>("page").text=="2 / 2","boat gear bell page");
+                long beforeBell=profile.Balance;
+                Check(profile.CargoAction("bellBuy",0)&&boat.HasBell&&profile.Balance==beforeBell-boat.bellPrice,"bell purchase");
+                Check(!profile.CargoAction("bellBuy",0),"bell already owned");
+                Call(shop,"Refresh");
+                shop.Close();
+                boat.Bell.Display(boat);
+                Check(Read(boat.Bell,"model") is GameObject bellModel && bellModel && bellModel.transform.Find("Hatch"),"Nautilus model");
+            }
             boat.ReceiveHold(JsonUtility.FromJson<BoatPrefab.Hold>(JsonUtility.ToJson(boat.Storage)));
+            Check(boat.HasBell==(n>=2),"bell ownership "+tag);
             Check(boat.HullTier==n&&boat.Storage.hullTier==n&&boat.Storage.rescueLevel==1&&profile.Cargo.legacyCount==3,"save "+tag);
             Check(boat.HullPreview(n),"preview "+tag);
             Check(profile.CargoLimit==(n==1?35:40+10*(n-2)),"hold "+tag+" "+profile.CargoLimit);
@@ -224,6 +243,7 @@ public class FleetCheck : MonoBehaviour
             }
             Stand(w-.85f,-1.565f); Aim(Station.Rope);
             Stand(.48f,-1.88f); Aim(Station.Gear);
+            Check(!profile.CargoAction("bellMove",1),"anchor required for bell "+tag);
             Stand(-.435f,-1.871f); Aim(Station.Storage);
             Stand(-.194f,-1.85f); Aim(Station.Vacuum);
             Stand(w-1.157f,1.52f); Aim(Station.Market);
@@ -240,6 +260,26 @@ public class FleetCheck : MonoBehaviour
                 Write(peer,"FinishedStroke",false);
                 for(int j=0;j<213;j++)Call(session,"UpdateWinch");
                 Check(boat.AnchorDown==(cycle==0?1:0),"windlass stroke "+cycle+" "+tag);
+                if(cycle==0 && (n==3 || n>=14))
+                {
+                    Stand(.48f,-1.88f); Aim(Station.Gear);
+                    Check(profile.CargoAction("bellMove",1),"lower Nautilus "+tag);
+                    boat.Bell.Tick(boat,false);
+                    Check(boat.Bell.Depth>DivingBell.Dock && boat.Bell.Out,"bell deployed "+tag);
+                    boat.Bell.Tick(boat,true);
+                    Check(boat.Bell.Blocked && boat.Bell.Direction==0,"bell obstruction "+tag);
+                    Stand(.931f-w,1.62f); Aim(Station.Anchor);
+                    Write(peer,"FinishedStroke",false);
+                    Call(session,"UpdateWinch");
+                    Check(boat.AnchorDown==1 && boat.WinchDirection==0,"anchor interlock "+tag);
+                    boat.Bell.Tick(boat,false);
+                    Write(boat.Bell,"nextCommand",0f);
+                    Stand(.48f,-1.88f); Aim(Station.Gear);
+                    Check(profile.CargoAction("bellMove",-1),"retrieve Nautilus "+tag);
+                    for(int k=0;k<8;k++)boat.Bell.Tick(boat,false);
+                    Check(!boat.Bell.Out,"bell docked "+tag);
+                    Stand(.931f-w,1.62f); Aim(Station.Anchor);
+                }
             }
             peers.Remove(77);
             float mean=0,low=100,high=-100;
@@ -344,7 +384,7 @@ public class FleetCheck : MonoBehaviour
         boat.ReceiveHold(new BoatPrefab.Hold());
         Check(boat.HullTier==1 && !boat.HasWorkDeck,"restore");
         boat.LoadHold(save);
-        Check(boat.HullTier==total,"reload final");
+        Check(boat.HullTier==total&&boat.HasBell,"reload final ship with Nautilus");
         boat.ReceiveHold(new BoatPrefab.Hold());
         PlayerPrefs.DeleteKey(save+".cargo");PlayerPrefs.Save();
         Debug.Log("FLEET DONE "+checks+" checks, "+fails+" failed.");

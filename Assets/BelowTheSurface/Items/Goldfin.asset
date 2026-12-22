@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Goldfin
   description: A reef fish with a bright gold stripe. Keep it as a catch.
   icon: {fileID: 21300000, guid: 1a207da09f79a014e8b95e5442c8e6c7, type: 3}
-  heldModel: {fileID: 919132149155446097, guid: e1fa5504e1ae5a84baf0783e657da46c, type: 3}
+  heldModel: {fileID: 7332966182554475115, guid: cdc9e3d75c7078143bda7e4363a4f498, type: 3}
   gripOffset: {x: 0, y: -0.085, z: -0.089}
   gripAngles: {x: 0, y: -73, z: 0}
   heldScale: 0.65

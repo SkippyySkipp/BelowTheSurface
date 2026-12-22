@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Lantern Jaw
   description: Sell your catch at the boat market.
   icon: {fileID: 21300000, guid: b5d65b05815079849b053b1c71a69c6f, type: 3}
-  heldModel: {fileID: 919132149155446097, guid: 1dbaeef8ffe45224ebb6288cd1a8e1c9, type: 3}
+  heldModel: {fileID: 4256653499717669531, guid: d58838da7b0cc6b41aad95a201e65e7b, type: 3}
   gripOffset: {x: 0, y: -0.085, z: -0.087}
   gripAngles: {x: 0, y: -73, z: 0}
   heldScale: 0.62

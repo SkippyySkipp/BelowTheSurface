@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Reef Runner
   description: Sell your catch at the boat market.
   icon: {fileID: 21300000, guid: d664b3a954e20044daba448922f515e9, type: 3}
-  heldModel: {fileID: 919132149155446097, guid: ecde970deb5a7394b9da6818ba5a3ad0, type: 3}
+  heldModel: {fileID: 1467672816221792362, guid: 91fb8b2342ef6954492c81fae1ccf8cf, type: 3}
   gripOffset: {x: 0, y: -0.085, z: -0.087}
   gripAngles: {x: 0, y: -73, z: 0}
   heldScale: 0.62

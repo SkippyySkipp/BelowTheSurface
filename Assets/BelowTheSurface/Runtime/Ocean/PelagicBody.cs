@@ -11,7 +11,6 @@ namespace BelowTheSurface.Ocean
     internal sealed partial class PelagicBody : MonoBehaviour
     {
         private static Material paint;
-        private static int users;
         private Mesh mesh;
         internal static GameObject Create(int number, Transform parent)
         {
@@ -29,9 +28,10 @@ namespace BelowTheSurface.Ocean
                 gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var renderer = gameObject.AddComponent<MeshRenderer>();
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
-                if (!paint) paint = new Material(Resources.Load<Shader>("Pelagic"));
+                // The persistent material is shared with held, dropped and in-transit
+                // catches. Retiring a school must never destroy another fish's finish.
+                if (!paint) paint = Resources.Load<Material>("PelagicSkin");
                 renderer.sharedMaterial = paint;
-                users++;
             }
             mesh.name = name = PelagicCatalog.All[number-1].DisplayName;
             builder.Build(mesh,number-1);
@@ -41,13 +41,12 @@ namespace BelowTheSurface.Ocean
         {
             if (!mesh) return;
             Destroy(mesh);
-            if (--users == 0 && paint) Destroy(paint);
         }
 
         // Main-thread scratch buffers shared across the bounded school.
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
         private static readonly Sculpt builder = new();
-        private sealed class Sculpt
+        private sealed partial class Sculpt
         {
             private readonly List<Vector3> points = new(1800);
             private readonly List<Color32> colors = new(1800);
@@ -58,6 +57,15 @@ namespace BelowTheSurface.Ocean
             private int id,v;
             private bool lowerJaw;
             private Color back,side,belly,ink,accent,light;
+            // Keep complementary fins in the coral, amber and blue ranges as well.
+            private static float MarineHue(float hue)
+            {
+                hue = Repeat(hue, 1);
+                if (hue < .785f || hue > .975f) return hue;
+                return hue < .885f ? Lerp(.755f,.605f,(hue-.785f)/.1f) :
+                    Lerp(.106f,.018f,(hue-.885f)/.09f);
+            }
+
             private readonly float[] daylight = { .52f,.02f,.72f,.14f,.57f,.09f,.43f,.76f,.11f,.45f,.94f,.095f,
                 .055f,.60f,.55f,.49f,.88f,.52f,.69f,.04f,.02f,.12f,.66f,.135f,.39f };
             private readonly float[] midnight = { .56f,.73f,.79f,.095f,.61f,.98f,.59f,.68f,.41f,.78f,.01f,.70f,
@@ -359,15 +367,15 @@ namespace BelowTheSurface.Ocean
                 bool horror=kind.Horror;
                 // Variant names describe the main pigments. Family shifts keep
                 // siblings recognisable across a reef without identical palettes.
-                float hue=Repeat((horror ? midnight[v] : daylight[v]) + .025f*Sin(index*4.7f),1);
-                Color Dye(float shift,float sat,float value) => Color.HSVToRGB(Repeat(hue+shift,1),sat,value);
+                float hue = MarineHue((horror ? midnight[v] : daylight[v]) + .025f*Sin(index*4.7f));
+                Color Dye(float shift,float sat,float value) => Color.HSVToRGB(MarineHue(hue+shift),sat,value);
                 side=Dye(0,.79f,horror ? .4f : .94f);
                 back=Color.Lerp(shadow,side,horror ? .16f : .41f);
                 ink=Color.Lerp(back,shadow,.38f);
                 belly=Color.Lerp(side,new Color(.93f,.97f,1),horror ? .22f : .72f);
                 accent=Dye(.46f,.85f,horror ? .68f : 1);
                 light=horror ? (((v+index/25)%4) switch { 0 => new Color(1,.11f,.04f), 1=>new Color(.1f,1,.86f),
-                    2=>new Color(.88f,.22f,1), _=> new Color(1,.65f,.07f) }) : Dye(.4f,.60f,1);
+                    2=>new Color(.46f,.51f,1), _=> new Color(1,.65f,.07f) }) : Dye(.4f,.60f,1);
                 glow=.13f+.14f*(index/PelagicCatalog.PerBand)+.013f*v;
                 Trunk(); Fins(); Face(-1); Face(1);
                 if (kind.Has('L'))

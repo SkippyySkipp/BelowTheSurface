@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Ember Perch
   description: Sell your catch at the boat market.
   icon: {fileID: 21300000, guid: b6e0870c16cbf3d4197b7016b5a86a75, type: 3}
-  heldModel: {fileID: 919132149155446097, guid: 4afb074451cef494fa3c40fca9d389a4, type: 3}
+  heldModel: {fileID: 6647550750651837127, guid: 2f33288d9676bfb41973448a722f73f7, type: 3}
   gripOffset: {x: 0, y: -0.085, z: -0.087}
   gripAngles: {x: 0, y: -73, z: 0}
   heldScale: 0.62

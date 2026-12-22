@@ -70,7 +70,9 @@ Shader "BelowTheSurface/Pelagic"
                         pattern<7 ? abs(spots)*1.4 : pattern<8 ? cos(y*5+warp*3) :
                         pattern<9 ? .64*band+.6*spots : sin(y*22+bars*2);
                     float mask = smoothstep(.55,.74,mark)*(1-smoothstep(.73,.9,u));
-                    paint = lerp(paint,pattern<4 ? paint*.24 : paint.brg*.7+.12,mask);
+                    // Give turquoise scales gold stripes instead of magenta.
+                    half3 stripe = min(paint.g,paint.b) > paint.r*1.5 ? paint.gbr : paint.brg;
+                    paint = lerp(paint,pattern<4 ? paint*.24 : stripe*.7+.12,mask);
                     float2 q=float2(u*26,y*6);
                     float row=frac(q.y)-.5;
                     float scale=frac(q.x+.5*floor(q.y)-row*row*1.7);
