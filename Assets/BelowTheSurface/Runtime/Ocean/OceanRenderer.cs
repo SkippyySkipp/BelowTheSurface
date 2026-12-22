@@ -42,7 +42,7 @@ namespace BelowTheSurface.Ocean
         private readonly Vector4[] shapes = new Vector4[OceanWaveMath.ShaderWaveCount];
         private readonly Vector4[] motion = new Vector4[OceanWaveMath.ShaderWaveCount];
         private OceanBreakers breakers;
-        internal Transform Cockpit;
+        internal Boats.BoatPrefab Vessel;
 
         public OceanSettings Settings => settings;
         public float NetworkTimeOffset { get; set; }
@@ -52,7 +52,6 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Min(1)] private float calmSeconds = 300;
         [SerializeField, Min(15)] private float galeSeconds = 90;
         [SerializeField, Range(1, 4)] private float stormWaveScale = 2.65f;
-        [SerializeField, Range(0, 1)] internal float knockChance = .18f;
         internal float WeatherStart;
         internal float StormStrength = 1;
         // Solar time is separate from waves, weather and the network simulation clock.
@@ -183,7 +182,8 @@ namespace BelowTheSurface.Ocean
             properties ??= new MaterialPropertyBlock();
             properties.Clear();
             if (foamTexture) properties.SetTexture("_BreakerFoam", foamTexture);
-            if (Cockpit) properties.SetMatrix("_CockpitWorldToLocal", Cockpit.worldToLocalMatrix);
+            if (Vessel) properties.SetMatrix("_CockpitWorldToLocal", Vessel.transform.worldToLocalMatrix);
+            properties.SetVector("_FleetHull", Vessel ? Vessel.OceanFootprint : Vector4.zero);
             properties.SetColor(ShallowColorId, settings.shallowColor);
             properties.SetColor(DeepColorId, settings.deepColor);
             properties.SetColor(FoamColorId, settings.foamColor);

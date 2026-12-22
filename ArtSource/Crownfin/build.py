@@ -2,10 +2,11 @@
 from pathlib import Path
 from importlib.util import spec_from_file_location,module_from_spec
 from math import sin,cos,pi
-spec=spec_from_file_location("loft",Path(__file__).resolve().parents[1]/"Tidefin/build.py")
-b=module_from_spec(spec)
-b.ship_source=__file__
-spec.loader.exec_module(b)
+if "b" not in globals():
+    spec=spec_from_file_location("loft",Path(__file__).resolve().parents[1]/"Tidefin/build.py")
+    b=module_from_spec(spec)
+    b.ship_source=__file__
+    spec.loader.exec_module(b)
 V,X,Y,Z=b.V,b.X,b.Y,b.Z
 beam,rod,tube,cord,group=b.beam,b.rod,b.tube,b.cord,b.group
 gold,bronze,iron,cream=b.gold,b.bronze,b.iron,b.cream
@@ -168,4 +169,5 @@ def studio():
     cam.data.lens=59
     return water
 b.staging=studio
-b.deliver()
+if __name__=="__main__":
+    b.deliver()

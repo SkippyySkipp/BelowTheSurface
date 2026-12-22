@@ -6,7 +6,7 @@ Begin in LoadingScreen for a hosted save or open OceanTest for a direct test. Us
 
 - Open **Upgrades → Dive gear**. The existing net, weights and Silent Fins remain on page 2. Page 3 covers sonar, propulsion, salvage and cargo. Pages 4 and 5 cover headlamps. Page 6 covers goggles. Buy tiers in order within each category. Buying an optic mounts it with power off. Use Equip or Unequip to swap anything you own. The helmet has one mount.
 - **F** toggles a mounted lamp. **N** toggles goggles. **G** uses the selected item. With the first-aid kit equipped, you can also left-click during gameplay to heal.
-- **E** operates a switch while looking at it from the deck. Tidefin has one at the bow lantern post. Crownfin has two beneath the weather radio beside the port rail. The amber switch controls the deck and the cyan one controls the hull lights.
+- **E** operates a switch while looking at it from the deck. Tidefin and Crownfin have one switch at the bow lantern post. From Minnow onward, find the generator aft of the port steps. The amber lever controls deck lighting and the cyan lever controls the underwater beams.
 - **Tap E** during a grab. The prompt counts accepted presses. A teammate can equip a fishing net, aim at the blacktip within 4.5 m and press **E** to free the diver. Manual and automatic winch retrieval take priority over a grab.
 - **Q** drops a selected fish. Predators can break off a pursuit to eat it. Selected fish food retains its existing scatter action.
 
@@ -23,7 +23,7 @@ Begin in LoadingScreen for a hosted save or open OceanTest for a direct test. Us
 
 Lights use the existing Silent Fins multiplier. Gear switched off adds no detection penalty. The diver keeps purchased equipment, mounted selection and power preference in the personal profile. Death turns power off while retaining the mount and ownership.
 
-| Crownfin · Boat gear page 2 | Cost for this tier | Total bonus on stored fish |
+| Crownfin and above · Boat gear page 2 | Cost for this tier | Total bonus on stored fish |
 |---|---:|---:|
 | Refrigeration 1 | $750 | 5% |
 | Refrigeration 2 | $1,800 | 10% |
@@ -34,7 +34,7 @@ The buyer pays for shared refrigeration. Each diver retains their own catch. Sel
 ## What changed
 
 - Sunlight falls off smoothly through the depth bands. The seabed and kelp respond to nearby beams. Crystal light, lava, luminous creatures and biome colors remain. Green Gale reduces sky, deck and underwater light using the existing storm clock. Wave physics, green rain, outlines and storm sale values are unchanged.
-- Tidefin's existing hanging lantern and both additional Crownfin stern lanterns now provide controllable deck light. Crownfin has three downward-facing discs, independent controls and a receiver that flashes and beeps once nearby during the last 30 seconds of natural calm. Forcing a gale skips the countdown. Ending it starts a fresh calm period.
+- The deck circuit powers Tidefin's hanging lantern and both additional Crownfin stern lanterns. Three downward-facing lamps unlock on Minnow. From Crownfin onward the weather receiver flashes and beeps once nearby during the last 30 seconds of natural calm. Forcing a gale skips the countdown. Ending it starts a fresh calm period.
 - The blacktip has an articulated jaw and a timed rolling tow with bubbles, struggling arms, a bite sound and restrained camera motion. Rattlejaw clicks and pursues faster, then briefly restricts movement. The angler retains its illuminated lure, stalking, dodge window, committed charge and victim-only impact.
 - Manual and death drops reuse the existing inventory and flopping visuals. Host feeding tracks the original drop ID and consumes one specimen per feeding. Players can recover remaining fish. Nets, upgrades and stored fish stay protected.
 - Unlock All Gear and Reset Personal Upgrades include both lighting categories. Use **F3** during a dive while signed into the authorized Steam account. **Diver** controls God Mode, air, health, travel and swim speed. **Progress** changes saved money, level and gear. **World** controls shared weather, time (24-hour HH:mm), the day cycle and fish spawning.
@@ -48,10 +48,10 @@ The buyer pays for shared refrigeration. Each diver retains their own catch. Sel
 | Resources/ExpeditionGear | Actual range and pricing for the [equipment tracks](EXPEDITION_GEAR.md) |
 | Ocean Environment · UnderwaterEnvironment | Natural Light curve in metres, Lit Fog Limit, day length and start hour |
 | Ocean · OceanRenderer | Calm and gale seconds. Developer controls still adjust storm strength, solar time and clock freezing |
-| Boat · BoatPrefab | Crownfin floodlight range, angle, brightness and tint |
+| Boat · BoatPrefab | Minnow and larger hulls' floodlight range, angle, brightness and tint |
 | Ocean populations · FishSchool | Shark and eel detection, damage multipliers, hold time, escape presses, tow speed, net rescue reach, latch duration, mobility, drop attraction, feeding time, distraction chance, encounter intervals and angler settings |
 
-The default blacktip hold ends after 8 accepted presses or 8 seconds. The eel releases after 3 presses or 2 seconds. Escape input has a short host cooldown. Low graphics keeps the hardware visible, skips beam mist and shoulder wash, uses one hull spotlight and two Crownfin deck lights, and culls distant sources sooner. Added lighting uses no real-time shadows.
+The default blacktip hold ends after 8 accepted presses or 8 seconds. The eel releases after 3 presses or 2 seconds. Escape input has a short host cooldown. Low graphics keeps the hardware visible, skips beam mist and shoulder wash, uses one hull spotlight and up to two deck lights, and culls distant sources sooner. Added lighting uses no real-time shadows.
 
 ## Networking and saves
 

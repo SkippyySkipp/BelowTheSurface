@@ -1,0 +1,159 @@
+{
+  "piece": "Expedition ships, tiers 14–18",
+  "type": "boat",
+  "reference": "Iceblink swim steps and the existing stylized fleet, with carved hulls, ribbed sails, a crimson alien dreadnought and a violet alien flagship",
+  "view": {
+    "usual_m": 0.8,
+    "nearest_m": 0.4,
+    "display": "screen1080"
+  },
+  "tris_budget": 190000,
+  "bevel_tiers_mm": {
+    "primary": 6,
+    "secondary": 4,
+    "small": 2
+  },
+  "key_dims": {
+    "deck": 60,
+    "waterline": -260,
+    "boarding_opening": 1680,
+    "clear_aisle": 1400
+  },
+  "parts": [
+    {
+      "name": "Brasswake",
+      "role": "hull",
+      "count": 1,
+      "size": [
+        6680,
+        20380,
+        1934
+      ],
+      "made": "wood",
+      "build": "loft",
+      "attach_to": "free",
+      "shape": {
+        "rake_deg": 24
+      },
+      "edges": [
+        {
+          "where": "rail",
+          "tier": "secondary"
+        },
+        {
+          "where": "joint",
+          "tier": "sharp"
+        }
+      ],
+      "notes": "Nominal model envelope before 1.3x scene scaling. Custom marine dimensions outside furniture templates. Bow 10.45, stern 9.93, clear space around the house 1.39, aft work area 3.66. Deckhouse with gallery, braced funnels, outboard paddle boxes and gilt sunbursts."
+    },
+    {
+      "name": "Koiwind",
+      "role": "hull",
+      "count": 1,
+      "size": [
+        7300,
+        22920,
+        1934
+      ],
+      "made": "wood",
+      "build": "loft",
+      "attach_to": "free",
+      "shape": {
+        "rake_deg": 24
+      },
+      "edges": [
+        {
+          "where": "rail",
+          "tier": "secondary"
+        },
+        {
+          "where": "joint",
+          "tier": "sharp"
+        }
+      ],
+      "notes": "Nominal model envelope before 1.3x scene scaling. Custom marine dimensions outside furniture templates. Bow 11.72, stern 11.2, clear space around the house 1.55, aft work area 4.16. Curved temple eaves, battened fan sails on the outer rails and house, tasselled lamps."
+    },
+    {
+      "name": "Manta",
+      "role": "hull",
+      "count": 1,
+      "size": [
+        7840,
+        25310,
+        1714
+      ],
+      "made": "cast_metal",
+      "build": "loft",
+      "attach_to": "free",
+      "shape": {
+        "rake_deg": 24
+      },
+      "edges": [
+        {
+          "where": "rail",
+          "tier": "secondary"
+        },
+        {
+          "where": "joint",
+          "tier": "sharp"
+        }
+      ],
+      "notes": "Nominal model envelope before 1.3x scene scaling. Custom marine dimensions outside furniture templates. Bow 13.36, stern 11.95, clear space around the house 1.55, aft work area 4.37. Wide delta fins, outboard jets, clipped white bow and tapered wraparound glazing."
+    },
+    {
+      "name": "Hadal",
+      "role": "hull",
+      "count": 1,
+      "size": [
+        8740,
+        27770,
+        1934
+      ],
+      "made": "cast_metal",
+      "build": "loft",
+      "attach_to": "free",
+      "shape": {
+        "rake_deg": 24
+      },
+      "edges": [
+        {
+          "where": "rail",
+          "tier": "secondary"
+        },
+        {
+          "where": "joint",
+          "tier": "sharp"
+        }
+      ],
+      "notes": "Nominal model envelope before 1.3x scene scaling. Custom marine dimensions outside furniture templates. Bow 14.04, stern 13.73, clear space around the house 1.88, aft work area 5.96. Glossy obsidian hull blades, jagged crimson dorsal fins and a split magnetic cradle suspending an alien heart."
+    },
+    {
+      "name": "Solstice",
+      "role": "hull",
+      "count": 1,
+      "size": [
+        9560,
+        30770,
+        1934
+      ],
+      "made": "cast_metal",
+      "build": "loft",
+      "attach_to": "free",
+      "shape": {
+        "rake_deg": 24
+      },
+      "edges": [
+        {
+          "where": "rail",
+          "tier": "secondary"
+        },
+        {
+          "where": "joint",
+          "tier": "sharp"
+        }
+      ],
+      "notes": "Nominal model envelope before 1.3x scene scaling. Custom marine dimensions outside furniture templates. Bow 15.91, stern 14.86, clear space around the house 2.04, aft work area 6.58. Gilded violet armillary, luminous amethyst membrane wings and a crystal spire."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Below The Surface Development Guide
 
-This project keeps game-specific content under `Assets/BelowTheSurface/`. The test scene is `Assets/BelowTheSurface/Scenes/OceanTest.unity`. Use **Below The Surface → Build Ocean and Boats** after regenerating boat FBX files or when you intentionally want to rebuild the generated profiles, prefabs, and test scene.
+This project keeps game-specific content under `Assets/BelowTheSurface/`. The test scene is `Assets/BelowTheSurface/Scenes/OceanTest.unity`. Unity imports the boat models automatically. **Below The Surface → Build Ocean and Boats** replaces the test scene, so use it only for an intentional rebuild.
 
 ## Modify the ocean
 
@@ -20,29 +20,11 @@ In a gale, `OceanBreakers` searches for compressed crests above **Crest Foam Thr
 
 ## Edit and import boats from Blender
 
-Boat dimensions use metres. The playable Research & Diving Boat is approximately 15.5 m long and 5.15 m wide. Its editable source is:
-
-`Assets/BelowTheSurface/Models/Boats/ResearchDivingBoat.blend`
-
-Its focused generator is `Assets/BelowTheSurface/Blender/generate_research_diving_boat.py`. Run it in Blender's Scripting workspace, or regenerate from PowerShell with:
-
-```powershell
-& "C:\Program Files\Blender Foundation\Blender 4.3\blender.exe" --background --python "D:\BelowTheSurface\Assets\BelowTheSurface\Blender\generate_research_diving_boat.py"
-```
-
-FBX exports use `-Z Forward`, `Y Up`, metres, applied modifiers, and no embedded textures. Save the `.blend`, export the matching `.fbx` beside it, let Unity import, then run the content builder menu command.
-
-The Research & Diving Boat's important collision objects use names that the builder recognizes:
-
-- `Main_Deck_Walkable`, `Lower_Rooms_Floor`, `Upper_Deck_Walkable_*`, `Captain_Cabin_Floor`, `Rear_Diving_Platform`, and `Upper_Deck_Stair_*` receive fitted high-friction deck colliders.
-- `Lower_*`, `Interior_Partition_*`, and `Captain_*` structural pieces receive fitted wall/ceiling colliders.
-- Objects containing `Rail`, `Storage`, `Locker`, `Cabinet`, `Console`, `Table`, `Bunk`, or `Bench` receive simple optimized box colliders.
-
-Keep doorways as actual gaps between wall objects. Avoid a single solid cabin cube if a room should be accessible. Inspect the generated prefab after import and confirm deck height, door clearance, stairs, player spawns, and buoyancy-point positions.
+The Tidefin prefab supplies the shared rig for the 18 playable boats. Tidefin and Crownfin use the original skiff deck. Minnow through Solstice use a low deck with boarding steps on each side. See [the boat exporter](ArtSource/Fleet/README.md) for the Blender commands, shared vessel catalog and play tests.
 
 ## Tune boat buoyancy
 
-Select a Boat Profile in `Assets/BelowTheSurface/Settings/Ocean/`.
+Select `Assets/BelowTheSurface/Settings/Ocean/TidefinProfile.asset`.
 
 - **Mass** is kilograms.
 - **Center Of Mass** should usually be below the waterline.
@@ -81,7 +63,7 @@ Controls are:
 
 - WASD: walk or swim.
 - Space: jump or swim upward.
-- Left Ctrl or C: swim downward.
+- Shift or C: swim downward.
 - Escape: release cursor.
 - Left click in the Game view: recapture cursor.
 

@@ -8,27 +8,25 @@
 
 Controls: **WASD** moves, **Mouse** looks, **Space** jumps, and **Esc** releases the cursor.
 
-The player begins on the aft working deck of the Research & Diving Boat. Walk through the lower rooms, use the internal stairs and upper deck, and step from the stern diving platform to test swimming. **Space** swims upward; **Left Ctrl** or **C** swims downward. Health, oxygen, and depth appear at the top right. Press **I** for inventory, **1–8** to select, and **G** to use the selected item. With the first-aid kit equipped, left-click during gameplay to heal. Holding the button or clicking in a menu should never consume another kit. Wait through several wave cycles and verify the character remains grounded while the boat rocks. Horizontal position and yaw are intentionally locked in this prototype; buoyancy still controls vertical motion, pitch, and roll.
+A fresh crew starts on Tidefin. Verify all 18 pages under Boat upgrades. Buy Crownfin for $12,000, then Minnow for $18,000. Each following hull costs $6,000 more and adds another 10 slots per diver. Try skipping a hull, reloading a purchase and joining as a second client with the same build. Check that owned Windward and Undertow saves load as Minnow and Sunskip respectively. Early prototype numbers without ownership should load as Crownfin.
+
+Board the first two skiffs over either gunwale. On tiers 3–18 swim up to the open steps halfway down either side and hold **Space**. Release midway and try again. Walk down the center from the cabin to the bow. Aim at the port drum and hold **E** to drop the anchor. Release and hold again to raise. On Iceblink and tiers 14–18, walk around the cabin on both sides. On Hadal and Solstice, check the stern supports and make sure the external blades and sails leave both swim steps clear. Check the opposite rescue reel, the four spawn points, and both boarding openings during a gale. Check the weather receiver and single bow light switch on Crownfin. On Minnow and up, press **E** on each generator lever independently. Verify the amber deck lamps and the cyan underwater lights, including their saved state.
+
+**Space** swims upward and **Shift** or **C** swims downward. Health, oxygen, and depth appear at the top right. Press **I** for inventory, **1–8** to select, and **G** to use the selected item. With the first-aid kit equipped, left-click during gameplay to heal. Holding the button or clicking in a menu should never consume another kit. Wait through several wave cycles and verify the character remains grounded while the boat rocks. Horizontal position and yaw are intentionally locked in this prototype; buoyancy still controls vertical motion, pitch, and roll.
 
 ## Useful assets
 
 - Ocean region: `Settings/Ocean/CoastalShelf.asset`
 - Ocean material: `Materials/Ocean/StylizedOcean.mat`
-- Boat prefabs: `Prefabs/Boats/`
-- Editable Blender sources and FBX exports: `Models/Boats/`
-- Blender regeneration script: `Blender/generate_boats.py`
+- The shared boat prefab is `Prefabs/Boats/Tidefin.prefab`.
+- Both FBX models are in `Models/Boats/`.
+- The Blender exporter lives at `ArtSource/Fleet/build.py` in the repository.
 
 Edit the Coastal Shelf asset while the scene is running to tune wave height, frequency, speed, water colors, opacity, foam, reflection strength, or underwater fog. `WaterHeightSampler.Sample(worldPosition)` returns synchronized CPU-side height, normal, and vertical velocity for later swimming and vehicle physics.
 
 ## Regenerate content
 
-With Blender 4.3 or newer available on the command line, run:
-
-```powershell
-& "C:\Program Files\Blender Foundation\Blender 4.3\blender.exe" --background --python "D:\BelowTheSurface\Assets\BelowTheSurface\Blender\generate_boats.py"
-```
-
-Then allow Unity to reimport and choose **Below The Surface → Build Ocean and Boats**. The builder is idempotent and recreates materials, profiles, prefabs, and the OceanTest scene without touching the existing SampleScene or main-menu work.
+Use the [boat export instructions](../../../ArtSource/Fleet/README.md). Unity reimports the models when their files change. The editor's Build Ocean and Boats command replaces the test scene and uses the existing Tidefin prefab.
 
 ## Performance target
 

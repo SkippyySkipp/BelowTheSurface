@@ -1,0 +1,214 @@
+using System.Collections.Generic;
+using BelowTheSurface.Inventory;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace BelowTheSurface.Boats
+{
+    // One visual per active diver. Rescue authority and speed stay with the crew's boat.
+    internal sealed class RescueLine
+    {
+        internal static readonly string[] Grades = { "Hemp", "Double braid", "Aramid", "Armored" };
+        static readonly Color32[] Core = { new(146,78,36,255), new(15,77,85,255), new(215,57,15,255), new(14,33,47,255) };
+        static readonly Color32[] Trace = { new(213,147,76,255), new(254,221,170,255), new(255,201,143,255), new(42,234,224,255) };
+        static readonly Color32[] Edge = { new(111,60,30,255), new(36,148,145,255), new(47,25,19,255), new(221,146,50,255) };
+
+        // The rope station is at the life ring. Pay out over the cap rail aft of it.
+        internal static Vector3 Mount(BoatPrefab boat) =>
+            boat.Bow(true) + boat.transform.TransformVector(boat.HasWorkDeck
+                ? new Vector3(-.065f,-.097f,-.235f) : new Vector3(-.116f,.144f,-.235f));
+        internal static Vector3 Lead(BoatPrefab boat) =>
+            Mount(boat) + boat.transform.TransformVector(.06f,.054f + .009f * Grade(boat),0);
+        internal static int Grade(BoatPrefab boat) => Mathf.Clamp(boat.Level(3), 0, Grades.Length - 1);
+
+        const int Sides = 12, Stride = Sides + 1, Rings = 64;
+        readonly List<Vector3> path = new(Rings);
+        readonly List<Vector3> vertices = new(Rings * Stride);
+        readonly List<Vector3> normals = new(Rings * Stride);
+        readonly List<Vector2> uv = new(Rings * Stride);
+        readonly int[] triangles = new int[(Rings-1)*Sides*6];
+        readonly Vector2[] circle = new Vector2[Stride];
+        readonly Mesh mesh;
+        readonly MeshRenderer line;
+        readonly Material braid;
+        Transform snap;
+        int grade = -1;
+        float radius, tension;
+
+        internal RescueLine(Transform body)
+        {
+            line = new GameObject("Rescue line").AddComponent<MeshRenderer>();
+            line.transform.SetParent(body, false);
+            line.shadowCastingMode = ShadowCastingMode.Off;
+            braid = new Material(Resources.Load<Shader>("RescueBraid"));
+            line.sharedMaterial = braid;
+            mesh = new Mesh { name = "Braided lifeline" };
+            mesh.MarkDynamic();
+            line.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+            for (int j = 0; j <= Sides; j++)
+            {
+                float a = j * (2 * Mathf.PI / Sides);
+                circle[j] = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+            }
+            int k = 0;
+            for (int i = 0; i < Rings-1; i++)
+                for (int j = 0; j < Sides; j++)
+                {
+                    int a = i * Stride + j, b = a + Stride;
+                    triangles[k++] = a; triangles[k++] = a+1; triangles[k++] = b;
+                    triangles[k++] = b; triangles[k++] = a+1; triangles[k++] = b+1;
+                }
+        }
+
+        void Begin(BoatPrefab boat, bool clipped)
+        {
+            path.Clear();
+            int next = Grade(boat);
+            if (grade != next)
+            {
+                grade = next;
+                radius = .010f + .0016f * grade;
+                braid.SetColor("_Core", Core[grade]);
+                braid.SetColor("_Trace", Trace[grade]);
+                braid.SetColor("_Edge", Edge[grade]);
+                braid.SetFloat("_Grade", grade);
+                if (snap) Object.Destroy(snap.gameObject);
+                snap = null;
+            }
+            if (clipped && !snap)
+                snap = Object.Instantiate(TackleCatalog.Current.snaps[grade].model, line.transform, false).transform;
+            if (snap && snap.gameObject.activeSelf != clipped) snap.gameObject.SetActive(clipped);
+        }
+
+        public void Hide()
+        {
+            if (line) line.enabled = false;
+            if (snap && snap.gameObject.activeSelf) snap.gameObject.SetActive(false);
+            tension = 0;
+        }
+
+        public void Dispose()
+        {
+            if (line) Object.Destroy(line.gameObject);
+            Object.Destroy(mesh);
+            Object.Destroy(braid);
+        }
+
+        public void Tether(BoatPrefab boat, Vector3 belt, Quaternion posture, bool swimming, bool pulling)
+        {
+            Begin(boat, true);
+            tension = Mathf.MoveTowards(tension, pulling ? 1 : 0, Time.deltaTime * 3.8f);
+            Vector3 lead = Lead(boat), outboard = boat.transform.right;
+            Vector3 delta = lead - belt;
+            float distance = delta.magnitude;
+            Vector3 side = posture * new Vector3(.72f,0,-.694f);
+            // Swing the swivel under load, keeping the ferrule clear of the suit and mask.
+            Vector3 aim = Vector3.ClampMagnitude(delta, 1);
+            Vector3 axis = (side * 1.18f + aim * (.66f + .34f*tension) +
+                            Vector3.down * (swimming ? .07f : .34f)).normalized;
+            snap.SetPositionAndRotation(belt, Quaternion.LookRotation(
+                Vector3.ProjectOnPlane(Vector3.Cross(side, posture * Vector3.up),axis), axis) * Quaternion.Euler(0,36,0));
+            Vector3 socket = snap.TransformPoint(0,.164f,0);
+            Add(socket);
+
+            // Slack drifts with the current. Ease it out during hand-over-hand or emergency retrieval.
+            float slack = Mathf.Min(distance * .24f, swimming ? 1.2f : .34f) * (1 - .92f*tension);
+            Vector3 bow = Vector3.down * slack;
+            if (swimming)
+                bow += new Vector3(.36f*Mathf.Sin(Time.time*.82f),0,.28f*Mathf.Cos(Time.time*.61f))*slack;
+            Vector3 rail = swimming ? lead + outboard*.28f - boat.transform.up*.14f : lead;
+            Vector3 span = rail - socket;
+            Vector3 a = socket + axis * Mathf.Min(.24f, distance*.32f);
+            Vector3 b = rail - span*.24f + bow;
+            if (swimming) b += outboard * Mathf.Min(distance*.22f,.42f);
+            // Fixed work even on very deep dives. Cluster rings near each end.
+            int steps = Mathf.Clamp(Mathf.CeilToInt(distance*4), 16, 52);
+            for (int i=1; i<=steps; i++)
+            {
+                float t = Mathf.SmoothStep(0,1,i/(float)steps), u = 1-t;
+                Add(u*u*u*socket + 3*u*u*t*a + 3*u*t*t*b + t*t*t*rail);
+            }
+            if (swimming)
+                Bend(rail + boat.transform.up*.18f, lead, 8);
+            Draw(posture * Vector3.forward);
+        }
+
+        // This short feed is fixed in hull space and rebuilt only on a crew upgrade.
+        public void Windlass(BoatPrefab boat, Renderer winch)
+        {
+            Begin(boat, false);
+            Transform hull = boat.transform;
+            Vector3 start = Mount(boat) + hull.TransformVector(-.058f,.046f,0);
+            Vector3 drum = winch.bounds.center + hull.TransformVector(-.054f,.067f,0);
+            Add(start);
+            Bend(start + hull.TransformVector(-.078f,0,.024f),
+                start + hull.TransformVector(-.084f,-.049f,.075f), 7);
+            Bend(drum + hull.TransformVector(0,.04f,-.11f), drum, 7);
+            Draw(hull.up);
+        }
+
+        public void Haul(BoatPrefab boat, Vector3 lead, Vector3 start, Vector3 end, Quaternion pose)
+        {
+            Begin(boat, false);
+            Add(lead);
+            Add(start);
+            Add(end);
+            Bend(end + pose * new Vector3(.07f,.03f,-.10f), end + pose * new Vector3(.10f,-.11f,-.11f), 8);
+            Add(end + pose * new Vector3(.13f,-.59f,-.08f));
+            Draw(pose * Vector3.right);
+        }
+
+        void Bend(Vector3 control, Vector3 end, int steps)
+        {
+            Vector3 start = path[path.Count-1];
+            for (int i=1; i<=steps; i++)
+            {
+                float t=i/(float)steps;
+                Add(Vector3.Lerp(Vector3.Lerp(start,control,t), Vector3.Lerp(control,end,t), t));
+            }
+        }
+
+        void Add(Vector3 point)
+        {
+            if (path.Count == 0 || (point-path[path.Count-1]).sqrMagnitude > .000001f)
+                path.Add(point);
+        }
+
+        void Draw(Vector3 normal)
+        {
+            vertices.Clear();
+            normals.Clear();
+            uv.Clear();
+            Matrix4x4 local = line.transform.worldToLocalMatrix;
+            float metres = 0;
+            for (int i=0; i<path.Count; i++)
+            {
+                Vector3 incoming = i==0 ? Vector3.zero : path[i]-path[i-1];
+                Vector3 outgoing = i==path.Count-1 ? Vector3.zero : path[i+1]-path[i];
+                metres += incoming.magnitude;
+                Vector3 tangent = incoming.normalized + outgoing.normalized;
+                if (tangent.sqrMagnitude < .0001f) tangent = outgoing;
+                tangent.Normalize();
+                // Transport the cross section around bends without a flip at vertical.
+                normal = Vector3.ProjectOnPlane(normal,tangent);
+                if (normal.sqrMagnitude < .0001f)
+                    normal = Vector3.Cross(tangent, Mathf.Abs(tangent.y) < .95f ? Vector3.up : Vector3.right);
+                normal.Normalize();
+                Vector3 cross = Vector3.Cross(tangent,normal);
+                for (int j=0; j<=Sides; j++)
+                {
+                    Vector3 n = normal*circle[j].x + cross*circle[j].y;
+                    vertices.Add(local.MultiplyPoint3x4(path[i]+n*radius));
+                    normals.Add(local.MultiplyVector(n));
+                    uv.Add(new Vector2(j/(float)Sides, metres/(radius*8)));
+                }
+            }
+            mesh.Clear();
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(triangles, 0, (path.Count-1)*Sides*6, 0);
+            line.enabled = true;
+        }
+    }
+}

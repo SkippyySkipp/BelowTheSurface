@@ -8,21 +8,22 @@ from mathutils import Vector as V, Matrix
 
 here = Path(__file__).resolve().parent
 assets = here.parents[1] / 'Assets/BelowTheSurface'
-gear = assets / 'Models/Expedition'
+prefix = 'Tackle' if '--tackle' in sys.argv else 'Dive'
+gear = assets / ('Models/Tackle' if prefix == 'Tackle' else 'Models/Expedition')
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.unit_settings.system = 'METRIC'
 X,Y,Z = V((1,0,0)),V((0,1,0)),V((0,0,1))
 red, coral, oxblood, seal, navy, petrol, bronze, brass, hide, cord, cotton, gold, ivory, mint, silver, ocean = range(16)
 
-mat = bpy.data.materials.new('DiveTools')
+mat = bpy.data.materials.new(prefix+'Tools')
 mat.use_nodes = True
 tree = mat.node_tree
 bs = tree.nodes.get('Principled BSDF')
 bs.inputs['Metallic'].default_value = .21
 bs.inputs['Roughness'].default_value = .43
 bs.inputs['Emission Strength'].default_value = 1.13
-for i,(name,port) in enumerate([('DiveTools','Base Color'),('DiveGlow','Emission Color')]):
+for i,(name,port) in enumerate([(prefix+'Tools','Base Color'),(prefix+'Glow','Emission Color')]):
     node = tree.nodes.new('ShaderNodeTexImage')
     node.image = bpy.data.images.load(str(gear/(name+'.png')))
     node.image.pack()
@@ -30,7 +31,7 @@ for i,(name,port) in enumerate([('DiveTools','Base Color'),('DiveGlow','Emission
     tree.links.new(node.outputs[0],bs.inputs[port])
 
 relief = tree.nodes.new('ShaderNodeTexImage')
-relief.image = bpy.data.images.load(str(gear/'DiveNormal.png'))
+relief.image = bpy.data.images.load(str(gear/(prefix+'Normal.png')))
 relief.image.colorspace_settings.name = 'Non-Color'
 relief.image.pack()
 relief.location = (-720,-520)
@@ -369,36 +370,24 @@ def Net():
             tube(path,X,4.2,coral if s==1 else petrol,5)
         tube([knot(a,1),center-U*(r*1.22+22)+F*55],X,4,trim,4)
 
-objects=[]
-for row,fn in enumerate([Tank,Lamp,Fins,Sonar,Drive,Recovery,'Pack','Hold',Net]):
-    for t in range(4 if fn==Net else 0 if fn==Lamp else 1,6):
-        paint,trim,glow=[(petrol,bronze,mint),(red,brass,ivory),(coral,silver,mint),
-                          (navy,gold,mint),(ocean,gold,oxblood)][t-1]
-        if t==0:
-            paint,trim,glow=hide,bronze,ivory
-        if callable(fn):
-            fn()
-            name=fn.__name__
-        else:
-            luggage(fn=='Hold')
-            name=fn
-        obj=finish(name+str(t))
-        rotate=Matrix.Rotation(pi,4,'Z')
-        obj.select_set(True)
-        obj.data.transform(rotate)
-        obj.data.update()
-        bpy.context.view_layer.objects.active=obj
-        bpy.context.view_layer.update()
-        bpy.ops.export_scene.fbx(filepath=str(gear/(obj.data.name+'.fbx')),use_selection=True,
-            global_scale=1, apply_unit_scale=True, apply_scale_options='FBX_SCALE_ALL',
-            use_space_transform=True, bake_space_transform=True, object_types={'MESH'},
-            axis_forward='-Z',axis_up='Y',add_leaf_bones=False,bake_anim=False,
-            mesh_smooth_type='OFF',path_mode='STRIP',use_triangles=True)
-        obj.select_set(False)
-        obj.data.transform(rotate.inverted())
-        obj.data.update()
-        obj.hide_render=True
-        objects.append((obj,row if t else 8,t if t else 1,name))
+def export(obj):
+    rotate=Matrix.Rotation(pi,4,'Z')
+    obj.select_set(True)
+    obj.data.transform(rotate)
+    obj.data.update()
+    bpy.context.view_layer.objects.active=obj
+    bpy.context.view_layer.update()
+    bpy.ops.export_scene.fbx(filepath=str(gear/(obj.data.name+'.fbx')),use_selection=True,
+        global_scale=1, apply_unit_scale=True, apply_scale_options='FBX_SCALE_ALL',
+        use_space_transform=True, bake_space_transform=True, object_types={'MESH'},
+        axis_forward='-Z',axis_up='Y',add_leaf_bones=False,bake_anim=False,
+        mesh_smooth_type='OFF',path_mode='STRIP',use_triangles=True)
+    obj.select_set(False)
+    obj.data.transform(rotate.inverted())
+    obj.data.update()
+    obj.hide_render=True
+
+
 def aim(obj,position,roll=0):
     obj.location = position
     look = (V((0,0,.097))-V(position)).to_track_quat('-Z','Y').to_matrix()
@@ -445,10 +434,9 @@ light((-.12,-.31,.03),.85,.28,(1,.85,.74))
 
 scene.render.film_transparent=True
 scene.render.resolution_x=scene.render.resolution_y=256
-for obj,row,t,name in objects:
+
+def render_icon(obj,view,roll):
     obj.hide_render=False
-    view,roll={'Lamp':((.88,-.69,.47),-.45),'Fins':((.36,-.38,1.2),.74),
-               'Net':((.46,-1,.47),.6),'Recovery':((.74,-1,.38),.15)}.get(name,((.42,-1,.43),-.12))
     aim(cam,view,roll)
     rot=cam.rotation_euler.to_matrix()
     coords=[rot.transposed() @ v.co for v in obj.data.vertices]
@@ -463,24 +451,50 @@ for obj,row,t,name in objects:
     scene.render.filepath=str(gear/(obj.data.name+'.png'))
     bpy.ops.render.render(write_still=True)
     obj.hide_render=True
-    obj.location+=V(((t-3)*.32,0,(4-row)*.32))
-for obj,*_ in objects:
-    obj.hide_render=False
-for light_obj in scene.objects:
-    if light_obj.type=='LIGHT':
-        light_obj.location*=8
-        light_obj.data.energy*=64
-        light_obj.data.shape='DISK'
-        light_obj.data.size*=8
-cam.location.y=-5
-cam.data.ortho_scale=2.92
-scene.render.film_transparent=False
-scene.render.resolution_x,scene.render.resolution_y=1120,1990
-scene.cycles.samples=10
-scene.render.filepath='//Lineup.png'
-bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(here/'Expedition.blend'),compress=True)
-if '--' in sys.argv:
-    scene.render.filepath=str(Path(sys.argv[sys.argv.index('--')+1])/'Lineup.png')
-    bpy.ops.render.render(write_still=True)
 
+
+def studio():
+    for light_obj in scene.objects:
+        if light_obj.type=='LIGHT':
+            light_obj.location*=8
+            light_obj.data.energy*=64
+            light_obj.data.shape='DISK'
+            light_obj.data.size*=8
+    cam.location.y=-5
+
+
+if __name__=='__main__':
+    objects=[]
+    for row,fn in enumerate([Tank,Lamp,Fins,Sonar,Drive,Recovery,'Pack','Hold',Net]):
+        for t in range(4 if fn==Net else 0 if fn==Lamp else 1,6):
+            paint,trim,glow=[(petrol,bronze,mint),(red,brass,ivory),(coral,silver,mint),
+                              (navy,gold,mint),(ocean,gold,oxblood)][t-1]
+            if t==0:
+                paint,trim,glow=hide,bronze,ivory
+            if callable(fn):
+                fn()
+                name=fn.__name__
+            else:
+                luggage(fn=='Hold')
+                name=fn
+            obj=finish(name+str(t))
+            export(obj)
+            objects.append((obj,row if t else 8,t if t else 1,name))
+    for obj,row,t,name in objects:
+        view,roll={'Lamp':((.88,-.69,.47),-.45),'Fins':((.36,-.38,1.2),.74),
+                   'Net':((.46,-1,.47),.6),'Recovery':((.74,-1,.38),.15)}.get(name,((.42,-1,.43),-.12))
+        render_icon(obj,view,roll)
+        obj.location+=V(((t-3)*.32,0,(4-row)*.32))
+    for obj,*_ in objects:
+        obj.hide_render=False
+    studio()
+    cam.data.ortho_scale=2.92
+    scene.render.film_transparent=False
+    scene.render.resolution_x,scene.render.resolution_y=1120,1990
+    scene.cycles.samples=10
+    scene.render.filepath='//Lineup.png'
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(here/'Expedition.blend'),compress=True)
+    if '--' in sys.argv:
+        scene.render.filepath=str(Path(sys.argv[sys.argv.index('--')+1])/'Lineup.png')
+        bpy.ops.render.render(write_still=True)

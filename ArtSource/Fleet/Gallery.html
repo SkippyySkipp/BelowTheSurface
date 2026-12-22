@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Below the Surface · Fleet</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#edc27b;--line:#294452;--sea:#73e1d6;--paper:#f7efe0}
+body{background:#07121c;color:var(--paper);font:16px/1.45 'Segoe UI',sans-serif;margin:0}
+main{max-width:1570px;margin:auto;padding:42px 5% 6em}
+header,nav,.row,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{padding-bottom:19px;border-bottom:1px solid var(--line)}
+small,nav,label{font:600 12px/1.4 'Segoe UI',sans-serif;color:var(--gold);letter-spacing:.15em;text-transform:uppercase}
+small{display:inline-flex;align-items:center;gap:13px}
+svg{width:46px;height:32px}
+h1,h2,b{font:normal clamp(36px,4.4vw,72px)/1.08 Georgia,serif;margin:0}
+h1{margin:32px 0 12px}
+h2{font-size:clamp(30px,3vw,44px)}
+p{margin:8px 0;color:#b3cbd3;max-width:66ch}
+b{font-size:26px}
+label{color:var(--sea)}
+.row{margin:38px 0 15px}
+nav{padding:4px;border:1px solid var(--line);border-radius:28px;gap:2px}
+button{font:600 14px 'Segoe UI',sans-serif;color:#cde3eb;cursor:pointer;background:transparent;border:none;padding:10px 16px;border-radius:20px}
+button[aria-pressed=true]{background:var(--sea);color:#052430}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+button:hover{color:white;background-color:#1d3a49}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(355px,100%),1fr));gap:18px}
+.card{display:block;overflow:hidden;text-align:left;padding:0;border-radius:9px;background:#0d202e;border:1px solid var(--line);transition:.15s}
+.card:hover{border-color:var(--gold);transform:translateY(-2px)}
+img{display:block;width:100%;aspect-ratio:1.69;object-fit:contain;background:radial-gradient(ellipse at 46% 63%,#233d4e,#101b29 72%)}
+.card span{display:block;padding:16px 19px 18px;font-weight:400;color:#acc7d0}
+.card b{color:var(--paper);display:block;margin-bottom:6px}
+i{float:right;color:var(--gold);font:normal 15px/26px Consolas,monospace}
+dialog{padding:0;max-width:min(95vw,1390px,145vh);border:1px solid var(--line);border-radius:10px;background:#0d202e;color:var(--paper)}
+dialog::backdrop{background:#030910ef}
+dialog img{max-height:72vh}
+footer{padding:14px 18px}
+footer div{margin-right:auto}
+footer button{border:1px solid #47616d}
+footer p{margin-bottom:0}
+#expedition,#iceblink{scroll-margin-top:1rem;margin:36px 0 48px;padding:22px;border:1px solid var(--line);background:#0c1d2a;border-radius:10px}
+#expedition .row,#iceblink .row{margin:0 0 16px}
+#expedition .row h2,#iceblink .row h2{margin:4px 0}
+#expedition nav,#iceblink nav{border-radius:16px}
+#iceblink p{max-width:90ch}
+#expedition .row:last-of-type{margin:12px 0 0}
+#scale:empty{display:none}
+#hero,#comparison{width:100%;max-height:66vh;object-fit:contain;aspect-ratio:1.7;background:#081421;border-radius:5px}
+#scale,#measure{color:var(--sea);font-size:15px}
+@media(max-width:600px){main{padding:1.6em 4% 4em}footer button{padding:9px 11px}footer div{width:100%}dialog{max-width:96vw}}
+</style>
+<main>
+<header>
+<small><svg viewBox="0 0 53 32" fill="none" stroke="#73e1d6" stroke-width="3.4" aria-hidden="true"><path d="M2 13 Q14 1 26 10 T51 6 M2 24 Q14 12 26 21 T51 17"/></svg>Below the Surface</small>
+<small>Shipyard &nbsp; / &nbsp; 03–18</small>
+</header>
+<h1>Low on the water</h1>
+<p>From Minnow’s cedar hull to Solstice’s violet wings, all sixteen boats have low boarding steps. Choose Same scale to see how the five new ships compare with Iceblink.</p>
+<article id="expedition" aria-label="Five new ships and Iceblink">
+<div class="row"><div aria-live="polite"><small id="designation"></small><h2 id="ship"></h2></div>
+<nav id="models" aria-label="Choose a ship"></nav></div>
+<img id="hero" alt="">
+<div class="row"><p id="story"></p><nav id="views" aria-label="Choose camera view"></nav></div>
+<p id="scale"></p>
+</article>
+<article id="iceblink" aria-label="Iceblink size comparison">
+<div class="row">
+<div><small>Tier 11 &nbsp; / &nbsp; Polar recovery ship</small><h2>Iceblink</h2></div>
+<nav id="compare" aria-label="Iceblink views"></nav>
+</div>
+<img id="comparison" src="Review/Iceblink.png" alt="Enlarged Iceblink in Unity">
+<p id="measure" aria-live="polite"></p>
+<p>Switch between the original and enlarged hulls at the same camera position. Both have a deck height of 42 cm above still water. The larger hull adds two paths around the bridge and a working deck between the cranes.</p>
+</article>
+<div class="row">
+<h2>The fleet</h2>
+<nav aria-label="View"><button id="sea" aria-pressed="true">On the water</button><button id="studio" aria-pressed="false">Shop portraits</button></nav>
+</div>
+<section id="fleet" aria-label="New fleet"></section>
+<div class="row"><h2>On deck</h2><small>OceanTest &nbsp; / &nbsp; Unity Play Mode</small></div>
+<section id="details" aria-label="Deck features"></section>
+</main>
+<dialog aria-labelledby="name">
+<img id="large" alt="">
+<footer>
+<div><b id="name"></b><p id="caption"></p></div>
+<button id="swap">Shop portrait</button>
+<button id="prev" aria-label="Previous image">←</button>
+<button id="next" aria-label="Next image">→</button>
+<button id="close">Close</button>
+</footer>
+</dialog>
+<script>
+const $=id=>document.getElementById(id)
+const dialog=document.querySelector('dialog')
+const sizes=[
+  ['Original','Original','15.4 m long × 4.9 m wide · Original hull'],
+  ['Enlarged','','23.7 m long × 7.7 m wide · 54% longer and 58% wider'],
+  ['Overhead','Deck','Flat hatch covers keep the walk to the bow clear.'],
+  ['Waterline','Steps','Hold Space at the low opening on either side to board.'],
+  ['Stern','Stern','Both paths lead to the recovery deck.'],
+  ['Dusk','Dusk','The deck circuit lights the bridge, rails and crane lanterns.']
+]
+function viewIceblink(i){
+  const [label,file,description]=sizes[i]
+  $('comparison').src='Review/Iceblink'+file+'.png'
+  $('comparison').alt='Iceblink · '+label
+  $('measure').textContent=description
+  Array.from($('compare').children).forEach((el,k)=>el.setAttribute('aria-pressed',i===k))
+}
+sizes.forEach(([label],i)=>{
+  const el=document.createElement('button')
+  el.textContent=label
+  el.onclick=()=>viewIceblink(i)
+  $('compare').append(el)
+})
+viewIceblink(1)
+const fleet=[
+ [
+  "Minnow",
+  "Cedar launch · twin light controls",
+  18000
+ ],
+ [
+  "Sunskip",
+  "Coral lugger · sunburst canvas",
+  24000
+ ],
+ [
+  "Bluebell",
+  "Harbor tug · bell and smokestack",
+  30000
+ ],
+ [
+  "Verdigris",
+  "Salvage tender · copper davit",
+  36000
+ ],
+ [
+  "Marigold",
+  "Lantern ferry · gilded galleries",
+  42000
+ ],
+ [
+  "Spindrift",
+  "Ocean ketch · two reefed sails",
+  48000
+ ],
+ [
+  "Petrel",
+  "Fast patrol launch · swept fins",
+  54000
+ ],
+ [
+  "Sounder",
+  "Survey vessel · sonar and radar",
+  60000
+ ],
+ [
+  "Iceblink",
+  "Polar recovery ship · 23.7 m hull",
+  66000
+ ],
+ [
+  "Starveil",
+  "Astral clipper · amethyst wings",
+  72000
+ ],
+ [
+  "Redshift",
+  "Eclipse flagship · scarlet orrery",
+  78000
+ ],
+ [
+  "Brasswake",
+  "Paddle steamer · 26.5 m",
+  84000
+ ],
+ [
+  "Koiwind",
+  "Battened junk · 29.8 m",
+  90000
+ ],
+ [
+  "Manta",
+  "Winged hydrofoil · 32.9 m",
+  96000
+ ],
+ [
+  "Hadal",
+  "Crimson alien dreadnought · 36.1 m",
+  102000
+ ],
+ [
+  "Solstice",
+  "Violet alien flagship · 40 m",
+  108000
+ ]
+]
+const expedition=[
+  [8,'The enlarged Iceblink is the size reference. Its two cranes flank the aft deck.'],
+  [11,'Two paddle wheels sit beneath arched guards. A glazed pilothouse spans the stern between the twin funnels.'],
+  [12,'Scarlet fan sails rise over a lacquered wheelhouse. Gold ribs, lanterns and koi detailing run along the rails.'],
+  [13,'Swept blue foils carry the twin outboard jets, leaving a broad center deck for the crew.'],
+  [14,'Black talons curl over the red hull. At the stern, a split ring frames a fractured crimson core.'],
+  [15,'Star-speckled purple wings sweep back toward a double gallery and a golden ring around the violet core.']
+]
+const angles=[['On the water',''],['Dusk','Dusk'],['Overhead','Deck'],['Aboard','Aboard'],['Same scale','Line']]
+let index=4, angle=0
+function displayShip(){
+  const [item,story]=expedition[index]
+  const [name,desc]=fleet[item]
+  const [view,suffix]=angles[angle]
+  $('hero').src='Review/'+name+suffix+'.png'
+  $('hero').alt=name+' · '+view
+  $('ship').textContent=name
+  $('designation').textContent='Tier '+(item+3)+' / '+desc
+  $('story').textContent=story
+  $('scale').textContent=suffix==='Line'?'The camera stays fixed as you switch boats. Lengths are for the main hull and exclude overhangs.':suffix==='Aboard'?'Looking aft from the foredeck. The generator is on your right and the rescue reel is on your left.':''
+  for (const [group,selected] of [['models',index],['views',angle]]) {
+    Array.from($(group).children).forEach((el,k)=>el.setAttribute('aria-pressed',selected===k))
+  }
+}
+function controls(group,labels,change) {
+  labels.forEach((label,i)=>{
+    const el=document.createElement('button')
+    el.textContent=label
+    el.onclick=()=>{change(i);displayShip()}
+    $(group).append(el)
+  })
+}
+controls('models',expedition.map(([i])=>fleet[i][0]),i=>index=i)
+controls('views',angles.map(([label])=>label),i=>angle=i)
+displayShip()
+const views=[
+ ['Walkway','Verdigris · Working deck','Hold Space at the steps on either side. The center aisle runs straight to the bow.'],
+ ['Anchor','Port bow · Anchor','Look at the winch and hold E to drop the anchor. Release, then hold E to raise it.'],
+ ['Rescue','Starboard aft · Rescue reel','The lifebuoy marks the rescue station opposite the generator.'],
+ ['Dynamo','Generator · Running','Press E on the amber lever for deck lamps or the cyan lever for underwater beams.'],
+ ['Idle','Generator · At rest','The needles return to rest when both circuits are off.'],
+ ['Crownfin','Crownfin · Tier 02','The bow switch controls the deck lights. The weather radio hangs under the canopy.']
+]
+const shots=fleet.map(([key,desc,price],i)=>[key,key,desc+'  ·  $'+price.toLocaleString('en-US')+'  ·  '+(50+10*i)+' base slots']).concat(views)
+let studio=false, current=0, portrait=false
+function imagePath(i,isStudio) {
+  return isStudio&&i<fleet.length?'../../Assets/BelowTheSurface/Resources/Fleet/'+shots[i][0]+'View.png':'Review/'+shots[i][0]+'.png'
+}
+shots.forEach(([key,title,desc],i)=>{
+  const el=document.createElement('button')
+  el.className='card'
+  el.innerHTML='<img alt=""><span>'+(i<fleet.length?'<i>'+String(i+3).padStart(2,'0')+'</i>':'')+'<b>'+title+'</b>'+desc+'</span>'
+  el.querySelector('img').src=imagePath(i,false)
+  el.onclick=()=>{portrait=studio;show(i);dialog.showModal()}
+  $(i<fleet.length?'fleet':'details').append(el)
+})
+function choose(value){
+  studio=value
+  $('sea').setAttribute('aria-pressed',!value)
+  $('studio').setAttribute('aria-pressed',value)
+  document.querySelectorAll('#fleet img').forEach((el,i)=>el.src=imagePath(i,value))
+}
+function show(i){
+  current=(i+shots.length)%shots.length
+  const [key,title,desc]=shots[current]
+  $('large').src=imagePath(current,portrait)
+  $('large').alt=title
+  $('name').textContent=title
+  $('caption').textContent=desc
+  $('swap').hidden=current>=fleet.length
+  $('swap').textContent=portrait?'On the water':'Shop portrait'
+}
+$('sea').onclick=()=>choose(false)
+$('studio').onclick=()=>choose(true)
+$('close').onclick=()=>dialog.close()
+$('swap').onclick=()=>{portrait=!portrait;show(current)}
+$('prev').onclick=()=>show(current-1)
+$('next').onclick=()=>show(current+1)
+dialog.addEventListener('click',e=>{if(e.target===dialog)dialog.close()})
+dialog.addEventListener('keydown',e=>{
+  if(e.key==='ArrowLeft')show(current-1)
+  if(e.key==='ArrowRight')show(current+1)
+})
+</script>
+</html>

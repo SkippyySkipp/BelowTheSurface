@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam || lanGuest || lan != null ? 23 : 18;
+        private int Version => steam || lanGuest || lan != null ? 30 : 25;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
@@ -98,7 +98,7 @@ namespace BelowTheSurface.Multiplayer
             foreach (var species in PelagicCatalog.All) items[species.ItemId] = species;
             boat.Resolve = Resolve;
             if (Ocean.OceanRenderer.Active)
-                Ocean.OceanRenderer.Active.Cockpit = boat.transform.Find("Deck and hull");
+                Ocean.OceanRenderer.Active.Vessel = boat;
             boat.GetComponent<BoatController>().EnableDrift(boat);
             inactiveRoot = new GameObject("Diver setup").transform;
             inactiveRoot.SetParent(transform, false);
@@ -233,6 +233,28 @@ namespace BelowTheSurface.Multiplayer
             return piece.transform;
         }
 
+        private Transform rescueCoil;
+        private RescueLine winchFeed;
+        private int ropeGrade = -1, rigTier;
+
+        private void UpdateRescueCoil()
+        {
+            int grade = RescueLine.Grade(boat);
+            if (rescueCoil && ropeGrade == grade && rescueCoil.parent == boat.transform && rigTier == boat.HullTier) return;
+            rigTier = boat.HullTier;
+            anchorRope?.Refit(boat.WinchOffset(false));
+            if (rescueCoil) Destroy(rescueCoil.gameObject);
+            ropeGrade = grade;
+            var model = TackleCatalog.Current.coils[grade].model;
+            rescueCoil = Instantiate(model, boat.transform, false).transform;
+            rescueCoil.position = RescueLine.Mount(boat);
+            rescueCoil.localRotation = Quaternion.Euler(0, 96, 0);
+            var reel = boat.transform.Find("Starboard rescue winch/Windlass")?.GetComponent<Renderer>();
+            winchFeed?.Dispose();
+            winchFeed = reel ? new RescueLine(boat.transform) : null;
+            winchFeed?.Windlass(boat, reel);
+        }
+
         private void PrepareBowVisuals()
         {
             bronze = new Material(local.Visuals.DeckMaterial);
@@ -256,20 +278,6 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             drumRest = Quaternion.identity;
-            var coil = new GameObject("Rescue rope coil").AddComponent<LineRenderer>();
-            coil.transform.SetParent(boat.transform, false);
-            coil.transform.position = boat.Bow(true);
-            coil.useWorldSpace = false;
-            coil.sharedMaterial = bronze;
-            coil.widthMultiplier = .033f;
-            coil.generateLightingData = true;
-            coil.positionCount = 97;
-            for (int i = 0; i < coil.positionCount; i++)
-            {
-                float angle = i * Mathf.PI / 12;
-                float radius = .055f + i * .0014f;
-                coil.SetPosition(i, new Vector3(Mathf.Cos(angle) * radius, 0, Mathf.Sin(angle) * radius));
-            }
             drum = new GameObject("Bow winch").transform;
             drum.SetParent(boat.transform, false);
             drum.position = boat.Bow(false);
@@ -294,6 +302,7 @@ namespace BelowTheSurface.Multiplayer
         {
             if (server || !boat) return;
             if (!bronze) PrepareBowVisuals();
+            UpdateRescueCoil();
             if (!drum || !anchorHead) return;
             anchorVisual = Mathf.MoveTowards(anchorVisual, boat.AnchorDown, Time.deltaTime * 2);
             drum.localRotation = drumRest * Quaternion.Euler(anchorVisual * 1440, 0, 0);
@@ -337,6 +346,8 @@ namespace BelowTheSurface.Multiplayer
             if (anglerScare) Destroy(anglerScare);
             if (school) school.FoodScattered -= Distract;
             anchorRope?.Dispose();
+            winchFeed?.Dispose();
+            if (rescueCoil) Destroy(rescueCoil.gameObject);
             if (bronze) Destroy(bronze);
             socket?.Dispose();
             if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }

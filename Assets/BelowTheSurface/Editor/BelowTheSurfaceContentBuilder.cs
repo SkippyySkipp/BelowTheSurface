@@ -29,40 +29,6 @@ namespace BelowTheSurface.Editor
         private const string ItemRoot = Root + "/Items";
         private const string ScenePath = Root + "/Scenes/OceanTest.unity";
 
-        private readonly struct BoatSpec
-        {
-            public readonly string assetName;
-            public readonly string displayName;
-            public readonly string description;
-            public readonly float length;
-            public readonly float width;
-            public readonly float mass;
-            public readonly bool playable;
-
-            public BoatSpec(string assetName, string displayName, string description, float length, float width, float mass, bool playable = false)
-            {
-                this.assetName = assetName;
-                this.displayName = displayName;
-                this.description = description;
-                this.length = length;
-                this.width = width;
-                this.mass = mass;
-                this.playable = playable;
-            }
-        }
-
-        [NoAutoStaticsCleanup]
-        private static readonly BoatSpec[] Boats =
-        {
-            new BoatSpec("SmallFishingBoat", "Small Fishing Boat", "Compact coastal fishing boat configured for the playable prototype.", 7.2f, 2.65f, 850f, true),
-            new BoatSpec("DivingBoat", "Diving Boat", "Open-stern dive platform with tank racks and boarding ladder.", 9.8f, 3.25f, 1800f),
-            new BoatSpec("ExplorationBoat", "Exploration Boat", "Long-range survey boat with observation cabin, sonar and crane.", 14.5f, 4.35f, 5200f),
-            new BoatSpec("ResearchVessel", "Research Vessel", "Two-deck working vessel with accessible lab, dive-prep room, wheelhouse and stern diving platform.", 18.5f, 5.4f, 9500f, true),
-            new BoatSpec("ResearchDivingBoat", "Research & Diving Boat", "Stylized 15.5 meter research boat with accessible rooms, internal stairs and a stern dive platform.", 15.5f, 5.15f, 7500f, true),
-            new BoatSpec("DeepSeaExpeditionShip", "Deep-Sea Expedition Ship", "Flagship with helipad, submersible bay, heavy crane and satellite bridge.", 34f, 8.6f, 36000f),
-        };
-
-        [NoAutoStaticsCleanup]
         private static readonly Dictionary<string, Color> BoatColors = new()
         {
             { "Hull_Navy", new Color(0.025f, 0.09f, 0.16f) },
@@ -107,13 +73,13 @@ namespace BelowTheSurface.Editor
             ItemDefinition firstAidKit = CreateInventoryItem("FirstAidKit", "first_aid_kit", "First-Aid Kit",
                 "Restores 35 health.", 3, ItemUseEffect.RestoreHealth, 35f);
 
-            foreach (BoatSpec spec in Boats)
-                CreateBoatPrefab(spec);
+            if (!AssetDatabase.LoadAssetAtPath<GameObject>($"{BoatPrefabRoot}/Tidefin.prefab"))
+                throw new FileNotFoundException("The Tidefin prefab is required to build OceanTest.");
 
             CreateOceanTestScene(settings, oceanMaterial, causticCookie, firstAidKit);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
-            Debug.Log("Below The Surface ocean, boats, prefabs and OceanTest scene built successfully.");
+            Debug.Log("Below The Surface ocean and OceanTest scene built successfully.");
         }
 
         private static void EnsureFolders()
@@ -249,266 +215,6 @@ namespace BelowTheSurface.Editor
             return texture;
         }
 
-        private static BoatProfile CreateBoatProfile(BoatSpec spec)
-        {
-            string path = $"{OceanSettingsRoot}/{spec.assetName}Profile.asset";
-            BoatProfile profile = AssetDatabase.LoadAssetAtPath<BoatProfile>(path);
-            if (profile == null)
-            {
-                profile = ScriptableObject.CreateInstance<BoatProfile>();
-                AssetDatabase.CreateAsset(profile, path);
-            }
-            profile.displayName = spec.displayName;
-            profile.description = spec.description;
-            profile.playerCapacity = 4;
-            profile.mass = spec.mass;
-            bool isResearchBoat = spec.assetName == "ResearchVessel" || spec.assetName == "ResearchDivingBoat";
-            profile.centerOfMass = new Vector3(0f, isResearchBoat ? -0.8f : -0.55f, 0f);
-            profile.airDrag = 0.08f;
-            profile.rigidbodyAngularDrag = isResearchBoat ? 0.9f : 0.65f;
-            profile.buoyancyMultiplier = 1f;
-            profile.targetSubmersion = isResearchBoat ? 0.52f : 0.42f;
-            profile.verticalDamping = isResearchBoat ? 1.05f : 0.88f;
-            profile.waveNormalInfluence = 0.1f;
-            profile.angularStability = isResearchBoat ? 0.7f : 0.48f;
-            profile.maximumForceMultiplier = 3f;
-            float pointY = -profile.targetSubmersion;
-            profile.buoyancyPoints = new[]
-            {
-                new Vector3(-spec.width * 0.31f, pointY, -spec.length * 0.31f),
-                new Vector3(spec.width * 0.31f, pointY, -spec.length * 0.31f),
-                new Vector3(-spec.width * 0.27f, pointY, spec.length * 0.31f),
-                new Vector3(spec.width * 0.27f, pointY, spec.length * 0.31f),
-            };
-            profile.supportedUpgradeSlots = new[] { "Engine", "Hull", "Storage", "Navigation", "Equipment" };
-            EditorUtility.SetDirty(profile);
-            return profile;
-        }
-
-        private static void CreateBoatPrefab(BoatSpec spec)
-        {
-            string modelPath = $"{BoatModelRoot}/{spec.assetName}.fbx";
-            GameObject modelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(modelPath);
-            if (modelAsset == null)
-                throw new FileNotFoundException($"Missing generated boat model: {modelPath}");
-
-            BoatProfile profile = CreateBoatProfile(spec);
-            GameObject root = new GameObject(spec.displayName);
-            try
-            {
-                GameObject visual = (GameObject)PrefabUtility.InstantiatePrefab(modelAsset);
-                visual.name = "Visuals";
-                visual.transform.SetParent(root.transform, false);
-                RemapBoatMaterials(visual);
-
-                CreateCollisions(root.transform, visual, spec);
-                CreateAttachmentPoints(root.transform, spec);
-                BoatPrefab metadata = root.AddComponent<BoatPrefab>();
-                metadata.Configure(profile);
-
-                if (spec.playable)
-                {
-                    Rigidbody body = root.AddComponent<Rigidbody>();
-                    body.mass = profile.mass;
-                    body.useGravity = true;
-                    body.interpolation = RigidbodyInterpolation.Interpolate;
-                    BoatController controller = root.AddComponent<BoatController>();
-                    controller.Configure(profile, true);
-                }
-
-                PrefabUtility.SaveAsPrefabAsset(root, $"{BoatPrefabRoot}/{spec.assetName}.prefab");
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(root);
-            }
-        }
-
-        private static void RemapBoatMaterials(GameObject visual)
-        {
-            foreach (Renderer renderer in visual.GetComponentsInChildren<Renderer>(true))
-            {
-                Material[] materials = renderer.sharedMaterials;
-                for (int i = 0; i < materials.Length; i++)
-                {
-                    if (materials[i] == null)
-                        continue;
-                    string sourceName = materials[i].name.Replace(" (Instance)", string.Empty);
-                    int dot = sourceName.IndexOf('.');
-                    if (dot >= 0)
-                        sourceName = sourceName.Substring(0, dot);
-                    Material replacement = AssetDatabase.LoadAssetAtPath<Material>($"{BoatMaterialRoot}/{sourceName}.mat");
-                    if (replacement != null)
-                        materials[i] = replacement;
-                }
-                renderer.sharedMaterials = materials;
-            }
-        }
-
-        private static void CreateCollisions(Transform root, GameObject visual, BoatSpec spec)
-        {
-            GameObject collisionRoot = new GameObject("Collisions");
-            collisionRoot.transform.SetParent(root, false);
-
-            PhysicsMaterial deckMaterial = AssetDatabase.LoadAssetAtPath<PhysicsMaterial>(Root + "/Settings/BoatDeck.physicMaterial");
-            if (deckMaterial == null)
-            {
-                deckMaterial = new PhysicsMaterial("Boat Deck")
-                {
-                    dynamicFriction = 0.72f,
-                    staticFriction = 0.88f,
-                    bounciness = 0f,
-                    frictionCombine = PhysicsMaterialCombine.Maximum,
-                    bounceCombine = PhysicsMaterialCombine.Minimum
-                };
-                AssetDatabase.CreateAsset(deckMaterial, Root + "/Settings/BoatDeck.physicMaterial");
-            }
-
-            float hullTilt = 11f;
-            CreateBoxCollider(collisionRoot.transform, "Port Hull", new Vector3(-spec.width * 0.22f, -0.16f, 0f),
-                new Vector3(spec.width * 0.48f, 0.9f, spec.length * 0.82f), Quaternion.Euler(0f, 0f, -hullTilt));
-            CreateBoxCollider(collisionRoot.transform, "Starboard Hull", new Vector3(spec.width * 0.22f, -0.16f, 0f),
-                new Vector3(spec.width * 0.48f, 0.9f, spec.length * 0.82f), Quaternion.Euler(0f, 0f, hullTilt));
-
-            if (spec.assetName == "ResearchVessel")
-            {
-                AddResearchVesselColliders(visual, deckMaterial);
-                return;
-            }
-
-            if (spec.assetName == "ResearchDivingBoat")
-            {
-                AddResearchDivingBoatColliders(visual, deckMaterial);
-                return;
-            }
-
-            BoxCollider deck = CreateBoxCollider(collisionRoot.transform, "Walkable Deck", new Vector3(0f, 0.49f, -spec.length * 0.015f),
-                new Vector3(spec.width * 0.78f, 0.18f, spec.length * 0.76f), Quaternion.identity);
-            deck.sharedMaterial = deckMaterial;
-            CreateBoxCollider(collisionRoot.transform, "Cabin Collision", new Vector3(0f, 1.25f, spec.length * 0.08f),
-                new Vector3(spec.width * 0.55f, 1.45f, Mathf.Min(spec.length * 0.28f, 4.5f)), Quaternion.identity);
-        }
-
-        private static void AddResearchVesselColliders(GameObject visual, PhysicsMaterial deckMaterial)
-        {
-            foreach (MeshFilter filter in visual.GetComponentsInChildren<MeshFilter>(true))
-            {
-                string objectName = filter.gameObject.name;
-                bool isWalkable = objectName.StartsWith("Walkable_", StringComparison.Ordinal)
-                    || objectName.StartsWith("UpperDeck_", StringComparison.Ordinal)
-                    || objectName.StartsWith("DivePlatform_Walkable", StringComparison.Ordinal)
-                    || objectName.StartsWith("Stair_", StringComparison.Ordinal);
-                bool isWall = objectName.StartsWith("RoomWall_", StringComparison.Ordinal);
-                if (!isWalkable && !isWall)
-                    continue;
-
-                BoxCollider collider = filter.gameObject.GetComponent<BoxCollider>();
-                if (collider == null)
-                    collider = filter.gameObject.AddComponent<BoxCollider>();
-                if (filter.sharedMesh != null)
-                {
-                    collider.center = filter.sharedMesh.bounds.center;
-                    collider.size = filter.sharedMesh.bounds.size;
-                }
-                if (isWalkable)
-                    collider.sharedMaterial = deckMaterial;
-            }
-        }
-
-        private static void AddResearchDivingBoatColliders(GameObject visual, PhysicsMaterial deckMaterial)
-        {
-            foreach (MeshFilter filter in visual.GetComponentsInChildren<MeshFilter>(true))
-            {
-                string objectName = filter.gameObject.name;
-                bool isWalkable = objectName == "Main_Deck_Walkable"
-                    || objectName == "Lower_Rooms_Floor"
-                    || objectName.StartsWith("Upper_Deck_Walkable", StringComparison.Ordinal)
-                    || objectName == "Captain_Cabin_Floor"
-                    || objectName == "Rear_Diving_Platform"
-                    || objectName.StartsWith("Upper_Deck_Stair_", StringComparison.Ordinal);
-                bool isStructure = objectName.StartsWith("Lower_Side_", StringComparison.Ordinal)
-                    || objectName.StartsWith("Lower_Aft_", StringComparison.Ordinal)
-                    || objectName.StartsWith("Lower_Front_", StringComparison.Ordinal)
-                    || objectName.StartsWith("Lower_Rooms_Roof_", StringComparison.Ordinal)
-                    || objectName.StartsWith("Interior_Partition_", StringComparison.Ordinal)
-                    || objectName.StartsWith("Captain_Side_", StringComparison.Ordinal)
-                    || objectName.StartsWith("Captain_Front_", StringComparison.Ordinal)
-                    || objectName.StartsWith("Captain_Aft_", StringComparison.Ordinal)
-                    || objectName == "Captain_Cabin_Roof";
-                bool isBarrierOrFurniture = objectName.Contains("Rail", StringComparison.Ordinal)
-                    || objectName.Contains("Storage", StringComparison.Ordinal)
-                    || objectName.Contains("Locker", StringComparison.Ordinal)
-                    || objectName.Contains("Cabinet", StringComparison.Ordinal)
-                    || objectName.Contains("Console", StringComparison.Ordinal)
-                    || objectName.Contains("Table", StringComparison.Ordinal)
-                    || objectName.Contains("Bunk", StringComparison.Ordinal)
-                    || objectName.Contains("Bench", StringComparison.Ordinal);
-                if (!isWalkable && !isStructure && !isBarrierOrFurniture)
-                    continue;
-
-                BoxCollider collider = filter.gameObject.GetComponent<BoxCollider>();
-                if (collider == null)
-                    collider = filter.gameObject.AddComponent<BoxCollider>();
-                if (filter.sharedMesh != null)
-                {
-                    collider.center = filter.sharedMesh.bounds.center;
-                    collider.size = filter.sharedMesh.bounds.size;
-                }
-                if (isWalkable)
-                    collider.sharedMaterial = deckMaterial;
-            }
-        }
-
-        private static BoxCollider CreateBoxCollider(Transform parent, string name, Vector3 center, Vector3 size, Quaternion rotation)
-        {
-            GameObject go = new GameObject(name);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = center;
-            go.transform.localRotation = rotation;
-            BoxCollider collider = go.AddComponent<BoxCollider>();
-            collider.size = size;
-            return collider;
-        }
-
-        private static void CreateAttachmentPoints(Transform root, BoatSpec spec)
-        {
-            Transform points = new GameObject("Attachment Points").transform;
-            points.SetParent(root, false);
-            Vector3[] spawnPositions = spec.assetName == "ResearchDivingBoat"
-                ? new[]
-                {
-                    new Vector3(-0.8f, 0.78f, 4.9f),
-                    new Vector3(0.8f, 0.78f, 4.9f),
-                    new Vector3(-0.8f, 0.78f, 3.7f),
-                    new Vector3(0.8f, 0.78f, 3.7f),
-                }
-                : new[]
-                {
-                    new Vector3(-spec.width * 0.19f, 0.69f, -spec.length * 0.16f),
-                    new Vector3(spec.width * 0.19f, 0.69f, -spec.length * 0.16f),
-                    new Vector3(-spec.width * 0.19f, 0.69f, spec.length * 0.12f),
-                    new Vector3(spec.width * 0.19f, 0.69f, spec.length * 0.12f),
-                };
-            for (int i = 0; i < spawnPositions.Length; i++)
-                CreatePoint(points, $"Player Spawn {i + 1}", spawnPositions[i], BoatAttachmentType.PlayerSpawn, $"player_{i + 1}");
-
-            CreatePoint(points, "Engine", new Vector3(0f, 0.62f, -spec.length * 0.38f), BoatAttachmentType.Engine, "engine");
-            CreatePoint(points, "Navigation", new Vector3(0f, 1.65f, spec.length * 0.08f), BoatAttachmentType.Navigation, "navigation");
-            CreatePoint(points, "Equipment Port", new Vector3(-spec.width * 0.32f, 0.68f, 0f), BoatAttachmentType.Equipment, "equipment_port");
-            CreatePoint(points, "Equipment Starboard", new Vector3(spec.width * 0.32f, 0.68f, 0f), BoatAttachmentType.Equipment, "equipment_starboard");
-            CreatePoint(points, "Cargo", new Vector3(0f, 0.66f, -spec.length * 0.2f), BoatAttachmentType.Cargo, "cargo");
-            CreatePoint(points, "Upgrade", new Vector3(0f, 0.66f, spec.length * 0.25f), BoatAttachmentType.Upgrade, "upgrade");
-        }
-
-        private static void CreatePoint(Transform parent, string name, Vector3 localPosition, BoatAttachmentType type, string id)
-        {
-            GameObject pointObject = new GameObject(name);
-            pointObject.transform.SetParent(parent, false);
-            pointObject.transform.localPosition = localPosition;
-            BoatAttachmentPoint point = pointObject.AddComponent<BoatAttachmentPoint>();
-            point.Configure(type, id);
-        }
-
         private static void CreateOceanTestScene(OceanSettings settings, Material oceanMaterial, Texture2D causticCookie,
             ItemDefinition firstAidKit)
         {
@@ -536,9 +242,9 @@ namespace BelowTheSurface.Editor
             sun.shadows = LightShadows.Soft;
             RenderSettings.sun = sun;
 
-            GameObject boatPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{BoatPrefabRoot}/ResearchDivingBoat.prefab");
+            GameObject boatPrefab = AssetDatabase.LoadAssetAtPath<GameObject>($"{BoatPrefabRoot}/Tidefin.prefab");
             GameObject boat = (GameObject)PrefabUtility.InstantiatePrefab(boatPrefab);
-            boat.name = "Playable Research & Diving Boat";
+            boat.name = "Boat";
             boat.transform.position = new Vector3(0f, 0.05f, 0f);
             BoatPrefab boatMetadata = boat.GetComponent<BoatPrefab>();
             Transform respawnPoint = boatMetadata != null && boatMetadata.PlayerSpawns.Length > 0
@@ -690,7 +396,7 @@ namespace BelowTheSurface.Editor
             text.fontSize = 24;
             text.color = Color.white;
             text.alignment = TextAnchor.MiddleLeft;
-            text.text = "OCEAN TEST  •  Research & Diving Boat\nWASD move  |  Mouse look  |  Space jump / swim up\nLeft Ctrl or C swim down\nI inventory  |  1–8 select  |  G use item  |  F lamp  |  N vision\nEsc releases cursor  •  Click captures cursor";
+            text.text = "OCEAN TEST  •  Tidefin\nWASD move  |  Mouse look  |  Space jump / swim up\nShift or C swim down\nI inventory  |  1–8 select  |  G use item  |  F lamp  |  N vision\nEsc releases cursor  •  Click captures cursor";
             RectTransform textRect = text.rectTransform;
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;

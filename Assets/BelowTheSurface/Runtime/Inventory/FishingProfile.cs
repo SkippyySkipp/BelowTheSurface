@@ -95,6 +95,17 @@ namespace BelowTheSurface.Inventory
         internal int CargoLimit => Boat.Capacity(Cargo);
         internal int VacuumCount => Boat.VacuumCount(Cargo);
         internal int VacuumLimit => Boat.VacuumCapacity(Cargo);
+        // Reconstruct the finish from purchased parts, including existing saves.
+        internal int VacuumFinish
+        {
+            get
+            {
+                int storage = Cargo.capacityLevel;
+                if (Boat && Boat.HasCrownfin)
+                    storage = Mathf.Max(storage, Mathf.Min(2, Cargo.crownfinStorageLevel));
+                return Mathf.Clamp(storage + Cargo.lengthLevel + Cargo.speedLevel, 0, TackleCatalog.Current.intakes.Length - 1);
+            }
+        }
         internal float VacuumSpeed => Boat ? Boat.Speed(Cargo) : 1;
         internal void ReceiveCargo(Boats.BoatPrefab.Hold cargo) => data.cargo = cargo;
         internal void UseLegacyCargo()
@@ -266,11 +277,11 @@ namespace BelowTheSurface.Inventory
             {
                 bool hull = action == "hull";
                 if (!Near(Station.Gear) || (!hull && (index < 3 && !HasVacuum || index == 0 && Boat.HasCrownfin))) return false;
-                int price = hull ? Boat.CrownfinPrice : Boat.Cost(index, Cargo);
+                int price = hull ? Boat.HullCost(index) : Boat.Cost(index, Cargo);
                 if (price <= 0 || Balance < price) return false;
                 if (hull)
                 {
-                    if (index != 0 || !Boat.TryUpgradeHull()) return false;
+                    if (OnlineCargo != null || health.IsDead || !Boat.TryUpgradeHull(index)) return false;
                 }
                 else Boat.Upgrade(index, Cargo);
                 data.balance -= price;
@@ -320,6 +331,7 @@ namespace BelowTheSurface.Inventory
         internal int DiveTierLimit => SuitIndex < 1 ? 1 : Boat && Boat.HasCrownfin ? 3 : 2;
         internal string DiveTierRequirement(int owned) => owned < DiveTierLimit || DiveTierLimit == 3 ? null :
             DiveTierLimit == 1 ? "Requires first suit upgrade" : "Requires Crownfin";
+        internal int ActiveSilent => Mathf.Min(SilentLevel, DiveTierLimit);
         internal int ActiveWeights => Mathf.Min(WeightLevel, DiveTierLimit);
         internal float DescentBonus(int level) => level > 0 ? Mathf.Clamp01(descentBonuses[level - 1]) : 0;
         internal void SetTools(int net, int weights, bool loading = false)
@@ -339,7 +351,7 @@ namespace BelowTheSurface.Inventory
         internal float DetectionReduction(int level) => level > 0 ? Mathf.Clamp(detectionReductions[level - 1], 0, .8f) : 0;
         // Set from the host's equipped light state when wearable lighting is available.
         internal float LightDetectionBonus { get; set; }
-        internal float DetectionFactor => (1 - DetectionReduction(Mathf.Min(SilentLevel, DiveTierLimit))) *
+        internal float DetectionFactor => (1 - DetectionReduction(ActiveSilent)) *
             (1 + Mathf.Clamp01(LightDetectionBonus));
         internal bool AutoRescue => !data.rescueDisabled;
         internal int LevelOffset => data.levelOffset;
@@ -491,7 +503,7 @@ namespace BelowTheSurface.Inventory
         public bool AtStation => Near(Station.Market) || Near(Station.Gear) || Near(Station.Storage);
         internal bool Near(Station station) => Boat && sellingStation && sellingStation.gameObject.activeInHierarchy &&
             motor.enabled && !motor.IsSwimming && motor.IsGrounded &&
-            (station != Station.Floodlight || Boat.HasCrownfin) &&
+            (station != Station.Floodlight || Boat.HasWorkDeck) &&
             (station == Station.Anchor || station == Station.Rope ? Boat.AtBow(motor, station == Station.Rope) :
             (transform.position - StationPoint(station)).sqrMagnitude <= stationReach * stationReach);
 

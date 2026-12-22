@@ -10,7 +10,7 @@ namespace BelowTheSurface.Boats
         readonly Transform hull, head;
         readonly MeshRenderer source, line;
         readonly Mesh mesh;
-        readonly Vector3 stow, feed, rail;
+        Vector3 stow, feed, rail, hullOffset;
         readonly Quaternion rest;
         readonly bool hasEye;
         bool stowed, planted;
@@ -23,6 +23,7 @@ namespace BelowTheSurface.Boats
             hull = boat.transform;
             head = anchor;
             hasEye = authored;
+            hullOffset = boat.WinchOffset(false);
             stow = hull.InverseTransformPoint(head.position);
             rest = Quaternion.Inverse(hull.rotation) * head.rotation;
             var hub = hull.InverseTransformPoint(drum.position);
@@ -36,6 +37,17 @@ namespace BelowTheSurface.Boats
             mesh = new Mesh { name = "Spliced hemp" };
             mesh.MarkDynamic();
             line.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+        }
+
+        internal void Refit(Vector3 offset)
+        {
+            if (!hasEye || offset == hullOffset) return;
+            var move = offset - hullOffset;
+            stow += move;
+            feed += move;
+            rail += move;
+            hullOffset = offset;
+            stowed = false;
         }
 
         internal void Dispose()

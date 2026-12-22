@@ -43,8 +43,9 @@ namespace BelowTheSurface.Player
             if (Time.time < nextFood) return $"Fish food ready in {Mathf.CeilToInt(nextFood - Time.time)}s";
             nextFood = Time.time + foodCooldown;
             var portion = inventory.SelectedSlot;
-            school.ScatterFood(eye, portion.Item.EffectAmount);
-            Cast();
+            var point = school.ScatterFood(eye, portion.Item.EffectAmount);
+            PickUpLocal = transform.InverseTransformPoint(point);
+            Cast(portion.Item);
             inventory.RemoveOne(portion);
             return "Fish food scattered";
         }
@@ -66,8 +67,9 @@ namespace BelowTheSurface.Player
             PlayDiveAction(true);
         }
 
-        private void Cast()
+        private void Cast(ItemDefinition food = null)
         {
+            Intake = food;
             LastMotion = Motion.Cast;
             ActionSequence++;
         }
@@ -294,6 +296,7 @@ namespace BelowTheSurface.Player
                     ? "Boat storage full" : "Vacuum full - withdraw or sell fish";
             nextCatch = Time.time + catchInterval / (vacuum ? profile.VacuumSpeed : 1);
             Intake = vacuum ? school.SpeciesAt(index) : null;
+            if (vacuum) PickUpLocal = transform.InverseTransformPoint(profile.CatchPoint);
             LastMotion = vacuum ? Motion.Vacuum : Motion.Scoop;
             ActionSequence++;
             if (!vacuum && profile.NetLevel > 0)
@@ -320,7 +323,10 @@ namespace BelowTheSurface.Player
 
         internal bool CanBoard()
         {
-            if (!entry || vitals.HeadUnderwater) return false;
+            if (!entry) return false;
+            bool steps = profile.Boat && profile.Boat.HasWorkDeck;
+            if (!steps && vitals.HeadUnderwater) return false;
+            boardHint = steps ? "Hold Space to climb the swim step" : "Hold Space to climb aboard";
             return motor.FindBoardingGrip(entry.root, out _, out _);
         }
 

@@ -253,7 +253,7 @@ namespace BelowTheSurface.Multiplayer
                     Axis(keyboard.wKey.isPressed, keyboard.sKey.isPressed)), keyboard.shiftKey.isPressed);
                 input.x = pace.x;
                 input.z = pace.y;
-                input.vertical = Axis(keyboard.spaceKey.isPressed, keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed);
+                input.vertical = BoatTestPlayer.SwimAxis(keyboard);
             }
             if (unacknowledged.Count >= 120) unacknowledged.Dequeue();
             unacknowledged.Enqueue(input);
@@ -333,7 +333,7 @@ namespace BelowTheSurface.Multiplayer
                 nextBoardRequest = Time.unscaledTime + .45f;
                 boarding = true;
                 holdStart = Time.time;
-                holdDuration = local.Motor.ClimbSeconds;
+                holdDuration = local.Motor.BoardingTime(boat.HasWorkDeck);
                 nextHold = Time.unscaledTime + .15f;
                 Send(new CoopInput { type = "board" });
             };
@@ -407,16 +407,17 @@ namespace BelowTheSurface.Multiplayer
                     ShowRescue(myId, helpers);
                     if (pose.climb)
                     {
-                        if (!local.Motor.Climbing)
+                        bool starting = !local.Motor.Climbing;
+                        local.Motor.SetReplicaClimb(hull.transform, pose.grip, pose.climbPhase);
+                        if (starting)
                         {
                             boarding = true;
                             holdStart = Time.time;
-                            holdDuration = local.Motor.ClimbSeconds;
+                            holdDuration = local.Motor.BoardingTime(boat.HasWorkDeck);
                         }
                         stepped = false;
                         correction = Vector3.zero;
                         unacknowledged.Clear();
-                        local.Motor.SetReplicaClimb(hull.transform, pose.grip, pose.climbPhase);
                         local.Motor.SetNetworkState(false, false, 0);
                         local.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
                         local.Health.ApplyNetworkState(pose.health);
@@ -477,7 +478,8 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Nickname = pose.nickname;
                 avatar.Profile.EquipSuit(pose.suitId);
                 avatar.Profile.ReceiveOptic(pose.optic, pose.opticOn);
-                avatar.Visuals.RemoteGear(pose.fins, pose.tanks, pose.drive, pose.sonar);
+                avatar.Visuals.RemoteGear(pose.fins, pose.tanks, pose.drive, pose.sonar,
+                    pose.vacuumFinish, pose.ballast, pose.stealth);
                 avatar.RemoteLevel = pose.level;
                 avatar.Visuals.DisplayHeld(Resolve(pose.heldItem), pose.netLevel);
                 avatar.Visuals.SetVisualVelocity(pose.velocity, pose.fallSpeed);

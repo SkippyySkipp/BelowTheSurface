@@ -156,9 +156,9 @@ namespace BelowTheSurface.Ocean
                 fish.returning = true;
             }
         }
-        internal void ScatterFood(Transform eye, float speed)
+        internal Vector3 ScatterFood(Transform eye, float speed)
         {
-            if (Replica) return;
+            if (Replica) return eye.position;
             var point = eye.position + eye.forward * 1.9f;
             point.y = Mathf.Min(point.y, WaterHeightSampler.Sample(point).height - .9f);
             FoodScattered?.Invoke(point);
@@ -171,6 +171,7 @@ namespace BelowTheSurface.Ocean
                 fish.feedingUntil = Time.time + feedingSeconds;
                 fish.returning = true;
             }
+            return point;
         }
         private readonly System.Random random = new();
         private float Range(float min, float max) => Mathf.Lerp(min, max, (float)random.NextDouble());

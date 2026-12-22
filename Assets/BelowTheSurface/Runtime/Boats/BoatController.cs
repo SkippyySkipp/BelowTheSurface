@@ -91,15 +91,28 @@ namespace BelowTheSurface.Boats
             buoyancyPoints = profile.buoyancyPoints;
         }
 
-        // A kinematic deck carries characters but never receives collision impulses.
+        // Kinematic samples are in world metres, spring samples are in hull space.
+        // In either mode keep the flat sole .32 local units above still water.
+        private Vector3 FloatPoint(Vector3 point, bool world)
+        {
+            if (!expedition || !expedition.HasWorkDeck) return point;
+            float scale = transform.lossyScale.y;
+            var sample = new Vector3(point.x * expedition.HalfBeam, -.26f -
+                profile.targetSubmersion / (Mathf.Max(.1f,profile.buoyancyMultiplier)*scale),
+                point.z * (point.z > 0 ? expedition.BowLength : expedition.SternLength) * .37f);
+            return world ? Vector3.Scale(transform.lossyScale,sample) : sample;
+        }
+
         private void FollowWater()
         {
             float height = 0, heave = 0;
             Vector3 normal = Vector3.zero;
             int count = 0;
+            bool wide = expedition && expedition.HasWorkDeck;
             foreach (Vector3 point in buoyancyPoints)
             {
-                Vector3 offset = restRotation * point;
+                var sample = FloatPoint(point,true);
+                Vector3 offset = restRotation * sample;
                 if (!WaterHeightSampler.TrySample(body.position + offset, out WaterSample water)) continue;
                 height += water.height - offset.y - profile.targetSubmersion / Mathf.Max(.1f, profile.buoyancyMultiplier);
                 heave += water.velocity.y;
@@ -111,8 +124,8 @@ namespace BelowTheSurface.Boats
             // Lead the damped deck slightly on a rising swell. All roll and pitch
             // come from the hull samples, including when a breaker passes broadside.
             target.y = height / count + Mathf.Clamp(heave / count * .12f, -.19f, .19f);
-            Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, Mathf.Lerp(7, 21, OceanRenderer.Storm) * Mathf.Deg2Rad, 0);
-            float blend = 1f - Mathf.Exp(-4f * Time.fixedDeltaTime);
+            Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, (wide ? Mathf.Lerp(3.5f, 9, OceanRenderer.Storm) : Mathf.Lerp(7, 21, OceanRenderer.Storm)) * Mathf.Deg2Rad, 0);
+            float blend = 1f - Mathf.Exp((wide ? -2.25f : -4f) * Time.fixedDeltaTime);
             Vector3 next = Vector3.Lerp(body.position, target, blend);
             if (expedition && expedition.AnchorDown < 1)
                 next += new Vector3(.8f, 0, .6f) * (driftSpeed * Time.fixedDeltaTime);
@@ -150,7 +163,8 @@ namespace BelowTheSurface.Boats
 
             for (int i = 0; i < buoyancyPoints.Length; i++)
             {
-                Vector3 worldPoint = transform.TransformPoint(buoyancyPoints[i]);
+                Vector3 point = FloatPoint(buoyancyPoints[i],false);
+                Vector3 worldPoint = transform.TransformPoint(point);
                 if (!WaterHeightSampler.TrySample(worldPoint, out WaterSample water))
                     continue;
 
@@ -190,7 +204,7 @@ namespace BelowTheSurface.Boats
                 return;
             Gizmos.color = Color.cyan;
             foreach (Vector3 point in profile.buoyancyPoints)
-                Gizmos.DrawWireSphere(transform.TransformPoint(point), 0.18f);
+                Gizmos.DrawWireSphere(transform.TransformPoint(FloatPoint(point, false)), 0.18f);
         }
     }
 }

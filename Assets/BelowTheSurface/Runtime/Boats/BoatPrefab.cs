@@ -6,7 +6,7 @@ using UnityEngine;
 namespace BelowTheSurface.Boats
 {
     [DisallowMultipleComponent]
-    public sealed class BoatPrefab : MonoBehaviour
+    public sealed partial class BoatPrefab : MonoBehaviour
     {
         [SerializeField] private BoatProfile profile;
         [SerializeField] private Transform[] playerSpawns;
@@ -30,14 +30,19 @@ namespace BelowTheSurface.Boats
         {
             public List<Cargo> contents = new();
             public bool crownfin;
+            public bool windward, undertow; // Read pre-flotilla saves.
+            public int fleetTier;
+            // Older fleet saves can carry a hull tier instead of the ownership flag.
+            public int hullTier;
             public bool deckLit, floodLit;
             public int chillLevel;
             public int legacyCount, legacyValue, revision;
             public int capacityLevel, crownfinStorageLevel, lengthLevel, speedLevel, rescueLevel, dropLevel, reelLevel;
         }
 
-        [Header("Crownfin upgrade")]
+        [Header("Work boat lighting")]
         [SerializeField] internal Ocean.BeamSettings flood = new(19,76,36,new Color(.43f,.85f,1));
+        [Header("Crownfin upgrade")]
         [SerializeField] private Transform hullVisuals;
         internal MeshRenderer RiggingSource => hullVisuals
             ? hullVisuals.Find("Tidefin_LOD0")?.GetComponent<MeshRenderer>() : null;
@@ -45,32 +50,30 @@ namespace BelowTheSurface.Boats
         [SerializeField] private Texture2D crownfinPreview;
         [SerializeField] private BoxCollider canopy;
         [SerializeField, Min(1)] private int crownfinPrice = 12000;
+        internal Texture2D TidefinPreview => Resources.Load<Texture2D>("Fleet/Hull01View");
         internal Texture2D CrownfinPreview => crownfinPreview;
+        internal int TidefinCapacity => holdCapacity;
         internal int CrownfinPrice => crownfinPrice;
-        internal int HullTier => HasCrownfin ? 2 : 1;
-        internal static string HullName(int tier) => tier switch
-        {
-            1 => "Tidefin", 2 => "Crownfin", _ => $"boat tier {tier}"
-        };
-        internal bool HasCrownfin => Storage.crownfin;
+        internal int HullTier => Storage.fleetTier >= 3 && Storage.fleetTier <= HullCount
+            ? Storage.fleetTier : Storage.crownfin ? 2 : 1;
+        internal bool HasCrownfin => HullTier >= 2;
         internal int ChillLevel => HasCrownfin ? Mathf.Clamp(Storage.chillLevel, 0, 3) : 0;
         internal int ChillPrice => ChillLevel switch { 0 => 750, 1 => 1800, 2 => 3500, _ => 0 };
         internal int ChilledValue(int value) => value + (int)((long)value * ChillLevel / 20);
-        internal Vector3 SwitchPoint(bool flood) => transform.TransformPoint(BoatLighting.Switch(HasCrownfin, flood));
+        internal Vector3 SwitchPoint(bool flood) => transform.TransformPoint(BoatLighting.Switch(this, flood));
         internal int CrownfinStorageLevel(Hold hold) => Mathf.Clamp(hold.crownfinStorageLevel, 0, CrownfinStorageMax);
         internal int CrownfinStorageMax => EquipmentCatalog.Get(Gear.Hold).Count;
         private int CrownfinCapacityAt(int tier) => Mathf.RoundToInt(EquipmentCatalog.Get(Gear.Hold).Value(tier));
         internal int CrownfinStartingCapacity => CrownfinCapacityAt(0);
-        internal int CrownfinNextCapacity(Hold hold) => CrownfinCapacityAt(Mathf.Min(CrownfinStorageLevel(hold) + 1, CrownfinStorageMax));
+        internal int CrownfinNextCapacity(Hold hold) => CrownfinCapacityAt(Mathf.Min(CrownfinStorageLevel(hold) + 1, CrownfinStorageMax)) + HoldBonus;
         internal int CrownfinStorageCost(Hold hold) => HasCrownfin ?
             EquipmentCatalog.Current.Cost(Gear.Hold, CrownfinStorageLevel(hold)) : 0;
 
 
-        // Replace only the painted hull meshes. Keep the LOD group, water mask, deck
-        // stations, scene-specific fittings and the live rigidbody on the same objects.
+        // Refit in place to preserve the LOD group, crew references and the live rigidbody.
         private readonly List<(MeshFilter filter, Mesh original, Material[] materials, MeshFilter upgrade)> hullParts = new();
         private Vector3 oldCanopyPosition, oldCanopySize;
-        private bool showingCrownfin;
+        private int displayedHull = 1;
 
         private bool PrepareHull()
         {
@@ -96,9 +99,23 @@ namespace BelowTheSurface.Boats
         internal void TintLanternGlass(MaterialPropertyBlock tint)
         {
             if (!PrepareHull()) return;
+            if (HasWorkDeck && livery != null)
+            {
+                // Only upload changes when a switch moves. The two needles and
+                // impeller share the hull mesh and run in the vertex shader.
+                float load = (Storage.deckLit ? .37f : 0) + (Storage.floodLit ? .63f : 0);
+                float previous = livery.GetVector("_Dynamo").z;
+                livery.SetVector("_Dynamo",new Vector4(.718f-HalfBeam,previous,load,Time.time));
+                livery.SetFloat("_Power",Storage.deckLit ? 1 : 0);
+            }
             foreach (var part in hullParts)
             {
                 var renderer = part.filter.GetComponent<MeshRenderer>();
+                if (HasWorkDeck && livery != null)
+                {
+                    renderer.SetPropertyBlock(livery);
+                    continue;
+                }
                 var materials = renderer.sharedMaterials;
                 for (int i=0; i<materials.Length; i++)
                     if (materials[i] && materials[i].name == "Tidefin_Lantern") renderer.SetPropertyBlock(tint,i);
@@ -107,12 +124,31 @@ namespace BelowTheSurface.Boats
 
         private void ApplyHull()
         {
-            if (showingCrownfin == HasCrownfin || !PrepareHull()) return;
+            // Keep the entire hold, even if its contents exceed Crownfin's capacity.
+            if (Storage.fleetTier == 0)
+                Storage.fleetTier = Storage.undertow ? 4 : Storage.windward ? 3 : 0;
+            Storage.undertow = Storage.windward = false;
+            if (Storage.hullTier >= 2 || HasWorkDeck) Storage.crownfin = true;
+            if (!HasWorkDeck) Storage.floodLit = false;
+            Storage.hullTier = HullTier;
+            if (displayedHull == HullTier || !PrepareHull()) return;
+            if (HasWorkDeck && !PrepareWorkDeck(HullTier))
+            {
+                Debug.LogError($"{HullName(HullTier)} model or deck bindings are missing.", this);
+                return;
+            }
+            if (HasWorkDeck || displayedHull >= 3) FitDeck();
+            int lod = 0;
             foreach (var part in hullParts)
             {
-                part.filter.sharedMesh = HasCrownfin ? part.upgrade.sharedMesh : part.original;
-                part.filter.GetComponent<MeshRenderer>().sharedMaterials = HasCrownfin
-                    ? part.upgrade.GetComponent<MeshRenderer>().sharedMaterials : part.materials;
+                var source = HasWorkDeck ? prepared[lod] : part.upgrade;
+                lod++;
+                part.filter.sharedMesh = HasCrownfin ? source.sharedMesh : part.original;
+                var renderer = part.filter.GetComponent<MeshRenderer>();
+                for (int i=0; i<renderer.sharedMaterials.Length; i++) renderer.SetPropertyBlock(null,i);
+                renderer.SetPropertyBlock(livery);
+                renderer.sharedMaterials = HasCrownfin
+                    ? source.GetComponent<MeshRenderer>().sharedMaterials : part.materials;
             }
             if (canopy)
             {
@@ -120,12 +156,14 @@ namespace BelowTheSurface.Boats
                 canopy.size = HasCrownfin ? new Vector3(1.65f, .064f, 1.75f) : oldCanopySize;
             }
             if (hullVisuals.TryGetComponent<LODGroup>(out var group)) group.RecalculateBounds();
-            showingCrownfin = HasCrownfin;
+            displayedHull = HullTier;
         }
 
-        internal bool TryUpgradeHull()
+        internal bool TryUpgradeHull(int target)
         {
-            if (HasCrownfin || !PrepareHull()) return false;
+            if (target != HullTier + 1 || target > HullCount || !PrepareHull()) return false;
+            if (target >= 3 && !PrepareWorkDeck(target)) return false;
+            Storage.fleetTier = target >= 3 ? target : 0;
             Storage.crownfin = true;
             ApplyHull();
             SaveHold();
@@ -144,9 +182,14 @@ namespace BelowTheSurface.Boats
         [SerializeField] private Vector3 ropePoint = new(.46f, .53f, 1.94f);
         [SerializeField] private Vector3 anchorPoint = new(-.46f, .53f, 1.94f);
         [SerializeField, Min(.5f)] private float bowReach = 1.65f;
-        internal Vector3 Bow(bool rope) => transform.TransformPoint(rope ? ropePoint : anchorPoint);
-        internal bool AtBow(Player.BoatTestPlayer motor, bool rope) => motor.OnDeck &&
-            (motor.transform.position - Bow(rope)).sqrMagnitude <= bowReach * bowReach;
+        internal Vector3 Bow(bool rope) => transform.TransformPoint(HasWorkDeck ? WorkTarget(rope) : rope ? ropePoint : anchorPoint);
+        internal bool AtBow(Player.BoatTestPlayer motor, bool rope)
+        {
+            var origin = motor.transform.position;
+            if (HasWorkDeck) origin += transform.up * .97f;
+            float reach = HasWorkDeck && !rope ? Mathf.Max(bowReach,2.12f) : bowReach;
+            return motor.OnDeck && (origin - Bow(rope)).sqrMagnitude <= reach * reach;
+        }
         [SerializeField, Min(.25f)] internal float dropSeconds = 4, reelSeconds = 6;
         // Model-space centre of the wooden knob on the rotating drum.
         internal Transform Windlass { get; private set; }
@@ -164,7 +207,7 @@ namespace BelowTheSurface.Boats
         [SerializeField, Min(.1f)] private float speedBonus = .5f;
         internal Hold Storage { get; private set; } = new();
         internal System.Func<string, ItemDefinition> Resolve;
-        internal int Capacity(Hold hold) => HasCrownfin ? CrownfinCapacityAt(CrownfinStorageLevel(hold)) : holdCapacity;
+        internal int Capacity(Hold hold) => HasCrownfin ? CrownfinCapacityAt(CrownfinStorageLevel(hold)) + HoldBonus : holdCapacity;
         internal int VacuumCapacity(Hold hold) => HasCrownfin ? Capacity(hold) : vacuumCapacities.Length == 0 ? 0 :
             Mathf.Min(holdCapacity, vacuumCapacities[Mathf.Clamp(hold.capacityLevel, 0, vacuumCapacities.Length - 1)]);
         internal float ExtraLength(Hold hold) => extraMetres * hold.lengthLevel;

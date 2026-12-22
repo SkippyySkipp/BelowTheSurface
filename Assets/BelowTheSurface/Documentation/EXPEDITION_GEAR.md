@@ -1,6 +1,6 @@
 # Expedition equipment
 
-The upgrade station sells gear per diver. The Crownfin hull belongs to the crew. Each diver keeps their own hold contents and purchased cargo space. The [economy worksheet](EXPEDITION_ECONOMY.md) lists prices, tier effects and projected time between purchases.
+The upgrade station sells gear per diver. The crew shares its hull and its upgrades. Each diver keeps their own hold contents and purchased cargo space. The [economy worksheet](EXPEDITION_ECONOMY.md) lists prices, tier effects and projected time between purchases.
 
 ## In the shop
 
@@ -9,10 +9,10 @@ The upgrade station sells gear per diver. The Crownfin hull belongs to the crew.
 | Suits | Eight permanent pressure suits. The last two have a closed circuit at depth. |
 | Dive gear 1 | Packs add both fish capacity and slots. Tanks add usable oxygen. Fins increase swimming speed in all directions. The vacuum remains available. |
 | Dive gear 2 | Equip a net and press E to catch nearby fish with a single sweep. Each tier adds one potential catch. Weights and silent fins still have separate upgrades. |
-| Dive gear 3 | Sonar reports the distance and bearing to an unclaimed cache. The drive assists forward swimming. Aim at a visible chest or pearl and press E to use the claw. The cargo chest upgrades personal Crownfin space. |
+| Dive gear 3 | Sonar reports the distance and bearing to an unclaimed cache. The drive assists forward swimming. Aim at a visible chest or pearl and press E to use the claw. The cargo chest upgrades personal storage from Crownfin onward. |
 | Dive gear 4–5 | The starter headlamp is free. Purchase five longer-range lamps in order. F toggles the equipped lamp. The first descent past 65 m powers it automatically. |
 | Dive gear 6 | Equip night vision instead of a lamp and use N to toggle it. |
-| Boat upgrades | Buy the shared Crownfin hull or expand the same personal cargo chest available on page 3. |
+| Boat upgrades | Browse the 18 hulls, buy the next crew boat or expand your personal cargo chest. Minnow and each later purchase add 10 slots per diver. |
 
 Sonar checks the deterministic discovery map every two seconds without instantiating distant structures. A return alternates with rift guidance. Pressure warnings take priority. The host checks depth, line of sight, distance and survey receipts when claiming a cache. Sonar grants no reward on its own.
 
@@ -40,4 +40,3 @@ The kit uses a shared UV trim sheet and procedural relief sculpting in height sp
 - Fill an upgraded pack with different species, scroll to its last slot, sell and reconnect. Verify the selected lamp, net, suit, air capacity, cash and mastery.
 - Compare forward speed with left and right strafing. Check both fin attachments during swimming and their removal on boarding. Test sonar against an unclaimed site, then survey and revisit. Confirm a blocked chest and one beyond the suit limit cannot be taken.
 - With two matching builds, verify personal cargo after a shared hull upgrade. Have a guest purchase while the host watches their equipped gear. Check that a stale purchase cannot charge twice.
-

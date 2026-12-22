@@ -28,7 +28,7 @@ namespace BelowTheSurface.Multiplayer
                     Arrived = false;
                     return false;
                 }
-                if (Diver.Interaction.CanBoard()) Arrived = true;
+                if (!Diver.Vitals.HeadUnderwater && Diver.Interaction.CanBoard()) Arrived = true;
                 // Avoid restarting the pull when a passing wave covers the diver.
                 else if (Diver.Vitals.DepthMeters > 1.5f ||
                     (motor.transform.position - Diver.Profile.Boat.transform.position).sqrMagnitude > 25f)
@@ -155,7 +155,7 @@ namespace BelowTheSurface.Multiplayer
             }
             else if (local.Profile.Focus == Station.Anchor)
                 hint = boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? "Hold E to raise anchor" : "Hold E to drop anchor";
-            else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Rescue available at stern winch";
+            else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Rescue available at the starboard winch";
             local.Interaction.RescueHint = hint;
         }
 
@@ -427,16 +427,18 @@ namespace BelowTheSurface.Multiplayer
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
                     netLevel = diver.Profile.NetLevel, fins = diver.Profile.FinLevel, tanks = diver.Profile.TankLevel,
                     drive = diver.Profile.Expedition.drive, sonar = diver.Profile.Expedition.sonar,
+                    vacuumFinish = diver.Profile.VacuumFinish, ballast = diver.Profile.ActiveWeights, stealth = diver.Profile.ActiveSilent,
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
                     eligible = pair.Value.CanRescue(), vacuumSpeed = diver.Profile.VacuumSpeed, work = diver.Motor.DeckWork, hooked = diver.Motor.Hooked,
                     helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide, emergency = diver.Motor.EmergencyPull,
                     intake = diver.Interaction.LastMotion is Player.DiveInteraction.Motion.Vacuum or Player.DiveInteraction.Motion.Treat
-                        or Player.DiveInteraction.Motion.Grab ? diver.Interaction.Intake?.ItemId : null,
+                        or Player.DiveInteraction.Motion.Grab or Player.DiveInteraction.Motion.Cast ? diver.Interaction.Intake?.ItemId : null,
                     onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
                     actionSequence = diver.Interaction.ActionSequence, climb = diver.Motor.Climbing, climbPhase = diver.Motor.ClimbPhase,
                     motion = (int)diver.Interaction.LastMotion,
-                    // The grip is boat-relative when climbing, diver-relative when lifting a drop.
-                    grip = !diver.Motor.Climbing && diver.Interaction.LastMotion == Player.DiveInteraction.Motion.Grab
+                    // The grip is boat-relative when climbing, diver-relative for catches, drops and food.
+                    grip = !diver.Motor.Climbing && diver.Interaction.LastMotion is
+                        (Player.DiveInteraction.Motion.Grab or Player.DiveInteraction.Motion.Vacuum or Player.DiveInteraction.Motion.Cast)
                         ? diver.Interaction.PickUpLocal : diver.Motor.GripLocal,
                     optic = diver.Profile.Optic, opticOn = diver.Profile.OpticOn,
                     suitId = diver.Profile.Suit.id, nickname = diver.Nickname, level = diver.Profile.Level,
@@ -472,7 +474,7 @@ namespace BelowTheSurface.Multiplayer
                 SendTo(id, new CoopState { type = "cargo", cargo = cargo, boatGear = new Boats.BoatPrefab.Hold
                 {
                     deckLit = gear.deckLit, floodLit = gear.floodLit, chillLevel = gear.chillLevel,
-                    crownfin = gear.crownfin, revision = gear.revision, rescueLevel = gear.rescueLevel,
+                    crownfin = gear.crownfin, fleetTier = gear.fleetTier, hullTier = gear.hullTier, revision = gear.revision, rescueLevel = gear.rescueLevel,
                     dropLevel = gear.dropLevel, reelLevel = gear.reelLevel
                 } });
                 peer.SentCargo = cargo.revision;

@@ -30,8 +30,6 @@ namespace BelowTheSurface.Player
         [SerializeField, Min(0f)] private float swimSwing = 42f;
         [SerializeField, Min(0f)] private float swimFrequency = 4.4f;
         [SerializeField, Range(0, 80)] private float swimLean = 62;
-        [SerializeField] private Vector3 offhandGrip = new(-.035f, -.055f, .015f);
-        [SerializeField] private Vector3 intakeAngles = new(180, 0, 0);
         [SerializeField, Min(0f)] private float bodyBob = .018f;
 
         private Transform body, harness;
@@ -49,8 +47,6 @@ namespace BelowTheSurface.Player
         [SerializeField] private Material hoseMaterial, nozzleMaterial;
         private FishingProfile profile;
         private DiveInteraction interaction;
-        private LineRenderer hose;
-        private Transform nozzle;
         private int actionSequence;
         private float actionStart = -10f;
         private DiveInteraction.Motion motion;
@@ -70,7 +66,9 @@ namespace BelowTheSurface.Player
             if (sequence == actionSequence) return;
             actionSequence = sequence;
             motion = next;
-            if (next == DiveInteraction.Motion.Vacuum && item && item.HasModel) SendFish(item);
+            if (next == DiveInteraction.Motion.Vacuum && item && item.HasModel) SendFish(item, grip);
+            if (next == DiveInteraction.Motion.Cast && item && item.IsFood)
+                StartCoroutine(ScatterBait(item, transform.TransformPoint(grip)));
             if (next == DiveInteraction.Motion.Treat) BeginTreatment(item);
             if (next == DiveInteraction.Motion.Grab) BeginLift(item, grip);
             actionStart = Time.time;
@@ -185,10 +183,11 @@ namespace BelowTheSurface.Player
 
         private void OnDisable()
         {
+            ClearHose();
             if (mainBeam) mainBeam.gameObject.SetActive(false);
             if (fillBeam) fillBeam.gameObject.SetActive(false);
             if (ripple) ripple.gameObject.SetActive(false);
-            if (rescueLine) rescueLine.enabled = false;
+            rescueLine?.Hide();
             if (body && !ThirdPerson && view) view.localPosition = cameraRest;
             if (inventory != null) inventory.Changed -= Equip;
             if (profile) profile.NetChanged -= Equip;
@@ -386,123 +385,34 @@ namespace BelowTheSurface.Player
             if (!buzz.isPlaying && buzz.clip) buzz.Play();
         }
 
-        private LineRenderer rescueLine;
-        private Material ropeFinish;
+        private Boats.RescueLine rescueLine;
+        private Boats.RescueLine RescueRig => rescueLine ??= new Boats.RescueLine(body);
+
         private void UpdateRescueLine()
         {
-            // A helper and the swimmer each render their own section up to the same fairlead.
+            // The helper and swimmer share a fairlead, but pose their sections independently.
             if (pullingLine) return;
-            if (!movement.Hooked || !movement.IsSwimming)
+            if (!movement.Hooked || movement.Climbing || occluded || !profile.Boat)
             {
-                if (rescueLine) rescueLine.enabled = false;
+                rescueLine?.Hide();
                 return;
             }
-            PrepareRescueLine(3);
-            Vector3 anchor = profile.Boat.Bow(true);
-            Vector3 attachment = transform.position + Vector3.up * 1.1f + transform.right * .22f;
-            rescueLine.SetPosition(0, anchor);
-            rescueLine.SetPosition(1, (anchor + attachment) * .5f + Vector3.down * (movement.Pulling ? .04f : .5f));
-            rescueLine.SetPosition(2, attachment);
-        }
-
-        private void PrepareRescueLine(int points)
-        {
-            if (!rescueLine)
-            {
-                rescueLine = new GameObject("Rescue line").AddComponent<LineRenderer>();
-                rescueLine.transform.SetParent(body, false);
-                ropeFinish = new Material(nozzleMaterial) { color = new Color(1f, .47f, .05f) };
-                rescueLine.sharedMaterial = ropeFinish;
-                rescueLine.generateLightingData = true;
-                rescueLine.shadowCastingMode = ShadowCastingMode.Off;
-                rescueLine.widthMultiplier = .035f;
-                rescueLine.numCornerVertices = 3;
-            }
-            rescueLine.positionCount = points;
-            rescueLine.enabled = true;
-        }
-
-        // Only the catch event is networked. Follow the moving hose locally.
-        private readonly System.Collections.Generic.List<(Transform model, float start, float duration)> transit = new();
-        private void SendFish(ItemDefinition fish)
-        {
-            if (!body || !profile || !profile.Boat) return;
-            var model = fish.SpawnModel(body).transform;
-            var parts = model.GetComponentsInChildren<Renderer>();
-            if (parts.Length == 0) { Destroy(model.gameObject); return; }
-            var bounds = parts[0].bounds;
-            foreach (var part in parts) bounds.Encapsulate(part.bounds);
-            model.localScale *= .2f / Mathf.Max(.001f, bounds.size.magnitude);
-            float distance = Vector3.Distance(transform.position, profile.Outlet);
-            transit.Add((model, Time.time, Mathf.Clamp(distance / 22f, .85f, 5) / Mathf.Max(1, movement.RemoteAvatar ? NetworkVacuumSpeed : profile.VacuumSpeed)));
-        }
-
-        private void UpdateHose(bool active)
-        {
-            if ((!active && transit.Count == 0) || !profile.HoseAnchor)
-            {
-                if (nozzle && nozzle.gameObject.activeSelf) nozzle.gameObject.SetActive(false);
-                return;
-            }
-            if (!nozzle)
-            {
-                var tool = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                tool.name = "Vacuum intake";
-                var collider = tool.GetComponent<Collider>();
-                collider.enabled = false;
-                Destroy(collider);
-                nozzle = tool.transform;
-                nozzle.SetParent(left.glove, false);
-                nozzle.localPosition = offhandGrip;
-                nozzle.localRotation = Quaternion.Euler(intakeAngles);
-                nozzle.localScale = new Vector3(.115f, .16f, .115f);
-                tool.GetComponent<Renderer>().sharedMaterial = nozzleMaterial;
-                var tube = new GameObject("Supply hose");
-                tube.transform.SetParent(nozzle, false);
-                hose = tube.AddComponent<LineRenderer>();
-                hose.generateLightingData = true;
-                hose.sharedMaterial = hoseMaterial;
-                hose.widthMultiplier = .12f;
-                hose.positionCount = 9;
-                hose.shadowCastingMode = ShadowCastingMode.Off;
-            }
-            if (!nozzle.gameObject.activeSelf) nozzle.gameObject.SetActive(true);
-            Vector3 end = nozzle.position - nozzle.up * .15f;
-            Vector3 start = profile.Outlet;
-            float sag = Mathf.Min(2f, Vector3.Distance(start, end) * .09f);
-            for (int i = 0; i < hose.positionCount; i++)
-            {
-                float t = i / (float)(hose.positionCount - 1);
-                hose.SetPosition(i, Vector3.Lerp(start, end, t) + Vector3.down * (4 * t * (1 - t) * sag));
-            }
-            for (int i = transit.Count - 1; i >= 0; i--)
-            {
-                var flight = transit[i];
-                float remaining = 1 - (Time.time - flight.start) / flight.duration;
-                if (remaining <= 0)
-                {
-                    Destroy(flight.model.gameObject);
-                    transit.RemoveAt(i);
-                    continue;
-                }
-                float segment = remaining * (hose.positionCount - 1);
-                int n = Mathf.Min((int)segment, hose.positionCount - 2);
-                Vector3 a = hose.GetPosition(n), b = hose.GetPosition(n + 1);
-                flight.model.position = Vector3.Lerp(a, b, segment - n);
-                if ((a - b).sqrMagnitude > .0001f) flight.model.forward = a - b;
-            }
+            Vector3 belt = harness.TransformPoint(chestCenter + new Vector3(.157f,-.276f,-.134f));
+            RescueRig.Tether(profile.Boat, belt, harness.rotation, movement.IsSwimming, movement.Pulling);
         }
 
         private void OnDestroy()
         {
             if (overlapFinish) Destroy(overlapFinish);
+            if (hoseMesh) Destroy(hoseMesh);
+            if (sleeve) Destroy(sleeve);
             left?.fingers.Dispose();
             right?.fingers.Dispose();
             if (dressings) Destroy(dressings);
             if (wrapMesh) Destroy(wrapMesh);
             if (weave) Destroy(weave);
             if (body != null) Destroy(body.gameObject);
-            if (ropeFinish) Destroy(ropeFinish);
+            rescueLine?.Dispose();
             if (finish != null) Destroy(finish);
             if (palette != null) Destroy(palette);
         }

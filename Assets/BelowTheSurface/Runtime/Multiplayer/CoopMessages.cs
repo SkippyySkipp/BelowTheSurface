@@ -35,7 +35,7 @@ namespace BelowTheSurface.Multiplayer
         public int id;
         public int acknowledged, boardingRevision;
         public string heldItem, intake, suitId;
-        public int netLevel, fins, tanks, drive, sonar;
+        public int netLevel, fins, tanks, drive, sonar, vacuumFinish, ballast, stealth;
         public int optic;
         public bool opticOn;
         public int helpers, ropeSide, work, activeAttractor;

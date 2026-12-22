@@ -1,0 +1,113 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa90ad34d5d848329045bdf2370c0ca5, type: 3}
+  m_Name: Tackle
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.TackleCatalog
+  intakes:
+  - model: {fileID: 919132149155446097, guid: 7f4f8b60c2854ab792c82cae0ad9b39e, type: 3}
+    icon: {fileID: 21300000, guid: 0b257958c7bc4c9382b40c12c45a4aa3, type: 3}
+  - model: {fileID: 919132149155446097, guid: 7c4f1e8a8f47478eb0cd52762a9e4268, type: 3}
+    icon: {fileID: 21300000, guid: b89c76d4ac5b4430b8888cbead896d09, type: 3}
+  - model: {fileID: 919132149155446097, guid: fbed7d033f6149599557c14f083a6ba8, type: 3}
+    icon: {fileID: 21300000, guid: 61500d0b44df411c9ea43a257d6def1b, type: 3}
+  - model: {fileID: 919132149155446097, guid: 1af6e654636d4ad5bad63bd83d7436e4, type: 3}
+    icon: {fileID: 21300000, guid: fac3512f97fd4e0f9f0dcaa91624358d, type: 3}
+  - model: {fileID: 919132149155446097, guid: 7bd72f1a43c94716b0eb0e24b232e929, type: 3}
+    icon: {fileID: 21300000, guid: 03f4df71d71c4b0fb932521f2e3930ae, type: 3}
+  - model: {fileID: 919132149155446097, guid: 4f578e61e6764a24893e43334745504a, type: 3}
+    icon: {fileID: 21300000, guid: 3c5919d67edc4ed5bea9288e9d68a8bb, type: 3}
+  - model: {fileID: 919132149155446097, guid: ecb81ae7036f4a969a2d1bbd661f0c05, type: 3}
+    icon: {fileID: 21300000, guid: 8e387914ee8645b58bea64c3d2d4eebf, type: 3}
+  optics:
+  - model: {fileID: 919132149155446097, guid: dc915dde9d064098ae82fdc21dd6c814, type: 3}
+    icon: {fileID: 21300000, guid: a506dc26cdfb4920a91f7ab3af4fc0fd, type: 3}
+  - model: {fileID: 919132149155446097, guid: 0e389c778d4d48b2aaacbb8a9f9d731d, type: 3}
+    icon: {fileID: 21300000, guid: 223dcf7dea8d47b8a831306595a87f7a, type: 3}
+  ballast:
+  - model: {fileID: 919132149155446097, guid: c5f5813bfc114d3bb898d02af431eec0, type: 3}
+    icon: {fileID: 21300000, guid: 5c0a2d080a9240b19635a75daf60d0bc, type: 3}
+  - model: {fileID: 919132149155446097, guid: a13648be79f64b048eca74dfc1fe14d2, type: 3}
+    icon: {fileID: 21300000, guid: d660fdc5fed245f69800b9b31543a1a6, type: 3}
+  - model: {fileID: 919132149155446097, guid: 5d651426f2c549379240b40962f2509f, type: 3}
+    icon: {fileID: 21300000, guid: 7ecf68ea869c43ba9b3199e8294f0190, type: 3}
+  stealth:
+  - model: {fileID: 919132149155446097, guid: 7abb9da12bf8406a83befd261c4605e0, type: 3}
+    icon: {fileID: 21300000, guid: abef26806a0849528d4031f3e34ae33a, type: 3}
+  - model: {fileID: 919132149155446097, guid: 656b0daafee04c46b1e0fae1c269c626, type: 3}
+    icon: {fileID: 21300000, guid: 1acc48f51f2d43c398df385980838c91, type: 3}
+  - model: {fileID: 919132149155446097, guid: cd35873d3df8463884a4d0bae5640fe0, type: 3}
+    icon: {fileID: 21300000, guid: da47bfdcd1c84f7bb45d16299c21703f, type: 3}
+  food:
+  - model: {fileID: 919132149155446097, guid: d971462fa1bf4545bda6d277ebbad073, type: 3}
+    icon: {fileID: 21300000, guid: d96bc711d127489b8ea99f7a68641831, type: 3}
+  - model: {fileID: 919132149155446097, guid: 3c7f20349d564ae98083c6fe4c82f617, type: 3}
+    icon: {fileID: 21300000, guid: 1a22d08a582c4d54abcd382e1d91b2b2, type: 3}
+  - model: {fileID: 919132149155446097, guid: d0b66438a5bc473fbf991aa34ff2947c, type: 3}
+    icon: {fileID: 21300000, guid: fd97ee42dfdc43d1bc512a39d4eead36, type: 3}
+  portions:
+  - model: {fileID: 919132149155446097, guid: 592eb97047224859bf23fde067b875aa, type: 3}
+    icon: {fileID: 21300000, guid: 0c9762893b3f46d5b7b7b2df2f8ed52b, type: 3}
+  - model: {fileID: 919132149155446097, guid: 1f464c9707e74ed983bfa4b8a54d0d10, type: 3}
+    icon: {fileID: 21300000, guid: 2abf0e93195d41259f76a2b4baabe403, type: 3}
+  - model: {fileID: 919132149155446097, guid: 9a6f9e2215ac47349936b4dc9fbeddeb, type: 3}
+    icon: {fileID: 21300000, guid: c9d5e18b9d8046138b18ec72d1bc7965, type: 3}
+  beacons:
+  - model: {fileID: 919132149155446097, guid: 5a4c289e174a4b8d9473a7d028826a3d, type: 3}
+    icon: {fileID: 21300000, guid: 198263e8095e42ac8d396c7eba51aa3e, type: 3}
+  - model: {fileID: 919132149155446097, guid: efab5c91acc24ae7ae9257552127cc7a, type: 3}
+    icon: {fileID: 21300000, guid: cefae3c9b22943769781718fb1884711, type: 3}
+  - model: {fileID: 919132149155446097, guid: 3721b48a0f504db0930ca8f485ccb55a, type: 3}
+    icon: {fileID: 21300000, guid: 21749433e915465e97e146abd6723f28, type: 3}
+  - model: {fileID: 919132149155446097, guid: 14a736075ab44afb9728d3d66288798a, type: 3}
+    icon: {fileID: 21300000, guid: 2cccd28e14df4f18b2296493027686ea, type: 3}
+  - model: {fileID: 919132149155446097, guid: 8ac620a593d94134ac542dbf8c0420ec, type: 3}
+    icon: {fileID: 21300000, guid: 0c27315e43a64eab96da8c92e1434cbf, type: 3}
+  spool:
+    model: {fileID: 919132149155446097, guid: 4ea886c520e747cf942c58268677b879, type: 3}
+    icon: {fileID: 21300000, guid: da873cad206b45d8b430380eb626d6d7, type: 3}
+  silo:
+    model: {fileID: 919132149155446097, guid: 88164b777a2146eaacce884de5873d79, type: 3}
+    icon: {fileID: 21300000, guid: 1c13ab27ee4649e399ab6cd9e5d58d5f, type: 3}
+  finishes:
+  - Harbor brass
+  - Fire coral
+  - Glacier
+  - Reef viper
+  - Deep current
+  - Amethyst
+  - Black marlin
+  lights:
+  - {r: 0.2, g: 1, b: 0.9, a: 1}
+  - {r: 1, g: 0.6, b: 0.2, a: 1}
+  - {r: 0.4, g: 0.84, b: 1, a: 1}
+  - {r: 0.2, g: 1, b: 0.32, a: 1}
+  - {r: 0.1, g: 0.8, b: 1, a: 1}
+  - {r: 0.8, g: 0.3, b: 1, a: 1}
+  - {r: 1, g: 0.75, b: 0.25, a: 1}
+  snaps:
+  - model: {fileID: 919132149155446097, guid: 3d09e07b50224dd9834a131f7e148447, type: 3}
+    icon: {fileID: 21300000, guid: 0418cd507de04b9c89c688304421bf86, type: 3}
+  - model: {fileID: 919132149155446097, guid: 6a5a8efadee441adb0a05856722cfd70, type: 3}
+    icon: {fileID: 21300000, guid: ddc4c80d851248cc9f172ea651857d8a, type: 3}
+  - model: {fileID: 919132149155446097, guid: 78628ceb21c14b30a5efef9950d35913, type: 3}
+    icon: {fileID: 21300000, guid: c77f3268ed7c4ad4bf314eaf30512d59, type: 3}
+  - model: {fileID: 919132149155446097, guid: eecbcafa51e64f37853bbecaf14d3127, type: 3}
+    icon: {fileID: 21300000, guid: 53baedbaf9da44fa82a2da492b54e689, type: 3}
+  coils:
+  - model: {fileID: 919132149155446097, guid: 937577244a1542c0aa43a1297bc34fdf, type: 3}
+    icon: {fileID: 21300000, guid: 6e12ff64171549a4accd89682e119784, type: 3}
+  - model: {fileID: 919132149155446097, guid: 376d20f736424ac0a2b8f685ee895910, type: 3}
+    icon: {fileID: 21300000, guid: dab85f7735684928bf39195b815613a7, type: 3}
+  - model: {fileID: 919132149155446097, guid: 130ae99cbf204e668efed6afbb83756c, type: 3}
+    icon: {fileID: 21300000, guid: 0d746c938a9d4f79824fb045955f1a37, type: 3}
+  - model: {fileID: 919132149155446097, guid: a81e464d694445349262465fe79cd09c, type: 3}
+    icon: {fileID: 21300000, guid: cd8198e90b614c1981a7aad4dc9be166, type: 3}

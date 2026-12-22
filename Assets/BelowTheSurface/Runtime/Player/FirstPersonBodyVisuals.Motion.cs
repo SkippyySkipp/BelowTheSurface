@@ -82,7 +82,7 @@ namespace BelowTheSurface.Player
             {
                 // Shift weight over the tool without changing network position or hull collision.
                 Vector3 station = crank ? boat.Windlass.TransformPoint(new Vector3(boat.HandleLocal.x,0,0))
-                    : boat.Bow(true);
+                    : Boats.RescueLine.Lead(boat);
                 Vector3 aim = Vector3.ProjectOnPlane(station-transform.position,Vector3.up);
                 workFacing = aim.sqrMagnitude > .01f ? Quaternion.LookRotation(aim) : transform.rotation;
                 deckShift = aim - workFacing * new Vector3(crank ? .195f : 0,0,crank ? .57f : .715f);

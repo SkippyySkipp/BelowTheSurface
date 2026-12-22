@@ -1,0 +1,64 @@
+# Below the Surface fleet
+
+Open [Gallery.html](Gallery.html) locally for Unity captures, the in-game shop portraits, and a closer look at the electrical and rescue equipment. The original Tidefin prefab carries all 18 hulls. A purchase refits its three renderers, deck colliders and existing equipment on the same rigidbody. Enter Play Mode to see a purchased hull.
+
+## Rebuild Tidefin and Crownfin
+
+Run Blender 5.2 from the project root. The script loads the base models from the Tidefin and Crownfin generators, adds scrollwork, trim and lights, bakes ambient occlusion into the mesh colors, then exports three levels of detail, a water mask and a portrait per boat.
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 --python ArtSource/Fleet/build.py
+```
+
+Append `-- 1` for Tidefin or `-- 2` for Crownfin. Keep the Unity metadata for the existing material and texture bindings. Both hulls use the Marine Lacquer shader and their own relief atlases.
+
+## Rebuild tiers 3–18
+
+The Blender exporter and Unity read [Flotilla.json](../../Assets/BelowTheSurface/Resources/Fleet/Flotilla.json). Keep entries in progression order. Saved ownership uses this order. Minnow starts at tier 3. The first thirteen tiers keep their existing save indices, with Brasswake through Solstice at tiers 14–18.
+
+Run a single build from the project root with Blender 5.2. Replace 6 with the required tier. The second command is for inspection only.
+
+```powershell
+blender -b --factory-startup --python-exit-code 1 --python ArtSource/Fleet/flotilla.py -- 6
+blender -b --factory-startup --python-exit-code 1 --python ArtSource/Fleet/flotilla.py -- 6 --quick --inspect
+```
+
+A full build replaces the named editable Blender file here and its FBX and shop PNG in Resources/Fleet. Keep the matching Unity .meta files. They bind both submeshes to FleetLacquer and FleetGlass. The vessels share Tidefin’s color and normal atlases. The exporter checks mesh faces, UV data and material counts, then writes three levels of detail. The quick command leaves game files intact and writes trial, deck and instrument renders under Library/Fleet. The shared winches in the studio collection are for preview only. The game supplies working equipment at runtime.
+
+## Layout and lighting
+
+- Blender uses −Y for the bow and +X for port. Unity uses +Z for the bow and −X for port. Beam in the catalog is the half-width. Dimensions are in prefab units, each 1.3 m at the scene scale.
+- The walking plane is 0.06 and the calm waterline is −0.26, for about 42 cm of freeboard. The two openings span 2.18 m each. Keep the stair treads, deck edges, ocean cutout and landing points aligned when editing the hull. The player holds Space to board.
+- Keep the anchor drum forward on the port rail and the rescue drum aft on starboard. The game measures the original pivots because OceanTest overrides the starter winch positions. Hold E at the port drum for either anchor stroke.
+- Tidefin and Crownfin use the bow switch. Minnow and up have separate amber deck and cyan flood controls. The generator body is part of the hull. BoatLighting adds the two hinged breakers, receiver and keel lamps. The two needle axes and fan center in MarineLacquer.shader match the generator in flotilla.py. Move these together. The red needles and steel rotor use distinct atlas chips.
+- Each upgrade from Minnow onward adds 10 cargo slots per diver. The crew pays $18,000 for Minnow, then $6,000 more for each successive tier. Windward and Undertow ownership flags migrate to tiers 3 and 4. Earlier saves with only a retired prototype number retain Crownfin. Use matching host and guest builds.
+
+## Iceblink · Tier 11
+
+The main hull measures 23.66 m by 7.75 m in OceanTest, excluding trim, steps and crane overhang. The height of the original mesh and the elevation of the swim steps are unchanged. The optional sideDeck and aftDeck distances in the catalog define the wheelhouse footprint in the exporter and the walkable space around it in Unity. They are in local units. Keep the crane pedestals and stern guard aligned with BuildDeck when changing these offsets. The two hatch covers are decorative, with continuous walking surfaces.
+
+The [Iceblink comparison](Gallery.html#iceblink) uses the same camera relative to each hull. IceblinkOriginal.png is a reference from the previous mesh. The remaining views come from the current test run.
+
+## Larger ships · Tiers 14–18
+
+[Compare all five with Iceblink](Gallery.html#expedition) in Same scale view. The camera is fixed relative to each ship. Length and width describe the main hull in OceanTest, excluding steps, spars, wings and other overhangs. Each new deck retains the 42 cm boarding height.
+
+| Tier | Ship | Hull | Distinguishing features |
+|---|---|---|---|
+| 14 | Brasswake | 26.5 × 8.7 m | Paddle wheels and twin funnels |
+| 15 | Koiwind | 29.8 × 9.5 m | Battened sails and a lantern gallery |
+| 16 | Manta | 32.9 × 10.2 m | Swept foils and twin outboard jets |
+| 17 | Hadal | 36.1 × 11.4 m | Crimson dorsal blades and a split ring |
+| 18 | Solstice | 40.0 × 12.4 m | Violet sails and an armillary sphere |
+
+[greatships.py](greatships.py) builds the superstructures and external fittings. The catalog's style field selects the design and finish. Keep the ring center and radius in the alien models aligned with the _Reactor property in BoatPrefab.Fleet.cs. The ornamental machinery, wings and cores are visual features. The winch and generator use the shared gameplay rig.
+
+## Unity regression test
+
+Use a disposable project copy with Assets, Packages and ProjectSettings. Copy [FleetCheck.cs](Tests/FleetCheck.cs) to the copy’s Assets folder. The test runs OceanTest, temporarily changes gameplay state and exits the editor. Run the following in the disposable copy with Unity 6000.7.0f1 and graphics enabled.
+
+```powershell
+Unity.exe -batchmode -projectPath "$PWD" -executeMethod FleetCheck.Run -logFile "$PWD/FleetCheck.log"
+```
+
+The result is the FLEET DONE line in the log. The test writes the captured views to Logs. The [recorded results](Tests/PlayMode.txt) include the clearance in metres between the simulated surface and the center of each boarding opening, sampled on both sides. The test covers the shop, save restoration, model and material references, walking, spawns, both boarding openings, interaction reach, simulated winch input and lighting. It also runs timed gale climbs on Iceblink, Redshift and the five new ships. It checks both routes around each walkable cabin. Two separate clients and player-build performance require separate testing.

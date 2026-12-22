@@ -1,0 +1,12 @@
+{
+  "piece":"Low fleet working deck", "type":"boat", "reference":"Tidefin and supplied fishing, survey and astral craft",
+  "view":{"usual_m":1,"nearest_m":0.4,"display":"screen1080"}, "tris_budget":145000,
+  "bevel_tiers_mm":{"primary":6,"secondary":3,"small":1.5},
+  "key_dims":{"deck":60,"waterline":-260,"boarding_opening":1680,"clear_aisle":1400},
+  "parts":[
+    {"name":"Hull","role":"hull","count":1,"size":[3160,8700,2000],"made":"wood","build":"loft","attach_to":"free","shape":{"rake_deg":24},"edges":[{"where":"strake lip","tier":"primary"},{"where":"seams","tier":"sharp"}],"notes":"Base launch dimensions. Half beam and overhangs are specified per vessel in Flotilla."},
+    {"name":"Deck","role":"deck","count":1,"size":[3020,8490,85],"made":"wood","build":"sweep","attach_to":"Hull","shape":{"plan_radius_mm":400},"edges":[{"where":"plank tops","tier":"secondary"},{"where":"bed","tier":"sharp"}],"notes":"Level from cabin to windlass. Flush joinery in the central lane."},
+    {"name":"Dynamo","role":"instrument","count":1,"size":[600,1100,1150],"made":"cast_metal","build":"loft","attach_to":"Deck","shape":{"plan_radius_mm":72},"edges":[{"where":"escutcheon","tier":"secondary"},{"where":"dial","tier":"small"},{"where":"feet","tier":"sharp"}],"notes":"Outboard port quarter, two breaker handles face the aisle. Small gauge rims visible at arm length."},
+    {"name":"Threshold","role":"sill","count":2,"size":[160,1680,60],"made":"wood","build":"sweep","attach_to":"Hull","shape":{"crown_pct":1},"edges":[{"where":"roundover","tier":"primary"},{"where":"bed","tier":"sharp"}],"notes":"Twin brass-bound swim steps, no rail over the opening."}
+  ]
+}

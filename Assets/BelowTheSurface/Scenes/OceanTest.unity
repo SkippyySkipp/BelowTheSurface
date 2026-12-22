@@ -1528,7 +1528,6 @@ MonoBehaviour:
   view: {fileID: 373035125}
   swimAnimation: {fileID: 2115631730}
   climbSeconds: 1.85
-  galeSlipChance: 0.025
   moveSpeed: 4.2
   groundAcceleration: 20
   airAcceleration: 6
@@ -1577,8 +1576,6 @@ MonoBehaviour:
   swimSwing: 42
   swimFrequency: 4.4
   swimLean: 62
-  offhandGrip: {x: -0.035, y: -0.055, z: 0.015}
-  intakeAngles: {x: 180, y: 0, z: 0}
   bodyBob: 0.018
   hoseMaterial: {fileID: 2100000, guid: 23d8ddeceb0ac217b7795deed00e4eb5, type: 2}
   nozzleMaterial: {fileID: 2100000, guid: f03a77b1ab5445c46aabf436d0d3b573, type: 2}
@@ -3028,85 +3025,6 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 441484603}
   m_CullTransparentMesh: 1
---- !u!1001 &449055851
-PrefabInstance:
-  m_ObjectHideFlags: 0
-  serializedVersion: 2
-  m_Modification:
-    serializedVersion: 3
-    m_TransformParent: {fileID: 0}
-    m_Modifications:
-    - target: {fileID: 119206199052248891, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_Name
-      value: Playable Research & Diving Boat
-      objectReference: {fileID: 0}
-    - target: {fileID: 119206199052248891, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_IsActive
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0.05
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalPosition.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalRotation.w
-      value: 1
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalRotation.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalRotation.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalRotation.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.x
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6882483140656537294, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalEulerAnglesHint.z
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 8297773190277496880, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalScale.x
-      value: 1.1936114
-      objectReference: {fileID: 0}
-    - target: {fileID: 8297773190277496880, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalScale.y
-      value: 0.1657
-      objectReference: {fileID: 0}
-    - target: {fileID: 8297773190277496880, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalPosition.x
-      value: 0.0135
-      objectReference: {fileID: 0}
-    - target: {fileID: 8297773190277496880, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-      propertyPath: m_LocalPosition.y
-      value: 0.806
-      objectReference: {fileID: 0}
-    m_RemovedComponents: []
-    m_RemovedGameObjects:
-    - {fileID: 3675485776826573559, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-    - {fileID: 6007182439724724181, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
-    m_AddedGameObjects: []
-    m_AddedComponents: []
-  m_SourcePrefab: {fileID: 100100000, guid: 7b1a6c9978803a8419e6520d6eef2d94, type: 3}
 --- !u!1 &457140947
 GameObject:
   m_ObjectHideFlags: 0
@@ -9615,7 +9533,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "OCEAN TEST  \u2022  Research & Diving Boat\nWASD move  |  Mouse look  |  Space jump / swim up\nLeft Ctrl or C swim down\nI inventory  |  1\u20138 select  |  G use item  |  F lamp  |  N vision\nEsc releases cursor  \u2022  Click captures cursor"
+  m_Text: "OCEAN TEST  \u2022  Tidefin\nWASD move  |  Mouse look  |  Space jump / swim up\nShift or C swim down\nI inventory  |  1\u20138 select  |  G use item  |  F lamp  |  N vision\nEsc releases cursor  \u2022  Click captures cursor"
 --- !u!222 &1215806334
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -12056,7 +11974,6 @@ MonoBehaviour:
   calmSeconds: 300
   galeSeconds: 90
   stormWaveScale: 2.65
-  knockChance: 0.18
 --- !u!23 &1505370029
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -18055,7 +17972,6 @@ SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
   - {fileID: 1520103485}
-  - {fileID: 449055851}
   - {fileID: 303266166}
   - {fileID: 1505370031}
   - {fileID: 744736065}

@@ -2,6 +2,9 @@
 from pathlib import Path
 from PIL import Image
 import numpy as np
+import sys
+
+tackle = "--tackle" in sys.argv
 
 out = Path(__file__).resolve().parents[2] / 'Assets/BelowTheSurface/Models/Expedition'
 rng = np.random.default_rng(7529)
@@ -27,6 +30,12 @@ colors = ['ba4826','478aa1','784894','292634',
           '643424','19938d','f3e1cb','e3c084',
           'fff5dc','33dbd6','bcd8d5','173e49']
 light = {12:'ffa034',13:'29e5eb',2:'ad42ef',0:'4a0c05'}
+if tackle:
+    out = out.parent / "Tackle"
+    out.mkdir(exist_ok=True)
+    colors[0],colors[9],colors[10] = 'd85830','37cf7d','ffa998'
+    light[9] = '15c653'
+    light.pop(0)
 atlas = np.zeros((4*n,4*n,3),dtype=np.uint8)
 glow = np.zeros_like(atlas)
 normal = np.zeros_like(atlas)
@@ -55,6 +64,16 @@ for i,col in enumerate(colors):
     elif i==8:
         pigment += (.07*wash(8,75)+.1*wash(51,42))[...,None]*[129,78,49]
         pigment += ((abs(abs(y)-.77)<.026)&(cos(tau*14*u)>.04))[...,None]*[139,112,71]
+    elif tackle and i==9:
+        # Green coated objective glass, warm edge reflection.
+        d = np.sqrt(x*x+y*y)
+        pigment *= (.32+.65*np.exp(-1.8*d*d)+.32*np.exp(-((d-.72)*13)**2))[...,None]
+        pigment += (np.exp(-((x+.4)**2+(y+.4)**2)*34)*.7)[...,None]*[198,254,241]
+    elif tackle and i==10:
+        # Broken pigment cells and the paler ventral side of a squid mantle.
+        pigment *= (.8+.26*v+.05*mottle)[...,None]
+        pigment += ((wash(80,70)>1.4)&(mottle>-.5))[...,None]*[-71,-92,-68]
+        pigment += ((abs(y)>.85)*.35)[...,None]*[30,145,158]
     elif i==9:
         pigment *= (1+.14*cos(tau*(u*13+3*v))-.1*(sin(tau*(u*13+3*v))>.85))[...,None]
     elif i==10:
@@ -82,5 +101,5 @@ for i,col in enumerate(colors):
     if i in light:
         glow[tile] = np.clip(rgb(light[i])*shade[...,None],0,255)
 for data,name in ((atlas,'DiveTools'),(glow,'DiveGlow'),(normal,'DiveNormal')):
+    if tackle: name = name.replace("Dive","Tackle")
     Image.fromarray(data).save(out / (name+'.png'))
-

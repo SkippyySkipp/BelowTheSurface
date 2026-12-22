@@ -74,6 +74,7 @@ namespace BelowTheSurface.Inventory
         [Tooltip("Price for a 45 cm common specimen at the surface. Zero marks non-fish items.")]
         [SerializeField, Min(0)] private int baseFishPrice;
         [SerializeField] private FishRarity rarity;
+        internal int FoodTier { get; private set; }
         public bool IsFood => useEffect == ItemUseEffect.FishFood;
         private static readonly ItemDefinition[] foods = new ItemDefinition[3];
 
@@ -86,14 +87,11 @@ namespace BelowTheSurface.Inventory
             float speed = tier == 0 ? 1f : tier == 1 ? 1.5f : 2.5f;
             item.Configure("fish_food_" + tier, label, $"Attracts nearby fish at {speed:0.#}x speed", 3,
                 ItemUseEffect.FishFood, speed);
-            var tint = tier == 0 ? Color.cyan : tier == 1 ? Color.yellow : new Color(1f,.45f,.35f);
-            var texture = new Texture2D(9, 9, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-            var bag = new[] { ".#######.", "..ooooo..", ".#######.", ".##o####.", ".####o##.", ".#o#####.", ".###o###.", ".#######.", ".ooooooo." };
-            for (int y = 0; y < 9; y++)
-                for (int x = 0; x < 9; x++)
-                    texture.SetPixel(x, 8-y, bag[y][x] switch { '#' => tint, 'o' => new Color(.15f,.22f,.3f), _ => Color.clear });
-            texture.Apply(false, true);
-            item.icon = Sprite.Create(texture, new Rect(0,0,9,9), Vector2.one * .5f, 9);
+            var piece = TackleCatalog.Current.food[tier];
+            item.FoodTier = tier;
+            item.icon = piece.icon;
+            item.heldModel = piece.model;
+            item.heldScale = 1f;
             return foods[tier] = item;
         }
 

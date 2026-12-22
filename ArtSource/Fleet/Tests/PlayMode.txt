@@ -1,0 +1,17 @@
+AIR 3 min 0.270 mean 0.348 max 0.430
+AIR 4 min 0.263 mean 0.394 max 0.494
+AIR 5 min 0.313 mean 0.415 max 0.533
+AIR 6 min 0.413 mean 0.482 max 0.570
+AIR 7 min 0.168 mean 0.275 max 0.465
+AIR 8 min 0.289 mean 0.564 max 0.779
+AIR 9 min 0.107 mean 0.415 max 0.706
+AIR 10 min 0.189 mean 0.325 max 0.572
+AIR 11 min 0.189 mean 0.405 max 0.555
+AIR 12 min 0.415 mean 0.473 max 0.506
+AIR 13 min 0.072 mean 0.428 max 0.795
+AIR 14 min 0.158 mean 0.393 max 0.587
+AIR 15 min -0.186 mean 0.398 max 0.847
+AIR 16 min 0.083 mean 0.435 max 0.736
+AIR 17 min -0.084 mean 0.416 max 0.791
+AIR 18 min -0.137 mean 0.402 max 0.842
+FLEET DONE 986 checks, 0 failed.

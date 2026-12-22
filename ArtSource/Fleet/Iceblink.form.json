@@ -1,0 +1,12 @@
+{
+  "piece":"Iceblink", "type":"boat", "reference":"Iceblink recovery ship, unchanged vertical profile and same twin lantern cranes",
+  "view":{"usual_m":0.8,"nearest_m":0.4,"display":"screen1080"},"tris_budget":145000,
+  "bevel_tiers_mm":{"primary":6,"secondary":4,"small":2},
+  "key_dims":{"deck":60,"waterline":-260,"boarding_opening":1680,"clear_aisle":1400,"stern_deck":2900,"side_deck":1410},
+  "parts":[
+    {"name":"Hull","role":"hull","count":1,"size":[5960,18200,1714],"made":"cast_metal","build":"loft","attach_to":"free","shape":{"rake_deg":24},"edges":[{"where":"chine","tier":"secondary"},{"where":"seams","tier":"sharp"}],"notes":"Hull envelope excluding trim and cranes, in model millimetres before the shared 1.3 prefab scale. Dimensions 2 x 2980 beam and 9630 bow plus 8570 stern. This boat is a custom hull outside the furniture templates."},
+    {"name":"Deck","role":"deck","count":1,"size":[5824,18200,66],"made":"wood","build":"sweep","attach_to":"Hull","shape":{"plan_radius_mm":400},"edges":[{"where":"margins","tier":"secondary"},{"where":"bed","tier":"sharp"}],"notes":"Flush split covers with lashing eyes along the coamings. Deck has 68 mm margins on each side."},
+    {"name":"Bridge","role":"cabin","count":1,"size":[3140,2690,2214],"made":"cast_metal","build":"loft","attach_to":"Deck","shape":{"rake_deg":13},"edges":[{"where":"window jambs","tier":"small"},{"where":"foot","tier":"sharp"}],"notes":"Bridge from 2980 to 5670 aft. Access on both sides. Keep the roof and mast at the original elevations."},
+    {"name":"Swim step","role":"threshold","count":2,"size":[185,1094,65],"made":"cast_metal","build":"sweep","attach_to":"Hull","shape":{"plan_radius_mm":20},"edges":[{"where":"tread lip","tier":"secondary"},{"where":"bed","tier":"sharp"}],"notes":"Keep the same central step positions relative to each gunwale and three treads per side."}
+  ]
+}

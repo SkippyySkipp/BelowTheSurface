@@ -151,8 +151,9 @@ namespace BelowTheSurface.Player
                 if(vacuum)
                 {
                     float pulse = motion==Motion.Vacuum ? Pulse(0,.12f,.15f,.37f,Age) : 0;
-                    Reach(left,eye+sight*new Vector3(-.29f,-.26f,.54f+.07f*pulse),
-                        sight*Quaternion.Euler(-87,7,3),SmoothStep(0,1,draw),.63f);
+                    float inspect = InspectCatch;
+                    Reach(left,eye+sight*new Vector3(-.27f+.069f*inspect,-.305f+.043f*inspect,.55f+.045f*pulse-.083f*inspect),
+                        sight*Quaternion.Euler(-80,9+35*inspect,-9),SmoothStep(0,1,draw),.94f);
                 }
                 if (Age<.9f && (motion==Motion.Grab || motion==Motion.Pearl))
                 {
@@ -231,6 +232,13 @@ namespace BelowTheSurface.Player
                 item=right.glove.rotation*Quaternion.Euler(-90,0,0);
                 socket=Vector3.zero; // All net pivots are at the center of the wrapped grip.
             }
+            else if(equipped.IsFood)
+            {
+                grip=eye+sight*new Vector3(.235f,-.205f+bob,.465f);
+                item=sight*Quaternion.Euler(-25,16,5);
+                Reach(right,grip,sight*Quaternion.Euler(-69,-16,63),ready,.72f);
+                socket=new Vector3(.029f,-.051f,-.012f);
+            }
             else if(equipped.ItemId=="first_aid_kit")
             {
                 grip=eye+sight*(KitCarryPoint+Vector3.up*bob);
@@ -246,7 +254,7 @@ namespace BelowTheSurface.Player
                 socket=equipped.IsFish ? Vector3.down*.052f : Vector3.zero;
             }
             Vector3 palm=right.glove.TransformPoint(Palm(1));
-            if (!equipped.IsFish && !equipped.IsNet && equipped.ItemId!="first_aid_kit")
+            if (!equipped.IsFish && !equipped.IsNet && !equipped.IsFood && equipped.ItemId!="first_aid_kit")
                 palm=right.glove.TransformPoint(equipped.GripOffset);
             held.SetPositionAndRotation(palm-item*Vector3.Scale(socket,held.lossyScale),item);
         }
@@ -283,18 +291,13 @@ namespace BelowTheSurface.Player
             else
             {
                 // One hand stays closed along the taut line while the other recovers.
-                Vector3 lead=boat.Bow(true);
+                Vector3 lead=Boats.RescueLine.Lead(boat);
                 Vector3 start=lead+body.rotation*new Vector3(0,.307f,-.085f);
                 Vector3 end=lead+body.rotation*new Vector3(0,.40f,-.36f);
                 if (!occluded)
                 {
                     pullingLine=true;
-                    PrepareRescueLine(5);
-                    rescueLine.SetPosition(0,lead);
-                    rescueLine.SetPosition(1,start);
-                    rescueLine.SetPosition(2,end);
-                    rescueLine.SetPosition(3,end+body.rotation*new Vector3(.08f,-.09f,-.1f));
-                    rescueLine.SetPosition(4,end+body.rotation*new Vector3(.13f,-.59f,-.08f));
+                    RescueRig.Haul(boat,lead,start,end,body.rotation);
                 }
                 for(int i=0;i<2;i++)
                 {

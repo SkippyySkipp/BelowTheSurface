@@ -59,6 +59,7 @@ Shader "BelowTheSurface/StylizedOcean"
             float4 _DiveSun;
             float _BTS_DiveLight;
             float4x4 _CockpitWorldToLocal;
+            float4 _FleetHull;
             // Packed once per frame by OceanRenderer using the buoyancy spectrum.
             float4 _WaveShape[8];  // direction, amplitude, wavenumber
             float4 _WaveMotion[8]; // phase, horizontal excursion, lag rotation
@@ -213,7 +214,18 @@ Shader "BelowTheSurface/StylizedOcean"
             {
                 // Follow Tidefin's rails even when a crest rises above the old depth mask.
                 float4 hull = mul(_CockpitWorldToLocal, float4(input.positionWS, 1));
-                if (hull.w > .5 && hull.z > -2.62 && hull.z < 2.74 && hull.y > -.42 && hull.y < 2.8)
+                if (_FleetHull.x > 0)
+                {
+                    if (hull.y > -.38 && hull.y < 3 && hull.z > -_FleetHull.z+.04 && hull.z < _FleetHull.y-.04)
+                    {
+                        float f = saturate((hull.z-2.12)/(_FleetHull.y-2.12));
+                        float a = saturate((-hull.z-2.65)/(_FleetHull.z-2.65));
+                        float beam = _FleetHull.x - (_FleetHull.x-.098)*pow(f,_FleetHull.w)
+                            - (_FleetHull.w < 2 ? .19 : .28)*a*a;
+                        clip(abs(hull.x)-beam+.036);
+                    }
+                }
+                else if (hull.w > .5 && hull.z > -2.62 && hull.z < 2.74 && hull.y > -.42 && hull.y < 2.8)
                 {
                     float beam = .83 - .09 * max(0, -hull.z - 1.2)
                         - .26 * max(0, hull.z - 1.06) - .41 * max(0, hull.z - 2.08);
@@ -267,6 +279,18 @@ Shader "BelowTheSurface/StylizedOcean"
                 float sceneZ = LinearEyeDepth(SampleSceneDepth(screenUV), _ZBufferParams);
                 float thickness = max(0.0, sceneZ - input.viewDepth);
                 half shallow = exp2(-thickness * 0.32);
+                // Depth against the submerged planks is not shallow seabed. Suppress
+                // the rectangular turquoise silhouette while retaining contact foam.
+                if (_FleetHull.x > 0 && thickness < 20)
+                {
+                    float3 hit = hull.xyz - mul((float3x3)_CockpitWorldToLocal, toEye) *
+                        (thickness / max(input.viewDepth, .001));
+                    half nearKeel = 1 - smoothstep(_FleetHull.x,_FleetHull.x+.48,abs(hit.x));
+                    float lengthLimit = hit.z > 0 ? _FleetHull.y : _FleetHull.z;
+                    nearKeel *= 1 - smoothstep(lengthLimit,lengthLimit+.62,abs(hit.z));
+                    nearKeel *= smoothstep(-1.25,-1,hit.y);
+                    shallow *= 1 - .95 * nearKeel;
+                }
                 half ndv = saturate(dot(N, viewDir));
                 half fresnel = 0.02h + 0.98h * pow(1.0h - ndv, 5.0h);
                 // Use the moving water mass to place the colour, with a smaller lift
