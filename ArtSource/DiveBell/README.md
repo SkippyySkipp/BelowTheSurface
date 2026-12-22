@@ -1,0 +1,32 @@
+# Nautilus field test
+
+Open OceanTest with a disposable hosted save. The base Tidefin prefab owns BoatPrefab for the full fleet. The existing Crownfin ownership check includes later hulls. Keep all peers on the same build.
+
+## Play route
+
+1. Verify Boat Gear page 2 is locked on Tidefin. Upgrade to Crownfin and buy Nautilus for $6,000. Pages 3–5 now include lift and depth upgrades, optics, lighting, and repair stock.
+2. Follow the next-drop bearing to the 38 m shelf for at least 18 m of clear water. Fully lower the anchor. At the display over the upgrades crate, use Up/Down to set depth, E to move or stop, R to retrieve. The gear shop can also start or stop the lift. Wait for 12 m or deeper and a stopped winch.
+3. Swim to the orange arch. Hold E to open the zipper, swim to the center of the vestibule and hold E to seal it. Allow five seconds for equalization. Release and hold E to open the other seal. Walk through until it reseals. Return through the inner seal to flood and exit. An empty chamber left at the wrong pressure prepares itself when E is held at the door.
+4. Check oxygen recovery, walking, and visor pressure in the dry room. The orange terminal is the fish market, the blue terminal sells gear and the gold locker opens personal storage. E at the medical berth restores 50 HP and oxygen. R at deck storage provides 20 HP. Both use a personal 45 second cooldown.
+5. At the rear computer press E. A/D select a camera, mouse aims, wheel zooms, Esc exits. Use the bottom buttons for cabin lighting, underglow, and each upgraded searchlight. Clicking a lamp selects it and cycles its power. The passive display refreshes locally when facing the screen. No video is networked.
+6. Use E on the blue-green socket beside the entrance with a purchased vacuum. The orange socket takes a personal lifeline. E disconnects either. To use automatic chamber retrieval, cycle Emergency rescue under Boat Gear to Chamber and attach to that socket. Clear both lines before moving the habitat.
+7. Below 30 HP a living diver can be carried. A healthy teammate aims at them and holds E. R releases. At the outside zipper release E and hold it again to send the patient through a free airlock. The rescuer stays outside. Inside, carry the patient to the bed and hold E to treat.
+8. A predator that sees its target cross the open exterior seal can make a single pass at a front window. Inspect the camera readout. Hold E facing damaged glass for repairs. At zero integrity, occupants in the main room face lethal damage. The flooded habitat locks. Bring a panel from deck controls, approach the outside of the damaged port, hold E to fit glass, seal, repair pressure equipment, restore power and start drainage. Missing materials permit slower emergency work. Stand clear of the seals until pressure returns.
+
+## Data and art
+
+BoatPrefab on Assets/BelowTheSurface/Prefabs/Boats/Tidefin.prefab holds the shared price tables, lift rates, cycle times, damage, lights and repair timing. PlayerHealth holds the injury, treatment and movement tuning. BoatTestPlayer holds rescue speeds and safety margin. Personal rescue choice lives in FishingProfile. Shared gear and the PressureHull record use the hosted boat hold. Intact deployments reset to the folded cradle on reload. A wreck is restored only when the current location has enough vertical clearance. Otherwise use the deck panel to service it.
+
+The editable Blender file and generator are here. Prototype contains the earlier source and export. Run build.py from Blender in background mode to regenerate Resources/DiveBell/Nautilus.fbx and the three Blender previews. The FBX is used as a model prefab with named GEO meshes. The runtime adds the collision proxies, monitor, control unit and camera heads. The URP Pressure shader deforms the envelope and flaps, renders the weave, observation glass, cracks, water and light cones. The diver rig uses procedural hand IK. Run sound.py with Python to regenerate the three original mono effects in Resources/DiveSounds. All other effects reuse the game's own library.
+
+## Validation
+
+ArtSource/Fleet/Tests/FleetCheck.cs runs in a separate disposable copy as Assets/FleetCheck.cs using Unity Editor batch Play Mode and FleetCheck.Run. Do not install the harness in the live game. The two-diver tests simulate a second character inside one host process.
+
+Keep physical multiplayer validation separate. Test two machines with mixed equipment, both user roles, a simultaneous purchase, simultaneous lock requests, emergency queue order, a disconnect on each side of the seals, death during transfer, control contention and late joining during a breach. Test real headset audio, first-person reach at extreme angles, difficult rescue paths, interrupted saves, and GPU performance at 1080p on the target hardware.
+
+## Animation authoring
+
+InnerRunner.anim and OuterRunner.anim trace the two waterproof sliders. Cradle.anim cinches the deployment sleeve. Select the clips under Assets/BelowTheSurface/Resources/DiveBell in Unity to inspect the tracks. The lock and winch sample normalized progress in either direction. Pressure.shader handles fabric deformation and roll-up. To rebake the clips, copy BakeMotion.cs to Assets in the disposable Unity project and run the editor method BakeMotion.Run. Copy the three .anim assets back while retaining their existing metadata.
+
+The integration run checked the slider end positions and rotation at the arch, and both the stowed and partly deployed sleeve. The camera shots in PlayMode are staged captures. The reusable model is the imported Nautilus FBX prefab. Its runtime assembly adds the physical boundaries and interactive systems. The cabin returns to a folded state on a normal reload. Confirm the behavior under your intended save and recovery conditions before release.

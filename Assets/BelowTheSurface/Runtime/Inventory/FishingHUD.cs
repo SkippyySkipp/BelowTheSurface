@@ -50,7 +50,8 @@ namespace BelowTheSurface.Inventory
         private int nextXp;
         public bool Open { get; private set; }
         public bool CanTrade => profile.AtStation;
-        private bool showingSites;
+        private bool showingSites, showingGiants;
+        private ColossusCatalog giants;
         private bool caughtOnly;
         private readonly List<UI.Button> journalTabs = new();
         internal void HideLegacyWallet() => balance.transform.parent.gameObject.SetActive(false);
@@ -71,7 +72,7 @@ namespace BelowTheSurface.Inventory
             profile.Sold += PlaySale;
             panel.SetActive(false);
             if (upgradeMenu) upgradeMenu.gameObject.SetActive(false);
-            InteractionText.Apply(region, 26, 365, 1.45f);
+            InteractionText.Apply(region, 23, 650, 1.45f);
             InteractionText.Apply(discovery, 28, 640, 1.6f);
             if (profile.Boat && profile.HoseAnchor) BuildSigns();
             UpdateBalance();
@@ -189,12 +190,13 @@ namespace BelowTheSurface.Inventory
                 strip.Add(tab);
                 tabs.Add(tab);
             }
-            foreach (string label in new[] { "All species", "Caught", "Discoveries" })
+            foreach (string label in new[] { "All species", "Caught", "Discoveries", "Giants" })
             {
                 int index = journalTabs.Count;
                 var tab = new UI.Button(() =>
                 {
                     showingSites = index == 2;
+                    showingGiants = index == 3;
                     caughtOnly = index == 1;
                     page = 0;
                     Refresh();
@@ -374,20 +376,19 @@ namespace BelowTheSurface.Inventory
             bool owned = boat.HasBell, moving = bell.Direction != 0;
             bool ready = boat.AnchorDown >= 1 && !bell.Blocked && !moving;
             string status = !boat.HasCrownfin ? "Requires Crownfin" : !owned ? (bell.Blocked ? "Clear the water under the boat" : "Shared underwater cabin") :
-                boat.AnchorDown < 1 ? "Drop anchor first" : bell.Blocked ? "Diver nearby" :
-                moving ? (bell.Direction > 0 ? "Lowering" : "Raising") : bell.Out ? "Stopped" : "Docked";
+                bell.Status(boat);
             listings[1].Set(GearIcon(15), "Nautilus diving bell", status,
-                owned ? $"{bell.Depth:0.0} m" : $"${boat.bellPrice:N0}",
+                owned ? $"{bell.Depth:0.0} m" : $"${boat.BellPrice:N0}",
                 !boat.HasCrownfin ? "Locked" : owned ? "Owned" : "Buy",
-                boat.HasCrownfin && !owned && !bell.Blocked && profile.Balance >= boat.bellPrice);
+                boat.HasCrownfin && !owned && !bell.Blocked && profile.Balance >= boat.BellPrice);
             Visible(listings[2].root, owned);
             Visible(listings[3].root, owned);
             if (!owned) return;
-            listings[2].Set(GearIcon(8), "Lower cabin", $"Up to {boat.bellDepth:0} m or seabed clearance",
-                $"{boat.bellDropSpeed:0.#} m/s", bell.Direction > 0 ? "Stop" : "Lower",
-                bell.Direction > 0 || (ready && bell.Depth < boat.bellDepth));
+            listings[2].Set(GearIcon(8), "Lower cabin", $"Up to {boat.PressureRating:0} m or seabed clearance",
+                $"{boat.LowerSpeed:0.#} m/s", bell.Direction > 0 ? "Stop" : "Lower",
+                bell.Direction > 0 || (ready && bell.Depth < boat.PressureRating));
             listings[3].Set(GearIcon(9), "Retrieve cabin", "Return to the keel",
-                $"{boat.bellReelSpeed:0.#} m/s", bell.Direction < 0 ? "Stop" : "Raise",
+                $"{boat.ReturnSpeed:0.#} m/s", bell.Direction < 0 ? "Stop" : "Raise",
                 bell.Direction < 0 || (ready && bell.Out));
         }
 
@@ -419,7 +420,57 @@ namespace BelowTheSurface.Inventory
             }
             if (deck)
             {
-                ShowPage(8, "");
+                ShowPage(profile.Boat.HasBell ? 20 : 8, "");
+                if (page == 4)
+                {
+                    var ship=profile.Boat;
+                    for(int i=0;i<4;i++)
+                    {
+                        int price=i<ship.supplyCosts.Length ? ship.SupplyPrice(i) : 0;
+                        listings[i].Set(GearIcon(15),Boats.DivingBell.SupplyName(i), $"In stores   {ship.Condition.stock[i]}",
+                            $"${price:N0}", motor.OnDeck ? "Buy" : "Deck only",
+                            motor.OnDeck && price>0 && profile.Balance>=price && ship.Condition.stock[i]<99);
+                    }
+                    note.text="Carry panels from the depth controls. Emergency repairs take longer.";
+                    return;
+                }
+                if (page == 3)
+                {
+                    var ship = profile.Boat;
+                    Visible(listings[2].root,false);
+                    Visible(listings[3].root,false);
+                    for(int i=0;i<2;i++)
+                    {
+                        int level=i==0 ? ship.UnderLevel : ship.CameraTier;
+                        int cost=ship.SecurityPrice(i==1);
+                        string group=i==0 ? "Underwater lighting" : "Security cameras";
+                        string benefit=i==0 ? level switch {0=>"Downward illumination",1=>"Wide illumination",_=>"Four adjustable searchlights"} :
+                            level switch {0=>"Add keel camera",1=>"Add rear camera",_=>"Six feeds including suspension line"};
+                        listings[i].Set(GearIcon(i==0 ? 14 : 15),group,benefit,cost>0 ? $"${cost:N0}" : "Owned",
+                            cost>0 ? "Upgrade" : "Max Level", cost>0 && profile.Balance>=cost, level,3);
+                    }
+                    note.text = "Use the rear computer inside the habitat to operate lamps and cameras.";
+                    return;
+                }
+                if (page == 2)
+                {
+                    var vessel = profile.Boat;
+                    Visible(listings[3].root,false);
+                    for (int track=0; track<3; track++)
+                    {
+                        int current = vessel.HabitatTier(track);
+                        var next = vessel.HabitatStep(track,current+1);
+                        string product = track == 0 ? "Pressure rating" : track == 1 ? "Lowering motor" : "Retrieval motor";
+                        string units = track == 0 ? "m" : "m/s";
+                        string line = $"{vessel.CabinValue(track):0.#} {units}";
+                        if (current < 4) line += $"   →   {next.value:0.#} {units}";
+                        listings[track].Set(GearIcon(track == 0 ? 15 : track+7), product, line,
+                            current == 4 ? "Owned" : $"${next.price:N0}", current == 4 ? "Max Level" : "Upgrade",
+                            current < 4 && next.price > 0 && profile.Balance >= next.price,current,4);
+                    }
+                    note.text = "Nautilus upgrades apply to the entire crew.";
+                    return;
+                }
                 if (page == 1)
                 {
                     var hull = profile.Boat;
@@ -429,7 +480,7 @@ namespace BelowTheSurface.Inventory
                         chill == 3 ? "Owned" : $"${price:N0}", !hull.HasCrownfin ? "Locked" : chill == 3 ? "Max Level" : chill == 0 ? "Buy" : "Upgrade",
                         hull.HasCrownfin && price > 0 && profile.Balance >= price, chill, 3);
                     RefreshBell();
-                    note.text = hull.HasBell ? "Keep clear of the winch. Cabin flooded — watch your oxygen." : "Crownfin crew upgrades. Refrigeration applies to stored fish only.";
+                    note.text = hull.HasBell ? "Use the dial above Upgrades to set depth. Hold E at the airlock." : "Crownfin crew upgrades. Refrigeration applies to stored fish only.";
                     return;
                 }
                 int rope = Boats.RescueLine.Grade(profile.Boat);
@@ -452,8 +503,10 @@ namespace BelowTheSurface.Inventory
                 bool upgraded = profile.Boat.HasCrownfin;
                 bool active = upgraded && profile.AutoRescue;
                 Visible(listings[3].root, true);
-                listings[3].Set(kit.snaps[rope].icon, "Emergency rescue", upgraded ? "Press T to clip on. Auto-pull at low oxygen." :
-                    "Requires Crownfin", active ? "On" : "Off", upgraded ? active ? "Disable" : "Enable" : "Locked", upgraded);
+                listings[3].Set(kit.snaps[rope].icon, "Emergency rescue", upgraded ?
+                    profile.ChamberRescue ? "Clip the orange socket beside the airlock." : "Press T at the winch to clip on." :
+                    "Requires Crownfin", active ? profile.ChamberRescue ? "Chamber" : "Boat" : "Off",
+                    upgraded ? "Change" : "Locked", upgraded);
                 note.text = "Crew speed upgrades are shared. Emergency rescue is personal.";
                 return;
             }
@@ -665,6 +718,17 @@ namespace BelowTheSurface.Inventory
         private void Buy(int item)
         {
             if (!Open || !ShopOpen || !profile.Near(FishingProfile.Station.Gear)) return;
+            if (deck && page == 4) { CargoAction("supply",item); return; }
+            if (deck && page == 3)
+            {
+                CargoAction("bellOptics",item==0 ? profile.Boat.UnderLevel : 10+profile.Boat.CameraTier);
+                return;
+            }
+            if (deck && page == 2)
+            {
+                if (item >= 0 && item < 3) CargoAction("bellUpgrade",item*10 + profile.Boat.HabitatTier(item));
+                return;
+            }
             if (deck && page == 1)
             {
                 var boat = profile.Boat;
@@ -704,7 +768,7 @@ namespace BelowTheSurface.Inventory
             }
             if (item == 3)
             {
-                if (deck) CargoAction("autoRescue", profile.AutoRescue ? 0 : 1);
+                if (deck) CargoAction("autoRescue", !profile.AutoRescue ? 1 : profile.Boat.HasBell && !profile.ChamberRescue ? 2 : 0);
                 else if (!pump) CargoAction("fins", profile.FinLevel);
                 return;
             }
@@ -782,6 +846,7 @@ namespace BelowTheSurface.Inventory
                 if (!visible) continue;
                 var target = (FishingProfile.Station)(i < 3 ? i : i - 1);
                 float height = i == 3 ? .61f : target == FishingProfile.Station.Storage ? .75f : .46f;
+                if (sign.parent != profile.Boat.transform) sign.SetParent(profile.Boat.transform, false);
                 sign.position = profile.StationPoint(target) + profile.Boat.transform.up * (i == 6 ? (profile.HasVacuum && !profile.VacuumTaken ? .49f : .30f) : height);
                 if (i == 6)
                 {
@@ -843,11 +908,12 @@ namespace BelowTheSurface.Inventory
                 discovery.transform.parent.gameObject.SetActive(false);
                 hideAt = 0;
             }
-            bool submerged = vitals.HeadUnderwater;
+            bool submerged = vitals.HeadUnderwater || motor.OnDeck;
             var tag = region.transform.parent.gameObject;
             if (submerged != tag.activeSelf) tag.SetActive(submerged);
-            if (submerged)
+            if (submerged && Time.unscaledTime>=nextRegion)
             {
+                nextRegion=Time.unscaledTime+.15f;
                 float stress = profile.Stress;
                 region.color = Color.Lerp(Color.white, new Color(1,.39f,.18f), stress);
                 region.text = profile.OverLimit ? "VISOR CRACKING!  ASCEND" : stress > .04f
@@ -889,7 +955,7 @@ namespace BelowTheSurface.Inventory
                     }
                 }
             }
-            // Share the region label with rift guidance. Pressure alerts always win.
+            // Share the region label with shelf guidance. Pressure alerts always win.
             if (cacheKey == null || Time.unscaledTime % 6 > 4 || profile.Surveyed(cacheKey) ||
                 !profile.CanReach(cachePosition)) return null;
             Vector3 delta = cachePosition - eye;
@@ -901,20 +967,17 @@ namespace BelowTheSurface.Inventory
             return $"Cache {delta.magnitude:0}m {direction}{vertical}";
         }
 
+        private float nextRegion;
         private string DiveRegion()
         {
             string ping = SonarReading();
             if (ping != null) return ping;
             if (profile.NearbySite != null) return profile.NearbySite + "   ·   Find the glowing chest";
-            string title = BiomeCatalog.Current.At(profile.PressureDepth).title;
-            if ((!profile.GodMode && profile.Suit.tier < 3) || profile.PressureDepth < 6) return title;
-            Vector3 here = profile.transform.position;
-            Vector2 shaft = Seafloor.NearestShaft(here);
-            var course = new Vector3(shaft.x - here.x, 0, shaft.y - here.z);
-            if (course.sqrMagnitude < 64) return title;
-            float turn = Vector3.SignedAngle(profile.transform.forward, course, Vector3.up);
-            string heading = Mathf.Abs(turn) < 15 ? "ahead" : Mathf.Abs(turn) > 157 ? "behind" : turn < 0 ? "left" : "right";
-            return $"{title}   ·   Rift {course.magnitude:0}m {heading}";
+            float depth = profile.PressureDepth;
+            if (motor.OnDeck && OceanRenderer.Active && OceanRenderer.Active.HasFloor)
+                depth = OceanRenderer.Active.Settings.waterLevel - Seafloor.Height(profile.transform.position);
+            string title = BiomeCatalog.Current.At(depth).title;
+            return title+"   ·   "+Seafloor.Heading(profile.transform);
         }
 
         public void Show(bool sell)
@@ -923,6 +986,8 @@ namespace BelowTheSurface.Inventory
             if (inventory.IsOpen) inventory.SetOpen(false);
             Open = true;
             market = sell;
+            if (!sell) profile.GuideRequest(FishingProfile.Lesson.Journal);
+            else if (profile.Focus == FishingProfile.Station.Gear) profile.GuideRequest(FishingProfile.Lesson.Gear);
             inventory.MenuOpen = true;
             motor.SetMenuOpen(true);
             page = 0;
@@ -1132,16 +1197,17 @@ namespace BelowTheSurface.Inventory
         }
 
         private readonly Dictionary<string, int> discoveryOrder = new();
-        private int JournalStep() => !market && !showingSites &&
+        private int JournalStep() => !market && !showingSites && !showingGiants &&
             UnityEngine.InputSystem.Keyboard.current?.shiftKey.isPressed == true ? 10 : 1;
 
         private void RefreshJournal()
         {
             note.RemoveFromClassList("feedback");
-            int tab = showingSites ? 2 : caughtOnly ? 1 : 0;
+            int tab = showingGiants ? 3 : showingSites ? 2 : caughtOnly ? 1 : 0;
             for (int i = 0; i < journalTabs.Count; i++) journalTabs[i].EnableInClassList("active", i == tab);
             Caption("right-value").text = balance.text;
             Caption("left-key").text = showingSites ? "SITES CHARTED" : "FISH FOUND";
+            if (showingGiants) { RefreshGiants(); return; }
             if (showingSites) { RefreshSites(); return; }
             // Put new catches on page one and keep unknown species grouped by depth.
             discoveryOrder.Clear();
@@ -1172,6 +1238,25 @@ namespace BelowTheSurface.Inventory
                 row.Set(item.Icon, seen ? item.DisplayName : "Undiscovered",
                     seen ? $"{record.caught} caught    /    Best {record.longest * 100:F0} cm    /    First at {record.firstDepth:F1} m"
                          : Habitat(item), seen ? item.Rarity.ToString() : "", "", false);
+            }
+        }
+
+        private void RefreshGiants()
+        {
+            if (!giants) giants = ColossusCatalog.Load();
+            ShowPage(giants.entries.Length,"No migrations charted.");
+            Caption("left-key").text = "GIANTS SEEN";
+            Caption("left-value").text = $"{profile.Giants.Count} / {giants.entries.Length}";
+            note.text = "Swim alongside a giant and watch it for a moment to record a sighting.";
+            for (int i=0; i<listings.Length && page*listings.Length+i<giants.entries.Length; i++)
+            {
+                var species = giants.entries[page*listings.Length+i];
+                bool seen = profile.HasSeen(species.id);
+                var row = listings[i];
+                row.icon.tintColor = seen ? Color.white : new Color32(33,65,82,215);
+                row.Set(species.Portrait,seen ? species.title : "Unidentified silhouette",
+                    seen ? species.fieldNote : string.Join("  ·  ",species.biomes),
+                    seen ? "Recorded" : $"${species.reward:N0}", "", false);
             }
         }
 

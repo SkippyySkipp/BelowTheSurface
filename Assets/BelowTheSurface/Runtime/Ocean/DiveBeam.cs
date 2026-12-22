@@ -22,7 +22,7 @@ namespace BelowTheSurface.Ocean
     }
 
     // URP lights illuminate standard materials. Pass the same cones to the painted
-    // terrain and kelp, bounded by four divers and the three hull lamps.
+    // terrain and kelp, using the seven nearest lights across both crews.
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     internal sealed partial class DiveBeam : MonoBehaviour
     {
@@ -84,8 +84,22 @@ namespace BelowTheSurface.Ocean
             if (active.Count == 0) Shader.SetGlobalFloat(Count, 0);
         }
 
-        internal static void Publish()
+        internal static void Publish(Vector3 eye)
         {
+            // Stay within the existing shader budget when both vessels are lit.
+            if (active.Count > Capacity)
+                for (int i=1; i<active.Count; i++)
+                {
+                    var beam=active[i];
+                    float distance=(beam.transform.position-eye).sqrMagnitude;
+                    int j=i;
+                    while (j>0 && (active[j-1].transform.position-eye).sqrMagnitude > distance)
+                    {
+                        active[j]=active[j-1];
+                        j--;
+                    }
+                    active[j]=beam;
+                }
             int count = 0;
             foreach (var b in active)
             {

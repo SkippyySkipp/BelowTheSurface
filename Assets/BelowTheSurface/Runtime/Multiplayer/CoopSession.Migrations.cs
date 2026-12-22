@@ -1,0 +1,134 @@
+using System.Collections.Generic;
+using BelowTheSurface.Ocean;
+using UnityEngine;
+using Species = BelowTheSurface.Ocean.ColossusCatalog.Species;
+using Random = UnityEngine.Random;
+
+namespace BelowTheSurface.Multiplayer
+{
+    public sealed partial class CoopSession
+    {
+        private ColossusCatalog migrations;
+        private Migration migration;
+        private ColossusVisual giant;
+        private readonly Dictionary<string,float> returns = new();
+        private readonly Dictionary<int,int> watching = new();
+        private float checkMigration=32, observeAt;
+        private int migrationSeat;
+
+        private void SimulateMigration()
+        {
+            if (!migrations) migrations=ColossusCatalog.Load();
+            if (!migrations || !BiomeCatalog.Current || !OceanRenderer.Active) return;
+            float now=Time.time;
+            if (!string.IsNullOrEmpty(migration.id))
+            {
+                var s=migrations.Find(migration.id);
+                float t=(now-migration.start)/s.duration;
+                if (t>=1)
+                {
+                    migration=default;
+                    watching.Clear();
+                    checkMigration=now+migrations.rest;
+                    return;
+                }
+                var point=migration.Point(s,t);
+                if (s.companions>0) school.FollowReef(point,migration.Facing(s,t));
+                if (t>.11f && t<.89f && now>=observeAt)
+                {
+                    observeAt=now+.25f;
+                    foreach (var pair in peers) Observe(pair.Key,pair.Value,s,point);
+                }
+                return;
+            }
+            if (now<checkMigration || peers.Count==0) return;
+            checkMigration=now+migrations.interval;
+            // Rotate who gets the next pass even when divers explore different layers.
+            int seat=migrationSeat++%peers.Count;
+            Diver lead=null;
+            foreach(var pair in peers)
+            {
+                var candidate=pair.Value.Diver;
+                if (!candidate.Vitals.HeadUnderwater || candidate.Health.IsDead) continue;
+                if (lead==null || pair.Value.Seat==seat) lead=candidate;
+            }
+            if (lead==null) return;
+            var species=migrations.entries;
+            int first=Random.Range(0,species.Length);
+            for(int k=0;k<species.Length;k++)
+            {
+                var s=species[(first+k)%species.Length];
+                if (returns.TryGetValue(s.id,out float time) && now<time ||
+                    !s.Eligible(lead.Vitals.DepthMeters) || Random.value>=s.probability) continue;
+                if (StartMigration(s,lead.Motor.View,now)) break;
+            }
+        }
+
+        private bool StartMigration(Species s,Transform viewer,float now)
+        {
+            Vector3 eye=viewer.position;
+            float depth=OceanRenderer.Active.Settings.waterLevel-eye.y;
+            if (!s.Eligible(depth)) return false;
+            for(int attempt=0;attempt<7;attempt++)
+            {
+                float bearing=viewer.eulerAngles.y+Random.Range(33f,87f)*(attempt%2==0 ? 1:-1);
+                var course=new Migration { id=s.id,start=now,bearing=bearing,curl=Random.value<.5f?1:-1,
+                    center=eye+Quaternion.Euler(0,viewer.eulerAngles.y,0)*Vector3.forward*Mathf.Min(10,s.sightRange*.53f) };
+                if (!Seafloor.FitCourse(ref course,s,depth)) continue;
+                Vector3 entry=course.Point(s,0);
+                bool exposed=false;
+                foreach(var pair in peers)
+                {
+                    var view=pair.Value.Diver.Motor.View;
+                    var offset=entry-view.position;
+                    if (offset.magnitude<14+s.body.z*.5f ||
+                        (offset.magnitude<55 && Vector3.Dot(offset.normalized,view.forward)>.48f))
+                    { exposed=true; break; }
+                }
+                if (exposed) continue;
+                migration=course;
+                returns[s.id]=now+s.duration+s.cooldown;
+                if (s.companions>0) school.ReefSchool(entry,course.Facing(s,0),s.companions,now+s.duration);
+                return true;
+            }
+            return false;
+        }
+
+        private void Observe(int id, Peer peer, Species s, Vector3 point)
+        {
+            var d=peer.Diver;
+            var eye=d.Motor.View;
+            Vector3 delta=point-eye.position;
+            if (d.Health.IsDead || !d.Vitals.HeadUnderwater || delta.magnitude>s.sightRange ||
+                Vector3.Dot(eye.forward,delta.normalized)<.54f || d.Profile.HasSeen(s.id) || school.Obstructed(eye,delta))
+            {
+                watching.Remove(id);
+                return;
+            }
+            watching.TryGetValue(id,out int ticks);
+            watching[id]=ticks+1;
+            if (ticks<5 || !d.Profile.Sight(s)) return;
+            string message=$"{s.title}   +${s.reward:N0}   ·   Journal";
+            if (d==local) d.Interaction.ReceiveFeedback(message);
+            else SendTo(id,new CoopState {type="feedback",feedback=message});
+        }
+
+        private void DisplayMigration()
+        {
+            var route=school.Replica ? world?.migration ?? default : migration;
+            if (giant!=null && giant.species.id!=route.id) { giant.Dispose(); giant=null; }
+            if (string.IsNullOrEmpty(route.id)) return;
+            if (!migrations) migrations=ColossusCatalog.Load();
+            var s=migrations.Find(route.id);
+            if (s==null) return;
+            var eye=local.Motor.View.position;
+            float clock=school.Replica ? playback : Time.time;
+            if (giant==null)
+            {
+                if ((eye-route.center).sqrMagnitude>Mathf.Pow(75+s.run,2)) return;
+                giant=new ColossusVisual(s);
+            }
+            giant.Sample(route,clock,eye,local.Vitals.HeadUnderwater);
+        }
+    }
+}

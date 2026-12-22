@@ -338,6 +338,18 @@ namespace BelowTheSurface.Player
             UpdateEquipment();
             UpdateOptic();
             UpdateRescueLine();
+            if (movement.HasPanel && profile.Boat)
+            {
+                if (!replacement) replacement=profile.Boat.Bell.PanelGlass(body);
+                if (replacement)
+                {
+                    replacement.localScale=Vector3.one*.36f;
+                    var rotation = transform.rotation*Quaternion.Euler(0,-67.5f,0);
+                    var at = (left.glove.position+right.glove.position)*.5f+Vector3.down*.19f;
+                    replacement.SetPositionAndRotation(at-rotation*Vector3.Scale(replacement.lossyScale,new Vector3(3.98f,0,1.66f)),rotation);
+                }
+            }
+            else if (replacement) Destroy(replacement.gameObject);
             UpdateAttractor(movement.RemoteAvatar ? NetworkAttractor : profile.ActiveAttractor);
             UpdateHose(!HandsBusy && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand));
         }
@@ -385,6 +397,7 @@ namespace BelowTheSurface.Player
             if (!buzz.isPlaying && buzz.clip) buzz.Play();
         }
 
+        private Transform replacement;
         private Boats.RescueLine rescueLine;
         private Boats.RescueLine RescueRig => rescueLine ??= new Boats.RescueLine(body);
 
@@ -398,7 +411,7 @@ namespace BelowTheSurface.Player
                 return;
             }
             Vector3 belt = harness.TransformPoint(chestCenter + new Vector3(.157f,-.276f,-.134f));
-            RescueRig.Tether(profile.Boat, belt, harness.rotation, movement.IsSwimming, movement.Pulling);
+            RescueRig.Tether(profile.Boat, belt, harness.rotation, movement.IsSwimming, movement.Pulling, movement.ChamberLine && (!movement.EmergencyPull || movement.ChamberEmergency));
         }
 
         private void OnDestroy()

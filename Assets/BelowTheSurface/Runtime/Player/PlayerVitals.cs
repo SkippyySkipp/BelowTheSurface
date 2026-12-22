@@ -49,7 +49,7 @@ namespace BelowTheSurface.Player
         {
             Oxygen = oxygen;
             DepthMeters = depth;
-            HeadUnderwater = depth > .05f;
+            HeadUnderwater = depth > .05f && !Boats.DivingBell.Dry(breathingPoint ? breathingPoint.position : transform.position + Vector3.up * 1.6f);
         }
 
         private void Awake()
@@ -73,7 +73,7 @@ namespace BelowTheSurface.Player
                 return;
 
             DepthMeters = Mathf.Max(0f, water.height - samplePosition.y);
-            HeadUnderwater = DepthMeters > 0.05f;
+            HeadUnderwater = DepthMeters > 0.05f && !Boats.DivingBell.Dry(samplePosition);
             // Depth and submersion still drive the ocean, HUD and swimming controls.
             if (GodMode)
             {

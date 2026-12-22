@@ -100,8 +100,13 @@ namespace BelowTheSurface.Player
         private static float ScoopYaw(float t) =>
             26*Ease(0,.13f,t)-63*Ease(.13f,.41f,t)+37*Ease(.41f,.77f,t);
 
+        private bool handlingSeal, servicing;
         private void AnimateHands(float dt, float pitch, float task, bool crank)
         {
+            Vector3 tab = default;
+            handlingSeal = profile.Boat && profile.Boat.Bell.PullingTab(movement.CabinSeat,out tab);
+            servicing = profile.Boat && movement.CabinSeat>0 && profile.Boat.Bell.Repairer==movement.CabinSeat &&
+                profile.Boat.Bell.RepairWindow>=0;
             leftGrip=rightGrip=.12f*(1-swim)+.27f*run;
             pullingLine=false;
             bool climb=movement.Climbing;
@@ -141,6 +146,39 @@ namespace BelowTheSurface.Player
                     Vector3 hand=new(sign*(.24f+.085f*Sin(t)),-.22f+.12f*Cos(t),.39f+.1f*Sin(t));
                     Reach(sign<0 ? left : right,eye+sight*hand,sight*Quaternion.Euler(-75+18*Cos(t),-sign*15,-sign*39),1,.61f+.35f*Sin(t));
                 }
+            }
+            else if (movement.Carrying)
+            {
+                float wave = .027f*Sin(Time.time*3);
+                Reach(right,eye+facing*new Vector3(.26f,-.31f+wave,.25f),facing*Quaternion.Euler(-119,-42,-71),1,.87f);
+                Reach(left,eye+facing*new Vector3(.08f,-.44f+wave,.36f),facing*Quaternion.Euler(-106,34,65),1-swim*.56f,.78f);
+            }
+            else if (movement.Carried)
+            {
+                Reach(right,eye+facing*new Vector3(.1f,-.51f,.25f),facing*Quaternion.Euler(-64,-46,0),.68f,.52f);
+            }
+            else if (servicing)
+            {
+                var bell=profile.Boat.Bell;
+                var target=bell.Window(profile.Boat,bell.RepairWindow);
+                var at=eye+Vector3.ClampMagnitude(target-eye,.68f);
+                float stroke=Sin(Time.time*8);
+                Reach(right,at+sight*new Vector3(.138f,.12f*stroke,0),sight*Quaternion.Euler(-91,-9,35*stroke),1,.76f);
+                Reach(left,at-sight*new Vector3(.175f,.08f,0),sight*Quaternion.Euler(-72,8,56),1,.29f);
+            }
+            else if (movement.HasPanel)
+            {
+                Reach(left,eye+sight*new Vector3(-.29f,-.42f,.51f),sight*Quaternion.Euler(-110,0,14),1,.9f);
+                Reach(right,eye+sight*new Vector3(.29f,-.42f,.51f),sight*Quaternion.Euler(-110,0,-14),1,.9f);
+            }
+            else if (handlingSeal)
+            {
+                var delta = tab-eye;
+                var grip = tab - delta.normalized*.095f;
+                float side = Vector3.Dot(delta,transform.right);
+                float handoff = SmoothStep(0,1,InverseLerp(-.21f,.21f,side));
+                Reach(left, grip, sight*Quaternion.Euler(-83,12,54),1-handoff,.88f);
+                Reach(right,grip, sight*Quaternion.Euler(-83,-12,-54),handoff,.88f);
             }
             else if (climb) Mantle();
             else if (busy) WorkDeck(task,crank);

@@ -10,7 +10,7 @@ namespace BelowTheSurface.Multiplayer
         // Mono, 32 ms packets. A lost voice frame never holds up game state.
         private const int VoiceRate = 16000;
         private const int Frame = 512;
-        internal const int VoiceBytes = 9 + Frame * 2;
+        internal const int VoiceBytes = 9 + Frame;
         private readonly float[] samples = new float[Frame];
         private readonly byte[] outgoingVoice = new byte[VoiceBytes];
         private AudioClip microphone;
@@ -74,13 +74,25 @@ namespace BelowTheSurface.Multiplayer
                 WriteNumber(outgoingVoice, 5, ++voiceSequence);
                 for (int i = 0; i < Frame; i++)
                 {
-                    int value = (int)(Mathf.Clamp(samples[i], -1, 1) * 32767);
-                    outgoingVoice[9 + i * 2] = (byte)value;
-                    outgoingVoice[10 + i * 2] = (byte)(value >> 8);
+                    outgoingVoice[9+i]=Compress(samples[i]);
                 }
                 if (steam.Hosting) RelayVoice(1, outgoingVoice);
                 else if (socket is SteamDiveChannel channel) channel.SendVoice(outgoingVoice);
             }
+        }
+
+        // Eight-bit mu-law at the original 16 kHz, independently decodable after loss.
+        internal static byte Compress(float sample)
+        {
+            int value=132+Mathf.Min(32635,Mathf.RoundToInt(Mathf.Abs(sample)*32124));
+            int exponent=7;
+            for(int mask=16384; exponent>0 && (value&mask)==0; mask>>=1) exponent--;
+            return (byte)((sample<0?128:0)|(exponent<<4)|((value>>(exponent+3))&15));
+        }
+        internal static float Expand(byte value)
+        {
+            int pcm=((132+((value&15)<<3))<<((value>>4)&7))-132;
+            return (value<128?pcm:-pcm)/32124f;
         }
 
         private void StopCapture()
@@ -169,7 +181,7 @@ namespace BelowTheSurface.Multiplayer
                     source.Stop();
                     writeHead = 0;
                 }
-                for (int i = 0; i < Frame; i++) pcm[i] = BitConverter.ToInt16(packet, 9 + i * 2) / 32768f;
+                for (int i = 0; i < Frame; i++) pcm[i] = Expand(packet[9+i]);
                 clip.SetData(pcm, writeHead);
                 writeHead = (writeHead + Frame) % VoiceRate;
                 clip.SetData(Silence, writeHead);

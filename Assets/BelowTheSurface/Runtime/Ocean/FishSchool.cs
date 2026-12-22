@@ -79,6 +79,7 @@ namespace BelowTheSurface.Ocean
 
         private sealed class Fish
         {
+            public int minPlayers;
             public Transform body, tail;
             public Renderer[] meshes;
             public Mesh[] outlineMeshes;
@@ -95,7 +96,7 @@ namespace BelowTheSurface.Ocean
             public float lastScare;
             public float angle, orbit, speed, depth, length, returnAt;
             public bool visible;
-            public bool kelp, assigned;
+            public bool kelp, assigned, escort;
             public float retryAt;
             public float summonedUntil;
             public Vector3 summonPoint;
@@ -221,6 +222,16 @@ namespace BelowTheSurface.Ocean
             AddBonusFish(original, bonusFishPerZone - original);
             AddPelagicSlots();
             AssignHabitats();
+            // Append reserved slots so existing pose indices and normal populations stay intact.
+            for (int i=0;i<3;i++)
+            {
+                var body=new GameObject("Reef passenger").transform;
+                body.SetParent(transform,false);
+                body.gameObject.SetActive(false);
+                var fish=new Fish { body=body,zone=zones[0],pelagicBand=0,escort=true,angle=i*2.1f,shoalSlot=school.Count };
+                Resize(fish);
+                school.Add(fish);
+            }
         }
 
         private void AddBonusFish(int offset, int count)
@@ -389,6 +400,7 @@ namespace BelowTheSurface.Ocean
             else foreach (var viewer in OnlineObservers) band = Mathf.Max(band, AddAttractor(viewer));
             foreach (var f in school)
             {
+                if (f.minPlayers > population) continue;
                 if (time < f.summonedUntil)
                 {
                     f.angle += Time.deltaTime * 1.2f;
@@ -403,6 +415,11 @@ namespace BelowTheSurface.Ocean
                 {
                     f.summonedUntil = 0;
                     f.reroll = true;
+                }
+                if (f.escort)
+                {
+                    if(f.body.gameObject.activeSelf) f.body.gameObject.SetActive(false);
+                    continue;
                 }
                 Vector3 eye = ClosestObserver(f, sea);
                 float depth = sea - eye.y;
@@ -527,9 +544,9 @@ namespace BelowTheSurface.Ocean
         private Vector3 ClosestObserver(Fish fish, float sea)
         {
             if (OnlineObservers == null) return observer ? observer.position : transform.position;
-            // A single nearest-eye choice would strand the whole final shoal
-            // beside the first diver. Split the finite pool across occupied depths.
-            if (fish.zoneEnd - fish.zone.startsAt > 34 && OnlineObservers.Count > 1)
+            // Share extra slots even on the nursery shelf, where both crews may be
+            // at the same depth but hundreds of metres apart.
+            if ((fish.minPlayers > 1 || fish.zoneEnd - fish.zone.startsAt > 34) && OnlineObservers.Count > 1)
             {
                 int viewers = 0;
                 for (int i = 0; i < OnlineObservers.Count; i++)
@@ -554,12 +571,13 @@ namespace BelowTheSurface.Ocean
             Vector3 centre = new(fish.centre.x, sea - fish.depth, fish.centre.z);
             Vector3 nearest = transform.position;
             float shortest = float.PositiveInfinity;
-            foreach (var eye in OnlineObservers)
+            for (int i = 0; i < OnlineObservers.Count; i++)
             {
-                float distance = (eye.position - centre).sqrMagnitude;
+                var point = OnlineObservers[i].position;
+                float distance = (point - centre).sqrMagnitude;
                 if (distance >= shortest) continue;
                 shortest = distance;
-                nearest = eye.position;
+                nearest = point;
             }
             return nearest;
         }
@@ -853,7 +871,50 @@ namespace BelowTheSurface.Ocean
             return target;
         }
 
+        internal Transform GuideFish(Transform eye, FishingProfile diver)
+        {
+            int index = FindTarget(eye, 15, -.3f, diver);
+            return index < 0 ? null : school[index].body;
+        }
+
         public ItemDefinition SpeciesAt(int index) => school[index].species;
+
+        private readonly List<Fish> escorts = new();
+
+        internal void ReefSchool(Vector3 point, Quaternion heading, int count, float until)
+        {
+            escorts.Clear();
+            var levels = BiomeCatalog.Current;
+            int band = System.Array.IndexOf(levels.levels, levels.At(OceanRenderer.Active.Settings.waterLevel-point.y));
+            foreach (var fish in school)
+            {
+                if (escorts.Count>=count) break;
+                if (!fish.escort || fish.body.gameObject.activeSelf ||
+                    fish.summonedUntil>Time.time || fish.returnAt>Time.time) continue;
+                int family = escorts.Count%5;
+                BindSpecies(fish,PelagicCatalog.All[band*PelagicCatalog.PerBand+(family+1)*PelagicCatalog.Variants-1]);
+                fish.summonedUntil=until;
+                fish.assigned=fish.returning=false;
+                fish.retryAt=0;
+                escorts.Add(fish);
+            }
+            FollowReef(point,heading);
+            foreach (var fish in escorts)
+            {
+                fish.body.position=fish.summonPoint;
+                fish.body.gameObject.SetActive(true);
+            }
+        }
+
+        internal void FollowReef(Vector3 point, Quaternion heading)
+        {
+            for(int i=0;i<escorts.Count;i++)
+            {
+                var fish=escorts[i];
+                if(fish.summonedUntil<=Time.time) continue;
+                fish.summonPoint=point+heading*new Vector3((i%2==0 ? 1:-1)*3.62f,1.44f,1.62f-i*1.67f);
+            }
+        }
 
         // Reuse a networked fish slot so the test fish can be caught and replicated normally.
         internal bool Summon(ItemDefinition species, Transform eye)
@@ -866,7 +927,7 @@ namespace BelowTheSurface.Ocean
                 bool matches = species.SpeciesNumber > 0
                     ? fish.pelagicBand == (species.SpeciesNumber-1) / PelagicCatalog.PerBand
                     : fish.species == species;
-                if (!matches || fish.summonedUntil > Time.time) continue;
+                if (fish.minPlayers > population || fish.escort || !matches || fish.summonedUntil > Time.time) continue;
                 if (!fish.body.gameObject.activeSelf) { chosen = fish; break; }
                 float distance = (fish.body.position - eye.position).sqrMagnitude;
                 if (distance <= farthest) continue;

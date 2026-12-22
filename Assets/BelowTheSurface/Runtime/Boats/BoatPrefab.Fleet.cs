@@ -67,8 +67,8 @@ namespace BelowTheSurface.Boats
             1 => TidefinPreview, 2 => CrownfinPreview,
             _ => Resources.Load<Texture2D>("Fleet/" + HullName(tier) + "View")
         };
-        internal int HullCost(int tier) => tier == 2 ? crownfinPrice :
-            tier >= 3 && tier <= HullCount ? Ships[tier - 3].price : 0;
+        internal int HullCost(int tier) => tier == 2 ? CrownfinPrice :
+            tier >= 3 && tier <= HullCount ? SharedPrice(Ships[tier - 3].price) : 0;
         private static int BonusAt(int tier) => Mathf.Max(0,tier - 2) * 10;
         private int HoldBonus => BonusAt(HullTier);
         internal int HullCapacity(int tier, Hold cargo) => CrownfinCapacityAt(CrownfinStorageLevel(cargo)) + BonusAt(tier);

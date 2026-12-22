@@ -78,8 +78,21 @@ namespace BelowTheSurface.Player
         [SerializeField] private Vector2 pitchLimits = new Vector2(-82f, 82f);
         [SerializeField] private bool lockCursorOnStart = true;
 
+        internal bool Carrying, Carried, HasPanel;
+        internal void AssistedStep(Vector3 goal,float speed)
+        {
+            if (!controller || !controller.enabled) return;
+            movementVelocity = Vector3.zero;
+            verticalVelocity = 0;
+            Vector3 step = Vector3.ClampMagnitude(goal-transform.position,Mathf.Min(.2f,speed*Time.deltaTime));
+            controller.Move(Boats.DivingBell.Passage(transform.position,step,CabinSeat));
+            UpdateSwimmingState();
+        }
+        internal int CabinSeat;
         private CharacterController controller;
         private Inventory.FishingProfile pressure;
+        private PlayerHealth injury;
+        internal bool Injured => injury && injury.Critical;
         internal float SuitStress => pressure && pressure.Catalog ? pressure.Stress : 0;
 
         internal static int EnvironmentMask => ~LayerMask.GetMask("Divers");
@@ -148,6 +161,7 @@ namespace BelowTheSurface.Player
         {
             controller = GetComponent<CharacterController>();
             pressure = GetComponent<Inventory.FishingProfile>();
+            injury = GetComponent<PlayerHealth>();
             int diverLayer = LayerMask.NameToLayer("Divers");
             if (diverLayer >= 0)
             {
@@ -243,7 +257,7 @@ namespace BelowTheSurface.Player
 
         public bool BeginClimb(Transform boat)
         {
-            if (Climbing || !FindBoardingGrip(boat, out var grip, out outward)) return false;
+            if (Carried || Climbing || !FindBoardingGrip(boat, out var grip, out outward)) return false;
             GripLocal = grip;
             climbBoat = boat;
             approach = boat.InverseTransformPoint(transform.position);
@@ -292,6 +306,7 @@ namespace BelowTheSurface.Player
             RestoreLook(Quaternion.Euler(0, Mathf.LerpAngle(initialYaw, yaw, Ease(0, .26f)), 0),
                 Mathf.Lerp(initialPitch, 32, Ease(0, .28f)) + 22 * Ease(.3f, .6f) - 36 * Ease(.65f, 1));
             if (t < 1) return;
+            if (pressure) pressure.LessonDone(Inventory.FishingProfile.Lesson.Board);
             // A completed hold always lands on deck, even during a gale.
             climbBoat = null;
             controller.enabled = true;
@@ -426,7 +441,7 @@ namespace BelowTheSurface.Player
 
         private void UpdateSwimmingState()
         {
-            if (!WaterHeightSampler.TrySample(transform.position, out WaterSample water))
+            if (Boats.DivingBell.Dry(transform.position + Vector3.up * .82f) || !WaterHeightSampler.TrySample(transform.position, out WaterSample water))
             {
                 IsSwimming = false;
                 return;
@@ -470,6 +485,9 @@ namespace BelowTheSurface.Player
 
         private void MoveWithInput(Vector2 input, float vertical, bool weights)
         {
+            if (Carried) { MovementAmount = 0; return; }
+            if (HasPanel) { input *= .79f; vertical *= .79f; }
+            if (Carrying) { input *= .61f; vertical *= .61f; }
             MovementAmount = input.magnitude;
             if (IsSwimming)
             {
@@ -481,6 +499,7 @@ namespace BelowTheSurface.Player
         }
 
         private Boats.BoatPrefab jumpBoat;
+        internal void AssignVessel(Boats.BoatPrefab vessel) => jumpBoat = vessel;
         private bool IsNearBoat()
         {
             if (!jumpBoat) jumpBoat = GetComponent<Inventory.FishingProfile>()?.Boat;
@@ -536,7 +555,10 @@ namespace BelowTheSurface.Player
                 fall = Mathf.Max(deckCorrection, fall);
             }
             else bootsPlanted = false;
-            CollisionFlags flags = controller.Move(motion + Vector3.up * fall);
+            Vector3 riding = transform.position + platformDelta;
+            CollisionFlags flags = controller.Move(Boats.DivingBell.Passage(transform.position, motion + Vector3.up * fall, CabinSeat));
+            if (OnDeck && pressure && !Carried && input.sqrMagnitude > .001f)
+                pressure.WalkDeck(Mathf.Min(planar.magnitude * stepSeconds, Vector3.Dot(transform.position-riding, desired.normalized)));
             if ((flags & CollisionFlags.Below) != 0 && verticalVelocity < 0f)
                 verticalVelocity = -2f;
         }
@@ -561,7 +583,8 @@ namespace BelowTheSurface.Player
             latchSpeed = mobility;
         }
 
-        private float RetrievalSpeed(Boats.BoatPrefab boat, int hands) =>
+        internal float RescueMargin => rescueMarginSeconds;
+        internal float RetrievalSpeed(Boats.BoatPrefab boat, int hands) =>
             (pullSpeed + perHelper * Mathf.Max(0, hands - 1)) * Boats.BoatPrefab.Factor(boat.Storage.rescueLevel);
 
         internal bool NeedsRescue(Boats.BoatPrefab boat, PlayerVitals vitals, int side)
@@ -577,7 +600,7 @@ namespace BelowTheSurface.Player
             float seconds = delta.magnitude * openFraction / RetrievalSpeed(boat, 1);
             return vitals.Oxygen <= Mathf.Max(rescueMinimumOxygen, (seconds + rescueMarginSeconds) * vitals.DrainRate);
         }
-        internal bool Hooked;
+        internal bool Hooked, ChamberLine, ChamberEmergency;
         internal int DeckWork;
         private Boats.BoatPrefab rescueBoat;
         internal int RopeSide { get; private set; }
@@ -607,13 +630,20 @@ namespace BelowTheSurface.Player
             // Thrust follows forward input. Backpedalling and fine lateral steering remain unpowered.
             float assist = !Pulling && !Hooked && !Struggling ? DriveBonus * Mathf.Clamp01(input.y) : 0;
             desiredVelocity += forward * (swimSpeed * assist);
-            float swimFactor = FinMultiplier * (1 + DevSwimStep * .25f);
+            float swimFactor = FinMultiplier * (1 + DevSwimStep * .25f) * (Injured ? injury.injuredSpeed : 1);
             movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity * swimFactor,
                 swimAcceleration * swimFactor * thrust * stepSeconds);
             movementVelocity = Vector3.MoveTowards(movementVelocity, Vector3.zero, waterDrag * 0.15f * stepSeconds);
             verticalVelocity = 0f;
             if (Pulling && rescueBoat)
             {
+                if (ChamberLine && rescueBoat.Bell.Ready && (!EmergencyPull || ChamberEmergency))
+                {
+                    movementVelocity = Vector3.zero;
+                    SwimStep(Vector3.ClampMagnitude(rescueBoat.Bell.RescueWaypoint(rescueBoat, transform.position, CabinSeat, ChamberEmergency) - transform.position,
+                        RetrievalSpeed(rescueBoat, Helpers) * stepSeconds));
+                    return;
+                }
                 // Approach outside the gunwale so the capsule clears the keel. Stop at swimming height.
                 var target = rescueBoat.RescuePoint(RopeSide);
                 target.y = WaterHeightSampler.TrySample(target, out WaterSample surface)
@@ -651,7 +681,7 @@ namespace BelowTheSurface.Player
             int steps = Mathf.Max(1,Mathf.CeilToInt(motion.magnitude / .5f));
             Vector3 step = motion / steps;
             for (int i = 0; i < steps; i++)
-                controller.Move(Seafloor.SwimMotion(transform.position,step,controller.height));
+                controller.Move(Boats.DivingBell.Passage(transform.position, Seafloor.SwimMotion(transform.position,step,controller.height), CabinSeat));
         }
 
         private void ProbeGround()

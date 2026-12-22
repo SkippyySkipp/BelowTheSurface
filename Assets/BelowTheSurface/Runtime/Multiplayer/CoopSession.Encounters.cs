@@ -6,7 +6,7 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        internal enum Hunt { Away, Circle, Warn, Rush, Retreat, Hold, Forage, Feed }
+        internal enum Hunt { Away, Circle, Warn, Rush, Retreat, Hold, Forage, Feed, Strike }
         internal enum Hunter { Blacktip, Eel, Angler }
 
         // Only the host rolls encounters. Send positions in the existing world snapshot.
@@ -118,6 +118,8 @@ namespace BelowTheSurface.Multiplayer
             };
         }
 
+        private float HuntRate => 1f + .2f * Mathf.Max(0, peers.Count - 1);
+
         private void LookForPrey()
         {
             float best = -1;
@@ -126,7 +128,9 @@ namespace BelowTheSurface.Multiplayer
             foreach (var pair in peers)
             {
                 Diver d = pair.Value.Diver;
-                if (Protected(d) || !Diving(d)) continue;
+                var boat = d.Profile.Boat;
+                if (Protected(d) || !Diving(d) ||
+                    (boat.HasBell && boat.Bell.Ready && Boats.CabinLock.InLock(boat.Bell.Local(boat,d.Body.position)))) continue;
                 float detection = d.Profile.DetectionFactor;
                 float score = (Random.value + Mathf.Min(d.Inventory.FishCount, 5) * .12f) * detection;
                 if (score <= best) continue;
@@ -141,7 +145,7 @@ namespace BelowTheSurface.Multiplayer
                     float pass = radius * Random.Range(.42f, 1.2f);
                     if (pass > radius * detection)
                     {
-                        nextHunt = Time.time + school.predatorInterval * .5f;
+                        nextHunt = Time.time + school.predatorInterval * .5f / HuntRate;
                         break;
                     }
                     // A lit diver can be noticed outside the normal pass radius.
@@ -184,12 +188,13 @@ namespace BelowTheSurface.Multiplayer
             dive.phase = Hunt.Retreat;
             phaseUntil = Time.time + 3.5f;
             float interval = dive.hunter == Hunter.Blacktip ? school.sharkInterval : school.predatorInterval;
-            nextHunt = Time.time + interval * (OceanRenderer.Gale ? .66f : 1);
+            nextHunt = Time.time + interval * (OceanRenderer.Gale ? .66f : 1) / HuntRate;
         }
 
         private void SwimPredator()
         {
             float dt = Mathf.Min(Time.deltaTime, .1f);
+            if (dive.phase == Hunt.Strike) { DriveStrike(dt); return; }
             if (dive.phase == Hunt.Retreat)
             {
                 dive.shark += dive.direction * (5 * dt);
@@ -201,6 +206,17 @@ namespace BelowTheSurface.Multiplayer
             if (dive.phase is Hunt.Forage or Hunt.Feed)
             {
                 Feed(dt);
+                return;
+            }
+            if (peers.TryGetValue(dive.target, out var pursued) && pursued.Diver.Profile.Boat is { } boat && boat.HasBell && boat.Bell.Ready &&
+                Boats.CabinLock.InLock(boat.Bell.Local(boat,pursued.Diver.Body.position)))
+            {
+                if (!WitnessedEntry(pursued.Diver)) { Retreat(-dive.direction); return; }
+                ReleaseContact();
+                strikePort=boat.Bell.Local(boat,dive.shark).x>=0 ? 0 : 3;
+                flanking=true;
+                phaseUntil=Time.time+6;
+                dive.phase=Hunt.Strike;
                 return;
             }
             if (!peers.TryGetValue(dive.target, out var prey) || Protected(prey.Diver) || !Diving(prey.Diver) ||
@@ -365,6 +381,7 @@ namespace BelowTheSurface.Multiplayer
             }
 
             bool visible = state.phase != Hunt.Away && (eye - state.shark).sqrMagnitude <= 30*30;
+            local.Profile.PredatorNearby = visible;
             ContactEffects(state,visible);
             bool shark = state.hunter == Hunter.Blacktip;
             bool angler = state.hunter == Hunter.Angler;

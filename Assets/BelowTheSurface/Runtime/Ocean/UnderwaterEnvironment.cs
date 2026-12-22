@@ -30,6 +30,15 @@ namespace BelowTheSurface.Ocean
         [Header("Day and night")]
         [SerializeField, Min(.1f)] private float dayMinutes = 20;
         [SerializeField, Range(0, 24)] private float startHour = 9;
+        internal string HabitatClock
+        {
+            get
+            {
+                float solar = OceanRenderer.Active ? OceanRenderer.Active.SolarSeconds : 0;
+                int minute = (int)(60*Mathf.Repeat(startHour+24*solar/(60*Mathf.Max(.1f,dayMinutes)),24));
+                return $"{minute/60:00}:{minute%60:00}";
+            }
+        }
         private Material cycleSky, originalSky;
         [Header("Submerged visibility")]
         [SerializeField] private AnimationCurve naturalLight = new(
@@ -386,7 +395,7 @@ namespace BelowTheSurface.Ocean
             float waveTime = ocean && ocean.Settings == settings ? ocean.WaveTime : Time.time;
             WaterSample sample = OceanWaveMath.Sample(settings, viewer.position, waveTime);
             float depth = sample.height - viewer.position.y;
-            bool underwater = depth > 0.05f;
+            bool underwater = depth > 0.05f && !Boats.DivingBell.Dry(viewer.position);
 
             if (underwater)
             {
@@ -428,7 +437,7 @@ namespace BelowTheSurface.Ocean
 
             if (causticLight != null)
             {
-                causticLight.enabled = underwater || depth > -18f;
+                causticLight.enabled = underwater || depth <= .05f && depth > -18f;
                 causticLight.transform.Rotate(Vector3.forward, causticRotationSpeed * Time.deltaTime, Space.Self);
                 float nearSurface = Mathf.Clamp01(1f - Mathf.Max(0f, depth) / 35f);
                 causticLight.intensity = 1.25f * nearSurface;

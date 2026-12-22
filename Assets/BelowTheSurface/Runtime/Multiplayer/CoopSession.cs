@@ -14,8 +14,9 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 32 : lanGuest || lan != null ? 31 : 26;
-        private const int Capacity = 4;
+        private int Version => steam ? 34 : lanGuest || lan != null ? 33 : 28;
+        private const int Seats = 3;
+        internal const int Capacity = 2 * Seats;
         internal const float MovementStep = 1f / 30f;
         private const float SteamInterval = 1f / 20f;
         private float SnapshotInterval => steam ? SteamInterval : .1f;
@@ -26,8 +27,14 @@ namespace BelowTheSurface.Multiplayer
         private bool PlayerHost => lan != null || (steam && steam.Hosting);
         private bool lanGuest;
         private FishSchool school;
-        private BoatPrefab boat;
-        private Rigidbody hull;
+        private Crew primary, secondary, current;
+        private BoatPrefab reserve;
+        private BoatPrefab boat => current.boat;
+        private Rigidbody hull => current.hull;
+        private int rescueTarget { get => current.target; set => current.target = value; }
+        private int reservedSeat { get => current.reserved; set => current.reserved = value; }
+        private Dictionary<int,Peer> crewPeers => secondary == null ? peers : current.members;
+        private int myCrew => current == secondary ? 1 : 0;
         private Diver local;
         private Transform inactiveRoot;
         private bool server;
@@ -77,10 +84,10 @@ namespace BelowTheSurface.Multiplayer
         {
             var motor = FindFirstObjectByType<BoatTestPlayer>();
             school = FindFirstObjectByType<FishSchool>();
-            boat = GameObject.Find("Boat")?.GetComponent<BoatPrefab>();
-            if (!motor || !boat || !school || boat.PlayerSpawns.Length < Capacity)
+            var vessel = GameObject.Find("Boat")?.GetComponent<BoatPrefab>();
+            if (!motor || !vessel || !school || vessel.PlayerSpawns.Length < Seats)
             {
-                Debug.LogError("Co-op requires the OceanTest boat, four spawn points, and the fish school.");
+                Debug.LogError("Co-op requires the OceanTest boat, three spawn points, and the fish school.");
                 if (SteamDiveLobby.Active && SteamDiveLobby.Active.HasLobby)
                 {
                     steam = SteamDiveLobby.Active;
@@ -91,7 +98,7 @@ namespace BelowTheSurface.Multiplayer
             }
             local = new Diver(motor) { Nickname = SteamDiveLobby.CleanName(PlayerPrefs.GetString(SteamDiveLobby.NameKey, "Diver")) };
             DiveAudio.Follow(motor);
-            hull = boat.GetComponent<Rigidbody>();
+            primary = current = new Crew(vessel);
             foreach (var item in local.Inventory.StarterDefinitions.Concat(
                 school.Zones.SelectMany(zone => zone.populations).Select(group => group.species)))
                 if (item) items[item.ItemId] = item;
@@ -104,12 +111,22 @@ namespace BelowTheSurface.Multiplayer
             inactiveRoot = new GameObject("Diver setup").transform;
             inactiveRoot.SetParent(transform, false);
             inactiveRoot.gameObject.SetActive(false);
+            // Keep the scene-authored hull pristine, before upgrades and procedural fittings.
+            reserve = Instantiate(boat, inactiveRoot, true);
+            reserve.name = "Boat 2";
             // Play Mode can inherit UNITY_SERVER from the last dedicated-server build.
 #if UNITY_SERVER && !UNITY_EDITOR
             server = true;
 #else
             server = Environment.GetCommandLineArgs().Contains("-coop-server");
 #endif
+            if (OceanRenderer.Active && OceanRenderer.Active.HasFloor)
+            {
+                bool joining=DiveDisplay.GuestConnection!=null || DiveDisplay.PendingBetaCode!=null ||
+                    (SteamDiveLobby.Active && SteamDiveLobby.Active.HasLobby && !SteamDiveLobby.Active.Hosting);
+                if (!joining)
+                    OceanRenderer.Active.FloorSeed=Seafloor.WorldSeed(server ? "BelowTheSurface.server" : DiveDisplay.SlotKey(DiveDisplay.SaveSlot));
+            }
             InitializeDives();
             if (!server) boat.gameObject.AddComponent<BoatLighting>().Setup(boat, motor.View);
             if (server) StartServer();
@@ -212,104 +229,11 @@ namespace BelowTheSurface.Multiplayer
             PlayerPrefs.Save();
         }
 
-        private Transform drum, anchorHead;
-        private AnchorRope anchorRope;
-        private Vector3 anchorBottom;
-        private Material bronze;
-        private float anchorVisual;
-        private Quaternion drumRest;
-
-        private Transform Fitting(string label, Transform parent, Vector3 position, Vector3 scale, float angle)
-        {
-            var piece = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            piece.name = label;
-            var hit = piece.GetComponent<Collider>();
-            hit.enabled = false;
-            Destroy(hit);
-            piece.GetComponent<Renderer>().sharedMaterial = bronze;
-            piece.transform.SetParent(parent, false);
-            piece.transform.localPosition = position;
-            piece.transform.localScale = scale;
-            piece.transform.localRotation = Quaternion.Euler(0, 0, angle);
-            return piece.transform;
-        }
-
-        private VacuumDock vacuumDock;
-        private Transform rescueCoil;
-        private RescueLine winchFeed;
-        private int ropeGrade = -1, rigTier;
-
-        private void UpdateRescueCoil()
-        {
-            int grade = RescueLine.Grade(boat);
-            if (rescueCoil && ropeGrade == grade && rescueCoil.parent == boat.transform && rigTier == boat.HullTier) return;
-            if (rigTier != boat.HullTier && vacuumDock) vacuumDock.Style(boat);
-            rigTier = boat.HullTier;
-            anchorRope?.Refit(boat.WinchOffset(false));
-            if (rescueCoil) Destroy(rescueCoil.gameObject);
-            ropeGrade = grade;
-            var model = TackleCatalog.Current.coils[grade].model;
-            rescueCoil = Instantiate(model, boat.transform, false).transform;
-            rescueCoil.position = RescueLine.Mount(boat);
-            rescueCoil.localRotation = Quaternion.Euler(0, 96, 0);
-            var reel = boat.transform.Find("Starboard rescue winch/Windlass")?.GetComponent<Renderer>();
-            winchFeed?.Dispose();
-            winchFeed = reel ? new RescueLine(boat.transform) : null;
-            winchFeed?.Windlass(boat, reel);
-        }
-
-        private void PrepareBowVisuals()
-        {
-            bronze = new Material(local.Visuals.DeckMaterial);
-            bronze.mainTexture = null;
-            bronze.color = new Color(.68f, .38f, .14f);
-            vacuumDock = new GameObject("Vacuum docking station").AddComponent<VacuumDock>();
-            vacuumDock.Fit(boat,local.Profile.Outlet);
-
-            // Animate Tidefin's authored pivots instead of spawning a second winch.
-            Transform rig = boat.transform.Find("Port anchor");
-            if (rig)
-            {
-                drum = rig.Find("Windlass");
-                anchorHead = rig.Find("Kedge");
-                if (!drum || !anchorHead) return;
-                drumRest = drum.localRotation;
-                boat.BindWindlass(drum, new Vector3(-.306f, .134f, 0));
-                anchorRope = new AnchorRope(boat, drum, anchorHead, bronze, true);
-                return;
-            }
-            drumRest = Quaternion.identity;
-            drum = new GameObject("Bow winch").transform;
-            drum.SetParent(boat.transform, false);
-            drum.position = boat.Bow(false);
-            Fitting("Spindle", drum, Vector3.zero, new Vector3(.16f,.14f,.16f), 90);
-            foreach (int sign in new[] { -1, 1 })
-                Fitting("Flange", drum, Vector3.right * (.13f * sign), new Vector3(.26f,.018f,.26f), 90);
-            Fitting("Crank arm", drum, new Vector3(.156f,.078f,0), new Vector3(.028f,.166f,.028f), 0);
-            var grip = Fitting("Grip", drum, new Vector3(.206f,.151f,0), new Vector3(.039f,.115f,.039f), 90);
-            boat.BindWindlass(drum, grip.localPosition);
-            anchorHead = new GameObject("Anchor").transform;
-            anchorHead.SetParent(boat.transform, false);
-            anchorHead.localPosition = new Vector3(-.88f, .48f, 1.94f);
-            Fitting("Shank", anchorHead, Vector3.down * .19f, new Vector3(.045f,.21f,.045f), 0);
-            Fitting("Stock", anchorHead, Vector3.down * .08f, new Vector3(.04f,.15f,.04f), 90);
-            foreach (int sign in new[] { -1, 1 })
-                Fitting("Fluke", anchorHead, new Vector3(.1f * sign,-.32f,0), new Vector3(.055f,.14f,.055f), -55 * sign);
-            anchorRope = new AnchorRope(boat, drum, anchorHead, bronze, false);
-        }
-
-        // Let the hull upgrade and the network snapshot finish before posing the rig.
         private void LateUpdate()
         {
-            if (!boat) return;
-            boat.Bell.Display(boat);
-            if (server) return;
-            if (!bronze) PrepareBowVisuals();
-            UpdateRescueCoil();
-            if (!drum || !anchorHead) return;
-            anchorVisual = Mathf.MoveTowards(anchorVisual, boat.AnchorDown, Time.deltaTime * 2);
-            drum.localRotation = drumRest * Quaternion.Euler(anchorVisual * 1440, 0, 0);
-            anchorRope.Update(anchorVisual, OceanRenderer.Active ? OceanRenderer.Active.WaveTime : Time.time, anchorBottom);
+            if (current == null) return;
+            primary.Display(local, server, current == primary);
+            secondary?.Display(local, server, current == secondary);
         }
 
         private void Update()
@@ -326,13 +250,16 @@ namespace BelowTheSurface.Multiplayer
             if (server || PlayerHost || (socket == null && !betaSession && !lanGuest && !steam))
             {
                 if (!server && peers.Count == 0) peers.Add(1, new Peer { Diver = local });
-                UpdateRescue();
+                UpdateCrews();
                 SimulateDive();
+                SimulateMigration();
             }
             if (!server)
             {
+                local.Interaction.AssistHint = CarryPrompt(local);
                 UpdatePicker();
                 DisplayDive();
+                DisplayMigration();
             }
             if (enabled && steam)
             {
@@ -344,16 +271,13 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDestroy()
         {
+            giant?.Dispose();
             ReleaseContact();
             if (foam) Destroy(foam);
             if (anglerScare) Destroy(anglerScare);
             if (school) school.FoodScattered -= Distract;
-            anchorRope?.Dispose();
-            winchFeed?.Dispose();
-            if (rescueCoil) Destroy(rescueCoil.gameObject);
-            if (vacuumDock) Destroy(vacuumDock.gameObject);
-            if (boat) boat.Bell.Dispose();
-            if (bronze) Destroy(bronze);
+            primary?.Dispose();
+            secondary?.Dispose();
             socket?.Dispose();
             if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }
             wakeRequest?.Dispose();
@@ -388,7 +312,9 @@ namespace BelowTheSurface.Multiplayer
             body.enabled = body.ThirdPerson;
             Transform oldBody = root.transform.Find("First Person Body");
             if (oldBody) { oldBody.gameObject.SetActive(false); Destroy(oldBody.gameObject); }
-            var spawn = boat.PlayerSpawns[seat];
+            var assigned = CrewFor(seat / Seats);
+            var spawn = assigned.boat.PlayerSpawns[seat % Seats];
+            diver.Profile.AssignVessel(assigned.boat);
             root.transform.SetPositionAndRotation(spawn.position, Quaternion.Euler(0, spawn.eulerAngles.y, 0));
             root.GetComponent<PlayerDeathController>().SetSpawn(spawn);
             diver.Interaction.SetBoardingPoint(spawn);

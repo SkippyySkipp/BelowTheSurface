@@ -173,15 +173,15 @@ namespace BelowTheSurface.Player
             }
             if (submerged && now >= nextBreath)
             {
-                Play("Bubbles", .28f);
-                nextBreath = now + 3.8f;
+                Play("Bubbles", health.Critical ? .51f : .28f);
+                nextBreath = now + (health.Critical ? 1.75f : 3.8f);
             }
             if (vitals.DepthMeters > 14 && now >= nextCall)
             {
                 Play("Distant", Mathf.Lerp(.08f, .24f, vitals.DepthMeters / 80));
                 nextCall = now + Random.Range(17, 38);
             }
-            if ((health.CurrentHealth < lastHealth || submerged && (vitals.OxygenNormalized < .2f || pressure > .8f)) && now >= nextPulse)
+            if ((health.Critical || health.CurrentHealth < lastHealth || submerged && (vitals.OxygenNormalized < .2f || pressure > .8f)) && now >= nextPulse)
             {
                 Play("Pulse", .46f);
                 nextPulse = now + 1.1f;

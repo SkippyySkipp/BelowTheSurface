@@ -49,7 +49,7 @@ publicServer.on('upgrade', (request, socket, head) => {
     return reject(socket, '401 Unauthorized');
   }
   if (engine?.readyState !== WebSocket.OPEN) return reject(socket, '503 Service Unavailable');
-  if (players.size >= 4) return reject(socket, '409 Conflict');
+  if (players.size >= 6) return reject(socket, '409 Conflict');
   publicSockets.handleUpgrade(request, socket, head, player => {
     const peer = ++nextPeer;
     players.set(peer, player);

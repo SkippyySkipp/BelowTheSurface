@@ -146,9 +146,10 @@ namespace BelowTheSurface.Player
             else if (lost > 0 && (lost >= 2 || now - flashStart >= damageFadeSeconds + .2f))
                 flashStart = now; // Continuous oxygen loss must not restart the flash every frame.
             float t = (now - flashStart) / damageFadeSeconds;
-            damageEdges.enabled = t < 1 && damageOpacity > 0;
+            float wound = health.Critical ? .16f + .035f*Mathf.Sin(now*4.6f) : 0;
+            damageEdges.enabled = (t < 1 || wound > 0) && damageOpacity > 0;
             if (damageEdges.enabled)
-                damageEdges.color = new Color(.94f, .025f, .045f, Mathf.SmoothStep(damageOpacity, 0, t));
+                damageEdges.color = new Color(.94f, .025f, .045f, Mathf.Max(wound,Mathf.SmoothStep(damageOpacity, 0, t)));
         }
 
         private void OnEnable()

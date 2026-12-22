@@ -12,11 +12,11 @@ namespace BelowTheSurface.Multiplayer
     [DefaultExecutionOrder(-100)]
     internal sealed class SteamDiveLobby : MonoBehaviour
     {
-        internal const int Capacity = 4;
+        internal const int Capacity = CoopSession.Capacity;
         private const string GameMarker = "below-the-surface/2e8c1c49";
         private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
         // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
-        private const string Protocol = "30";
+        private const string Protocol = "34";
         private const int VirtualPort = 21367;
         private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
         {

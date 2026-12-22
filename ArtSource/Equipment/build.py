@@ -371,7 +371,9 @@ def Net():
         tube([knot(a,1),center-U*(r*1.22+22)+F*55],X,4,trim,4)
 
 def export(obj):
-    rotate=Matrix.Rotation(pi,4,'Z')
+    # The landing nets are authored with the shaft on +Z and the mouth on -Y.
+    # Match the starter nets in Unity (-Y shaft, +Z mouth) about the grip origin.
+    rotate=Matrix.Rotation(pi,4,'Y' if obj.data.name in ('Net4','Net5') else 'Z')
     obj.select_set(True)
     obj.data.transform(rotate)
     obj.data.update()

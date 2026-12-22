@@ -1,0 +1,135 @@
+#if UNITY_EDITOR
+using UnityEngine;
+using UnityEditor;
+using BelowTheSurface.Multiplayer;
+using BelowTheSurface.Ocean;
+using BelowTheSurface.Boats;
+using System;
+using System.Linq;
+using System.Collections.Generic;
+
+// Use in an isolated Editor project. Load Jimmy's c702a53 SteamWorld.cs as JimmyWorld.cs,
+// renaming the static class and accepting WorldState in its Encode method.
+public static class NetworkCheck
+{
+    static void Require(bool condition,string name)
+    {
+        if (!condition) throw new Exception(name);
+    }
+    static void Sample(int players,int fish,bool equipment)
+    {
+        var s=new WorldState { type="world",snapshotId=401,time=34.67f,boatRotation=Quaternion.identity,
+            boatPoint=new(17.689f,.424f,-47.55f),anchorDown=1,anchorBottom=new(17.7f,-8.56f,-47),floorSeed=378912,
+            dive=new CoopSession.DiveState{pearls=new Vector3[16],shark=new(3,-11,8),direction=Vector3.right},
+            divers=new DiverPose[players],fish=new FishSchool.FishPose[fish],drops=Array.Empty<FishSchool.DropPose>() };
+        for(int i=0;i<players;i++)
+            s.divers[i]=new DiverPose{id=i+1,acknowledged=1200+i,heldItem="fishing_net",suitId="suit02",nickname="Diver "+i,
+                velocity=new(1.12f,-.74f,0),point=new(i*2,-6.1234f,12.123456f),yaw=42.17f,health=100,oxygen=92,
+                chamberLine=equipment,carrying=i==1,swimming=true,movement=.77f};
+        for(int i=0;i<fish;i++) s.fish[i]=new FishSchool.FishPose{index=i,speciesNumber=i%1000+1,
+            point=new(12.34567f*Mathf.Cos(i),-7.452f-i*.241f,37.66666f*Mathf.Sin(i)),yaw=i*31.453f%360,length=.67121f};
+        if(equipment) {
+            s.bellLock=new CabinLock{owner=2,pump=1,water=.57f,closing=true};
+            s.surveillance=new DivingBell.Surveillance {owner=1,channel=2};
+            s.surveillance.aim[9]=112;
+            s.migration=new Migration{id="Reef",start=12,center=new(0,-5,42),curl=1};
+            s.bellDepth=21;s.bellTarget=32;s.ingress=.24f;
+        }
+        if (players>3)
+        {
+            s.twoBoats=true;
+            s.second=new VesselState{boatPoint=new(43,.6f,32),boatRotation=Quaternion.identity,anchorDown=.42f,
+                bellDepth=12,bellLock=new CabinLock{owner=4},surveillance=equipment?new DivingBell.Surveillance():null};
+            for(int i=3;i<players;i++)s.divers[i].crew=1;
+        }
+        var encoded=SteamWorld.Encode(s);
+        var copy=SteamWorld.Decode(encoded,encoded.Length);
+        if(players>3)Require(copy.twoBoats && copy.second.bellLock.owner==4 && copy.second.boatPoint==s.second.boatPoint &&
+            copy.divers[3].crew==1 && copy.second.anchorDown==.42f,"second crew");
+        Require(copy.snapshotId==401 && copy.divers.Length==players && copy.divers[1].carrying,"divers");
+        Require(copy.fish.Length==fish && copy.divers[0].point==s.divers[0].point,"physics");
+        for(int i=0;i<fish;i++)Require((copy.fish[i].point-s.fish[i].point).magnitude<.009f &&
+            Mathf.Abs(Mathf.DeltaAngle(copy.fish[i].yaw,s.fish[i].yaw))<.005f,"fish precision");
+        if(equipment) Require(copy.surveillance.aim[9]==112 && copy.migration.center==s.migration.center &&
+            copy.bellLock.owner==2 && copy.bellLock.water==.57f && copy.divers[0].chamberLine,"habitat");
+        if(encoded.Length>8192)
+        {
+            var test=new SteamDiveChannel(default,default,false);
+            int count=(encoded.Length+8191)/8192;
+            for(int i=count-1;i>=0;i--)
+            {
+                var fragment=new byte[9+Math.Min(8192,encoded.Length-i*8192)];
+                Buffer.BlockCopy(encoded,1,fragment,1,4);
+                fragment[5]=(byte)(encoded.Length-1);fragment[6]=(byte)((encoded.Length-1)>>8);
+                fragment[7]=(byte)i;fragment[8]=(byte)count;
+                Buffer.BlockCopy(encoded,i*8192,fragment,9,fragment.Length-9);
+                Require(test.Reassemble(fragment,fragment.Length)==(i==0),"independent blocks");
+            }
+            Require(test.Snapshot.fish.Length==fish,"large frame");
+        }
+        int old=JimmyWorld.Encode(s).Length;
+        Debug.Log($"WIRE {players} players {fish} fish habitat={equipment} JSON={System.Text.Encoding.UTF8.GetByteCount(JsonUtility.ToJson(s))} Jimmy={old} new={encoded.Length}");
+        bool truncated=false;
+        try { SteamWorld.Decode(encoded,encoded.Length-1); } catch(System.IO.IOException) { truncated=true; }
+        Require(truncated,"truncated frame");
+    }
+
+    static float Stalls(int latency,int loss,int host,int fps,bool improved)
+    {
+        var rng=new System.Random(latency+loss);
+        var packets=new List<(float at,float stamp)>();
+        float next=0;
+        for(int k=0;k<60*host;k++) {
+            float stamp=k/(float)host;
+            if(stamp<next)continue;
+            next=Mathf.Max(next+.05f,stamp+.025f);
+            if(rng.Next(100)<loss)continue;
+            float jitter=(float)rng.NextDouble()*.038f+(rng.Next(18)==0?.069f:0);
+            packets.Add((stamp+latency*.0005f+jitter,stamp));
+        }
+        packets.Sort();
+        float last=-1,play=0,arrival=0,j=0,pad=0;
+        int stalls=0,index=0;
+        for(int i=0;i<fps*60;i++)
+        {
+            float now=i/(float)fps,dt=1f/fps;
+            while(index<packets.Count && packets[index].at<=now)
+            {
+                float stamp=packets[index++].stamp;
+                if(stamp<=last)continue;
+                if(last<0)play=stamp-(improved?.09f:.075f);
+                else j=Mathf.Lerp(j,Mathf.Min(.2f,Mathf.Abs(now-arrival-(improved?stamp-last:.05f))),.1f);
+                last=stamp;arrival=now;
+            }
+            if(last<0)continue;
+            float delay=last-play;
+            float rate;
+            if(improved) rate=CoopSession.PlayoutRate(delay,dt,.05f,j,ref pad);
+            else rate=Mathf.Clamp(1+(delay-Mathf.Clamp(.075f+j*2,.075f,.24f))*2.5f,.85f,1.15f);
+            play=Mathf.Min(last,play+dt*rate);
+            if(now>2 && play>=last)stalls++;
+        }
+        return stalls*100f/(fps*58);
+    }
+    public static void Run()
+    {
+        Sample(2,45,false);Sample(4,90,false);Sample(4,90,true);Sample(4,380,true);Sample(4,650,true);Sample(6,150,true);Sample(6,3900,true);
+        var input=new CoopInput{type="move",sequence=1678,x=.735f,z=-.55f,yaw=223.233f,pitch=-4.672f,airlock=true,winch=true,weights=true};
+        var packed=SteamWorld.Movement(input);
+        var decoded=SteamWorld.Movement(packed,packed.Length);
+        Require(input.pitch==decoded.pitch && decoded.weights && decoded.winch && decoded.airlock && decoded.x==input.x,"movement");
+        Debug.Log($"WIRE move JSON={JsonUtility.ToJson(input).Length} packed={packed.Length}");
+        for(int i=-100;i<=100;i++)Require(Mathf.Abs(CoopSession.Expand(CoopSession.Compress(i*.01f))-i*.01f)<.018f,"voice");
+        foreach(int ms in new[]{50,100,150,200})foreach(int loss in new[]{1,3,5})
+        {
+            float old=0,after=0;
+            foreach(int host in new[]{30,60})foreach(int guest in new[]{60,180})
+            {
+                old+=Stalls(ms,loss,host,guest,false);after+=Stalls(ms,loss,host,guest,true);
+            }
+            Debug.Log($"WIRE RTT={ms} loss={loss} stalls {old/4:F3}% -> {after/4:F3}%");
+        }
+        Debug.Log("WIRE OK");
+    }
+}
+#endif

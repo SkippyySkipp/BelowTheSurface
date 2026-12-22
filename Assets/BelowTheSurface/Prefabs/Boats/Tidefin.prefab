@@ -1404,6 +1404,42 @@ MonoBehaviour:
   - {fileID: 393997572676581991}
   - {fileID: 7126567561027240984}
   - {fileID: 8964689463971043547}
+  bellPrice: 6000
+  impactDamage: 27
+  repairSeconds: 4
+  supplyCosts:
+  - 120
+  - 350
+  - 950
+  - 650
+  cabinIntensity: 2.8
+  searchIntensity: 7
+  glowCosts:
+  - 1500
+  - 2200
+  - 3800
+  cameraCosts:
+  - 2000
+  - 2800
+  - 6800
+  pressureLevels:
+  - {price: 8000, value: 150}
+  - {price: 10000, value: 200}
+  - {price: 16000, value: 250}
+  loweringLevels:
+  - {price: 1500, value: 5}
+  - {price: 3500, value: 8}
+  - {price: 7500, value: 12}
+  retrievalLevels:
+  - {price: 1500, value: 4}
+  - {price: 3500, value: 6}
+  - {price: 7500, value: 10}
+  pumpSeconds: 5
+  unzipSeconds: 1.55
+  bellDepth: 100
+  bellDropSpeed: 3
+  bellReelSpeed: 2
+  bowReach: 1.65
   holdCapacity: 35
   anchorPoint: {x: -0.83, y: 0.55, z: 1.69}
   ropePoint: {x: 0.94, y: 0.55, z: -1.65}

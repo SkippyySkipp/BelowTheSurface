@@ -59,7 +59,9 @@ Shader "BelowTheSurface/StylizedOcean"
             float4 _DiveSun;
             float _BTS_DiveLight;
             float4x4 _CockpitWorldToLocal;
-            float4 _FleetHull;
+            float4 _FleetHull, _OtherHull;
+            float4x4 _OtherWorldToLocal;
+            float _TwoVessels;
             // Packed once per frame by OceanRenderer using the buoyancy spectrum.
             float4 _WaveShape[8];  // direction, amplitude, wavenumber
             float4 _WaveMotion[8]; // phase, horizontal excursion, lag rotation
@@ -210,18 +212,16 @@ Shader "BelowTheSurface/StylizedOcean"
                 return (1-smoothstep(.008,.048,ring))*(1-age)*(.055+.18*seed.y)*smoothstep(.32,.72,seed.x);
             }
 
-            half4 Frag(Varyings input) : SV_Target
+            void ClipDeck(float4 hull, float4 shape)
             {
-                // Follow Tidefin's rails even when a crest rises above the old depth mask.
-                float4 hull = mul(_CockpitWorldToLocal, float4(input.positionWS, 1));
-                if (_FleetHull.x > 0)
+                if (shape.x > 0)
                 {
-                    if (hull.y > -.38 && hull.y < 3 && hull.z > -_FleetHull.z+.04 && hull.z < _FleetHull.y-.04)
+                    if (hull.y > -.38 && hull.y < 3 && hull.z > -shape.z+.04 && hull.z < shape.y-.04)
                     {
-                        float f = saturate((hull.z-2.12)/(_FleetHull.y-2.12));
-                        float a = saturate((-hull.z-2.65)/(_FleetHull.z-2.65));
-                        float beam = _FleetHull.x - (_FleetHull.x-.098)*pow(f,_FleetHull.w)
-                            - (_FleetHull.w < 2 ? .19 : .28)*a*a;
+                        float f = saturate((hull.z-2.12)/(shape.y-2.12));
+                        float a = saturate((-hull.z-2.65)/(shape.z-2.65));
+                        float beam = shape.x - (shape.x-.098)*pow(f,shape.w)
+                            - (shape.w < 2 ? .19 : .28)*a*a;
                         clip(abs(hull.x)-beam+.036);
                     }
                 }
@@ -231,6 +231,14 @@ Shader "BelowTheSurface/StylizedOcean"
                         - .26 * max(0, hull.z - 1.06) - .41 * max(0, hull.z - 2.08);
                     clip(abs(hull.x) - beam);
                 }
+            }
+
+            half4 Frag(Varyings input) : SV_Target
+            {
+                float4 hull = mul(_CockpitWorldToLocal, float4(input.positionWS, 1));
+                ClipDeck(hull, _FleetHull);
+                if (_TwoVessels > .5)
+                    ClipDeck(mul(_OtherWorldToLocal, float4(input.positionWS, 1)), _OtherHull);
                 float3 toEye = GetCameraPositionWS() - input.positionWS;
                 float eyeDistance = length(toEye);
                 half3 viewDir = toEye / max(0.001, eyeDistance);

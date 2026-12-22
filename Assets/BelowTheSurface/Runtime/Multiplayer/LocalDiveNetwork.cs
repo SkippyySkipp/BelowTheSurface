@@ -93,7 +93,7 @@ namespace BelowTheSurface.Multiplayer
             while(!System.Text.RegularExpressions.Regex.IsMatch(candidate,"[A-F]") ||
                   !System.Text.RegularExpressions.Regex.IsMatch(candidate,"[0-9]"));
             Code=candidate;
-            try { discovery=new UdpClient(Port); listener.Start(4); }
+            try { discovery=new UdpClient(Port); listener.Start(CoopSession.Capacity); }
             catch { Dispose(); throw; }
         }
         internal void Poll(float now)

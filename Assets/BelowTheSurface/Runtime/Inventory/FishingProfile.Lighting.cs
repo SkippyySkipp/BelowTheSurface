@@ -74,6 +74,34 @@ namespace BelowTheSurface.Inventory
         private bool EquipmentAction(string action, int slot)
         {
             if (OnlineCargo != null || health.IsDead || !motor.enabled) return false;
+            if (action == "panel")
+            {
+                if (!Boat || !Boat.HasBell || !Boat.Bell.AtPanel(Boat,motor) || Boat.Condition.stage!=1 ||
+                    motor.HasPanel || motor.Carried || motor.Carrying || Boat.Condition.stock[2]<=0) return false;
+                Boat.Condition.stock[2]--;
+                motor.HasPanel=true;
+                Boat.SaveHold();
+                return true;
+            }
+            if (action is "screen" or "relay" or "aim")
+                return Boat && (AtComputer || action == "screen" && slot == 0) && Boat.Bell.Control(Boat,motor.CabinSeat,action,slot);
+            if (action == "treat")
+            {
+                if (slot == 1 && AtBerth) return health.Treat(true);
+                return slot == 0 && motor.OnDeck && Focus == Station.Storage && health.Treat(false);
+            }
+            if (action == "habitatHose")
+            {
+                if (!AtSocket(false) || !HasVacuum || slot != (ChamberHose ? 0 : 1)) return false;
+                ChamberHose = VacuumTaken = slot == 1;
+                return true;
+            }
+            if (action == "habitatRope")
+            {
+                if (!AtSocket(true) || motor.Pulling || slot != (motor.ChamberLine ? 0 : 1)) return false;
+                motor.ChamberLine = motor.Hooked = slot == 1;
+                return true;
+            }
             if (action == "powerOptic")
             {
                 if (Time.time < nextSwitch || !OwnsOptic(Optic) || (slot != 0 && slot != Optic) ||
@@ -98,15 +126,59 @@ namespace BelowTheSurface.Inventory
                 return true;
             }
 
+            if (action is "bellDial" or "bellPanel" or "bellHome")
+            {
+                if (!Boat || !Boat.HasBell || !Boat.Bell.AtPanel(Boat,motor)) return false;
+                var lift = Boat.Bell;
+                if (action == "bellDial") return lift.Dial(Boat,slot);
+                if (action == "bellHome")
+                {
+                    if (lift.Direction != 0 || lift.Blocked) return false;
+                    lift.Target = Boats.DivingBell.Dock;
+                    return lift.Command(Boat,-1);
+                }
+                return lift.Command(Boat,lift.Direction != 0 ? 0 : lift.Target > lift.Depth || !lift.Out ? 1 : -1);
+            }
             if (!Near(Station.Gear)) return false;
             switch (action)
             {
                 case "bellMove":
                     return Boat.Bell.Command(Boat, slot);
+                case "supply":
+                    if (!Boat.HasBell || !motor.OnDeck || slot<0 || slot>=4 || slot>=Boat.supplyCosts.Length ||
+                        Boat.Condition.stock[slot]>=99) return false;
+                    int supplies=Boat.SupplyPrice(slot);
+                    if (supplies<=0 || Balance<supplies) return false;
+                    data.balance-=supplies;
+                    Boat.Condition.stock[slot]++;
+                    Boat.SaveHold();
+                    break;
+                case "bellOptics":
+                    bool cameras = slot >= 10;
+                    if (!Boat.HasBell || slot != (cameras ? 10+Boat.CameraTier : Boat.UnderLevel)) return false;
+                    int quote = Boat.SecurityPrice(cameras);
+                    if (quote <= 0 || Balance < quote) return false;
+                    data.balance -= quote;
+                    if (cameras) Boat.Storage.bellCameras++;
+                    else Boat.Storage.bellGlow++;
+                    Boat.SaveHold();
+                    break;
+                case "bellUpgrade":
+                    if (!Boat.HasBell || slot < 0 || slot > 23) return false;
+                    int track = slot / 10, tier = Boat.HabitatTier(track);
+                    if (slot % 10 != tier || tier >= 4) return false;
+                    var step = Boat.HabitatStep(track,tier+1);
+                    if (step.price <= 0 || Balance < step.price || step.value <= Boat.CabinValue(track)) return false;
+                    data.balance -= step.price;
+                    if (track == 0) Boat.Storage.bellPressure = tier;
+                    else if (track == 1) Boat.Storage.bellLowering = tier;
+                    else Boat.Storage.bellRetrieval = tier;
+                    Boat.SaveHold();
+                    break;
                 case "bellBuy":
-                    if (!Boat.HasCrownfin || Boat.HasBell || Boat.Bell.Blocked || slot != 0 || Boat.bellPrice <= 0 ||
-                        Balance < Boat.bellPrice) return false;
-                    data.balance -= Boat.bellPrice;
+                    if (!Boat.HasCrownfin || Boat.HasBell || Boat.Bell.Blocked || slot != 0 || Boat.BellPrice <= 0 ||
+                        Balance < Boat.BellPrice) return false;
+                    data.balance -= Boat.BellPrice;
                     Boat.Storage.divingBell = true;
                     Boat.SaveHold();
                     break;

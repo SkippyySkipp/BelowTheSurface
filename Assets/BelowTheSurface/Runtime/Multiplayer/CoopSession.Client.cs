@@ -28,9 +28,13 @@ namespace BelowTheSurface.Multiplayer
         private float jitter, sampleStart;
         private int sampleFrames, sampleUpdates, sampleStalls;
         private bool showNetwork;
+        private long priorReceived,priorSent;
+        private int missingFrames,corrections;
+        private string traffic;
+        private float protection;
         private string networkText;
         private CoopState renderedWorld;
-        private float BufferTarget => Mathf.Clamp(SnapshotInterval * 1.5f + jitter * 2f, .075f, .24f);
+        private float BufferTarget => Mathf.Clamp(SnapshotInterval * 1.8f + jitter * 2f + protection, .075f, .24f);
         private float playback, holdStart, holdDuration, nextHold;
         private bool boarding;
         private float nextBoardRequest;
@@ -127,6 +131,7 @@ namespace BelowTheSurface.Multiplayer
             }
             for (int i = 0; i < 64 && socket != null && socket.Read(out var message); i++)
             {
+                if (message=="") continue;
                 if (message == null && socket is SteamDiveChannel audio)
                 {
                     if (audio.Snapshot != null)
@@ -164,14 +169,15 @@ namespace BelowTheSurface.Multiplayer
             if (world == null || !placed) return;
             // Drive the hull and everything standing on it from the same buffered instant.
             float delay = world.time - playback;
-            float speed = Mathf.Clamp(1 + (delay - BufferTarget) * 2.5f, .85f, 1.15f);
+            // A loss or long frame drains the buffer. Grow quickly, then release headroom slowly.
+            float speed = PlayoutRate(delay,Time.unscaledDeltaTime,SnapshotInterval,jitter,ref protection);
             playback = Mathf.Min(world.time, playback + Time.unscaledDeltaTime * speed);
             while (frames.Count > 2 && frames[1].time <= playback) frames.RemoveAt(0);
             var previousWorld = frames[0];
             var frame = frames.Count > 1 ? frames[1] : previousWorld;
             float t = Mathf.InverseLerp(previousWorld.time, frame.time, playback);
-            hull.position = Vector3.Lerp(previousWorld.boatPoint, frame.boatPoint, t);
-            hull.rotation = Quaternion.Slerp(previousWorld.boatRotation, frame.boatRotation, t);
+            InterpolateHull(primary, previousWorld, frame, t);
+            if (frame.twoBoats) InterpolateHull(secondary,previousWorld.twoBoats ? previousWorld.second : null,frame.second,t);
             if (OceanRenderer.Active) OceanRenderer.Active.NetworkTimeOffset = playback - Time.time;
             if (renderedWorld != frame)
             {
@@ -234,12 +240,20 @@ namespace BelowTheSurface.Multiplayer
                 if (!pose.climb && avatar.Motor.Climbing)
                     avatar.Motor.SetReplicaClimb(null, default, 1);
                 if (pose.climb)
-                    avatar.Motor.SetReplicaClimb(hull.transform, pose.grip,
+                    avatar.Motor.SetReplicaClimb(CrewFor(pose.crew).hull.transform, pose.grip,
                         Mathf.Lerp(earlier.climb ? earlier.climbPhase : 0, pose.climbPhase, t));
                 avatar.Body.SetPositionAndRotation(Vector3.Lerp(origin, target, t),
                     Quaternion.Euler(0, Mathf.LerpAngle(earlier.yaw, pose.yaw, t), 0));
                 avatar.Motor.View.localRotation = Quaternion.Euler(Mathf.LerpAngle(earlier.pitch, pose.pitch, t), 0, 0);
             }
+        }
+
+        internal static float PlayoutRate(float delay,float dt,float interval,float jitter,ref float reserve)
+        {
+            reserve=Mathf.MoveTowards(reserve,0,dt*.007f);
+            if (delay<dt) reserve=Mathf.Max(reserve,interval);
+            float target=Mathf.Clamp(interval*1.8f+jitter*2f+reserve,.075f,.24f);
+            return Mathf.Clamp(1+(delay-target-interval*.5f)*3f,.82f,1.12f);
         }
 
         // Count actual playback starvation separately from ping and rendering FPS.
@@ -249,6 +263,14 @@ namespace BelowTheSurface.Multiplayer
             if (playback >= world.time) sampleStalls++;
             float seconds = Time.unscaledTime - sampleStart;
             if (seconds < 1f) return;
+            if (socket is SteamDiveChannel channel)
+            {
+                if(showNetwork) traffic=$"{(channel.ReceivedBytes-priorReceived)/seconds/1000:0.0} KB/s in    " +
+                    $"{(channel.SentBytes-priorSent)/seconds/1000:0.0} KB/s out    {channel.SnapshotBytes} B snapshot    " +
+                    $"{100f*missingFrames/Mathf.Max(1,missingFrames+sampleUpdates):0.#}% gaps    {corrections/seconds:0.#} corrections/s";
+                priorReceived=channel.ReceivedBytes;
+                priorSent=channel.SentBytes;
+            }
             if (showNetwork)
             {
                 int ping = socket is SteamDiveChannel relay ? relay.Ping() : -1;
@@ -257,7 +279,7 @@ namespace BelowTheSurface.Multiplayer
                     $"{BufferTarget*1000:0} ms buffer    {100f*sampleStalls/sampleFrames:0.#}% stalled frames";
             }
             sampleStart = Time.unscaledTime;
-            sampleFrames = sampleUpdates = sampleStalls = 0;
+            sampleFrames = sampleUpdates = sampleStalls = missingFrames = corrections = 0;
         }
 
         private static string LegacyClientIdentity()
@@ -279,7 +301,9 @@ namespace BelowTheSurface.Multiplayer
         private Vector3 RenderPoint(DiverPose pose, CoopState snapshot)
         {
             if (!pose.onDeck && !pose.climb) return pose.point;
-            Vector3 deckOffset = Quaternion.Inverse(snapshot.boatRotation) * (pose.point - snapshot.boatPoint);
+            var vessel = snapshot.Vessel(pose.crew);
+            var hull = CrewFor(pose.crew).hull;
+            Vector3 deckOffset = Quaternion.Inverse(vessel.boatRotation) * (pose.point - vessel.boatPoint);
             return hull.position + hull.rotation * deckOffset;
         }
 
@@ -291,6 +315,8 @@ namespace BelowTheSurface.Multiplayer
             if (keyboard != null)
             {
                 input.winch = WinchKey;
+                input.airlock = Interacting;
+                input.releaseCarry = ReleaseKey;
                 input.weights = keyboard.shiftKey.isPressed;
                 input.rescue = RescueKey;
                 input.rescueTarget = rescueTarget;
@@ -306,7 +332,8 @@ namespace BelowTheSurface.Multiplayer
             beforeStep = local.Body.position;
             stepped = true;
             if (!local.Health.IsDead) Predict(input);
-            Send(input);
+            if (socket is SteamDiveChannel relay) relay.Send(SteamWorld.Movement(input),false);
+            else Send(input);
             pendingJump = false;
         }
 
@@ -325,7 +352,14 @@ namespace BelowTheSurface.Multiplayer
             switch (state.type)
             {
                 case "rejected": Disconnect(state.feedback); break;
-                case "joined": ActivateCoop(state.peer); break;
+                case "joined" when state.seat >= 0 && state.seat < Capacity:
+                    JoinCrew(state.seat);
+                    ActivateCoop(state.peer);
+                    break;
+                case "fleet" when myId != 0 && state.boatGear != null:
+                    LaunchSecond(true);
+                    CrewFor(1-myCrew).boat.ReceiveHold(state.boatGear);
+                    break;
                 case "devReply": ReceiveDev(state); break;
                 case "surveyed" when myId != 0:
                     local.Profile.ConfirmSurvey(state.surveyedKey);
@@ -343,6 +377,7 @@ namespace BelowTheSurface.Multiplayer
                     local.Root.GetComponent<FishingHUD>().RefreshOnline();
                     break;
                 case "world" when myId != 0: ApplyWorld(state); break;
+                case "guide" when myId != 0: local.Profile.ReceiveGuide(state.guide); break;
                 case "inventory" when myId != 0: ApplyInventory(state); break;
             }
         }
@@ -362,11 +397,13 @@ namespace BelowTheSurface.Multiplayer
             local.Root.GetComponent<PlayerDeathController>().enabled = false;
             local.Root.GetComponent<CharacterController>().enabled = true;
             local.Profile.Load(null);
+            local.Profile.GuideReady = false;
             local.Inventory.OnlineSelection = slot => Send(new CoopInput { type = "select", slot = slot });
             local.Inventory.OnlineRearrange = (from, to) => Send(new CoopInput
                 { type = "swap", slot = from, specimen = to, revision = inventoryRevision });
             local.Inventory.OnlineUse = () => Send(new CoopInput { type = "use" });
             local.Profile.OnlineCargo = (action, index) => Send(new CoopInput { type = action, slot = index,
+                quotePlayers = boat.Divers, boatRevision = boat.Storage.revision,
                 revision = inventoryRevision, cargoRevision = local.Profile.Cargo.revision });
             local.Profile.RequestUpgrade = () => Send(new CoopInput { type = "backpack", revision = inventoryRevision });
             local.Profile.OnlineGearPurchase = vacuum => Send(new CoopInput
@@ -390,9 +427,6 @@ namespace BelowTheSurface.Multiplayer
 
                 Send(new CoopInput { type = drop ? "drop" : "interact" });
             };
-            hull.GetComponent<BoatController>().enabled = false;
-            hull.interpolation = RigidbodyInterpolation.None;
-            hull.isKinematic = true;
             school.StartReplica();
             if (!steam)
             {
@@ -403,41 +437,72 @@ namespace BelowTheSurface.Multiplayer
             ClosePanel();
         }
 
+        private static void ApplyVessel(Crew crew, VesselState state)
+        {
+            var boat = crew.boat;
+            boat.AnchorDown = state.anchorDown;
+            boat.Bell.Depth = Mathf.Max(Boats.DivingBell.Dock, state.bellDepth);
+            boat.Bell.Direction = state.bellDirection;
+            boat.Bell.Blocked = state.bellBlocked;
+            if (state.surveillance?.aim?.Length == 10 && state.surveillance.beam?.Length == 4) boat.Bell.Security = state.surveillance;
+            boat.Bell.Wreck=state.bellWreck;
+            boat.Bell.shallow=state.shallow;
+            boat.Bell.Pumping=state.draining;
+            boat.Bell.Repairer=state.repairer;
+            boat.Bell.RepairWindow=state.repairWindow;
+            boat.Bell.Ingress=state.ingress;
+            boat.Bell.Progress=state.progress;
+            boat.Bell.Lock = state.bellLock;
+            boat.Bell.Target = state.bellTarget;
+            boat.Bell.Occupants = state.bellOccupants;
+            crew.anchorBottom = state.anchorBottom;
+            boat.WinchDirection = state.direction;
+            crew.target = state.manualTarget;
+        }
+
         private void ApplyWorld(CoopState state)
         {
             if (state.divers == null || state.fish == null || state.drops == null) return;
             if (world != null && state.time <= world.time) return;
+            if (state.twoBoats && state.second == null || !state.twoBoats && myCrew == 1) return;
+            foreach (var pose in state.divers)
+                if (pose.crew < 0 || pose.crew > (state.twoBoats ? 1 : 0) || pose.id == myId && pose.crew != myCrew) return;
+            if (state.twoBoats)
+            {
+                LaunchSecond(true);
+                if (world == null || !world.twoBoats) InterpolateHull(secondary,null,state.second,1);
+            }
             // Include lost frames in the jitter estimate. Never extrapolate beyond the host.
             if (frames.Count == 0 || state.time - playback > .55f)
             {
                 frames.Clear();
                 jitter = 0;
                 playback = state.time - BufferTarget;
-                hull.position = state.boatPoint;
-                hull.rotation = state.boatRotation;
+                InterpolateHull(primary,null,state,1);
+                if (state.twoBoats) InterpolateHull(secondary,null,state.second,1);
                 sampleStart = Time.unscaledTime;
             }
             else
             {
-                float deviation = Mathf.Abs(Time.unscaledTime - lastWorldAt - SnapshotInterval);
+                float deviation = Mathf.Abs(Time.unscaledTime - lastWorldAt - (state.time-world.time));
                 jitter = Mathf.Lerp(jitter, Mathf.Min(.2f, deviation), .1f);
             }
+            if (world!=null && world.snapshotId>0 && state.snapshotId>world.snapshotId)
+                missingFrames+=state.snapshotId-world.snapshotId-1;
             sampleUpdates++;
             if (frames.Count == 12) frames.RemoveAt(0);
             frames.Add(state);
             world = state;
-            boat.AnchorDown = state.anchorDown;
-            boat.Bell.Depth = Mathf.Max(Boats.DivingBell.Dock, state.bellDepth);
-            boat.Bell.Direction = state.bellDirection;
-            boat.Bell.Blocked = state.bellBlocked;
-            anchorBottom = state.anchorBottom;
-            boat.WinchDirection = state.direction;
-            rescueTarget = state.manualTarget;
+            if (boat.Divers != state.divers.Length) PopulationChanged(state.divers.Length);
+            ApplyVessel(primary,state);
+            if (state.twoBoats) ApplyVessel(secondary,state.second);
+            local.Motor.CabinSeat = myId;
             int helpers = 0;
             foreach (var diver in state.divers)
             {
+                if (diver.crew != myCrew) continue;
                 if (diver.id == rescueTarget) helpers = diver.helpers;
-                else if (state.manualTarget == 0 && diver.ropeSide != 0 && !diver.emergency)
+                else if (state.Vessel(myCrew).manualTarget == 0 && diver.ropeSide != 0 && !diver.emergency)
                 { rescueTarget = diver.id; helpers = diver.helpers; }
             }
             lastWorldAt = Time.unscaledTime;
@@ -454,10 +519,16 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (pose.id == myId)
                 {
-                    local.Profile.EquipSuit(pose.suitId);
+                    if (local.Profile.Suit.id != pose.suitId) local.Profile.EquipSuit(pose.suitId);
                     local.Profile.ReceiveOptic(pose.optic, pose.opticOn);
                     local.Profile.VacuumTaken = pose.vacuumTaken;
                     local.Motor.Hooked = pose.hooked;
+                    local.Profile.ChamberHose = pose.chamberHose;
+                    local.Motor.ChamberLine = pose.chamberLine;
+                    local.Motor.ChamberEmergency = pose.chamberEmergency;
+                    local.Motor.Carrying = pose.carrying;
+                    local.Motor.Carried = pose.carried;
+                    local.Motor.HasPanel = pose.hasPanel;
                     local.Motor.DeckWork = pose.work;
                     local.Motor.SetRescue(boat, pose.ropeSide, pose.helpers, pose.emergency);
                     ApplyContact(local.Motor, state.dive, pose.id);
@@ -505,6 +576,7 @@ namespace BelowTheSurface.Multiplayer
                     local.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
                     foreach (var command in unacknowledged) Predict(command);
                     Vector3 shift = local.Body.position - prior;
+                    if (!warped && shift.sqrMagnitude>.0004f) corrections++;
                     if (warped || shift.sqrMagnitude > 1 || pose.health <= 0)
                     {
                         stepped = false;
@@ -525,23 +597,31 @@ namespace BelowTheSurface.Multiplayer
                 present.Add(pose.id);
                 if (!avatars.TryGetValue(pose.id, out var avatar))
                 {
-                    avatar = SpawnDiver(0, false);
+                    avatar = SpawnDiver(pose.crew * Seats, false);
                     avatar.Body.SetPositionAndRotation(pose.point, Quaternion.Euler(0, pose.yaw, 0));
                     avatar.Visuals.SetInitialAction(pose.actionSequence);
                     avatars.Add(pose.id, avatar);
                 }
                 avatar.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
+                avatar.Health.ApplyNetworkState(pose.health);
                 avatar.Nickname = pose.nickname;
-                avatar.Profile.EquipSuit(pose.suitId);
+                if (avatar.Profile.Suit.id!=pose.suitId) avatar.Profile.EquipSuit(pose.suitId);
                 avatar.Profile.ReceiveOptic(pose.optic, pose.opticOn);
                 avatar.Visuals.RemoteGear(pose.fins, pose.tanks, pose.drive, pose.sonar,
                     pose.vacuumFinish, pose.ballast, pose.stealth);
                 avatar.RemoteLevel = pose.level;
                 avatar.Visuals.DisplayHeld(Resolve(pose.heldItem), pose.netLevel);
                 avatar.Visuals.SetVisualVelocity(pose.velocity, pose.fallSpeed);
+                avatar.Motor.CabinSeat = pose.id;
                 avatar.Motor.Hooked = pose.hooked;
+                avatar.Profile.ChamberHose = pose.chamberHose;
+                avatar.Motor.ChamberLine = pose.chamberLine;
+                avatar.Motor.ChamberEmergency = pose.chamberEmergency;
+                avatar.Motor.Carrying = pose.carrying;
+                avatar.Motor.Carried = pose.carried;
+                avatar.Motor.HasPanel = pose.hasPanel;
                 avatar.Motor.DeckWork = pose.work;
-                avatar.Motor.SetRescue(boat, pose.ropeSide, pose.helpers, pose.emergency);
+                avatar.Motor.SetRescue(avatar.Profile.Boat, pose.ropeSide, pose.helpers, pose.emergency);
                 ApplyContact(avatar.Motor, state.dive, pose.id);
                 avatar.Visuals.NetworkVacuum = pose.vacuum;
                 avatar.Visuals.NetworkAttractor = pose.activeAttractor;
@@ -568,7 +648,7 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.SetExpedition(state.expedition);
             local.Profile.SetTools(state.netLevel, state.weightLevel);
             local.Profile.SetOptics(state.lampLevel, state.visionLevel, state.optic, state.opticOn);
-            local.Profile.SetDiveOptions(state.silentLevel, state.rescueDisabled, state.levelOffset);
+            local.Profile.SetDiveOptions(state.silentLevel, state.rescueDisabled, state.levelOffset, state.chamberRescue);
             bool admin = steam && SignedInAdmin;
             local.Motor.DevSwimStep = admin ? Mathf.Clamp(state.devSwimStep, -3, 8) : 0;
             local.Vitals.UnlimitedOxygen = admin && state.devAir;
@@ -582,6 +662,7 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.CatchPoint = state.catchPoint;
             local.Profile.ApplyNetworkState(state.balance, journal, Resolve, initialInventory, state.catchPoints);
             local.Profile.ReceiveSurveys(state.surveys);
+            local.Profile.ReceiveGiants(state.giants);
             inventoryRevision = state.revision;
             initialInventory = true;
             local.Root.GetComponent<FishingHUD>().RefreshOnline();
@@ -703,11 +784,11 @@ namespace BelowTheSurface.Multiplayer
             if (PlayerHost)
             {
                 foreach (var pair in peers)
-                    if (pair.Value.CanRescue()) candidates.Add((pair.Key, pair.Value.Diver.Nickname));
+                    if (pair.Value.Seat / Seats == myCrew && pair.Value.CanRescue()) candidates.Add((pair.Key, pair.Value.Diver.Nickname));
             }
             else if (world?.divers != null)
                 foreach (var pose in world.divers)
-                    if (pose.eligible) candidates.Add((pose.id, pose.nickname));
+                    if (pose.crew == myCrew && pose.eligible) candidates.Add((pose.id, pose.nickname));
 
             if (candidates.Count < 2) return;
             local.Interaction.RescuePickerOpen = true;
@@ -725,7 +806,7 @@ namespace BelowTheSurface.Multiplayer
             Vector3 head = diver.Body.position + Vector3.up * (diver.Motor.IsSwimming ? 1.6f : 2.15f);
             Vector3 screen = view.WorldToScreenPoint(head);
             if (screen.z <= 0 || (head - view.transform.position).sqrMagnitude > 625) return;
-            InteractionText.Draw(new Rect(screen.x - 200, Screen.height - screen.y - 30, 400, 30), diver.Nickname);
+            InteractionText.Draw(new Rect(screen.x - 200, Screen.height - screen.y - 30, 400, 30), diver.Health.Critical ? "+  INJURED   "+diver.Nickname : diver.Nickname);
         }
 
         private void DrawCrew()
@@ -753,9 +834,13 @@ namespace BelowTheSurface.Multiplayer
         {
             if (server || !enabled) return;
             if (panel || local == null || local.Health.IsDead) return;
+            if (boat && boat.Bell.Watching) { boat.Bell.DrawSecurity(boat); return; }
             DrawCrew();
             if (showNetwork && socket != null && networkText != null)
-                InteractionText.Draw(new Rect(16, Screen.height - 99, 790, 26), networkText, true);
+            {
+                InteractionText.Draw(new Rect(16, Screen.height - 128, 960, 26), networkText, true);
+                if(traffic!=null) InteractionText.Draw(new Rect(16, Screen.height - 99, 960, 26), traffic, true);
+            }
 
             if (steam && (steam.Hosting || myId != 0))
             {
@@ -773,6 +858,7 @@ namespace BelowTheSurface.Multiplayer
             graphics = root.Q("graphics");
             graphics.Q("username").RemoveFromHierarchy();
             LanternWatchMenu.BindGraphics(graphics);
+            FirstDive.BindSettings(graphics,local.Profile);
             graphics.Q<Button>("graphics-back").clicked += ShowPauseHome;
             sessionInfo = new Label { enableRichText = false };
             sessionInfo.AddToClassList("error");
@@ -801,6 +887,8 @@ namespace BelowTheSurface.Multiplayer
             else if (myId != 0)
                 sessionInfo.text = $"{serverName}   ·   {avatars.Count + 1}/{Capacity} divers";
             else sessionInfo.text = status ?? "Solo dive";
+            if (secondary != null && (myId != 0 || PlayerHost))
+                sessionInfo.text += $"   ·   Boat {myCrew+1}";
         }
 
         private void ShowPauseHome()

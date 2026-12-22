@@ -42,7 +42,7 @@ namespace BelowTheSurface.Ocean
         private readonly Vector4[] shapes = new Vector4[OceanWaveMath.ShaderWaveCount];
         private readonly Vector4[] motion = new Vector4[OceanWaveMath.ShaderWaveCount];
         private OceanBreakers breakers;
-        internal Boats.BoatPrefab Vessel;
+        internal Boats.BoatPrefab Vessel, OtherVessel;
 
         public OceanSettings Settings => settings;
         public float NetworkTimeOffset { get; set; }
@@ -184,6 +184,12 @@ namespace BelowTheSurface.Ocean
             if (foamTexture) properties.SetTexture("_BreakerFoam", foamTexture);
             if (Vessel) properties.SetMatrix("_CockpitWorldToLocal", Vessel.transform.worldToLocalMatrix);
             properties.SetVector("_FleetHull", Vessel ? Vessel.OceanFootprint : Vector4.zero);
+            if (OtherVessel)
+            {
+                properties.SetMatrix("_OtherWorldToLocal", OtherVessel.transform.worldToLocalMatrix);
+                properties.SetVector("_OtherHull", OtherVessel.OceanFootprint);
+                properties.SetFloat("_TwoVessels", 1);
+            }
             properties.SetColor(ShallowColorId, settings.shallowColor);
             properties.SetColor(DeepColorId, settings.deepColor);
             properties.SetColor(FoamColorId, settings.foamColor);

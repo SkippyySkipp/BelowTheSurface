@@ -16,6 +16,8 @@ namespace BelowTheSurface.Boats
 
         [SerializeField, Min(0)] private float driftSpeed = .2f;
         private BoatPrefab expedition;
+        [SerializeField, Min(0)] private float passageSpeed = 2.6f;
+        private float forwardSpeed;
         internal void EnableDrift(BoatPrefab boat)
         {
             expedition = boat;
@@ -127,8 +129,15 @@ namespace BelowTheSurface.Boats
             Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, (wide ? Mathf.Lerp(3.5f, 9, OceanRenderer.Storm) : Mathf.Lerp(7, 21, OceanRenderer.Storm)) * Mathf.Deg2Rad, 0);
             float blend = 1f - Mathf.Exp((wide ? -2.25f : -4f) * Time.fixedDeltaTime);
             Vector3 next = Vector3.Lerp(body.position, target, blend);
-            if (expedition && expedition.AnchorDown < 1)
-                next += new Vector3(.8f, 0, .6f) * (driftSpeed * Time.fixedDeltaTime);
+            if (expedition)
+            {
+                // Keep the nursery drift until the crew deliberately weighs anchor.
+                bool cruise = expedition.Underway && expedition.AllAboard && expedition.AnchorDown == 0;
+                float targetSpeed = cruise ? passageSpeed : driftSpeed;
+                forwardSpeed = expedition.AnchorDown >= 1 || expedition.Uncrewed ? 0 :
+                    Mathf.MoveTowards(forwardSpeed, targetSpeed, (cruise ? 1.4f : 4f) * Time.fixedDeltaTime);
+                next += Vector3.forward * (forwardSpeed * Time.fixedDeltaTime);
+            }
             body.MovePosition(next);
             body.MoveRotation(Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend));
         }

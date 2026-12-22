@@ -26,11 +26,41 @@ namespace BelowTheSurface.Ocean
             readonly Dictionary<Vector3Int, Site> resolved = new();
             int seed;
 
+            // Physics, anchor and fish queries repeatedly visit the same 2 m vertices.
+            // A direct-mapped cache bounds memory even when crews separate by kilometres.
+            struct Vertex
+            {
+                public float x, z, y;
+                public bool valid;
+            }
+            readonly Vertex[] vertices = new Vertex[128*128];
+            float water;
+            internal float VertexHeight(OceanRenderer owner, float x, float z)
+            {
+                if (seed != owner.FloorSeed || water != owner.Settings.waterLevel)
+                    Reset(owner);
+                int slot = ((int)(x / Step) & 127) + (((int)(z / Step) & 127) << 7);
+                ref Vertex cell = ref vertices[slot];
+                if (cell.valid && cell.x == x && cell.z == z) return cell.y;
+                float y = Sample(owner,x,z,0);
+                cell = new Vertex { x=x,z=z,y=y,valid=true };
+                return y;
+            }
+
+            void Reset(OceanRenderer owner)
+            {
+                seed = owner.FloorSeed;
+                water = owner.Settings.waterLevel;
+                candidates.Clear();
+                resolved.Clear();
+                System.Array.Clear(vertices,0,vertices.Length);
+            }
+
             internal Site Get(OceanRenderer owner, Vector3Int cell)
             {
-                if (seed != owner.FloorSeed || candidates.Count >= 4096)
+                if (seed != owner.FloorSeed || water != owner.Settings.waterLevel) Reset(owner);
+                if (candidates.Count >= 4096)
                 {
-                    seed = owner.FloorSeed;
                     candidates.Clear();
                     resolved.Clear();
                 }
@@ -102,15 +132,13 @@ namespace BelowTheSurface.Ocean
                 z += (random.Roll() * 2 - 1) * jitter;
                 float height = Natural(owner, x, z, layer);
                 depth = sea - height;
-                if (depth < entry.minimumDepth || owner.Biomes.At(depth) != band ||
-                    Rim(owner, x, z, layer) < radius + 6) return default;
+                if (depth < entry.minimumDepth || owner.Biomes.At(depth) != band) return default;
                 // Reject steep escarpments rather than making a terrace across a cliff.
                 for (int k = 0; k < 8; k++)
                 {
                     float angle = k * (Mathf.PI * .25f);
                     float px = x + radius * Mathf.Cos(angle), pz = z + radius * Mathf.Sin(angle);
                     if (Mathf.Abs(Natural(owner, px, pz, layer) - height) > 3.6f) return default;
-                    if (layer > 0 && Natural(owner, px, pz, layer - 1) - height < 11) return default;
                 }
                 return new Site
                 {
@@ -160,12 +188,8 @@ namespace BelowTheSurface.Ocean
 
         internal static void Nearby(OceanRenderer ocean, Vector3 eye, float range, List<Site> results)
         {
-            float depth = ocean.Settings.waterLevel - eye.y;
-            int first = Mathf.Max(1, 1 + Mathf.FloorToInt((depth - range - 14 - First) / Interval));
-            int last = 1 + Mathf.CeilToInt((depth + range + 14 - First) / Interval);
-            for (int layer = 0; layer <= Mathf.Max(0, last); layer = layer == 0 ? first : layer + 1)
+            const int layer=0;
             {
-                if (layer == 0 && depth > 100 + range) continue;
                 for (int z = Mathf.FloorToInt((eye.z - range) / Width); z <= Mathf.FloorToInt((eye.z + range) / Width); z++)
                     for (int x = Mathf.FloorToInt((eye.x - range) / Width); x <= Mathf.FloorToInt((eye.x + range) / Width); x++)
                     {

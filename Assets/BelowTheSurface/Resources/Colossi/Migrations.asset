@@ -1,0 +1,90 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 96d01c62caba48e3ad94cd8d64625daa, type: 3}
+  m_Name: Migrations
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.ColossusCatalog
+  interval: 24
+  rest: 84
+  entries:
+  - id: Reef
+    title: Ancient Reef Turtle
+    fieldNote: Rare fish shelter among the staghorn colonies on its back.
+    biomes:
+    - Sunlit Reef
+    - Kelp Kingdom
+    motion: 0
+    minDepth: 3
+    maxDepth: 35
+    probability: 0.17
+    cooldown: 480
+    duration: 81
+    run: 32
+    bend: 11
+    bob: 0.55
+    clearanceAbove: 4.4
+    clearanceBelow: 1.75
+    halfSpan: 6
+    sightRange: 16
+    reward: 450
+    companions: 3
+    body: {x: 6.6, y: 3.4, z: 9.7}
+    center: {x: 0, y: 0.2, z: 0.4}
+  - id: Veil
+    title: Luminous Giant Jellyfish
+    fieldNote: Each contraction sends a wave of light along twelve ribs.
+    biomes:
+    - Kelp Kingdom
+    - Twilight Gardens
+    - Ship Graveyard
+    - Crystal Abyss
+    motion: 1
+    minDepth: 16
+    maxDepth: 230
+    probability: 0.135
+    cooldown: 540
+    duration: 101
+    run: 24
+    bend: 8
+    bob: 1.65
+    clearanceAbove: 5.6
+    clearanceBelow: 12.2
+    halfSpan: 5
+    sightRange: 17
+    reward: 900
+    companions: 0
+    body: {x: 9, y: 5, z: 9}
+    center: {x: 0, y: 2, z: 0}
+  - id: Trench
+    title: Abyssal Leviathan
+    fieldNote: Three pairs of wings steer a body nearly 37 meters long.
+    biomes:
+    - Crystal Abyss
+    - Volcanic Rift
+    - Forgotten Civilization
+    - Dark Lands
+    motion: 2
+    minDepth: 150
+    maxDepth: 0
+    probability: 0.11
+    cooldown: 675
+    duration: 82
+    run: 53
+    bend: 16
+    bob: 1.25
+    clearanceAbove: 5.2
+    clearanceBelow: 5.5
+    halfSpan: 10
+    sightRange: 22
+    reward: 1800
+    companions: 0
+    body: {x: 6.5, y: 6, z: 31}
+    center: {x: 0, y: 0, z: -4}

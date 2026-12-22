@@ -30,6 +30,8 @@ namespace BelowTheSurface.Boats
         {
             public List<Cargo> contents = new();
             public bool crownfin, divingBell;
+            public PressureHull pressureHull;
+            public int bellPressure, bellLowering, bellRetrieval, bellGlow, bellCameras;
             public bool windward, undertow; // Read pre-flotilla saves.
             public int fleetTier;
             // Older fleet saves can carry a hull tier instead of the ownership flag.
@@ -53,12 +55,16 @@ namespace BelowTheSurface.Boats
         internal Texture2D TidefinPreview => Resources.Load<Texture2D>("Fleet/Hull01View");
         internal Texture2D CrownfinPreview => crownfinPreview;
         internal int TidefinCapacity => holdCapacity;
-        internal int CrownfinPrice => crownfinPrice;
+        internal int Divers { get; set; } = 1;
+        internal int SharedPrice(int cost) => (int)(((long)cost * (100 + 15 * (Divers - 1)) + 99) / 100);
+        internal int BellPrice => SharedPrice(bellPrice);
+        internal int SupplyPrice(int slot) => SharedPrice(supplyCosts[slot]);
+        internal int CrownfinPrice => SharedPrice(crownfinPrice);
         internal int HullTier => Storage.fleetTier >= 3 && Storage.fleetTier <= HullCount
             ? ShopTier(Storage.fleetTier) : Storage.crownfin ? 2 : 1;
         internal bool HasCrownfin => HullTier >= 2;
         internal int ChillLevel => HasCrownfin ? Mathf.Clamp(Storage.chillLevel, 0, 3) : 0;
-        internal int ChillPrice => ChillLevel switch { 0 => 750, 1 => 1800, 2 => 3500, _ => 0 };
+        internal int ChillPrice => SharedPrice(ChillLevel switch { 0 => 750, 1 => 1800, 2 => 3500, _ => 0 });
         internal int ChilledValue(int value) => value + (int)((long)value * ChillLevel / 20);
         internal Vector3 SwitchPoint(bool flood) => transform.TransformPoint(BoatLighting.Switch(this, flood));
         internal int CrownfinStorageLevel(Hold hold) => Mathf.Clamp(hold.crownfinStorageLevel, 0, CrownfinStorageMax);
@@ -172,8 +178,51 @@ namespace BelowTheSurface.Boats
 
         [Header("Crownfin • Nautilus diving bell")]
         [SerializeField, Min(1)] internal int bellPrice = 6000;
-        [SerializeField, Min(6)] internal float bellDepth = 100;
+        [SerializeField, Range(1, 12)] internal float pumpSeconds = 5;
+        [SerializeField, Range(.4f, 5)] internal float unzipSeconds = 1.55f;
+        [SerializeField, Min(12)] internal float bellDepth = 100;
         [SerializeField, Min(.1f)] internal float bellDropSpeed = 3, bellReelSpeed = 2;
+        [System.Serializable]
+        internal struct HabitatLevel
+        {
+            [Min(1)] public int price;
+            [Min(.1f)] public float value;
+            internal HabitatLevel(int cost,float benefit) { price=cost; value=benefit; }
+        }
+        [SerializeField] private HabitatLevel[] pressureLevels = { new(8000,150), new(10000,200), new(16000,250) };
+        [SerializeField] private HabitatLevel[] loweringLevels = { new(1500,5), new(3500,8), new(7500,12) };
+        [SerializeField] private HabitatLevel[] retrievalLevels = { new(1500,4), new(3500,6), new(7500,10) };
+        internal int HabitatTier(int track) => !HasBell ? 0 : 1 + Mathf.Clamp(track switch {
+            0 => Storage.bellPressure, 1 => Storage.bellLowering, _ => Storage.bellRetrieval }, 0, 3);
+        internal HabitatLevel HabitatStep(int track, int tier)
+        {
+            var rows = track switch { 0 => pressureLevels, 1 => loweringLevels, _ => retrievalLevels };
+            if (tier == 1) return new(track == 0 ? BellPrice : 0, track switch {
+                0 => bellDepth, 1 => bellDropSpeed, _ => bellReelSpeed });
+            if (rows == null || tier < 2 || tier > 4 || tier-2 >= rows.Length) return default;
+            var level = rows[tier-2];
+            return new HabitatLevel(SharedPrice(level.price),level.value);
+        }
+        internal float CabinValue(int track) => HabitatStep(track,Mathf.Max(1,HabitatTier(track))).value;
+        internal float PressureRating => CabinValue(0);
+        internal float LowerSpeed => CabinValue(1);
+        internal float ReturnSpeed => CabinValue(2);
+        [SerializeField, Min(0)] internal float cabinIntensity = 2.8f, searchIntensity = 7;
+        [SerializeField] private int[] glowCosts = {1500,2200,3800};
+        [SerializeField] private int[] cameraCosts = {2000,2800,6800};
+        internal int UnderLevel => Mathf.Clamp(Storage.bellGlow,0,3);
+        internal int CameraTier => Mathf.Clamp(Storage.bellCameras,0,3);
+        internal int CameraCount => CameraTier == 3 ? 6 : CameraTier+1;
+        internal int SecurityPrice(bool optics)
+        {
+            int i = optics ? CameraTier : UnderLevel;
+            int[] list = optics ? cameraCosts : glowCosts;
+            return list != null && i < 3 && i < list.Length ? SharedPrice(list[i]) : 0;
+        }
+        [SerializeField, Range(1,100)] internal int impactDamage=27;
+        [SerializeField, Min(1)] internal float repairSeconds=4;
+        [SerializeField] internal int[] supplyCosts={120,350,950,650};
+        internal PressureHull Condition => Storage.pressureHull ??= new PressureHull();
         internal readonly DivingBell Bell = new();
         internal bool HasBell => HasCrownfin && Storage.divingBell;
 
@@ -208,6 +257,8 @@ namespace BelowTheSurface.Boats
         }
 
         internal float AnchorDown;
+        internal bool Underway, AllAboard;
+        internal bool Uncrewed;
         internal int WinchDirection;
         internal static float Factor(int level) => level switch { 0 => 1, 1 => 1.2f, 2 => 1.5f, _ => 2 };
         [SerializeField, Min(1)] private float extraMetres = 50;
@@ -231,7 +282,12 @@ namespace BelowTheSurface.Boats
         private int[] Prices(int row) => row switch { 0 => storagePrices, 1 => lengthPrices, 2 => speedPrices,
             3 => rescuePrices, 4 => dropPrices, _ => reelPrices };
         internal int MaxLevel(int row) => Mathf.Min(Prices(row).Length, row == 0 ? vacuumCapacities.Length - 1 : 3);
-        internal int Cost(int row, Hold personal = null) => row < 0 || row > 5 || Level(row, personal) >= MaxLevel(row) ? 0 : Prices(row)[Level(row, personal)];
+        internal int Cost(int row, Hold personal = null)
+        {
+            if (row < 0 || row > 5 || Level(row,personal) >= MaxLevel(row)) return 0;
+            int price = Prices(row)[Level(row,personal)];
+            return row >= 3 ? SharedPrice(price) : price;
+        }
         internal void Upgrade(int row, Hold personal)
         {
             if (row == 0) personal.capacityLevel++;
@@ -252,6 +308,7 @@ namespace BelowTheSurface.Boats
                 new Hold { legacyCount = PlayerPrefs.GetInt(key + ".count"), legacyValue = PlayerPrefs.GetInt(key + ".value") };
             Storage.contents.RemoveAll(c => c.item == "fishing_net");
             ApplyHull();
+            Bell.Resume(this);
         }
 
         internal void ReceiveHold(Hold state)

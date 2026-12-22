@@ -247,7 +247,7 @@ namespace BelowTheSurface.Boats
                     beams[i].Aim(boat.flood, flood && near && (!low || i == 1));
                 }
             }
-            DiveBeam.Publish();
+            if (OceanRenderer.Active && OceanRenderer.Active.Vessel == boat) DiveBeam.Publish(viewer.position);
         }
 
         private void SignalGale()

@@ -145,7 +145,7 @@ namespace BelowTheSurface.Multiplayer
                     break;
                 case "dev.boat":
                     if (diver.Health.IsDead) { Reply("Wait for respawn."); return; }
-                    MoveDiver(caller, boat.PlayerSpawns[caller.Seat], false);
+                    MoveDiver(caller, caller.Diver.Profile.Boat.PlayerSpawns[caller.Seat % Seats], false);
                     message = "Returned diver to boat";
                     break;
                 case "dev.fish":

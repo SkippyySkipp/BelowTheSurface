@@ -19,8 +19,8 @@ namespace BelowTheSurface.Multiplayer
         public int sequence;
         public int version, slot, specimen, revision;
         public float x, z, vertical, yaw, pitch;
-        public bool jump, rescue, winch, weights;
-        public int cargoRevision, rescueTarget;
+        public bool jump, rescue, winch, airlock, releaseCarry, weights;
+        public int cargoRevision, rescueTarget, quotePlayers, boatRevision;
     }
 
     [Serializable] internal sealed class CoopSlot
@@ -33,13 +33,13 @@ namespace BelowTheSurface.Multiplayer
     [Serializable] internal struct DiverPose
     {
         public int id;
-        public int acknowledged, boardingRevision;
+        public int acknowledged, boardingRevision, crew;
         public string heldItem, intake, suitId;
         public int netLevel, fins, tanks, drive, sonar, vacuumFinish, ballast, stealth;
         public int optic;
         public bool opticOn;
         public int helpers, ropeSide, work, activeAttractor;
-        public bool eligible, hooked, vacuumTaken, emergency;
+        public bool eligible, hooked, vacuumTaken, emergency, chamberLine, chamberHose, chamberEmergency, carrying, carried, hasPanel;
         public Vector3 velocity;
         public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;
@@ -52,38 +52,64 @@ namespace BelowTheSurface.Multiplayer
         public float climbPhase;
     }
 
-    [Serializable] internal sealed class CoopState
+    [Serializable] internal class VesselState
     {
-        public string type, feedback, suitId;
+        public int manualTarget;
+        public float anchorDown;
+        public Boats.DivingBell.Surveillance surveillance;
+        public Boats.CabinLock bellLock;
+        public int bellOccupants;
+        public float bellDepth, bellTarget;
+        public int bellDirection;
+        public bool bellBlocked, bellWreck, draining, shallow;
+        public int repairer, repairWindow;
+        public float ingress, progress;
+        public int direction;
+        public Vector3 boatPoint, anchorBottom;
+        public Quaternion boatRotation;
+    }
+
+    // This is the entire LAN and gateway broadcast surface. Keep accounts and bags private.
+    [Serializable] internal class WorldState : VesselState
+    {
+        public string type;
+        public int snapshotId;
+        public bool solarFrozen;
+        public bool twoBoats;
+        public VesselState second;
+        public VesselState Vessel(int crew) => crew == 1 && twoBoats ? second : this;
+        public Migration migration;
+        public float solarOffset, stormStrength;
+        public int floorSeed;
+        public float time, weatherStart;
+        public DiverPose[] divers;
+        public CoopSession.DiveState dive;
+        public FishSchool.FishPose[] fish;
+        public FishSchool.DropPose[] drops;
+    }
+
+    [Serializable] internal sealed class CoopState : WorldState
+    {
+        public int seat;
+        public int guide;
+        public string[] giants;
+        public string feedback, suitId;
         public int packLevel, finLevel, attractorLevel;
         public int netLevel, weightLevel;
         public ExpeditionProgress expedition;
         public int lampLevel, visionLevel, optic;
         public bool opticOn;
-        public int silentLevel, levelOffset, manualTarget;
-        public bool rescueDisabled;
+        public int silentLevel, levelOffset;
+        public bool rescueDisabled, chamberRescue;
         public int devSwimStep;
         public bool devGod;
-        public bool devAir, solarFrozen;
-        public float solarOffset, stormStrength;
+        public bool devAir;
         public int devLevel;
         public int tankLevel;
         public Boats.BoatPrefab.Hold cargo, boatGear;
         public bool hasVacuum, supportsGear;
         public int peer, selected, revision;
-        public int floorSeed;
-        public float time, anchorDown, weatherStart;
-        public float bellDepth;
-        public int bellDirection;
-        public bool bellBlocked;
-        public int direction;
         public long balance;
-        public Vector3 boatPoint, anchorBottom;
-        public Quaternion boatRotation;
-        public DiverPose[] divers;
-        public CoopSession.DiveState dive;
-        public FishSchool.FishPose[] fish;
-        public FishSchool.DropPose[] drops;
         public CoopSlot[] slots;
         public string fishLedger;
 

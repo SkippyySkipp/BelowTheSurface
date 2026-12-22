@@ -94,11 +94,12 @@ namespace BelowTheSurface.Boats
             Object.Destroy(braid);
         }
 
-        public void Tether(BoatPrefab boat, Vector3 belt, Quaternion posture, bool swimming, bool pulling)
+        public void Tether(BoatPrefab boat, Vector3 belt, Quaternion posture, bool swimming, bool pulling, bool cabin = false)
         {
             Begin(boat, true);
             tension = Mathf.MoveTowards(tension, pulling ? 1 : 0, Time.deltaTime * 3.8f);
-            Vector3 lead = Lead(boat), outboard = boat.transform.right;
+            Vector3 lead = cabin ? boat.Bell.Socket(boat,true) : Lead(boat);
+            Vector3 outboard = cabin ? boat.transform.forward : boat.transform.right;
             Vector3 delta = lead - belt;
             float distance = delta.magnitude;
             Vector3 side = posture * new Vector3(.72f,0,-.694f);

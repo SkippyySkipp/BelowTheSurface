@@ -30,19 +30,22 @@ namespace BelowTheSurface.Inventory
         private class SaveData
         {
             public long balance;
+            public int guide;
+            public string guideWorld;
             public string suitId;
             public int packLevel;
             public ExpeditionProgress expedition;
             public int tankLevel, finLevel, attractorLevel;
             public int netLevel, weightLevel;
             public int silentLevel, levelOffset;
-            public bool rescueDisabled;
+            public bool rescueDisabled, chamberRescue;
             public int lampLevel, visionLevel, optic;
             public bool opticOn;
             public bool vacuum;
             public Boats.BoatPrefab.Hold cargo;
             public List<Discovery> journal = new();
             public List<Survey> surveys = new();
+            public List<string> giants = new();
         }
 
         [Tooltip("Give each local profile a distinct ID. Leave blank for a transient player.")]
@@ -59,18 +62,65 @@ namespace BelowTheSurface.Inventory
         internal enum Station { None = -1, Market, Gear, Storage, Anchor, Rope, Vacuum, DeckLight, Floodlight }
         [SerializeField] private Vector3 vacuumMount = new(-.65f, 1.06f, -2.54f);
         internal bool VacuumTaken;
-        internal Vector3 Outlet => Boat.transform.TransformPoint(vacuumMount);
+        internal bool ChamberHose;
+        internal Vector3 DeckOutlet => OutletOn(Boat);
+        internal Vector3 OutletOn(Boats.BoatPrefab vessel) => vessel.transform.TransformPoint(vacuumMount);
+
+        internal void AssignVessel(Boats.BoatPrefab vessel)
+        {
+            Boat = vessel;
+            if (motor) motor.AssignVessel(vessel);
+            sellingStation = vessel.transform.Find("FishMarket");
+            upgradeCrate = vessel.transform.Find("Deck and hull/Stores");
+            HoseAnchor = vessel.transform.Find("Deck and hull/Bait barrel");
+            if (!HoseAnchor) HoseAnchor = sellingStation;
+        }
+        internal Vector3 Outlet => ChamberHose && Boat.HasBell && Boat.Bell.Ready ? Boat.Bell.Socket(Boat,false) : DeckOutlet;
+        internal bool AtSocket(bool rope)
+        {
+            if (!Boat || !Boat.HasBell || !Boat.Bell.Ready || !motor.IsSwimming || !motor.enabled || health.IsDead) return false;
+            Vector3 p = Boat.Bell.Local(Boat,transform.position);
+            if (p.z < 4.51f || Mathf.Abs(p.x) < 1.16f) return false;
+            Vector3 d = Boat.Bell.Socket(Boat,rope) - motor.StationEye;
+            return d.sqrMagnitude < 3.42f && Vector3.Dot(d.normalized,motor.View.forward) > .82f;
+        }
         private Transform upgradeCrate;
         internal Vector3 StationPoint(Station station)
         {
+            if ((int)station >= 0 && (int)station <= 2 && InCabin)
+            {
+                float a = station == Station.Gear ? -.63f : station == Station.Storage ? -1.39f : 1.39f;
+                return Boat.Bell.Point(Boat,new Vector3(3.22f*Mathf.Sin(a),-.22f,3.22f*Mathf.Cos(a)));
+            }
             if (station is Station.DeckLight or Station.Floodlight) return Boat.SwitchPoint(station == Station.Floodlight);
-            if (station == Station.Vacuum) return Outlet;
+            if (station == Station.Vacuum) return DeckOutlet;
             if (station == Station.Anchor || station == Station.Rope) return Boat.Bow(station == Station.Rope);
             if (station == Station.Gear && upgradeCrate) return upgradeCrate.position;
             if (station == Station.Storage && HoseAnchor) return HoseAnchor.position;
             return sellingStation.TransformPoint(Vector3.up * .25f);
         }
 
+        internal bool AtComputer
+        {
+            get
+            {
+                if (!InCabin || !motor.IsGrounded) return false;
+                Vector3 target = Boat.Bell.Point(Boat,new(.86f,.245f,-3.43f)) - motor.StationEye;
+                return target.sqrMagnitude < 4.3f && Vector3.Dot(target.normalized,motor.View.forward) > .87f;
+            }
+        }
+        internal bool AtBerth
+        {
+            get
+            {
+                if (!InCabin || !motor.IsGrounded) return false;
+                var point = Boat.Bell.Point(Boat,new(-2.24f,-.35f,-2.30f));
+                var delta = point - motor.StationEye;
+                return delta.sqrMagnitude < 4.2f && Vector3.Dot(delta.normalized,motor.View.forward) > .88f;
+            }
+        }
+        internal bool InCabin => Boat && Boat.HasBell && Boat.Bell.Ready &&
+            Boats.DivingBell.Room(Boat.Bell.Local(Boat,transform.position));
         internal Station Focus
         {
             get
@@ -143,7 +193,7 @@ namespace BelowTheSurface.Inventory
         }
         public float SeaLevel => Ocean.OceanRenderer.Active && Ocean.OceanRenderer.Active.Settings
             ? Ocean.OceanRenderer.Active.Settings.waterLevel : 0;
-        public float PressureDepth => Mathf.Max(0, SeaLevel - transform.position.y);
+        public float PressureDepth => Boats.DivingBell.Dry(transform.position + .8f * Vector3.up) ? 0 : Mathf.Max(0, SeaLevel - transform.position.y);
         internal bool GodMode => vitals && vitals.GodMode;
         public float Stress => GodMode || float.IsPositiveInfinity(DepthLimit) ? 0 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Suit.safeDepth, DepthLimit, PressureDepth));
         public bool OverLimit => !GodMode && PressureDepth > DepthLimit;
@@ -164,6 +214,7 @@ namespace BelowTheSurface.Inventory
 
         private void LateUpdate()
         {
+            TrackDive();
             TickPressure(Time.deltaTime);
             UpdateAutomaticLamp();
         }
@@ -202,7 +253,7 @@ namespace BelowTheSurface.Inventory
         internal Action<string, int> OnlineCargo;
         internal bool CargoAction(string action, int index)
         {
-            if (action is "buyOptic" or "equipOptic" or "powerOptic" or "deckLight" or "floodlight" or "refrigerate" or "bellBuy" or "bellMove")
+            if (action is "buyOptic" or "equipOptic" or "powerOptic" or "deckLight" or "floodlight" or "refrigerate" or "bellBuy" or "bellMove" or "bellDial" or "bellPanel" or "bellHome" or "bellUpgrade" or "habitatHose" or "habitatRope" or "treat" or "screen" or "relay" or "aim" or "bellOptics" or "supply" or "panel")
                 return EquipmentAction(action, index);
             if (action == "suit")
             {
@@ -239,7 +290,8 @@ namespace BelowTheSurface.Inventory
             }
             if (action == "autoRescue")
             {
-                if (OnlineCargo != null || !Near(Station.Gear) || !Boat.HasCrownfin || index < 0 || index > 1) return false;
+                if (OnlineCargo != null || !Near(Station.Gear) || !Boat.HasCrownfin || index < 0 || index > (Boat.HasBell ? 2 : 1)) return false;
+                data.chamberRescue = index == 2;
                 data.rescueDisabled = index == 0;
                 Save();
                 Sold?.Invoke();
@@ -353,12 +405,14 @@ namespace BelowTheSurface.Inventory
         internal float LightDetectionBonus { get; set; }
         internal float DetectionFactor => (1 - DetectionReduction(ActiveSilent)) *
             (1 + Mathf.Clamp01(LightDetectionBonus));
+        internal bool ChamberRescue => data.chamberRescue && AutoRescue;
         internal bool AutoRescue => !data.rescueDisabled;
         internal int LevelOffset => data.levelOffset;
-        internal void SetDiveOptions(int silent, bool disabled, int offset)
+        internal void SetDiveOptions(int silent, bool disabled, int offset, bool cabin=false)
         {
             data.silentLevel = Mathf.Clamp(silent, 0, SilentLimit);
             data.rescueDisabled = disabled;
+            data.chamberRescue = cabin;
             data.levelOffset = offset;
         }
 
@@ -537,7 +591,14 @@ namespace BelowTheSurface.Inventory
                 catch (ArgumentException) { Debug.LogWarning("Could not read fishing profile.", this); }
                 data.journal ??= new List<Discovery>();
                 data.surveys ??= new List<Survey>();
+                data.giants ??= new List<string>();
             }
+            string world = DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
+            if (data.guideWorld != world) data.guide = 0;
+            data.guideWorld = world;
+            walked = 0;
+            GuideReady = true;
+            CelebrateDive = PredatorNearby = false;
             SetExpedition(data.expedition);
             // Grant the starter mount to fresh and pre-headlamp saves only.
             // Preserve a deliberately empty mount or equipped goggles on existing kits.
@@ -572,6 +633,19 @@ namespace BelowTheSurface.Inventory
         // Saved profiles query the individual receipts on demand. Only a transient
         // profile needs an in-session set. Network snapshots stay bounded by type count.
         private readonly HashSet<string> sessionFinds = new();
+        internal bool HasSeen(string id) => data.giants.Contains(id);
+        internal IReadOnlyList<string> Giants => data.giants;
+        internal void ReceiveGiants(string[] ids) => data.giants = ids == null ? new() : new(ids);
+        internal bool Sight(Ocean.ColossusCatalog.Species animal)
+        {
+            if (OnlineCargo != null || data.giants.Contains(animal.id)) return false;
+            data.giants.Add(animal.id);
+            data.balance += animal.reward;
+            Save();
+            Sold?.Invoke();
+            return true;
+        }
+
         internal List<Survey> Surveys => data.surveys;
         internal string NearbySite { get; set; }
         internal void ConfirmSurvey(string key)
@@ -655,6 +729,7 @@ namespace BelowTheSurface.Inventory
                 data.journal.Add(entry);
             }
             entry.caught++;
+            LessonDone(Lesson.Fish);
             XpEarned?.Invoke(1);
             entry.longest = Mathf.Max(entry.longest, fish.length);
             Save();
@@ -681,6 +756,7 @@ namespace BelowTheSurface.Inventory
             }
             if (proceeds <= 0) return 0;
             data.balance += proceeds;
+            LessonDone(Lesson.Sell);
             Save();
             Sold?.Invoke();
             return proceeds;

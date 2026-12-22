@@ -97,8 +97,12 @@ namespace BelowTheSurface.Player
             pickupHint = $"[ {interact} ]   Pick up";
         }
 
+        [SerializeField] private FirstDive firstDive = new();
+        private void OnDestroy() => firstDive.Dispose();
+
         private void OnGUI()
         {
+            firstDive.Draw();
             if (Event.current.type != EventType.Repaint || !motor || !motor.enabled || motor.ServerControlled ||
                 motor.RemoteAvatar || motor.MenuOpen || inventory.IsOpen || Cursor.lockState != CursorLockMode.Locked ||
                 (health && health.IsDead)) return;
@@ -113,6 +117,8 @@ namespace BelowTheSurface.Player
 
         private void LateUpdate()
         {
+            firstDive.Tick(motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
+                !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal);
             aimingAtFish = false;
             if (motor.Climbing) { Show(null); return; }
             if (inventory.MenuOpen && (!hud || !hud.Open)) return;
@@ -171,6 +177,49 @@ namespace BelowTheSurface.Player
                 else Climb();
                 return;
             }
+            if (AssistHint != null) { Show(AssistHint); return; }
+            if (profile && profile.Boat && profile.Boat.HasBell && (profile.Boat.Condition.Worst>0 || profile.Boat.Bell.Wreck))
+            {
+                var boat = profile.Boat;
+                var repair=boat.Bell.ServiceHint(boat,motor);
+                if (repair!=null) { Show(repair); return; }
+                if (boat.Bell.AtPanel(boat,motor) && boat.Bell.Wreck)
+                {
+                    if (pressed) profile.RequestEquipment("panel",0);
+                    Show(motor.HasPanel ? "Panel secured  ·  Swim to broken window" :
+                        boat.Condition.stage==1 && boat.Condition.stock[2]>0 ? "[E] Carry replacement panel" :
+                        $"Window {boat.Condition.breach+1}   ·   {boat.Condition.Job} underwater");
+                    return;
+                }
+            }
+            if (profile && profile.Boat && profile.Boat.HasBell && profile.Boat.Bell.AtPanel(profile.Boat,motor))
+            {
+                var lift = profile.Boat.Bell;
+                if (pressed) profile.RequestEquipment("bellPanel",0);
+                else if (keyboard?.upArrowKey.wasPressedThisFrame == true) profile.RequestEquipment("bellDial",1);
+                else if (keyboard?.downArrowKey.wasPressedThisFrame == true) profile.RequestEquipment("bellDial",-1);
+                else if (keyboard?.rKey.wasPressedThisFrame == true) profile.RequestEquipment("bellHome",0);
+                Show(lift.Direction != 0 ? "[E] Stop lift" : $"[↑ ↓] Depth   [E] Move   [R] Retrieve\n{lift.Status(profile.Boat)}");
+                return;
+            }
+            if (profile && profile.AtSocket(false))
+            {
+                if (pressed && profile.HasVacuum) profile.RequestEquipment("habitatHose",profile.ChamberHose ? 0 : 1);
+                Show(!profile.HasVacuum ? "Requires fish vacuum" : profile.ChamberHose ? "[E] Disconnect vacuum" : "[E] Connect habitat vacuum");
+                return;
+            }
+            if (profile && profile.AtSocket(true))
+            {
+                if (pressed) profile.RequestEquipment("habitatRope",motor.ChamberLine ? 0 : 1);
+                Show(motor.ChamberLine ? "[E] Disconnect rescue line" : "[E] Clip habitat rescue line");
+                return;
+            }
+            if (profile && profile.Boat && profile.Boat.HasBell && profile.Boat.Bell.Ready)
+            {
+                var bell = profile.Boat.Bell;
+                var prompt = bell.Lock.Hint(motor.CabinSeat, bell.Local(profile.Boat, motor.transform.position));
+                if (prompt != null) { Show(prompt); return; }
+            }
             string special = motor.IsSwimming && vitals.HeadUnderwater ? DiveAction?.Invoke(pressed) : null;
             if (special != null)
             {
@@ -187,7 +236,25 @@ namespace BelowTheSurface.Player
             }
             if (!motor.IsSwimming)
             {
+                if (profile.AtComputer)
+                {
+                    if (pressed) profile.RequestEquipment("screen",1);
+                    Show(profile.Boat.Bell.Security.owner == 0 ? "[E] Security and lighting" : "Console in use");
+                    return;
+                }
+                if (profile.AtBerth)
+                {
+                    if (pressed) profile.RequestEquipment("treat",1);
+                    float delay = health.NextTreatment - Time.time;
+                    Show(delay > 0 ? $"Treatment available in {delay:0} s" : "[E] Medical berth   +50 HP and oxygen");
+                    return;
+                }
                 var focus = profile.Focus;
+                if (motor.OnDeck && focus == FishingProfile.Station.Storage && health.CurrentHealth < health.MaximumHealth)
+                {
+                    if (keyboard?.rKey.wasPressedThisFrame == true) profile.RequestEquipment("treat",0);
+                    if (!pressed) { Show("[E] Boat storage   [R] First aid   +20 HP"); return; }
+                }
                 if (focus is FishingProfile.Station.DeckLight or FishingProfile.Station.Floodlight)
                 {
                     bool flood = focus == FishingProfile.Station.Floodlight;
@@ -245,7 +312,7 @@ namespace BelowTheSurface.Player
 
         internal void DropCarriedItems()
         {
-            profile.VacuumTaken = false;
+            profile.ChamberHose = profile.VacuumTaken = false;
             if (school) school.DropCarried(inventory, motor.IsSwimming);
         }
 
@@ -311,6 +378,7 @@ namespace BelowTheSurface.Player
         internal void ToggleVacuum()
         {
             if (!profile.HasVacuum || profile.Focus != FishingProfile.Station.Vacuum) return;
+            profile.ChamberHose = false;
             profile.VacuumTaken = !profile.VacuumTaken;
         }
 
@@ -330,6 +398,7 @@ namespace BelowTheSurface.Player
             return motor.FindBoardingGrip(entry.root, out _, out _);
         }
 
+        internal string AssistHint { get; set; }
         internal string RescueHint { get; set; }
         private void Show(string label)
         {

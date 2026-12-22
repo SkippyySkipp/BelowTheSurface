@@ -13,25 +13,44 @@ namespace BelowTheSurface.Ocean
         private float nextStartle, nextLook;
 
         // Append to the original network slots. A dormant slot has no renderer or model.
-        private void AddPelagicSlots()
+        private int extraBands;
+        private int population = 1;
+
+        // Append in join order on host and replica so existing net IDs never move.
+        internal void SetPopulation(int count)
         {
+            population = Mathf.Clamp(count,1,Multiplayer.CoopSession.Capacity);
+            while (extraBands < population - 1)
+            {
+                extraBands++;
+                AddPelagicSlots(extraBands+1);
+            }
+            if (!Replica)
+                foreach (var fish in school)
+                    if (fish.minPlayers > population && fish.body.gameObject.activeSelf)
+                        fish.body.gameObject.SetActive(false);
+        }
+
+        private void AddPelagicSlots(int minPlayers = 1)
+        {
+            int slots = minPlayers == 1 ? roamingPerZone : Mathf.CeilToInt(roamingPerZone * .25f);
             var levels = BiomeCatalog.Current;
             for (int i=0; i<zones.Length; i++)
             {
                 var zone = zones[i];
                 int band = levels ? System.Array.IndexOf(levels.levels, levels.At(zone.startsAt)) : i;
                 float end = i+1 < zones.Length ? zones[i+1].startsAt : float.PositiveInfinity;
-                for (int j=0; j<roamingPerZone; j++)
+                for (int j=0; j<slots; j++)
                 {
                     var root = new GameObject("Roaming fish").transform;
                     root.SetParent(transform,false);
                     root.gameObject.SetActive(false);
                     var fish = new Fish
                     {
-                        body=root, zone=zone, zoneEnd=end, shoalSlot=school.Count,
+                        body=root, minPlayers=minPlayers, zone=zone, zoneEnd=end, shoalSlot=school.Count,
                         pelagicBand=Mathf.Clamp(band,0,7), angle=school.Count*2.39996f,
                         depth=Mathf.Lerp(zone.startsAt+1.1f,Mathf.Min(zone.startsAt+31,end-.8f),
-                            (j+Range(.12f,.88f))/roamingPerZone),
+                            (j+Range(.12f,.88f))/slots),
                         response=Mathf.Repeat(school.Count*.618034f+.17f,1f),
                         speed=cruiseSpeed*Range(.55f,1.14f)*(j%2==0 ? 1 : -1),
                         centre=transform.position

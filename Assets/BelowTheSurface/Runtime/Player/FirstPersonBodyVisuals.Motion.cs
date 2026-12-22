@@ -16,7 +16,7 @@ namespace BelowTheSurface.Player
         private Vector3 deckShift;
         private Quaternion workFacing = Quaternion.identity;
         private int lastWork;
-        private bool HandsBusy => movement.Struggling || movement.Climbing || work > .05f || Treating;
+        private bool HandsBusy => servicing || movement.HasPanel || movement.Carried || movement.Carrying || handlingSeal || movement.Struggling || movement.Climbing || work > .05f || Treating;
         private float Age => Time.time - actionStart;
         private bool Treating => motion == Motion.Treat && Age < TreatmentSeconds && kit;
         private static float Ease(float start, float end, float t) =>
@@ -95,7 +95,7 @@ namespace BelowTheSurface.Player
             pull = Repeat(pull + dt*1.12f,1);
             float walk = (1-swim)*(1-air)*(1-task);
             float gait = Ease(.005f,.45f,stride)*walk;
-            float lean = swim * Lerp(24,swimLean,stride);
+            float lean = swim * Lerp(24,swimLean,stride) + (movement.Injured ? 9 : 0);
             if (ThirdPerson) lean += swim * Clamp(pitch*.66f,-47,52) * strokePower;
             float lift = -Cos(2*phase)*bodyBob*(.65f+run)*gait;
             float grab = motion == Motion.Grab ? Pulse(0,.31f,.4f,.83f,Age)*(1-swim)*(1-task) : 0;
@@ -113,6 +113,8 @@ namespace BelowTheSurface.Player
             body.localRotation = Quaternion.Slerp(Quaternion.identity,
                 Quaternion.Inverse(transform.rotation)*workFacing,task) *
                 Quaternion.Euler(lean,0,-turn*stride*4 + swim*Sin(swimPhase)*6*strokePower);
+            if (movement.Carried && ThirdPerson)
+                body.localRotation = Quaternion.Euler(75+9*swim,swim*18,67*(1-swim));
             if (movement.Struggling)
                 body.localRotation *= Quaternion.Euler(6*Sin(Time.time*8), 16*Sin(Time.time*4), 13*Cos(Time.time*5));
             Vector3 pivot = Vector3.up * ((ThirdPerson ? .98f : 1.36f)*bodyScale);
@@ -201,7 +203,7 @@ namespace BelowTheSurface.Player
             elbow -= 17*air;
             sweep += air*(25+side*7)+land*8;
             float cycle = swimPhase + (side<0 ? PI : 0);
-            float power = swimSwing*strokePower;
+            float power = swimSwing*strokePower*(movement.Injured ? .52f : 1);
             float reach = Sin(cycle), recovery = Cos(cycle);
             float swimPitch = (ThirdPerson ? 0 : pitch*.76f) - Lerp(23,62,stride) - DeltaAngle(0,body.localEulerAngles.x);
             shoulder = Lerp(shoulder,swimPitch - reach*power*.79f,swim);
