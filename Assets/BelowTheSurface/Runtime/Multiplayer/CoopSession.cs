@@ -14,10 +14,11 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam || lanGuest || lan != null ? 31 : 26;
+        private int Version => steam ? 32 : lanGuest || lan != null ? 31 : 26;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
-        private const float SnapshotInterval = .1f;
+        private const float SteamInterval = 1f / 20f;
+        private float SnapshotInterval => steam ? SteamInterval : .1f;
         private const string SceneName = "OceanTest";
         private IDiveChannel socket;
         private LocalDiveNetwork lan;

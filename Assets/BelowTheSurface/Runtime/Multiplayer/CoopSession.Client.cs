@@ -22,7 +22,15 @@ namespace BelowTheSurface.Multiplayer
         [Serializable] private class Directory { public Host[] hosts; }
         private Host[] hosts;
         private readonly Queue<CoopInput> unacknowledged = new();
-        private readonly List<CoopState> frames = new(6);
+        private readonly List<CoopState> frames = new(12);
+        private readonly HashSet<int> present = new();
+        private readonly List<int> removed = new();
+        private float jitter, sampleStart;
+        private int sampleFrames, sampleUpdates, sampleStalls;
+        private bool showNetwork;
+        private string networkText;
+        private CoopState renderedWorld;
+        private float BufferTarget => Mathf.Clamp(SnapshotInterval * 1.5f + jitter * 2f, .075f, .24f);
         private float playback, holdStart, holdDuration, nextHold;
         private bool boarding;
         private float nextBoardRequest;
@@ -74,6 +82,8 @@ namespace BelowTheSurface.Multiplayer
                 OpenPanel();
             }
             var keyboard = Keyboard.current;
+            if (keyboard?.f4Key.wasPressedThisFrame == true && socket != null)
+                showNetwork = !showNetwork;
             CheckAdminSession();
             bool held = keyboard?.f3Key.isPressed == true;
             bool shortcut = !adminKeyDown && (held || keyboard?.f3Key.wasPressedThisFrame == true);
@@ -119,6 +129,11 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (message == null && socket is SteamDiveChannel audio)
                 {
+                    if (audio.Snapshot != null)
+                    {
+                        if (myId != 0) ApplyWorld(audio.Snapshot);
+                        continue;
+                    }
                     if (avatars.TryGetValue(BitConverter.ToInt32(audio.VoiceFrame, 1), out var speaker))
                         Hear(speaker, audio.VoiceFrame);
                     continue;
@@ -146,12 +161,34 @@ namespace BelowTheSurface.Multiplayer
                 Disconnect("The game server stopped responding.");
                 return;
             }
-            if (world != null && placed)
+            if (world == null || !placed) return;
+            // Drive the hull and everything standing on it from the same buffered instant.
+            float delay = world.time - playback;
+            float speed = Mathf.Clamp(1 + (delay - BufferTarget) * 2.5f, .85f, 1.15f);
+            playback = Mathf.Min(world.time, playback + Time.unscaledDeltaTime * speed);
+            while (frames.Count > 2 && frames[1].time <= playback) frames.RemoveAt(0);
+            var previousWorld = frames[0];
+            var frame = frames.Count > 1 ? frames[1] : previousWorld;
+            float t = Mathf.InverseLerp(previousWorld.time, frame.time, playback);
+            hull.position = Vector3.Lerp(previousWorld.boatPoint, frame.boatPoint, t);
+            hull.rotation = Quaternion.Slerp(previousWorld.boatRotation, frame.boatRotation, t);
+            if (OceanRenderer.Active) OceanRenderer.Active.NetworkTimeOffset = playback - Time.time;
+            if (renderedWorld != frame)
             {
-                float blend = 1 - Mathf.Exp(-Time.deltaTime * 20f);
-                hull.position = Vector3.Lerp(hull.position, world.boatPoint, blend);
-                hull.rotation = Quaternion.Slerp(hull.rotation, world.boatRotation, blend);
+                school.ApplyFish(frame.fish);
+                school.ApplyDrops(frame.drops, Resolve);
+                renderedWorld = frame;
             }
+            school.InterpolateFish(previousWorld.fish, frame.fish, t);
+            school.InterpolateDrops(previousWorld.drops, frame.drops, t);
+            if (frame.dive != null && previousWorld.dive != null)
+            {
+                var a = previousWorld.dive;
+                var b = frame.dive;
+                predatorPoint = a.hunter == b.hunter && a.phase != Hunt.Away && (b.shark - a.shark).sqrMagnitude < 25
+                    ? Vector3.Lerp(a.shark, b.shark, t) : b.shark;
+            }
+            UpdateNetworkReadout();
             bool hasInput = !local.Motor.MenuOpen && !panel && Application.isFocused && !local.Health.IsDead;
             UpdateBoardHold(hasInput && keyboard?.spaceKey.isPressed == true);
             if (hasInput && HookKey) Send(new CoopInput { type = "hook" });
@@ -166,15 +203,6 @@ namespace BelowTheSurface.Multiplayer
                     nextInput += MovementStep;
                 }
             }
-            if (world == null || !placed) return;
-            // Play buffered poses on one continuous server timeline, even when packets arrive in bursts.
-            float delay = world.time - playback;
-            playback = Mathf.Min(world.time, playback + Time.unscaledDeltaTime *
-                Mathf.Clamp(1 + (delay - .15f) * 1.5f, .88f, 1.15f));
-            while (frames.Count > 2 && frames[1].time <= playback) frames.RemoveAt(0);
-            var previousWorld = frames[0];
-            var frame = frames.Count > 1 ? frames[1] : previousWorld;
-            float t = Mathf.InverseLerp(previousWorld.time, frame.time, playback);
             if (stepped && !local.Motor.Climbing)
             {
                 correction *= Mathf.Exp(-18f * Time.unscaledDeltaTime);
@@ -212,6 +240,24 @@ namespace BelowTheSurface.Multiplayer
                     Quaternion.Euler(0, Mathf.LerpAngle(earlier.yaw, pose.yaw, t), 0));
                 avatar.Motor.View.localRotation = Quaternion.Euler(Mathf.LerpAngle(earlier.pitch, pose.pitch, t), 0, 0);
             }
+        }
+
+        // Count actual playback starvation separately from ping and rendering FPS.
+        private void UpdateNetworkReadout()
+        {
+            sampleFrames++;
+            if (playback >= world.time) sampleStalls++;
+            float seconds = Time.unscaledTime - sampleStart;
+            if (seconds < 1f) return;
+            if (showNetwork)
+            {
+                int ping = socket is SteamDiveChannel relay ? relay.Ping() : -1;
+                networkText = $"{sampleFrames/seconds:0} FPS    " + (ping < 0 ? "" : $"{ping} ms ping    ") +
+                    $"{sampleUpdates/seconds:0} updates/s    {jitter*1000:0} ms jitter    " +
+                    $"{BufferTarget*1000:0} ms buffer    {100f*sampleStalls/sampleFrames:0.#}% stalled frames";
+            }
+            sampleStart = Time.unscaledTime;
+            sampleFrames = sampleUpdates = sampleStalls = 0;
         }
 
         private static string LegacyClientIdentity()
@@ -361,12 +407,23 @@ namespace BelowTheSurface.Multiplayer
         {
             if (state.divers == null || state.fish == null || state.drops == null) return;
             if (world != null && state.time <= world.time) return;
+            // Include lost frames in the jitter estimate. Never extrapolate beyond the host.
             if (frames.Count == 0 || state.time - playback > .55f)
             {
                 frames.Clear();
-                playback = state.time - .15f;
+                jitter = 0;
+                playback = state.time - BufferTarget;
+                hull.position = state.boatPoint;
+                hull.rotation = state.boatRotation;
+                sampleStart = Time.unscaledTime;
             }
-            if (frames.Count == 6) frames.RemoveAt(0);
+            else
+            {
+                float deviation = Mathf.Abs(Time.unscaledTime - lastWorldAt - SnapshotInterval);
+                jitter = Mathf.Lerp(jitter, Mathf.Min(.2f, deviation), .1f);
+            }
+            sampleUpdates++;
+            if (frames.Count == 12) frames.RemoveAt(0);
             frames.Add(state);
             world = state;
             boat.AnchorDown = state.anchorDown;
@@ -386,16 +443,13 @@ namespace BelowTheSurface.Multiplayer
             lastWorldAt = Time.unscaledTime;
             if (OceanRenderer.Active)
             {
-                OceanRenderer.Active.NetworkTimeOffset = state.time - Time.time;
                 OceanRenderer.Active.WeatherStart = state.weatherStart;
                 OceanRenderer.Active.SolarFrozen = state.solarFrozen;
                 OceanRenderer.Active.SolarOffset = state.solarOffset;
                 OceanRenderer.Active.StormStrength = state.stormStrength > 0 ? state.stormStrength : 1;
                 OceanRenderer.Active.FloorSeed = state.floorSeed;
             }
-            school.ApplyFish(state.fish);
-            school.ApplyDrops(state.drops, Resolve);
-            var present = new HashSet<int>();
+            present.Clear();
             foreach (var pose in state.divers)
             {
                 if (pose.id == myId)
@@ -476,7 +530,6 @@ namespace BelowTheSurface.Multiplayer
                     avatar.Visuals.SetInitialAction(pose.actionSequence);
                     avatars.Add(pose.id, avatar);
                 }
-                if (Vector3.Distance(avatar.Body.position, pose.point) > 2.5f) avatar.Body.position = pose.point;
                 avatar.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
                 avatar.Nickname = pose.nickname;
                 avatar.Profile.EquipSuit(pose.suitId);
@@ -496,7 +549,7 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake), pose.grip);
                 avatar.Motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
             }
-            var removed = new List<int>();
+            removed.Clear();
             foreach (var avatar in avatars)
                 if (!present.Contains(avatar.Key)) { avatar.Value.Speech?.Release(); Destroy(avatar.Value.Root); removed.Add(avatar.Key); }
             foreach (int id in removed) avatars.Remove(id);
@@ -701,6 +754,8 @@ namespace BelowTheSurface.Multiplayer
             if (server || !enabled) return;
             if (panel || local == null || local.Health.IsDead) return;
             DrawCrew();
+            if (showNetwork && socket != null && networkText != null)
+                InteractionText.Draw(new Rect(16, Screen.height - 99, 790, 26), networkText, true);
 
             if (steam && (steam.Hosting || myId != 0))
             {

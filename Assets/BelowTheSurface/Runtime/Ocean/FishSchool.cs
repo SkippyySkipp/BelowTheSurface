@@ -94,8 +94,6 @@ namespace BelowTheSurface.Ocean
             public bool reroll;
             public float lastScare;
             public float angle, orbit, speed, depth, length, returnAt;
-            public Vector3 nextPoint;
-            public float nextYaw;
             public bool visible;
             public bool kelp, assigned;
             public float retryAt;
@@ -373,12 +371,9 @@ namespace BelowTheSurface.Ocean
             }
             if (Replica)
             {
-                float blend = 1 - Mathf.Exp(-Time.deltaTime * 15);
                 foreach (var fish in school)
                 {
                     if (!fish.visible) continue;
-                    fish.body.position = Vector3.Lerp(fish.body.position, fish.nextPoint, blend);
-                    fish.body.rotation = Quaternion.Slerp(fish.body.rotation, Quaternion.Euler(0, fish.nextYaw, 0), blend);
                     if (fish.tail) fish.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(Time.time * 9 + fish.angle), 0);
                 }
                 return;
@@ -569,9 +564,13 @@ namespace BelowTheSurface.Ocean
             return nearest;
         }
 
+        private readonly List<FishPose> fishBuffer = new();
+        private readonly List<DropPose> dropBuffer = new();
+
         public FishPose[] CaptureFish()
         {
-            var poses = new List<FishPose>();
+            var poses = fishBuffer;
+            poses.Clear();
             for (int i = 0; i < school.Count; i++)
             {
                 var fish = school[i];
@@ -594,24 +593,39 @@ namespace BelowTheSurface.Ocean
                     BindSpecies(fish, PelagicCatalog.All[pose.speciesNumber-1]);
                 }
                 fish.visible = true;
-                fish.nextPoint = pose.point;
-                fish.nextYaw = pose.yaw;
                 if (fish.length != pose.length)
                 {
                     fish.length = pose.length;
                     fish.body.localScale = Vector3.one * (pose.length / .45f);
                 }
-                if (!fish.body.gameObject.activeSelf || Vector3.Distance(fish.body.position, pose.point) > 5f)
-                    fish.body.SetPositionAndRotation(pose.point, Quaternion.Euler(0, pose.yaw, 0));
             }
             foreach (var fish in school)
                 if (fish.body.gameObject.activeSelf != fish.visible) fish.body.gameObject.SetActive(fish.visible);
         }
 
+        // CaptureFish emits ascending pool indices. Match adjacent frames in one pass,
+        // without sliding a newly spawned fish across the map from its last location.
+        internal void InterpolateFish(FishPose[] from, FishPose[] to, float t)
+        {
+            int cursor = 0;
+            foreach (var pose in to)
+            {
+                if ((uint)pose.index >= school.Count || !school[pose.index].visible) continue;
+                while (cursor < from.Length && from[cursor].index < pose.index) cursor++;
+                var start = cursor < from.Length ? from[cursor] : pose;
+                if (start.index != pose.index || start.speciesNumber != pose.speciesNumber ||
+                    (start.point - pose.point).sqrMagnitude > 25f) start = pose;
+                school[pose.index].body.SetPositionAndRotation(Vector3.Lerp(start.point, pose.point, t),
+                    Quaternion.Euler(0, Mathf.LerpAngle(start.yaw, pose.yaw, t), 0));
+            }
+        }
+
         // Loose catches are separate from the population pool. Keep deck drops in boat space.
         [SerializeField, Min(10)] private float droppedLifetime = 180f;
         private readonly List<(Transform body, InventorySlot stack, int id)> drops = new();
-        private readonly Dictionary<int, Transform> mirroredDrops = new();
+        private readonly Dictionary<int, (Transform body, InventorySlot stack)> mirroredDrops = new();
+        private readonly HashSet<int> activeDrops = new();
+        private readonly List<int> expiredDrops = new();
         private int nextDropId;
 
         private Transform CreateDropBody(ItemDefinition species, float length)
@@ -638,7 +652,8 @@ namespace BelowTheSurface.Ocean
 
         public DropPose[] CaptureDrops()
         {
-            var poses = new List<DropPose>();
+            var poses = dropBuffer;
+            poses.Clear();
             foreach (var drop in drops)
                 if (drop.body) poses.Add(new DropPose { id = drop.id, species = drop.stack.Item.ItemId,
                     point = drop.body.position, rotation = drop.body.rotation, length = DropLength(drop.stack) });
@@ -647,26 +662,42 @@ namespace BelowTheSurface.Ocean
 
         public void ApplyDrops(DropPose[] poses, System.Func<string, ItemDefinition> resolve)
         {
-            var active = new HashSet<int>();
+            var active = activeDrops;
+            active.Clear();
             drops.Clear();
             foreach (var pose in poses)
             {
                 var kind = resolve(pose.species);
                 if (!kind) continue;
                 active.Add(pose.id);
-                if (!mirroredDrops.TryGetValue(pose.id, out var body))
+                if (!mirroredDrops.TryGetValue(pose.id, out var drop))
                 {
-                    body = CreateDropBody(kind, pose.length);
+                    var body = CreateDropBody(kind, pose.length);
                     body.SetParent(transform, true);
-                    mirroredDrops.Add(pose.id, body);
+                    drop = (body, new InventorySlot(kind, 1, System.Array.Empty<FishCatch>()));
+                    mirroredDrops.Add(pose.id, drop);
                 }
-                body.SetPositionAndRotation(pose.point, pose.rotation);
-                drops.Add((body, new InventorySlot(kind, 1, System.Array.Empty<FishCatch>()), pose.id));
+                drops.Add((drop.body, drop.stack, pose.id));
             }
-            var removed = new List<int>();
+            var removed = expiredDrops;
+            removed.Clear();
             foreach (var entry in mirroredDrops)
-                if (!active.Contains(entry.Key)) { Destroy(entry.Value.gameObject); removed.Add(entry.Key); }
+                if (!active.Contains(entry.Key)) { Destroy(entry.Value.body.gameObject); removed.Add(entry.Key); }
             foreach (int id in removed) mirroredDrops.Remove(id);
+        }
+
+        // Drop IDs increase in spawn order; interpolate deck cargo along with the hull.
+        internal void InterpolateDrops(DropPose[] from, DropPose[] to, float t)
+        {
+            int cursor = 0;
+            foreach (var pose in to)
+            {
+                if (!mirroredDrops.TryGetValue(pose.id, out var drop)) continue;
+                while (cursor < from.Length && from[cursor].id < pose.id) cursor++;
+                var start = cursor < from.Length && from[cursor].id == pose.id ? from[cursor] : pose;
+                drop.body.SetPositionAndRotation(Vector3.Lerp(start.point, pose.point, t),
+                    Quaternion.Slerp(start.rotation, pose.rotation, t));
+            }
         }
 
         public bool Drop(PlayerInventory inventory, Transform eye, bool swimming)

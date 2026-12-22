@@ -214,7 +214,8 @@ namespace BelowTheSurface.Multiplayer
             }
             departed.Clear();
             if(peers.Count<2 || Time.unscaledTime<nextSnapshot) return;
-            nextSnapshot=Time.unscaledTime+SnapshotInterval;
+            // Preserve cadence on variable frame rates without sending catch-up bursts.
+            nextSnapshot = Mathf.Max(nextSnapshot + SnapshotInterval, Time.unscaledTime + SnapshotInterval * .5f);
             PublishWorld();
             foreach(var pair in peers) if(pair.Key!=1) {
                 var diver=pair.Value.Diver;
@@ -461,7 +462,10 @@ namespace BelowTheSurface.Multiplayer
                     activeAttractor = diver.Profile.ActiveAttractor,
                     health = diver.Health.CurrentHealth };
             }
-            SendTo(0, state);
+            if (!steam) { SendTo(0, state); return; }
+            var snapshot = SteamWorld.Encode(state);
+            foreach (var entry in steam.Guests)
+                if (peers.ContainsKey(entry.Key)) entry.Value.Send(snapshot, true);
         }
 
         private void PublishInventory(int id, Peer peer)
@@ -521,13 +525,7 @@ namespace BelowTheSurface.Multiplayer
             string message=JsonUtility.ToJson(state);
             if (steam)
             {
-                if (peer == 0)
-                {
-                    var bytes = System.Text.Encoding.UTF8.GetBytes(message);
-                    foreach (var entry in steam.Guests)
-                        if (peers.ContainsKey(entry.Key)) entry.Value.Send(bytes, true);
-                }
-                else if (steam.Guests.TryGetValue(peer, out var relay)) relay.Send(message);
+                if (steam.Guests.TryGetValue(peer, out var relay)) relay.Send(message);
             }
             else if(lan==null) socket.Send(JsonUtility.ToJson(new CoopEnvelope {peer=peer,message=message}));
             else if(peer==0) {

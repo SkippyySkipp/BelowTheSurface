@@ -324,6 +324,7 @@ namespace BelowTheSurface.Multiplayer
             else if (Time.time >= phaseUntil) Retreat(dive.direction);
         }
 
+        private Vector3 predatorPoint;
         private PearlVisual[] shells;
         private ReefSharkVisual blacktip;
         private DeepPredatorVisual predator;
@@ -401,7 +402,11 @@ namespace BelowTheSurface.Multiplayer
             float blend = previousHunt == Hunt.Away ? 1 : 1 - Mathf.Exp(-Time.deltaTime * 18);
             float rotationBlend = angler && state.phase == Hunt.Retreat ? 1 - Mathf.Exp(-Time.deltaTime * 3.4f) : blend;
             Vector3 direction = state.direction.sqrMagnitude < .01f ? body.forward : state.direction;
-            body.SetPositionAndRotation(Vector3.Lerp(body.position, state.shark, blend),
+            // Render buffered motion only. Hit tests and warnings still use the newest state.
+            Vector3 point = school.Replica && renderedWorld?.dive?.hunter == state.hunter &&
+                renderedWorld.dive.phase != Hunt.Away && (predatorPoint - state.shark).sqrMagnitude < 25
+                ? predatorPoint : Vector3.Lerp(body.position, state.shark, blend);
+            body.SetPositionAndRotation(point,
                 Quaternion.Slerp(body.rotation, Quaternion.LookRotation(direction), rotationBlend));
             visibility = Mathf.MoveTowards(visibility, 1, Time.deltaTime * 1.6f);
             body.localScale = angler ? Vector3.one : Vector3.one * Mathf.SmoothStep(0, 1, visibility);

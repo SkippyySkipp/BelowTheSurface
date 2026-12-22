@@ -8,12 +8,13 @@ namespace BelowTheSurface.Multiplayer
 {
     internal sealed class SteamDiveChannel : IDiveChannel
     {
-        private static readonly UTF8Encoding Utf8 = new(false, true);
+        internal static readonly UTF8Encoding Utf8 = new(false, true);
         private readonly byte[] incoming;
         private readonly IntPtr[] packet = new IntPtr[1];
         private readonly bool serverSide;
         private float rateWindow;
         private int received, voiceCount;
+        internal CoopState Snapshot { get; private set; }
         internal readonly byte[] VoiceFrame = new byte[CoopSession.VoiceBytes];
 
         internal HSteamNetConnection Handle { get; }
@@ -67,6 +68,12 @@ namespace BelowTheSurface.Multiplayer
                     return false;
                 }
                 Marshal.Copy(data.m_pData, incoming, 0, data.m_cbSize);
+                Snapshot = null;
+                if (!serverSide && incoming[0] == SteamWorld.Tag)
+                {
+                    Snapshot = SteamWorld.Decode(incoming, data.m_cbSize);
+                    return true;
+                }
                 if (incoming[0] == 0xff)
                 {
                     if (data.m_cbSize != VoiceFrame.Length || ++voiceCount > (serverSide ? 42 : 126))
@@ -80,7 +87,8 @@ namespace BelowTheSurface.Multiplayer
                 message = Utf8.GetString(incoming, 0, data.m_cbSize);
                 return true;
             }
-            catch (DecoderFallbackException)
+            catch (Exception error) when (error is ArgumentException or System.IO.IOException or
+                System.IO.InvalidDataException or FormatException)
             {
                 Close("Invalid Steam packet encoding.");
                 return false;
@@ -111,7 +119,7 @@ namespace BelowTheSurface.Multiplayer
                 SteamNetConnectionRealTimeStatus_t status = default;
                 SteamNetConnectionRealTimeLaneStatus_t lane = default;
                 if (SteamNetworkingSockets.GetConnectionRealTimeStatus(Handle, ref status, 0, ref lane) == EResult.k_EResultOK &&
-                    status.m_cbPendingReliable > 32 * 1024) return;
+                    (status.m_cbPendingReliable > 32 * 1024 || status.m_cbPendingUnreliable > data.Length)) return;
             }
             if (data.Length > (serverSide ? 128 * 1024 : 2048))
             {
@@ -122,10 +130,21 @@ namespace BelowTheSurface.Multiplayer
             try
             {
                 var result = SteamNetworkingSockets.SendMessageToConnection(Handle, pinned.AddrOfPinnedObject(),
-                    (uint)data.Length, Constants.k_nSteamNetworkingSend_ReliableNoNagle, out _);
+                    (uint)data.Length, snapshot && data.Length <= 12 * 1024
+                        ? Constants.k_nSteamNetworkingSend_UnreliableNoNagle
+                        : Constants.k_nSteamNetworkingSend_ReliableNoNagle, out _);
+                if (snapshot && result == EResult.k_EResultLimitExceeded) return;
                 if (result != EResult.k_EResultOK) Close("Steam could not send game data. The connection may be too slow.");
             }
             finally { pinned.Free(); }
+        }
+
+        internal int Ping()
+        {
+            SteamNetConnectionRealTimeStatus_t status = default;
+            SteamNetConnectionRealTimeLaneStatus_t lane = default;
+            return Connected && SteamNetworkingSockets.GetConnectionRealTimeStatus(Handle, ref status, 0, ref lane)
+                == EResult.k_EResultOK ? status.m_nPing : -1;
         }
 
         private void Close(string error)
