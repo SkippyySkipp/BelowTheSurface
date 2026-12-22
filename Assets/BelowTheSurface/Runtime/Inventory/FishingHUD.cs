@@ -310,7 +310,7 @@ namespace BelowTheSurface.Inventory
         }
 
         // Small palette sprites avoid depending on an installed emoji font.
-        private readonly Sprite[] gearIcons = new Sprite[15];
+        private readonly Sprite[] gearIcons = new Sprite[16];
         private static readonly string[] glyphs =
         {
             ".++..++../.+x+.+x+./.+++.+++./.oo..oo../.oo..oo../ooo.oooo./ooo.oooo./ooo.oooo./oo..ooo..",
@@ -327,7 +327,8 @@ namespace BelowTheSurface.Inventory
             "...ooo.../..o...o../..o...o../.ooooooo./.oxxxxxo./oxxx@xxxo/oxx@@@xxo/oxxxxxxxo/ooooooooo",
             "........./..ooooo../.oxxxxxo./ox.@@@.xo/ox.@@@.xo/ox.@@@.xo/.oxxxxxo./..ooooo../.........",
             "........./..ooooo../.o.....o./ooooooooo/o++oxo++o/o++oxo++o/oooo.oooo/........./.........",
-            "....+..../.+..+..+./..+.+.+../...+++.../+++++++++/...+++.../..+.+.+../.+..+..+./....+...."
+            "....+..../.+..+..+./..+.+.+../...+++.../+++++++++/...+++.../..+.+.+../.+..+..+./....+....",
+            "....o..../...ooo.../..@@@@@../.@@@@@@@./.@+ooo+@./.@+o.o+@./.@+ooo+@./.+++++++./..x...x.."
         };
 
         private Sprite GearIcon(int index)
@@ -365,6 +366,31 @@ namespace BelowTheSurface.Inventory
                 available && !complete && profile.Balance >= cost, level, max);
         }
 
+        private float nextBellReadout;
+        private void RefreshBell()
+        {
+            var boat = profile.Boat;
+            var bell = boat.Bell;
+            bool owned = boat.HasBell, moving = bell.Direction != 0;
+            bool ready = boat.AnchorDown >= 1 && !bell.Blocked && !moving;
+            string status = !boat.HasCrownfin ? "Requires Crownfin" : !owned ? (bell.Blocked ? "Clear the water under the boat" : "Shared underwater cabin") :
+                boat.AnchorDown < 1 ? "Drop anchor first" : bell.Blocked ? "Diver nearby" :
+                moving ? (bell.Direction > 0 ? "Lowering" : "Raising") : bell.Out ? "Stopped" : "Docked";
+            listings[1].Set(GearIcon(15), "Nautilus diving bell", status,
+                owned ? $"{bell.Depth:0.0} m" : $"${boat.bellPrice:N0}",
+                !boat.HasCrownfin ? "Locked" : owned ? "Owned" : "Buy",
+                boat.HasCrownfin && !owned && !bell.Blocked && profile.Balance >= boat.bellPrice);
+            Visible(listings[2].root, owned);
+            Visible(listings[3].root, owned);
+            if (!owned) return;
+            listings[2].Set(GearIcon(8), "Lower cabin", $"Up to {boat.bellDepth:0} m or seabed clearance",
+                $"{boat.bellDropSpeed:0.#} m/s", bell.Direction > 0 ? "Stop" : "Lower",
+                bell.Direction > 0 || (ready && bell.Depth < boat.bellDepth));
+            listings[3].Set(GearIcon(9), "Retrieve cabin", "Return to the keel",
+                $"{boat.bellReelSpeed:0.#} m/s", bell.Direction < 0 ? "Stop" : "Raise",
+                bell.Direction < 0 || (ready && bell.Out));
+        }
+
         private void RefreshGear()
         {
             var kit = TackleCatalog.Current;
@@ -393,7 +419,7 @@ namespace BelowTheSurface.Inventory
             }
             if (deck)
             {
-                ShowPage(5, "");
+                ShowPage(8, "");
                 if (page == 1)
                 {
                     var hull = profile.Boat;
@@ -402,7 +428,8 @@ namespace BelowTheSurface.Inventory
                         hull.HasCrownfin ? $"Stored fish +{chill * 5}% at sale" + (chill < 3 ? $"   /   Next +{(chill + 1) * 5}%" : "") : "Requires Crownfin",
                         chill == 3 ? "Owned" : $"${price:N0}", !hull.HasCrownfin ? "Locked" : chill == 3 ? "Max Level" : chill == 0 ? "Buy" : "Upgrade",
                         hull.HasCrownfin && price > 0 && profile.Balance >= price, chill, 3);
-                    note.text = "Shared cooling for each diver's personal boat storage. Backpack sales are unchanged.";
+                    RefreshBell();
+                    note.text = hull.HasBell ? "Keep clear of the winch. Cabin flooded — watch your oxygen." : "Crownfin crew upgrades. Refrigeration applies to stored fish only.";
                     return;
                 }
                 int rope = Boats.RescueLine.Grade(profile.Boat);
@@ -638,7 +665,14 @@ namespace BelowTheSurface.Inventory
         private void Buy(int item)
         {
             if (!Open || !ShopOpen || !profile.Near(FishingProfile.Station.Gear)) return;
-            if (deck && page == 1) { CargoAction("refrigerate", profile.Boat.ChillLevel); return; }
+            if (deck && page == 1)
+            {
+                var boat = profile.Boat;
+                if (item == 0) CargoAction("refrigerate", boat.ChillLevel);
+                else if (item == 1) CargoAction("bellBuy", 0);
+                else CargoAction("bellMove", boat.Bell.Direction != 0 ? 0 : item == 2 ? 1 : -1);
+                return;
+            }
             if (section == Section.DiveGear && page == 2)
             {
                 var (kind, action) = item switch
@@ -739,10 +773,11 @@ namespace BelowTheSurface.Inventory
             if (visible)
             {
                 int percent = Mathf.RoundToInt(profile.Boat.AnchorDown * 100);
+                if (profile.Boat.Bell.Out) percent = -1;
                 if (anchorPercent != percent)
                 {
                     anchorPercent = percent;
-                    signs[4].text = percent == 100 ? "E  Raise" : percent == 0 ? "E  Drop" : $"E   {percent}%";
+                    signs[4].text = percent < 0 ? "Bell down" : percent == 100 ? "E  Raise" : percent == 0 ? "E  Drop" : $"E   {percent}%";
                 }
                 signs[5].text = motor.Hooked ? "T  Unclip" : "T  Clip";
             }
@@ -767,6 +802,11 @@ namespace BelowTheSurface.Inventory
             }
             UpdateSigns();
             if (Open && (!motor.enabled || (market && !profile.Near(station)))) Close();
+            if (Open && ShopOpen && deck && page == 1 && Time.unscaledTime >= nextBellReadout)
+            {
+                nextBellReadout = Time.unscaledTime + .2f;
+                RefreshBell();
+            }
             if (Open && market && shownRevision != StorageRevision)
                 Refresh();
             if (hideAt > 0 && Time.time > hideAt)

@@ -300,7 +300,9 @@ namespace BelowTheSurface.Multiplayer
         // Let the hull upgrade and the network snapshot finish before posing the rig.
         private void LateUpdate()
         {
-            if (server || !boat) return;
+            if (!boat) return;
+            boat.Bell.Display(boat);
+            if (server) return;
             if (!bronze) PrepareBowVisuals();
             UpdateRescueCoil();
             if (!drum || !anchorHead) return;
@@ -348,6 +350,7 @@ namespace BelowTheSurface.Multiplayer
             anchorRope?.Dispose();
             winchFeed?.Dispose();
             if (rescueCoil) Destroy(rescueCoil.gameObject);
+            if (boat) boat.Bell.Dispose();
             if (bronze) Destroy(bronze);
             socket?.Dispose();
             if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }

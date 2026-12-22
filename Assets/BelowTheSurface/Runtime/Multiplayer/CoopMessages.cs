@@ -73,6 +73,9 @@ namespace BelowTheSurface.Multiplayer
         public int peer, selected, revision;
         public int floorSeed;
         public float time, anchorDown, weatherStart;
+        public float bellDepth;
+        public int bellDirection;
+        public bool bellBlocked;
         public int direction;
         public long balance;
         public Vector3 boatPoint, anchorBottom;

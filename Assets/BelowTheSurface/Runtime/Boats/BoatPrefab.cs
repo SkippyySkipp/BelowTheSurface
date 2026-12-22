@@ -29,7 +29,7 @@ namespace BelowTheSurface.Boats
         internal sealed class Hold
         {
             public List<Cargo> contents = new();
-            public bool crownfin;
+            public bool crownfin, divingBell;
             public bool windward, undertow; // Read pre-flotilla saves.
             public int fleetTier;
             // Older fleet saves can carry a hull tier instead of the ownership flag.
@@ -169,6 +169,13 @@ namespace BelowTheSurface.Boats
             SaveHold();
             return true;
         }
+
+        [Header("Crownfin • Nautilus diving bell")]
+        [SerializeField, Min(1)] internal int bellPrice = 6000;
+        [SerializeField, Min(6)] internal float bellDepth = 100;
+        [SerializeField, Min(.1f)] internal float bellDropSpeed = 3, bellReelSpeed = 2;
+        internal readonly DivingBell Bell = new();
+        internal bool HasBell => HasCrownfin && Storage.divingBell;
 
         [Header("Shared boat storage")]
         [SerializeField, Min(1)] private int holdCapacity = 35;
