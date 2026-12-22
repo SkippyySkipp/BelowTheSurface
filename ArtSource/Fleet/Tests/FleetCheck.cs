@@ -69,7 +69,7 @@ public class FleetCheck : MonoBehaviour
             var r=cam.transform.rotation;var p=cam.transform.position;float angle=cam.fieldOfView;
             var renderers=profile.GetComponentsInChildren<Renderer>().Where(x=>x.enabled).ToArray();
             var signs=hull.GetComponentsInChildren<Canvas>().Where(x=>x.enabled).ToArray();
-            foreach(var sign in signs)sign.enabled=false;
+            if(!file.EndsWith("Dock"))foreach(var sign in signs)sign.enabled=false;
             foreach(var part in renderers)part.enabled=false;
             cam.targetTexture=rt;cam.fieldOfView=fov;
             cam.transform.position=hull.TransformPoint(position);
@@ -112,6 +112,12 @@ public class FleetCheck : MonoBehaviour
         }
         boat.ReceiveHold(new BoatPrefab.Hold{rescueLevel=1});
         profile.Cargo.legacyCount=3;
+        foreach(var old in new[]{(11,"Iceblink",13),(12,"Starveil",11),(13,"Redshift",12)})
+        {
+            boat.ReceiveHold(new BoatPrefab.Hold{fleetTier=old.Item1,crownfin=true});
+            Check(boat.HullTier==old.Item3&&BoatPrefab.HullName(boat.HullTier)==old.Item2,"preserve "+old.Item2);
+        }
+        boat.ReceiveHold(new BoatPrefab.Hold{rescueLevel=1});
         float lastSpan=0, lastBeam=0;
         for(int n=1;n<=total;n++)
         {
@@ -170,6 +176,9 @@ public class FleetCheck : MonoBehaviour
             Check(profile.CargoLimit==(n==1?35:40+10*(n-2)),"hold "+tag+" "+profile.CargoLimit);
             Physics.SyncTransforms();
             for(int k=0;k<12;k++){yield return null;Move(Vector2.zero);}
+            var dock=boat.GetComponentInChildren<VacuumDock>();
+            Check(dock && Vector3.Distance(dock.transform.position,profile.Outlet)<.01f &&
+                dock.GetComponent<MeshRenderer>().sharedMaterials[1].color==boat.DockPaint,"vacuum fitting "+tag);
             int i=0;
             foreach(var lod in boat.GetComponentInChildren<LODGroup>().GetLODs())
             {
@@ -187,7 +196,7 @@ public class FleetCheck : MonoBehaviour
                 continue;
             }
             float w=boat.HalfBeam;
-            if(n==11||n>=14)
+            if(n>=13)
             {
                 float length=boat.BowLength+boat.SternLength;
                 Check(length>lastSpan&&w>lastBeam,"longer and wider "+tag);
@@ -230,7 +239,7 @@ public class FleetCheck : MonoBehaviour
                 Check(w>2.95f && boat.BowLength+boat.SternLength>18,"extended hull dimensions");
                 foreach(int side in new[]{-1,1})
                 {
-                    float lane=n==11?1.814f:w-1.077f;
+                    float lane=n==13?1.814f:w-1.077f;
                     Stand(side*lane,0);
                     for(int k=0;k<Mathf.RoundToInt((boat.SternLength-1.32f)*9.72f);k++)Move(Vector2.down);
                     var aft=hull.InverseTransformPoint(motor.transform.position);
@@ -246,6 +255,15 @@ public class FleetCheck : MonoBehaviour
             Check(!profile.CargoAction("bellMove",1),"anchor required for bell "+tag);
             Stand(-.435f,-1.871f); Aim(Station.Storage);
             Stand(-.194f,-1.85f); Aim(Station.Vacuum);
+            if(n==18 || n==13)
+            {
+                var eye=profile.Outlet+hull.forward*1.49f+hull.up*.334f;
+                var view=motor.View.rotation;
+                motor.View.rotation=Quaternion.LookRotation(-hull.forward,hull.up);
+                Call(profile.GetComponent<FishingHUD>(),"UpdateSigns");
+                Picture(tag+"Dock",hull.InverseTransformPoint(eye),new(-.72f,.837f,-2.54f),62);
+                motor.View.rotation=view;
+            }
             Stand(w-1.157f,1.52f); Aim(Station.Market);
             Stand(1.529f-w,-1.51f); Aim(Station.DeckLight);
             Check(profile.CargoAction("deckLight",1),"lamp "+tag);
@@ -284,7 +302,7 @@ public class FleetCheck : MonoBehaviour
             peers.Remove(77);
             float mean=0,low=100,high=-100;
             int count=0;
-            for(int j=0;j<(n==13||boat.HasAftDeck?129:23);j++){
+            for(int j=0;j<(n==12||boat.HasAftDeck?129:23);j++){
                 yield return null;Move(Vector2.zero);
                 foreach(int side in new[]{1,-1})
                 {
@@ -338,7 +356,7 @@ public class FleetCheck : MonoBehaviour
                     Picture("IceblinkDusk",new(-20.76f,5.93f,-12.46f),new(0,1.201f,-.63f),31);
                     env.SetHour(OceanRenderer.Active,15.65f);
                 }
-                else Picture(tag,new(-17.7f,5.73f,8.8f),new(0,1.56f,.09f),n<7?23:n<12?26:28);
+                else Picture(tag,new(-17.7f,5.73f,8.8f),new(0,1.56f,.09f),n<7?23:n<11?26:28);
                 if(n==6){
                     Picture("Rescue",new(.12f,1.431f,-.937f),new(w-.16f,.69f,-1.71f),49);
                     Picture("Dynamo",new(.39f,1.286f,-.934f),new(.423f-w,.81f,-1.49f),53);
@@ -357,7 +375,7 @@ public class FleetCheck : MonoBehaviour
                 for(int k=0;k<14;k++)yield return null;
                 Picture("Idle",new(.39f,1.286f,-.934f),new(.423f-w,.81f,-1.49f),53);
             }
-            if(n==13||boat.HasAftDeck)
+            if(n==12||boat.HasAftDeck)
             {
                 OceanRenderer.Active.SetGale(true);
                 for(int k=0;k<25;k++)yield return null;

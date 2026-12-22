@@ -55,7 +55,7 @@ namespace BelowTheSurface.Boats
         internal int TidefinCapacity => holdCapacity;
         internal int CrownfinPrice => crownfinPrice;
         internal int HullTier => Storage.fleetTier >= 3 && Storage.fleetTier <= HullCount
-            ? Storage.fleetTier : Storage.crownfin ? 2 : 1;
+            ? ShopTier(Storage.fleetTier) : Storage.crownfin ? 2 : 1;
         internal bool HasCrownfin => HullTier >= 2;
         internal int ChillLevel => HasCrownfin ? Mathf.Clamp(Storage.chillLevel, 0, 3) : 0;
         internal int ChillPrice => ChillLevel switch { 0 => 750, 1 => 1800, 2 => 3500, _ => 0 };
@@ -163,7 +163,7 @@ namespace BelowTheSurface.Boats
         {
             if (target != HullTier + 1 || target > HullCount || !PrepareHull()) return false;
             if (target >= 3 && !PrepareWorkDeck(target)) return false;
-            Storage.fleetTier = target >= 3 ? target : 0;
+            Storage.fleetTier = target >= 3 ? SaveId(target) : 0;
             Storage.crownfin = true;
             ApplyHull();
             SaveHold();

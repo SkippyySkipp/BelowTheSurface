@@ -29,6 +29,8 @@ ships=json.loads(catalog.read_text(encoding='utf-8-sig'))['ships']
 if not 3<=tier<=len(ships)+2: raise ValueError('Tier outside fleet catalog')
 fast='--quick' in args
 ship=ships[tier-3]
+# Preserve original design keys when reordering the shop.
+tier=ship.get('saveId',tier)
 name=ship['name']
 W,B,S=ship['beam'],ship['bow'],ship['stern']
 walkaround=ship.get('aftDeck',0)>0

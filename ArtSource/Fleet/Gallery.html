@@ -67,7 +67,7 @@ footer p{margin-bottom:0}
 </article>
 <article id="iceblink" aria-label="Iceblink size comparison">
 <div class="row">
-<div><small>Tier 11 &nbsp; / &nbsp; Polar recovery ship</small><h2>Iceblink</h2></div>
+<div><small>Tier 13 &nbsp; / &nbsp; Polar recovery ship</small><h2>Iceblink</h2></div>
 <nav id="compare" aria-label="Iceblink views"></nav>
 </div>
 <img id="comparison" src="Review/Iceblink.png" alt="Enlarged Iceblink in Unity">
@@ -159,18 +159,18 @@ const fleet=[
   60000
  ],
  [
-  "Iceblink",
-  "Polar recovery ship · 23.7 m hull",
-  66000
- ],
- [
   "Starveil",
   "Astral clipper · amethyst wings",
-  72000
+  66000
  ],
  [
   "Redshift",
   "Eclipse flagship · scarlet orrery",
+  72000
+ ],
+ [
+  "Iceblink",
+  "Polar recovery ship · 23.7 m hull",
   78000
  ],
  [
@@ -200,7 +200,7 @@ const fleet=[
  ]
 ]
 const expedition=[
-  [8,'The enlarged Iceblink is the size reference. Its two cranes flank the aft deck.'],
+  [10,'The enlarged Iceblink is the size reference. Its two cranes flank the aft deck.'],
   [11,'Two paddle wheels sit beneath arched guards. A glazed pilothouse spans the stern between the twin funnels.'],
   [12,'Scarlet fan sails rise over a lacquered wheelhouse. Gold ribs, lanterns and koi detailing run along the rails.'],
   [13,'Swept blue foils carry the twin outboard jets, leaving a broad center deck for the crew.'],
@@ -235,6 +235,8 @@ controls('models',expedition.map(([i])=>fleet[i][0]),i=>index=i)
 controls('views',angles.map(([label])=>label),i=>angle=i)
 displayShip()
 const views=[
+ ['IceblinkDock','Iceblink · Vacuum dock','Buy a fish vacuum at Upgrades under Dive gear. The lit socket beside Storage is the pickup point.'],
+ ['SolsticeDock','Solstice · Vacuum dock','Aim at the illuminated coupling and press E to take or return your vacuum.'],
  ['Walkway','Verdigris · Working deck','Hold Space at the steps on either side. The center aisle runs straight to the bow.'],
  ['Anchor','Port bow · Anchor','Look at the winch and hold E to drop the anchor. Release, then hold E to raise it.'],
  ['Rescue','Starboard aft · Rescue reel','The lifebuoy marks the rescue station opposite the generator.'],

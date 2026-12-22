@@ -734,6 +734,8 @@ namespace BelowTheSurface.Inventory
         private readonly Text[] signs = new Text[7];
         private int lastRevision = -1, anchorPercent = -1;
 
+        private Image dockStripe, dockPointer;
+        private int dockTier;
         private void BuildSigns()
         {
             string[] names = { "Market", "Upgrades", "Storage", "Storage count", "E  Anchor", "E  Rope", "Vacuum" };
@@ -746,7 +748,22 @@ namespace BelowTheSurface.Inventory
                 rect.sizeDelta = new Vector2(240, 54);
                 var target = (FishingProfile.Station)(i < 3 ? i : i - 1);
                 float height = i == 3 ? .61f : target == FishingProfile.Station.Storage ? .75f : .46f;
-                rect.position = profile.StationPoint(target) + profile.Boat.transform.up * (i == 6 ? .08f : height);
+                rect.position = profile.StationPoint(target) + profile.Boat.transform.up * (i == 6 ? (profile.HasVacuum && !profile.VacuumTaken ? .49f : .30f) : height);
+                if (i == 6)
+                {
+                    var plate = canvas.gameObject.AddComponent<Image>();
+                    plate.color = new Color32(9,22,32,237);
+                    plate.raycastTarget = false;
+                    dockStripe = new GameObject("Station stripe",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
+                    dockStripe.transform.SetParent(rect,false);
+                    dockStripe.raycastTarget = false;
+                    Place(dockStripe.transform,0,-26,240,5);
+                    dockPointer = new GameObject("Outlet pointer",typeof(RectTransform),typeof(Image)).GetComponent<Image>();
+                    dockPointer.transform.SetParent(rect,false);
+                    dockPointer.raycastTarget = false;
+                    Place(dockPointer.transform,0,-28,14,14);
+                    dockPointer.transform.localRotation = Quaternion.Euler(0,0,45);
+                }
                 var label = signs[i] = Label(rect, "Label", names[i], 36, Color.white);
                 Place(label.transform, 0, 0, 240, 54);
                 InteractionText.Apply(label, i == 3 ? 30 : 36, 240, 1.8f, false);
@@ -765,7 +782,19 @@ namespace BelowTheSurface.Inventory
                 if (!visible) continue;
                 var target = (FishingProfile.Station)(i < 3 ? i : i - 1);
                 float height = i == 3 ? .61f : target == FishingProfile.Station.Storage ? .75f : .46f;
-                sign.position = profile.StationPoint(target) + profile.Boat.transform.up * (i == 6 ? .08f : height);
+                sign.position = profile.StationPoint(target) + profile.Boat.transform.up * (i == 6 ? (profile.HasVacuum && !profile.VacuumTaken ? .49f : .30f) : height);
+                if (i == 6)
+                {
+                    var vessel = profile.Boat;
+                    if (dockTier != vessel.HullTier)
+                    {
+                        dockStripe.color = dockPointer.color = vessel.DockSignal;
+                        dockTier = vessel.HullTier;
+                    }
+                    sign.position += vessel.transform.forward * .12f;
+                    signs[i].text = !profile.HasVacuum || focus != (int)FishingProfile.Station.Vacuum
+                        ? "Vacuum" : profile.VacuumTaken ? "E  Return" : "E  Take";
+                }
                 sign.rotation = motor.View.rotation;
                 bool focused = (i < 3 ? i : i - 1) == focus;
                 sign.localScale = Vector3.one * (focused ? .00178f : .0016f);

@@ -12,7 +12,7 @@ namespace BelowTheSurface.Boats
         private sealed class Vessel
         {
             public string name, description, paint, trim, signal, style;
-            public int price;
+            public int price, saveId;
             public float beam, bow, stern;
             public float sideDeck, aftDeck;
         }
@@ -21,6 +21,18 @@ namespace BelowTheSurface.Boats
         private static Vessel[] Ships => (catalog ??= JsonUtility.FromJson<FleetCatalog>(
             Resources.Load<TextAsset>("Fleet/Flotilla").text)).ships;
         internal static int HullCount => Ships.Length + 2;
+        // Only reordered hulls have an explicit save ID.
+        private static int[] shopOrder;
+        private static int ShopTier(int id)
+        {
+            if (shopOrder == null)
+            {
+                shopOrder = new int[HullCount + 1];
+                for (int i = 3; i <= HullCount; i++) shopOrder[SaveId(i)] = i;
+            }
+            return shopOrder[id];
+        }
+        private static int SaveId(int tier) => Ships[tier-3].saveId > 0 ? Ships[tier-3].saveId : tier;
         internal bool HasWorkDeck => HullTier >= 3;
         private Vessel Current => Ships[HullTier - 3];
         internal float HalfBeam => Current.beam;
@@ -28,8 +40,12 @@ namespace BelowTheSurface.Boats
         internal float SternLength => Current.stern;
         internal bool HasAftDeck => HasWorkDeck && Current.aftDeck > 0;
         internal float CabinLampOffset => HasAftDeck ? HalfBeam - Current.sideDeck + .11f : HalfBeam - .311f;
-        internal bool MetalHull => HullTier is >= 9 and <= 11 || (HasWorkDeck && Current.style == "foil");
+        internal bool MetalHull => Storage.fleetTier is >= 9 and <= 11 || (HasWorkDeck && Current.style == "foil");
         private bool Alien => HasWorkDeck && Current.style is "scarlet" or "violet";
+        private static Color Pigment(string hex) => ColorUtility.TryParseHtmlString("#"+hex, out var c) ? c : Color.white;
+        internal Color DockPaint => Pigment(HasWorkDeck ? Current.paint : HasCrownfin ? "203E74" : "287473");
+        internal Color DockTrim => Pigment(HasWorkDeck ? Current.trim : HasCrownfin ? "EBB655" : "D89456");
+        internal Color DockSignal => Pigment(HasWorkDeck ? Current.signal : HasCrownfin ? "FFE797" : "55F0DD");
         internal Color DeckTint => Alien
             ? (Current.style == "scarlet" ? new Color(1,.19f,.145f) : new Color(.73f,.37f,1))
             : new Color(1,.84f,.55f);
@@ -165,11 +181,10 @@ namespace BelowTheSurface.Boats
             if (!active) return;
             workDeck = BuildDeck();
             livery = new MaterialPropertyBlock();
-            static Color Pigment(string hex) => ColorUtility.TryParseHtmlString("#"+hex, out var c) ? c : Color.white;
             livery.SetColor("_Paint",Pigment(Current.paint));
             livery.SetColor("_Brightwork",Pigment(Current.trim));
             livery.SetColor("_Signal",Pigment(Current.signal));
-            livery.SetFloat("_Astral",HullTier is 12 or 13 || Alien ? 1 : 0);
+            livery.SetFloat("_Astral",Storage.fleetTier is 12 or 13 || Alien ? 1 : 0);
             if (Alien)
             {
                 // Same pivot as the orbital chamber in greatships.py, in Unity axes.

@@ -14,7 +14,7 @@ Append `-- 1` for Tidefin or `-- 2` for Crownfin. Keep the Unity metadata for th
 
 ## Rebuild tiers 3–18
 
-The Blender exporter and Unity read [Flotilla.json](../../Assets/BelowTheSurface/Resources/Fleet/Flotilla.json). Keep entries in progression order. Saved ownership uses this order. Minnow starts at tier 3. The first thirteen tiers keep their existing save indices, with Brasswake through Solstice at tiers 14–18.
+The Blender exporter and Unity read [Flotilla.json](../../Assets/BelowTheSurface/Resources/Fleet/Flotilla.json). Keep entries in progression order. A saveId overrides the shop index for existing saves and Blender design selection. Starveil and Redshift precede Iceblink, the first large hull at tier 13.
 
 Run a single build from the project root with Blender 5.2. Replace 6 with the required tier. The second command is for inspection only.
 
@@ -33,7 +33,13 @@ A full build replaces the named editable Blender file here and its FBX and shop 
 - Tidefin and Crownfin use the bow switch. Minnow and up have separate amber deck and cyan flood controls. The generator body is part of the hull. BoatLighting adds the two hinged breakers, receiver and keel lamps. The two needle axes and fan center in MarineLacquer.shader match the generator in flotilla.py. Move these together. The red needles and steel rotor use distinct atlas chips.
 - Each upgrade from Minnow onward adds 10 cargo slots per diver. The crew pays $18,000 for Minnow, then $6,000 more for each successive tier. Windward and Undertow ownership flags migrate to tiers 3 and 4. Earlier saves with only a retired prototype number retain Crownfin. Use matching host and guest builds.
 
-## Iceblink · Tier 11
+## Vacuum dock
+
+On each boat the hose clips to the illuminated socket beside Storage. Buy the fish vacuum from Upgrades under Dive gear, aim at the socket and press E to take it or return it. The pressure dial and sight tube are decorative. The outlined sign and interaction prompt show the available action.
+
+VacuumDock builds one mesh around the existing pipe at the player’s hose outlet. Its paint, trim and illuminated rings follow the current vessel. Keep the fitting aligned with the hose anchor when editing the deck. The two [gallery close-ups](Gallery.html#details) show Iceblink and Solstice.
+
+## Iceblink · Tier 13
 
 The main hull measures 23.66 m by 7.75 m in OceanTest, excluding trim, steps and crane overhang. The height of the original mesh and the elevation of the swim steps are unchanged. The optional sideDeck and aftDeck distances in the catalog define the wheelhouse footprint in the exporter and the walkable space around it in Unity. They are in local units. Keep the crane pedestals and stern guard aligned with BuildDeck when changing these offsets. The two hatch covers are decorative, with continuous walking surfaces.
 

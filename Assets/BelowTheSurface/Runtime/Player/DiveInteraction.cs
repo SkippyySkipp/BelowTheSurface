@@ -204,7 +204,7 @@ namespace BelowTheSurface.Player
                         if (OnlineVacuum != null) OnlineVacuum();
                         else ToggleVacuum();
                     }
-                    Show(!profile.HasVacuum ? "Buy a vacuum at Upgrades" : profile.VacuumTaken ? "[E] Return vacuum" : "[E] Take vacuum");
+                    Show(!profile.HasVacuum ? "Upgrades  /  Dive gear  /  Fish vacuum" : profile.VacuumTaken ? "[E] Return vacuum" : "[E] Take vacuum");
                     return;
                 }
                 bool trade = hud && hud.CanTrade && (int)focus >= 0 && (int)focus <= 2;

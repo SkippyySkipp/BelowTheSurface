@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam || lanGuest || lan != null ? 30 : 25;
+        private int Version => steam || lanGuest || lan != null ? 31 : 26;
         private const int Capacity = 4;
         internal const float MovementStep = 1f / 30f;
         private const float SnapshotInterval = .1f;
@@ -233,6 +233,7 @@ namespace BelowTheSurface.Multiplayer
             return piece.transform;
         }
 
+        private VacuumDock vacuumDock;
         private Transform rescueCoil;
         private RescueLine winchFeed;
         private int ropeGrade = -1, rigTier;
@@ -241,6 +242,7 @@ namespace BelowTheSurface.Multiplayer
         {
             int grade = RescueLine.Grade(boat);
             if (rescueCoil && ropeGrade == grade && rescueCoil.parent == boat.transform && rigTier == boat.HullTier) return;
+            if (rigTier != boat.HullTier && vacuumDock) vacuumDock.Style(boat);
             rigTier = boat.HullTier;
             anchorRope?.Refit(boat.WinchOffset(false));
             if (rescueCoil) Destroy(rescueCoil.gameObject);
@@ -260,10 +262,8 @@ namespace BelowTheSurface.Multiplayer
             bronze = new Material(local.Visuals.DeckMaterial);
             bronze.mainTexture = null;
             bronze.color = new Color(.68f, .38f, .14f);
-            var mount = boat.transform.InverseTransformPoint(local.Profile.Outlet);
-            Fitting("Vacuum collar", boat.transform, mount, new Vector3(.17f, .07f, .17f), 0);
-            Fitting("Hose coupling", boat.transform, mount + Vector3.right * .10f,
-                new Vector3(.11f, .09f, .11f), 90);
+            vacuumDock = new GameObject("Vacuum docking station").AddComponent<VacuumDock>();
+            vacuumDock.Fit(boat,local.Profile.Outlet);
 
             // Animate Tidefin's authored pivots instead of spawning a second winch.
             Transform rig = boat.transform.Find("Port anchor");
@@ -350,6 +350,7 @@ namespace BelowTheSurface.Multiplayer
             anchorRope?.Dispose();
             winchFeed?.Dispose();
             if (rescueCoil) Destroy(rescueCoil.gameObject);
+            if (vacuumDock) Destroy(vacuumDock.gameObject);
             if (boat) boat.Bell.Dispose();
             if (bronze) Destroy(bronze);
             socket?.Dispose();
