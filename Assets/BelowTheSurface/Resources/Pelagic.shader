@@ -17,6 +17,7 @@ Shader "BelowTheSurface/Pelagic"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../Shaders/DiveBeams.hlsl"
             float _PelagicPortrait;
+            float4 _BTS_Tide,_BTS_Eddy;
             struct V
             {
                 float4 clip : SV_POSITION;
@@ -101,6 +102,8 @@ Shader "BelowTheSurface/Pelagic"
                 float emission=i.detail.z*pulse*(1.18+.92*saturate(dot(n,eye)));
                 half3 color=paint*(light+half3(.12,.20,.32)*shape+emission);
                 color+=half3(.016,.045,.063)*rim;
+                half bloom=_BTS_Eddy.z*saturate((1-distance(i.world,_BTS_Tide.xyz)*_BTS_Tide.w)*4);
+                color+=half3(.08,.69,.58)*bloom*pulse*(.16*rim+.62*saturate(i.detail.z));
                 return half4(MixFog(color,i.fog),1);
             }
             ENDHLSL

@@ -44,8 +44,20 @@ public static class NetworkCheck
                 bellDepth=12,bellLock=new CabinLock{owner=4},lights=equipment?new DivingBell.LightBank():null};
             for(int i=3;i<players;i++)s.divers[i].crew=1;
         }
+        if(equipment)
+            s.tide=new OceanEvent{id="salvage",serial=45,start=30,seconds=138,center=Vector3.back*19,
+                band=2,yaw=32,taken=1,sites=new[]{Vector3.forward,Vector3.up}};
+        s.divers[0].swimming=false;
+        s.divers[0].onDeck=true;
+        s.divers[0].grounded=false;
+        s.divers[0].fallSpeed=4.25f;
         var encoded=SteamWorld.Encode(s);
         var copy=SteamWorld.Decode(encoded,encoded.Length);
+        Require(copy.divers[0].onDeck && !copy.divers[0].grounded && !copy.divers[0].swimming &&
+            copy.divers[0].fallSpeed==4.25f,"airborne deck rider");
+        Require(copy.tide.serial==s.tide.serial && (!equipment || copy.tide.Active(s.time) &&
+            copy.tide.id=="salvage" && !copy.tide.Available(0) && copy.tide.Available(1) &&
+            copy.tide.sites[1]==Vector3.up && copy.tide.band==2 && copy.tide.yaw==32),"event late join");
         if(players==4 && fish==90 && !equipment)
         {
             var start=System.GC.GetAllocatedBytesForCurrentThread();
@@ -135,10 +147,10 @@ public static class NetworkCheck
     public static void Run()
     {
         Sample(2,45,false);Sample(4,90,false);Sample(4,90,true);Sample(4,380,true);Sample(4,650,true);Sample(6,150,true);Sample(6,3900,true);
-        var input=new CoopInput{type="move",sequence=1678,x=.735f,z=-.55f,yaw=223.233f,pitch=-4.672f,airlock=true,winch=true,weights=true};
+        var input=new CoopInput{type="move",sequence=1678,jump=true,x=.735f,z=-.55f,yaw=223.233f,pitch=-4.672f,airlock=true,winch=true,weights=true};
         var packed=SteamWorld.Movement(input);
         var decoded=SteamWorld.Movement(packed,packed.Length);
-        Require(input.pitch==decoded.pitch && decoded.weights && decoded.winch && decoded.airlock && decoded.x==input.x,"movement");
+        Require(decoded.jump && input.pitch==decoded.pitch && decoded.weights && decoded.winch && decoded.airlock && decoded.x==input.x,"movement");
         Debug.Log($"WIRE move JSON={JsonUtility.ToJson(input).Length} packed={packed.Length}");
         for(int i=-100;i<=100;i++)Require(Mathf.Abs(CoopSession.Expand(CoopSession.Compress(i*.01f))-i*.01f)<.018f,"voice");
         foreach(int ms in new[]{50,100,150,200})foreach(int loss in new[]{1,3,5})

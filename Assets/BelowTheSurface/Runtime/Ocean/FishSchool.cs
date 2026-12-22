@@ -79,7 +79,7 @@ namespace BelowTheSurface.Ocean
 
         private sealed class Fish
         {
-            public int minPlayers;
+            public int minPlayers, tideSlot;
             public Transform body, tail;
             public Renderer[] meshes;
             public Mesh[] outlineMeshes;
@@ -234,6 +234,7 @@ namespace BelowTheSurface.Ocean
                 Resize(fish);
                 school.Add(fish);
             }
+            ReserveTide();
         }
 
         private void AddBonusFish(int offset, int count)
@@ -465,6 +466,7 @@ namespace BelowTheSurface.Ocean
             foreach (var f in school)
             {
                 if (f.minPlayers > population) continue;
+                if(f.tideSlot>0) { SwimTide(f,time,sea); continue; }
                 if (time < f.summonedUntil)
                 {
                     f.angle += Time.deltaTime * 1.2f;
@@ -550,6 +552,12 @@ namespace BelowTheSurface.Ocean
                 Vector3 position = f.centre + radial * (f.orbit + .36f * bob);
                 position.y = sea + .34f * bob - f.depth;
                 Vector3 tangent = Vector3.Cross(Vector3.up, radial) * Mathf.Sign(f.speed);
+                if(modifiers!=null && modifiers.flow>0)
+                {
+                    Vector3 flow=regional.Current(position,modifiers);
+                    position+=flow*(3.3f*Mathf.Sin((time-regional.start)*.32f));
+                    tangent+=flow*(.54f*Mathf.Cos((time-regional.start)*.32f));
+                }
                 bool feeding = f.returning && time < f.feedingUntil;
                 int pull = !feeding && f.body.gameObject.activeSelf && attractors.Count > 0
                     ? Attract(f, sea, radial, bob, ref position) : 0;
@@ -991,7 +999,7 @@ namespace BelowTheSurface.Ocean
                 bool matches = species.SpeciesNumber > 0
                     ? fish.pelagicBand == (species.SpeciesNumber-1) / PelagicCatalog.PerBand
                     : fish.species == species;
-                if (fish.minPlayers > population || fish.escort || !matches || fish.summonedUntil > Time.time) continue;
+                if (fish.tideSlot>0 || fish.minPlayers > population || fish.escort || !matches || fish.summonedUntil > Time.time) continue;
                 if (!fish.body.gameObject.activeSelf) { chosen = fish; break; }
                 float distance = (fish.body.position - eye.position).sqrMagnitude;
                 if (distance <= farthest) continue;
@@ -1052,13 +1060,18 @@ namespace BelowTheSurface.Ocean
             float surface = WaterHeightSampler.Sample(fish.body.position).height;
             float depth = Mathf.Max(0, surface - fish.body.position.y);
             if (diver) diver.CatchPoint = fish.body.position + Vector3.up * (fish.length * .25f + .09f);
-            bool caught = vacuum ? vacuum.StoreCatch(fish.species, new FishCatch(fish.species, fish.length, depth))
-                : inventory.AddFish(fish.species, fish.length, depth);
+            var specimen=new FishCatch(fish.species,fish.length,depth);
+            if(fish.tideSlot>0)
+            {
+                if(Replica || !regional.Active(Time.time) || !diver || diver.Level<modifiers.level) return false;
+                specimen.price=Mathf.RoundToInt(specimen.price*modifiers.reward);
+            }
+            bool caught=vacuum ? vacuum.StoreCatch(fish.species,specimen) : inventory.AddSpecimen(fish.species,specimen);
             if (!caught) return false;
             fish.summonedUntil = 0;
             fish.body.gameObject.SetActive(false);
             fish.returning = false;
-            fish.returnAt = Time.time + fish.zone.respawnSeconds;
+            fish.returnAt = fish.tideSlot>0 ? regional.start+regional.seconds : Time.time + fish.zone.respawnSeconds;
             return true;
         }
     }

@@ -47,6 +47,7 @@ namespace BelowTheSurface.Multiplayer
         public Vector3 point;
         public float yaw, pitch, movement, oxygen, depth, health, vacuumSpeed;
         public bool swimming, grounded;
+        // onDeck selects the hull reference frame. A jumping rider is onDeck but not grounded.
         public bool onDeck, vacuum, climb;
         public int actionSequence, motion, level;
         public string nickname;
@@ -80,6 +81,7 @@ namespace BelowTheSurface.Multiplayer
         public bool twoBoats;
         public VesselState second;
         public VesselState Vessel(int crew) => crew == 1 && twoBoats ? second : this;
+        public OceanEvent tide;
         public Migration migration;
         public float solarOffset, stormStrength;
         public int floorSeed;

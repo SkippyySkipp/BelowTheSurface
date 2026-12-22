@@ -1,0 +1,665 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+using static UnityEngine.Mathf;
+
+namespace BelowTheSurface.Ocean
+{
+    // Decorative surface scenery. Build the reusable meshes once, then draw
+    // only the bands surrounding the viewer without colliders or scene objects.
+    internal sealed class OuterIsles : System.IDisposable
+    {
+        readonly Mesh[] mountains = new Mesh[6], saddles = new Mesh[3], shores = new Mesh[8];
+        readonly Material paint = new(Resources.Load<Shader>("OuterIsles"));
+        readonly MaterialPropertyBlock block = new();
+        static readonly int Island = Shader.PropertyToID("_Island");
+        Camera lens;
+
+        internal OuterIsles()
+        {
+            var kit = new Builder();
+            for (int i=0; i<mountains.Length; i++) mountains[i] = kit.Range(i);
+            for (int i=0; i<saddles.Length; i++) saddles[i] = kit.Saddle(i);
+            for (int i=0; i<shores.Length; i++) shores[i] = i<6 ? kit.Headland(i) : kit.Glacier(i);
+        }
+
+        internal static float Passage(float z) => SmoothStep(0,1,InverseLerp(0,1350,z));
+
+        static uint Stamp(int seed, int n, int side)
+        {
+            uint h = unchecked((uint)(seed ^ n*73856093 ^ side*19349663));
+            h = unchecked((h^(h>>16))*0x7feb352du);
+            h = unchecked((h^(h>>15))*0x846ca68bu);
+            return h^(h>>16);
+        }
+
+        internal void Draw(Transform viewer, OceanRenderer sea)
+        {
+            if (!lens || lens.transform!=viewer) lens = viewer.GetComponent<Camera>();
+            if (!lens || !paint.shader.isSupported) return;
+            Vector3 eye = viewer.position;
+            float y = sea.Settings.waterLevel;
+            if (eye.y<y-1.5f) return;
+            float passage = Passage(eye.z);
+            float x = eye.x-Clamp(eye.x,-45,45);
+            var draw = new RenderParams(paint) { camera=lens, matProps=block, receiveShadows=false,
+                shadowCastingMode=ShadowCastingMode.Off, lightProbeUsage=LightProbeUsage.Off };
+            int seed = sea.FloorSeed;
+            int band = FloorToInt(eye.z/400);
+            for (int k=band-5; k<=band+5; k++)
+            for (int side=-1; side<=1; side+=2)
+            {
+                uint h = Stamp(seed,k,side);
+                float a = (h&255)/255f, b = ((h>>8)&255)/255f, c = ((h>>16)&255)/255f;
+                // Run a range along the passage. Its seaward foothills,
+                // divide and far peaks all share one render submission.
+                float center = (k+.48f+(b-.5f)*.25f)*400;
+                float distance = Abs(center-eye.z);
+                if (distance<1840)
+                {
+                    float relief = Passage(center);
+                    float highNorth = SmoothStep(0,1,InverseLerp(1050,2900,center));
+                    float peak = (161+167*relief)*(.73f+.39f*c)*(1+.17f*highNorth);
+                    float ridgeX = side*(697+58*a);
+                    float span = 376+75*b;
+                    float visibility = 1-SmoothStep(0,1,InverseLerp(1580,1840,distance));
+                    block.SetVector(Island,new Vector4(0,passage,visibility,a));
+                    Graphics.RenderMesh(draw,mountains[2*(int)((h>>24)%3)+(k&1)],0,Matrix4x4.TRS(
+                        new Vector3(x+ridgeX,y,center),Quaternion.Euler(0,side<0 ? 180 : 0,0),
+                        new Vector3(213+22*a,peak,span)));
+                }
+
+                // Distant saddles frame the passage ahead and astern.
+                float gap = SmoothStep(0,1,InverseLerp(760,1090,distance))
+                    * (1-SmoothStep(0,1,InverseLerp(1230,1490,distance)));
+                if (gap>.001f)
+                {
+                    block.SetVector(Island,new Vector4(0,passage,gap,b));
+                    Graphics.RenderMesh(draw,saddles[(h>>12)%saddles.Length],0,Matrix4x4.TRS(
+                        new Vector3(x+side*(385+80*c),y,center),Quaternion.Euler(0,side<0 ? 180 : 0,0),
+                        new Vector3(113,(107+92*passage)*(.79f+.26f*a)*gap,210)));
+                }
+
+                // Shore placement stays independent of the ridgeline.
+                float z = (k+.22f+b*.5f)*400;
+                float scale = Passage(eye.z*.78f+z*.22f);
+                float shoreZ = z+(side>0?80:15);
+                float shoreFade = 1-SmoothStep(0,1,InverseLerp(780,1140,Abs(shoreZ-eye.z)));
+                if (shoreFade<=0) continue;
+                if (k!=1 && side==(k%2==0?1:-1) && (h&3)!=0) continue;
+                int style = k==1 ? (side<0?0:1)
+                    : k>=7 && (k%3!=0 || side<0) ? 6+(int)(h&1)
+                    : k%6==3 && side>0 ? 3 : k%6==2 && side<0 ? 4
+                    : (h&1)==0 ? 1 : (h&2)==0 ? 2 : 5;
+                float size = (.78f+.35f*a)*(.79f+scale*.38f);
+                float coastX = side*(128+46*c+size*52);
+                block.SetVector(Island,new Vector4(1,passage,shoreFade,b));
+                Graphics.RenderMesh(draw,shores[style],0,Matrix4x4.TRS(new Vector3(x+coastX,y,shoreZ),
+                    Quaternion.Euler(0,side*(18+b*29),0),new Vector3(size,size*shoreFade,size)));
+            }
+        }
+
+        public void Dispose()
+        {
+            foreach (var m in mountains) Object.Destroy(m);
+            foreach (var m in saddles) Object.Destroy(m);
+            foreach (var m in shores) Object.Destroy(m);
+            Object.Destroy(paint);
+        }
+
+        sealed class Builder
+        {
+            readonly List<Vector3> points = new(9600);
+            readonly List<Vector2> uv = new(9600);
+            readonly List<int> indices = new(42000);
+            System.Random rng;
+            float Roll(float a,float b) => Lerp(a,b,(float)rng.NextDouble());
+            const float Turn = 2*PI;
+
+            // Each surface carries its paint index and relative elevation in UV0.
+            void Vertex(Vector3 p, int kind, float height)
+            {
+                points.Add(p);
+                uv.Add(new Vector2(kind,height));
+            }
+
+            void Join(int row, int n)
+            {
+                for (int i=0; i<n; i++)
+                {
+                    int a = row+i, b = row+(i+1)%n;
+                    indices.Add(a); indices.Add(a+n); indices.Add(b);
+                    indices.Add(b); indices.Add(a+n); indices.Add(b+n);
+                }
+            }
+
+            void Cap(int n, Vector3 p, int kind, float height)
+            {
+                int top = points.Count;
+                Vertex(p,kind,height);
+                for (int i=0; i<n; i++)
+                {
+                    indices.Add(top-n+i); indices.Add(top); indices.Add(top-n+(i+1)%n);
+                }
+            }
+
+            Mesh Finish(string label)
+            {
+                var mesh = new Mesh { name=label };
+                mesh.SetVertices(points);
+                mesh.SetUVs(0,uv);
+                mesh.SetTriangles(indices,0);
+                mesh.RecalculateNormals();
+                mesh.UploadMeshData(true);
+                points.Clear();
+                uv.Clear();
+                indices.Clear();
+                return mesh;
+            }
+
+            // Elevation in hundredths along each spine. Neighbouring bands
+            // alternate between odd and even profiles to stagger the summits.
+            // UV0 paint IDs on the ranges: 0 rock, -1 far rock, -2 hills, -3 firs.
+            static readonly int[][] Skylines =
+            {
+                new[] { 0,16,28,34,53,51,68,86,100,92,70,55,53,39,35,17,0 }, // long western shoulder
+                new[] { 0,18,29,45,64,81,74,55,43,52,71,94,89,67,39,18,0 }, // two horns and a pass
+                new[] { 0,11,18,30,46,53,44,43,64,68,83,87,100,81,46,21,0 }, // sweeping arete
+                new[] { 0,19,37,62,89,98,94,75,70,51,32,25,39,30,26,14,0 }, // broken crown
+                new[] { 0,15,32,55,48,39,60,82,79,72,90,64,45,41,30,22,0 }, // glacial cirque
+                new[] { 0,17,33,41,63,59,77,100,86,62,45,42,56,65,49,21,0 }  // saddle
+            };
+
+            // A grid from the back slope across the crest to the sea. Every
+            // cross section descends into the water, with no folded skirts.
+            void Ridge(int profile, int kind, Vector3 center, Vector3 extent, int steps, int rows)
+            {
+                int[] skyline = Skylines[profile];
+                int first = points.Count;
+                float phase = Roll(0,Turn);
+                for (int i=0; i<=steps; i++)
+                {
+                    float u = i*2f/steps-1;
+                    float section = (u+1)*.5f*(skyline.Length-1);
+                    int k = Min((int)section,skyline.Length-2);
+                    float altitude = Lerp(skyline[k],skyline[k+1],section-k)*.01f;
+                    float edge = Clamp01((1-Abs(u))*5);
+                    float nick = (.027f*Sin(32*u+phase)+.013f*Cos(54*u)+Roll(-.021f,.021f))*edge;
+                    float top = altitude+nick;
+                    float spine = .14f*Sin(5*u+phase)+.085f*Sin(11*u)+nick;
+                    float spur = .63f*Sin(13*u+phase)+.28f*Sin(29*u-phase)+.17f*Sin(48*u);
+                    float lean = .129f*Sin(2*u+phase)+.043f*Sin(6*u);
+                    float ravine = Sin(23*u+phase)+.57f*Sin(37*u-phase);
+                    float shoulder = .47f+.12f*Sin(7*u+phase)+.06f*spur;
+                    for (int j=-rows; j<=rows; j++)
+                    {
+                        float t = (float)j/rows;
+                        float f = Abs(t);
+                        float midway = 4*f*(1-f);
+                        // Lobes widen below rocky spurs, pinching the snow gullies.
+                        float depth = t+spine*(1-f)+Sign(t)*.096f*spur*midway;
+                        // Bend the contours in depth order so neighbouring
+                        // strips cannot double back through one another.
+                        float sweep = depth*depth;
+                        float cross = u+lean*sweep+.039f*Sin(5*depth+phase);
+                        float bench = Max(0,1-Abs(f-shoulder)*4);
+                        float flutes = .061f*spur+.046f*ravine+.042f*Sin(u*15+9*t+phase);
+                        float carve = flutes+.033f*Sin(53*u+6*t-phase)+Roll(-.019f,.019f);
+                        float rise = top*(1-f+midway*(carve-.05f+.093f*bench));
+                        var p = center+Vector3.Scale(extent,new Vector3(depth,rise-.055f,cross));
+                        Vertex(p,kind,rise);
+                    }
+                }
+
+                // Columns run across the ridge. Alternate the diagonal so the
+                // triangular planes follow the fall of the rock on both faces.
+                int column = 2*rows+1;
+                for (int i=0; i<steps; i++)
+                for (int j=0; j<column-1; j++)
+                {
+                    int a = first+i*column+j, b = a+column;
+                    if ((i+j)%2==0)
+                    {
+                        indices.Add(a); indices.Add(b); indices.Add(a+1);
+                        indices.Add(b); indices.Add(b+1); indices.Add(a+1);
+                    }
+                    else
+                    {
+                        indices.Add(a); indices.Add(b); indices.Add(b+1);
+                        indices.Add(a); indices.Add(b+1); indices.Add(a+1);
+                    }
+                }
+
+                // Small grouped conifers break the outline of the lowest ridge.
+                if (kind!=-2) return;
+                for (int line=0; line<2; line++)
+                for (int i=5; i<steps-5; i++)
+                {
+                    if (Sin(i*.54f+phase+line*3)<(line==0 ? -.34f : .17f)) continue;
+                    int baseIndex = first+i*column+rows-line*2;
+                    var a = points[baseIndex];
+                    var b = points[baseIndex+column];
+                    for (int j=0; j<3; j++)
+                    {
+                        Vector3 root = Vector3.Lerp(a,b,(j+Roll(.06f,.94f))/3);
+                        if (root.y<.019f) continue;
+                        float size = Roll(.014f,.048f);
+                        root.y -= .008f;
+                        // Offset the upper skirt on the taller pines.
+                        int tiers = size>.032f ? 2 : 1;
+                        for (int tier=0; tier<tiers; tier++)
+                        {
+                            float width = size*(1-.3f*tier);
+                            for (int k=0; k<5; k++)
+                            {
+                                float angle = k*Turn/5+tier;
+                                Vertex(root+new Vector3(.3f*width*Cos(angle),size*.36f*tier,.18f*width*Sin(angle)),-3,0);
+                            }
+                            Cap(5,root+Vector3.up*size*(tiers==1 || tier==1 ? 1 : .75f),-3,1);
+                        }
+                    }
+                }
+            }
+
+            internal Mesh Saddle(int id)
+            {
+                rng = new System.Random(319+id*71);
+                Ridge(id*2+1,-1,Vector3.zero,Vector3.one,48,6);
+                return Finish("Far pass "+id);
+            }
+
+            internal Mesh Range(int id)
+            {
+                rng = new System.Random(539+id*389);
+                Ridge((id+3)%6,-1,new Vector3(1.54f,0,.53f),new Vector3(1.24f,1.18f,1.17f),80,10);
+                Ridge(id,0,Vector3.zero,Vector3.one,96,16);
+                Ridge((id+2)%6,-2,new Vector3(-1.13f,0,-.28f),new Vector3(.43f,.245f,.65f),64,5);
+                return Finish("Coastal range "+id);
+            }
+
+            void Spire(Vector3 p, float r, float top, float height, int kind, int n=9)
+            {
+                int row = points.Count;
+                for (int j=0; j<2; j++)
+                for (int i=0; i<n; i++)
+                {
+                    float angle = Turn*i/n;
+                    float w = j==0 ? r : top;
+                    Vertex(p+new Vector3(w*Cos(angle),j*height,w*Sin(angle)),kind,j);
+                }
+                Join(row,n);
+                Cap(n,p+Vector3.up*height,kind,1);
+            }
+
+            void Fir(Vector3 p, float h)
+            {
+                // Deep, tiered boughs with uneven skirts and a windward lean.
+                float sway = .068f*Sin(p.x*.31f+p.z);
+                Spire(p-Vector3.up*Max(3,h*.31f),h*.052f,h*.034f,Max(3,h*.31f)+h*.45f,Cedar,5);
+                for (int tier=0; tier<3; tier++)
+                {
+                    for (int i=0; i<8; i++)
+                    {
+                        float angle = Turn*i/8+tier;
+                        float width = (.285f-.062f*tier)*Roll(.77f,1.14f);
+                        Vertex(p+h*new Vector3(width*Cos(angle)+sway*tier*.26f,.145f+.232f*tier+Roll(-.06f,.06f),width*Sin(angle)),3,.21f*tier);
+                    }
+                    Cap(8,p+new Vector3(sway*(.48f+.26f*tier),.59f+.23f*tier,0)*h,3,.65f+.17f*tier);
+                }
+            }
+
+            // Keep the tower, timberwork and pennant in the headland mesh. The
+            // tiny fittings read as bands of colour at sailing distance.
+            const int Rock=1, Ivory=4, Red=5, Glass=6, Iron=7, Brass=10, Cedar=11, Teal=12, Flag=13;
+
+            void Panel(Vector3 a, Vector3 b, Vector3 c, Vector3 d, int kind, float u=0, float v=1)
+            {
+                int i = points.Count;
+                Vertex(a,kind,u); Vertex(b,kind,u); Vertex(c,kind,v); Vertex(d,kind,v);
+                indices.Add(i); indices.Add(i+1); indices.Add(i+2);
+                indices.Add(i+2); indices.Add(i+1); indices.Add(i+3);
+            }
+
+            void Beam(Vector3 a, Vector3 b, float radius, int kind)
+            {
+                var axis = (b-a).normalized;
+                var across = Vector3.Cross(axis,Abs(axis.y)>.95f ? Vector3.right : Vector3.up).normalized*radius;
+                var up = Vector3.Cross(across,axis);
+                int row = points.Count;
+                for (int end=0; end<2; end++)
+                {
+                    var p = end==0 ? a : b;
+                    Vertex(p+across+up,kind,end);
+                    Vertex(p-across+up,kind,end);
+                    Vertex(p-across-up,kind,end);
+                    Vertex(p+across-up,kind,end);
+                }
+                Join(row,4);
+            }
+
+            static Vector3 Radial(float angle) => new(Cos(angle),0,Sin(angle));
+
+            void Light(Vector3 p)
+            {
+                Vector3 At(float y) => p+Vector3.up*y;
+
+                Spire(p,9.2f,8,4,Rock,16);
+                Spire(At(3.2f),8,7.65f,.9f,Iron,16);
+                Spire(At(4),6.8f,6,7.8f,Ivory,16);
+                Spire(At(11.8f),6,5.36f,6.2f,Red,16);
+                Spire(At(18),5.36f,4.65f,6.8f,Ivory,16);
+                for (int i=0; i<4; i++)
+                {
+                    var outwards = Radial(i*Turn/4);
+                    var across = Vector3.Cross(outwards,Vector3.up)*1.26f;
+                    for (int floor=0; floor<2; floor++)
+                    {
+                        var sill = At(6.3f+13.3f*floor)+outwards*(6.75f-floor*1.39f);
+                        var top = sill+Vector3.up*3.4f-outwards*.34f;
+                        Panel(sill-across,sill+across,top-across,top+across,Iron);
+                        var low = sill+Vector3.up*.5f+outwards*.07f;
+                        var high = top-Vector3.up*.5f+outwards*.16f;
+                        Panel(low-.6f*across,low+.6f*across,high-.6f*across,high+.6f*across,Glass,.1f,.1f);
+                    }
+                }
+
+                // Bell-shaped corbels, a brass gallery lip and an open rail.
+                Spire(At(23.8f),5.1f,7.45f,1.72f,Iron,12);
+                Spire(At(25.52f),7.45f,7.45f,.68f,Brass,12);
+                for (int i=0; i<12; i++)
+                {
+                    var post = At(26.2f)+Radial(i*Turn/12)*6.9f;
+                    var next = At(26.2f)+Radial((i+1)*Turn/12)*6.9f;
+                    Spire(post,.26f,.22f,1.85f,Iron,5);
+                    Beam(post+Vector3.up*1.78f,next+Vector3.up*1.78f,.22f,Cedar);
+                }
+                Spire(At(26.2f),4.2f,4.2f,6.1f,Glass,8);
+                Spire(At(26.2f),4.9f,4.55f,1,Iron,8);
+                Spire(At(31.55f),4.48f,4.95f,.75f,Brass,8);
+                for (int i=0; i<8; i++)
+                    Spire(At(27)+Radial(i*Turn/8)*4.15f,.38f,.36f,5.1f,Iron,5);
+
+                Spire(At(32.3f),6.4f,6.4f,.72f,Iron,16);
+                Spire(At(33.02f),6.4f,3.2f,1.38f,Red,16);
+                Spire(At(34.4f),3.2f,1.05f,3.7f,Red,16);
+                Spire(At(37.4f),.53f,.28f,6.9f,Cedar,8);
+                Spire(At(37.6f),1.63f,1.21f,1,Brass,12);
+                Spire(At(43.2f),.4f,1.06f,1.1f,Teal);
+                Spire(At(44.3f),1.06f,.05f,1.36f,Teal);
+
+                // Two strips share the crease and split at the trailing edge.
+                Vector3 Silk(float t, int row)
+                {
+                    float notch = row==0 ? Max(0,t-.67f)*10 : 0;
+                    return At(41.16f+row*(1.97f-.65f*t)+.38f*Sin(t*6))
+                        +new Vector3(12.3f*t-notch,0,.65f*Sin(t*7));
+                }
+                for (int j=0; j<8; j++)
+                for (int row=-1; row<1; row++)
+                {
+                    float a = j/8f, b = (j+1)/8f;
+                    Panel(Silk(a,row),Silk(a,row+1),Silk(b,row),Silk(b,row+1),Flag,a,b);
+                }
+            }
+
+            void KeeperHouse(Vector3 p)
+            {
+                // Steep swept eaves, a short iron flue and warm lit sashes.
+                Vector3 P(float x, float y, float z) => p+new Vector3(x,y,z);
+                for (int side=-1; side<=1; side+=2)
+                {
+                    int z = side*5, x = side*7;
+                    Panel(P(-7,-3,z),P(7,-3,z),P(-7,7,z),P(7,7,z),Cedar);
+                    Panel(P(x,-3,-5),P(x,-3,5),P(x,7,-5),P(x,7,5),Cedar);
+                    int gable = points.Count;
+                    Vertex(P(x,7,-5),Cedar,1);
+                    Vertex(P(x,11.6f,0),Cedar,1);
+                    Vertex(P(x,7,5),Cedar,1);
+                    indices.Add(gable); indices.Add(gable+1); indices.Add(gable+2);
+                    for (int bay=-1; bay<=1; bay+=2)
+                    {
+                        float u = bay*3.45f, face = z+side*.16f;
+                        Panel(P(u-1.8f,2,face),P(u+1.8f,2,face),P(u-1.8f,5,face),P(u+1.8f,5,face),Glass,.1f,.1f);
+                        Beam(P(u,1.8f,face),P(u,5.1f,face),.21f,Cedar);
+                        Beam(P(u-2,1.9f,face),P(u+2,1.9f,face),.22f,Brass);
+                        Beam(P(x,-2,bay*5),P(x,7,bay*5),.54f,Iron);
+                    }
+                    float eave = side*7.1f;
+                    Panel(P(-8.3f,5.9f,eave),P(8.3f,5.9f,eave),P(-8.3f,7.4f,side*4.5f),P(8.3f,7.4f,side*4.5f),Teal);
+                    Panel(P(-8.3f,7.4f,side*4.5f),P(8.3f,7.4f,side*4.5f),P(-8.3f,12,0),P(8.3f,12,0),Teal);
+                    Beam(P(-8.5f,5.9f,eave),P(8.5f,5.9f,eave),.43f,Cedar);
+                    Beam(P(side*8.3f,5.9f,-7.1f),P(side*8.3f,7.4f,-4.5f),.37f,Brass);
+                    Beam(P(side*8.3f,7.4f,-4.5f),P(side*8.3f,12,0),.37f,Brass);
+                    Beam(P(side*8.3f,12,0),P(side*8.3f,7.4f,4.5f),.37f,Brass);
+                    Beam(P(side*8.3f,7.4f,4.5f),P(side*8.3f,5.9f,7.1f),.37f,Brass);
+                }
+                Beam(P(-8.6f,12,0),P(8.6f,12,0),.48f,Brass);
+                Spire(P(-4,7,-2),1.12f,.91f,7.2f,Iron,8);
+                Spire(P(-4,13.7f,-2),1.28f,1.28f,1,Brass,8);
+            }
+
+            // Stepped rock faces overlap the foot of a bluff. Work from the
+            // existing rings so every spur follows its parent cliff.
+            void Ledges(int first, int sides, Vector3 center, float r, float h, float phase, bool falls)
+            {
+                const int n = 7;
+                for (int i=0; i<sides; i++)
+                {
+                    float u = i*Turn/sides;
+                    float beat = Sin(phase+u*3)+.5f*Cos(u*7);
+                    if (beat<-.68f || (falls && Abs(Cos(u))<.39f)) continue;
+                    float peak = h*(.26f+.28f*beat+.18f*Sin(5*u+phase));
+                    if (peak<3) continue;
+                    float width = r*(.126f+.048f*Sin(u*8));
+                    var foot = points[first+sides+i]-center;
+                    var lip = points[first+3*sides+i]-center;
+                    int row = points.Count;
+                    for (int j=0; j<5; j++)
+                    {
+                        float t = j switch { 0=>-5/peak, 1=>.26f, 2=>.84f, 3=>.96f, _=>1 };
+                        float scale = j switch { 0=>1.5f, 1=>1.16f, 2=>1, 3=>.89f, _=>.62f };
+                        var spine = center+Vector3.Lerp(foot,lip,Clamp01(t*peak/h)*1.5f);
+                        for (int k=0; k<n; k++)
+                        {
+                            float a = Turn*k/n+phase;
+                            float w = width*scale*(1+.2f*Sin(a*3+u));
+                            var v = spine+Radial(a)*w;
+                            v.y = peak*t+w*(.13f*Cos(a+u)+.09f*Sin(3*a));
+                            Vertex(v,Rock,j==4?.94f:Max(0,t)*.8f);
+                        }
+                        if (j>0) Join(row+(j-1)*n,n);
+                    }
+                    var crown = points[^1]+points[^(1+n/2)];
+                    Cap(n,crown*.5f+Vector3.up*(.04f*width),Rock,.97f);
+                }
+            }
+
+            void Bluff(float x, float z, float r, float h, int trees=0, bool tower=false)
+            {
+                const int n=21;
+                bool falls = r>=58 && h>70;
+                float phase = Roll(0,Turn);
+                int row = points.Count;
+                for (int j=0; j<7; j++)
+                {
+                    float w = j switch { 0=>1.23f, 1=>1.07f, 2=>.83f, 3=>.75f, 4=>.79f, 5=>.68f, _=>.41f };
+                    float t = j switch { 0=>-8f/h, 1=>.12f, 2=>.29f, 3=>.63f, 4=>.84f, 5=>.94f, _=>.988f };
+                    for (int i=0; i<n; i++)
+                    {
+                        float u = Turn*i/n;
+                        float radius = r*w*(1+.13f*Sin(3*u+phase)+.067f*Sin(8*u+phase)+Roll(-.03f,.03f));
+                        float y = h*t+(j==0 ? 0 : h*(.06f*Sin(3*u+phase)+Roll(-.037f,.037f))*(j==6?.16f:1));
+                        float dx = radius*Cos(u), dz = radius*Sin(u)*.81f;
+                        if (falls)
+                        {
+                            float bed = 1-SmoothStep(0,1,InverseLerp(8,23,Abs(dx)));
+                            float bank = j switch { 0=>49, 1=>43, 2=>39, 3=>36, 4=>35, 5=>32, _=>18 };
+                            dz = Lerp(dz,Sign(dz)*bank,bed);
+                            if (j>=4) y = Lerp(y,h*t,bed);
+                        }
+                        Vertex(new Vector3(x+dx,y,z+dz),Rock,t);
+                    }
+                    if (j>0) Join(row+(j-1)*n,n);
+                }
+                Cap(n,new Vector3(x,h,z),1,1);
+                if (r>=29) Ledges(row,n,new Vector3(x,0,z),r,h,phase,falls);
+                if (tower)
+                {
+                    Light(new Vector3(x,h-1.4f,z));
+                    KeeperHouse(new Vector3(x-18,h-.8f,z-5));
+                }
+                for (int i=0; i<trees; i++)
+                {
+                    float u = Roll(0,Turn), d = Roll(.04f,.52f);
+                    if (tower && d*r<9) continue;
+                    float dx = d*r*Cos(u), dz = d*r*.81f*Sin(u);
+                    // Move trees away from the gallery, roof and river inlet.
+                    if (tower && (dz<0 || (dx<-7 && dz<5))) dz = Abs(dz)+5;
+                    if (falls && Abs(dx)<8 && Abs(dz)>10) dx += Sign(dx)*8;
+                    float distance = Sqrt(dx*dx+dz*dz/(.81f*.81f))/r;
+                    float root = h*(.974f-.17f*Clamp01((distance-.29f)/.44f));
+                    Fir(new Vector3(x+dx,root,z+dz),Roll(6,19));
+                }
+            }
+
+            void Bridge(float width, float height, float thickness)
+            {
+                const int n=16, steps=35;
+                int row = points.Count;
+                for (int j=0; j<=steps; j++)
+                {
+                    float u = PI*j/steps;
+                    Vector3 center = new(width*Cos(u),height*Sin(u)-6,6*Sin(3*u));
+                    Vector3 outward = new Vector3(height*Cos(u),width*Sin(u),0).normalized;
+                    float size = thickness*(1+.32f*Cos(2*u)+.12f*Sin(9*u)+.085f*Cos(17*u));
+                    for (int i=0; i<n; i++)
+                    {
+                        float a = Turn*i/n;
+                        var point = center+size*(outward*Cos(a)+Vector3.forward*Sin(a))*(1+.09f*Sin(5*a)+Roll(-.09f,.09f));
+                        Vertex(point,1,point.y/(height+thickness*.56f));
+                    }
+                    if (j>0) Join(row+(j-1)*n,n);
+                }
+            }
+
+            // One of the two arches marks the old passage with a hanging
+            // harbour lantern. The ends of its cable seat inside the rock.
+            void PassageLamp(float width, float height)
+            {
+                Vector3 Hanger(float t) => new(width*.69f*t,height*(.585f+.125f*t*t),-4+5*t*t);
+                for (int i=-6; i<6; i++)
+                    Beam(Hanger(i/6f),Hanger((i+1)/6f),.39f,Cedar);
+                var hook = Hanger(0);
+                Spire(hook-Vector3.up*4,.52f,.52f,4,Iron,6);
+                Spire(hook-Vector3.up,1.12f,1.12f,1.7f,Brass,8);
+                var bottom = hook-Vector3.up*12;
+                Spire(bottom-Vector3.up*2,.48f,2.9f,2,Iron,8);
+                Spire(bottom,3.4f,3.45f,.86f,Brass,8);
+                Spire(bottom+Vector3.up*.86f,2.52f,3.12f,5.64f,Glass,6);
+                for (int i=0; i<6; i++)
+                {
+                    var side = Radial(Turn*i/6);
+                    Beam(bottom+side*2.55f+Vector3.up*.7f,bottom+side*3.2f+Vector3.up*6.9f,.32f,Iron);
+                }
+                Spire(bottom+Vector3.up*6.5f,4,4,.8f,Brass,8);
+                Spire(bottom+Vector3.up*7.3f,4,.75f,2.14f,Teal,8);
+            }
+
+            void Cascade(float h, int side)
+            {
+                // A lip, a broad fall and a thinner side ribbon. The water
+                // clears the outcrop at the tide line, even on the high cliffs.
+                for (int strand=0; strand<3; strand++)
+                {
+                    float offset = strand==0 ? -1.45f : strand==1 ? 4.3f : -6.1f;
+                    float width = strand==0 ? 3.72f : strand==1 ? 1.32f : .57f;
+                    int row = points.Count;
+                    for (int j=0; j<=16; j++)
+                    {
+                        float t = j/16f;
+                        float lip = Min(t*6,1);
+                        float drop = Max(0,(t-.1667f)*1.2f);
+                        float z = 15+20*lip+17*drop+4*drop*drop;
+                        float y = h*(1-.047f*lip*lip-.967f*drop*drop);
+                        float spread = width*(1-.12f*Sin(t*PI)+.65f*Pow(t,7));
+                        float x = offset*(.72f+.34f*t)+.58f*Sin(6*t);
+                        Vertex(new Vector3(x-spread,y,side*z),8,t);
+                        Vertex(new Vector3(x+spread,y,side*(z+.61f)),8,t);
+                        if (j==0) continue;
+                        int a = row+(j-1)*2;
+                        indices.Add(a); indices.Add(a+1); indices.Add(a+2);
+                        indices.Add(a+1); indices.Add(a+3); indices.Add(a+2);
+                    }
+                }
+            }
+
+            internal Mesh Glacier(int id)
+            {
+                rng = new System.Random(903+id);
+                for (int j=0; j<23; j++)
+                {
+                    float x = Roll(-94,94), z = Roll(-38,38);
+                    float size = 1-Abs(x)/124;
+                    float h = j==0 ? 86 : Roll(12,82)*size;
+                    float r = Roll(13,33), tilt = Roll(-.42f,.42f);
+                    float angle = Roll(0,Turn);
+                    int start = points.Count;
+                    const int n = 11;
+                    for (int ring=0; ring<4; ring++)
+                    {
+                        float t = ring switch { 0=>-9/h, 1=>.18f, 2=>.61f, _=>.9f };
+                        float width = ring switch { 0=>1.27f, 1=>1f, 2=>.72f, _=>.43f };
+                        for (int i=0; i<n; i++)
+                        {
+                            float u = i*Turn/n;
+                            float outcrop = r*width*(1+.19f*Sin(3*u+angle)+Roll(-.09f,.09f));
+                            float v = t+Max(t,0)*(.19f*Cos(u+angle)+Roll(-.06f,.06f));
+                            Vertex(new Vector3(x+outcrop*Cos(u)+tilt*t*h,v*h,z+outcrop*Sin(u)),9,v);
+                        }
+                        if (ring>0) Join(start+(ring-1)*n,n);
+                    }
+                    Cap(n,new Vector3(x+tilt*h,h,z),9,1);
+                }
+                return Finish("Calving ice "+id);
+            }
+
+            internal Mesh Headland(int id)
+            {
+                rng = new System.Random(1049+id*547);
+                if (id==3 || id==4)
+                {
+                    bool high = id==4;
+                    float width = high ? 54 : 43, height = high ? 114 : 76;
+                    Bridge(width,height,high?24:18);
+                    if (high) PassageLamp(width,height);
+                    for (int side=-1; side<=1; side+=2)
+                    {
+                        Bluff(side*(high?59:49),0,32,side==1?47:24,5);
+                        Bluff(side*81,5,16,Roll(12,31));
+                    }
+                }
+                else
+                {
+                    float h = id switch { 0=>38, 1=>53, 2=>79, _=>108 };
+                    Bluff(0,0,58,h,43,id==0);
+                    if (id==5 || id==2)
+                    {
+                        Cascade(h,-1);
+                        Cascade(h,1);
+                    }
+                    for (int side=-1; side<=1; side+=2)
+                    {
+                        Bluff(46*side,Roll(-12,12),35,h*Roll(.37f,.81f),21);
+                        Bluff(74*side,10,18,h*.28f,5);
+                    }
+                }
+                for (int i=0; i<9; i++)
+                {
+                    float side = i%2==0 ? 1 : -1;
+                    Bluff(side*Roll(39,108),Roll(-39,39),Roll(7,17),Roll(4,20));
+                }
+                return Finish("Windward headland "+id);
+            }
+        }
+    }
+}

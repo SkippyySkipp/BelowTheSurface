@@ -32,6 +32,8 @@ namespace BelowTheSurface.Multiplayer
 
         private void InitializeDives()
         {
+            tides=OceanEvents.Load();
+            nextTide=Time.time+tides.first;
             int count = school.Zones.Count;
             dive.pearls = new Vector3[count];
             pearlReady = new float[count];
@@ -544,6 +546,11 @@ namespace BelowTheSurface.Multiplayer
                     return delta.x > 0 ? "Shark!  Turn right" : "Shark!  Turn left";
                 }
             }
+            if(prompt==null && TidePrompt(out int token) is string find)
+            {
+                choice=token;
+                prompt=find;
+            }
             if (prompt == null && SurveyTarget(local, out var target) && !local.Profile.Surveyed(target.Key))
             {
                 choice = SurveyAction;
@@ -592,6 +599,7 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             if (d.Motor.Struggling) return;
+            if(choice>=16) { TakeFind(id,d,choice); return; }
             if (choice == SurveyAction)
             {
                 if (!SurveyTarget(d, out var site)) return;

@@ -99,6 +99,38 @@ namespace BelowTheSurface.Boats
             return motion;
         }
 
+        // RestoreMotion bypasses CharacterController.Move. Sweep ordinary corrections
+        // in the moving shell's frame, leaving spawn, rescue and explicit warps authoritative.
+        internal static Vector3 Reconcile(Vector3 feet,Vector3 target,int id)
+        {
+            foreach(var cabin in cabins)
+            {
+                if(!cabin.model || !cabin.envelope || !cabin.envelope.enabled) continue;
+                var t=cabin.envelope.transform;
+                Vector3 a=t.InverseTransformPoint(feet+.8f*Vector3.up);
+                Vector3 b=t.InverseTransformPoint(target+.8f*Vector3.up);
+                Vector3 d=b-a;
+                float dd=d.sqrMagnitude;
+                if(dd<.000001f) continue;
+                float nearest=Mathf.Clamp01(-Vector3.Dot(a,d)/dd);
+                const float radius=4.485f;
+                bool inside=a.sqrMagnitude<radius*radius;
+                if(inside ? b.sqrMagnitude<radius*radius : (a+d*nearest).sqrMagnitude>=radius*radius) continue;
+                float mid=-Vector3.Dot(a,d)/dd;
+                float delta=Mathf.Sqrt(Mathf.Max(0,(radius*radius-(a+d*mid).sqrMagnitude)/dd));
+                Vector3 p=a+d*(inside ? mid+delta : mid-delta);
+                if(cabin.Ready && p.z>4.1f && Mathf.Abs(p.x)<.86f && p.y>-.99f && p.y<.91f &&
+                    Mathf.Min(a.z,b.z)>-4 && Mathf.Max(a.z,b.z)<CabinLock.Outer+.4f)
+                {
+                    // Both points may already be in the vestibule while the inner flap is closed.
+                    if(Mathf.Min(a.z,b.z)>CabinLock.Inner ||
+                        (id!=0 && cabin.Lock.owner==id && cabin.Lock.inner>=1 && !cabin.Lock.closing)) continue;
+                }
+                return feet;
+            }
+            return target;
+        }
+
         private static Vector3 CheckDoor(DivingBell active, Vector3 feet, Vector3 motion, int id)
         {
             if (!active.Ready || !active.model || active.Lock.owner == id && id != 0) return motion;

@@ -222,7 +222,11 @@ namespace BelowTheSurface.Inventory
         public bool AddFish(ItemDefinition species, float length, float depth)
         {
             if (!species || !species.IsFish) return false;
-            var caught = new FishCatch(species, length, depth);
+            return AddSpecimen(species,new FishCatch(species,length,depth));
+        }
+
+        internal bool AddSpecimen(ItemDefinition species,FishCatch caught)
+        {
             if (Add(species, 1, caught) != 0) return false;
             FishCaught?.Invoke(species, caught);
             return true;

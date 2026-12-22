@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 38 : lanGuest || lan != null ? 37 : 32;
+        private int Version => steam ? 40 : lanGuest || lan != null ? 39 : 32;
         private const int Seats = 3;
         internal const int Capacity = 2 * Seats;
         internal const float MovementStep = 1f / 30f;
@@ -147,16 +147,18 @@ namespace BelowTheSurface.Multiplayer
                     local.Nickname = steam.DisplayName;
                     string account="coop.steam."+steam.Account;
                     string root=DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".profile.";
-                    if(!PlayerPrefs.HasKey(root+"owner") && PlayerPrefs.HasKey(root+"steam.host") &&
-                        !PlayerPrefs.HasKey(root+account))
-                        PlayerPrefs.SetString(root+account,PlayerPrefs.GetString(root+"steam.host"));
+                    if (SteamDiveLobby.HostConflict(DiveDisplay.SaveSlot,steam.Account) is string conflict)
+                    {
+                        Disconnect(conflict);
+                        return;
+                    }
                     if(!PlayerPrefs.HasKey(root+"owner")) PlayerPrefs.SetString(root+"owner",steam.Account);
                     local.Profile.Load(account);
                     PlayerPrefs.SetInt(InventoryKey + ".used", 1);
                     PlayerPrefs.Save();
                     boat.LoadHold(InventoryKey);
                     RestoreInventory(local, InventoryKey + ".steam.host");
-                    RegisterLocalHost("steam.host");
+                    RegisterLocalHost("steam."+steam.Account);
                 }
                 else
                 {
@@ -270,6 +272,7 @@ namespace BelowTheSurface.Multiplayer
                 SimulateWeather();
                 SimulateTools();
                 SimulateDive();
+                SimulateTides();
                 SimulateMigration();
             }
             if (!server)
@@ -280,6 +283,7 @@ namespace BelowTheSurface.Multiplayer
                 DisplayTools();
                 DisplayDive();
                 DisplayMigration();
+                DisplayTide();
             }
             if (enabled && steam)
             {
@@ -293,6 +297,7 @@ namespace BelowTheSurface.Multiplayer
         {
             ClearAtmosphere();
             DisposeStorms();
+            tideArt?.Dispose();
             giant?.Dispose();
             ReleaseContact();
             if (foam) Destroy(foam);

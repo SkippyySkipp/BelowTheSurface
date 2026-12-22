@@ -63,6 +63,7 @@ namespace BelowTheSurface.Player
         [SerializeField, Min(0f)] private float swimSpeed = 3.2f;
         internal float DriveBonus { get; set; }
         internal float FinMultiplier { get; set; } = 1f;
+        internal Vector3 Current;
         internal int DevSwimStep { get; set; }
         [SerializeField, Min(0f)] private float swimAcceleration = 8f;
         [SerializeField, Min(0f)] private float verticalSwimSpeed = 2.5f;
@@ -106,9 +107,26 @@ namespace BelowTheSurface.Player
         private float deckCorrection;
         private bool bootsPlanted;
         private Vector3 stance;
-        public bool OnDeck => groundPlatform && IsGrounded && !IsSwimming;
+        // A guarded jump keeps its platform for motion and replication, but never
+        // grants a second jump or grounded interaction while the boots are in the air.
+        internal bool Aboard => groundPlatform && !IsSwimming && !Climbing;
+        public bool OnDeck => Aboard && IsGrounded;
         private Vector3 previousPlatformPosition;
         private Quaternion previousPlatformRotation;
+
+        // The controller moves on simulation ticks. Keep the feet relative to the hull pose
+        // used for that step, so later draws and snapshots can follow the same plank.
+        // A vessel reset can move the hull before the player is placed. Never apply
+        // a teleport as camera motion while the old ground contact is still cached.
+        private bool Riding => Aboard &&
+            (groundPlatform.position - previousPlatformPosition).sqrMagnitude < 8f*8f;
+        internal Transform DeckFrame => Riding ? groundPlatform.transform : null;
+        internal Vector3 RiderPoint => Riding
+            ? Quaternion.Inverse(previousPlatformRotation) * (transform.position - previousPlatformPosition)
+            : transform.position;
+        internal Vector3 PhysicsPoint => Riding
+            ? groundPlatform.position + groundPlatform.rotation * RiderPoint
+            : transform.position;
         private int cursorLockFrame = -1;
         private bool menuOpen;
         private bool wantsCursorLock;
@@ -125,6 +143,7 @@ namespace BelowTheSurface.Player
         public void RestoreMotion(Vector3 point, Vector3 velocity, float fallSpeed, float groundedAge, float jumpAge, Rigidbody platform)
         {
             controller.enabled = false;
+            if (view && groundPlatform && !platform) view.localPosition = neutralEye;
             transform.position = point;
             controller.enabled = true;
             movementVelocity = velocity;
@@ -341,7 +360,7 @@ namespace BelowTheSurface.Player
             IsGrounded = false;
             lastJumpPressedTime = lastGroundedTime = float.NegativeInfinity;
             pitch = 18f;
-            if (view != null) view.localRotation = Quaternion.Euler(pitch, 0, 0);
+            if (view != null) view.SetLocalPositionAndRotation(neutralEye, Quaternion.Euler(pitch, 0, 0));
         }
 
         public void SetMenuOpen(bool open)
@@ -529,13 +548,14 @@ namespace BelowTheSurface.Player
             if (!OnDeck && IsNearBoat()) lastJumpPressedTime = float.NegativeInfinity;
             bool bufferedJump = simulationTime - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = simulationTime - lastGroundedTime <= coyoteTime;
-            var vessel = OnDeck && pressure ? pressure.Boat : null;
+            var vessel = Aboard && pressure ? pressure.Boat : null;
             bool guarded = vessel && vessel.TransitGuard && groundPlatform.transform == vessel.transform;
-            if (guarded) lastJumpPressedTime = float.NegativeInfinity;
-            if (bufferedJump && canJump && !guarded)
+            if (bufferedJump && canJump)
             {
                 verticalVelocity = Mathf.Sqrt(jumpHeight * 2f * gravity);
-                groundPlatform = null;
+                // ApplyPlatformMotion carries the full change of hull pose each tick,
+                // including acceleration and braking. Air control stays deck-relative.
+                if (!guarded) groundPlatform = null;
                 lastJumpPressedTime = float.NegativeInfinity;
                 lastGroundedTime = float.NegativeInfinity;
                 IsGrounded = false;
@@ -578,9 +598,13 @@ namespace BelowTheSurface.Player
                 }
             }
             Vector3 riding = transform.position + platformDelta;
-            CollisionFlags flags = controller.Move(Boats.DivingBell.Passage(transform.position, motion + Vector3.up * fall, CabinSeat));
+            // Rise and fall along the same deck normal as the rotating platform.
+            var jumpAxis = Aboard && !IsGrounded ? groundPlatform.rotation * Vector3.up : Vector3.up;
+            CollisionFlags flags = controller.Move(Boats.DivingBell.Passage(transform.position, motion + jumpAxis * fall, CabinSeat));
             if (OnDeck && pressure && !Carried && input.sqrMagnitude > .001f)
                 pressure.WalkDeck(Mathf.Min(planar.magnitude * stepSeconds, Vector3.Dot(transform.position-riding, desired.normalized)));
+            if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0f)
+                verticalVelocity = 0f;
             if ((flags & CollisionFlags.Below) != 0 && verticalVelocity < 0f)
                 verticalVelocity = -2f;
         }
@@ -687,6 +711,10 @@ namespace BelowTheSurface.Player
             // Scale only the active downward stroke, before terrain and pressure checks.
             // Keeping the bonus out of velocity prevents residual boost on release.
             Vector3 motion = movementVelocity * stepSeconds;
+            // Riding a stream requires an active stroke. Idle divers, rescues and grabs never drift.
+            if (Current.sqrMagnitude>0 && desiredVelocity.sqrMagnitude>.01f &&
+                !Boats.DivingBell.Sheltered(transform.position+Vector3.up*.8f))
+                motion+=Current*stepSeconds;
             if (weights && desiredVelocity.y < 0 && motion.y < 0 && pressure)
                 motion.y *= 1 + pressure.DescentBonus(pressure.ActiveWeights);
             SwimStep(motion);
@@ -712,10 +740,22 @@ namespace BelowTheSurface.Player
             float radius = Mathf.Max(0.08f, controller.radius * 0.8f);
             const float lift = .23f;
             // Probe the new contact point, not the previous frame's deck height.
+            bool deckJump = Aboard && !IsGrounded;
             Vector3 origin = transform.position + platformDelta + Vector3.up * (radius + lift);
             bool hitGround = Physics.SphereCast(origin, radius, Vector3.down, out RaycastHit hit,
                 groundProbeDistance + lift, EnvironmentMask, QueryTriggerInteraction.Ignore);
             hitGround &= hit.normal.y >= Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad) && verticalVelocity <= 0f;
+            if (deckJump)
+            {
+                // The normal ground probe and the seam fallback reach too high for
+                // landing. Keep the frame until real contact or a fall below deck.
+                hitGround &= hit.distance <= lift + controller.skinWidth + .035f;
+                if (!hitGround && (verticalVelocity > 0 || !controller.isGrounded))
+                {
+                    var feet = transform.position + platformDelta - groundPlatform.position;
+                    if (Vector3.Dot(feet,groundPlatform.rotation * Vector3.up) > -.25f) return;
+                }
+            }
             IsGrounded = verticalVelocity <= 0f && (controller.isGrounded || hitGround);
             if (IsGrounded)
                 lastGroundedTime = simulationTime;

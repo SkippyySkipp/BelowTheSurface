@@ -38,7 +38,7 @@ namespace BelowTheSurface.Multiplayer
         private float playback, holdStart, holdDuration, nextHold;
         private bool boarding;
         private float nextBoardRequest;
-        private Vector3 beforeStep, correction;
+        private Vector3 stepBack, correction;
         private bool stepped;
 
         private void UpdateBoardHold(bool held)
@@ -213,10 +213,11 @@ namespace BelowTheSurface.Multiplayer
             {
                 correction *= Mathf.Exp(-18f * Time.unscaledDeltaTime);
                 float remaining = Mathf.Clamp01((nextInput - Time.unscaledTime) / MovementStep);
-                local.Visuals.RenderOffset = Vector3.ClampMagnitude(correction +
-                    (beforeStep - local.Body.position) * remaining, .32f);
+                var offset = Vector3.ClampMagnitude(correction + stepBack * remaining, .32f);
+                var body = local.Motor.PhysicsPoint;
+                local.Visuals.PredictionOffset = DivingBell.Reconcile(body,body+offset,myId)-body;
             }
-            else local.Visuals.RenderOffset = Vector3.zero;
+            else local.Visuals.PredictionOffset = Vector3.zero;
             foreach (var pose in frame.divers)
             {
                 var avatar = local;
@@ -329,9 +330,11 @@ namespace BelowTheSurface.Multiplayer
             }
             if (unacknowledged.Count >= 120) unacknowledged.Dequeue();
             unacknowledged.Enqueue(input);
-            beforeStep = local.Body.position;
+            // Smooth only the player's stride. Hull travel is already interpolated every frame.
+            var start = local.Motor.PhysicsPoint;
             stepped = true;
             if (!local.Health.IsDead) Predict(input);
+            stepBack = start - local.Body.position;
             if (socket is SteamDiveChannel relay) relay.Send(SteamWorld.Movement(input),false);
             else Send(input);
             pendingJump = false;
@@ -571,8 +574,10 @@ namespace BelowTheSurface.Multiplayer
                     while (unacknowledged.Count > 0 && unacknowledged.Peek().sequence <= pose.acknowledged)
                         unacknowledged.Dequeue();
                     // Replay from the same point on the client's hull even while it trails the network pose.
-                    Vector3 prior = local.Body.position;
+                    Vector3 prior = local.Motor.PhysicsPoint;
                     Vector3 point = RenderPoint(pose, state);
+                    if (!warped && pose.health>0 && !local.Health.IsDead && !pose.onDeck)
+                        point = DivingBell.Reconcile(prior,point,myId);
                     local.Motor.RestoreMotion(point, pose.velocity, pose.fallSpeed, pose.groundedAge, pose.jumpAge,
                         pose.onDeck ? hull : null);
                     local.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake), pose.grip);
@@ -587,7 +592,6 @@ namespace BelowTheSurface.Multiplayer
                     }
                     else
                     {
-                        beforeStep += shift;
                         correction = Vector3.ClampMagnitude(correction - shift, .25f);
                     }
                     local.Motor.RestoreLook(facing, look);

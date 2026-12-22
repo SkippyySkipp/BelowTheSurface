@@ -40,6 +40,7 @@ namespace BelowTheSurface.Ocean
             }
         }
         private Material cycleSky, originalSky;
+        private OuterIsles isles;
         [Header("Submerged visibility")]
         [SerializeField] private AnimationCurve naturalLight = new(
             new Keyframe(0,1), new Keyframe(15,.94f), new Keyframe(40,.46f),
@@ -62,6 +63,7 @@ namespace BelowTheSurface.Ocean
         private float ambientIntensity;
         private Color initialEquator, initialGround;
         private static readonly int SurfaceLight = Shader.PropertyToID("_BTS_SurfaceLight");
+        private static readonly int NorthernReach = Shader.PropertyToID("_BTS_NorthernReach");
         private static readonly int SkyTint = Shader.PropertyToID("_BTS_SkyTint");
         private Quaternion sunRotation;
         private bool cycle;
@@ -476,6 +478,13 @@ namespace BelowTheSurface.Ocean
                     cameraData.antialiasing = quality == 2 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
                         quality == 1 ? AntialiasingMode.FastApproximateAntialiasing : originalAA;
                 UpdateDay(waveTime, underwater, depth, quality);
+                bool showCoast = !underwater && ocean && ocean.HasFloor && cycleSky;
+                Shader.SetGlobalFloat(NorthernReach,showCoast ? OuterIsles.Passage(viewer.position.z) : 0);
+                if (showCoast)
+                {
+                    isles ??= new OuterIsles();
+                    isles.Draw(viewer,ocean);
+                }
                 if(underwater && observer && observer.VoidWeight>0)
                 {
                     float shadow=observer.VoidWeight;
@@ -508,6 +517,8 @@ namespace BelowTheSurface.Ocean
 
         private void OnDisable()
         {
+            isles?.Dispose();
+            isles=null;
             if (shafts) Destroy(shafts);
             if (rain) Destroy(rain.gameObject);
             if (rainMaterial) Destroy(rainMaterial);
@@ -534,6 +545,7 @@ namespace BelowTheSurface.Ocean
                     Destroy(surfaceGrade);
                 }
                 Shader.SetGlobalVector(SurfaceLight, Vector4.zero);
+                Shader.SetGlobalFloat(NorthernReach,0);
                 Shader.SetGlobalTexture("_BTS_Banks", null);
                 RestoreSurfaceLighting();
                 RenderSettings.ambientEquatorColor = initialEquator;

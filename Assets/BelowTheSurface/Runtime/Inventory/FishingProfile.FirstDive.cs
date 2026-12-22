@@ -18,8 +18,8 @@ namespace BelowTheSurface.Inventory
         private const int PassageMask = 15 << 24;
         internal int Destination => (Guide >> 24) & 15;
         internal bool OnDeck => motor && motor.OnDeck;
-        // The winch starts braking on the first stroke. At the 11 m/s limit the
-        // hull coasts another 8.6 m, leaving just over half a second to react.
+        // A four-second drop at the 11 m/s cap carries the hull another 8.8 m.
+        // Leave room for the player to react before starting the winch.
         internal const int DropLead = 16;
         internal bool TryPassage(out Vector3 site, out int distance)
         {

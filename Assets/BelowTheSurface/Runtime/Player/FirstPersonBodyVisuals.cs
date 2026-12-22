@@ -245,8 +245,10 @@ namespace BelowTheSurface.Player
             palette.SetPixel(index, 0, color);
         }
 
-        internal Vector3 RenderOffset;
+        internal Vector3 PredictionOffset;
+        private Vector3 RenderOffset;
         private Vector3 renderedPosition;
+        private Transform smoothingDeck;
         private bool smoothingGuest;
 
         private SuitCatalog.Suit worn;
@@ -342,6 +344,26 @@ namespace BelowTheSurface.Player
         int appliedFov;
         float handFraming=1;
 
+        private void UpdateRide(float dt)
+        {
+            var deck = movement.DeckFrame;
+            Vector3 point = movement.RiderPoint;
+            // Host-side guests move on receipt of input. Filter their walking in deck
+            // metres, never the motion of the boat or a transition between platforms.
+            if (ThirdPerson && movement.ServerControlled)
+            {
+                if (!smoothingGuest || smoothingDeck != deck || movement.Climbing ||
+                    (renderedPosition - point).sqrMagnitude > 1)
+                    renderedPosition = point;
+                smoothingGuest = true;
+                smoothingDeck = deck;
+                point = renderedPosition = Vector3.Lerp(renderedPosition,point,1 - Mathf.Exp(-26 * dt));
+            }
+            else smoothingGuest = false;
+            if (deck) point = deck.position + deck.rotation * point;
+            RenderOffset = point - transform.position + PredictionOffset;
+        }
+
         private void LateUpdate()
         {
             if(!ThirdPerson && !movement.RemoteAvatar && !movement.ServerControlled && view &&
@@ -356,15 +378,7 @@ namespace BelowTheSurface.Player
                 }
             }
             float dt = Time.deltaTime;
-            // On a player host, remote motors advance only when input arrives.
-            if (ThirdPerson && movement.ServerControlled)
-            {
-                if (!smoothingGuest || movement.Climbing || (renderedPosition - transform.position).sqrMagnitude > 1)
-                    renderedPosition = transform.position;
-                smoothingGuest = true;
-                renderedPosition = Vector3.Lerp(renderedPosition, transform.position, 1 - Mathf.Exp(-26 * dt));
-                RenderOffset = renderedPosition - transform.position;
-            }
+            UpdateRide(dt);
             if (!movement.Replica && interaction)
                 ObserveAction(interaction.ActionSequence, interaction.LastMotion, interaction.Intake, interaction.PickUpLocal);
             UpdateSuit();

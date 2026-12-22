@@ -63,7 +63,7 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private Vector3 vacuumMount = new(-.65f, 1.06f, -2.54f);
         // Transient, observer-only impressions. Never saved or used for physics.
         internal float VoidWeight;
-        internal string StrangeEcho;
+        internal string StrangeEcho, TideReading;
         internal bool DepthEcho;
         internal bool VacuumTaken;
         internal bool ChamberHose;
@@ -649,11 +649,11 @@ namespace BelowTheSurface.Inventory
         internal bool HasSeen(string id) => data.giants.Contains(id);
         internal IReadOnlyList<string> Giants => data.giants;
         internal void ReceiveGiants(string[] ids) => data.giants = ids == null ? new() : new(ids);
-        internal bool Sight(Ocean.ColossusCatalog.Species animal)
+        internal bool Sight(Ocean.ColossusCatalog.Species animal,float multiplier=1)
         {
             if (OnlineCargo != null || data.giants.Contains(animal.id)) return false;
             data.giants.Add(animal.id);
-            data.balance += animal.reward;
+            data.balance += Mathf.RoundToInt(animal.reward*multiplier);
             Save();
             Sold?.Invoke();
             return true;

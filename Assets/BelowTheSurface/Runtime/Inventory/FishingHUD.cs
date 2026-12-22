@@ -1047,7 +1047,8 @@ namespace BelowTheSurface.Inventory
         private string DiveRegion()
         {
             if (profile.StrangeEcho!=null) return profile.StrangeEcho;
-            if (motor.OnDeck && profile.TryPassage(out var site, out _))
+            if (profile.TideReading!=null) return profile.TideReading;
+            if (motor.OnDeck && profile.TryPassage(out var site, out int distance) && distance<=FishingProfile.DropLead)
             {
                 float floor = site.y - Seafloor.Height(site);
                 return $"Dive site   ·   {BiomeCatalog.Current.At(floor).title}   ·   ~{floor:0} m deep";

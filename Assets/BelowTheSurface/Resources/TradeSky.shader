@@ -15,6 +15,7 @@ Shader "BelowTheSurface/TradeSky"
             float4 _SkyClock; // seconds, daylight, twilight, storm
             float3 _ToSun;
             float3 _Horizon, _Zenith;
+            #include "../Shaders/PolarLight.hlsl"
             struct Varyings { float4 clipPos:SV_POSITION; float3 ray:TEXCOORD0; };
             Varyings Vert(float3 p:POSITION)
             {
@@ -53,6 +54,16 @@ Shader "BelowTheSurface/TradeSky"
                 float seed = Hash(floor(star));
                 float sparkle = saturate(1-length(frac(star)-.5)*4);
                 sky += step(.981,seed)*sparkle*(.62+.3*sin(t*1.8+seed*737))*(1-day)*(1-dusk)*(1-storm)*smoothstep(.04,.32,h);
+
+                // Two slowly folding curtains behind the cloud banks.
+                float polar=_BTS_NorthernReach*(1-day)*(1-dusk)*(1-storm);
+                if(polar>.001 && h>.045)
+                {
+                    float ripple=Noise(plane*float2(6,2)+float2(t*.042,0));
+                    float fine=Noise(plane*float2(46,3)+float2(t*.13,0));
+                    float rays=smoothstep(.05,.97,ripple*.71+fine*.45);
+                    sky+=PolarCurtain(plane,h,t,ripple)*polar*(.34+rays);
+                }
 
                 // High cloud cover gradually closes the gaps between the two banks.
                 float2 p = plane*3.4+t*float2(.033,.01);

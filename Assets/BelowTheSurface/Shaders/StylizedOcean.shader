@@ -51,6 +51,7 @@ Shader "BelowTheSurface/StylizedOcean"
             SAMPLER(sampler_BreakerFoam);
             float4 _BTS_SurfaceLight; // day, dusk, storm, cycle active
             float3 _BTS_SkyTint;
+            #include "PolarLight.hlsl"
             TEXTURE2D(_BTS_Banks);
             SAMPLER(sampler_BTS_Banks);
             float _BTS_Underwater;
@@ -338,6 +339,12 @@ Shader "BelowTheSurface/StylizedOcean"
                     highSky *= 1-.66h*gale;
                     skyReflection = lerp(_BTS_SkyTint,highSky,saturate(ray.y*1.56h));
                     skyReflection += bank.a * (.12h+.42h*bank.r) * _BTS_SkyTint;
+                    half polar = _BTS_NorthernReach*(1-day)*(1-dusk)*(1-gale);
+                    if (polar > .001h)
+                    {
+                        float2 field = ray.xz/(.24+ray.y);
+                        skyReflection += PolarCurtain(field,ray.y,_OceanTime,.5)*polar*(.88h-.65h*bank.a);
+                    }
                     skyReflection *= .86h;
                     half crestLight = smoothstep(.26h,.72h,glow)*sunlight;
                     water *= lerp(half3(.72,1.09,1.29),half3(.76,1.36,1.21),crestLight)*illumination;

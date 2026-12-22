@@ -19,6 +19,7 @@ namespace BelowTheSurface.Boats
         internal float PassageSpeed => passageSpeed;
         [SerializeField, Min(.1f)] float acceleration=3.1f, deceleration=7;
         private float forwardSpeed;
+        private float dropSpeed = -1f;
         internal void EnableDrift(BoatPrefab boat)
         {
             expedition = boat;
@@ -132,15 +133,41 @@ namespace BelowTheSurface.Boats
             Vector3 next = Vector3.Lerp(body.position, target, blend);
             if (expedition)
             {
-                // Weighing anchor starts the passage. Brake as soon as the crew drops it.
-                bool cruise = expedition.Underway && expedition.AllAboard && expedition.AnchorDown == 0 && !expedition.Bell.Out;
-                float targetSpeed = cruise ? expedition.SpeedAt(expedition.Installed) : 0;
-                forwardSpeed = expedition.AnchorDown >= 1 || expedition.Uncrewed ? 0 :
-                    Mathf.MoveTowards(forwardSpeed, targetSpeed, (cruise ? acceleration : deceleration) * Time.fixedDeltaTime);
+                UpdatePassageSpeed(Time.fixedDeltaTime);
                 next += Vector3.forward * (forwardSpeed * Time.fixedDeltaTime);
             }
             body.MovePosition(next);
             body.MoveRotation(Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend));
+        }
+
+        private void UpdatePassageSpeed(float dt)
+        {
+            float down = expedition.AnchorDown;
+            bool dropping = expedition.Underway && down > 0 && down < 1 && expedition.WinchDirection > 0;
+            if (!dropping) dropSpeed = -1f;
+            if (expedition.Uncrewed || down >= 1 || expedition.WinchDirection < 0 || (down > 0 && !dropping))
+            {
+                forwardSpeed = 0;
+                return;
+            }
+
+            if (!expedition.AllAboard || expedition.Bell.Out || !expedition.Underway)
+            {
+                forwardSpeed = Mathf.MoveTowards(forwardSpeed,0,deceleration*dt);
+                return;
+            }
+            if (dropping)
+            {
+                // Brake hardest at first, then coast until the last link pays out.
+                // The curve averages 20% of entry speed over a complete stroke.
+                if (dropSpeed < 0) dropSpeed = forwardSpeed;
+                float left = 1-down;
+                float squared = left*left;
+                float coast = dropSpeed * left * (.1f + .9f*squared*squared);
+                forwardSpeed = Mathf.Min(forwardSpeed,coast);
+                return;
+            }
+            forwardSpeed = Mathf.MoveTowards(forwardSpeed,expedition.SpeedAt(expedition.Installed),acceleration*dt);
         }
 
         private void FixedUpdate()

@@ -49,6 +49,8 @@ public class FleetCheck : MonoBehaviour
         if (!ok) { fails++; Debug.LogError("FLEET FAIL "+what); }
     }
     void Update(){ if(++tick>3700)EditorApplication.Exit(3); }
+    System.Action inspectRide;
+    void LateUpdate() => inspectRide?.Invoke();
 
     sealed class Loopback : IDiveChannel
     {
@@ -240,6 +242,9 @@ public class FleetCheck : MonoBehaviour
         var profile=FindAnyObjectByType<FishingProfile>();
         var motor=profile.GetComponent<BoatTestPlayer>();
         var interaction=profile.GetComponent<DiveInteraction>();
+        var promptLabel=(UnityEngine.UI.Text)Read(interaction,"prompt");
+        Check(promptLabel.font==Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") &&
+              promptLabel.fontStyle==FontStyle.Bold && promptLabel.resizeTextForBestFit,"bold HUD interaction font");
         var boat=profile.Boat;
         var hull=boat.transform;
         var body=boat.GetComponent<Rigidbody>();
@@ -286,7 +291,9 @@ public class FleetCheck : MonoBehaviour
         Check(firstSeed==Seafloor.WorldSeed(worldKey) && firstSeed!=Seafloor.WorldSeed(worldKey+"2"),"save seed");
         PlayerPrefs.DeleteKey(worldKey+".shelfSeed");PlayerPrefs.DeleteKey(worldKey+"2.shelfSeed");
         var cam=Camera.main;
-        var rt=new RenderTexture(1360,800,24,RenderTextureFormat.DefaultHDR);
+        // Render the daylight and dusk review PNGs in display space.
+        var rt=new RenderTexture(1360,800,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+        PassageBuoys passagePreview=null;
         void Picture(string file,Vector3 position,Vector3 aim,float fov)
         {
             var r=cam.transform.rotation;var p=cam.transform.position;float angle=cam.fieldOfView;
@@ -297,7 +304,13 @@ public class FleetCheck : MonoBehaviour
             if(!file.StartsWith("Lamp"))foreach(var part in renderers)part.enabled=false;
             cam.targetTexture=rt;cam.fieldOfView=fov;
             cam.transform.position=hull.TransformPoint(position);
-            cam.transform.LookAt(hull.TransformPoint(aim),hull.up);
+            cam.transform.LookAt(hull.TransformPoint(aim),file.StartsWith("Vista")?Vector3.up:hull.up);
+            if(file.StartsWith("Passage")) passagePreview.Chart(cam,boat,OceanRenderer.Active,profile.Destination);
+            if(file.StartsWith("Vista"))
+            {
+                Call(OceanRenderer.Active,"LateUpdate");
+                Call(env,"LateUpdate");
+            }
             if(file.StartsWith("Encounter"))Call(env,"LateUpdate");
             cam.Render();
             RenderTexture.active=rt;
@@ -308,6 +321,52 @@ public class FleetCheck : MonoBehaviour
             cam.transform.SetPositionAndRotation(p,r);cam.fieldOfView=angle;
             foreach(var part in renderers)part.enabled=true; foreach(var sign in signs)sign.enabled=true;
         }
+        Check(OuterIsles.Passage(0)==0 && OuterIsles.Passage(580)>.25f &&
+            OuterIsles.Passage(1200)>.9f && OuterIsles.Passage(10000)==1,"horizon progression");
+        foreach(var vista in new[]{("Aft",5f,11f),("Inlet",36f,11.5f),("Light",550f,14f),("Beacon",550f,18.47f),
+            ("Starboard",12f,14f),("Port",32f,14f),("Divide",825f,13f),("Summits",1460f,13f),
+            ("Launch",32f,14f),("Arches",540f,15.4f),("Alpine",1320f,14f),
+            ("Sunset",1810f,17.87f),("Ice",2850f,13f),("Polar",2850f,23.5f)})
+        {
+            yield return null;
+            bool deck=vista.Item1 is "Aft" or "Inlet" or "Port" or "Starboard" or "Divide" or "Summits";
+            var from=new Vector3(0,deck?2.05f:3.8f,vista.Item2);
+            Vector3 direction=vista.Item1 switch
+            {
+                "Aft" => new Vector3(0,-.038f,-1),
+                "Inlet" => new Vector3(0,-.038f,1),
+                "Starboard" => new Vector3(1,.043f,-.18f),
+                "Port" => new Vector3(-1,.055f,-.79f),
+                "Divide" => new Vector3(1,.12f,.24f),
+                "Summits" => new Vector3(-1,.19f,.48f),
+                "Light" or "Beacon" => new Vector3(-1,.145f,.34f),
+                _ => new Vector3(0,.077f,1)
+            };
+            env.SetHour(OceanRenderer.Active,vista.Item3);
+            Picture("Vista"+vista.Item1,hull.InverseTransformPoint(from),
+                hull.InverseTransformPoint(from+direction),deck?72:55);
+        }
+        var isles=Read(env,"isles");
+        var ridges=(Mesh[])Read(isles,"mountains");
+        var shores=(Mesh[])Read(isles,"shores");
+        var saddles=(Mesh[])Read(isles,"saddles");
+        var islands=ridges.Concat(saddles).Concat(shores).ToArray();
+        Check(saddles.Length==3 && saddles.All(m=>m.GetIndexCount(0)<4000),"distant mountain passes use simplified meshes");
+        Check(ridges.Length==6 && shores.Length==8 && islands.All(m=>m && m.subMeshCount==1 &&
+            m.vertexCount>0 && m.GetIndexCount(0)>0 && !m.isReadable),"coastline uses shared, single-surface GPU meshes");
+        Check(islands.All(m=>m.GetIndexCount(0)<=48000 && m.vertexCount<=12000),"island mesh budgets");
+        Debug.Log($"ISLES {islands.Length} meshes, largest {islands.Max(m=>m.vertexCount)} vertices, {islands.Max(m=>m.GetIndexCount(0))/3} triangles, lighthouse {shores[0].GetIndexCount(0)/3} triangles");
+        env.SetHour(OceanRenderer.Active,15.65f);
+        Call(OceanRenderer.Active,"LateUpdate");
+        Call(env,"LateUpdate");
+        foreach(var label in new[]{"TradeSky","OuterIsles"})
+        {
+            var shader=Resources.Load<Shader>(label);
+            Check(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),"surface shader "+label);
+        }
+        var seaShader=Shader.Find("BelowTheSurface/StylizedOcean");
+        Check(seaShader && seaShader.isSupported && !ShaderUtil.ShaderHasError(seaShader),"aurora reflections");
+        yield return null;
         void Move(Vector2 dir){motor.StepNetworkInput(dir,0,hull.eulerAngles.y,0,false,1f/30);}
         void Stand(float x,float z)
         {
@@ -382,7 +441,7 @@ public class FleetCheck : MonoBehaviour
         {
             navigator.Tick(true,profile,profile.GetComponent<PlayerInventory>(),profile.GetComponent<PlayerVitals>(),
                 FindAnyObjectByType<FishSchool>(),motor.View,UnityEngine.InputSystem.Key.E,UnityEngine.InputSystem.Key.J);
-            Check((string)Read(navigator,"header")==expected && Read(navigator,"waterMark")!=null,
+            Check((string)Read(navigator,"header")==expected,
                 $"passage {expected} vs {Read(navigator,"header")} on deck {motor.OnDeck}");
         }
         boat.AnchorDown=1;
@@ -391,10 +450,21 @@ public class FleetCheck : MonoBehaviour
         Check(profile.Destination==1,"tutorial restart preserves marked site");
         float dockZ=Shelf(1,launch.x);
         var targetPoint=new Vector3(launch.x,launch.y,dockZ);
+        passagePreview=(PassageBuoys)Read(navigator,"buoys");
+        Picture("PassageApproach",hull.InverseTransformPoint(targetPoint+new Vector3(0,2.1f,-48)),
+            hull.InverseTransformPoint(targetPoint+Vector3.up*1.25f),58);
         Picture("PassageBuoys",hull.InverseTransformPoint(targetPoint+new Vector3(0,2.1f,-18)),
             hull.InverseTransformPoint(targetPoint+Vector3.up*1.25f),58);
         var nearBuoy=targetPoint+Vector3.left*PassageBuoys.Clearance(boat);
-        // Camera.Render consumes the render-only submission. Submit the same pair for the detail view.
+        // Put an opaque wall halfway between the camera and the port buoy.
+        var screenWall=GameObject.CreatePrimitive(PrimitiveType.Cube);
+        screenWall.transform.position=targetPoint+new Vector3(-PassageBuoys.Clearance(boat)*.5f,1.5f,-9);
+        screenWall.transform.localScale=new Vector3(2.5f,5,.2f);
+        Picture("PassageOcclusion",hull.InverseTransformPoint(targetPoint+new Vector3(0,2.1f,-18)),
+            hull.InverseTransformPoint(targetPoint+Vector3.up*1.25f),58);
+        screenWall.SetActive(false);
+        Destroy(screenWall);
+        // Camera.Render consumes the render-only submission. Submit the same buoy for the detail view.
         CheckRoute("SAIL TO DEEPER WATER");
         var markers=Read(navigator,"buoys");
         var beaconMesh=(Mesh)Read(markers,"buoy");
@@ -413,10 +483,11 @@ public class FleetCheck : MonoBehaviour
         Call(env,"LateUpdate");
         boat.AnchorDown=0;
         CheckRoute("UNDER WAY");
+        Check(!((string)Read(navigator,"copy")).Contains("Anchor in"),"no distant countdown");
         body.position=hull.position=targetPoint-Vector3.forward*(FishingProfile.DropLead+3);
         Stand(0,-1.42f);
         CheckRoute("GET READY TO ANCHOR");
-        Check((string)Read(navigator,"sailingCue")=="ANCHOR IN   3 m","countdown to drop cue");
+        Check(((string)Read(navigator,"copy")).Contains("Anchor in 3 m"),"countdown to drop cue");
         boat.AnchorDown=1;
         Call(profile,"TrackDive");
         Check(profile.Destination==1,"stopping early keeps the course");
@@ -424,8 +495,12 @@ public class FleetCheck : MonoBehaviour
         body.position=hull.position=targetPoint-Vector3.forward*(FishingProfile.DropLead-.1f);
         Stand(0,-1.42f);
         CheckRoute("DROP ANCHOR NOW");
+        Picture("VistaRail",new Vector3(-.49f,1.45f,.39f),new Vector3(.51f,1.36f,.16f),66);
+        Picture("VistaBow",new Vector3(0,1.76f,.6f),new Vector3(-1,1.72f,.87f),63);
         Picture("PassageAboard",hull.InverseTransformPoint(motor.View.position),
             hull.InverseTransformPoint(targetPoint+Vector3.up*1.64f),63);
+        Destroy(rt);
+        rt=new RenderTexture(1360,800,24,RenderTextureFormat.DefaultHDR);
         Check((int)Read(navigator,"soundedFor")==1,"arrival bell");
         boat.WinchDirection=1;
         boat.AnchorDown=.4f;
@@ -440,6 +515,7 @@ public class FleetCheck : MonoBehaviour
         Check(profile.Destination==0,"mooring completes course");
         body.position=hull.position=launch;
         Physics.SyncTransforms();
+        Check(!motor.DeckFrame && motor.PhysicsPoint==motor.transform.position,"hull warp does not drag the view");
         profile.Load(null);
         profile.AdjustDevCash(850000);
         profile.AdjustDevCash(250000);
@@ -723,10 +799,10 @@ public class FleetCheck : MonoBehaviour
         for(int frame=0;frame<100;frame++)
         {
             boat.Uncrewed=false;
-            boat.AllAboard=motor.OnDeck;
+            boat.AllAboard=motor.Aboard;
             yield return null;
-            motor.StepNetworkInput(Vector2.right,0,hull.eulerAngles.y,0,true,1f/30);
-            if(!motor.OnDeck && stayedOnBoard)
+            motor.StepNetworkInput(Vector2.right,0,hull.eulerAngles.y,0,frame==12,1f/30);
+            if(!motor.Aboard && stayedOnBoard)
             {
                 Debug.Log("Lost ride "+frame+" "+hull.InverseTransformPoint(motor.transform.position)+" fall "+motor.FallSpeed);
                 stayedOnBoard=false;
@@ -734,11 +810,99 @@ public class FleetCheck : MonoBehaviour
         }
         Check((float)Read(boat.GetComponent<BoatController>(),"forwardSpeed")>6.9f &&
             (float)Read(boat,"spin")>.2f,"powered travel and wash");
+        // Sample the actual camera after animation, including frames between movement inputs.
+        Time.captureDeltaTime=1f/90;
+        motor.RestoreMotion(body.position+body.rotation*Vector3.up*.113f,Vector3.zero,0,1,1,body);
+        motor.SetNetworkState(false,true,0);
+        Move(Vector2.zero);
+        var eyeRest=(Vector3)Read(visuals,"cameraRest");
+        var planted=motor.RiderPoint;
+        float eyeSlip=0, capsuleLag=0, snapshotSlip=0;
+        int rideSamples=0;
+        inspectRide=()=>
+        {
+            Vector3 foot=motor.View.position-motor.transform.TransformVector(eyeRest);
+            Vector3 expected=hull.position+hull.rotation*planted;
+            eyeSlip=Mathf.Max(eyeSlip,Vector3.ProjectOnPlane(foot-expected,Vector3.up).magnitude);
+            capsuleLag=Mathf.Max(capsuleLag,Vector3.Distance(motor.transform.position,expected));
+            snapshotSlip=Mathf.Max(snapshotSlip,Vector3.ProjectOnPlane(motor.PhysicsPoint-(body.position+body.rotation*planted),Vector3.up).magnitude);
+            rideSamples++;
+        };
+        for(int frame=0;frame<72;frame++)
+        {
+            boat.Uncrewed=false;
+            boat.AllAboard=true;
+            yield return null;
+            if(frame%3==2) Move(Vector2.zero);
+        }
+        inspectRide=null;
+        Time.captureDeltaTime=1f/30;
+        Debug.Log($"RIDE {rideSamples} samples, raw {capsuleLag:F4}m eye {eyeSlip:F4}m snapshot {snapshotSlip:F4}m");
+        Check(rideSamples>=70 && motor.OnDeck && eyeSlip<.025f && snapshotSlip<.025f,"stable ride between simulation steps");
+        var drive=boat.GetComponent<BoatController>();
+        float CruiseSpeed() => (float)Read(drive,"forwardSpeed");
+        // Jump once at cruising speed and once while the anchor is slowing the hull.
+        float cruiseZ=body.position.z;
+        float peakJump=0, slipJump=0;
+        bool coasted=true, keptRider=true;
+        float beforeDrop=0;
+        for(int frame=0;frame<150;frame++)
+        {
+            boat.Uncrewed=false;
+            boat.AllAboard=motor.Aboard;
+            if(frame>=30)
+            {
+                if(frame==30) beforeDrop=body.position.z;
+                boat.WinchDirection=1;
+                boat.AnchorDown=(frame-29)/121f;
+            }
+            yield return null;
+            motor.StepNetworkInput(Vector2.zero,0,hull.eulerAngles.y,0,frame==0 || frame==36,1f/30);
+            if(frame==0 || frame==36)
+                Check(!motor.IsGrounded && motor.Aboard && motor.FallSpeed>0,"deck jump starts "+frame);
+            if(frame==7)
+            {
+                // Replay the same airborne reference frame a guest receives.
+                var airPoint=motor.PhysicsPoint;
+                motor.RestoreMotion(airPoint,motor.Velocity,motor.FallSpeed,motor.GroundedAge,motor.JumpAge,body);
+                motor.SetNetworkState(false,false,0);
+            }
+            if(frame==29 || frame==65) Check(motor.OnDeck,"lands back on deck "+frame);
+            peakJump=Mathf.Max(peakJump,motor.RiderPoint.y-planted.y);
+            slipJump=Mathf.Max(slipJump,Vector3.ProjectOnPlane(motor.RiderPoint-planted,Vector3.up).magnitude);
+            keptRider &= motor.Aboard && !motor.IsSwimming;
+            if(frame>=30) coasted &= CruiseSpeed()>0;
+        }
+        Debug.Log($"SAILING jump height {peakJump:F3}, deck slip {slipJump:F3}, cruise {beforeDrop-cruiseZ:F3}, coast {body.position.z-beforeDrop:F3}");
+        Check(keptRider && peakJump>.8f && peakJump<1.4f && slipJump<.12f && beforeDrop-cruiseZ>6,"jump travels with hull");
+        Check(coasted && CruiseSpeed()<.2f && body.position.z-beforeDrop>3 && body.position.z-beforeDrop<FishingProfile.DropLead,"coast through last anchor link");
         boat.Storage.propellers=0;
         Check(torso.enabled && torso.shadowCastingMode!=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly,"chest restored on deck");
         Check(body.position.z-launch.z>11 && stayedOnBoard && motor.OnDeck,"sail under load "+(body.position.z-launch.z)+" aboard "+motor.OnDeck);
         boat.AnchorDown=1;
         boat.Underway=false;
+        boat.WinchDirection=0;
+        yield return null;
+        float mooredZ=body.position.z;
+        Check(CruiseSpeed()==0,"stopped at full drop");
+        boat.WinchDirection=-1;
+        for(int frame=1;frame<=20;frame++)
+        {
+            boat.AnchorDown=1-frame/21f;
+            boat.Uncrewed=false;
+            boat.AllAboard=true;
+            yield return null;
+            Move(Vector2.zero);
+        }
+        Check(CruiseSpeed()==0 && Mathf.Abs(body.position.z-mooredZ)<.001f,"stationary through last reel stroke");
+        boat.AnchorDown=0;
+        boat.WinchDirection=0;
+        boat.Underway=boat.AllAboard=true;
+        boat.Uncrewed=false;
+        yield return null;
+        Check(CruiseSpeed()>0,"drive resumes at full raise");
+        boat.Underway=false;
+        boat.AnchorDown=1;
         yield return null;
         body.position=hull.position=launch;
         Physics.SyncTransforms();
@@ -908,7 +1072,27 @@ public class FleetCheck : MonoBehaviour
                 }
                 float savedTarget=b.Target;
                 b.Target=185;
-                Pose(200);
+                void TestShell(float depth)
+                {
+                    Pose(depth);
+                    var shell=(MeshCollider)Read(b,"envelope");
+                    foreach(var sector in new[]{3,6,10,13,8,-1,-2})
+                    {
+                        Vector3 axis = sector==-1 ? Vector3.up : sector==-2 ? Vector3.down :
+                            Quaternion.Euler(0,sector*22.5f,0)*Vector3.forward;
+                        Vector3 origin=b.Point(boat,Vector3.zero);
+                        Vector3 ray=b.Point(boat,axis)-origin;
+                        Check(shell.Raycast(new Ray(origin+ray*6,-ray),out var hit,3) &&
+                            Mathf.Abs(hit.distance-1.515f)<.05f,"outside shell "+sector+" at "+depth);
+                        Check(shell.Raycast(new Ray(origin,ray),out hit,5),"inside shell "+sector);
+                        var start=origin+ray*6-Vector3.up*.8f;
+                        var finish=origin+ray*3-Vector3.up*.8f;
+                        Check(DivingBell.Reconcile(start,finish,2)==start && DivingBell.Reconcile(finish,start,1)==finish,
+                            "two-way shell reconciliation "+sector);
+                    }
+                }
+                TestShell(15);
+                TestShell(200);
                 Write(b,"nextRefresh",0f);
                 b.Display(boat);
                 Check(((UnityEngine.UI.Text)Read(b,"targetLabel")).text=="185 m" &&
@@ -990,11 +1174,11 @@ public class FleetCheck : MonoBehaviour
                     var travel=new Vector2(axis.x,axis.z);
                     for(int j=0;j<32;j++)Move(travel);
                     var exit=b.Local(boat,motor.transform.position);
-                    Check(motor.IsSwimming && exit.magnitude>4.65f,"exit port "+port+" "+exit);
+                    Check(!motor.IsSwimming && exit.magnitude<4.25f && exit.magnitude>3.6f,"blocked exit port "+port+" "+exit);
                     Place(axis*5.8f-Vector3.up*.16f);
                     for(int j=0;j<30;j++)Move(-travel);
                     var entry=b.Local(boat,motor.transform.position);
-                    Check(!motor.IsSwimming && entry.magnitude<3.95f,"enter port "+port+" "+entry);
+                    Check(motor.IsSwimming && entry.magnitude>4.65f && entry.magnitude<5.2f,"blocked entry port "+port+" "+entry);
                 }
 
                 Place(new Vector3(.64f,-.43f,-2.27f));
@@ -1545,6 +1729,181 @@ public class FleetCheck : MonoBehaviour
         Check(shipCopy.Installed==1,"propellers survive reload");
         PlayerPrefs.DeleteKey(key+".cargo");
         Destroy(shipCopy.gameObject);
+        // Exercise catalog extensions, catches and one-time claims using a transient profile.
+        profile.Load(null);
+        profile.SetDevLevel(50);
+        profile.EquipSuit(profile.Catalog.suits.Last().id);
+        motor.SetNetworkState(true,false,0);
+        var diverTide=Read(session,"local");
+        var events=OceanEvents.Load();
+        var tideRandom=UnityEngine.Random.state;
+        UnityEngine.Random.InitState(4451);
+        var emptyGuide=new FirstDive();
+        emptyGuide.Tick(true,profile,pack,profile.GetComponent<PlayerVitals>(),surveySchool,motor.View,
+            UnityEngine.InputSystem.Key.E,UnityEngine.InputSystem.Key.J);
+        var localBuoys=(PassageBuoys)Read(emptyGuide,"buoys");
+        var savedEye=cam.transform.position;
+        var seaForBuoys=OceanRenderer.Active;
+        // Look from a later shelf even with no route or matching suit selected.
+        foreach(int level in new[]{1,8,26})
+        {
+            float x=hull.position.x;
+            var stop=new Vector3(x,seaForBuoys.Settings.waterLevel,Seafloor.ShelfCenter(seaForBuoys.FloorSeed,level,x));
+            cam.transform.position=stop+Vector3.up*2;
+            Check(profile.Destination==0 && localBuoys.Chart(cam,boat,seaForBuoys,0)==1,
+                "one nearby buoy without a destination "+level);
+            cam.transform.position=stop+Vector3.down*37;
+            Check(localBuoys.Chart(cam,boat,seaForBuoys,0)==0,"no distant underwater beacons "+level);
+            cam.transform.position=stop-Vector3.forward*52+Vector3.up*2;
+            Check(localBuoys.Chart(cam,boat,seaForBuoys,0)==1,"early buoy sighting from the deck "+level);
+            Check(localBuoys.Chart(cam,boat,seaForBuoys,level)==1,"one buoy with an active route "+level);
+            cam.transform.position=stop-Vector3.forward*65;
+            Check(localBuoys.Chart(cam,boat,seaForBuoys,level)==0,"no distant route buoys "+level);
+        }
+        cam.transform.position=savedEye;
+        Check(PassageBuoys.ModelOpacity(64)==0 && PassageBuoys.ModelOpacity(56)==.5f &&
+            PassageBuoys.ModelOpacity(48)==1,"early surface buoy fade");
+        Check(PassageBuoys.ModelOpacity(36,10)==0 && PassageBuoys.ModelOpacity(30,10)==.5f &&
+            PassageBuoys.ModelOpacity(24,10)==1,"short underwater buoy fade");
+        emptyGuide.Dispose();
+        var finds=Resources.Load<GameObject>("Tides/Relics").GetComponentsInChildren<MeshFilter>().ToDictionary(x=>x.name,x=>x.sharedMesh);
+        foreach(string name in new[]{"Freight","Cask","Wreckage","Geode","Colony"})
+        {
+            var near=finds[name];
+            var far=finds[name+"Far"];
+            Check(far.GetIndexCount(0)*3<near.GetIndexCount(0),"reduced distant geometry "+name);
+            foreach(var mesh in new[]{near,far})
+            {
+                Check(mesh.subMeshCount==1 && mesh.bounds.size.y>.45f && mesh.bounds.size.y<2 &&
+                    mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Color) &&
+                    mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent) &&
+                    mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0),"event art "+mesh.name);
+            }
+        }
+        foreach(string map in new[]{"Pigment","Relief","Surface"})
+            Check(Resources.Load<Texture2D>("Discoveries/"+map)!=null,"event texture "+map);
+        foreach(string name in new[]{"Plume","Salvage"})
+            Check(Resources.Load<Shader>("Tides/"+name).isSupported,"event shader "+name);
+        // Capture all five with the runtime material, away from earlier submissions this frame.
+        using(var showcase=new TideVisual())
+        {
+            var origin=hull.position+new Vector3(0,-37,-81);
+            var material=(Material)Read(showcase,"paint");
+            material.SetColor("_Tint",new Color(.47f,.91f,1));
+            var properties=new MaterialPropertyBlock();
+            var render=new RenderParams(material){matProps=properties};
+            void Show(string model,float x,float z,float yaw)
+            {
+                properties.SetVector("_Find",new Vector4(model=="Colony"?1:0,model=="Geode"?1:0,1,0));
+                var matrix=Matrix4x4.TRS(origin+new Vector3(x,0,z),Quaternion.Euler(0,yaw,0),Vector3.one);
+                Graphics.RenderMesh(render,finds[model],0,matrix);
+            }
+            Show("Freight",-1.25f,1.27f,195);
+            Show("Cask",-1.65f,-1.08f,17);
+            Show("Wreckage",-.09f,-.94f,192);
+            Show("Geode",1.45f,1.12f,8);
+            Show("Colony",1.46f,-.94f,201);
+            Picture("TidalFinds",hull.InverseTransformPoint(origin+new Vector3(0,4.7f,-8)),hull.InverseTransformPoint(origin+Vector3.up*.51f),22);
+        }
+        Write(session,"migration",default(Migration));
+        ((IDictionary)Read(session,"returns")).Clear();
+        var tidePool=(int)Read(surveySchool,"tideOffset");
+        foreach(var def in events.entries)
+        {
+            bool ran=false;
+            for(int attempt=0;attempt<18 && !ran;attempt++)
+            {
+                float tx=60+19*attempt;
+                int layer=def.giant?1:5;
+                var pos=new Vector3(tx,0,Shelf(layer,tx));
+                pos.y=def.giant?-6.4f:Seafloor.Height(pos)+6;
+                surveyEye.SetPositionAndRotation(pos,Quaternion.Euler(0,attempt*29,0));
+                profile.GetComponent<PlayerVitals>().ApplyNetworkState(100,-pos.y);
+                Write(session,"checkMigration",0f);
+                ran=(bool)Call(session,"BeginTide",def,diverTide,Time.time-4);
+            }
+            Check(ran,"start event "+def.id);
+            if(!ran) continue;
+            var sample=(OceanEvent)Read(session,"tide");
+            var echo=JsonUtility.FromJson<CoopState>(JsonUtility.ToJson(new CoopState{tide=sample})).tide;
+            Check(echo.id==def.id && echo.sites.Length==def.nodes && echo.Active(Time.time) &&
+                !(bool)Call(session,"BeginTide",def,diverTide,Time.time),"replication and exclusion "+def.id);
+            if(def.giant) Check(!string.IsNullOrEmpty(((Migration)Read(session,"migration")).id),"giant sighting");
+            Call(surveySchool,"Update");
+            Check(surveySchool.CaptureFish().Count(x=>x.index>=tidePool && x.index<tidePool+24)==def.fish,"tide fish "+def.id);
+            if(def.flow>0)
+            {
+                Check(sample.Current(sample.center,def).magnitude>.5f &&
+                    sample.Current(sample.center+Vector3.right*(def.radius+2),def)==Vector3.zero &&
+                    Vector3.Distance(sample.Site(0,def,Time.time),sample.Site(0,def,Time.time+1))>.1f,"current drift");
+            }
+            if(def.fish>0)
+            {
+                pack.ApplyNetworkSlots(System.Array.Empty<InventorySlot>(),-1);
+                int xp=profile.TotalCaught;
+                var live=surveySchool.CaptureFish().First(x=>x.index==tidePool);
+                float depth=WaterHeightSampler.Sample(live.point).height-live.point.y;
+                var ordinary=new FishCatch(surveySchool.SpeciesAt(tidePool),live.length,depth);
+                bool landed=surveySchool.Catch(tidePool,pack);
+                Check(landed && profile.TotalCaught==xp+1 && pack.Slots[0].Catches[0].price==Mathf.RoundToInt(ordinary.price*def.reward) &&
+                    !surveySchool.Catch(tidePool,pack),"tide catch once at adjusted value "+def.id);
+                pack.ApplyNetworkSlots(previousSlots,previousSlot);
+            }
+            using(var art=new TideVisual())
+            {
+                var target=def.nodes==0?sample.center:sample.Site(0,def,Time.time);
+                var cameraSpot=target+new Vector3(1.88f,1.4f,-3.02f);
+                art.Sample(sample,def,Time.time,cameraSpot);
+                Picture("Tide"+def.id,hull.InverseTransformPoint(cameraSpot),hull.InverseTransformPoint(target),44);
+            }
+            if(def.coins>0)
+            {
+                var spot=sample.Site(0,def,Time.time);
+                long money=profile.Balance;
+                surveyEye.position=spot+Vector3.up*8;
+                surveyEye.LookAt(spot);
+                Call(session,"TryDiveAction",1,diverTide,sample.Token(0));
+                surveyEye.position=spot+Vector3.up*1.75f;
+                surveyEye.LookAt(spot);
+                Call(session,"TryDiveAction",1,diverTide,sample.Token(0)+16);
+                Check(profile.Balance==money,"remote or stale claim rejected "+def.id);
+                for(int tries=0;tries<2;tries++)Call(session,"TryDiveAction",1,diverTide,sample.Token(0));
+                Check(profile.Balance==money+def.Value(sample.band) && !((OceanEvent)Read(session,"tide")).Available(0),"one payout "+def.id);
+            }
+            sample.start=Time.time-sample.seconds-1;
+            Write(session,"tide",sample);
+            Call(session,"SimulateTides");
+            Check(((OceanEvent)Read(session,"tide")).serial==0 &&
+                ((IDictionary)Read(session,"tideCooldown")).Contains(def.id) &&
+                !surveySchool.CaptureFish().Any(x=>x.index>=tidePool && x.index<tidePool+24),"cleanup "+def.id);
+            Write(session,"migration",default(Migration));
+        }
+        // Drive the production scheduler without relying on the current weather or the system clock.
+        var savedWeather=OceanRenderer.Active.WeatherStart;
+        OceanRenderer.Active.WeatherStart=OceanRenderer.Active.WaveTime;
+        var testCatalog=OceanEvents.Load();
+        var run=testCatalog.Find("run");
+        run.probability=1;
+        testCatalog.entries=new[]{run};
+        Write(session,"tides",testCatalog);
+        peers[77]=peer;
+        surveyEye.SetPositionAndRotation(new Vector3(47,-6,Shelf(1,47)),Quaternion.identity);
+        profile.GetComponent<PlayerVitals>().ApplyNetworkState(100,6);
+        Write(session,"nextTide",0f);
+        Call(session,"SimulateTides");
+        Check(((OceanEvent)Read(session,"tide")).serial==0,"cooldown prevents repeat");
+        ((IDictionary)Read(session,"tideCooldown")).Clear();
+        Write(session,"nextTide",0f);
+        Call(session,"SimulateTides");
+        Check(((OceanEvent)Read(session,"tide")).id=="run","host clock schedules eligible school");
+        Write(session,"tides",events);
+        Write(session,"tide",default(OceanEvent));
+        surveySchool.SetTide(default,null);
+        OceanRenderer.Active.WeatherStart=savedWeather;
+        peers.Remove(77);
+        UnityEngine.Random.state=tideRandom;
+        surveyEye.SetPositionAndRotation(originalEye,originalView);
+        profile.Load(null);
         TestCrews(session,profile,surveySchool);
         Debug.Log("FLEET DONE "+checks+" checks, "+fails+" failed.");
         EditorApplication.Exit(fails==0?0:1);

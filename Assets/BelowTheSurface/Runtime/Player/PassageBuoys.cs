@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using BelowTheSurface.Ocean;
+using BelowTheSurface.Inventory;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static UnityEngine.Mathf;
@@ -7,8 +8,7 @@ using static UnityEngine.Vector3;
 
 namespace BelowTheSurface.Player
 {
-    // Two render-only sea marks for the local diver. Neither enters the physics
-    // world or another crew member's camera when their suit charts a different site.
+    // One buoy per shelf on the port anchor side, independent of guide unlocks.
     internal sealed class PassageBuoys
     {
         readonly Mesh buoy = Build();
@@ -16,20 +16,48 @@ namespace BelowTheSurface.Player
         internal static float Clearance(Boats.BoatPrefab boat) =>
             (boat.HasWorkDeck ? boat.HalfBeam : boat.HasCrownfin ? 2.6f : 1.65f) + 3.4f;
 
-        internal void Show(Camera camera, Vector3 site, float width, Color signal)
+        // Give a fast boat time to spot the beacon before the 16 m anchor call.
+        const float Range=64f;
+        readonly MaterialPropertyBlock lensBlock=new();
+        internal static float ModelOpacity(float distance,float depth=0)
         {
-            enamel.SetColor("_Signal",signal.r > signal.g ? signal : new Color(1,.105f,.048f));
-            var draw = new RenderParams(enamel) { camera=camera, receiveShadows=false,
+            // Blend back to the short discovery range below the waves.
+            float dive=SmoothStep(0,1,InverseLerp(0,6,depth));
+            return 1-SmoothStep(0,1,InverseLerp(Lerp(48,24,dive),Lerp(Range,36,dive),distance));
+        }
+
+        // Only draw physical lamps. The depth buffer hides them behind cabins and terrain.
+        internal int Chart(Camera camera, Boats.BoatPrefab boat, OceanRenderer sea,int goal)
+        {
+            var origin=boat.transform.position;
+            var eye=camera.transform.position;
+            float surface=sea.Settings.waterLevel;
+            float depth=surface-eye.y;
+            if(ModelOpacity(Abs(depth),depth)<=0) return 0;
+
+            float buoyX=origin.x-Clearance(boat);
+            int first=Mathf.Max(1,Seafloor.ShelfIndex(sea.FloorSeed,origin.x,eye.z-Range));
+            int last=Seafloor.ShelfIndex(sea.FloorSeed,origin.x,eye.z+Range);
+            int submitted=0;
+            var draw=new RenderParams(enamel) { camera=camera, matProps=lensBlock, receiveShadows=false,
                 shadowCastingMode=ShadowCastingMode.Off };
-            for (int side=-1; side<=1; side+=2)
+            for(int index=first;index<=last;index++)
             {
-                var point = site+Vector3.right*(side*width);
-                var water = WaterHeightSampler.Sample(point);
-                point.y = water.height;
-                var up = Vector3.Slerp(Vector3.up,water.normal,.58f);
-                var rotation = Quaternion.FromToRotation(Vector3.up,up);
+                float z=Seafloor.ShelfCenter(sea.FloorSeed,index,origin.x);
+                bool stop=index==goal && z-origin.z<=FishingProfile.DropLead && boat.AnchorDown<1;
+                var point=new Vector3(buoyX,surface,z);
+                float opacity=ModelOpacity(Distance(point,eye),depth);
+                if(opacity<=0) continue;
+                lensBlock.SetFloat("_Visibility",opacity);
+                lensBlock.SetColor("_Signal",stop ? new Color(1,.77f,.16f) : Color.red);
+                var water=WaterHeightSampler.Sample(point);
+                point.y=water.height;
+                var tilt=Vector3.Slerp(Vector3.up,water.normal,.58f);
+                var rotation=Quaternion.FromToRotation(Vector3.up,tilt);
                 Graphics.RenderMesh(draw,buoy,0,Matrix4x4.TRS(point,rotation,Vector3.one));
+                submitted++;
             }
+            return submitted;
         }
 
         // A section runs from the underside up the outside of the float. Smooth rings

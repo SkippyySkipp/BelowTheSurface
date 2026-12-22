@@ -40,6 +40,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 float _FadeDistance, _LowDetail;
                 float4 _Spill;
             CBUFFER_END
+            float4 _BTS_Tide,_BTS_Eddy;
             float _BTS_DiveLight, _BTS_Underwater, _BTS_ViewerDepth;
             // Difference between the two nearest basalt cell distances gives
             // a branching network. Warp the sampling plane to erode the margins.
@@ -93,6 +94,8 @@ Shader "BelowTheSurface/Tidal Garden"
                 {
                     float h = saturate(v.positionOS.y);
                     float phase = _Time.y * 1.35 + dot(o.world.xz,float2(.45,.64));
+                    float regional=saturate((1-distance(o.world,_BTS_Tide.xyz)*_BTS_Tide.w)*4);
+                    o.world.xz+=h*h*regional*_BTS_Eddy.xy*(.21+.064*sin(phase));
                     o.world.xz += h*h * float2(.083*sin(phase),.041*cos(phase*1.35));
                 }
                 if (_FadeDistance > 0)
@@ -274,6 +277,8 @@ Shader "BelowTheSurface/Tidal Garden"
                 half3 background = unity_FogColor.rgb * lerp(half3(.15,.13,.24),half3(1.65,1.95,1.8),up*up);
                 background += half3(.035,.24,.32)*light*exp2(-.032*_BTS_ViewerDepth)*up*.19;
                 half3 fog = lerp(half3(.015,.18,.23),background,_BTS_Underwater);
+                half bloom=_BTS_Eddy.z*saturate((1-distance(p,_BTS_Tide.xyz)*_BTS_Tide.w)*4);
+                lit+=half3(.04,.52,.43)*bloom*(.12+.44*saturate(_Sway+_Colony))*(.85+.15*sin(t*1.7+q.x)*cos(q.y*3));
                 return half4(lerp(fog,lit,visibility),1);
             }
             ENDHLSL

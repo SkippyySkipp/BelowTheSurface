@@ -58,7 +58,7 @@ namespace BelowTheSurface.Player
                 hintText.text=controls;
             }
             if (string.IsNullOrEmpty(controls)) return;
-            hintStyle ??= new GUIStyle(GUI.skin.label) { font=prompt.font, alignment=TextAnchor.MiddleCenter };
+            hintStyle ??= new GUIStyle(GUI.skin.label) { font=prompt.font, fontStyle=prompt.fontStyle, alignment=TextAnchor.MiddleCenter };
             int h=Mathf.Clamp(Screen.height/42,16,26);
             hintStyle.fontSize=h;
             float space=Screen.width*.96f;
@@ -137,7 +137,13 @@ namespace BelowTheSurface.Player
             health = GetComponent<PlayerHealth>();
             motor = GetComponent<BoatTestPlayer>();
             profile = GetComponent<FishingProfile>();
+            // Keep the scene HUD's original bold face for all actions, including Catch.
+            var hudFont = prompt.font;
             InteractionText.Apply(prompt, 30, 780, 1.65f);
+            prompt.font = hudFont ? hudFont : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            prompt.fontStyle = FontStyle.Bold;
+            prompt.horizontalOverflow = HorizontalWrapMode.Wrap;
+            prompt.resizeTextMinSize = 14;
             boardHint = "Hold Space to climb aboard";
             hud = GetComponent<FishingHUD>();
             marketHint = $"[ {interact} ]   Fish market";
@@ -525,7 +531,13 @@ namespace BelowTheSurface.Player
                 label = motor.IsSwimming && CanBoard() && label == null ? boardHint : label ?? RescueHint;
             var panel = prompt.transform.parent.gameObject;
             if (panel.activeSelf != (label != null)) panel.SetActive(label != null);
-            if (label != null && prompt.text != label) prompt.text = label;
+            if (label == null) return;
+            if (prompt.text != label) prompt.text = label;
+            var canvas = prompt.canvas;
+            if (!canvas) return;
+            float width = Mathf.Min(780, Screen.safeArea.width / Mathf.Max(.01f,canvas.scaleFactor) * .95f);
+            var rect = prompt.rectTransform;
+            if (Mathf.Abs(rect.rect.width-width)>.5f) rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,width);
         }
     }
 }

@@ -25,10 +25,11 @@ namespace BelowTheSurface.Multiplayer
             private AnchorRope anchorRope;
             internal Vector3 anchorBottom;
             private Material bronze;
-            private float anchorVisual = 1;
+            internal float? playbackAnchor;
             internal void Moor()
             {
-                boat.AnchorDown = anchorVisual = 1;
+                boat.AnchorDown = 1;
+                playbackAnchor = null;
                 boat.Underway = false;
                 anchorBottom = AnchorRope.Landing(boat);
             }
@@ -123,7 +124,7 @@ namespace BelowTheSurface.Multiplayer
                 if (!bronze) PrepareBowVisuals(local);
                 UpdateRescueCoil();
                 if (!drum || !anchorHead) return;
-                anchorVisual = Mathf.MoveTowards(anchorVisual, boat.AnchorDown, Time.deltaTime * 2);
+                float anchorVisual = playbackAnchor ?? boat.AnchorDown;
                 drum.localRotation = drumRest * Quaternion.Euler(anchorVisual * 1440, 0, 0);
                 anchorRope.Update(anchorVisual, OceanRenderer.Active ? OceanRenderer.Active.WaveTime : Time.time, anchorBottom);
             }

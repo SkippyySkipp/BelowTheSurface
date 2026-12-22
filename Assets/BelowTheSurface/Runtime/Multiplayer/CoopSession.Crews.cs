@@ -109,6 +109,8 @@ namespace BelowTheSurface.Multiplayer
         private static void InterpolateHull(Crew crew, VesselState from, VesselState to, float t)
         {
             from ??= to;
+            // Show the winch at the same buffered instant as the guest's hull.
+            crew.playbackAnchor = Mathf.Lerp(from.anchorDown,to.anchorDown,t);
             crew.hull.position = Vector3.Lerp(from.boatPoint, to.boatPoint, t);
             crew.hull.rotation = Quaternion.Slerp(from.boatRotation, to.boatRotation, t);
         }

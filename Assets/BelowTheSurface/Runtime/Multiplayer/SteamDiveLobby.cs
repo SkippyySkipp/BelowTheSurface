@@ -16,7 +16,7 @@ namespace BelowTheSurface.Multiplayer
         private const string GameMarker = "below-the-surface/2e8c1c49";
         private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
         // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
-        private const string Protocol = "38";
+        private const string Protocol = "40";
         private const int VirtualPort = 21367;
         private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
         {
@@ -135,10 +135,22 @@ namespace BelowTheSurface.Multiplayer
             return name.Length == 0 ? "Diver" : name;
         }
 
+        internal static string HostConflict(int slot,string account)
+        {
+            var prefix = DiveDisplay.SlotKey(slot);
+            var owner = PlayerPrefs.GetString(prefix+".profile.owner","");
+            if (owner.Length>0)
+                return owner==account ? null : "This world belongs to another Steam account. Sign in as the original host.";
+            if (PlayerPrefs.HasKey(prefix+".profile.steam.host") || PlayerPrefs.HasKey(prefix+".inventory.steam.host"))
+                return "Unassigned legacy host. Back up and link this save with the expedition recovery tool before hosting.";
+            return null;
+        }
+
         internal void Host()
         {
             if (!Initialize() || Busy) return;
             if (!Ready) { Status = "Steam is offline. Reconnect and try again."; return; }
+            if (HostConflict(SelectedSlot,Account) is string warning) { Status=warning; return; }
             SteamAPICall_t call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePrivate, Capacity);
             if (!Begin(call, "Creating private Steam lobby…")) return;
             createResult.Set(call);

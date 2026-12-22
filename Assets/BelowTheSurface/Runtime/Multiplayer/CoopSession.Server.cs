@@ -188,7 +188,7 @@ namespace BelowTheSurface.Multiplayer
             foreach (var peer in crewPeers.Values)
             {
                 var motor = peer.Diver.Motor;
-                boat.AllAboard &= motor.OnDeck && !peer.Diver.Health.IsDead;
+                boat.AllAboard &= motor.Aboard && !peer.Diver.Health.IsDead;
                 motor.DeckWork = 0;
                 if (peer.Diver.Health.IsDead) motor.Hooked = false;
                 if (boat.Bell.Out || peer.WinchUntil <= Time.unscaledTime || peer.Diver.Health.IsDead || peer.Diver.Profile.Focus != Station.Anchor)
@@ -528,14 +528,14 @@ namespace BelowTheSurface.Multiplayer
                 stormStrength = ocean ? ocean.StormStrength : 1,
                 floorSeed = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.FloorSeed : 0,
                 weatherStart = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.WeatherStart : 0,
-                migration = migration, dive = dive, fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
+                tide = tide, migration = migration, dive = dive, fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
             CaptureVessel(primary,state);
             if (state.twoBoats) CaptureVessel(secondary,state.second = new VesselState());
             int index = 0;
             foreach (var pair in peers)
             {
                 var diver = pair.Value.Diver;
-                state.divers[index++] = new DiverPose { id = pair.Key, crew = pair.Value.Seat / Seats, point = diver.Body.position, yaw = diver.Body.eulerAngles.y,
+                state.divers[index++] = new DiverPose { id = pair.Key, crew = pair.Value.Seat / Seats, point = diver.Motor.PhysicsPoint, yaw = diver.Body.eulerAngles.y,
                     boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
                     netLevel = diver.Profile.NetLevel, fins = diver.Profile.FinLevel, tanks = diver.Profile.TankLevel,
@@ -548,7 +548,7 @@ namespace BelowTheSurface.Multiplayer
                     helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide, emergency = diver.Motor.EmergencyPull,
                     intake = diver.Interaction.LastMotion is Player.DiveInteraction.Motion.Vacuum or Player.DiveInteraction.Motion.Treat
                         or Player.DiveInteraction.Motion.Grab or Player.DiveInteraction.Motion.Cast ? diver.Interaction.Intake?.ItemId : null,
-                    onDeck = diver.Motor.OnDeck, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
+                    onDeck = diver.Motor.Aboard, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
                     actionSequence = diver.Interaction.ActionSequence, climb = diver.Motor.Climbing, climbPhase = diver.Motor.ClimbPhase,
                     motion = (int)diver.Interaction.LastMotion,
                     // The grip is boat-relative when climbing, diver-relative for catches, drops and food.

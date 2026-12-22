@@ -34,8 +34,8 @@ The Tidefin prefab's BoatPrefab component owns the capacity array in shop order,
 | One action per press | The input path only sampled the key-down edge. Holds now start in the eligible context, stop on release or a context change, and respect the host's cooldown. Suction requests cannot turn into pickups or net scoops. |
 | Fish through windows and hulls | Fish paths and interpolated replica poses lacked moving boat and cabin bounds. Both crews' transforms now guide wild swimmers around the hull, shell and vestibule. Drops remain on a separate path. |
 | Fins sticking out of the hose | The transfer visual could exceed the sleeve diameter. Sizing uses model-space bounds and narrows the fish before the hose. The visual shrinks away at the receiving end. |
-| Impassable windows | The collision export closed the observation openings, and furniture occupied several approaches. The new shell leaves four passages and the fittings have been moved clear. Zippers still gate the separate airlock. |
-| Windows GEO-Collision error | Runtime mesh cooking used the non-readable art import. Only ShellPhysics.fbx requires CPU Read/Write. The art FBX remains non-readable. |
+| Cabin window bypass | The runtime shell now covers all four panes and the dome in both directions. Use the pressure lock for entry and exit. |
+| Windows GEO-Collision error | Runtime mesh cooking used the non-readable art import. The shell now uses a procedural collision grid with no FBX Read/Write dependency. |
 | Rain inside | The weather system treated dry underwater air as open sky. The local eye now suppresses and clears rain in the cabin and airlock. Exterior sound is attenuated locally. |
 | Confusing lift | Docked depth and requested depth both started at 5 m. Without a target, the first descent could go to the local limit. The initial target is now 12 m. The prompt follows the current action and blockers. |
 | Unclear rank gates | Optics used a numeric prerequisite without identifying the previous purchase. The shop resolves the preceding item by name and lists the actual missing hull, suit and diver level for the next upgrade. |

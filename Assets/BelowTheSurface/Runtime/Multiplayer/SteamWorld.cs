@@ -51,6 +51,14 @@ namespace BelowTheSurface.Multiplayer
             {
                 w.Put(s.migration.center); w.Write(s.migration.start); w.Write(s.migration.bearing); w.Write(s.migration.curl);
             }
+            var tide=s.tide;
+            w.Write(tide.serial);
+            if(tide.serial!=0)
+            {
+                w.Write(tide.id); w.Write(tide.start); w.Write(tide.seconds); w.Put(tide.center);
+                w.Write(tide.yaw); w.Write(tide.band); w.Write(tide.taken); w.Write(tide.sites.Length);
+                foreach(var spot in tide.sites) w.Put(spot);
+            }
             var d = s.dive;
             w.Put(d.shark); w.Put(d.direction); w.Write((byte)d.hunter); w.Write((byte)d.phase);
             w.Write(d.target); w.Write(d.presses); w.Write(d.required); w.Write(d.anglerHit);
@@ -130,6 +138,21 @@ namespace BelowTheSurface.Multiplayer
             {
                 s.migration.center=r.Point(); s.migration.start=r.ReadSingle();
                 s.migration.bearing=r.ReadSingle(); s.migration.curl=r.ReadSingle();
+            }
+            s.tide.serial=r.ReadInt32();
+            if(s.tide.serial!=0)
+            {
+                s.tide.id=r.ReadString(); s.tide.start=r.ReadSingle(); s.tide.seconds=r.ReadSingle(); s.tide.center=r.Point();
+                s.tide.yaw=r.ReadSingle(); s.tide.band=r.ReadInt32(); s.tide.taken=r.ReadInt32();
+                s.tide.sites=new Vector3[r.Count(12)];
+                if(s.tide.serial<1 || s.tide.serial>100000000 || (uint)s.tide.band>7 || s.tide.seconds<=0 ||
+                    !float.IsFinite(s.tide.center.sqrMagnitude+s.tide.yaw+s.tide.start+s.tide.seconds)) throw new InvalidDataException();
+                for(int i=0;i<s.tide.sites.Length;i++)
+                {
+                    var spot=r.Point();
+                    if(!float.IsFinite(spot.sqrMagnitude)) throw new InvalidDataException();
+                    s.tide.sites[i]=spot;
+                }
             }
             s.dive = new CoopSession.DiveState
                 {

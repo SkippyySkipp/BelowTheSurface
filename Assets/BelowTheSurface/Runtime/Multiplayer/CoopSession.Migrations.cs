@@ -13,7 +13,7 @@ namespace BelowTheSurface.Multiplayer
         private ColossusVisual giant;
         private readonly Dictionary<string,float> returns = new();
         private readonly Dictionary<int,int> watching = new();
-        private float checkMigration=32, observeAt;
+        private float checkMigration=32, observeAt, restAfterMigration;
         private int migrationSeat;
 
         private void SimulateMigration()
@@ -29,7 +29,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     migration=default;
                     watching.Clear();
-                    checkMigration=now+migrations.rest;
+                    restAfterMigration=checkMigration=now+migrations.rest;
                     return;
                 }
                 var point=migration.Point(s,t);
@@ -41,7 +41,7 @@ namespace BelowTheSurface.Multiplayer
                 }
                 return;
             }
-            if (now<checkMigration || peers.Count==0) return;
+            if (tide.serial!=0 || now<checkMigration || peers.Count==0) return;
             checkMigration=now+migrations.interval;
             // Rotate who gets the next pass even when divers explore different layers.
             int seat=migrationSeat++%peers.Count;
@@ -107,8 +107,9 @@ namespace BelowTheSurface.Multiplayer
             }
             watching.TryGetValue(id,out int ticks);
             watching[id]=ticks+1;
-            if (ticks<5 || !d.Profile.Sight(s)) return;
-            string message=$"{s.title}   +${s.reward:N0}   ·   Journal";
+            float reward=tide.serial!=0 && tides.Find(tide.id).giant ? tides.Find(tide.id).reward : 1;
+            if (ticks<5 || !d.Profile.Sight(s,reward)) return;
+            string message=$"{s.title}   +${Mathf.RoundToInt(s.reward*reward):N0}   ·   Journal";
             if (d==local) d.Interaction.ReceiveFeedback(message);
             else SendTo(id,new CoopState {type="feedback",feedback=message});
         }

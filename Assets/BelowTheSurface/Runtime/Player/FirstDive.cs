@@ -36,11 +36,7 @@ namespace BelowTheSurface.Player
         private Camera camera;
         private Transform fish;
         private PassageBuoys buoys;
-        private Vector3? waterMark;
-        private Color signal;
-        private string sailingCue;
         private int soundedFor;
-        private bool urgent;
         private Vector3? mark;
         private Texture2D wash;
         private GUIStyle font;
@@ -115,8 +111,18 @@ namespace BelowTheSurface.Player
         internal void Tick(bool active, FishingProfile p, PlayerInventory bag, PlayerVitals vitals,
             FishSchool school, Transform eye, Key interact, Key journal)
         {
-            mark = waterMark = null;
+            mark = null;
             visible = active && p && p.GuideReady && p.Boat;
+            var sea=OceanRenderer.Active;
+            if (active && p && p.Boat && sea && sea.HasFloor)
+            {
+                if(!camera) camera=Camera.main;
+                if(camera)
+                {
+                    buoys??=new PassageBuoys();
+                    buoys.Chart(camera,p.Boat,sea,p.Destination);
+                }
+            }
             if (!visible) { hold = opacity = 0; return; }
             float dt = Time.unscaledDeltaTime;
             if (p.Learning)
@@ -128,30 +134,16 @@ namespace BelowTheSurface.Player
             if (p.OnDeck && !p.PredatorNearby)
             {
                 var boat = p.Boat;
-                bool route = p.TryPassage(out var site, out int distance);
+                bool route = p.TryPassage(out _, out int distance);
                 bool lowering = boat.WinchDirection > 0;
                 bool raising = boat.AnchorDown >= 1 || boat.WinchDirection < 0;
                 bool arriving = route && distance <= FishingProfile.DropLead && !raising;
                 int remaining = Mathf.Max(0, distance - FishingProfile.DropLead);
-                bool ready = route && !raising && remaining <= Mathf.CeilToInt(boat.SpeedAt(boat.Installed)*3);
-                if (route)
+                bool ready = route && !raising && distance<=32 && remaining <= Mathf.CeilToInt(boat.SpeedAt(boat.Installed)*3);
+                if (arriving && !lowering && soundedFor != p.Destination)
                 {
-                    if (!camera) camera = Camera.main;
-                    urgent = arriving || ready;
-                    signal = urgent ? gold : new Color(.28f,1,.89f);
-                    if (camera)
-                    {
-                        waterMark = site;
-                        buoys ??= new PassageBuoys();
-                        buoys.Show(camera,site,PassageBuoys.Clearance(boat),signal);
-                    }
-                    sailingCue = lowering ? $"LOWERING   {Mathf.RoundToInt(100*boat.AnchorDown)}%" :
-                        arriving ? "DROP ANCHOR NOW" : raising ? $"DIVE SITE   {distance} m" : $"ANCHOR IN   {remaining} m";
-                    if (arriving && !lowering && soundedFor != p.Destination)
-                    {
-                        soundedFor = p.Destination;
-                        DiveAudio.Play("Bell",.55f);
-                    }
+                    soundedFor = p.Destination;
+                    DiveAudio.Play("Bell",.55f);
                 }
                 if (route || (p.TipsEnabled && boat.AnchorDown < 1 && !p.CelebrateDive))
                 {
@@ -160,10 +152,10 @@ namespace BelowTheSurface.Player
                         ready ? "GET READY TO ANCHOR" : "UNDER WAY";
                     copy = boat.Bell.Out ? "Bring the diving bell back up before raising the anchor." :
                         lowering ? "Keep holding [E] until the anchor is fully down." :
-                        raising ? "Hold [E] at the winch to raise anchor. With everyone aboard, you’ll sail toward the red buoys." :
+                        raising ? "Get everyone aboard, then hold [E] at the winch to raise anchor and set sail." :
                         arriving ? "Face the anchor winch and hold [E] to stop here." :
-                        ready ? "Face the anchor winch. Hold [E] when the countdown hits zero." :
-                        route ? "Stay by the anchor winch. Watch for the gold lights and listen for the bell." :
+                        ready ? $"Anchor in {remaining} m. Face the winch and hold [E] when the bell rings." :
+                        route ? "Stay by the anchor winch. Watch for the buoy to flash gold and listen for the bell." :
                         "Hold [E] at the winch to drop anchor before diving. The boat waits for everyone to board.";
                     if (!boat.Bell.Out && (raising || lowering || arriving || ready))
                     {
@@ -269,7 +261,8 @@ namespace BelowTheSurface.Player
 
         internal void Draw()
         {
-            if (!visible || opacity<=0 || Event.current.type != EventType.Repaint) return;
+            if (Event.current.type != EventType.Repaint) return;
+            if (!visible || opacity<=0) return;
             if (!wash)
             {
                 wash = new Texture2D(64,1,TextureFormat.RGBA32,false) { wrapMode = TextureWrapMode.Clamp };
@@ -296,28 +289,6 @@ namespace BelowTheSurface.Player
                 font.alignment = align;
                 font.normal.textColor = color;
                 GUI.Label(new Rect(a,b,width,120),text,font);
-            }
-            if (waterMark.HasValue && camera)
-            {
-                // Keep the stop call readable when looking down to operate the winch.
-                var aim = camera.WorldToScreenPoint(waterMark.Value+Vector3.up*2.88f);
-                bool ahead = aim.z>0 && aim.x>0 && aim.x<Screen.width;
-                float cx = ahead ? Mathf.Clamp(aim.x/s,135,w-135) : w*.5f;
-                float cy = ahead ? Mathf.Clamp(h-aim.y/s-82,115,h*.5f-90) : 124;
-                if (cx+125>x && cy<y+204) cx=x-135;
-                float width = 244;
-                Box(new(cx-width*.5f,cy,width,39),ocean);
-                Box(new(cx-width*.5f,cy+37,width,2),signal);
-                Label(cx-width*.5f,cy+7,width,sailingCue,20,signal,TextAnchor.UpperCenter);
-                if (ahead && !urgent)
-                {
-                    var pivot = new Vector2(cx,cy+51+2*Mathf.Sin(Time.unscaledTime*3));
-                    var saved = GUI.matrix;
-                    GUIUtility.RotateAroundPivot(45,pivot);
-                    Box(new(pivot.x-7,pivot.y-7,14,14),signal);
-                    Box(new(pivot.x-4,pivot.y-4,8,8),ocean);
-                    GUI.matrix = saved;
-                }
             }
             if (mark.HasValue && camera)
             {

@@ -237,6 +237,50 @@ namespace BelowTheSurface.Boats
             }
         }
 
+        MeshCollider envelope;
+        BoxCollider plug;
+
+        // Same 16 gores and latitudes as DiveBell/build.py, including the glass.
+        // A shared grid seals the pole and sector seams. Only the zipper throat is open.
+        void FitShell()
+        {
+            const int slices=64, rows=28;
+            var points=new Vector3[slices*(rows-1)+2];
+            var faces=new System.Collections.Generic.List<int>(slices*rows*12);
+            int Index(int x,int y) => y==0 ? 0 : y==rows ? points.Length-1 : 1+(y-1)*slices+x%slices;
+            void Triangle(int a,int b,int c)
+            {
+                if(a==b || b==c || a==c) return;
+                faces.Add(a);faces.Add(b);faces.Add(c);
+                faces.Add(c);faces.Add(b);faces.Add(a);
+            }
+            const float radius=4.485f;
+            float low=Mathf.Asin(-1.3f/radius), high=Mathf.Asin(1.32f/radius);
+            for(int y=0;y<=rows;y++)
+            {
+                float lat=y<=11 ? Mathf.Lerp(-Mathf.PI/2,low,y/11f) :
+                    y<17 ? Mathf.Lerp(low,high,(y-11)/6f) : Mathf.Lerp(high,Mathf.PI/2,(y-17)/11f);
+                for(int x=0;x<slices;x++)
+                {
+                    float a=(x-2)*2*Mathf.PI/slices;
+                    points[Index(x,y)] = radius * new Vector3(Mathf.Sin(a)*Mathf.Cos(lat),Mathf.Sin(lat),Mathf.Cos(a)*Mathf.Cos(lat));
+                    if(y==rows || x<4 && y>=11 && y<17) continue;
+                    int i=Index(x,y),j=Index(x+1,y),k=Index(x,y+1),l=Index(x+1,y+1);
+                    Triangle(i,j,k);
+                    Triangle(j,l,k);
+                }
+            }
+            var mesh=new Mesh{name="Nautilus pressure shell",vertices=points};
+            mesh.SetTriangles(faces,0);
+            var shell=new GameObject("Glass and envelope").transform;
+            shell.SetParent(model.transform,false);
+            envelope=shell.gameObject.AddComponent<MeshCollider>();
+            envelope.sharedMesh=mesh;
+            plug=Solid(new(0,0,4.31f),new(1.94f,2.78f,.32f));
+            plug.transform.SetParent(shell,false);
+            plug.enabled=false;
+        }
+
         void Assemble()
         {
             var asset = Resources.Load<GameObject>("DiveBell/Nautilus");
@@ -244,12 +288,10 @@ namespace BelowTheSurface.Boats
             innerRunner = Resources.Load<AnimationClip>("DiveBell/InnerRunner");
             outerRunner = Resources.Load<AnimationClip>("DiveBell/OuterRunner");
             cradle = Resources.Load<AnimationClip>("DiveBell/Cradle");
-            var shell=Resources.Load<GameObject>("DiveBell/ShellPhysics");
-            var physicsMesh=shell ? shell.GetComponentInChildren<MeshFilter>(true) : null;
-            if (!asset || !shader || !innerRunner || !outerRunner || !cradle || !physicsMesh || !physicsMesh.sharedMesh || !physicsMesh.sharedMesh.isReadable)
+            if (!asset || !shader || !innerRunner || !outerRunner || !cradle)
             {
                 missing = true;
-                Debug.LogError("Missing Nautilus mesh, motion clip, pressure shader or shell collision.");
+                Debug.LogError("Missing Nautilus mesh, motion clip, or pressure shader.");
                 return;
             }
             model = Object.Instantiate(asset);
@@ -266,11 +308,7 @@ namespace BelowTheSurface.Boats
                 renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 renderer.localBounds = new Bounds(Vector3.up, Vector3.one*18);
             }
-            // The small shell is exported in model space, with open window sectors.
-            var collision=Object.Instantiate(shell,t,false);
-            var boundary=collision.GetComponentInChildren<MeshFilter>(true);
-            boundary.GetComponent<Renderer>().enabled=false;
-            boundary.gameObject.AddComponent<MeshCollider>().sharedMesh=boundary.sharedMesh;
+            FitShell();
             // Independent kinematic body, never part of the boat's mass or deck contacts.
             var body = model.AddComponent<Rigidbody>();
             body.isKinematic = true;
@@ -353,12 +391,18 @@ namespace BelowTheSurface.Boats
                 outerRunner.SampleAnimation(outerPull.gameObject,outerZip);
             }
             bool expanded = pack == 0;
-            if (solids[0].enabled != expanded || innerPull.gameObject.activeSelf != expanded)
+            float fold = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.05f,1,pack));
+            float span = Mathf.Lerp(1,.25f,fold);
+            envelope.transform.localScale = new Vector3(span,Mathf.Lerp(1,.092f,fold),span);
+            if (innerPull.gameObject.activeSelf != expanded)
             {
                 foreach (var solid in solids) solid.enabled = expanded;
                 innerPull.gameObject.SetActive(expanded);
                 outerPull.gameObject.SetActive(expanded);
             }
+            // Pressure.shader collapses the airlock first. Keep the shell solid throughout travel.
+            envelope.enabled = pack < .978f;
+            plug.enabled = !expanded && envelope.enabled;
             DamageEffects(boat,pack);
             innerDoor.enabled = expanded && (!Ready || Lock.inner < 1 || Lock.closing);
             outerDoor.enabled = expanded && !Wreck && (!Ready || Lock.outer < 1 || Lock.closing);
@@ -378,6 +422,7 @@ namespace BelowTheSurface.Boats
 
         internal void Dispose()
         {
+            if (envelope) Object.Destroy(envelope.sharedMesh);
             if (beamMesh) Object.Destroy(beamMesh);
             cabins.Remove(this);
             if (model) Object.Destroy(model);

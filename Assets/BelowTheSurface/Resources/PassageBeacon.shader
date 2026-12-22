@@ -1,11 +1,17 @@
 Shader "BelowTheSurface/PassageBeacon"
 {
-    Properties { _Signal ("Beacon", Color) = (1,.105,.048,1) }
+    Properties
+    {
+        _Signal ("Beacon", Color) = (1,.105,.048,1)
+        _Visibility ("Approach visibility", Range(0,1)) = 1
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
         Pass
         {
+            ZTest LEqual
+            ZWrite On
             HLSLPROGRAM
             #pragma vertex Vert
             #pragma fragment Frag
@@ -14,6 +20,7 @@ Shader "BelowTheSurface/PassageBeacon"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Signal;
+                half _Visibility;
             CBUFFER_END
             struct Beacon
             {
@@ -53,6 +60,8 @@ Shader "BelowTheSurface/PassageBeacon"
             }
             half4 Frag(Beacon i) : SV_Target
             {
+                // Stable coverage keeps the glass and hull in the opaque depth pass.
+                clip(_Visibility-InterleavedGradientNoise(i.pos.xy,0));
                 float3 p=i.local;
                 half3 n=normalize(i.normal);
                 half3 view=normalize(i.view);
