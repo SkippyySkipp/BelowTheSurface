@@ -52,6 +52,7 @@ public class PelagicPortraitBake : MonoBehaviour
                 if(!ids.Add(item.ItemId)||!names.Add(item.DisplayName))throw new System.Exception("Duplicate "+i);
                 var kind=PelagicCatalog.Families[i/25];
                 if(kind.Horror)horror++;
+                if(i<PelagicCatalog.Edition) continue;
                 body.Bind(i+1);
                 var mesh=filter.sharedMesh;
                 peak=Mathf.Max(peak,mesh.triangles.Length/3);
@@ -63,11 +64,11 @@ public class PelagicPortraitBake : MonoBehaviour
                 cam.transform.position=cam.transform.rotation*(bounds.center-Vector3.forward);
                 cam.Render();
                 RenderTexture.active=rt;
-                atlas.ReadPixels(new Rect(0,0,w,h),i%32*w,i/32*h,false);
+                atlas.ReadPixels(new Rect(0,0,w,h),(i%PelagicCatalog.Edition)%32*w,(i%PelagicCatalog.Edition)/32*h,false);
                 RenderTexture.active=null;
             }
             atlas.Apply(false);
-            File.WriteAllBytes("Logs/PelagicPortraits.png",atlas.EncodeToPNG());
+            File.WriteAllBytes("Logs/PelagicVoyages.png",atlas.EncodeToPNG());
             Debug.Log("MAJOR DONE "+ids.Count+" horror "+horror+" max tris "+peak);
             EditorApplication.Exit(0);
         }

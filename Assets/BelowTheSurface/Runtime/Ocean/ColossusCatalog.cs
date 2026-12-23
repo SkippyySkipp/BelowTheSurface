@@ -11,6 +11,25 @@ namespace BelowTheSurface.Ocean
         public class Species
         {
             public string id, title, fieldNote;
+            internal string Rig => source??id;
+            internal string source;
+            internal int pattern;
+            internal Color crest;
+            internal Species Lineage(int i,string name)
+            {
+                var form=(Species)MemberwiseClone();
+                form.source=id;
+                form.id="crown"+i.ToString("D3");
+                form.title=name;
+                form.pattern=1+i%10;
+                form.crest=Color.HSVToRGB(Mathf.Repeat(i*.381966f,.999f),.82f,1);
+                form.fieldNote="Hold your view for "+(2+i%5)+" seconds. "+fieldNote;
+                form.reward=Mathf.RoundToInt(reward*(1.18f+.09f*(i%5)));
+                form.duration=duration*(.92f+.04f*(i%6));
+                form.bend=bend*(.65f+.08f*(i%5));
+                form.bob=bob*(.65f+.065f*(i%6));
+                return form;
+            }
             public string[] biomes;
             public Motion motion;
             public float minDepth, maxDepth;
@@ -30,7 +49,7 @@ namespace BelowTheSurface.Ocean
                 {
                     if (!portrait)
                     {
-                        var image = Resources.Load<Texture2D>("Colossi/"+id+"Portrait");
+                        var image = Resources.Load<Texture2D>("Colossi/"+Rig+"Portrait");
                         if (image) portrait = Sprite.Create(image,new Rect(0,0,image.width,image.height),new Vector2(.5f,.5f));
                     }
                     return portrait;
@@ -43,10 +62,32 @@ namespace BelowTheSurface.Ocean
         [Min(5)] public float interval = 24;
         [Min(0)] public float rest = 90;
         public Species[] entries;
+        [Range(0,1)] public float lineageChance=.58f;
+        [NonSerialized] Species[] journal;
+        internal Species[] Journal
+        {
+            get
+            {
+                if(journal!=null) return journal;
+                string[] prefix={"Saffron","Nightglass","Ivory","Saltfire","Violet","Bone","Sapphire","Copper","Solar","Bloodmoon"};
+                string[] line={"Atoll Guardian","Choir Bell","Maw","Reefback","Sea Veil","Devourer","Citadel","Phantom Medusa","Rift Hunter","Trench King"};
+                journal=new Species[entries.Length+100];
+                Array.Copy(entries,journal,entries.Length);
+                for(int i=0;i<100;i++)
+                    journal[entries.Length+i]=entries[Mathf.Min(i%10,8)%3].Lineage(i,prefix[i/10]+" "+line[i%10]);
+                return journal;
+            }
+        }
+        internal Species Select(Species basis)
+        {
+            if(UnityEngine.Random.value>=lineageChance)return basis;
+            int slot=UnityEngine.Random.Range(0,basis.motion==Motion.Undulate?4:3);
+            return Journal[entries.Length+UnityEngine.Random.Range(0,10)*10+(slot==3?9:3*slot+(int)basis.motion)];
+        }
         internal static ColossusCatalog Load() => Resources.Load<ColossusCatalog>("Colossi/Migrations");
         internal Species Find(string id)
         {
-            foreach (var entry in entries) if (entry.id==id) return entry;
+            foreach (var entry in Journal) if (entry.id==id) return entry;
             return null;
         }
     }
@@ -87,10 +128,16 @@ namespace BelowTheSurface.Ocean
                 float pad=reserved*Mathf.Sqrt(1+slope*slope);
                 return new Vector2(dx-pad,dx+pad);
             }
-            Vector2 a=Excluded(ocean.Vessel), b=Excluded(ocean.OtherVessel);
-            if (a.x>b.x) (a,b)=(b,a);
-            if (a.y>=b.x) a.y=Mathf.Max(a.y,b.y);
-            else if (b.x<0) a=b;
+            Span<Vector2> zones=stackalloc Vector2[4] {Excluded(ocean.Vessel),Excluded(ocean.OtherVessel),
+                Excluded(ocean.ThirdVessel),Excluded(ocean.FourthVessel)};
+            Vector2 a=default;
+            for(int pass=0;pass<zones.Length;pass++)
+            {
+                var prior=a;
+                foreach(var b in zones)
+                    if(b.x<=a.y && b.y>=a.x) a=new Vector2(Mathf.Min(a.x,b.x),Mathf.Max(a.y,b.y));
+                if(prior.Equals(a)) break;
+            }
             if (a.x>=0 || a.y<=0) return center;
             float shift=-a.x<a.y ? a.x-.02f : a.y+.02f;
             return center+frame*Vector3.right*shift;

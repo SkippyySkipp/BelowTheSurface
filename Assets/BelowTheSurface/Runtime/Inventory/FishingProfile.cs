@@ -27,9 +27,21 @@ namespace BelowTheSurface.Inventory
         }
 
         [Serializable]
+        private sealed class Purchase
+        {
+            public string item;
+            public int cost;
+            public long after;
+        }
+
+        [Serializable]
         private class SaveData
         {
-            public long balance;
+            public long balance,earned,spent;
+            public int sales;
+            public List<Purchase> purchases=new();
+            public int recordPrice,rarest,returnedDepth,deaths;
+            public bool raceStarted;
             public int guide;
             public string guideWorld;
             public string suitId;
@@ -162,7 +174,13 @@ namespace BelowTheSurface.Inventory
                 return Mathf.Clamp(storage + Cargo.lengthLevel + Cargo.speedLevel, 0, TackleCatalog.Current.intakes.Length - 1);
             }
         }
-        internal float VacuumSpeed => Boat ? Boat.Speed(Cargo) : 1;
+        internal bool StoryRewards
+        {
+            get=>inventory.Reinforced;
+            set=>inventory.Reinforced=value;
+        }
+        internal float MotorBonus => StoryRewards?1.1f:1;
+        internal float VacuumSpeed => (Boat ? Boat.Speed(Cargo) : 1)*MotorBonus;
         internal void ReceiveCargo(Boats.BoatPrefab.Hold cargo) => data.cargo = cargo;
         internal void UseLegacyCargo()
         {
@@ -267,7 +285,7 @@ namespace BelowTheSurface.Inventory
                 var next = NextSuit;
                 if (OnlineCargo != null || next == null || index != next.tier || !Near(Station.Gear) ||
                     !Boat || Boat.HullTier < next.requiredBoatTier || Level < next.requiredLevel || Balance < next.price) return false;
-                data.balance -= next.price;
+                PurchaseGear(next.id,next.price);
                 EquipSuit(next.id);
                 data.expedition.costume=0;
                 ChartPassage(next.tier);
@@ -281,7 +299,7 @@ namespace BelowTheSurface.Inventory
                     return false;
                 int cost = FoodCost(index);
                 if (Balance < cost || inventory.AddItem(ItemDefinition.Food(index)) != 0) return false;
-                data.balance -= cost;
+                PurchaseGear(action+"."+index,cost);
                 Save();
                 Sold?.Invoke();
                 return true;
@@ -291,7 +309,7 @@ namespace BelowTheSurface.Inventory
                 int cost = AttractorCost;
                 if (OnlineCargo != null || !CanUpgradeAttractor || index != AttractorLevel || !Near(Station.Gear) || cost <= 0 || Balance < cost)
                     return false;
-                data.balance -= cost;
+                PurchaseGear(action+"."+index,cost);
                 SetAttractor(AttractorLevel + 1);
                 Save();
                 Sold?.Invoke();
@@ -311,7 +329,7 @@ namespace BelowTheSurface.Inventory
                 int cost = SilentCost;
                 if (OnlineCargo != null || !Near(Station.Gear) || index != SilentLevel ||
                     DiveTierRequirement(SilentLevel) != null || cost <= 0 || Balance < cost) return false;
-                data.balance -= cost;
+                PurchaseGear(action+"."+index,cost);
                 data.silentLevel++;
                 Save();
                 Sold?.Invoke();
@@ -328,7 +346,7 @@ namespace BelowTheSurface.Inventory
                 int cost = WeightCost;
                 if (DiveTierRequirement(WeightLevel) != null || OnlineCargo != null || !Near(Station.Gear) ||
                     index != WeightLevel || cost <= 0 || Balance < cost) return false;
-                data.balance -= cost;
+                PurchaseGear(action+"."+index,cost);
                 SetTools(NetLevel, WeightLevel + 1);
                 Save();
                 Sold?.Invoke();
@@ -345,7 +363,7 @@ namespace BelowTheSurface.Inventory
                     if (OnlineCargo != null || health.IsDead || !Boat.TryUpgradeHull(index)) return false;
                 }
                 else Boat.Upgrade(index, Cargo);
-                data.balance -= price;
+                PurchaseGear(action+"."+index,price);
                 if (!hull && index < 3) CargoChanged();
                 else Save();
                 Sold?.Invoke();
@@ -453,7 +471,7 @@ namespace BelowTheSurface.Inventory
         {
             if (!vacuum) return BuyEquipment(Gear.Tank, TankLevel);
             if (OnlineCargo != null || !Near(Station.Gear) || HasVacuum || vacuumPrice < 1 || Balance < vacuumPrice) return false;
-            data.balance -= vacuumPrice;
+            PurchaseGear("vacuum",vacuumPrice);
             SetGear(TankLevel, true);
             Save();
             Sold?.Invoke();
@@ -506,6 +524,46 @@ namespace BelowTheSurface.Inventory
             Sold?.Invoke();
         }
         public long Balance => data.balance;
+        internal long Earnings=>data.earned;
+        internal int Sales=>data.sales;
+        private void PurchaseGear(string item,int cost)
+        {
+            data.balance-=cost;
+            data.spent+=cost;
+            data.purchases??=new List<Purchase>();
+            if(data.purchases.Count>=48)data.purchases.RemoveAt(0);
+            data.purchases.Add(new Purchase{item=item,cost=cost,after=data.balance});
+            Purchased?.Invoke();
+        }
+        internal event Action Purchased;
+        internal int RecordPrice=>data.recordPrice;
+        internal int Rarest=>data.rarest;
+        internal int SuccessfulDepth=>data.returnedDepth;
+        internal int Deaths=>data.deaths;
+        private int attemptedDepth;
+        internal void EnterCompetition(int startingCash)
+        {
+            if(!data.raceStarted)
+            {
+                data.raceStarted=true;
+                data.balance=startingCash;
+                Save();
+            }
+            health.Died-=LostDive;
+            health.Died+=LostDive;
+        }
+        void LostDive(){attemptedDepth=0;data.deaths++;Save();}
+        internal void CheckSurface()
+        {
+            if(health.IsDead){attemptedDepth=0;return;}
+            if(vitals.HeadUnderwater)attemptedDepth=Math.Max(attemptedDepth,Mathf.FloorToInt(vitals.DepthMeters));
+            else if(vitals.DepthMeters<1)
+            {
+                if(attemptedDepth>data.returnedDepth){data.returnedDepth=attemptedDepth;Save();}
+                attemptedDepth=0;
+            }
+        }
+        void Credit(int amount){data.earned+=amount;data.balance+=amount;}
         internal bool SetAdminBalance(int value)
         {
             if (OnlineGearPurchase != null || data == null || value < 0 || value > 1000000) return false;
@@ -591,6 +649,9 @@ namespace BelowTheSurface.Inventory
         public void Load(string id)
         {
             if (GodMode) SetGodMode(false);
+            health.Died-=LostDive;
+            attemptedDepth=0;
+            StoryRewards=false;
             sessionFinds.Clear();
             // Direct solo play shares the original slot number with Steam Save 1.
             string prefix = id == "solo" ? DiveDisplay.SlotRoot(DiveDisplay.SaveSlot) : DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
@@ -656,7 +717,7 @@ namespace BelowTheSurface.Inventory
         {
             if (OnlineCargo != null || data.giants.Contains(animal.id)) return false;
             data.giants.Add(animal.id);
-            data.balance += Mathf.RoundToInt(animal.reward*multiplier);
+            Credit(Mathf.RoundToInt(animal.reward*multiplier));
             Save();
             Sold?.Invoke();
             return true;
@@ -704,7 +765,7 @@ namespace BelowTheSurface.Inventory
             record.artifact = loot.artifact;
             if (saveKey == null) sessionFinds.Add(key);
             else PlayerPrefs.SetInt(saveKey + ".site." + key,1);
-            data.balance += award;
+            Credit(award);
             Save();
             Sold?.Invoke();
             return loot.artifact + (award > 0 ? $"   +${award}" : "   ·   Logged") + "   [J]";
@@ -745,6 +806,8 @@ namespace BelowTheSurface.Inventory
                 data.journal.Add(entry);
             }
             entry.caught++;
+            data.recordPrice=Math.Max(data.recordPrice,fish.price);
+            data.rarest=Math.Max(data.rarest,Math.Min(3,(int)species.Rarity+(fish.gale?1:0)));
             LessonDone(Lesson.Fish);
             XpEarned?.Invoke(1);
             entry.longest = Mathf.Max(entry.longest, fish.length);
@@ -755,7 +818,7 @@ namespace BelowTheSurface.Inventory
         internal void PearlReward(int value)
         {
             if (value <= 0 || OnlineGearPurchase != null) return;
-            data.balance += value;
+            Credit(value);
             Save();
             Sold?.Invoke();
         }
@@ -771,11 +834,28 @@ namespace BelowTheSurface.Inventory
                 proceeds += Boat.ChilledValue(stored);
             }
             if (proceeds <= 0) return 0;
-            data.balance += proceeds;
+            Credit(proceeds);
+            data.sales++;
             LessonDone(Lesson.Sell);
             Save();
             Sold?.Invoke();
             return proceeds;
+        }
+
+        internal static string RecoveredProfile(string json,string worldKey)
+        {
+            if(string.IsNullOrEmpty(json) || !json.Contains("\"balance\"") || !json.Contains("\"guideWorld\""))return null;
+            var saved=JsonUtility.FromJson<SaveData>(json);
+            if(saved==null || saved.balance<0 || saved.journal==null || saved.journal.Count>4096 ||
+                saved.journal.Exists(entry=>entry==null || string.IsNullOrEmpty(entry.speciesId) || entry.caught<0) ||
+                saved.packLevel<0 || saved.tankLevel<0 || saved.netLevel<0 || saved.finLevel<0)return null;
+            saved.guideWorld=worldKey;
+            return JsonUtility.ToJson(saved);
+        }
+
+        internal void CheckpointIfNew()
+        {
+            if(saveKey!=null && !PlayerPrefs.HasKey(saveKey))Save();
         }
 
         private void Save()

@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4e48e2dcb0744f40a1dadae18186428d, type: 3}
+  m_Name: StoryCampaign
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Multiplayer.StoryCampaign
+  missions:
+  - id: first-haul
+    objective: Bring in the first catch
+    goal: 0
+    required: 1
+    finale: 0
+  - id: first-market
+    objective: Sell fish at the deck market
+    goal: 4
+    required: 1
+    finale: 0
+  - id: first-passage
+    objective: Equip the second diving suit
+    goal: 3
+    required: 2
+    finale: 0

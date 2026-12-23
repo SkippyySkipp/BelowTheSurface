@@ -80,9 +80,8 @@ namespace BelowTheSurface.Ocean
         private sealed class Fish
         {
             public int minPlayers, tideSlot;
+            public float dazed;
             public Transform body, tail;
-            public Renderer[] meshes;
-            public Mesh[] outlineMeshes;
             public ItemDefinition species;
             public Zone zone;
             public Vector3 centre, food;
@@ -294,8 +293,6 @@ namespace BelowTheSurface.Ocean
                 response = Mathf.Repeat(school.Count * .618034f + .17f, 1f),
                 zoneEnd = zone == zones[zones.Length - 1] ? float.PositiveInfinity :
                     zones[System.Array.IndexOf(zones, zone) + 1].startsAt,
-                meshes = meshes, outlineMeshes = System.Array.ConvertAll(meshes,
-                    renderer => renderer.TryGetComponent<MeshFilter>(out var filter) ? filter.sharedMesh : null),
                 body = body, tail = body.Find("Tail"), species = item, zone = zone,
                 depth = depth, angle = school.Count * 2.39996f,
                 speed = cruiseSpeed * Range(.65f, 1.23f) * (index % 2 == 0 ? 1 : -1),
@@ -308,39 +305,15 @@ namespace BelowTheSurface.Ocean
 
         private void Resize(Fish fish)
         {
-            fish.length = Range(fish.zone.length.x, fish.zone.length.y);
+            fish.length = Range(fish.zone.length.x, fish.zone.length.y) * (1+.038f*Mathf.Max(0,fish.pelagicBand));
             fish.body.localScale = Vector3.one * (fish.length / .45f);
         }
 
-        private Material galeOutline;
-
+        // Keep the fractures in the animated skin pass, including procedural fish.
         private void LateUpdate()
         {
-            if (!OceanRenderer.Gale || Application.isBatchMode) return;
-            if (!galeOutline)
-            {
-                var shader = Resources.Load<Shader>("GaleFishOutline");
-                if (!shader || !shader.isSupported) return;
-                galeOutline = new Material(shader);
-            }
-
-            // Draw just the outer rim after the normal body and animated tail have moved.
-            galeOutline.SetColor("_Rim",OceanRenderer.Active.FrontColor);
-            var draw = new RenderParams(galeOutline) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
-            foreach (var fish in school)
-            {
-                if (!fish.body.gameObject.activeInHierarchy) continue;
-                for (int i = 0; i < fish.meshes.Length; i++)
-                {
-                    var renderer = fish.meshes[i];
-                    var mesh = fish.outlineMeshes[i];
-                    if (!mesh || !renderer.isVisible || !renderer.enabled) continue;
-                    draw.layer = renderer.gameObject.layer;
-                    draw.worldBounds = renderer.bounds;
-                    for (int part = 0; part < mesh.subMeshCount; part++)
-                        Graphics.RenderMesh(draw, mesh, part, renderer.localToWorldMatrix);
-                }
-            }
+            Shader.SetGlobalColor("_StormVeins",OceanRenderer.Gale && OceanRenderer.Active ?
+                OceanRenderer.Active.FrontColor : Color.clear);
         }
 
         // The fish share palette materials with deck equipment. Only replace them
@@ -368,7 +341,7 @@ namespace BelowTheSurface.Ocean
         private void OnDestroy()
         {
             foreach (var finish in scales.Values) Destroy(finish);
-            if (galeOutline) Destroy(galeOutline);
+            Shader.SetGlobalColor("_StormVeins",Color.clear);
         }
 
         // Only wild swimmers use these volumes. Loose catches have their own physics and replication.
@@ -380,6 +353,8 @@ namespace BelowTheSurface.Ocean
             point=DeepWater.ClearStone(point,pad);
             Avoid(ocean.Vessel,ref point,pad);
             Avoid(ocean.OtherVessel,ref point,pad);
+            Avoid(ocean.ThirdVessel,ref point,pad);
+            Avoid(ocean.FourthVessel,ref point,pad);
             return point;
         }
 
@@ -571,6 +546,11 @@ namespace BelowTheSurface.Ocean
                     position = Vector3.MoveTowards(f.body.position, position, step);
                 }
                 else f.returning = false;
+                if(f.dazed>time && f.body.gameObject.activeSelf)
+                {
+                    position=f.body.position;
+                    f.returning=true;
+                }
                 float bottom = Seafloor.Height(position) + f.length * .55f;
                 if (bottom > sea - f.zone.startsAt - .4f)
                 {
@@ -997,7 +977,7 @@ namespace BelowTheSurface.Ocean
             foreach (var fish in school)
             {
                 bool matches = species.SpeciesNumber > 0
-                    ? fish.pelagicBand == (species.SpeciesNumber-1) / PelagicCatalog.PerBand
+                    ? fish.pelagicBand == PelagicCatalog.Band(species.SpeciesNumber-1)
                     : fish.species == species;
                 if (fish.tideSlot>0 || fish.minPlayers > population || fish.escort || !matches || fish.summonedUntil > Time.time) continue;
                 if (!fish.body.gameObject.activeSelf) { chosen = fish; break; }
@@ -1050,6 +1030,27 @@ namespace BelowTheSurface.Ocean
             return extra;
         }
 
+        internal static int RequiredNet(int number)
+        {
+            if(number<=PelagicCatalog.Edition || (number-1)%PelagicCatalog.Variants<17) return 0;
+            int band=PelagicCatalog.Band(number-1);
+            return band<1 ? 0 : band+((number-1)%25>=23 ? 2 : 0);
+        }
+        internal string Resistance(int index,FishingProfile diver,bool pump,bool strike)
+        {
+            if(index<0 || index>=school.Count || !diver)return null;
+            var f=school[index];
+            int rank=RequiredNet(f.species.SpeciesNumber);
+            if(rank==0 || (pump ? diver.Cargo.speedLevel : diver.NetLevel)>=rank)return null;
+            if(!pump && diver.NetLevel+2>=rank)
+            {
+                if(f.dazed>Time.time) return null;
+                if(strike && !Replica){f.dazed=Time.time+3;return "Stunned · Scoop again within 3 seconds";}
+                return "Strike twice to stun and catch";
+            }
+            return $"Needs net {Mathf.Max(1,rank-2)} and stun or vacuum motor {rank}";
+        }
+
         public bool Catch(int index, PlayerInventory inventory, FishingProfile vacuum = null)
         {
             if (index < 0 || index >= school.Count) return false;
@@ -1060,6 +1061,7 @@ namespace BelowTheSurface.Ocean
             float surface = WaterHeightSampler.Sample(fish.body.position).height;
             float depth = Mathf.Max(0, surface - fish.body.position.y);
             if (diver) diver.CatchPoint = fish.body.position + Vector3.up * (fish.length * .25f + .09f);
+            if(Resistance(index,diver,vacuum,false)!=null)return false;
             var specimen=new FishCatch(fish.species,fish.length,depth);
             if(fish.tideSlot>0)
             {
@@ -1068,6 +1070,7 @@ namespace BelowTheSurface.Ocean
             }
             bool caught=vacuum ? vacuum.StoreCatch(fish.species,specimen) : inventory.AddSpecimen(fish.species,specimen);
             if (!caught) return false;
+            fish.dazed=0;
             fish.summonedUntil = 0;
             fish.body.gameObject.SetActive(false);
             fish.returning = false;

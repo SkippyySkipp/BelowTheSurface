@@ -16,6 +16,7 @@ Shader "BelowTheSurface/Pelagic"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../Shaders/DiveBeams.hlsl"
+            #include "../Shaders/StormVeins.hlsl"
             float _PelagicPortrait;
             float4 _BTS_Tide,_BTS_Eddy;
             struct V
@@ -26,10 +27,12 @@ Shader "BelowTheSurface/Pelagic"
                 float4 detail : TEXCOORD2;
                 half3 tint : TEXCOORD3;
                 half fog : TEXCOORD4;
+                float3 local : TEXCOORD5;
             };
             V Vert(float3 p : POSITION, half3 normal : NORMAL, half4 tint : COLOR, float4 detail : TEXCOORD0)
             {
                 V o;
+                o.local=p;
                 float3 pivot = TransformObjectToWorld(float3(0,0,0));
                 float phase = _Time.y*8.3 + dot(pivot,float3(.47,.09,.34)) + p.z*13;
                 float tail = saturate((.1-p.z)*2.9);
@@ -104,6 +107,7 @@ Shader "BelowTheSurface/Pelagic"
                 color+=half3(.016,.045,.063)*rim;
                 half bloom=_BTS_Eddy.z*saturate((1-distance(i.world,_BTS_Tide.xyz)*_BTS_Tide.w)*4);
                 color+=half3(.08,.69,.58)*bloom*pulse*(.16*rim+.62*saturate(i.detail.z));
+                color+=StormVeins(i.local);
                 return half4(MixFog(color,i.fog),1);
             }
             ENDHLSL

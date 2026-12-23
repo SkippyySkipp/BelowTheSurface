@@ -150,7 +150,7 @@ namespace BelowTheSurface.Inventory
                         Boat.Condition.stock[slot]>=99) return false;
                     int supplies=Boat.SupplyPrice(slot);
                     if (supplies<=0 || Balance<supplies) return false;
-                    data.balance-=supplies;
+                    PurchaseGear("supplies",supplies);
                     Boat.Condition.stock[slot]++;
                     Boat.SaveHold();
                     break;
@@ -158,13 +158,13 @@ namespace BelowTheSurface.Inventory
                     if (!Boat.HasBell || slot!=Boat.UnderLevel) return false;
                     int quote=Boat.LightingPrice();
                     if (quote <= 0 || Balance < quote) return false;
-                    data.balance -= quote;
+                    PurchaseGear(action+"."+slot,quote);
                     Boat.Storage.bellGlow++;
                     Boat.SaveHold();
                     break;
                 case "propeller":
                     if (!Boat || !motor.OnDeck || slot!=Boat.Installed || Boat.DrivePrice<=0 || Balance<Boat.DrivePrice) return false;
-                    data.balance-=Boat.DrivePrice;
+                    PurchaseGear("propeller",Boat.DrivePrice);
                     Boat.Storage.propellers=slot+1;
                     Boat.SaveHold();
                     break;
@@ -175,7 +175,7 @@ namespace BelowTheSurface.Inventory
                     if (slot % 10 != tier || tier >= 4 || track == 0 && Boat.Bell.Out) return false;
                     var step = Boat.HabitatStep(track,tier+1);
                     if (step.price <= 0 || Balance < step.price || step.value <= Boat.CabinValue(track)) return false;
-                    data.balance -= step.price;
+                    PurchaseGear(action+"."+slot,step.price);
                     if (track == 0) Boat.Storage.bellPressure = tier;
                     else if (track == 1) Boat.Storage.bellLowering = tier;
                     else Boat.Storage.bellRetrieval = tier;
@@ -184,14 +184,14 @@ namespace BelowTheSurface.Inventory
                 case "bellBuy":
                     if (!Boat.HasCrownfin || Boat.HasBell || Boat.Bell.Blocked || slot != 0 || Boat.BellPrice <= 0 ||
                         Balance < Boat.BellPrice) return false;
-                    data.balance -= Boat.BellPrice;
+                    PurchaseGear("divingBell",Boat.BellPrice);
                     Boat.Storage.divingBell = true;
                     Boat.SaveHold();
                     break;
                 case "refrigerate":
                     int price = Boat.ChillPrice;
                     if (!Boat.HasCrownfin || slot != Boat.ChillLevel || price <= 0 || Balance < price) return false;
-                    data.balance -= price;
+                    PurchaseGear(action+"."+slot,price);
                     Boat.Storage.chillLevel = slot + 1;
                     Boat.SaveHold();
                     break;
@@ -199,7 +199,7 @@ namespace BelowTheSurface.Inventory
                     if (slot > 0) return slot == LampLevel + 1 && BuyEquipment(Gear.Lamp, slot - 2);
                     int cost = OpticPrice(slot);
                     if (cost <= 0 || slot != -VisionLevel - 1 || Balance < cost) return false;
-                    data.balance -= cost;
+                    PurchaseGear("optics",cost);
                     SetOptics(LampLevel, -slot, slot, false);
                     break;
                 case "equipOptic":

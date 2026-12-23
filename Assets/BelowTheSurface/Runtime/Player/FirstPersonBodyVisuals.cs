@@ -93,6 +93,7 @@ namespace BelowTheSurface.Player
                 joint.GetComponent<Renderer>().sharedMaterial=part?suit.finish:finish;
             }
             if(!replace) AttachSuit(rig,suit,false);
+            PressureTrim.Bottles(rig.Find("Harness"),chestCenter,suit);
             return rig;
         }
         internal Renderer[] SilhouetteParts => suitRenderers;
@@ -252,6 +253,7 @@ namespace BelowTheSurface.Player
         private bool smoothingGuest;
 
         private SuitCatalog.Suit worn;
+        private GameObject manifold;
         private Renderer[] plates = System.Array.Empty<Renderer>();
 
         // Brassfin uses rigid parts. Attach each shell at its original joint pivot.
@@ -287,6 +289,8 @@ namespace BelowTheSurface.Player
                 Destroy(plate.gameObject);
             }
             worn = profile.Appearance;
+            if(manifold) Destroy(manifold);
+            if(ThirdPerson) manifold=PressureTrim.Bottles(harness,chestCenter,worn);
             // Keep the animated transforms, grip points and local helmet shadow rules.
             // Changing back to an overlay restores the original body under its plates.
             bool replace = worn.replacesBody && worn.model && worn.finish;

@@ -35,15 +35,15 @@ namespace BelowTheSurface.Multiplayer
             w.Write(recent);
             if(recent) { w.Write(s.lightning); w.Put(s.bolt); w.Write(s.boltAt); }
             w.Write(s.bellDepth); w.Write(s.bellDirection); w.Write(s.bellBlocked);
-            w.Write(s.anchorDown); w.Put(s.anchorBottom); w.Write(s.direction);
+            w.Write(s.anchorDown); w.Put(s.anchorBottom); w.Write(s.direction); w.Write(s.winchFlags);
             Habitat(w,s);
-            w.Write(s.twoBoats);
-            if (s.twoBoats)
+            w.Write((byte)s.LastBoat);
+            for(int n=1;n<=s.LastBoat;n++)
             {
-                var b=s.second;
+                var b=s.Vessel(n);
                 w.Put(b.boatPoint); w.Put(b.boatRotation); w.Write(b.manualTarget);
                 w.Write(b.bellDepth); w.Write(b.bellDirection); w.Write(b.bellBlocked);
-                w.Write(b.anchorDown); w.Put(b.anchorBottom); w.Write(b.direction);
+                w.Write(b.anchorDown); w.Put(b.anchorBottom); w.Write(b.direction); w.Write(b.winchFlags);
                 Habitat(w,b);
             }
             w.Write(s.migration.id ?? "");
@@ -78,7 +78,7 @@ namespace BelowTheSurface.Multiplayer
                 w.Write(p.work); w.Write(p.activeAttractor); w.Write(p.eligible); w.Write(p.hooked);
                 w.Write(p.vacuumTaken); w.Write(p.emergency);
                 w.Write((byte)((p.chamberLine?1:0)|(p.chamberHose?2:0)|(p.chamberEmergency?4:0)|
-                    (p.carrying?8:0)|(p.carried?16:0)|(p.hasPanel?32:0)|(p.crew==1?64:0)));
+                    (p.carrying?8:0)|(p.carried?16:0)|(p.hasPanel?32:0)|(p.crew<<6)));
                 w.Put(p.velocity);
                 w.Write(p.fallSpeed); w.Write(p.groundedAge); w.Write(p.jumpAge); w.Put(p.point);
                 w.Write(p.yaw); w.Write(p.pitch); w.Write(p.movement); w.Write(p.oxygen);
@@ -122,16 +122,21 @@ namespace BelowTheSurface.Multiplayer
             };
             if(r.ReadBoolean()) { s.lightning=r.ReadInt32(); s.bolt=r.Point(); s.boltAt=r.ReadSingle(); }
             s.bellDepth=r.ReadSingle(); s.bellDirection=r.ReadInt32(); s.bellBlocked=r.ReadBoolean();
-            s.anchorDown=r.ReadSingle(); s.anchorBottom=r.Point(); s.direction=r.ReadInt32();
+            s.anchorDown=r.ReadSingle(); s.anchorBottom=r.Point(); s.direction=r.ReadInt32(); s.winchFlags=r.ReadByte();
             Habitat(r,s);
-            if (s.twoBoats=r.ReadBoolean())
+            int lastBoat=r.ReadByte();
+            if(lastBoat>3)throw new InvalidDataException();
+            s.twoBoats=lastBoat>0;
+            s.additionalBoats=lastBoat>1 ? lastBoat-1 : 0;
+            for(int n=1;n<=lastBoat;n++)
             {
-                var b=s.second=new VesselState { boatPoint=r.Point(),boatRotation=r.Rotation(),manualTarget=r.ReadInt32(),
+                var b=new VesselState { boatPoint=r.Point(),boatRotation=r.Rotation(),manualTarget=r.ReadInt32(),
                     bellDepth=r.ReadSingle(),bellDirection=r.ReadInt32(),bellBlocked=r.ReadBoolean(),
-                    anchorDown=r.ReadSingle(),anchorBottom=r.Point(),direction=r.ReadInt32() };
+                    anchorDown=r.ReadSingle(),anchorBottom=r.Point(),direction=r.ReadInt32(),winchFlags=r.ReadByte() };
                 if (!float.IsFinite(b.boatPoint.sqrMagnitude) || !float.IsFinite(Quaternion.Dot(b.boatRotation,b.boatRotation)))
                     throw new InvalidDataException();
                 Habitat(r,b);
+                if(n==1)s.second=b;else if(n==2)s.third=b;else s.fourth=b;
             }
             s.migration.id=r.ReadString();
             if(s.migration.id.Length>0)
@@ -180,8 +185,8 @@ namespace BelowTheSurface.Multiplayer
                 p.vacuumTaken=r.ReadBoolean(); p.emergency=r.ReadBoolean();
                 byte flags=r.ReadByte();
                 p.chamberLine=(flags&1)!=0; p.chamberHose=(flags&2)!=0; p.chamberEmergency=(flags&4)!=0;
-                p.carrying=(flags&8)!=0; p.carried=(flags&16)!=0; p.hasPanel=(flags&32)!=0; p.crew=(flags>>6)&1;
-                if (p.crew==1 && !s.twoBoats) throw new InvalidDataException();
+                p.carrying=(flags&8)!=0; p.carried=(flags&16)!=0; p.hasPanel=(flags&32)!=0; p.crew=(flags>>6)&3;
+                if (p.crew>lastBoat) throw new InvalidDataException();
                 p.velocity = r.Point();
                 p.fallSpeed = r.ReadSingle(); p.groundedAge = r.ReadSingle(); p.jumpAge = r.ReadSingle(); p.point = r.Point();
                 p.yaw = r.ReadSingle(); p.pitch = r.ReadSingle(); p.movement = r.ReadSingle(); p.oxygen = r.ReadSingle();

@@ -56,7 +56,7 @@ namespace BelowTheSurface.Multiplayer
                     Consider(b.Bell.Point(b,Vector3.up*3));
             }
             Vessel(primary.boat);
-            if(secondary!=null) Vessel(secondary.boat);
+            for(int n=1;n<=LastBoat;n++)Vessel(CrewFor(n).boat);
             foreach(var pair in peers)
             {
                 var d=pair.Value.Diver;

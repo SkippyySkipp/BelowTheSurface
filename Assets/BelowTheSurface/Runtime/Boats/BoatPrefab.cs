@@ -278,7 +278,10 @@ namespace BelowTheSurface.Boats
             local.x = Mathf.Clamp(local.x,-side,side);
             return local;
         }
-        internal bool Underway, AllAboard;
+        internal bool Underway, AllAboard, AutoDrop;
+        internal const string SuitLock="Upgrade the crew’s lowest suit to sail deeper";
+        internal const string CrewLock="Everyone needs to board this boat";
+        internal string WinchLock;
         internal bool Uncrewed;
         internal int WinchDirection;
         internal static float Factor(int level) => level switch { 0 => 1, 1 => 1.2f, 2 => 1.5f, _ => 2 };
@@ -292,10 +295,16 @@ namespace BelowTheSurface.Boats
         internal float NextVacuumStat(int row,Hold hold) => row switch
         {
             0 => Mathf.Min(holdCapacity,vacuumCapacities[hold.capacityLevel+1]),
-            1 => extraMetres,
+            1 => HoseMetres(hold.lengthLevel+1)-HoseMetres(hold.lengthLevel),
             _ => speedBonus
         };
-        internal float ExtraLength(Hold hold) => extraMetres * hold.lengthLevel;
+        // Preserve earlier reel lengths. Telescopic sections reach the final marked shelf.
+        private float HoseMetres(int level)
+        {
+            int newSections=Mathf.Max(0,level-lengthPrices.Length);
+            return extraMetres*(Mathf.Min(level,lengthPrices.Length)+newSections*(newSections+1));
+        }
+        internal float ExtraLength(Hold hold) => HoseMetres(hold.lengthLevel);
         internal float Speed(Hold hold) => 1 + speedBonus * hold.speedLevel;
         internal static int HoldCount(Hold hold) => hold.legacyCount + hold.contents.Count;
         internal static int HoldValue(Hold hold) => hold.legacyValue + hold.contents.Sum(c => c.fish.price);
@@ -308,11 +317,13 @@ namespace BelowTheSurface.Boats
         }
         private int[] Prices(int row) => row switch { 0 => storagePrices, 1 => lengthPrices, 2 => speedPrices,
             3 => rescuePrices, 4 => dropPrices, _ => reelPrices };
-        internal int MaxLevel(int row) => Mathf.Min(Prices(row).Length, row == 0 ? vacuumCapacities.Length - 1 : 3);
+        internal int MaxLevel(int row) => row is 1 or 2 ? Prices(row).Length+8 : Mathf.Min(Prices(row).Length, row == 0 ? vacuumCapacities.Length - 1 : 3);
         internal int Cost(int row, Hold personal = null)
         {
             if (row < 0 || row > 5 || Level(row,personal) >= MaxLevel(row)) return 0;
-            int price = Prices(row)[Level(row,personal)];
+            int rank=Level(row,personal);
+            int[] costs=Prices(row);
+            int price=rank<costs.Length ? costs[rank] : 9000+4200*(rank-costs.Length)+(row==2?1200:0);
             return row >= 3 ? SharedPrice(price) : price;
         }
         internal void Upgrade(int row, Hold personal)

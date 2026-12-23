@@ -148,14 +148,14 @@ namespace BelowTheSurface.Player
                 if (route || (p.TipsEnabled && boat.AnchorDown < 1 && !p.CelebrateDive))
                 {
                     header = boat.Bell.Out ? "RETRIEVE THE BELL" : lowering ? "LOWERING ANCHOR" :
-                        raising ? "SAIL TO DEEPER WATER" : arriving ? "DROP ANCHOR NOW" :
-                        ready ? "GET READY TO ANCHOR" : "UNDER WAY";
+                        raising ? "SAIL TO DEEPER WATER" : arriving ? "AUTO ANCHOR" :
+                        ready ? "APPROACHING BUOY" : "UNDER WAY";
                     copy = boat.Bell.Out ? "Bring the diving bell back up before raising the anchor." :
-                        lowering ? "Keep holding [E] until the anchor is fully down." :
-                        raising ? "Get everyone aboard, then hold [E] at the winch to raise anchor and set sail." :
-                        arriving ? "Face the anchor winch and hold [E] to stop here." :
-                        ready ? $"Anchor in {remaining} m. Face the winch and hold [E] when the bell rings." :
-                        route ? "Stay by the anchor winch. Watch for the buoy to flash gold and listen for the bell." :
+                        lowering ? "Wait for the anchor to settle before diving." :
+                        raising ? boat.WinchLock ?? "Hold [E] to sail to the deepest stop the whole crew can reach." :
+                        arriving ? "The anchor will drop automatically." :
+                        ready ? $"Automatic stop in about {remaining} m." :
+                        route ? "Watch for the gold buoy. The boat anchors at the crew’s suit limit." :
                         "Hold [E] at the winch to drop anchor before diving. The boat waits for everyone to board.";
                     if (!boat.Bell.Out && (raising || lowering || arriving || ready))
                     {
@@ -245,7 +245,7 @@ namespace BelowTheSurface.Player
                 Lesson.Swim => "Jump off the boat and enter the water.",
                 Lesson.Depth => "Swim down to 5 meters. Keep an eye on your oxygen.",
                 Lesson.Fish => $"{Net(bag)} and press [{interact}] near a fish to catch it.",
-                Lesson.Board => "Swim to the side of the boat and hold [Space] to climb aboard.",
+                Lesson.Board => "Swim to the side of the boat and tap [Space] to climb aboard.",
                 Lesson.Sell when lost => $"Your pack is empty. {Net(bag)} and catch another fish [{interact}].",
                 Lesson.Sell => $"Open the fish market [{interact}] and sell your catch.",
                 Lesson.Gear => $"Visit the upgrade shop [{interact}] to improve your diving equipment.",

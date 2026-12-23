@@ -579,7 +579,7 @@ namespace BelowTheSurface.Inventory
                         {
                             float step=boat.NextVacuumStat(i,profile.Cargo);
                             details[i]+=i==0 ? $" → {step} fish" : i==1 ? $" → {profile.Range+step:0} m" :
-                                $" → {profile.VacuumSpeed+step:0.##}x";
+                                $" → {profile.VacuumSpeed+step*profile.MotorBonus:0.##}x";
                         }
                         GearRow(i,names[i],details[i],rank,boat.MaxLevel(i),boat.Cost(i,profile.Cargo),
                             i == 0 ? kit.silo.icon : i == 1 ? kit.spool.icon : kit.intakes[profile.VacuumFinish].icon);
@@ -639,10 +639,11 @@ namespace BelowTheSurface.Inventory
             float next = track.Value(rank + 1, mastery + (final ? 1 : 0));
             string Compare(float a, float b, string format = "0.#") =>
                 a.ToString(format) + (cost > 0 ? " → " + b.ToString(format) : "");
-            int basePack = inventory.FishCapacity - inventory.BackpackBonus;
+            int basePack = inventory.StandardCapacity - inventory.BackpackBonus;
+            int Capacity(float bonus)=>inventory.WithStoryBonus(basePack+Mathf.RoundToInt(bonus));
             string stats = kind switch
             {
-                Gear.Pack => Compare(current + basePack, next + basePack) + " fish carried",
+                Gear.Pack => Compare(Capacity(current), Capacity(next)) + " fish carried",
                 Gear.Tank => Compare(current, next) + " oxygen",
                 Gear.Fins => Compare(current, next, "+0%") + " swim speed",
                 Gear.Net => Compare(current, next) + $" fish / scoop   ·   {school.NetRadius:0.#} m",
@@ -1060,7 +1061,7 @@ namespace BelowTheSurface.Inventory
             float depth = profile.PressureDepth;
             if (motor.OnDeck && OceanRenderer.Active && OceanRenderer.Active.HasFloor)
                 depth = OceanRenderer.Active.Settings.waterLevel - Seafloor.Height(profile.transform.position);
-            string title = BiomeCatalog.Current.At(depth).title;
+            string title = Seafloor.ProvinceName(profile.transform.position,BiomeCatalog.Current.At(depth).title);
             return (OceanRenderer.Gale ? OceanRenderer.Active.StormTitle : title)+"   ·   "+Seafloor.Heading(profile.transform);
         }
 
@@ -1336,16 +1337,16 @@ namespace BelowTheSurface.Inventory
         private void RefreshGiants()
         {
             if (!giants) giants = ColossusCatalog.Load();
-            ShowPage(giants.entries.Length,"No migrations charted.");
+            ShowPage(giants.Journal.Length,"No migrations charted.");
             Caption("left-key").text = "GIANTS SEEN";
-            Caption("left-value").text = $"{profile.Giants.Count} / {giants.entries.Length}";
+            Caption("left-value").text = $"{profile.Giants.Count} / {giants.Journal.Length}";
             note.text = "Swim alongside a giant and watch it for a moment to record a sighting.";
-            for (int i=0; i<listings.Length && page*listings.Length+i<giants.entries.Length; i++)
+            for (int i=0; i<listings.Length && page*listings.Length+i<giants.Journal.Length; i++)
             {
-                var species = giants.entries[page*listings.Length+i];
+                var species = giants.Journal[page*listings.Length+i];
                 bool seen = profile.HasSeen(species.id);
                 var row = listings[i];
-                row.icon.tintColor = seen ? Color.white : new Color32(33,65,82,215);
+                row.icon.tintColor = seen ? (species.pattern>0 ? Color.Lerp(Color.white,species.crest,.42f) : Color.white) : new Color32(33,65,82,215);
                 row.Set(species.Portrait,seen ? species.title : "Unidentified silhouette",
                     seen ? species.fieldNote : string.Join("  ·  ",species.biomes),
                     seen ? "Recorded" : $"${species.reward:N0}", "", false);
@@ -1374,7 +1375,7 @@ namespace BelowTheSurface.Inventory
         {
             if (item.SpeciesNumber > 0 && BiomeCatalog.Current)
             {
-                int band = (item.SpeciesNumber-1) / PelagicCatalog.PerBand;
+                int band = PelagicCatalog.Band(item.SpeciesNumber-1);
                 var levels = BiomeCatalog.Current.levels;
                 if (band < levels.Length) return $"{levels[band].title}    /    From {levels[band].minDepth:0} m";
             }

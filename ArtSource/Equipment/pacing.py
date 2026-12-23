@@ -25,7 +25,7 @@ def simulate(search=7, crew=1, gear=core, old=False, twilight=False, field=None,
     ranks = [0]*9
     factor = 100+15*(crew-1)
     first = np.zeros(runs)
-    for s,target in enumerate(e.suits[1:],1):
+    for s,target in enumerate(e.suits[1:8],1):  # Launch campaign through Breakwater.
         # A single diver pays for the crew's hull. Personal gear stays personal.
         costs = []
         loadouts = [tuple(ranks)]
@@ -113,7 +113,7 @@ def report():
              "## Optional fleet after Crownfin","", "Estimated additional fishing time at 500 m with complete core equipment. No starting savings. "
              "Includes the mean duration, haul and loss adjustments above. Shared prices are rounded up per purchase.", "",
              "| Hull | Solo cost | Minutes | Cumulative | Six-player buyer cumulative |","|---|---:|---:|---:|---:|"]
-    ranks = tuple(len(e.tracks[k]["tiers"]) if k in core else 0 for k in range(9))
+    ranks = tuple(sum(t["suit"]<=8 for t in e.tracks[k]["tiers"]) if k in core else 0 for k in range(9))
     count,time = outing(7,8,ranks,7)
     rate = 60*count*.89*e.gold[7]*.96/(1.055*time+.04*30)
     total = shared = 0

@@ -64,7 +64,10 @@ namespace BelowTheSurface.Inventory
         }
 
         public int BackpackBonus { get; set; }
-        public int FishCapacity => startingFishCapacity + BackpackBonus;
+        internal bool Reinforced { get; set; }
+        internal int WithStoryBonus(int count) => Reinforced ? count+(count+9)/10 : count;
+        internal int StandardCapacity => startingFishCapacity+BackpackBonus;
+        public int FishCapacity => WithStoryBonus(StandardCapacity);
         internal const int FoodLimit = 3;
         internal int FoodCount
         {
@@ -92,7 +95,7 @@ namespace BelowTheSurface.Inventory
         private int ownedWeaponSlots;
         public bool NetEquipped => !FieldHeld && SelectedSlot?.Item?.ItemId == "fishing_net";
         // Each extra catch can be a different species. Keep legacy stacks addressable on downgrade.
-        public int SlotCapacity => Mathf.Max(slotCapacity + BackpackBonus + ownedWeaponSlots, slots.Count);
+        public int SlotCapacity => Mathf.Max(slotCapacity + BackpackBonus + ownedWeaponSlots + FishCapacity - StandardCapacity, slots.Count);
         public int SelectedIndex { get; private set; } = -1;
         public bool IsOpen { get; private set; }
         public InventorySlot SelectedSlot => SelectedIndex >= 0 && SelectedIndex < slots.Count ? slots[SelectedIndex] : null;

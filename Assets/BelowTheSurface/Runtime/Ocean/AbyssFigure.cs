@@ -8,7 +8,7 @@ using Object=UnityEngine.Object;
 namespace BelowTheSurface.Ocean
 {
     internal enum OceanSign { None, Ray, Wake, Iris, Watcher, Beacon, EmptySuit, Reflection, Veil,
-        Arch, Crag, Unnamed, Door, Forest, Village, Void, Bait, Keel }
+        Arch, Crag, Unnamed, Door, Forest, Village, Void, Bait, Keel, Brood }
 
     // Coloured geometry is baked once per sighting. Only flexible extremities move in the shader.
     internal sealed partial class AbyssFigure
@@ -22,6 +22,7 @@ namespace BelowTheSurface.Ocean
         Light decoy;
         readonly List<Vector3> points=new(),flex=new();
         readonly List<Color> paint=new();
+        readonly List<Vector4> weathering;
         readonly List<int> triangles=new();
         static readonly Color night=new(.003f,.006f,.012f,0), hide=new(.016f,.042f,.055f,0),
             shale=new(.052f,.093f,.11f,0), bone=new(.31f,.37f,.29f,0), brass=new(.49f,.235f,.069f,0),
@@ -32,6 +33,7 @@ namespace BelowTheSurface.Ocean
         internal AbyssFigure(Transform owner,OceanSign kind,int seed,Vector3 datum=default)
         {
             sign=kind;
+            if(kind==OceanSign.Village)weathering=new();
             rng=new System.Random(seed);
             root=new GameObject("Undercurrent").transform;
             root.SetParent(owner,false);
@@ -49,6 +51,7 @@ namespace BelowTheSurface.Ocean
                 case OceanSign.Arch: Reef(true);break;
                 case OceanSign.Unnamed: Fragments();break;
                 case OceanSign.Iris: Eye();break;
+                case OceanSign.Brood: Brood(seed);break;
                 case OceanSign.Keel:
                     // Something with a skiff's waterline, but the keel has breathing slits.
                     Oval(zero,new(2.5f,.92f,6.8f),night,24);
@@ -100,6 +103,7 @@ namespace BelowTheSurface.Ocean
         void Vertex(Vector3 p,Color c,float flap=0,float drift=0)
         {
             points.Add(p);
+            weathering?.Add(new Vector4(p.x+p.z*.518f,p.y+p.z*.81f,0,0));
             paint.Add(c);
             flex.Add(new(flap,drift,0));
         }
@@ -116,6 +120,7 @@ namespace BelowTheSurface.Ocean
             mesh.SetVertices(points);
             mesh.SetColors(paint);
             mesh.SetUVs(0,flex);
+            if(weathering!=null){mesh.SetUVs(1,weathering);weathering.Clear();}
             mesh.SetTriangles(triangles,0);
             mesh.RecalculateNormals();
             var bounds=mesh.bounds;
@@ -169,8 +174,21 @@ namespace BelowTheSurface.Ocean
         void Block(Vector3 pos,Vector3 size,Color c,float roll=0)
         {
             int n=points.Count;
-            for(int i=0;i<8;i++) Vertex(pos+Quaternion.Euler(0,0,roll)*Scale(size,
-                new Vector3((i&1)-.5f,((i>>1)&1)-.5f,((i>>2)&1)-.5f)),c);
+            var rotation=Quaternion.Euler(0,0,roll);
+            for(int i=0;i<8;i++)
+            {
+                var corner=Scale(size,new Vector3((i&1)-.5f,((i>>1)&1)-.5f,((i>>2)&1)-.5f));
+                Vertex(pos+rotation*corner,c);
+                if(weathering==null || c.a>0 || c==night || c==shale)continue;
+                // Planks carry their grain coordinates through the tilt of the entire ruin.
+                bool slate=size.y<.1f && size.z>.48f && Abs(roll)>20;
+                bool upright=size.y>size.x && size.y>size.z;
+                float along=upright?corner.y:size.z>size.x?corner.z:corner.x;
+                float across=upright?corner.x:corner.y;
+                float half=(upright?size.x:size.y)*.5f;
+                weathering[n+i]=slate ? new Vector4(corner.x,corner.z,2,n%97) :
+                    new Vector4(along,across,1+across/half*.1f,n%97);
+            }
             Face(n,n+2,n+3,n+1);Face(n+4,n+5,n+7,n+6);
             Face(n,n+1,n+5,n+4);Face(n+2,n+6,n+7,n+3);
             Face(n,n+4,n+6,n+2);Face(n+1,n+3,n+7,n+5);

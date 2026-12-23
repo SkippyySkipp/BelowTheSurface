@@ -27,6 +27,38 @@ MonoBehaviour:
     icon: {fileID: 21300000, guid: 3c5919d67edc4ed5bea9288e9d68a8bb, type: 3}
   - model: {fileID: 919132149155446097, guid: ecb81ae7036f4a969a2d1bbd661f0c05, type: 3}
     icon: {fileID: 21300000, guid: 8e387914ee8645b58bea64c3d2d4eebf, type: 3}
+  - model: {fileID: 919132149155446097, guid: dc5ab667621756ba813e0faad07707fa, type: 3}
+    icon: {fileID: 21300000, guid: 2a8ad26a10df5de0ba949ac3cf4cb5e4, type: 3}
+  - model: {fileID: 919132149155446097, guid: 7b59185e9c8c5bea966d90500913c3cb, type: 3}
+    icon: {fileID: 21300000, guid: 5fd91409dcec5aaca53e6747628eaf42, type: 3}
+  - model: {fileID: 919132149155446097, guid: 809fe0ce1683503ca008d53ff62ca0b0, type: 3}
+    icon: {fileID: 21300000, guid: 064a32d8f74d56da8d6c1270e145b691, type: 3}
+  - model: {fileID: 919132149155446097, guid: a665264460755368a9ed98187139f2a7, type: 3}
+    icon: {fileID: 21300000, guid: 1bce10c097025730adb660db6079c517, type: 3}
+  - model: {fileID: 919132149155446097, guid: ca4d6f28a359553b8b07f11832e10080, type: 3}
+    icon: {fileID: 21300000, guid: d7902e54b4d852eeb4861f2e28169a15, type: 3}
+  - model: {fileID: 919132149155446097, guid: 0b391085a71b5fa3a558b87434289cd2, type: 3}
+    icon: {fileID: 21300000, guid: eab98312f26a59469167a6153cb3ebe8, type: 3}
+  - model: {fileID: 919132149155446097, guid: 0f43709d62e750349c5e3ed328f1b7db, type: 3}
+    icon: {fileID: 21300000, guid: c59a69dcfc1b50cfa5a08ffcdcd01f5a, type: 3}
+  - model: {fileID: 919132149155446097, guid: 30098b062a9651cda5b4119c56bb12d8, type: 3}
+    icon: {fileID: 21300000, guid: b30c6aff87035438a7b7452d77f1401e, type: 3}
+  - model: {fileID: 919132149155446097, guid: d0e078af12145c308f83eeb4a62c0500, type: 3}
+    icon: {fileID: 21300000, guid: 5abc6d78984e5190a1ca7c3dd77a9092, type: 3}
+  - model: {fileID: 919132149155446097, guid: ba8485fe0a075aaeac39aa49f77f39ab, type: 3}
+    icon: {fileID: 21300000, guid: d38594bf1923579fbd781e605e71a004, type: 3}
+  - model: {fileID: 919132149155446097, guid: f3e692869cc55d7499a7bfd3ece1503d, type: 3}
+    icon: {fileID: 21300000, guid: 4bcc80aef55e5828b6ab88ef379af0ab, type: 3}
+  - model: {fileID: 919132149155446097, guid: 42df877da3105f6cb1483dd3d9932631, type: 3}
+    icon: {fileID: 21300000, guid: 4fc077c464a45cf7901704483b0bac98, type: 3}
+  - model: {fileID: 919132149155446097, guid: c9ad95bd03105e2880f0766237ee16a1, type: 3}
+    icon: {fileID: 21300000, guid: 7434ee24984d5cb29e7b399305868d64, type: 3}
+  - model: {fileID: 919132149155446097, guid: 28655ccbe63a5e72b5ff6e44dfa2851d, type: 3}
+    icon: {fileID: 21300000, guid: c068cc2d96695c2297c5dfec2e6d67c7, type: 3}
+  - model: {fileID: 919132149155446097, guid: a63f5c6225b257dc8af657fbe25fb271, type: 3}
+    icon: {fileID: 21300000, guid: 3e4c7b6b3fc45fb39d777bcd7055f642, type: 3}
+  - model: {fileID: 919132149155446097, guid: 4e316a5b87185cc6898b2a2e6cd55c0f, type: 3}
+    icon: {fileID: 21300000, guid: 99e5a09d183b541494dd694ba53f089d, type: 3}
   optics:
   - model: {fileID: 919132149155446097, guid: dc915dde9d064098ae82fdc21dd6c814, type: 3}
     icon: {fileID: 21300000, guid: a506dc26cdfb4920a91f7ab3af4fc0fd, type: 3}
@@ -85,6 +117,22 @@ MonoBehaviour:
   - Deep current
   - Amethyst
   - Black marlin
+  - Heatwave
+  - Riptide
+  - Leviathan
+  - Starforge
+  - Halcyon
+  - Lightspear
+  - Aftershock
+  - Blackout
+  - Hellfire
+  - Frostbite
+  - Darkstar
+  - Redshift
+  - Supernova
+  - Singularity
+  - Nightfall
+  - Stormlord
   lights:
   - {r: 0.2, g: 1, b: 0.9, a: 1}
   - {r: 1, g: 0.6, b: 0.2, a: 1}
@@ -93,6 +141,22 @@ MonoBehaviour:
   - {r: 0.1, g: 0.8, b: 1, a: 1}
   - {r: 0.8, g: 0.3, b: 1, a: 1}
   - {r: 1, g: 0.75, b: 0.25, a: 1}
+  - {r: 0.196, g: 0.160, b: 1.000, a: 1}
+  - {r: 1.000, g: 0.441, b: 0.160, a: 1}
+  - {r: 0.160, g: 1.000, b: 0.686, a: 1}
+  - {r: 0.931, g: 0.160, b: 1.000, a: 1}
+  - {r: 0.824, g: 1.000, b: 0.160, a: 1}
+  - {r: 0.160, g: 0.579, b: 1.000, a: 1}
+  - {r: 1.000, g: 0.160, b: 0.334, a: 1}
+  - {r: 0.160, g: 1.000, b: 0.232, a: 1}
+  - {r: 0.477, g: 0.160, b: 1.000, a: 1}
+  - {r: 1.000, g: 0.722, b: 0.160, a: 1}
+  - {r: 0.160, g: 1.000, b: 0.967, a: 1}
+  - {r: 1.000, g: 0.160, b: 0.788, a: 1}
+  - {r: 0.543, g: 1.000, b: 0.160, a: 1}
+  - {r: 0.160, g: 0.298, b: 1.000, a: 1}
+  - {r: 1.000, g: 0.267, b: 0.160, a: 1}
+  - {r: 0.160, g: 1.000, b: 0.512, a: 1}
   snaps:
   - model: {fileID: 919132149155446097, guid: 3d09e07b50224dd9834a131f7e148447, type: 3}
     icon: {fileID: 21300000, guid: 0418cd507de04b9c89c688304421bf86, type: 3}

@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
         Vector3 startPoint,course,reflectionOffset;
         float nextSign=45, nextSiteScan, awakeFor, soundAfter, quietUntil, signAge, duration, echoUntil;
         float reactionAt, nextKnock, cabinAfter, transmissionAfter, turnAway;
-        int dives, followDive, siteKey;
+        int dives, followDive, siteKey, fright;
         bool wasDiving, answered, looked, surfaced;
         FirstPersonBodyVisuals doubleOf;
 
@@ -129,6 +129,7 @@ namespace BelowTheSurface.Multiplayer
             var p=local.Profile;
             if(stage>=1 && depth<25 && impressions.NextDouble()<.22)return OceanSign.Keel;
             if(stage>=4 && depth>=290 && impressions.NextDouble()<.029)return OceanSign.Unnamed;
+            if(stage>=1 && depth>35 && impressions.NextDouble()<.29)return OceanSign.Brood;
             if(stage>=3 && (school.Replica ? avatars.Count : peers.Count-1)>0 && impressions.NextDouble()<.24)
                 return OceanSign.Reflection;
             if(stage>=2 && p.OpticOn && p.Optic<0 && impressions.NextDouble()<.27)return OceanSign.Veil;
@@ -158,6 +159,12 @@ namespace BelowTheSurface.Multiplayer
             startPoint=origin+flat*11+cross*4;
             switch(kind)
             {
+                case OceanSign.Brood:
+                    fright=impressions.Next(50);
+                    startPoint=origin+flat*12;
+                    reflectionOffset=cross;
+                    duration=Between(10,18);
+                    break;
                 case OceanSign.Reflection:
                     doubleOf=local.Visuals;
                     if(school.Replica)
@@ -214,9 +221,9 @@ namespace BelowTheSurface.Multiplayer
             looked=surfaced=false;
             turnAway=0;
             echoUntil=0;
-            apparition=new AbyssFigure(transform,kind,impressions.Next());
+            apparition=new AbyssFigure(transform,kind,kind==OceanSign.Brood?fright:impressions.Next());
             apparition.root.SetPositionAndRotation(startPoint,Quaternion.LookRotation(flat));
-            if(kind is OceanSign.Iris or OceanSign.Crag or OceanSign.Wake or OceanSign.Unnamed)
+            if(kind is OceanSign.Brood or OceanSign.Iris or OceanSign.Crag or OceanSign.Wake or OceanSign.Unnamed)
                 DiveAudio.Play("ShelfSong",.37f);
         }
 
@@ -233,6 +240,25 @@ namespace BelowTheSurface.Multiplayer
             var facing=toward.sqrMagnitude>.01f ? Quaternion.LookRotation(toward) : t.rotation;
             switch(sign)
             {
+                case OceanSign.Brood:
+                {
+                    float phase=a/duration;
+                    Vector3 lateral=reflectionOffset;
+                    t.position=startPoint+((fright/10) switch
+                    {
+                        0=>lateral*Lerp(-14,14,phase)+Vector3.up*Sin(a),
+                        1=>Vector3.up*Lerp(-9,12,phase)-course*(6*Sin(PI*phase)),
+                        2=>lateral*(5*Cos(a))+Vector3.up*(3*Sin(a))-course*(6*phase),
+                        3=>-course*(8*SmoothStep(0,1,InverseLerp(.44f,.6f,phase))),
+                        _=>lateral*Sin(a*.48f)*4-course*Min(7,a*.68f)
+                    });
+                    t.position=new Vector3(t.position.x,Max(Seafloor.Height(t.position)+4,t.position.y),t.position.z);
+                    if(t.position.y>-4){EndSign();return;}
+                    t.rotation=facing*Quaternion.Euler(0,0,9*Sin(a*.61f));
+                    if(fright/10==4)fade*=1-SmoothStep(0,1,InverseLerp(.956f,.998f,Vector3.Dot(eye.forward,-toward.normalized)));
+                    glow=.68f+.28f*Cos(a*2.3f);
+                    break;
+                }
                 case OceanSign.Reflection:
                     if(!wet && !surfaced) {surfaced=true;duration=Min(duration,a+10);}
                     apparition.Mirror(doubleOf,surfaced);

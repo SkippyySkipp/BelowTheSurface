@@ -6,7 +6,41 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        private Crew CrewFor(int index) => index == 1 ? secondary : primary;
+        private Crew third,fourth;
+        private BoatPrefab extraTemplate;
+        private int LastBoat => fourth!=null?3:third!=null?2:secondary!=null?1:0;
+        private Crew CrewFor(int index) => index switch {1=>secondary,2=>third,3=>fourth,_=>primary};
+        private void EnsureFleet(int index,bool replica)
+        {
+            if(index<1)return;
+            LaunchSecond(replica);
+            if(!Race || index>3)return;
+            while(LastBoat<index)
+            {
+                int n=LastBoat+1;
+                var extra=Instantiate(extraTemplate,inactiveRoot,true);
+                extra.name="Boat "+(n+1);
+                extra.transform.SetPositionAndRotation(primary.hull.position+Vector3.right*(n*42),Quaternion.identity);
+                extra.transform.SetParent(null,true);
+                var crew=new Crew(extra);
+                if(n==2)third=crew;else fourth=crew;
+                extra.Resolve=Resolve;
+                extra.Divers=1;
+                extra.GetComponent<BoatController>().EnableDrift(extra);
+                if(replica)ReplicaHull(crew);else crew.Moor();
+                if(!server)extra.gameObject.AddComponent<BoatLighting>().Setup(extra,local.Motor.View);
+                RegisterViews();
+            }
+        }
+        private void RegisterViews()
+        {
+            var sea=OceanRenderer.Active;
+            if(!sea)return;
+            sea.Vessel=current.boat;
+            sea.OtherVessel=primary==current?secondary?.boat:primary.boat;
+            sea.ThirdVessel=current==third || current==fourth ? secondary.boat : third?.boat;
+            sea.FourthVessel=current==fourth ? third?.boat : fourth?.boat;
+        }
 
         private static void ReplicaHull(Crew crew)
         {
@@ -18,7 +52,8 @@ namespace BelowTheSurface.Multiplayer
         private void LaunchSecond(bool replica)
         {
             if (secondary != null) return;
-            reserve.transform.SetPositionAndRotation(reserve.transform.position + Vector3.right * 26, Quaternion.identity);
+            if(Race)extraTemplate=Instantiate(reserve,inactiveRoot,true);
+            reserve.transform.SetPositionAndRotation(reserve.transform.position + Vector3.right * (Race?42:26), Quaternion.identity);
             reserve.transform.SetParent(null, true);
             secondary = new Crew(reserve);
             if (OceanRenderer.Active) OceanRenderer.Active.OtherVessel = reserve;
@@ -28,10 +63,21 @@ namespace BelowTheSurface.Multiplayer
             if (replica) ReplicaHull(secondary);
             else
             {
-                if (PlayerHost) reserve.LoadHold(InventoryKey + ".second");
+                if (PlayerHost && !Race) reserve.LoadHold(InventoryKey + ".second");
                 secondary.Moor();
             }
             if (!server) reserve.gameObject.AddComponent<BoatLighting>().Setup(reserve,local.Motor.View);
+        }
+
+        private static Transform CrewSpawn(BoatPrefab vessel,int seat)
+        {
+            if(seat<vessel.PlayerSpawns.Length)return vessel.PlayerSpawns[seat];
+            var spare=vessel.transform.Find("Fourth diver");
+            if(spare)return spare;
+            spare=new GameObject("Fourth diver").transform;
+            spare.SetParent(vessel.transform,false);
+            spare.localPosition=new Vector3(.54f,.16f,-.63f);
+            return spare;
         }
 
         private void JoinCrew(int seat)
@@ -39,15 +85,11 @@ namespace BelowTheSurface.Multiplayer
             ReplicaHull(primary);
             if (seat >= Seats)
             {
-                LaunchSecond(true);
-                current = secondary;
-                if (OceanRenderer.Active)
-                {
-                    OceanRenderer.Active.Vessel = boat;
-                    OceanRenderer.Active.OtherVessel = primary.boat;
-                }
+                EnsureFleet(seat/Seats,true);
+                current=CrewFor(seat/Seats);
+                RegisterViews();
             }
-            var spawn = boat.PlayerSpawns[seat % Seats];
+            var spawn = CrewSpawn(boat,seat%Seats);
             local.Profile.AssignVessel(boat);
             local.Interaction.SetBoardingPoint(spawn);
             local.Root.GetComponent<Player.PlayerDeathController>().SetSpawn(spawn);
@@ -56,8 +98,7 @@ namespace BelowTheSurface.Multiplayer
         private void PopulationChanged(int count)
         {
             count = Mathf.Clamp(count,1,Capacity);
-            primary.boat.Divers = count;
-            if (secondary != null) secondary.boat.Divers = count;
+            for(int n=0;n<=LastBoat;n++)CrewFor(n).boat.Divers=Race?1:count;
             school.SetPopulation(count);
             if (!server) local.Root.GetComponent<Inventory.FishingHUD>().RefreshOnline();
         }
@@ -69,14 +110,12 @@ namespace BelowTheSurface.Multiplayer
         private void UpdateCrews()
         {
             if (secondary == null) { UpdateRescue(); return; }
-            primary.members.Clear();
-            secondary.members.Clear();
+            for(int n=0;n<=LastBoat;n++)CrewFor(n).members.Clear();
             foreach (var pair in peers) CrewFor(pair.Value.Seat / Seats).members.Add(pair.Key,pair.Value);
-            UpdateRescue();
-            // Scope winch, maintenance, medical and airlock arbitration to this deck.
-            // The global roster stays intact for networking and wildlife.
-            current = secondary;
-            try { UpdateRescue(); }
+            try
+            {
+                for(int n=0;n<=LastBoat;n++){current=CrewFor(n);UpdateRescue();}
+            }
             finally { current = primary; }
         }
 
@@ -104,6 +143,8 @@ namespace BelowTheSurface.Multiplayer
             state.anchorDown = vessel.AnchorDown;
             state.anchorBottom = crew.anchorBottom;
             state.direction = vessel.WinchDirection;
+            state.winchFlags=(byte)((vessel.AutoDrop?1:0)|(vessel.WinchLock==BoatPrefab.SuitLock?2:0)|
+                (vessel.WinchLock==BoatPrefab.CrewLock?4:0)|(vessel.Underway?8:0));
         }
 
         private static void InterpolateHull(Crew crew, VesselState from, VesselState to, float t)

@@ -58,6 +58,7 @@ namespace BelowTheSurface.Multiplayer
     [Serializable] internal class VesselState
     {
         public int manualTarget;
+        public byte winchFlags;
         public float anchorDown;
         public Boats.DivingBell.LightBank lights;
         public Boats.CabinLock bellLock;
@@ -79,8 +80,11 @@ namespace BelowTheSurface.Multiplayer
         public int snapshotId;
         public bool solarFrozen;
         public bool twoBoats;
-        public VesselState second;
-        public VesselState Vessel(int crew) => crew == 1 && twoBoats ? second : this;
+        public VesselState second,third,fourth;
+        // Unity JSON creates empty nested records even when they are absent.
+        public int additionalBoats;
+        public int LastBoat=>twoBoats?1+additionalBoats:0;
+        public VesselState Vessel(int crew)=>crew switch{1=>second,2=>third,3=>fourth,_=>this};
         public OceanEvent tide;
         public Migration migration;
         public float solarOffset, stormStrength;
@@ -115,7 +119,7 @@ namespace BelowTheSurface.Multiplayer
         public int devLevel;
         public int tankLevel;
         public Boats.BoatPrefab.Hold cargo, boatGear;
-        public bool hasVacuum, supportsGear;
+        public bool hasVacuum, supportsGear, storyRewards;
         public int peer, selected, revision;
         public long balance;
         public CoopSlot[] slots;

@@ -154,6 +154,86 @@ MonoBehaviour:
       catches: 20
       model: {fileID: 919132149155446097, guid: 1bc8d99cccc0f484190d4a1db3d5d65e, type: 3}
       icon: {fileID: 21300000, guid: 1ac6bef7a276ad54c95ad4180ad51249, type: 3}
+    - label: Selkie fins
+      value: 0.71
+      suit: 8
+      hull: 2
+      level: 55
+      catches: 13
+      model: {fileID: 919132149155446097, guid: 0a3e89191c5458e9bbb7361e1627af6b, type: 3}
+      icon: {fileID: 21300000, guid: 8ce52fe776e05a55a3f436551173d412, type: 3}
+    - label: Kestrel fins
+      value: 0.744
+      suit: 11
+      hull: 3
+      level: 70
+      catches: 15
+      model: {fileID: 919132149155446097, guid: 877dd81a28825bebbf92c83606b0d91b, type: 3}
+      icon: {fileID: 21300000, guid: b21173eaba6b590082f3dc8283ef8edf, type: 3}
+    - label: Ghostlight fins
+      value: 0.778
+      suit: 14
+      hull: 4
+      level: 85
+      catches: 17
+      model: {fileID: 919132149155446097, guid: e86c79ca504e5c51917108aaa9f6e13a, type: 3}
+      icon: {fileID: 21300000, guid: 42fb3c2ee2e55066bff248e1214aad58, type: 3}
+    - label: Siren fins
+      value: 0.812
+      suit: 17
+      hull: 5
+      level: 100
+      catches: 19
+      model: {fileID: 919132149155446097, guid: c395337decca57319a1110603043ae38, type: 3}
+      icon: {fileID: 21300000, guid: 88398a2d05b050d8852f79b70bdb635f, type: 3}
+    - label: Heatwave fins
+      value: 0.846
+      suit: 20
+      hull: 6
+      level: 115
+      catches: 21
+      model: {fileID: 919132149155446097, guid: f9693b6e1b5a58beac2c464178484ce5, type: 3}
+      icon: {fileID: 21300000, guid: 3332580ea6295af59e9a649b8907facb, type: 3}
+    - label: Starforge fins
+      value: 0.88
+      suit: 23
+      hull: 7
+      level: 130
+      catches: 23
+      model: {fileID: 919132149155446097, guid: d3693ad43416598dae719f3fb3693825, type: 3}
+      icon: {fileID: 21300000, guid: 5b24db5ac56c5763b53fe858e9c15be4, type: 3}
+    - label: Aftershock fins
+      value: 0.914
+      suit: 26
+      hull: 8
+      level: 145
+      catches: 25
+      model: {fileID: 919132149155446097, guid: 5f367cc84de85826b230778c08eaa4c6, type: 3}
+      icon: {fileID: 21300000, guid: 931dfc56b306599d946b2ea7ef0042af, type: 3}
+    - label: Frostbite fins
+      value: 0.948
+      suit: 29
+      hull: 9
+      level: 160
+      catches: 27
+      model: {fileID: 919132149155446097, guid: 576ef19678305248a7ba988bb69e7612, type: 3}
+      icon: {fileID: 21300000, guid: f882f0fc87b451a4a8e06f3f0696703c, type: 3}
+    - label: Supernova fins
+      value: 0.982
+      suit: 32
+      hull: 10
+      level: 175
+      catches: 29
+      model: {fileID: 919132149155446097, guid: a0ba25d8f652576f97e9af19fb04d256, type: 3}
+      icon: {fileID: 21300000, guid: 64e0d5e80cf85631bd033b2d0942f39d, type: 3}
+    - label: Stormlord fins
+      value: 1.016
+      suit: 35
+      hull: 11
+      level: 190
+      catches: 31
+      model: {fileID: 919132149155446097, guid: 3de20868c2395579892cf0b4600f6da5, type: 3}
+      icon: {fileID: 21300000, guid: af623d2f93c557b3a9b4ba84f7a19f76, type: 3}
   - kind: 3
     title: Fishing net
     starter: 1
@@ -199,6 +279,86 @@ MonoBehaviour:
       catches: 23
       model: {fileID: 919132149155446097, guid: 32e2ec8c6954c5b46a7b25e8b4db6533, type: 3}
       icon: {fileID: 21300000, guid: d363f62a0bcc4cb4a20f268722ef7ba4, type: 3}
+    - label: Selkie Net
+      value: 7
+      suit: 8
+      hull: 2
+      level: 55
+      catches: 13
+      model: {fileID: 919132149155446097, guid: 7b64c65967b5559d9bbe57351fe5db65, type: 3}
+      icon: {fileID: 21300000, guid: 099c31ed294557e9b33d54f8dda66fea, type: 3}
+    - label: Kestrel Net
+      value: 8
+      suit: 11
+      hull: 3
+      level: 70
+      catches: 15
+      model: {fileID: 919132149155446097, guid: db33172d39b75b51855f5d3948eb942e, type: 3}
+      icon: {fileID: 21300000, guid: 413e1f047dfe5e6bb24934b3c732184b, type: 3}
+    - label: Ghostlight Net
+      value: 9
+      suit: 14
+      hull: 4
+      level: 85
+      catches: 17
+      model: {fileID: 919132149155446097, guid: 4bc31786fcea511f81bd0bf33594405b, type: 3}
+      icon: {fileID: 21300000, guid: 1487b078581d5ce280792d6b0864fbf4, type: 3}
+    - label: Siren Net
+      value: 10
+      suit: 17
+      hull: 5
+      level: 100
+      catches: 19
+      model: {fileID: 919132149155446097, guid: 5c4ba279a7335035bc2cbd132ea9a8d2, type: 3}
+      icon: {fileID: 21300000, guid: 2a2e678a335c57238134ac2cdbc07f7d, type: 3}
+    - label: Heatwave Net
+      value: 11
+      suit: 20
+      hull: 6
+      level: 115
+      catches: 21
+      model: {fileID: 919132149155446097, guid: b822b29e6ec45dc09d2d598f7f280b71, type: 3}
+      icon: {fileID: 21300000, guid: c254d52c0c3e597eb0a05a742d7ad761, type: 3}
+    - label: Starforge Net
+      value: 12
+      suit: 23
+      hull: 7
+      level: 130
+      catches: 23
+      model: {fileID: 919132149155446097, guid: 2c2e02ad94fc5af48a259c4d27ba3231, type: 3}
+      icon: {fileID: 21300000, guid: 9239f5dd7bc054c5a8d9e54e453bd3aa, type: 3}
+    - label: Aftershock Net
+      value: 13
+      suit: 26
+      hull: 8
+      level: 145
+      catches: 25
+      model: {fileID: 919132149155446097, guid: fe208c0594775b2da369fc60f31698d2, type: 3}
+      icon: {fileID: 21300000, guid: d17fa3f7102d530388a24228972efe64, type: 3}
+    - label: Frostbite Net
+      value: 14
+      suit: 29
+      hull: 9
+      level: 160
+      catches: 27
+      model: {fileID: 919132149155446097, guid: 89c36903ae67549e8a9e8b6e8332978f, type: 3}
+      icon: {fileID: 21300000, guid: 271d4adf66c651109bd58d8049423a5c, type: 3}
+    - label: Supernova Net
+      value: 15
+      suit: 32
+      hull: 10
+      level: 175
+      catches: 29
+      model: {fileID: 919132149155446097, guid: ab4a979da46c5a47864ff075ba7fff2b, type: 3}
+      icon: {fileID: 21300000, guid: ae3ed47e46a55d9d83fc0b13e6d59df9, type: 3}
+    - label: Stormlord Net
+      value: 16
+      suit: 35
+      hull: 11
+      level: 190
+      catches: 31
+      model: {fileID: 919132149155446097, guid: 75bbcc5920fd5bd4b8fb4be0f43a1edc, type: 3}
+      icon: {fileID: 21300000, guid: e39e59fae76a5194967c1d1f9a474a16, type: 3}
   - kind: 4
     title: Dive light
     starter: 12

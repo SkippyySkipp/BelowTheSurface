@@ -286,31 +286,32 @@ def spool(t):
     disc((152,-37,-16),(Y+Z).normalized(),19,34,brass)
 
 
-objects=[]
-for name,count,fn,view,roll in [
-    ('Intake',7,vacuum,(1,.91,.65),.28),('Spectral',2,goggles,(.52,-1,.52),-.1),
-    ('Ballast',3,weights,(.53,-1,.84),.14),('Stealth',3,hush,(.36,-.38,1.2),.74),
-    ('Bait',3,food,(.5,-1,1.15),-.1),('Morsel',3,morsel,(.45,-.8,1.3),.1),
-    ('Beacon',5,beacon,(.52,-1,.44),-.27),('Spool',1,spool,(.95,-1,.47),.25),('Silo',1,silo,(.45,-1,.45),-.3)]:
-    for t in range(count):
-        fn(t)
-        obj=kit.finish(name+str(t+1))
-        kit.export(obj)
-        objects.append((obj,view,roll))
+if __name__ == '__main__':
+    objects=[]
+    for name,count,fn,view,roll in [
+        ('Intake',7,vacuum,(1,.91,.65),.28),('Spectral',2,goggles,(.52,-1,.52),-.1),
+        ('Ballast',3,weights,(.53,-1,.84),.14),('Stealth',3,hush,(.36,-.38,1.2),.74),
+        ('Bait',3,food,(.5,-1,1.15),-.1),('Morsel',3,morsel,(.45,-.8,1.3),.1),
+        ('Beacon',5,beacon,(.52,-1,.44),-.27),('Spool',1,spool,(.95,-1,.47),.25),('Silo',1,silo,(.45,-1,.45),-.3)]:
+        for t in range(count):
+            fn(t)
+            obj=kit.finish(name+str(t+1))
+            kit.export(obj)
+            objects.append((obj,view,roll))
 
-for i,(obj,view,roll) in enumerate(objects):
-    kit.render_icon(obj,view,roll)
-    obj.location+=V(((i%7-3)*.32,0,(1.5-i//7)*.32))
-for obj,*_ in objects:
-    obj.hide_render=False
-kit.studio()
-cam.data.ortho_scale=2.32
-scene.render.film_transparent=False
-scene.render.resolution_x,scene.render.resolution_y=1750,1000
-scene.cycles.samples=10
-scene.render.filepath='//Tackle.png'
-bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(kit.here/'Tackle.blend'),compress=True)
-if '--' in sys.argv:
-    scene.render.filepath=str(Path(sys.argv[sys.argv.index('--')+1])/'Tackle.png')
-    bpy.ops.render.render(write_still=True)
+    for i,(obj,view,roll) in enumerate(objects):
+        kit.render_icon(obj,view,roll)
+        obj.location+=V(((i%7-3)*.32,0,(1.5-i//7)*.32))
+    for obj,*_ in objects:
+        obj.hide_render=False
+    kit.studio()
+    cam.data.ortho_scale=2.32
+    scene.render.film_transparent=False
+    scene.render.resolution_x,scene.render.resolution_y=1750,1000
+    scene.cycles.samples=10
+    scene.render.filepath='//Tackle.png'
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(kit.here/'Tackle.blend'),compress=True)
+    if '--' in sys.argv:
+        scene.render.filepath=str(Path(sys.argv[sys.argv.index('--')+1])/'Tackle.png')
+        bpy.ops.render.render(write_still=True)

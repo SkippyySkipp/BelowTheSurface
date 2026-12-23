@@ -33,7 +33,7 @@ namespace BelowTheSurface.Player
         internal System.Func<string> FieldGuidance;
         internal Font GuidanceFace => prompt ? prompt.font : null;
         internal FontStyle GuidanceStyle => prompt ? prompt.fontStyle : FontStyle.Normal;
-        private (ItemDefinition, int, int, bool, bool) hintKey;
+        private (ItemDefinition, int, int, bool, bool, bool) hintKey;
 
         internal void UpdateGuidance()
         {
@@ -46,7 +46,8 @@ namespace BelowTheSurface.Player
             }
             var item = inventory.SelectedSlot is { IsEmpty:false } slot ? slot.Item : null;
             int pump=profile.UsingVacuum ? 1 : profile.VacuumInHand && !inventory.NetEquipped ? motor.IsSwimming ? 2 : 3 : 0;
-            var key = (item, pump, profile.Optic, RescuePickerOpen, motor.IsSwimming && profile.ActiveWeights>0);
+            var key = (item, pump, profile.Optic, RescuePickerOpen, motor.IsSwimming && profile.ActiveWeights>0,
+                profile.StoryRewards && motor.IsSwimming && motor.Hooked && !motor.Carrying && !motor.Carried && !motor.HasPanel);
             if (key != hintKey)
             {
                 hintKey = key;
@@ -60,6 +61,7 @@ namespace BelowTheSurface.Player
                 if (pump==1) controls += $"     [Hold {interact}] Vacuum";
                 if (pump==2) controls += "     Hose limit · Swim closer";
                 if (pump==3) controls += $"     [Hold {interact}] Vacuum underwater";
+                if (key.Item6) controls += "     [Hold R] Reel in";
                 if (key.Item5) controls += "     [Shift] Weights";
                 if (key.Item3 != 0) controls += key.Item3 > 0 ? "     [F] Light" : "     [N] Night Vision";
                 controls = controls.Trim();
@@ -138,7 +140,7 @@ namespace BelowTheSurface.Player
             prompt.fontStyle = FontStyle.Bold;
             prompt.horizontalOverflow = HorizontalWrapMode.Wrap;
             prompt.resizeTextMinSize = 14;
-            boardHint = "Hold Space to climb aboard";
+            boardHint = "Tap Space to climb aboard";
             hud = GetComponent<FishingHUD>();
             marketHint = $"[ {interact} ]   Fish market";
             pickupHint = $"[ {interact} ]   Pick up";
@@ -231,7 +233,7 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
-            if (motor.IsSwimming && keyboard?.spaceKey.isPressed == true && CanBoard())
+            if (motor.IsSwimming && keyboard?.spaceKey.wasPressedThisFrame == true && CanBoard())
             {
                 if (OnlineBoard != null) OnlineBoard();
                 else Climb();
@@ -476,6 +478,13 @@ namespace BelowTheSurface.Player
         {
             if (Time.time < nextCatch) return null;
             bool vacuum = profile.UsingVacuum;
+            var resistance=school.Resistance(index,profile,vacuum,true);
+            if(resistance!=null)
+            {
+                nextCatch=Time.time+catchInterval;
+                LastMotion=vacuum?Motion.Vacuum:Motion.Scoop;
+                return resistance;
+            }
             if (!school.Catch(index, inventory, vacuum ? profile : null))
                 return !vacuum ? "Inventory full" : profile.CargoCount >= profile.CargoLimit
                     ? "Boat storage full" : "Vacuum full - withdraw or sell fish";
@@ -512,7 +521,7 @@ namespace BelowTheSurface.Player
             if (!entry) return false;
             bool steps = profile.Boat && profile.Boat.HasWorkDeck;
             if (!steps && vitals.HeadUnderwater) return false;
-            boardHint = steps ? "Hold Space to climb the swim step" : "Hold Space to climb aboard";
+            boardHint = steps ? "Tap Space to climb the swim step" : "Tap Space to climb aboard";
             return motor.FindBoardingGrip(entry.root, out _, out _);
         }
 

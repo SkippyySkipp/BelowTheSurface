@@ -16,7 +16,7 @@ namespace BelowTheSurface.Multiplayer
         private const string GameMarker = "below-the-surface/2e8c1c49";
         private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
         // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
-        private const string Protocol = "40";
+        private const string Protocol = "41";
         private const int VirtualPort = 21367;
         private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
         {
@@ -27,7 +27,7 @@ namespace BelowTheSurface.Multiplayer
             IntOption(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_TimeoutConnected, 15000)
         };
 
-        [Serializable] private sealed class Config { public uint appId = 480; }
+        [Serializable] private sealed class Config { public uint appId = 480; public bool privateBackups=false; }
         private Callback<GameLobbyJoinRequested_t> joinRequested;
         private Callback<LobbyInvite_t> invited;
         private Callback<LobbyChatUpdate_t> memberChanged;
@@ -65,6 +65,7 @@ namespace BelowTheSurface.Multiplayer
             return service;
         }
 
+        internal ExpeditionArchive Archive {get;private set;}
         private bool Initialize()
         {
             if (initialized) return true;
@@ -102,6 +103,8 @@ namespace BelowTheSurface.Multiplayer
             }
 
             initialized = true;
+            Archive=gameObject.AddComponent<ExpeditionArchive>();
+            Archive.Connect(this,config.appId,config.privateBackups);
             Status = "";
             joinRequested = Callback<GameLobbyJoinRequested_t>.Create(request => Join(request.m_steamIDLobby));
             invited = Callback<LobbyInvite_t>.Create(request =>
@@ -123,6 +126,13 @@ namespace BelowTheSurface.Multiplayer
         private static bool InMenu => SceneManager.GetActiveScene().name == "LoadingScreen" &&
             DiveDisplay.Active && !DiveDisplay.Active.IsLoading;
 
+        internal enum Voyage { Legacy,Story,Cooperative,Competitive }
+        internal Voyage Mode {get;set;}
+        internal RaceRules Rules=new();
+        internal bool TestWorld=>Application.isEditor && Debug.isDebugBuild && Ready && SteamUtils.GetAppID().m_AppId==480;
+        internal int Limit=>Mode==Voyage.Legacy ? Capacity : 4;
+        internal bool CanHostFree => Archive && Archive.FreeSeas ||
+            TestWorld;
         internal int SelectedSlot { get; set; }
         internal const string NameKey = "BTS.DiverName";
         internal string DisplayName => CleanName(PlayerPrefs.GetString(NameKey,
@@ -146,12 +156,19 @@ namespace BelowTheSurface.Multiplayer
             return null;
         }
 
+        internal bool AdmissionPending=>Archive && !Archive.MayEnter;
         internal void Host()
         {
             if (!Initialize() || Busy) return;
             if (!Ready) { Status = "Steam is offline. Reconnect and try again."; return; }
+            if (AdmissionPending) return;
+            if (!DiveDisplay.SupportsMode(SelectedSlot,(int)Mode) ||
+                DiveDisplay.HasWorld(SelectedSlot) && DiveDisplay.SavedMode(SelectedSlot)!=(int)Mode)
+            { Status="This save belongs to another mode. Use Continue a save."; return; }
             if (HostConflict(SelectedSlot,Account) is string warning) { Status=warning; return; }
-            SteamAPICall_t call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePrivate, Capacity);
+            if((Mode==Voyage.Cooperative || Mode==Voyage.Competitive) && !CanHostFree)
+            { Status="Finish Story Mode to host Free Seas"; return; }
+            SteamAPICall_t call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePrivate, Limit);
             if (!Begin(call, "Creating private Steam lobby…")) return;
             createResult.Set(call);
         }
@@ -167,6 +184,7 @@ namespace BelowTheSurface.Multiplayer
         private void Join(CSteamID target)
         {
             if (!InMenu || Busy || !target.IsLobby()) return;
+            if (AdmissionPending) { invite=target; return; }
             invite = CSteamID.Nil;
             SteamAPICall_t call = SteamMatchmaking.JoinLobby(target);
             if (!Begin(call, "Joining Steam lobby…")) return;
@@ -196,15 +214,20 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             lobby = new CSteamID(result.m_ulSteamIDLobby);
-            if (expired || !InMenu) { End(); return; }
+            if (expired || !InMenu || AdmissionPending) { End(); return; }
             if (!SteamMatchmaking.SetLobbyJoinable(lobby, false) ||
                 !SteamMatchmaking.SetLobbyData(lobby, GameKey, GameMarker) ||
+                !SteamMatchmaking.SetLobbyData(lobby, "bts_mode",Mode.ToString()) ||
+                Mode==Voyage.Competitive && !SteamMatchmaking.SetLobbyData(lobby,"bts_rules",JsonUtility.ToJson(Rules)) ||
                 !SteamMatchmaking.SetLobbyData(lobby, ProtocolKey, Protocol))
             {
                 End();
                 Status = "Steam could not set up the private lobby.";
                 return;
             }
+            PlayerPrefs.SetInt(DiveDisplay.SlotKey(SelectedSlot)+".mode",(int)Mode);
+            if(Mode==Voyage.Competitive)
+                PlayerPrefs.SetString(DiveDisplay.SlotKey(SelectedSlot)+".rules",JsonUtility.ToJson(Rules));
             Hosting = true;
             owner = SteamUser.GetSteamID();
             EnterDive();
@@ -220,17 +243,21 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             lobby = new CSteamID(result.m_ulSteamIDLobby);
-            if (expired || !InMenu) { End(); return; }
+            if (expired || !InMenu || AdmissionPending) { End(); return; }
             owner = SteamMatchmaking.GetLobbyOwner(lobby);
             if (SteamMatchmaking.GetLobbyData(lobby, GameKey) != GameMarker)
                 Status = "This invitation is for a different game.";
             else if (SteamMatchmaking.GetLobbyData(lobby, ProtocolKey) != Protocol)
                 Status = "This lobby uses a different BelowTheSurface multiplayer version.";
+            else if(!Enum.TryParse<Voyage>(SteamMatchmaking.GetLobbyData(lobby,"bts_mode"),out var mode) ||
+                !Enum.IsDefined(typeof(Voyage),mode)) Status="Unrecognized game mode.";
             else if (!owner.IsValid() || owner == SteamUser.GetSteamID() ||
                 SteamMatchmaking.GetLobbyData(lobby, ReadyKey) != owner.ToString())
                 Status = "The original host is unavailable. Ask for a new invitation.";
             else
             {
+                Mode=mode;
+                if(mode==Voyage.Competitive)Rules=RaceRules.Read(SteamMatchmaking.GetLobbyData(lobby,"bts_rules"));
                 EnterDive();
                 return;
             }
@@ -273,12 +300,13 @@ namespace BelowTheSurface.Multiplayer
             return false;
         }
 
+        internal static bool LostOwner(ulong original,ulong current)=>original==0 || current!=original;
         private void CheckMembership()
         {
             if (!HasLobby) return;
             if (!Hosting)
             {
-                if (SteamMatchmaking.GetLobbyOwner(lobby) != owner)
+                if (LostOwner(owner.m_SteamID,SteamMatchmaking.GetLobbyOwner(lobby).m_SteamID))
                     client?.Dispose();
                 return;
             }
@@ -295,7 +323,7 @@ namespace BelowTheSurface.Multiplayer
                 change.m_info.m_eState != ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connecting) return;
 
             var user = change.m_info.m_identityRemote.GetSteamID();
-            if (Guests.Count < Capacity - 1 && user.IsValid() && IsMember(user) &&
+            if (Guests.Count < Limit - 1 && user.IsValid() && IsMember(user) &&
                 !Guests.Values.Any(guest => guest.Remote == user) &&
                 SteamNetworkingSockets.AcceptConnection(change.m_hConn) == EResult.k_EResultOK)
             {
@@ -340,6 +368,7 @@ namespace BelowTheSurface.Multiplayer
 
         internal void End()
         {
+            if(Archive) Archive.Flush(true);
             client?.Dispose();
             client = null;
             foreach (var guest in Guests.Values) guest.Dispose();
@@ -376,6 +405,7 @@ namespace BelowTheSurface.Multiplayer
             invited?.Dispose();
             memberChanged?.Dispose();
             connectionChanged?.Dispose();
+            if(Archive) Archive.Shutdown();
             if (initialized) SteamAPI.Shutdown();
             if (environmentSet)
             {

@@ -332,9 +332,9 @@ def Fins():
     for j in (-1,0,1):
         panel((j*26,94,63),(11,60,6),trim if j else glow,h=X,v=Y)
 
-def Net():
-    length=365+t*26
-    r=220+28*t
+def Net(reach=0, widening=0):
+    length=365+t*26+reach
+    r=220+28*t+widening
     F=Z*.94-Y*.341
     U=-Y*.94-Z*.341
     disc(Z*((length-160)/2),Z,19,length+160,paint,12)
@@ -373,7 +373,7 @@ def Net():
 def export(obj):
     # The landing nets are authored with the shaft on +Z and the mouth on -Y.
     # Match the starter nets in Unity (-Y shaft, +Z mouth) about the grip origin.
-    rotate=Matrix.Rotation(pi,4,'Y' if obj.data.name in ('Net4','Net5') else 'Z')
+    rotate=Matrix.Rotation(pi,4,'Y' if obj.data.name.startswith('Net') else 'Z')
     obj.select_set(True)
     obj.data.transform(rotate)
     obj.data.update()

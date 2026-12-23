@@ -5,6 +5,8 @@ Shader "BelowTheSurface/Mantle"
         _MainTex ("Paint", 2D) = "white" {}
         _Mode ("Motion", Float) = 0
         _Life ("Reveal", Float) = 1
+        _Crest ("Crest pigment", Color) = (1,1,1,1)
+        _Pattern ("Crest pattern", Float) = 0
         _Beat ("Pulse", Float) = 0
         _Glass ("Mesoglea", Float) = 0
         _Write ("Depth", Float) = 1
@@ -27,7 +29,8 @@ Shader "BelowTheSurface/Mantle"
             #include "../../Shaders/DiveBeams.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             CBUFFER_START(UnityPerMaterial)
-            float _Mode,_Life,_Beat,_Glass;
+            float _Mode,_Life,_Beat,_Glass,_Pattern;
+            float4 _Crest;
             CBUFFER_END
             struct Input { float4 pos:POSITION; float3 normal:NORMAL; float2 uv:TEXCOORD0; };
             struct Var { float4 pos:SV_POSITION; float3 ws:TEXCOORD0; float3 n:TEXCOORD1; float2 uv:TEXCOORD2; };
@@ -58,6 +61,23 @@ Shader "BelowTheSurface/Mantle"
                 float glow=_Mode<.5 ? 0 : _Mode<1.5 ? .24+.46*step(10,index) : step(12,index)*.81;
                 result+=paint*DiveBeams(i.ws,n);
                 result+=paint*glow*(.62+.38*pulse);
+                if(_Pattern>.5)
+                {
+                    float2 q=i.uv*float2(75+_Pattern*3,120);
+                    float vein=sin(q.y+2.3*sin(q.x+sin(q.y*.73)))+.45*cos(q.x*2);
+                    float spots=smoothstep(.65,1.12,vein)*smoothstep(-.1,.6,cos(q.x*.45+_Pattern));
+                    result*=.65+.58*_Crest.rgb;
+                    result+=_Crest.rgb*(.13+rim*.27+glow*.4)*spots*(.58+.42*pulse);
+                }
+                if(i.uv.x<0)
+                {
+                    float edge=saturate(-i.uv.x-1);
+                    float vein=pow(saturate(.5+.5*cos(52*i.uv.y+5*edge)),7);
+                    float pulseBand=pow(saturate(.5+.5*sin(9*i.uv.y-_Beat)),3);
+                    float ribs=pow(edge,6)+.34*vein+.23*pow(1-edge,4);
+                    result=lerp(float3(.015,.04,.061),_Crest.rgb,.09+.29*i.uv.y)*(.5+.8*light);
+                    result+=_Crest.rgb*ribs*(.17+.58*pulseBand+.24*rim);
+                }
                 float silver=pow(saturate(dot(n,normalize(normalize(ray)+sun))),27);
                 result+=float3(.22,.48,.59)*silver*(_Mode==0?.27:.49);
                 result+=float3(.16,.62,.82)*rim*(_Mode==1?.65:.24);

@@ -6,19 +6,60 @@
         <ui:Label name="surface-title" text="SURFACE" class="title surface-title"/>
         <ui:VisualElement name="divider" class="rule"/>
         <ui:VisualElement name="home" class="page">
-            <ui:Button name="host" text="Host Private Lobby" class="action"/>
+            <ui:Button name="host" text="Play" class="action"/>
             <ui:Button name="join" text="Join Steam Game" class="action"/>
             <ui:Button name="render" text="Render Beta" class="action"/>
             <ui:Button name="settings" text="Settings" class="action"/>
+            <ui:Button name="credits-button" text="Credits" class="action"/>
             <ui:Button name="quit" text="Quit" class="action"/>
             <ui:Label name="steam-status" class="error"/>
+            <ui:Button name="acknowledge" text="Acknowledge notice" class="action hidden"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="credits" class="page hidden">
+            <ui:Label text="BelowTheSurface" class="heading"/>
+            <ui:Label text="Deep Current Studios" class="heading"/>
+            <ui:Button name="credits-back" text="Back" class="action"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="modes" class="page hidden">
+            <ui:Button name="story" text="Story Mode" class="action"/>
+            <ui:Label text="Explore together and upgrade one ship." class="error"/>
+            <ui:Button name="free" text="Free Seas" class="action"/>
+            <ui:Label name="unlock" text="Finish Story Mode to host. Anyone can join." class="error"/>
+            <ui:Button name="continue" text="Continue a save" class="action"/>
+            <ui:Button name="recover" text="Recover host save" class="action hidden"/>
+            <ui:Button name="mode-back" text="Back" class="action"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="free-menu" class="page hidden">
+            <ui:Button name="cooperative" text="Cooperative" class="action"/>
+            <ui:Label text="One crew, one boat. Explore without a time limit." class="error"/>
+            <ui:Button name="competitive" text="Competitive" class="action"/>
+            <ui:Label text="Your own ship. Compete for the richest haul." class="error"/>
+            <ui:Button name="free-back" text="Back" class="action"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="race" class="page hidden">
+            <ui:Label text="New competition" class="heading"/>
+            <ui:Button name="score-rule" class="action"/>
+            <ui:Button name="timer" class="action"/>
+            <ui:Button name="cash" class="action"/>
+            <ui:Button name="teams" class="action"/>
+            <ui:Button name="conditions" text="Sea conditions" class="action"/>
+            <ui:Button name="race-back" text="Back" class="action"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="conditions-page" class="page hidden">
+            <ui:Button name="storms" class="action"/>
+            <ui:Button name="contact" class="action"/>
+            <ui:Button name="rewards" class="action"/>
+            <ui:Label text="Existing competitions keep their saved rules." class="error"/>
+            <ui:Button name="race-save" text="Choose world" class="action"/>
+            <ui:Button name="conditions-back" text="Back" class="action"/>
         </ui:VisualElement>
         <ui:VisualElement name="saves" class="page hidden">
-            <ui:Label text="Choose an expedition" class="heading"/>
+            <ui:Label name="slot-title" text="Choose an expedition" class="heading"/>
             <ui:Button name="slot0" class="action"/>
             <ui:Button name="slot1" class="action"/>
             <ui:Button name="slot2" class="action"/>
-            <ui:Label text="Right-click a saved expedition to delete it." class="error"/>
+            <ui:Button name="more-saves" text="More saves" class="action hidden"/>
+            <ui:Label name="slot-status" class="error"/>
             <ui:Button name="save-back" text="Back" class="action"/>
         </ui:VisualElement>
         <ui:VisualElement name="delete-save" class="page hidden">

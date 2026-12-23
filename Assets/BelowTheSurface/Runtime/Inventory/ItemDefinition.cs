@@ -65,7 +65,9 @@ namespace BelowTheSurface.Inventory
         {
             if (SpeciesNumber > 0) return Ocean.PelagicBody.Create(SpeciesNumber, parent);
             var model = Upgrade(netLevel)?.model;
-            return Instantiate(model ? model : heldModel, parent, false);
+            var item=Instantiate(model ? model : heldModel, parent, false);
+            if(IsNet && netLevel>5) Player.PressureTrim.Enhance(item,netLevel);
+            return item;
         }
 
         internal void SetSpecies(int number, FishRarity rank, int price)
@@ -142,7 +144,7 @@ namespace BelowTheSurface.Inventory
                     float end = area.maxDepth > 0 ? area.maxDepth : area.minDepth + 300;
                     float depth = Mathf.InverseLerp(area.minDepth, end, depthMetres);
                     float factor = .80f + .20f * size + .16f * quality + .04f * depth;
-                    return Mathf.Max(1, Mathf.RoundToInt(area.catchValue * factor));
+                    return Mathf.Max(1, Mathf.RoundToInt(area.catchValue * factor * (1+Mathf.Clamp(depthMetres-500,0,3000)*.00022f)));
                 }
             }
             float depthBonus = 1f + Mathf.Min(depthMetres, 300f) * .01f;

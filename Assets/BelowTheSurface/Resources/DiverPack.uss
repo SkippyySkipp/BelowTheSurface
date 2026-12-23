@@ -94,7 +94,8 @@
 }
 #item-controls {
     color: rgb(255,217,145);
-    background-color: rgba(5,23,36,.82);
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #090b11;
     font-size: 17px;
     padding: 4px 10px;
 }

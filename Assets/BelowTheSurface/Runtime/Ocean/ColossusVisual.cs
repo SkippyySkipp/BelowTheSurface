@@ -14,6 +14,7 @@ namespace BelowTheSurface.Ocean
         internal readonly Species species;
         private readonly SkinnedMeshRenderer near, far;
         private readonly Material skin, glass;
+        private readonly Mesh crest;
         private readonly AudioSource calls;
         private readonly Light aura;
         private readonly ParticleSystem wake;
@@ -33,13 +34,15 @@ namespace BelowTheSurface.Ocean
         internal ColossusVisual(Species entry)
         {
             species=entry;
-            string path="Colossi/"+entry.id;
+            string path="Colossi/"+entry.Rig;
             root=Object.Instantiate(Resources.Load<GameObject>(path)).transform;
             root.name=entry.title;
             root.gameObject.SetActive(false);
             bool jelly=entry.motion==Motion.Pulse;
             skin=new Material(Resources.Load<Shader>("Colossi/Mantle")) { mainTexture=Resources.Load<Texture2D>(path) };
             skin.SetFloat("_Mode",(int)entry.motion);
+            skin.SetColor("_Crest",entry.crest);
+            skin.SetFloat("_Pattern",entry.pattern);
             if (jelly)
             {
                 skin.SetFloat("_Side",0);
@@ -88,6 +91,13 @@ namespace BelowTheSurface.Ocean
                 parts.Add(joint);
             }
             joints=parts.ToArray();
+            if(entry.pattern>0)
+            {
+                Transform mount=Array.Find(joints,j=>j.part==Part.Bell || j.part==Part.Spine && j.index==0).node;
+                crest=ColossusCrest.Attach(entry,root,mount,skin);
+                skin.SetFloat("_Side",0);
+                if(aura)aura.color=Color.Lerp(aura.color,entry.crest,.54f);
+            }
             var volume=root.gameObject.AddComponent<CapsuleCollider>();
             volume.isTrigger=true;
             volume.center=entry.center;
@@ -206,6 +216,7 @@ namespace BelowTheSurface.Ocean
         public void Dispose()
         {
             if (root) Object.Destroy(root.gameObject);
+            if (crest) Object.Destroy(crest);
             if (plankton) Object.Destroy(plankton);
             if (skin) Object.Destroy(skin);
             if (glass) Object.Destroy(glass);

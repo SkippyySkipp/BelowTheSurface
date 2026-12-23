@@ -60,8 +60,8 @@ Shader "BelowTheSurface/StylizedOcean"
             float4 _DiveSun;
             float _BTS_DiveLight;
             float4x4 _CockpitWorldToLocal;
-            float4 _FleetHull, _OtherHull;
-            float4x4 _OtherWorldToLocal;
+            float4 _FleetHull, _OtherHull, _ThirdHull, _FourthHull;
+            float4x4 _OtherWorldToLocal, _ThirdWorldToLocal, _FourthWorldToLocal;
             float _TwoVessels;
             // Packed once per frame by OceanRenderer using the buoyancy spectrum.
             float4 _WaveShape[8];  // direction, amplitude, wavenumber
@@ -240,6 +240,10 @@ Shader "BelowTheSurface/StylizedOcean"
                 ClipDeck(hull, _FleetHull);
                 if (_TwoVessels > .5)
                     ClipDeck(mul(_OtherWorldToLocal, float4(input.positionWS, 1)), _OtherHull);
+                if (_TwoVessels > 1.5)
+                    ClipDeck(mul(_ThirdWorldToLocal, float4(input.positionWS, 1)), _ThirdHull);
+                if (_TwoVessels > 2.5)
+                    ClipDeck(mul(_FourthWorldToLocal, float4(input.positionWS, 1)), _FourthHull);
                 float3 toEye = GetCameraPositionWS() - input.positionWS;
                 float eyeDistance = length(toEye);
                 half3 viewDir = toEye / max(0.001, eyeDistance);

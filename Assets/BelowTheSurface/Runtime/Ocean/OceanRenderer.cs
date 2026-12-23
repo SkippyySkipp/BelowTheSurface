@@ -42,7 +42,7 @@ namespace BelowTheSurface.Ocean
         private readonly Vector4[] shapes = new Vector4[OceanWaveMath.ShaderWaveCount];
         private readonly Vector4[] motion = new Vector4[OceanWaveMath.ShaderWaveCount];
         private OceanBreakers breakers;
-        internal Boats.BoatPrefab Vessel, OtherVessel;
+        internal Boats.BoatPrefab Vessel, OtherVessel, ThirdVessel, FourthVessel;
 
         public OceanSettings Settings => settings;
         public float NetworkTimeOffset { get; set; }
@@ -76,6 +76,10 @@ namespace BelowTheSurface.Ocean
         internal bool HasFloor => gameplay && settings && Biomes;
         private Seafloor floor;
         internal static float Storm => Active && Active.gameplay ? Mathf.Clamp01(Active.Intensity * Active.StormStrength) : 0;
+        internal void CompetitionWeather(int cadence)
+        {
+            calmSeconds*=cadence==1?2:cadence==2?.5f:1;
+        }
         internal float GaleCountdown => calmSeconds - Mathf.Repeat(WaveTime - WeatherStart, calmSeconds + galeSeconds);
         internal static bool Gale => Active && Active.gameplay && Active.Intensity >= .5f;
         private float Intensity
@@ -188,7 +192,18 @@ namespace BelowTheSurface.Ocean
             {
                 properties.SetMatrix("_OtherWorldToLocal", OtherVessel.transform.worldToLocalMatrix);
                 properties.SetVector("_OtherHull", OtherVessel.OceanFootprint);
-                properties.SetFloat("_TwoVessels", 1);
+                properties.SetFloat("_TwoVessels", FourthVessel ? 3 : ThirdVessel ? 2 : 1);
+            }
+            else properties.SetFloat("_TwoVessels",0);
+            if(ThirdVessel)
+            {
+                properties.SetMatrix("_ThirdWorldToLocal",ThirdVessel.transform.worldToLocalMatrix);
+                properties.SetVector("_ThirdHull",ThirdVessel.OceanFootprint);
+            }
+            if(FourthVessel)
+            {
+                properties.SetMatrix("_FourthWorldToLocal",FourthVessel.transform.worldToLocalMatrix);
+                properties.SetVector("_FourthHull",FourthVessel.OceanFootprint);
             }
             properties.SetColor(ShallowColorId, settings.shallowColor);
             properties.SetColor(DeepColorId, settings.deepColor);

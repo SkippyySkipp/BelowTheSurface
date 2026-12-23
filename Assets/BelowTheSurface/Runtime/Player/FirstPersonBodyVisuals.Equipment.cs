@@ -21,6 +21,11 @@ namespace BelowTheSurface.Player
                 var model = kind == Gear.Lamp && rank == 1 ? EquipmentCatalog.Current.starterLamp :
                     EquipmentCatalog.Get(kind).At(kind == Gear.Lamp ? rank - 1 : rank)?.model;
                 WearModel(model, rank, joint, offset, rotation, scale, visible);
+                if(kind==Gear.Fins && rank>5 && item)
+                {
+                    PressureTrim.Enhance(item,rank);
+                    item.transform.localScale*=1+(rank-5)*.022f;
+                }
             }
 
             public void WearModel(GameObject model, int rank, Transform joint, Vector3 offset,

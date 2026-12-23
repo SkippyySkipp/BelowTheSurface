@@ -105,7 +105,7 @@ namespace BelowTheSurface.Inventory
                 case Gear.Drive: data.expedition.drive = next; motor.DriveBonus = Stat(kind); break;
                 default: return false;
             }
-            data.balance -= cost;
+            PurchaseGear(kind.ToString(),cost);
             if (kind == Gear.Hold) CargoChanged();
             else Save();
             Sold?.Invoke();

@@ -71,8 +71,6 @@ namespace BelowTheSurface.Ocean
             {
                 var model = species.SpawnModel(fish.body);
                 fish.model = model.GetComponent<PelagicBody>();
-                fish.meshes = new Renderer[]{ model.GetComponent<MeshRenderer>() };
-                fish.outlineMeshes = new[]{ model.GetComponent<MeshFilter>().sharedMesh };
             }
             else fish.model.Bind(species.SpeciesNumber);
         }

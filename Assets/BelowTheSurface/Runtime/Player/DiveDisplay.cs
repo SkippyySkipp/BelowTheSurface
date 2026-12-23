@@ -18,6 +18,29 @@ namespace BelowTheSurface.Player
         internal static string SlotRoot(int slot) => "BelowTheSurface.Expedition.v1." + slot;
         internal static string SlotKey(int slot) => SlotRoot(slot) + PlayerPrefs.GetString(SlotRoot(slot) + ".generation", "");
 
+        // The first three IDs shipped before modes. They can contain any saved mode.
+        // Give new voyages permanent, non-overlapping IDs without moving old records.
+        internal static readonly int[] WorldSlots = { 0,101,102, 111,112,113, 121,122,123, 131,132,133 };
+        internal static bool HasWorld(int slot)
+        {
+            string key = SlotKey(slot);
+            return PlayerPrefs.HasKey(key+".inventory.used") || PlayerPrefs.HasKey(key+".profile.steam.host") ||
+                   PlayerPrefs.HasKey(key+".inventory.steam.host") || PlayerPrefs.HasKey(key+".profile.owner") ||
+                   PlayerPrefs.HasKey(key+".worldId");
+        }
+        internal static int SavedMode(int slot) => PlayerPrefs.GetInt(SlotKey(slot)+".mode",0);
+        internal static bool SupportsMode(int slot,int mode)
+        {
+            int index=System.Array.IndexOf(WorldSlots,slot);
+            return index>=0 && mode>=0 && mode<=3 && (index<3 || index/3==mode);
+        }
+        internal static int SlotForMode(int mode,int row)
+        {
+            int original=WorldSlots[row];
+            if(HasWorld(original) && SavedMode(original)==mode)return original;
+            return WorldSlots[3*mode+row];
+        }
+
         internal static void DeleteExpedition(int slot)
         {
             string key = SlotKey(slot);

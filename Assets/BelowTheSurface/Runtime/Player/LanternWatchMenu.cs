@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using BelowTheSurface.Multiplayer;
+using Voyage = BelowTheSurface.Multiplayer.SteamDiveLobby.Voyage;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
@@ -18,8 +19,11 @@ namespace BelowTheSurface.Player
         private TextField code;
         private Label error;
         private Label steamStatus;
-        private Button hostButton, joinButton, renderButton;
+        private Button hostButton, joinButton, renderButton, acknowledge;
         private SteamDiveLobby steam;
+        private VisualElement modes,freeMenu,credits,racePage,conditions;
+        private Label slotStatus;
+        private bool launching, restoring;
         private string returnMessage;
 
         internal static void Open(Scene scene, System.Action<VisualElement> bindPause = null)
@@ -88,6 +92,9 @@ namespace BelowTheSurface.Player
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
             steamStatus = root.Q<Label>("steam-status");
+            steamStatus.enableRichText=false;
+            acknowledge=root.Q<Button>("acknowledge");
+            acknowledge.clicked+=()=>steam.Archive?.Acknowledge();
             hostButton = root.Q<Button>("host");
             joinButton = root.Q<Button>("join");
             renderButton = root.Q<Button>("render");
@@ -96,47 +103,171 @@ namespace BelowTheSurface.Player
             steam = SteamDiveLobby.Get();
             saves = root.Q("saves");
             deleteSave = root.Q("delete-save");
-            int pendingSlot = -1;
-            System.Action refreshSlot = null;
+            slotStatus=saves.Q<Label>("slot-status");
+            slotStatus.enableRichText=false;
+            var title=saves.Q<Label>("slot-title");
+            var more=saves.Q<Button>("more-saves");
+            var back=saves.Q<Button>("save-back");
+            var rows=new[]{saves.Q<Button>("slot0"),saves.Q<Button>("slot1"),saves.Q<Button>("slot2")};
+            var slots=new List<int>(DiveDisplay.WorldSlots.Length);
+            int page=0,pendingSlot=-1;
+            bool recovering=false;
+            Voyage? selection=null;
+
+            static string Caption(Voyage mode) => mode switch
+            {
+                Voyage.Story=>"Story Mode", Voyage.Cooperative=>"Cooperative",
+                Voyage.Competitive=>"Competitive", Voyage.Legacy=>"Legacy", _=>"Unknown mode"
+            };
+            string SlotName(int slot)
+            {
+                int index=System.Array.IndexOf(DiveDisplay.WorldSlots,slot);
+                var mode=DiveDisplay.HasWorld(slot)?(Voyage)DiveDisplay.SavedMode(slot):(Voyage)(index/3);
+                return $"Save {index%3+1}   ·   {Caption(mode)}";
+            }
+            void RefreshSaves()
+            {
+                slots.Clear();
+                if(selection.HasValue)
+                {
+                    for(int i=0;i<3;i++)slots.Add(DiveDisplay.SlotForMode((int)selection.Value,i));
+                }
+                else
+                {
+                    foreach(int slot in DiveDisplay.WorldSlots)
+                        if(recovering || DiveDisplay.HasWorld(slot))slots.Add(slot);
+                }
+                if(page*3>=slots.Count)page=0;
+                int pages=(slots.Count+2)/3;
+                title.text=recovering?"Recover host save":selection.HasValue?Caption(selection.Value):"Continue a save";
+                more.EnableInClassList("hidden",pages<2);
+                more.text=$"More saves   ·   {page+1} / {pages}";
+                for(int i=0;i<rows.Length;i++)
+                {
+                    int index=page*3+i;
+                    var button=rows[i];
+                    button.EnableInClassList("hidden",index>=slots.Count);
+                    if(index>=slots.Count)continue;
+                    int slot=slots[index];
+                    bool used=DiveDisplay.HasWorld(slot);
+                    button.text=recovering ? SlotName(slot)+(used?"   ·   In use":"") :
+                        used ? SlotName(slot) : $"New game   ·   Save {i+1}";
+                    button.SetEnabled(!recovering || !used);
+                }
+                slotStatus.text=recovering?"Choose an empty slot matching the backup.":
+                    slots.Count==0?"No saved games yet. Choose Story Mode to start.":
+                    selection.HasValue?"Each mode has its own saves. Find older worlds under Continue a save.":
+                    "Right-click a saved expedition to delete it.";
+            }
+            void Choose(Voyage? mode,bool restore=false)
+            {
+                selection=mode;
+                recovering=restore;
+                page=0;
+                RefreshSaves();
+                Show(saves);
+            }
+            more.clicked+=()=>{page++;RefreshSaves();};
+            back.clicked+=()=>Show(selection==Voyage.Competitive?conditions:selection==Voyage.Cooperative?freeMenu:modes);
             root.Q<Button>("cancel-delete").clicked += () => { pendingSlot = -1; Show(saves); };
             root.Q<Button>("confirm-delete").clicked += () =>
             {
-                if (pendingSlot < 0 || steam.Busy || steam.HasLobby) return;
+                if (pendingSlot < 0 || steam.Busy || restoring || launching) return;
                 DiveDisplay.DeleteExpedition(pendingSlot);
-                refreshSlot();
                 pendingSlot = -1;
+                RefreshSaves();
                 Show(saves);
             };
-            hostButton.clicked += () => Show(saves);
-            root.Q<Button>("save-back").clicked += () => Show(home);
-            for (int i = 0; i < 3; i++)
+            modes=root.Q("modes");
+            credits=root.Q("credits");
+            freeMenu=root.Q("free-menu");
+            hostButton.clicked += () => Show(modes);
+            root.Q<Button>("credits-button").clicked+=()=>Show(credits);
+            root.Q<Button>("credits-back").clicked+=()=>Show(home);
+            root.Q<Button>("mode-back").clicked+=()=>Show(home);
+            root.Q<Button>("free-back").clicked+=()=>Show(modes);
+            root.Q<Button>("free").clicked+=()=>Show(freeMenu);
+            root.Q<Button>("recover").clicked+=()=>Choose(null,true);
+            root.Q<Button>("continue").clicked+=()=>Choose(null);
+            root.Q<Button>("story").clicked+=()=>Choose(SteamDiveLobby.Voyage.Story);
+            root.Q<Button>("cooperative").clicked+=()=>Choose(SteamDiveLobby.Voyage.Cooperative);
+            racePage=root.Q("race");
+            conditions=root.Q("conditions-page");
+            root.Q<Button>("competitive").clicked+=()=>Show(racePage);
+            root.Q<Button>("conditions").clicked+=()=>Show(conditions);
+            root.Q<Button>("conditions-back").clicked+=()=>Show(racePage);
+            root.Q<Button>("race-back").clicked+=()=>Show(freeMenu);
+            var rules=new RaceRules();
+            void Cycle(string id,string[] captions,System.Action<int> set)
             {
-                int slot = i == 0 ? 0 : 100 + i;
-                var button = saves.Q<Button>("slot" + i);
-                int number = i + 1;
-                bool Used()
-                {
-                    string key = DiveDisplay.SlotKey(slot);
-                    return PlayerPrefs.HasKey(key + ".inventory.used") ||
-                        PlayerPrefs.HasKey(key + ".profile.steam.host") || PlayerPrefs.HasKey(key + ".inventory.steam.host");
-                }
-                void UpdateLabel() => button.text = $"Save {number}   ·   {(Used() ? "Continue" : "Empty")}";
-                UpdateLabel();
+                var b=root.Q<Button>(id);
+                int index=0;
+                b.text=captions[0];
+                b.clicked+=()=>{index=(index+1)%captions.Length;set(index);b.text=captions[index];};
+            }
+            Cycle("score-rule",RaceRules.Titles,i=>rules.win=i);
+            Cycle("timer",new[]{"Unlimited","15 minutes","30 minutes","60 minutes"},i=>rules.minutes=new[]{0,15,30,60}[i]);
+            Cycle("cash",new[]{"Start with $0","Start with $500","Start with $2,500","Start with $10,000"},i=>rules.cash=new[]{0,500,2500,10000}[i]);
+            Cycle("teams",new[]{"Individual","2 vs 2"},i=>rules.teams=i==1);
+            Cycle("storms",new[]{"Storms · Regular","Storms · Occasional","Storms · Frequent"},i=>rules.storms=i);
+            Cycle("contact",new[]{"Friendly fire · Off","Friendly fire · On"},i=>rules.contact=i==1);
+            Cycle("rewards",new[]{"Story bonuses · Off","Story bonuses · On"},i=>rules.rewards=i==1);
+            root.Q<Button>("race-save").clicked+=()=>Choose(SteamDiveLobby.Voyage.Competitive);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                int row=i;
+                var button=rows[i];
                 button.RegisterCallback<PointerDownEvent>(evt =>
                 {
-                    if (evt.button != 1 || steam.Busy || steam.HasLobby || !Used()) return;
+                    int index=page*3+row;
+                    if(recovering || restoring || launching || evt.button!=1 || steam.Busy || index>=slots.Count)return;
+                    int slot=slots[index];
+                    if(!DiveDisplay.HasWorld(slot))return;
                     evt.StopPropagation();
-                    pendingSlot = slot;
-                    refreshSlot = UpdateLabel;
-                    deleteSave.Q<Label>("delete-title").text = $"Delete Save {number}?";
+                    pendingSlot=slot;
+                    deleteSave.Q<Label>("delete-title").text=$"Delete {SlotName(slot)}?";
                     Show(deleteSave);
                 }, TrickleDown.TrickleDown);
                 button.clicked += () =>
                 {
-                    Show(home);
-                    returnMessage = null;
-                    steam.SelectedSlot = slot;
+                    int index=page*3+row;
+                    if(steam.Busy || launching || restoring || index>=slots.Count)return;
+                    int slot=slots[index];
+                    bool used=DiveDisplay.HasWorld(slot);
+                    returnMessage=null;
+                    if(recovering)
+                    {
+                        if(used || !steam.Archive || !steam.Archive.CanRecover)
+                        {slotStatus.text="Recovery unavailable for this slot.";return;}
+                        restoring=true;
+                        saves.SetEnabled(false);
+                        slotStatus.text="Checking cloud backup…";
+                        steam.Archive.Recover(slot,result=>
+                        {
+                            if(!this)return;
+                            restoring=false;
+                            saves.SetEnabled(true);
+                            RefreshSaves();
+                            slotStatus.text=result;
+                        });
+                        return;
+                    }
+                    var chosen=used ? (Voyage?)DiveDisplay.SavedMode(slot) : selection;
+                    if(!chosen.HasValue || selection.HasValue && chosen!=selection ||
+                        !DiveDisplay.SupportsMode(slot,(int)chosen.Value))
+                    {
+                        RefreshSaves();
+                        slotStatus.text="Save unavailable. Check Continue a save.";
+                        return;
+                    }
+                    steam.Mode=chosen.Value;
+                    if(steam.Mode==Voyage.Competitive)
+                        steam.Rules=used?RaceRules.Read(PlayerPrefs.GetString(DiveDisplay.SlotKey(slot)+".rules")):rules;
+                    steam.SelectedSlot=slot;
                     steam.Host();
+                    launching=steam.Busy;
+                    saves.SetEnabled(!launching);
+                    slotStatus.text=steam.AdmissionPending?steam.Archive.Status:steam.Status;
                 };
             }
             var username = graphics.Q<TextField>("username");
@@ -252,15 +383,43 @@ namespace BelowTheSurface.Player
         private void Update()
         {
             if (!steam || steamStatus == null) return;
-            steamStatus.text = returnMessage ?? steam.Status;
-            hostButton.SetEnabled(!steam.Busy);
-            joinButton.SetEnabled(!steam.Busy);
+            if(launching)
+            {
+                slotStatus.text=steam.Hosting?"Loading ocean…":steam.AdmissionPending?steam.Archive.Status:steam.Status;
+                if(!steam.Busy)
+                {
+                    launching=false;
+                    saves.SetEnabled(true);
+                }
+            }
+            var archive=steam.Archive;
+            bool warning=archive && archive.Notice!=null;
+            acknowledge.EnableInClassList("hidden",!warning);
+            if(warning)acknowledge.SetEnabled(!archive.SendingReceipt);
+            steamStatus.text = warning ? "Account notice · "+archive.Notice+
+                (archive.Status=="Receipt unavailable · Try again" ? "\n"+archive.Status : "") :
+                steam.AdmissionPending ? archive.Status :
+                returnMessage ?? (string.IsNullOrEmpty(steam.Status) ? archive?.Status : steam.Status);
+            hostButton.SetEnabled(!steam.Busy && !steam.AdmissionPending);
+            if(modes!=null && !modes.ClassListContains("hidden"))
+            {
+                modes.Q<Button>("recover").EnableInClassList("hidden",!steam.Archive || !steam.Archive.CanRecover);
+                modes.Q<Button>("free").SetEnabled(steam.CanHostFree);
+                modes.Q<Label>("unlock").text=steam.CanHostFree ? (steam.Archive && steam.Archive.FreeSeas ?
+                    "Free Seas unlocked" : "Editor preview · Local saves only") : "Finish Story Mode to host. Anyone can join.";
+            }
+            joinButton.SetEnabled(!steam.Busy && !steam.AdmissionPending);
             renderButton.SetEnabled(!steam.HasLobby);
             joinButton.text = steam.HasInvite ? "Accept Steam Invitation" : "Join Steam Game";
         }
 
         private void Show(VisualElement page)
         {
+            racePage?.EnableInClassList("hidden",page!=racePage);
+            conditions?.EnableInClassList("hidden",page!=conditions);
+            modes?.EnableInClassList("hidden",page!=modes);
+            credits?.EnableInClassList("hidden",page!=credits);
+            freeMenu?.EnableInClassList("hidden",page!=freeMenu);
             saves.EnableInClassList("hidden", page != saves);
             deleteSave.EnableInClassList("hidden", page != deleteSave);
             home.EnableInClassList("hidden", page != home);

@@ -14,7 +14,7 @@ namespace BelowTheSurface.Ocean
         const int Surface = Row * Row;
         readonly Vector3[] points = new Vector3[Surface];
         readonly Vector3[] normals = new Vector3[Surface];
-        readonly Color[] colors = new Color[Surface];
+        readonly Color[] colors = new Color[Surface],columnTint=new Color[Row];
         readonly int[] triangles = BuildIndices();
         readonly Dictionary<Patch,List<Matrix4x4>> batches = new();
         readonly Dictionary<Patch,List<Matrix4x4>> distant = new();
@@ -281,6 +281,7 @@ namespace BelowTheSurface.Ocean
             float current = endless ? sector.Roll() : .5f;
             var relics = endless ? book.levels[(int)(sector.Roll()*book.levels.Length)] : last;
             var mineral = new Color(.64f+.72f*current,1,1.36f-.72f*current);
+            // Blend the ecological palette across lateral borders, including shared edge samples.
             for (int i = 0; i < Surface; i++)
             {
                 float x = corner.x + i%Row*Step;
@@ -289,6 +290,15 @@ namespace BelowTheSurface.Ocean
                 points[i] = new Vector3(x,y,z);
                 float t = book.Blend(sea-y,out var a,out var b);
                 colors[i] = Color.Lerp(a.sediment,b.sediment,t).linear * mineral;
+                if(stage>0 && i<Row)
+                {
+                    float lane=x/144f;
+                    int left=Mathf.FloorToInt(lane);
+                    float weight=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.34f,.66f,lane-left));
+                    columnTint[i]=Color.Lerp(Sediment(Province(tile.seed,stage,left*144f)),
+                        Sediment(Province(tile.seed,stage,(left+1)*144f)),weight);
+                }
+                if(stage>0)colors[i]*=columnTint[i%Row];
                 colors[i].a = 1;
             }
             // Shared edge samples keep lighting continuous across streamed tiles.
@@ -333,6 +343,11 @@ namespace BelowTheSurface.Ocean
         {
             int layer = tile.layer;
             var stream = new Stream { state = unchecked((uint)(key.x*73856093 ^ key.y*19349663 ^ layer*83492791 ^ tile.seed)) };
+            int stage=ShelfIndex(tile.seed,corner.x+Width*.5f,corner.z+Width*.5f);
+            int region=Province(tile.seed,stage,corner.x+Width*.5f);
+            var architecture=book.levels[stone[region]];
+            var garden=book.levels[growth[region]];
+            int form=region%5;
             // A vault gets a clear approach. Choose on the flatter shelves and align to the contour.
             if (stream.Roll() < (layer == 0 ? .58f : .85f))
             {
@@ -343,7 +358,7 @@ namespace BelowTheSurface.Ocean
                     slope.Normalize();
                     if (slope.y < .94f) continue;
                     var habitat = endless && stream.Roll() < .21f ? relics : book.At(sea-p.y);
-                    var item = stream.Pick(habitat.landmarks);
+                    var item = stream.Pick(stage>0 && stream.Roll()<.65f ? architecture.landmarks : habitat.landmarks);
                     if (Place(tile,p,item,ref stream,true)) break;
                 }
             }
@@ -356,8 +371,10 @@ namespace BelowTheSurface.Ocean
                 var band = stream.Roll() < t ? upper : lower;
                 float cover = Mathf.PerlinNoise(p.x*.067f + (tile.seed&1023),p.z*.067f+19);
                 if (cover < .34f || stream.Roll() > band.coverage*(.5f+current)) continue;
-                bool reef = stream.Roll() < .61f;
+                bool reef = stream.Roll() < (stage==0 ? .61f : .32f+form*.13f);
+                if(stage>0 && stream.Roll()<.66f) band=architecture;
                 if (reef && !Place(tile,p,stream.Pick(band.structures),ref stream,false)) continue;
+                if(stage>0 && stream.Roll()<.75f) band=garden;
                 int members = 5 + (int)(cover*11);
                 for (int i = 0; i < members; i++)
                 {
@@ -503,7 +520,9 @@ namespace BelowTheSurface.Ocean
                 descent.Draw(camera,ocean,frustum,quality);
             }
             bool liftOut = (ocean.Vessel && ocean.Vessel.HasBell && ocean.Vessel.Bell.Out) ||
-                           (ocean.OtherVessel && ocean.OtherVessel.HasBell && ocean.OtherVessel.Bell.Out);
+                           (ocean.OtherVessel && ocean.OtherVessel.HasBell && ocean.OtherVessel.Bell.Out) ||
+                           (ocean.ThirdVessel && ocean.ThirdVessel.HasBell && ocean.ThirdVessel.Bell.Out) ||
+                           (ocean.FourthVessel && ocean.FourthVessel.HasBell && ocean.FourthVessel.Bell.Out);
             bool low = quality == 0, high = quality == 2;
             int radius = low ? 2 : Radius;
             float groundRange = low ? 40 : FullRange;

@@ -88,6 +88,7 @@ namespace BelowTheSurface.Player
                 if (nozzle) Destroy(nozzle.gameObject);
                 nozzleStyle = style;
                 nozzle = Instantiate(kit.intakes[style].model, body, false).transform;
+                PressureTrim.Enhance(nozzle.gameObject,style,true);
                 if (!ThirdPerson) ShadeGear(nozzle);
                 if (!hose) BuildHose();
                 sleeve.SetColor("_Tint", kit.lights[style]);

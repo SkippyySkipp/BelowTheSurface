@@ -306,7 +306,7 @@ namespace BelowTheSurface.Player
         private void AdvanceClimb()
         {
             if (ServerControlled ? !completedHold && Time.unscaledTime > holdDeadline :
-                menuOpen || !Application.isFocused || Keyboard.current?.spaceKey.isPressed != true)
+                menuOpen || !Application.isFocused)
             {
                 DropFromRail();
                 return;

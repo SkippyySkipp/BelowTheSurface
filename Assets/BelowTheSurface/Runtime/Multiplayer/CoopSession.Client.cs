@@ -35,23 +35,11 @@ namespace BelowTheSurface.Multiplayer
         private string networkText;
         private CoopState renderedWorld;
         private float BufferTarget => Mathf.Clamp(SnapshotInterval * 1.8f + jitter * 2f + protection, .075f, .24f);
-        private float playback, holdStart, holdDuration, nextHold;
-        private bool boarding;
+        private float playback;
         private float nextBoardRequest;
         private Vector3 stepBack, correction;
         private bool stepped;
 
-        private void UpdateBoardHold(bool held)
-        {
-            if (!boarding) return;
-            // Wait for the host to acknowledge the climb before timing completion.
-            if (held && !local.Motor.Climbing) return;
-            bool complete = Time.time - holdStart >= holdDuration;
-            if (held && !complete && Time.unscaledTime < nextHold) return;
-            Send(new CoopInput { type = !held ? "releaseBoard" : complete ? "finishBoard" : "holding" });
-            nextHold = Time.unscaledTime + .15f;
-            boarding = held && !complete;
-        }
         private int sequence, boardingRevision;
         private float connectDeadline, lastWorldAt, nextInput;
         private int myId, inventoryRevision;
@@ -177,7 +165,7 @@ namespace BelowTheSurface.Multiplayer
             var frame = frames.Count > 1 ? frames[1] : previousWorld;
             float t = Mathf.InverseLerp(previousWorld.time, frame.time, playback);
             InterpolateHull(primary, previousWorld, frame, t);
-            if (frame.twoBoats) InterpolateHull(secondary,previousWorld.twoBoats ? previousWorld.second : null,frame.second,t);
+            for(int n=1;n<=frame.LastBoat;n++) InterpolateHull(CrewFor(n),previousWorld.Vessel(n),frame.Vessel(n),t);
             if (OceanRenderer.Active) OceanRenderer.Active.NetworkTimeOffset = playback - Time.time;
             if (renderedWorld != frame)
             {
@@ -196,7 +184,6 @@ namespace BelowTheSurface.Multiplayer
             }
             UpdateNetworkReadout();
             bool hasInput = !local.Motor.MenuOpen && !panel && Application.isFocused && !local.Health.IsDead;
-            UpdateBoardHold(hasInput && keyboard?.spaceKey.isPressed == true);
             if (hasInput && HookKey) Send(new CoopInput { type = "hook" });
             if (hasInput && !local.Motor.IsSwimming && keyboard?.spaceKey.wasPressedThisFrame == true) pendingJump = true;
             if (local.Motor.Climbing) pendingJump = false;
@@ -355,14 +342,19 @@ namespace BelowTheSurface.Multiplayer
             switch (state.type)
             {
                 case "rejected": Disconnect(state.feedback); break;
-                case "joined" when state.seat >= 0 && state.seat < Capacity:
+                case "joined" when state.seat >= 0 && state.seat < SessionLimit:
                     JoinCrew(state.seat);
                     ActivateCoop(state.peer);
                     break;
                 case "fleet" when myId != 0 && state.boatGear != null:
-                    LaunchSecond(true);
-                    CrewFor(1-myCrew).boat.ReceiveHold(state.boatGear);
+                    if(state.seat<0 || state.seat>(Race?3:1) || state.seat==myCrew)break;
+                    EnsureFleet(state.seat,true);
+                    CrewFor(state.seat).boat.ReceiveHold(state.boatGear);
                     break;
+                case "mission" when myId!=0 && steam && steam.Mode==SteamDiveLobby.Voyage.Story:
+                    if(state.feedback?.Length<=150)objective=state.feedback;
+                    break;
+                case "standings" when Race && myId!=0: ReceiveScores(state.feedback);break;
                 case "devReply": ReceiveDev(state); break;
                 case "surveyed" when myId != 0:
                     local.Profile.ConfirmSurvey(state.surveyedKey);
@@ -417,10 +409,6 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (Time.unscaledTime < nextBoardRequest) return;
                 nextBoardRequest = Time.unscaledTime + .45f;
-                boarding = true;
-                holdStart = Time.time;
-                holdDuration = local.Motor.BoardingTime(boat.HasWorkDeck);
-                nextHold = Time.unscaledTime + .15f;
                 Send(new CoopInput { type = "board" });
             };
             local.Interaction.OnlineFood = () => Send(new CoopInput { type = "food", revision = inventoryRevision, slot = local.Inventory.SelectedIndex });
@@ -461,6 +449,9 @@ namespace BelowTheSurface.Multiplayer
             boat.Bell.Occupants = state.bellOccupants;
             crew.anchorBottom = state.anchorBottom;
             boat.WinchDirection = state.direction;
+            boat.AutoDrop=(state.winchFlags&1)!=0;
+            boat.Underway=(state.winchFlags&8)!=0;
+            boat.WinchLock=(state.winchFlags&2)!=0?BoatPrefab.SuitLock:(state.winchFlags&4)!=0?BoatPrefab.CrewLock:null;
             crew.target = state.manualTarget;
         }
 
@@ -468,14 +459,13 @@ namespace BelowTheSurface.Multiplayer
         {
             if (state.divers == null || state.fish == null || state.drops == null) return;
             if (world != null && state.time <= world.time) return;
-            if (state.twoBoats && state.second == null || !state.twoBoats && myCrew == 1) return;
-            foreach (var pose in state.divers)
-                if (pose.crew < 0 || pose.crew > (state.twoBoats ? 1 : 0) || pose.id == myId && pose.crew != myCrew) return;
-            if (state.twoBoats)
-            {
-                LaunchSecond(true);
-                if (world == null || !world.twoBoats) InterpolateHull(secondary,null,state.second,1);
-            }
+            if(state.LastBoat<myCrew || state.LastBoat>(Race?3:1))return;
+            foreach(var pose in state.divers)
+                if(pose.crew<0 || pose.crew>state.LastBoat || pose.id==myId && pose.crew!=myCrew)return;
+            for(int n=1;n<=state.LastBoat;n++)if(state.Vessel(n)==null)return;
+            EnsureFleet(state.LastBoat,true);
+            for(int n=1;n<=state.LastBoat;n++)
+                if(world==null || world.LastBoat<n) InterpolateHull(CrewFor(n),null,state.Vessel(n),1);
             // Include lost frames in the jitter estimate. Never extrapolate beyond the host.
             if (frames.Count == 0 || state.time - playback > .55f)
             {
@@ -483,7 +473,7 @@ namespace BelowTheSurface.Multiplayer
                 jitter = 0;
                 playback = state.time - BufferTarget;
                 InterpolateHull(primary,null,state,1);
-                if (state.twoBoats) InterpolateHull(secondary,null,state.second,1);
+                for(int n=1;n<=state.LastBoat;n++)InterpolateHull(CrewFor(n),null,state.Vessel(n),1);
                 sampleStart = Time.unscaledTime;
             }
             else
@@ -499,7 +489,7 @@ namespace BelowTheSurface.Multiplayer
             world = state;
             if (boat.Divers != state.divers.Length) PopulationChanged(state.divers.Length);
             ApplyVessel(primary,state);
-            if (state.twoBoats) ApplyVessel(secondary,state.second);
+            for(int n=1;n<=state.LastBoat;n++)ApplyVessel(CrewFor(n),state.Vessel(n));
             local.Motor.CabinSeat = myId;
             int helpers = 0;
             foreach (var diver in state.divers)
@@ -542,14 +532,7 @@ namespace BelowTheSurface.Multiplayer
                     ShowRescue(myId, helpers);
                     if (pose.climb)
                     {
-                        bool starting = !local.Motor.Climbing;
                         local.Motor.SetReplicaClimb(hull.transform, pose.grip, pose.climbPhase);
-                        if (starting)
-                        {
-                            boarding = true;
-                            holdStart = Time.time;
-                            holdDuration = local.Motor.BoardingTime(boat.HasWorkDeck);
-                        }
                         stepped = false;
                         correction = Vector3.zero;
                         unacknowledged.Clear();
@@ -562,7 +545,6 @@ namespace BelowTheSurface.Multiplayer
                     }
                     if (local.Motor.Climbing)
                     {
-                        boarding = false;
                         local.Motor.SetReplicaClimb(null, default, 1);
                         local.Motor.RestoreLook(Quaternion.Euler(0, pose.yaw, 0), pose.pitch);
                         nextInput = Time.unscaledTime;
@@ -653,6 +635,7 @@ namespace BelowTheSurface.Multiplayer
             var slots = new List<InventorySlot>();
             foreach (var slot in state.slots)
                 slots.Add(new InventorySlot(Resolve(slot.item), slot.count, slot.catches ?? Array.Empty<FishCatch>()));
+            local.Profile.StoryRewards=state.storyRewards;
             local.Profile.SetPackLevel(state.packLevel);
             local.Profile.SetFins(state.finLevel);
             local.Profile.SetExpedition(state.expedition);
@@ -820,6 +803,34 @@ namespace BelowTheSurface.Multiplayer
             InteractionText.Draw(new Rect(screen.x - 200, Screen.height - screen.y - 30, 400, 30), diver.Health.Critical ? "+  INJURED   "+diver.Nickname : diver.Nickname);
         }
 
+        private void DrawVessels(Camera view)
+        {
+            for(int n=0;n<=LastBoat;n++)
+            {
+                var vessel=CrewFor(n).boat;
+                Vector3 point=vessel.transform.position+Vector3.up*5;
+                float distance=(view.transform.position-point).sqrMagnitude;
+                if(distance<100 || distance>22500)continue;
+                Vector3 pixel=view.WorldToScreenPoint(point);
+                if(pixel.z<=0 || pixel.x<0 || pixel.x>Screen.width || pixel.y<0 || pixel.y>Screen.height) continue;
+                string label=BoatPrefab.HullName(vessel.HullTier);
+                if(Race)
+                {
+                    string owner=null;
+                    if(PlayerHost)
+                    {
+                        foreach(var p in peers.Values)if(p.Seat==n){owner=p.Diver.Nickname;break;}
+                    }
+                    else if(world?.divers!=null)
+                        foreach(var p in world.divers)if(p.crew==n){owner=p.nickname;break;}
+                    if(owner==null)continue;
+                    label=owner+"  ·  "+label;
+                }
+                InteractionText.Draw(new Rect(pixel.x-220,Screen.height-pixel.y-30,440,30),
+                    n==myCrew?"Your boat  ·  "+label:label);
+            }
+        }
+
         private void DrawCrew()
         {
             var view = Camera.main;
@@ -830,6 +841,7 @@ namespace BelowTheSurface.Multiplayer
                     foreach (var peer in peers.Values) DrawName(view, peer.Diver);
                 }
                 else foreach (var avatar in avatars.Values) DrawName(view, avatar);
+                if(steam)DrawVessels(view);
             }
             if (candidates.Count < 2) return;
             float x = Screen.width * .5f - 200;
@@ -847,6 +859,8 @@ namespace BelowTheSurface.Multiplayer
             if (panel || local == null || local.Health.IsDead) return;
 
             DrawCrew();
+            if(Race)DrawScores();
+            else if(steam && steam.Mode==SteamDiveLobby.Voyage.Story)ShowStory();
             DrawImpostor();
             if (showNetwork && socket != null && networkText != null)
             {
@@ -893,11 +907,11 @@ namespace BelowTheSurface.Multiplayer
             if (Connecting && myId == 0)
                 sessionInfo.text = status ?? "Joining expedition…";
             else if (steam)
-                sessionInfo.text = $"Private Steam lobby   ·   {(steam.Hosting ? peers.Count : avatars.Count + 1)}/{Capacity} divers";
+                sessionInfo.text = $"Private Steam lobby   ·   {(steam.Hosting ? peers.Count : avatars.Count + 1)}/{SessionLimit} divers";
             else if (lanGuest || lan != null)
-                sessionInfo.text = $"LAN   ·   {DiveDisplay.SessionCode}   ·   {(lanGuest ? avatars.Count + 1 : peers.Count)}/{Capacity} divers";
+                sessionInfo.text = $"LAN   ·   {DiveDisplay.SessionCode}   ·   {(lanGuest ? avatars.Count + 1 : peers.Count)}/{SessionLimit} divers";
             else if (myId != 0)
-                sessionInfo.text = $"{serverName}   ·   {avatars.Count + 1}/{Capacity} divers";
+                sessionInfo.text = $"{serverName}   ·   {avatars.Count + 1}/{SessionLimit} divers";
             else sessionInfo.text = status ?? "Solo dive";
             if (secondary != null && (myId != 0 || PlayerHost))
                 sessionInfo.text += $"   ·   Boat {myCrew+1}";
@@ -952,6 +966,7 @@ namespace BelowTheSurface.Multiplayer
             if (leaving) return;
             leaving = true;
             enabled = false;
+            SaveRace();
             DiveDisplay.SaveSlot = 0;
             DiveDisplay.SessionError = null;
             if (steam) steam.End();

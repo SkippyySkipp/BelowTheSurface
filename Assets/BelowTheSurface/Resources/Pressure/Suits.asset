@@ -141,6 +141,486 @@ MonoBehaviour:
     model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
     finish: {fileID: 2100000, guid: a1cb4a2017fa8274fa65002c91e4f057, type: 2}
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_reefguard
+    displayName: Reefguard
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 10.
+    tier: 9
+    requiredLevel: 65
+    requiredBoatTier: 3
+    pressureBalanced: 1
+    price: 36500
+    safeDepth: 448
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5.1
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 5cb462f29ce6515a961839886e2f339f, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_tempest
+    displayName: Tempest
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 11.
+    tier: 10
+    requiredLevel: 70
+    requiredBoatTier: 3
+    pressureBalanced: 1
+    price: 37850
+    safeDepth: 444
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5.2
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: 4bddfc2ee9d252ada7d893bc8f6d1d1b, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_selkie
+    displayName: Selkie
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 12.
+    tier: 11
+    requiredLevel: 75
+    requiredBoatTier: 4
+    pressureBalanced: 1
+    price: 39200
+    safeDepth: 440
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5.3
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 2d1fe795048c5a138e04f7be6e4c7aed, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_moonstone
+    displayName: Moonstone
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 13.
+    tier: 12
+    requiredLevel: 80
+    requiredBoatTier: 4
+    pressureBalanced: 1
+    price: 40550
+    safeDepth: 436
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5.4
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: cb5f052c35fe55ac99bb4b3521fde762, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_sundiver
+    displayName: Sundiver
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 14.
+    tier: 13
+    requiredLevel: 85
+    requiredBoatTier: 5
+    pressureBalanced: 1
+    price: 41900
+    safeDepth: 432
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5.5
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 60633b46246d5ba193dd2e9e9be61636, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_kestrel
+    displayName: Kestrel
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 15.
+    tier: 14
+    requiredLevel: 90
+    requiredBoatTier: 5
+    pressureBalanced: 1
+    price: 43250
+    safeDepth: 428
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5.6
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: 8287d1120d9e562dbd9d33bf7ae388dc, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_borealis
+    displayName: Borealis
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 16.
+    tier: 15
+    requiredLevel: 95
+    requiredBoatTier: 6
+    pressureBalanced: 1
+    price: 44600
+    safeDepth: 424
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5.7
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: b2cfc7a383145dfc8092513e3e34950f, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_quicksilver
+    displayName: Quicksilver
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 17.
+    tier: 16
+    requiredLevel: 100
+    requiredBoatTier: 6
+    pressureBalanced: 1
+    price: 45950
+    safeDepth: 420
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5.8
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: a942bee150795a51805801df086989c0, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_ghostlight
+    displayName: Ghostlight
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 18.
+    tier: 17
+    requiredLevel: 105
+    requiredBoatTier: 7
+    pressureBalanced: 1
+    price: 47300
+    safeDepth: 416
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 5.9
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 637f50bb61c25549a33315a323918f8f, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_eclipsewing
+    displayName: Eclipsewing
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 19.
+    tier: 18
+    requiredLevel: 110
+    requiredBoatTier: 7
+    pressureBalanced: 1
+    price: 48650
+    safeDepth: 412
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.0
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: 1ccaf3f833235b24a0f956ef0fccee1e, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_thunderhead
+    displayName: Thunderhead
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 20.
+    tier: 19
+    requiredLevel: 115
+    requiredBoatTier: 8
+    pressureBalanced: 1
+    price: 50000
+    safeDepth: 408
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.1
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: e7fda1e7023757bcae6b20071ef31ded, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_siren
+    displayName: Siren
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 21.
+    tier: 20
+    requiredLevel: 120
+    requiredBoatTier: 8
+    pressureBalanced: 1
+    price: 51350
+    safeDepth: 404
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.2
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: 5fd9d50c5e315e6abc4786e7e468f356, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_songbird
+    displayName: Songbird
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 22.
+    tier: 21
+    requiredLevel: 125
+    requiredBoatTier: 9
+    pressureBalanced: 1
+    price: 52700
+    safeDepth: 400
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.3
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 9309e6d6619d5ca6ac8cb61adf6504cd, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_dreadnought
+    displayName: Dreadnought
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 23.
+    tier: 22
+    requiredLevel: 130
+    requiredBoatTier: 9
+    pressureBalanced: 1
+    price: 54050
+    safeDepth: 396
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.4
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: dee03e15c4b452ea91ca3700fc7cd6dd, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_heatwave
+    displayName: Heatwave
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 24.
+    tier: 23
+    requiredLevel: 135
+    requiredBoatTier: 10
+    pressureBalanced: 1
+    price: 55400
+    safeDepth: 392
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.5
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 2be85ee4d16e5df089cbd33eab1d6983, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_riptide
+    displayName: Riptide
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 25.
+    tier: 24
+    requiredLevel: 140
+    requiredBoatTier: 10
+    pressureBalanced: 1
+    price: 56750
+    safeDepth: 388
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.6
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: 346132d6859b5237be5f7251ab3e729f, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_leviathan
+    displayName: Leviathan
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 26.
+    tier: 25
+    requiredLevel: 145
+    requiredBoatTier: 11
+    pressureBalanced: 1
+    price: 58100
+    safeDepth: 384
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.7
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: f6e70d2a25685351ad657a74aa992d2b, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_starforge
+    displayName: Starforge
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 27.
+    tier: 26
+    requiredLevel: 150
+    requiredBoatTier: 11
+    pressureBalanced: 1
+    price: 59450
+    safeDepth: 380
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.8
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: e4324a653250519bb350704e0217519d, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_halcyon
+    displayName: Halcyon
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 28.
+    tier: 27
+    requiredLevel: 155
+    requiredBoatTier: 12
+    pressureBalanced: 1
+    price: 60800
+    safeDepth: 376
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 6.9
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 96db16c80a765079ab161327123635ff, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_lightspear
+    displayName: Lightspear
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 29.
+    tier: 28
+    requiredLevel: 160
+    requiredBoatTier: 12
+    pressureBalanced: 1
+    price: 62150
+    safeDepth: 372
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.0
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: cf0669701ec45b81b5a2545545b4940e, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_aftershock
+    displayName: Aftershock
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 30.
+    tier: 29
+    requiredLevel: 165
+    requiredBoatTier: 13
+    pressureBalanced: 1
+    price: 63500
+    safeDepth: 368
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.1
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: feae53b5a1e85e8fb4ba112bcf05f76f, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_blackout
+    displayName: Blackout
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 31.
+    tier: 30
+    requiredLevel: 170
+    requiredBoatTier: 13
+    pressureBalanced: 1
+    price: 64850
+    safeDepth: 364
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.2
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: 5913c7a0739d5f9ba4c5a0351146c4c9, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_hellfire
+    displayName: Hellfire
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 32.
+    tier: 31
+    requiredLevel: 175
+    requiredBoatTier: 14
+    pressureBalanced: 1
+    price: 66200
+    safeDepth: 360
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.3
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 092e3e4515ed5605a02c5b0425445c0e, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_frostbite
+    displayName: Frostbite
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 33.
+    tier: 32
+    requiredLevel: 180
+    requiredBoatTier: 14
+    pressureBalanced: 1
+    price: 67550
+    safeDepth: 356
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.4
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: 0761c8d3e41c5a758d3f55ea5ded02f7, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_darkstar
+    displayName: Darkstar
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 34.
+    tier: 33
+    requiredLevel: 185
+    requiredBoatTier: 15
+    pressureBalanced: 1
+    price: 68900
+    safeDepth: 352
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.5
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: ec269d6a421b5f55b38bbce52e354ff0, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_redshift
+    displayName: Redshift
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 35.
+    tier: 34
+    requiredLevel: 190
+    requiredBoatTier: 15
+    pressureBalanced: 1
+    price: 70250
+    safeDepth: 348
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.6
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: 65b82eb22b7153b7bfb3fab4bace38d9, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_supernova
+    displayName: Supernova
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 36.
+    tier: 35
+    requiredLevel: 195
+    requiredBoatTier: 16
+    pressureBalanced: 1
+    price: 71600
+    safeDepth: 344
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.7
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 35d9e00e8f745e60a900fe71bbdf6319, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_singularity
+    displayName: Singularity
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 37.
+    tier: 36
+    requiredLevel: 200
+    requiredBoatTier: 16
+    pressureBalanced: 1
+    price: 72950
+    safeDepth: 340
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.8
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: cf0337df437456f5ab2d4fc0198e1e1e, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
+  - id: voyage_nightfall
+    displayName: Nightfall
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 38.
+    tier: 37
+    requiredLevel: 205
+    requiredBoatTier: 17
+    pressureBalanced: 1
+    price: 74300
+    safeDepth: 336
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 7.9
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: c8a381f9f2ed7524586437833f74e76c, type: 3}
+    finish: {fileID: 2100000, guid: 7de7c6011b7d53bd8b27f8c113a84c3e, type: 2}
+    icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
+  - id: voyage_stormlord
+    displayName: Stormlord
+    description: Pressure-balanced mantle with illuminated reserves. Opens passage 39.
+    tier: 38
+    requiredLevel: 210
+    requiredBoatTier: 17
+    pressureBalanced: 1
+    price: 75650
+    safeDepth: 332
+    permittedDepth: 0
+    resistance: 45
+    oxygenEfficiency: 8.0
+    replacesBody: 1
+    model: {fileID: 919132149155446097, guid: 5b32c7cb32ad0eb4bbc47a192923b29e, type: 3}
+    finish: {fileID: 2100000, guid: b9d42a87a96c548198f314f661b8a853, type: 2}
+    icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   vibrationMillimeters: 2.4
   creakGain: 0.35
   crackSeconds: 5

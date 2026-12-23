@@ -76,7 +76,7 @@ namespace BelowTheSurface.Inventory
                 if(ticket<0 || slot>=Costs.Length || ticket/10!=FieldRank(slot) || FieldGate(slot)!=null) return false;
                 int cost=FieldPrice(slot);
                 if(cost<=0 || Balance<cost) return false;
-                data.balance-=cost;
+                PurchaseGear("field."+ticket,cost);
                 switch(slot)
                 {
                     case 4:data.expedition.knife++;break;

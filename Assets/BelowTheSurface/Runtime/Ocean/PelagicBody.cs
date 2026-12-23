@@ -376,7 +376,7 @@ namespace BelowTheSurface.Ocean
                 accent=Dye(.46f,.85f,horror ? .68f : 1);
                 light=horror ? (((v+index/25)%4) switch { 0 => new Color(1,.11f,.04f), 1=>new Color(.1f,1,.86f),
                     2=>new Color(.46f,.51f,1), _=> new Color(1,.65f,.07f) }) : Dye(.4f,.60f,1);
-                glow=.13f+.14f*(index/PelagicCatalog.PerBand)+.013f*v;
+                glow=.13f+.14f*PelagicCatalog.Band(index)+.013f*v;
                 Trunk(); Fins(); Face(-1); Face(1);
                 if (kind.Has('L'))
                 {

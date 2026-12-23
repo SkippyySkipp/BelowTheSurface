@@ -60,7 +60,7 @@ namespace BelowTheSurface.Multiplayer
                 var s=species[(first+k)%species.Length];
                 if (returns.TryGetValue(s.id,out float time) && now<time ||
                     !s.Eligible(lead.Vitals.DepthMeters) || Random.value>=s.probability) continue;
-                if (StartMigration(s,lead.Motor.View,now)) break;
+                if (StartMigration(migrations.Select(s),lead.Motor.View,now)) break;
             }
         }
 
@@ -89,7 +89,7 @@ namespace BelowTheSurface.Multiplayer
                 }
                 if (exposed) continue;
                 migration=course;
-                returns[s.id]=now+s.duration+s.cooldown;
+                returns[s.Rig]=now+s.duration+s.cooldown;
                 if (s.companions>0) school.ReefSchool(entry,course.Facing(s,0),s.companions,now+s.duration);
                 return true;
             }
@@ -110,7 +110,7 @@ namespace BelowTheSurface.Multiplayer
             watching.TryGetValue(id,out int ticks);
             watching[id]=ticks+1;
             float reward=tide.serial!=0 && tides.Find(tide.id).giant ? tides.Find(tide.id).reward : 1;
-            if (ticks<5 || !d.Profile.Sight(s,reward)) return;
+            if (ticks<(s.pattern>0 ? 4*(2+(s.pattern-1)%5) : 5) || !d.Profile.Sight(s,reward)) return;
             string message=$"{s.title}   +${Mathf.RoundToInt(s.reward*reward):N0}   ·   Journal";
             if (d==local) d.Interaction.ReceiveFeedback(message);
             else SendTo(id,new CoopState {type="feedback",feedback=message});

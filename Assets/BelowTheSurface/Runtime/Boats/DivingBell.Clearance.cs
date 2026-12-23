@@ -21,6 +21,8 @@ namespace BelowTheSurface.Boats
             if (!ocean) return point;
             KeepClear(ocean.Vessel,ref point,radius);
             KeepClear(ocean.OtherVessel,ref point,radius);
+            KeepClear(ocean.ThirdVessel,ref point,radius);
+            KeepClear(ocean.FourthVessel,ref point,radius);
             return point;
         }
 
@@ -35,6 +37,8 @@ namespace BelowTheSurface.Boats
             if (!ocean) return goal;
             Steer(ocean.Vessel,prior,ref goal,radius,step,ref heading);
             Steer(ocean.OtherVessel,prior,ref goal,radius,step,ref heading);
+            Steer(ocean.ThirdVessel,prior,ref goal,radius,step,ref heading);
+            Steer(ocean.FourthVessel,prior,ref goal,radius,step,ref heading);
             return goal;
         }
 
@@ -121,7 +125,7 @@ namespace BelowTheSurface.Boats
         {
             var ocean=OceanRenderer.Active;
             if (!ocean) return false;
-            return Covered(ocean.Vessel) || Covered(ocean.OtherVessel);
+            return Covered(ocean.Vessel) || Covered(ocean.OtherVessel) || Covered(ocean.ThirdVessel) || Covered(ocean.FourthVessel);
             bool Covered(BoatPrefab boat)
             {
                 if (!boat || !boat.HasBell || !boat.Bell.Out) return false;

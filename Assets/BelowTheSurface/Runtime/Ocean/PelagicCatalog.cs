@@ -79,7 +79,48 @@ namespace BelowTheSurface.Ocean
             new("Hollowjaw",.113f,.096f,.043f,.067f,.091f,"!LF"),
             new("Wraith",.033f,.029f,.049f,.057f,.076f,"!ELM"),
             new("Blackstar",.072f,.047f,.066f,.077f,.147f,"PTF"),
-            new("Leviathan",.077f,.080f,.086f,.096f,.131f,"!HPBT")
+            new("Leviathan",.077f,.080f,.086f,.096f,.131f,"!HPBT"),
+
+            new("Kitefin",0.041f,0.030f,0.032f,0.047f,0.190f,"RT"),
+            new("Pearlskip",0.080f,0.054f,0.116f,0.107f,0.079f,"FB"),
+            new("Ribbon Wrasse",0.094f,0.078f,0.092f,0.083f,0.098f,"ST"),
+            new("Glider",0.108f,0.046f,0.068f,0.059f,0.117f,"JF"),
+            new("Bumblejaw",0.066f,0.070f,0.044f,0.119f,0.136f,"PH"),
+            new("Trumpeter",0.080f,0.038f,0.128f,0.095f,0.060f,"JB"),
+            new("Kelp Tiger",0.094f,0.062f,0.104f,0.071f,0.079f,"PS"),
+            new("Sicklefin",0.108f,0.030f,0.080f,0.047f,0.098f,"TF"),
+            new("Sand Skate",0.041f,0.054f,0.056f,0.107f,0.226f,"RBF"),
+            new("Cedar Tang",0.080f,0.078f,0.032f,0.083f,0.136f,"SF"),
+            new("Censerfish",0.094f,0.046f,0.116f,0.059f,0.060f,"LB"),
+            new("Lantern Pike",0.108f,0.070f,0.092f,0.119f,0.079f,"JTL"),
+            new("Clown Sail",0.066f,0.038f,0.068f,0.095f,0.098f,"SHF"),
+            new("Cobalt Moth",0.041f,0.062f,0.044f,0.071f,0.208f,"RP"),
+            new("Grotto Loach",0.034f,0.030f,0.128f,0.047f,0.136f,"EBT"),
+            new("Suncatcher",0.108f,0.054f,0.104f,0.107f,0.060f,"LSF"),
+            new("Arrow Squill",0.066f,0.078f,0.080f,0.083f,0.079f,"JP"),
+            new("Whistler",0.080f,0.046f,0.056f,0.059f,0.098f,"MFT"),
+            new("Bellows Ray",0.041f,0.070f,0.032f,0.119f,0.190f,"RLT"),
+            new("Briarback",0.108f,0.038f,0.116f,0.095f,0.136f,"HPB"),
+            new("Bell Diver",0.066f,0.062f,0.092f,0.071f,0.060f,"!LBT"),
+            new("Crown Eel",0.034f,0.030f,0.068f,0.047f,0.079f,"!EHP"),
+            new("Cathedral Tang",0.094f,0.054f,0.044f,0.107f,0.098f,"SPT"),
+            new("Shatterjaw",0.108f,0.078f,0.128f,0.083f,0.117f,"!MJP"),
+            new("Vesper Skate",0.041f,0.046f,0.104f,0.059f,0.190f,"RTF"),
+            new("Coal Darter",0.034f,0.070f,0.080f,0.119f,0.060f,"!EPB"),
+            new("Kilnfish",0.094f,0.038f,0.056f,0.095f,0.079f,"!LPF"),
+            new("Flux Ray",0.041f,0.062f,0.032f,0.071f,0.244f,"RHMT"),
+            new("Cinder Sail",0.066f,0.030f,0.116f,0.047f,0.117f,"SJ"),
+            new("Anvilhead",0.080f,0.054f,0.092f,0.107f,0.136f,"!HM"),
+            new("Choirfish",0.094f,0.078f,0.068f,0.083f,0.060f,"!MS"),
+            new("Oracle Eel",0.034f,0.046f,0.044f,0.059f,0.079f,"!ELT"),
+            new("Spindle",0.066f,0.070f,0.128f,0.119f,0.098f,"!JMT"),
+            new("Blind Manta",0.041f,0.038f,0.104f,0.095f,0.244f,"!RPL"),
+            new("Prism Fan",0.094f,0.062f,0.080f,0.071f,0.136f,"PSTF"),
+            new("Midnight Vicar",0.108f,0.030f,0.056f,0.047f,0.060f,"!HB"),
+            new("Suturejaw",0.066f,0.054f,0.032f,0.107f,0.079f,"!MF"),
+            new("Crypt Skate",0.041f,0.078f,0.116f,0.083f,0.208f,"!RHT"),
+            new("Grief Eel",0.034f,0.046f,0.092f,0.059f,0.117f,"!EMT"),
+            new("Moon Reaper",0.108f,0.070f,0.068f,0.119f,0.136f,"!JPH")
         };
 
         [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
@@ -89,6 +130,8 @@ namespace BelowTheSurface.Ocean
         private static readonly string[] dark = ("Pale Ruin Mourning Bone Ash Blood Iron Night " +
             "Grave Dusk Dread Sable Fever Ghost Venom Plague Rust Razor Void Rot Abyss Feral Eclipse Crimson Deathless").Split(' ');
 
+        internal const int Edition = PerBand * 8;
+        internal static int Band(int index) => index % Edition / PerBand;
         private static ItemDefinition[] registry;
         internal static IReadOnlyList<ItemDefinition> All
         {
@@ -104,7 +147,7 @@ namespace BelowTheSurface.Ocean
                     var item = ScriptableObject.CreateInstance<ItemDefinition>();
                     item.hideFlags = HideFlags.HideAndDontSave;
                     item.name = name;
-                    int score = v + (i / PerBand)*3;
+                    int score = v + Band(i)*3;
                     var rarity = score >= 36 ? FishRarity.Exceptional : score >= 24 ? FishRarity.Rare :
                         score >= 12 ? FishRarity.Uncommon : FishRarity.Common;
                     item.Configure("sea" + i.ToString("D4"), name,
@@ -122,16 +165,22 @@ namespace BelowTheSurface.Ocean
             // Every variant remains obtainable. Higher ranks have a longer odds tail.
             int family = rng.Next(5);
             int variant = (int)(Variants * System.Math.Pow(rng.NextDouble(), 1.75));
-            return All[Mathf.Clamp(band,0,7)*PerBand + family*Variants + variant];
+            return All[rng.Next(2)*Edition+Mathf.Clamp(band,0,7)*PerBand + family*Variants + variant];
         }
 
-        private static Texture2D portraits;
+        private static Texture2D portraits,secondAtlas;
         internal static Sprite Icon(int index)
         {
-            if (!portraits) portraits = Resources.Load<Texture2D>("PelagicPortraits");
-            if (!portraits) return null;
-            int w = portraits.width/32, h = portraits.height/32;
-            var sprite = Sprite.Create(portraits,new Rect(index%32*w,index/32*h,w,h),Vector2.one*.5f,
+            if(index>=Edition)
+            {
+                if(!secondAtlas) secondAtlas=Resources.Load<Texture2D>("PelagicVoyages");
+            }
+            else if(!portraits) portraits=Resources.Load<Texture2D>("PelagicPortraits");
+            var atlas=index>=Edition ? secondAtlas : portraits;
+            int tile=index%Edition;
+            if (!atlas) return null;
+            int w = atlas.width/32, h = atlas.height/32;
+            var sprite = Sprite.Create(atlas,new Rect(tile%32*w,tile/32*h,w,h),Vector2.one*.5f,
                 w,0,SpriteMeshType.FullRect);
             sprite.name = All[index].DisplayName;
             return sprite;
