@@ -115,7 +115,7 @@ namespace BelowTheSurface.Multiplayer
             root.gameObject.SetActive(true);
             var point=school.Replica && renderedWorld?.dive?.hunter==Hunter.Ray ? predatorPoint : state.shark;
             var facing=Quaternion.LookRotation(state.direction.sqrMagnitude>.01f ? state.direction : Vector3.up,Vector3.right);
-            root.SetPositionAndRotation(point-facing*Vector3.forward*1.15f,previousHunt==Hunt.Away ? facing :
+            root.SetPositionAndRotation(Boats.DivingBell.Outside(point,PredatorReach(Hunter.Ray))-facing*Vector3.forward*1.15f,previousHunt==Hunt.Away ? facing :
                 Quaternion.Slerp(root.rotation,facing,1-Mathf.Exp(-6*Time.deltaTime)));
             float range=Vector3.Distance(point,eye);
             visibility=Mathf.MoveTowards(visibility,1,Time.deltaTime);

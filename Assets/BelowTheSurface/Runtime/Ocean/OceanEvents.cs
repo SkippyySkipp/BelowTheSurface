@@ -62,12 +62,12 @@ namespace BelowTheSurface.Ocean
         internal Vector3 Site(int i,OceanEvents.Definition def,float clock)
         {
             Vector3 p=sites[i];
-            if(def.flow<=0) return p;
+            if(def.flow<=0) return DeepWater.FreeWater(p,2.5f);
             // Smooth eddy. No wrap teleport and no accumulated drift between replicas.
             float t=(clock-start)*def.flow/7+i*1.8f;
             p+=Course*(6.5f*Mathf.Sin(t))+Vector3.Cross(Vector3.up,Course)*(1.7f*Mathf.Cos(t));
             p.y=Mathf.Max(Seafloor.Height(p)+.72f,p.y+.37f*Mathf.Sin(t*2));
-            return p;
+            return DeepWater.FreeWater(p,2.5f);
         }
     }
 }

@@ -85,6 +85,7 @@ namespace BelowTheSurface.Inventory
                     case 7:data.expedition.recall++;break;
                     default:AddKit(slot,1);break;
                 }
+                if (slot is 4 or 5) inventory.ReconcileWeapons(Expedition.knife,Expedition.spear);
             }
             Save();
             Sold?.Invoke();

@@ -126,21 +126,33 @@ namespace BelowTheSurface.Player
             pipeline.shadowDistance = shadows ? Mathf.Min(shadowDistance, quality == 0 ? 18 : quality == 1 ? 32 : 60) : 0f;
         }
 
+        GUIStyle loadFace;
         private void OnGUI()
         {
             if (!loading) return;
             GUI.depth = -100;
             var old = GUI.color;
-            GUI.color = new Color(.025f, .11f, .16f);
+            GUI.color = new Color(.025f, .11f, .16f,SceneManager.GetActiveScene()==menuScene ? .16f : 1);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
             GUI.color = old;
             float progress = operation == null ? 0 : Mathf.Clamp01(operation.progress / .9f);
-            var area = new Rect((Screen.width - 260) * .5f, Screen.height * .5f, 260, 30);
-            GUI.Label(area, $"Loading ocean    {progress:P0}");
-            area.y += 32;
-            area.height = 3;
-            area.width *= progress;
-            GUI.DrawTexture(area, Texture2D.whiteTexture);
+            Rect safe=Screen.safeArea;
+            float unit=Mathf.Min(safe.width/1280,safe.height/720);
+            var plate=new Rect(safe.center.x-155*unit,Screen.height-safe.yMin-104*unit,310*unit,64*unit);
+            GUI.color=new Color(.025f,.09f,.14f,.9f);
+            GUI.DrawTexture(plate,Texture2D.whiteTexture);
+            loadFace??=new GUIStyle(GUI.skin.label) {
+                alignment=TextAnchor.MiddleCenter,font=Resources.Load<Font>("FredokaOne-Regular") };
+            loadFace.fontSize=Mathf.RoundToInt(unit*19);
+            GUI.color=Color.white;
+            GUI.Label(new Rect(plate.x,plate.y+2*unit,plate.width,39*unit),$"Loading ocean    {progress:P0}",loadFace);
+            var track=new Rect(plate.x+18*unit,plate.y+45*unit,274*unit,4*unit);
+            GUI.color=new Color(.14f,.27f,.32f);
+            GUI.DrawTexture(track,Texture2D.whiteTexture);
+            GUI.color=new Color(.44f,.92f,.86f);
+            track.width*=progress;
+            GUI.DrawTexture(track,Texture2D.whiteTexture);
+            GUI.color=old;
         }
 
         private void OnDestroy()

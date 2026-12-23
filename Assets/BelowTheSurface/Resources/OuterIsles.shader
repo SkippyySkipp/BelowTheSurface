@@ -193,6 +193,19 @@ Shader "BelowTheSurface/OuterIsles"
                     if (i.uv.x>12.5 && t<.17) color=float3(1,.62,.071);
                 }
 
+                // Stone courses, weathered cedar and overlapping glazed roof tiles.
+                float mat=i.uv.x;
+                if ((mat>3.5 && mat<5.5) || (mat>10.5 && mat<12.5))
+                {
+                    float2 grainUV=float2(i.local.x+i.local.z*.93,i.local.y);
+                    float row=grainUV.y*(mat<5.5?.9:1.36);
+                    float2 grid=float2(grainUV.x*(mat<5.5?.38:.64)+floor(row)*.5,row);
+                    float2 edge=abs(frac(grid)-.5);
+                    float split=mat>10.5 && mat<11.5?edge.y:max(edge.x,edge.y);
+                    float mortar=(1-smoothstep(.06,.64,fwidth(row)))*smoothstep(.39,.49,split);
+                    float brushwork=noise(grainUV*float2(.89,4.8)+vein);
+                    color*=.75+.36*noise(floor(grid))+.19*brushwork-.34*mortar;
+                }
                 if (((i.uv.x>.5 && i.uv.x<1.5) || (i.uv.x>8.5 && i.uv.x<9.5)) && height<3)
                 {
                     float wash=.35+.91*vein+.37*sin(_Time.y*1.63+stone.x*.61+fold);

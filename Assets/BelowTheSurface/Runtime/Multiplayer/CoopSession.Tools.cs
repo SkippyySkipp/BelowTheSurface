@@ -17,6 +17,20 @@ namespace BelowTheSurface.Multiplayer
         float wounds;
         const byte Knife=1,Spear=2,Flying=3,Stuck=4,Returning=5;
 
+        // Only the selected slot can arm a diver. A thrown spear has its own
+        // lifetime, so the net and knife remain usable while it is away.
+        static byte SelectedWeapon(Diver d)
+        {
+            if (d.Health.IsDead || d.Motor.Carrying || d.Motor.Carried || d.Motor.Climbing) return 0;
+            var kit=d.Profile.Expedition;
+            return d.Inventory.EquippedWeapon switch
+            {
+                Knife when kit.knife>0 => Knife,
+                Spear when kit.spear>0 => Spear,
+                _ => 0
+            };
+        }
+
         void UseTool(int id,Diver d,int request)
         {
             var kit=d.Profile.Expedition;
@@ -32,35 +46,30 @@ namespace BelowTheSurface.Multiplayer
                 }
                 return;
             }
-            if(d.tool>=Flying)
+            byte selected=SelectedWeapon(d);
+            if(d.tool>=Flying && selected!=Knife)
             {
-                if(request==Spear && d.tool==Stuck && Vector3.Distance(d.Motor.View.position,d.tip)<2.8f &&
+                if(request==3 && selected==Spear && d.tool==Stuck && Vector3.Distance(d.Motor.View.position,d.tip)<2.8f &&
                     !school.Obstructed(d.Motor.View,d.tip-d.Motor.View.position)) d.tool=Spear;
                 return;
             }
-            if(d.Profile.UsingVacuum || d.Profile.VacuumInHand) return;
-            if(request==Knife && kit.knife>0 || request==Spear && kit.spear>0)
-            {
-                d.tool=d.tool==request?(byte)0:(byte)request;
-                return;
-            }
-            if(d.tool==0 || request is not (3 or 4) || Time.time<d.nextSwing || !Diving(d) || SafeWater(d)) return;
-            if(d.tool==Knife && kit.knife<=0 || d.tool==Spear && kit.spear<=0) return;
+            if(selected==0 || request is not (3 or 4) || Time.time<d.nextSwing || !Diving(d) ||
+                SafeWater(d) || d.Profile.UsingVacuum || d.Profile.VacuumInHand) return;
             bool cast=request==4;
-            if(cast && d.tool!=Spear) return;
+            if(cast && selected!=Spear) return;
             d.nextSwing=Time.time+swingDelay;
             unchecked { d.swing++; }
             Transform view=d.Motor.View;
-            d.aim=view.forward;
             if(cast)
             {
+                d.aim=view.forward;
                 d.tip=view.position;
                 d.tool=Flying;
                 d.remaining=23;
                 return;
             }
-            bool blade=d.tool==Knife;
-            Hit(d,view.position,d.aim,blade?1.94f:3.1f,blade?knifeDamage+edgeBonus*(kit.knife-1):
+            bool blade=selected==Knife;
+            Hit(d,view.position,view.forward,blade?1.94f:3.1f,blade?knifeDamage+edgeBonus*(kit.knife-1):
                 spearDamage+edgeBonus*(kit.spear-1),false);
         }
 
@@ -98,13 +107,11 @@ namespace BelowTheSurface.Multiplayer
             foreach(var pair in peers)
             {
                 Diver d=pair.Value.Diver;
-                if(d.Health.IsDead || !d.Motor.enabled) { d.tool=0; d.Inventory.FieldHeld=false; continue; }
-                d.Inventory.FieldHeld=d.tool!=0;
-                if(d.tool<Flying)
-                {
-                    if(d.Motor.Carrying || d.Profile.VacuumInHand) d.tool=0;
-                    continue;
-                }
+                if(d.Health.IsDead || !d.Motor.enabled) { d.tool=0; d.knifeInFlight=false; d.Inventory.FieldHeld=false; continue; }
+                var selected=SelectedWeapon(d);
+                d.knifeInFlight=d.tool>=Flying && selected==Knife;
+                d.Inventory.FieldHeld=selected!=0;
+                if(d.tool<Flying) { d.tool=selected; continue; }
                 var kit=d.Profile.Expedition;
                 var view=d.Motor.View;
                 float dt=Mathf.Min(Time.deltaTime,.1f);
@@ -129,7 +136,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     var palm=view.TransformPoint(.24f,-.27f,.48f);
                     d.tip=Vector3.MoveTowards(d.tip,palm,dt*returnSpeed*FishingProfile.ReturnSpeed[kit.recall]);
-                    if(Vector3.Distance(d.tip,palm)<.22f) d.tool=Spear;
+                    if(Vector3.Distance(d.tip,palm)<.22f) d.tool=selected;
                 }
             }
         }
@@ -138,6 +145,7 @@ namespace BelowTheSurface.Multiplayer
         {
             d.Profile.ShowAppearance(pose.costume);
             d.tool=pose.armament;
+            d.knifeInFlight=d.tool>=Flying && pose.heldItem==ItemDefinition.KnifeId;
             d.swing=pose.swing;
             d.tip=pose.spearPoint;
             d.aim=pose.spearDir;
@@ -149,9 +157,9 @@ namespace BelowTheSurface.Multiplayer
             if(kb!=null && local.Motor.HasGameplayPointer && !local.Inventory.IsOpen && !local.Inventory.MenuOpen &&
                 !panel && !local.Health.IsDead)
             {
-                int request=kb.hKey.wasPressedThisFrame ? 0 : kb.kKey.wasPressedThisFrame ? 1 : kb.vKey.wasPressedThisFrame ? 2 :
-                    local.tool is Knife or Spear && Mouse.current?.leftButton.wasPressedThisFrame==true ? 3 :
-                    local.tool==Spear && Mouse.current?.rightButton.wasPressedThisFrame==true ? 4 : -1;
+                int request=kb.hKey.wasPressedThisFrame ? 0 :
+                    local.Inventory.EquippedWeapon!=0 && Mouse.current?.leftButton.wasPressedThisFrame==true ? 3 :
+                    local.Inventory.EquippedWeapon==Spear && local.tool==Spear && Mouse.current?.rightButton.wasPressedThisFrame==true ? 4 : -1;
                 if(request>=0)
                 {
                     if(school.Replica) Send(new CoopInput{type="fieldUse",slot=request});
@@ -169,30 +177,31 @@ namespace BelowTheSurface.Multiplayer
         void Present(Diver d)
         {
             if(!d.Visuals) return;
-            d.Inventory.FieldHeld=d.tool!=0;
-            d.Visuals.SetField(d.tool,d.swing,d.tip,d.aim);
+            d.Inventory.FieldHeld=d.tool is Knife or Spear || d.knifeInFlight || (d.tool>=Flying && d.Inventory.EquippedWeapon==Spear);
+            d.Visuals.SetField(d.tool,d.swing,d.tip,d.aim,d.knifeInFlight);
         }
 
         string Bearing()
         {
             var delta=local.Motor.View.InverseTransformPoint(local.tip);
-            if(delta.magnitude<2.8f) return "Press V";
+            if(delta.magnitude<2.8f) return "Within reach";
             if(Mathf.Abs(delta.y)>Mathf.Max(Mathf.Abs(delta.z),Mathf.Abs(delta.x))) return delta.y>0?"Above":"Below";
             if(delta.z<0) return "Behind";
             return Mathf.Abs(delta.x)<.2f*delta.z ? "Ahead" : delta.x<0?"Left":"Right";
         }
 
-        void FieldHint()
+        string FieldHint()
         {
-            if(local.Motor.MenuOpen || local.Inventory.MenuOpen) return;
-            var kit=local.Profile.Expedition;
+            if (panel || local.Motor.MenuOpen || local.Inventory.MenuOpen || local.Health.IsDead) return null;
             string hint=local.tool switch {
-                Knife=>"[LMB] Slash    [K] Stow", Spear=>"[LMB] Thrust    [RMB] Throw    [V] Stow",
+                Knife=>"[LMB] Slash", Spear=>"[LMB] Thrust    [RMB] Throw",
                 Flying=>"Spear in flight", Returning=>"Recalling spear",
-                Stuck=>$"[V] Retrieve spear   ·   {Bearing()}   ·   {Vector3.Distance(local.tip,local.Motor.View.position):0.0} m",
-                _=>kit.spear>0?"[K] Knife    [V] Spear":kit.knife>0?"[K] Knife":"" };
+                Stuck=>(local.Inventory.EquippedWeapon==Spear ? "[LMB] Retrieve spear" : "Select spear to retrieve")+
+                    $"   ·   {Bearing()}   ·   {Vector3.Distance(local.tip,local.Motor.View.position):0.0} m",
+                _=>"" };
+            if (local.knifeInFlight) hint="[LMB] Slash     "+hint;
             if(local.Profile.Kits>0) hint+=$"     [H] Heal ×{local.Profile.Kits}";
-            if(hint.Length>0) InteractionText.Draw(new Rect(16,Screen.height-166,690,28),hint,true);
+            return hint.Trim();
         }
     }
 }

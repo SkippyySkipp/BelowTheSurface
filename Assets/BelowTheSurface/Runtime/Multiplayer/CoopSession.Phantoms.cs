@@ -51,6 +51,7 @@ namespace BelowTheSurface.Multiplayer
             if(fading && previousHunt!=Hunt.Retreat) fadeStart=Time.time;
             float opacity=fading?Mathf.Clamp01(1-(Time.time-fadeStart)/2.9f):Mathf.Clamp01(age*1.6f);
             apparitionPoint=Vector3.Lerp(apparitionPoint,s.shark,1-Mathf.Exp(-Time.deltaTime*(locked?55:15)));
+            apparitionPoint=Boats.DivingBell.Outside(apparitionPoint,PredatorReach(s.hunter));
             if(mimic)
             {
                 var source=Source(s.mimicId);

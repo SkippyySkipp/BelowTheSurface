@@ -11,6 +11,7 @@ namespace BelowTheSurface.Ocean
         private const float Cell = 24, FirstDepth = 0;
         // High covers five cells per axis, with at most three bells in each.
         private readonly Matrix4x4[] shoals = new Matrix4x4[5*5*5*3];
+        private readonly Matrix4x4[] cleared = new Matrix4x4[5*5*5*3];
         private int radius;
         private Vector3Int previous;
         private float previousSea = float.NaN;
@@ -50,7 +51,14 @@ namespace BelowTheSurface.Ocean
             glow.SetFloat("_Haze", RenderSettings.fog ? RenderSettings.fogDensity : 0);
             var batch = new RenderParams(glow) { camera = viewer, layer = gameObject.layer,
                 shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, lightProbeUsage = LightProbeUsage.Off };
-            Graphics.RenderMeshInstanced(batch, mesh, 0, shoals, count);
+            for (int i=0;i<count;i++)
+            {
+                var pose=shoals[i];
+                Vector3 p=Boats.DivingBell.Outside(pose.GetColumn(3),3.6f);
+                pose.SetColumn(3,new Vector4(p.x,p.y,p.z,1));
+                cleared[i]=pose;
+            }
+            Graphics.RenderMeshInstanced(batch, mesh, 0, cleared, count);
         }
 
         private void Populate(Vector3Int cell, float sea)

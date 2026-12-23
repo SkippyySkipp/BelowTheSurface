@@ -1,10 +1,12 @@
 Shader "BelowTheSurface/SunShafts"
 {
+    Properties { [HideInInspector] _AirMask ("Cabin stencil", Int) = 0 }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-5" "RenderType"="Transparent" }
         Pass
         {
+            Stencil { Ref 0 ReadMask [_AirMask] Comp Equal Pass Keep }
             Cull Off ZWrite Off ZTest Always
             Blend One One
             ColorMask RGB

@@ -21,7 +21,7 @@ namespace BelowTheSurface.Ocean
                 for (int side=-1;side<=1;side++)
                 {
                     var q=p+rot*Vector3.right*(s.halfSpan*side);
-                    low=Mathf.Max(low,Height(q)+.35f);
+                    low=Mathf.Max(low,DeepWater.Surface(q)+.35f);
                     if (high-low<pad) return false;
                 }
             }

@@ -27,7 +27,7 @@ namespace BelowTheSurface.Multiplayer
             if (!bell.Ready || Time.time>phaseUntil) { Retreat(-dive.direction); return; }
             Vector3 window=bell.Window(boat,strikePort);
             Vector3 normal=(window-bell.Point(boat,Vector3.zero)).normalized;
-            Vector3 point=flanking ? bell.Point(boat,new Vector3(strikePort==0 ? 7 : -7,0,8.2f)) : window+normal*.57f;
+            Vector3 point=flanking ? bell.Point(boat,new Vector3(strikePort==0 ? 7 : -7,0,8.2f)) : DivingBell.Outside(window+normal*.57f,PredatorReach(dive.hunter));
             dive.direction=Vector3.RotateTowards(dive.direction,(point-dive.shark).normalized,dt*5,0);
             dive.shark=Vector3.MoveTowards(dive.shark,point,dt*(flanking?4.5f:7.4f));
             if ((dive.shark-point).sqrMagnitude>.04f) return;

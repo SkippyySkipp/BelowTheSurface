@@ -23,9 +23,25 @@ namespace BelowTheSurface.Boats
         }
 
         static Quaternion Heading(BoatPrefab boat) => Quaternion.Euler(0, boat.transform.eulerAngles.y, 0);
-        internal Vector3 Local(BoatPrefab boat, Vector3 feet) =>
-            Quaternion.Inverse(Heading(boat)) * (feet + Vector3.up * .8f - Center(boat, Depth));
-        internal Vector3 Point(BoatPrefab boat, Vector3 p) => Center(boat, Depth) + Heading(boat) * p;
+        // All station, seal and collision coordinates stay in the authored frame.
+        // Only the horizontal span grows. Headroom, floor height and lift travel are fixed.
+        static float Beam(BoatPrefab boat) => 1 + .09f * Mathf.Max(0,boat.HabitatTier(0)-1);
+        static float Span(BoatPrefab boat,float depth) =>
+            Mathf.Lerp(1,Beam(boat),Mathf.SmoothStep(0,1,Mathf.InverseLerp(Dock,Deployed,depth)));
+
+        internal Vector3 Local(BoatPrefab boat, Vector3 feet)
+        {
+            var p = Quaternion.Inverse(Heading(boat)) * (feet + Vector3.up * .8f - Center(boat, Depth));
+            float width = Span(boat,Depth);
+            return new Vector3(p.x/width,p.y,p.z/width);
+        }
+
+        internal Vector3 Point(BoatPrefab boat, Vector3 p)
+        {
+            float width = Span(boat,Depth);
+            return Center(boat,Depth) + Heading(boat) * new Vector3(p.x*width,p.y,p.z*width);
+        }
+
         internal Vector3 Socket(BoatPrefab boat,bool rope) => Point(boat,new(rope ? 1.55f : -1.55f,-.39f,4.61f));
         internal Vector3 Approach(BoatPrefab boat) => Point(boat,new(0,-1.18f,8.35f));
 
@@ -41,13 +57,13 @@ namespace BelowTheSurface.Boats
                 return new Vector3(5.75f*sign,Mathf.Clamp(p.y,-5.65f,5.65f),-5.45f);
             return new Vector3(5.75f*sign,Mathf.Clamp(p.y,-4,4),5.5f);
         }
-        internal float RescueDistance(Vector3 waist)
+        internal float RescueDistance(BoatPrefab boat, Vector3 waist)
         {
             float distance = 0;
             for(int i=0;i<4;i++)
             {
                 Vector3 next = Route(waist);
-                distance += Vector3.Distance(waist,next);
+                distance += Vector3.Distance(Point(boat,waist),Point(boat,next));
                 waist = next;
             }
             return distance;
@@ -65,7 +81,7 @@ namespace BelowTheSurface.Boats
 
         internal static bool Room(Vector3 p) => p.z < CabinLock.Inner && p.y >= -1.47f && p.sqrMagnitude < 4.46f*4.46f;
 
-        // There is one shared boat per ocean. Test the actual eye/waist of each observer.
+        // Either crew may be close enough to see through the other pressure shell.
         private static readonly System.Collections.Generic.List<DivingBell> cabins = new(2);
         internal static bool Sheltered(Vector3 world)
         {
@@ -83,6 +99,38 @@ namespace BelowTheSurface.Boats
             foreach (var cabin in cabins)
                 if (IsDry(cabin, world)) return true;
             return false;
+        }
+
+        // Keep ocean fog, sky and day/night live through clear pressure glass.
+        // Only cut underwater particles and shaft scattering out of the air pocket.
+        internal static bool PublishAir(Vector3 viewer)
+        {
+            DivingBell first=null,second=null;
+            bool inside=false;
+            foreach (var cabin in cabins)
+            {
+                if (!cabin.Ready || !cabin.model || (cabin.model.transform.position-viewer).sqrMagnitude>56*56) continue;
+                if (IsDry(cabin,viewer))
+                {
+                    second=first;
+                    first=cabin;
+                    inside=true;
+                }
+                else if(first==null) first=cabin;
+                else second=cabin;
+            }
+            // Keep both dry volumes available to plankton even from the wet side
+            // of a window. The first flag alone indicates the camera is in air.
+            Publish(first,"_BTS_Air","_BTS_ToCabin",inside);
+            Publish(second,"_BTS_OtherAir","_BTS_ToOtherCabin",false);
+            return inside;
+
+            static void Publish(DivingBell cabin,string volume,string matrix,bool dry)
+            {
+                if (cabin==null) { Shader.SetGlobalVector(volume,Vector4.zero); return; }
+                Shader.SetGlobalMatrix(matrix,cabin.model.transform.worldToLocalMatrix);
+                Shader.SetGlobalVector(volume,new Vector4(dry?1:0,cabin.Lock.Surface,CabinLock.Inner,CabinLock.Outer));
+            }
         }
 
         private static bool IsDry(DivingBell active, Vector3 world)
@@ -148,28 +196,42 @@ namespace BelowTheSurface.Boats
         private static float Clearance(BoatPrefab boat)
         {
             float safe = boat.PressureRating;
+            float width = Beam(boat);
             var facing = Heading(boat);
-            for (int x = -5; x <= 5; x++)
-            for (int z = -5; z <= 8; z++)
+            var ocean=OceanRenderer.Active;
+            var originAtSea=Center(boat,0);
+            safe=DeepWater.Limit(ocean,originAtSea,originAtSea+facing*Vector3.forward*(7.65f*width),width,safe);
+            for (int x = -6; x <= 6; x++)
+            for (int z = -6; z <= 9; z++)
             {
-                if (x*x + z*z > 28 && !(z > 0 && Mathf.Abs(x) <= 2)) continue;
-                float bed = Seafloor.Height(Center(boat, 0) + facing * new Vector3(x, 0, z));
-                if (float.IsFinite(bed)) safe = Mathf.Min(safe, Sea - bed - 5.3f);
+                if (x*x + z*z > 36 && !(z > 0 && Mathf.Abs(x) <= 3)) continue;
+                var sample=Center(boat,0)+facing*new Vector3(x*width,0,z*width);
+                float bed = Seafloor.Height(sample);
+                if (ocean && ocean.HasFloor && Seafloor.Reserved(ocean,sample.x,sample.z,0,1.25f))
+                {
+                    var site=Seafloor.At(ocean,sample.x,sample.z,0);
+                    bed=Mathf.Max(bed,site.position.y+site.entry.radius*2);
+                }
+                if (float.IsFinite(bed)) safe = Mathf.Min(safe, Sea - bed - 5.45f);
             }
             // Solid site geometry can sit above the sampled seabed. Exclude the
             // travelling rig and divers, whose clearance is checked every host tick.
             if (safe >= Deployed)
             {
-                var origin=Center(boat,Deployed);
-                for(int i=0;i<2;i++)
+                const float launch=6.8f;
+                var origin=Center(boat,launch);
+                // Trace the wider footprint without adding the extra width to draft.
+                for(int i=0;i<(width>1 ? 10 : 2);i++)
                 {
-                    var point=origin+facing*Vector3.forward*(i==0 ? 0 : 5.86f);
-                    float radius=i==0 ? 4.76f : 2.23f;
+                    Vector3 offset=i==0 ? Vector3.zero : i==1 ? Vector3.forward*(5.86f*width) :
+                        Quaternion.Euler(0,(i-2)*45,0)*Vector3.forward*(5.5f*(width-1));
+                    var point=origin+facing*offset;
+                    float radius=i==1 ? 2.86f*width : 5.42f;
                     int mask=Physics.DefaultRaycastLayers & ~LayerMask.GetMask("Divers");
                     foreach(var c in Physics.OverlapSphere(point,radius,mask,QueryTriggerInteraction.Ignore))
-                        if (!boat.Bell.Owns(c)) return Dock;
-                    foreach(var hit in Physics.SphereCastAll(point,radius,Vector3.down,safe-Deployed,mask,QueryTriggerInteraction.Ignore))
-                        if (!boat.Bell.Owns(hit.collider)) safe=Mathf.Min(safe,Deployed+hit.distance-.28f);
+                        if (!boat.Bell.Owns(c) && !c.transform.IsChildOf(boat.transform)) return Dock;
+                    foreach(var hit in Physics.SphereCastAll(point,radius,Vector3.down,safe-launch,mask,QueryTriggerInteraction.Ignore))
+                        if (!boat.Bell.Owns(hit.collider) && !hit.collider.transform.IsChildOf(boat.transform)) safe=Mathf.Min(safe,launch+hit.distance-.28f);
                     if (safe<Deployed) return Dock;
                 }
             }

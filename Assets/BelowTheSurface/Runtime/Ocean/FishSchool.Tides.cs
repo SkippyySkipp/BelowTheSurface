@@ -66,8 +66,7 @@ namespace BelowTheSurface.Ocean
                 return;
             }
             point.y=Mathf.Clamp(point.y,bottom,sea-1);
-            f.body.SetPositionAndRotation(ClearWater(point,f.length),Quaternion.LookRotation(
-                forward*Mathf.Cos(t)-side*(.53f*Mathf.Sin(t))));
+            SwimTo(f,point,forward*Mathf.Cos(t)-side*(.53f*Mathf.Sin(t)),5);
             if(!f.body.gameObject.activeSelf) f.body.gameObject.SetActive(true);
         }
     }

@@ -285,6 +285,13 @@ namespace BelowTheSurface.Multiplayer
                     if(sign==OceanSign.Veil && (!p.OpticOn || p.Optic>=0))fade=0;
                     break;
             }
+            float clearance=sign switch
+            {
+                OceanSign.Arch or OceanSign.Crag or OceanSign.Keel or OceanSign.Wake or OceanSign.Unnamed => 14f,
+                OceanSign.Reflection or OceanSign.EmptySuit => 1.75f,
+                _ => 5f
+            };
+            if (Boats.DivingBell.Intersects(t.position,clearance)) { EndSign(); return; }
             float distance=toward.magnitude;
             if(distance>74 || a>=duration){EndSign();return;}
             if(p.Expedition.sonar>=2 && sign is OceanSign.Crag or OceanSign.Iris or OceanSign.Wake && a>2)

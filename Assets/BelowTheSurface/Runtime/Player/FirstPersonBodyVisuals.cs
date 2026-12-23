@@ -458,7 +458,12 @@ namespace BelowTheSurface.Player
         {
             // The helper and swimmer share a fairlead, but pose their sections independently.
             if (pullingLine) return;
-            if (!movement.Hooked || movement.Climbing || occluded || !profile.Boat)
+            if (!movement.Hooked && profile.Boat && !occluded)
+            {
+                rescueLine?.Retract();
+                return;
+            }
+            if (movement.Climbing || occluded || !profile.Boat)
             {
                 rescueLine?.Hide();
                 return;
@@ -472,7 +477,7 @@ namespace BelowTheSurface.Player
             if (overlapFinish) Destroy(overlapFinish);
             if (hoseMesh) Destroy(hoseMesh);
             if(arcs) Destroy(arcs.GetComponent<ParticleSystemRenderer>().sharedMaterial);
-            if(steel!=null) foreach(var m in steel) Destroy(m);
+            if(steel!=null) foreach(var m in steel) { Destroy(m.mainTexture); Destroy(m); }
             if(blade) Destroy(blade);
             if(harpoon) Destroy(harpoon);
             if (sleeve) Destroy(sleeve);

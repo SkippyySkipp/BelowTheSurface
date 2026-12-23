@@ -46,7 +46,7 @@ namespace BelowTheSurface.Multiplayer
             public byte tool,swing;
             public Vector3 tip,aim;
             public float nextSwing,nextKit,returnAt,remaining;
-            public bool counted,due;
+            public bool counted,due,knifeInFlight;
             public string Nickname = "Diver";
             public int RemoteLevel = 1;
             public FirstPersonBodyVisuals Visuals { get; }
@@ -132,6 +132,7 @@ namespace BelowTheSurface.Multiplayer
                     OceanRenderer.Active.FloorSeed=Seafloor.WorldSeed(server ? "BelowTheSurface.server" : DiveDisplay.SlotKey(DiveDisplay.SaveSlot));
             }
             InitializeDives();
+            if (!server) local.Interaction.FieldGuidance=FieldHint;
             if (!server) boat.gameObject.AddComponent<BoatLighting>().Setup(boat, motor.View);
             if (server) StartServer();
             else if (SteamDiveLobby.Active && SteamDiveLobby.Active.HasLobby)
@@ -210,6 +211,8 @@ namespace BelowTheSurface.Multiplayer
         private void Start()
         {
             if (primary != null && !local.Motor.Replica) primary.Moor();
+            if (!server && !PlayerHost && !steam && !lanGuest && !betaSession && socket==null && DiveDisplay.SaveSlot<=0)
+                RestoreLocalInventory();
         }
 
         private string InventoryKey => DiveDisplay.SlotKey(DiveDisplay.SaveSlot) + ".inventory";
@@ -235,6 +238,8 @@ namespace BelowTheSurface.Multiplayer
             }
             diver.Inventory.RestoreNet();
             diver.Inventory.Changed += () => SaveInventory(diver,key);
+            var kit=diver.Profile.Expedition;
+            diver.Inventory.ReconcileWeapons(kit.knife,kit.spear);
         }
 
         private static void SaveInventory(Diver diver,string key)

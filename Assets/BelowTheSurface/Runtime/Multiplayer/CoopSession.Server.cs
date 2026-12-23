@@ -83,6 +83,9 @@ namespace BelowTheSurface.Multiplayer
                 PlanRetrieval();
                 UpdateHabitat();
             }
+            // A visitor may reach the other crew's airlock before their own
+            // vessel has a habitat. Still release their original deck reel.
+            else if (secondary!=null) PlanRetrieval();
             UpdateWinch();
             if (!crewPeers.TryGetValue(rescueTarget, out var target) || !target.CanRescue())
             {
@@ -118,7 +121,7 @@ namespace BelowTheSurface.Multiplayer
                     (!chamber && boat.HasCrownfin && diver.Profile.AutoRescue && pair.Value.CanRescue() &&
                     motor.NeedsRescue(boat, diver.Vitals, side));
                 if (diver.Profile.ChamberRescue && !motor.Hooked && diver.Vitals.HeadUnderwater && !motor.Carried &&
-                    diver.Vitals.Oxygen < diver.Vitals.DrainRate*8)
+                    diver.Vitals.Oxygen < diver.Vitals.DrainRate*8 && !Boats.DivingBell.Sheltered(motor.transform.position+.8f*Vector3.up))
                     Warn(pair.Value,pair.Key,"Emergency line disconnected  ·  No automatic rescue");
                 if (automatic && diver.Profile.ChamberRescue && !motor.ChamberLine)
                     Warn(pair.Value,pair.Key,"Chamber disconnected  ·  Pulling to boat");
@@ -495,7 +498,7 @@ namespace BelowTheSurface.Multiplayer
             for (int suffix = 2; peers.Values.Any(p => p.Diver.Nickname == diver.Nickname); suffix++)
                 diver.Nickname = baseName + " " + suffix;
             diver.Profile.Load("coop." + key);
-            if(PlayerHost) RestoreInventory(diver,InventoryKey+"."+key);
+            RestoreInventory(diver,InventoryKey+"."+key);
             var peer = new Peer { Diver = diver, Seat = seat, Identity = key, LastMoveAt = Time.unscaledTime };
             diver.Inventory.Changed += () => peer.Revision++;
             diver.Profile.Sold += () => peer.Revision++;
@@ -543,7 +546,7 @@ namespace BelowTheSurface.Multiplayer
                     vacuumFinish = diver.Profile.VacuumFinish, ballast = diver.Profile.ActiveWeights, stealth = diver.Profile.ActiveSilent,
                     heldItem = diver.Inventory.SelectedSlot is { IsEmpty: false } held ? held.Item.ItemId : null,
                     hasPanel = diver.Motor.HasPanel, carried = diver.Motor.Carried, carrying = diver.Motor.Carrying,
-                    chamberEmergency = diver.Motor.ChamberEmergency, chamberLine = diver.Motor.ChamberLine, chamberHose = diver.Profile.ChamberHose,
+                    chamberEmergency = diver.Motor.ChamberEmergency || diver.Motor.Seating, chamberLine = diver.Motor.ChamberLine, chamberHose = diver.Profile.ChamberHose,
                     eligible = pair.Value.CanRescue(), vacuumSpeed = diver.Profile.VacuumSpeed, work = diver.Motor.DeckWork, hooked = diver.Motor.Hooked,
                     helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide, emergency = diver.Motor.EmergencyPull,
                     intake = diver.Interaction.LastMotion is Player.DiveInteraction.Motion.Vacuum or Player.DiveInteraction.Motion.Treat

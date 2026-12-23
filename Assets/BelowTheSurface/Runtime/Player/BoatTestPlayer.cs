@@ -646,7 +646,7 @@ namespace BelowTheSurface.Player
             float seconds = delta.magnitude * openFraction / RetrievalSpeed(boat, 1);
             return vitals.Oxygen <= Mathf.Max(rescueMinimumOxygen, (seconds + rescueMarginSeconds) * vitals.DrainRate);
         }
-        internal bool Hooked, ChamberLine, ChamberEmergency;
+        internal bool Hooked, ChamberLine, ChamberEmergency, Seating;
         internal int DeckWork;
         private Boats.BoatPrefab rescueBoat;
         internal int RopeSide { get; private set; }
@@ -681,6 +681,18 @@ namespace BelowTheSurface.Player
                 swimAcceleration * swimFactor * thrust * stepSeconds);
             movementVelocity = Vector3.MoveTowards(movementVelocity, Vector3.zero, waterDrag * 0.15f * stepSeconds);
             verticalVelocity = 0f;
+            if (Seating && !Hooked && rescueBoat && rescueBoat.Bell.Ready && rescueBoat.Bell.Lock.owner==CabinSeat)
+            {
+                // Clear the flap before automatic equalisation. No line force or
+                // helper input is applied to a swimmer inside the vestibule.
+                var waist=rescueBoat.Bell.Local(rescueBoat,transform.position);
+                if (Boats.CabinLock.InLock(waist) && waist.z>5.82f)
+                {
+                    movementVelocity=Vector3.zero;
+                    SwimStep(Vector3.ClampMagnitude(rescueBoat.Bell.Point(rescueBoat,new(0,-1.18f,5.79f))-transform.position,3.6f*stepSeconds));
+                    return;
+                }
+            }
             if (Pulling && rescueBoat)
             {
                 if (ChamberLine && rescueBoat.Bell.Ready && (!EmergencyPull || ChamberEmergency))

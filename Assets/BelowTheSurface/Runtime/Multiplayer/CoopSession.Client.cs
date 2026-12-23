@@ -531,7 +531,8 @@ namespace BelowTheSurface.Multiplayer
                     local.Motor.Hooked = pose.hooked;
                     local.Profile.ChamberHose = pose.chamberHose;
                     local.Motor.ChamberLine = pose.chamberLine;
-                    local.Motor.ChamberEmergency = pose.chamberEmergency;
+                    local.Motor.ChamberEmergency = pose.hooked && pose.chamberEmergency;
+                    local.Motor.Seating = !pose.hooked && pose.chamberEmergency;
                     local.Motor.Carrying = pose.carrying;
                     local.Motor.Carried = pose.carried;
                     local.Motor.HasPanel = pose.hasPanel;
@@ -624,7 +625,8 @@ namespace BelowTheSurface.Multiplayer
                 avatar.Motor.Hooked = pose.hooked;
                 avatar.Profile.ChamberHose = pose.chamberHose;
                 avatar.Motor.ChamberLine = pose.chamberLine;
-                avatar.Motor.ChamberEmergency = pose.chamberEmergency;
+                avatar.Motor.ChamberEmergency = pose.hooked && pose.chamberEmergency;
+                avatar.Motor.Seating = !pose.hooked && pose.chamberEmergency;
                 avatar.Motor.Carrying = pose.carrying;
                 avatar.Motor.Carried = pose.carried;
                 avatar.Motor.HasPanel = pose.hasPanel;
@@ -667,6 +669,7 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.EquipSuit(state.suitId);
             local.Profile.SetGear(state.tankLevel, state.hasVacuum);
             local.Inventory.ApplyNetworkSlots(slots, state.selected);
+            local.Inventory.ReconcileWeapons(local.Profile.Expedition.knife,local.Profile.Expedition.spear);
             local.Profile.CatchPoint = state.catchPoint;
             local.Profile.ApplyNetworkState(state.balance, journal, Resolve, initialInventory, state.catchPoints);
             local.Profile.ReceiveSurveys(state.surveys);
@@ -844,7 +847,6 @@ namespace BelowTheSurface.Multiplayer
             if (panel || local == null || local.Health.IsDead) return;
 
             DrawCrew();
-            FieldHint();
             DrawImpostor();
             if (showNetwork && socket != null && networkText != null)
             {

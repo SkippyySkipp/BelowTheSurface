@@ -30,6 +30,7 @@ namespace BelowTheSurface.Ocean
         MaterialPropertyBlock fade;
         Vector3 streamingEye;
         int quality;
+        DeepWater descent;
 
         // Measure to the nearest part of each tile. Generate a few metres ahead
         // of the fade so approaching a tile doesn't reveal a bare patch of sand.
@@ -82,7 +83,7 @@ namespace BelowTheSurface.Ocean
         internal static Vector3 SwimMotion(Vector3 feet, Vector3 motion, float height)
         {
             float stride = motion.magnitude;
-            Vector3 step = motion;
+            Vector3 step = DeepWater.Slide(feet,motion);
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 var end = feet+step;
@@ -496,6 +497,13 @@ namespace BelowTheSurface.Ocean
                 receiveShadows = false, lightProbeUsage = LightProbeUsage.Off };
             wisps.SetFloat("_DriftClock",ocean.WaveTime);
             quality = OceanRenderer.SceneryQuality;
+            if (ocean.Settings.waterLevel-eye.y>-.5f)
+            {
+                descent??=new DeepWater();
+                descent.Draw(camera,ocean,frustum,quality);
+            }
+            bool liftOut = (ocean.Vessel && ocean.Vessel.HasBell && ocean.Vessel.Bell.Out) ||
+                           (ocean.OtherVessel && ocean.OtherVessel.HasBell && ocean.OtherVessel.Bell.Out);
             bool low = quality == 0, high = quality == 2;
             int radius = low ? 2 : Radius;
             float groundRange = low ? 40 : FullRange;
@@ -552,6 +560,14 @@ namespace BelowTheSurface.Ocean
                         float d = ((Vector3)pose.GetColumn(3)-eye).sqrMagnitude;
                         float range = DrawRange(kind);
                         if (d >= range*range) continue;
+                        if (liftOut)
+                        {
+                            var extent=kind.mesh.bounds;
+                            float size=pose.lossyScale.y;
+                            if (Boats.DivingBell.InLiftColumn(pose.GetColumn(3),
+                                Mathf.Max(kind.radius,Mathf.Max(extent.extents.x,extent.extents.z))*size+(kind.sways?1:0),
+                                extent.max.y*size+1)) continue;
+                        }
                         if (d > detailRange*detailRange && distant.TryGetValue(kind,out var far)) far.Add(pose);
                         else batches[kind].Add(pose);
                     }
@@ -584,6 +600,7 @@ namespace BelowTheSurface.Ocean
         {
             foreach (var tile in pool)
                 if (tile != null) { Destroy(tile.mesh); Destroy(tile.footprint); }
+            descent?.Dispose();
             if (sparks) Destroy(sparks);
             if (wisps) Destroy(wisps);
             if (wreck) Destroy(wreck);

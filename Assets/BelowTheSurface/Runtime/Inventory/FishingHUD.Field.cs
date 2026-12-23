@@ -58,7 +58,7 @@ namespace BelowTheSurface.Inventory
         void RefreshField()
         {
             ShowPage(8,"");
-            note.text=$"Personal kit   ·   {profile.Kits}/2 medical slots    [H] Heal    [K] Knife    [V] Spear";
+            note.text=$"Personal kit   ·   {profile.Kits}/2 medical slots    [H] Heal    Drag weapons to slots 1–3 in inventory";
             for(int i=0;i<listings.Length;i++)
             {
                 int slot=page*listings.Length+i;

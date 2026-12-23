@@ -98,7 +98,7 @@ namespace BelowTheSurface.Inventory
             }
             if (action == "habitatRope")
             {
-                if (!AtSocket(true) || motor.Pulling || slot != (motor.ChamberLine ? 0 : 1)) return false;
+                if (Boats.DivingBell.Sheltered(motor.transform.position+Vector3.up*.8f) || !AtSocket(true) || motor.Pulling || slot != (motor.ChamberLine ? 0 : 1)) return false;
                 motor.ChamberLine = motor.Hooked = slot == 1;
                 return true;
             }
@@ -171,7 +171,8 @@ namespace BelowTheSurface.Inventory
                 case "bellUpgrade":
                     if (!Boat.HasBell || slot < 0 || slot > 23) return false;
                     int track = slot / 10, tier = Boat.HabitatTier(track);
-                    if (slot % 10 != tier || tier >= 4) return false;
+                    // Never resize a live lock around another crew member.
+                    if (slot % 10 != tier || tier >= 4 || track == 0 && Boat.Bell.Out) return false;
                     var step = Boat.HabitatStep(track,tier+1);
                     if (step.price <= 0 || Balance < step.price || step.value <= Boat.CabinValue(track)) return false;
                     data.balance -= step.price;

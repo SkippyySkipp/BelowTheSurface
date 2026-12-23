@@ -13,6 +13,7 @@ Shader "BelowTheSurface/Tidal plume"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/DiveBeams.hlsl"
             float4 _Flow,_Tint;
             struct V { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; float fade:TEXCOORD1; };
             V Vert(float3 p:POSITION,float2 uv:TEXCOORD0)
@@ -34,6 +35,7 @@ Shader "BelowTheSurface/Tidal plume"
                 o.uv=uv;
                 o.fade=_Flow.w*saturate((1-length(drift))*5)*saturate(1+vertex.z/39)*
                     smoothstep(.5,2,-vertex.z)*(.45+.23*sin(t*2+seed));
+                if (ExcludePlankton(world)) o.fade=0;
                 return o;
             }
             half4 Frag(V i):SV_Target {return half4(_Tint.rgb,i.fade*pow(saturate(1-dot(i.uv,i.uv)),2));}

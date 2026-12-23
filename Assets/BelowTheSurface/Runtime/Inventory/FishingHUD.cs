@@ -511,15 +511,16 @@ namespace BelowTheSurface.Inventory
                     {
                         int current = vessel.HabitatTier(track);
                         var next = vessel.HabitatStep(track,current+1);
-                        string product = track == 0 ? "Pressure rating" : track == 1 ? "Lowering motor" : "Retrieval motor";
+                        bool stow = track == 0 && vessel.Bell.Out && current < 4;
+                        string product = track == 0 ? "Pressure hull" : track == 1 ? "Lowering motor" : "Retrieval motor";
                         string units = track == 0 ? "m" : "m/s";
                         string line = $"{vessel.CabinValue(track):0.#} {units}";
                         if (current < 4) line += $"   →   {next.value:0.#} {units}";
                         listings[track].Set(GearIcon(track == 0 ? 15 : track+7), product, line,
-                            current == 4 ? "Owned" : $"${next.price:N0}", current == 4 ? "Max Level" : "Upgrade",
-                            current < 4 && next.price > 0 && profile.Balance >= next.price,current,4);
+                            current == 4 ? "Owned" : $"${next.price:N0}", current == 4 ? "Max Level" : stow ? "Stow first" : "Upgrade",
+                            !stow && current < 4 && next.price > 0 && profile.Balance >= next.price,current,4);
                     }
-                    note.text = "Nautilus upgrades apply to the entire crew.";
+                    note.text = "Stow Nautilus to fit a wider, deeper-rated cabin for the whole crew.";
                     return;
                 }
                 if (page == 1)

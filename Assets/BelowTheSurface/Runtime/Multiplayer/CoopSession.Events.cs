@@ -104,7 +104,7 @@ namespace BelowTheSurface.Multiplayer
                         if(!float.IsFinite(ground)) continue;
                         p.y=def.flow>0 ? Mathf.Max(ground+.8f,p.y) : ground+.45f;
                         if(p.y>sea-1 || catalog.At(sea-p.y)!=biome || !lead.Profile.CanReach(p) ||
-                           (p-state.center).sqrMagnitude>def.radius*def.radius || Boats.DivingBell.Sheltered(p) ||
+                           (p-state.center).sqrMagnitude>def.radius*def.radius || Boats.DivingBell.Intersects(p,2.5f) ||
                            Physics.CheckSphere(p,.33f,Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore)) continue;
                         bool clear=true;
                         for(int j=0;j<i;j++) if((state.sites[j]-p).sqrMagnitude<5) clear=false;

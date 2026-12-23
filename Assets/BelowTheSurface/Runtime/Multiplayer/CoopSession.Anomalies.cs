@@ -58,6 +58,7 @@ namespace BelowTheSurface.Multiplayer
             float distance=Vector3.Distance(eye,center);
             float strength=InverseLerp(50,32,distance)*InverseLerp(0,2,now-siteArrival);
             // An impression must never screen a real predator or obscure a rescue.
+            if(Boats.DivingBell.Intersects(center,14)) calm=false;
             if(!calm)strength=0;
             if(site==OceanSign.Void)strength*=.82f*InverseLerp(7.8f,10.2f,distance);
             landmark.Draw(ocean.WaveTime,strength,1);

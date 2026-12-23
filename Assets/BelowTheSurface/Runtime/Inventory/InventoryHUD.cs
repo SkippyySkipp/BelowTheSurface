@@ -15,10 +15,16 @@ namespace BelowTheSurface.Inventory
         private Canvas canvas;
         private bool hidingCanvas;
         private LanternWatchMenu menu;
-        private VisualElement view, hud, pack;
+        private VisualElement view, hud, pack, bar, strip, guides;
+        private Label controls, field;
+        private DiveInteraction interaction;
+        [SerializeField,Range(8,14)] float guideGap=10.5f;
+        private Vector4 lastArea;
+        private Vector2 lastPanel, lastBar;
+        private Rect lastSafe;
         private Slot[] cells, quick;
         private Image ghost;
-        private readonly Image[] fieldBadges=new Image[6];
+        private readonly Image[] fieldBadges=new Image[4];
         private int pressed = -1;
         private Vector2 origin;
         private bool dragging;
@@ -98,10 +104,11 @@ namespace BelowTheSurface.Inventory
             hud = view.Q("dive-hud");
             pack = view.Q("backpack");
             ghost = view.Q<Image>("drag");
-            var interaction = inventory.GetComponent<DiveInteraction>();
+            interaction = inventory.GetComponent<DiveInteraction>();
+            inventory.HUD=this;
             hud.Q<Label>("journal-key").text = interaction ? interaction.JournalKey.ToString() : "J";
             hud.Q<Label>("pack-key").text = inventory.ToggleKey.ToString();
-            var strip=pack.Q<Label>("selection").parent;
+            strip=pack.Q<Label>("selection").parent;
             for(int i=0;i<fieldBadges.Length;i++)
             {
                 var badge=fieldBadges[i]=new Image{image=Resources.Load<Texture2D>("Abyss/Kit"+i),scaleMode=ScaleMode.ScaleToFit};
@@ -113,7 +120,7 @@ namespace BelowTheSurface.Inventory
             var close = pack.Q<Button>("close");
             close.text = $"Close    [{inventory.ToggleKey}]";
             close.clicked += () => inventory.SetOpen(false);
-            var bar = hud.Q("quick");
+            bar = hud.Q("quick");
             quick = new Slot[Mathf.Min(3, inventory.SlotCapacity)];
             for (int i = 0; i < quick.Length; i++)
             {
@@ -124,6 +131,19 @@ namespace BelowTheSurface.Inventory
                     bar.Add(divider);
                 }
                 quick[i] = new Slot(bar, i, true);
+            }
+            guides=new VisualElement {name="hotbar-guides", pickingMode=PickingMode.Ignore};
+            bar.Add(guides);
+            field=new Label {name="field-controls"};
+            controls=new Label {name="item-controls"};
+            guides.Add(field);
+            guides.Add(controls);
+            var face=Resources.Load<Font>("FredokaOne-Regular");
+            if(face) field.style.unityFontDefinition=FontDefinition.FromFont(face);
+            if(interaction && interaction.GuidanceFace)
+            {
+                controls.style.unityFontDefinition=FontDefinition.FromFont(interaction.GuidanceFace);
+                controls.style.unityFontStyleAndWeight=interaction.GuidanceStyle;
             }
             // Only the open pack accepts input. The wallet and hotbar sit over the game.
             view.pickingMode = PickingMode.Ignore;
@@ -175,7 +195,15 @@ namespace BelowTheSurface.Inventory
             bool moved = dragging;
             cells[from].root.ReleasePointer(e.pointerId);
             Cancel();
-            if (!inventory.IsOpen || !pack.Q("pockets").worldBound.Contains(e.position)) return;
+            if (!inventory.IsOpen) return;
+            if (moved)
+                for(int i=0;i<quick.Length;i++)
+                    if(quick[i].root.worldBound.Contains(e.position))
+                    {
+                        if(from!=i) inventory.Rearrange(from,i);
+                        return;
+                    }
+            if (!pack.Q("pockets").worldBound.Contains(e.position)) return;
             if (moved)
             {
                 for (int i = 0; i < cells.Length; i++)
@@ -225,7 +253,51 @@ namespace BelowTheSurface.Inventory
 
         private void OnDestroy()
         {
+            if(inventory && inventory.HUD==this) inventory.HUD=null;
             if (menu) Destroy(menu.gameObject);
+        }
+
+        // The quick bar owns both rows. UI Toolkit lays them out upwards
+        // from the bar's upper edge, including wrapped text and selection borders.
+        internal void Guidance(string items,string weapon)
+        {
+            if (guides==null) return;
+            Set(controls,items);
+            Set(field,weapon);
+            static void Set(Label label,string text)
+            {
+                text??="";
+                if (label.text==text && label.style.display.keyword!=StyleKeyword.Null) return;
+                label.text=text;
+                label.style.display=text.Length==0 ? DisplayStyle.None : DisplayStyle.Flex;
+            }
+        }
+
+        internal static Vector4 Insets(Rect safe,Vector2 pixels,Vector2 panel)
+        {
+            return new Vector4(safe.xMin*panel.x/pixels.x,(pixels.x-safe.xMax)*panel.x/pixels.x,
+                safe.yMin*panel.y/pixels.y,safe.width*panel.x/pixels.x);
+        }
+
+        void LayoutGuides()
+        {
+            Vector2 panel=view.panel.visualTree.layout.size, size=bar.layout.size;
+            Rect safe=Screen.safeArea;
+            if (!float.IsFinite(panel.x+panel.y+size.x+size.y) || panel.x<=0 || panel.y<=0 ||
+                safe.width<=0 || safe.height<=0 || Screen.width<1 || Screen.height<1) return;
+            var inset=Insets(safe,new Vector2(Screen.width,Screen.height),panel);
+            if (lastPanel==panel && lastBar==size && lastSafe==safe && lastArea==inset) return;
+            lastArea=inset;
+            lastPanel=panel;
+            lastBar=size;
+            lastSafe=safe;
+            hud.style.left=inset.x;
+            hud.style.right=inset.y;
+            hud.style.bottom=inset.z;
+            float width=inset.w*.94f;
+            guides.style.width=width;
+            guides.style.left=(size.x-width)*.5f;
+            guides.style.bottom=size.y+guideGap;
         }
 
         private void LateUpdate()
@@ -233,6 +305,11 @@ namespace BelowTheSurface.Inventory
             if (!menu) return;
             bool show = !inventory.IsOpen && !inventory.MenuOpen && (!canvas || canvas.enabled);
             hud.EnableInClassList("hidden", !show);
+            if(show)
+            {
+                LayoutGuides();
+                if (interaction) interaction.UpdateGuidance();
+            }
             long money = profile ? profile.Balance : 0;
             if (displayedBalance == money) return;
             displayedBalance = money;
@@ -246,6 +323,9 @@ namespace BelowTheSurface.Inventory
             view.style.display = DisplayStyle.Flex;
             bool open = inventory.IsOpen;
             pack.EnableInClassList("hidden", !open);
+            var parent=open ? strip : hud;
+            if (bar.parent!=parent) parent.Add(bar);
+            guides.style.display=open ? DisplayStyle.None : DisplayStyle.Flex;
             if (!open)
             {
                 Cancel();
@@ -271,7 +351,7 @@ namespace BelowTheSurface.Inventory
                 {
                     int rank=profile.FieldRank(i);
                     fieldBadges[i].style.display=rank>0?DisplayStyle.Flex:DisplayStyle.None;
-                    fieldBadges[i].tooltip=FishingProfile.FieldNames[i]+(i<4?$" ×{rank}  [H]":i==4?"  [K]":"  [V]");
+                    fieldBadges[i].tooltip=FishingProfile.FieldNames[i]+$" ×{rank}  [H]";
                 }
             pack.Q<Label>("capacity").text = $"{inventory.FishCount} / {inventory.FishCapacity}";
             pack.Q<Label>("slots-used").text = $"{used} / {cells.Length} slots in use";
@@ -284,6 +364,8 @@ namespace BelowTheSurface.Inventory
             if (item)
             {
                 if (item.IsNet) action = $"Up to {(profile ? profile.NetCatchLimit : 1)} fish per scoop";
+                else if (item.Weapon==1) action="[LMB] Slash";
+                else if (item.Weapon==2) action="[LMB] Thrust  [RMB] Throw";
                 else if (item.IsFood) action = $"[{inventory.DropFishKey}] Scatter underwater";
                 else if (item.IsFish) action = $"[{inventory.DropFishKey}] Drop one · Hold to repeat";
                 else if (item.UseEffect == ItemUseEffect.RestoreHealth) action = $"Left click or [{inventory.UseKey}] to heal";

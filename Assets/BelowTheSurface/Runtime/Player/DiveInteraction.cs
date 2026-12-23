@@ -30,12 +30,20 @@ namespace BelowTheSurface.Player
         private int beam, dropping = -1;
         private bool vacuumHeld;
         private string controls;
-        private GUIStyle hintStyle;
-        private readonly GUIContent hintText = new();
+        internal System.Func<string> FieldGuidance;
+        internal Font GuidanceFace => prompt ? prompt.font : null;
+        internal FontStyle GuidanceStyle => prompt ? prompt.fontStyle : FontStyle.Normal;
         private (ItemDefinition, int, int, bool, bool) hintKey;
 
-        void DrawControls()
+        internal void UpdateGuidance()
         {
+            if (!inventory.HUD) return;
+            if (!isActiveAndEnabled || !motor || !motor.enabled || motor.ServerControlled || motor.RemoteAvatar ||
+                motor.MenuOpen || inventory.IsOpen || inventory.MenuOpen || (health && health.IsDead))
+            {
+                inventory.HUD.Guidance(null,null);
+                return;
+            }
             var item = inventory.SelectedSlot is { IsEmpty:false } slot ? slot.Item : null;
             int pump=profile.UsingVacuum ? 1 : profile.VacuumInHand && !inventory.NetEquipped ? motor.IsSwimming ? 2 : 3 : 0;
             var key = (item, pump, profile.Optic, RescuePickerOpen, motor.IsSwimming && profile.ActiveWeights>0);
@@ -53,24 +61,10 @@ namespace BelowTheSurface.Player
                 if (pump==2) controls += "     Hose limit · Swim closer";
                 if (pump==3) controls += $"     [Hold {interact}] Vacuum underwater";
                 if (key.Item5) controls += "     [Shift] Weights";
-                if (key.Item3 != 0) controls += key.Item3 > 0 ? "     [F] Lamp" : "     [N] Goggles";
+                if (key.Item3 != 0) controls += key.Item3 > 0 ? "     [F] Light" : "     [N] Night Vision";
                 controls = controls.Trim();
-                hintText.text=controls;
             }
-            if (string.IsNullOrEmpty(controls)) return;
-            hintStyle ??= new GUIStyle(GUI.skin.label) { font=prompt.font, fontStyle=prompt.fontStyle, alignment=TextAnchor.MiddleCenter };
-            int h=Mathf.Clamp(Screen.height/42,16,26);
-            hintStyle.fontSize=h;
-            float space=Screen.width*.96f;
-            float width=hintStyle.CalcSize(hintText).x+28;
-            if(width>space) hintStyle.fontSize=Mathf.Max(10,Mathf.FloorToInt(h*space/width));
-            width=Mathf.Min(space,width);
-            var box=new Rect((Screen.width-width)*.5f,Screen.height*.84f-h,width,h*1.75f);
-            GUI.color=new Color(.02f,.09f,.14f,.82f);
-            GUI.DrawTexture(box,Texture2D.whiteTexture);
-            GUI.color=new Color(1,.85f,.57f);
-            GUI.Label(box,hintText,hintStyle);
-            GUI.color=Color.white;
+            inventory.HUD.Guidance(Cursor.lockState==CursorLockMode.Locked ? controls : null,FieldGuidance?.Invoke());
         }
         [SerializeField, Min(1)] private float foodCooldown = 20f;
         internal System.Action OnlineFood;
@@ -165,7 +159,6 @@ namespace BelowTheSurface.Player
             GUI.color = aimingAtFish ? Color.red : Color.white;
             GUI.DrawTexture(new Rect(x - 6, y - 1, 12, 2), Texture2D.whiteTexture);
             GUI.DrawTexture(new Rect(x - 1, y - 6, 2, 12), Texture2D.whiteTexture);
-            DrawControls();
             GUI.color = previous;
         }
 

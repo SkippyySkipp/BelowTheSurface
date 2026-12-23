@@ -44,6 +44,27 @@ namespace BelowTheSurface.Ocean
             float x = eye.x-Clamp(eye.x,-45,45);
             var draw = new RenderParams(paint) { camera=lens, matProps=block, receiveShadows=false,
                 shadowCastingMode=ShadowCastingMode.Off, lightProbeUsage=LightProbeUsage.Off };
+            if (!sea.HasFloor)
+            {
+                // Frame the keeper's house and tower to starboard of the menu
+                // boat. The menu has no active seabed or expedition seed.
+                var yaw=Quaternion.Euler(0,viewer.eulerAngles.y,0);
+                Vector3 origin=new(eye.x,y,eye.z);
+                void IslandAt(Mesh mesh,float lateral,float forward,Vector3 scale,float turn,bool rock)
+                {
+                    block.SetVector(Island,new Vector4(rock?1:0,.14f,1,.32f));
+                    Graphics.RenderMesh(draw,mesh,0,Matrix4x4.TRS(origin+yaw*new Vector3(lateral,0,forward),
+                        yaw*Quaternion.Euler(0,turn,0),scale));
+                }
+                IslandAt(mountains[1],-308,665,new(186,143,532),-86,false);
+                IslandAt(mountains[4],355,811,new(232,181,496),87,false);
+                IslandAt(saddles[1],81,491,new(102,70,223),72,false);
+                IslandAt(shores[1],-89,168,Vector3.one*.52f,14,true);
+                IslandAt(shores[2],206,211,Vector3.one*.66f,-35,true);
+                float framing=Clamp(lens.aspect/1.778f,.67f,1.34f);
+                IslandAt(shores[0],39*framing,93,Vector3.one*.49f,-9,true);
+                return;
+            }
             int seed = sea.FloorSeed;
             int band = FloorToInt(eye.z/400);
             for (int k=band-5; k<=band+5; k++)
@@ -363,6 +384,30 @@ namespace BelowTheSurface.Ocean
                     }
                 }
 
+                // Rolled flashing at the masonry courses and projecting sash frames.
+                foreach(var y in new[]{4.2f,11.73f,17.95f,23.54f})
+                {
+                    float r=7.26f-y*.104f;
+                    Spire(At(y),r+.32f,r+.26f,.24f,Iron,24);
+                    Spire(At(y+.24f),r+.28f,r+.19f,.18f,Brass,24);
+                }
+                for(int i=0;i<4;i++)
+                for(int j=0;j<2;j++)
+                {
+                    var d=Radial(i*Turn/4);
+                    var side=Vector3.Cross(d,Vector3.up);
+                    var sill=At(6.3f+j*13.3f)+d*(6.99f-1.39f*j);
+                    var high=sill+Vector3.up*3.4f-d*.34f;
+                    Beam(sill-side*1.47f,sill+side*1.47f,.21f,Brass);
+                    Beam(sill,high,.09f,Iron);
+                    var mid=(sill+high)*.5f;
+                    Beam(mid-side,mid+side,.11f,Iron);
+                    for(int k=-1;k<=1;k+=2)
+                    {
+                        Beam(high+side*k*1.28f,high+Vector3.up*.79f,.21f,Red);
+                        Beam(high+side*k*1.2f,sill+side*k*1.2f,.14f,Cedar);
+                    }
+                }
                 // Bell-shaped corbels, a brass gallery lip and an open rail.
                 Spire(At(23.8f),5.1f,7.45f,1.72f,Iron,12);
                 Spire(At(25.52f),7.45f,7.45f,.68f,Brass,12);
@@ -370,6 +415,10 @@ namespace BelowTheSurface.Ocean
                 {
                     var post = At(26.2f)+Radial(i*Turn/12)*6.9f;
                     var next = At(26.2f)+Radial((i+1)*Turn/12)*6.9f;
+                    var d=Radial(i*Turn/12);
+                    Beam(At(22.2f)+d*4.82f,post-Vector3.up*.89f,.26f,Iron);
+                    Beam(post+Vector3.up*.81f,next+Vector3.up*.81f,.105f,Brass);
+                    Spire(post+Vector3.up*1.8f,.34f,.22f,.46f,Brass,8);
                     Spire(post,.26f,.22f,1.85f,Iron,5);
                     Beam(post+Vector3.up*1.78f,next+Vector3.up*1.78f,.22f,Cedar);
                 }
@@ -382,6 +431,13 @@ namespace BelowTheSurface.Ocean
                 Spire(At(32.3f),6.4f,6.4f,.72f,Iron,16);
                 Spire(At(33.02f),6.4f,3.2f,1.38f,Red,16);
                 Spire(At(34.4f),3.2f,1.05f,3.7f,Red,16);
+                for(int i=0;i<8;i++)
+                {
+                    var d=Radial(i*Turn/8);
+                    Beam(At(33)+d*6.39f,At(34.46f)+d*3.23f,.15f,Brass);
+                    Beam(At(34.46f)+d*3.23f,At(37.9f)+d*1.16f,.14f,Brass);
+                    Beam(At(29.27f)+d*4.23f,At(29.27f)+Radial((i+1)*Turn/8)*4.23f,.115f,Iron);
+                }
                 Spire(At(37.4f),.53f,.28f,6.9f,Cedar,8);
                 Spire(At(37.6f),1.63f,1.21f,1,Brass,12);
                 Spire(At(43.2f),.4f,1.06f,1.1f,Teal);
@@ -423,6 +479,32 @@ namespace BelowTheSurface.Ocean
                         Beam(P(u,1.8f,face),P(u,5.1f,face),.21f,Cedar);
                         Beam(P(u-2,1.9f,face),P(u+2,1.9f,face),.22f,Brass);
                         Beam(P(x,-2,bay*5),P(x,7,bay*5),.54f,Iron);
+                    }
+                    float front=z+side*.31f;
+                    Panel(P(-1.32f,-2,front),P(1.32f,-2,front),P(-1.32f,4.69f,front),P(1.32f,4.69f,front),Iron);
+                    Panel(P(-.91f,2.61f,front+side*.09f),P(.91f,2.61f,front+side*.09f),
+                          P(-.91f,4.15f,front+side*.09f),P(.91f,4.15f,front+side*.09f),Glass);
+                    Beam(P(-1.58f,4.75f,front),P(1.58f,4.75f,front),.25f,Brass);
+                    Beam(P(-7,.62f,z),P(7,.62f,z),.29f,Iron);
+                    Beam(P(x,6.98f,0),P(x,11.62f,0),.26f,Iron);
+                    for(int j=-1;j<=1;j+=2)
+                    {
+                        float u=j*3.45f;
+                        Beam(P(u-1.82f,3.6f,front),P(u+1.82f,3.6f,front),.13f,Iron);
+                        Beam(P(u-2,5.2f,front),P(u+2,5.2f,front),.22f,Ivory);
+                        Beam(P(j*5.93f,1.91f,front),P(j*5.93f,5.06f,front),.44f,Teal);
+                        Beam(P(x,7,j*4.9f),P(x,10,0),.22f,Iron);
+                    }
+                    float g=x+side*.18f;
+                    Panel(P(g,2,-2),P(g,2,2),P(g,5,-2),P(g,5,2),Glass);
+                    Beam(P(g,2,0),P(g,5,0),.18f,Iron);
+                    Beam(P(g,3.5f,-2),P(g,3.5f,2),.15f,Iron);
+                    Beam(P(g,1.88f,-2.4f),P(g,1.88f,2.4f),.23f,Brass);
+                    for(int j=-3;j<=3;j++)
+                    {
+                        float u=j*2.47f;
+                        Beam(P(u,12,0),P(u,7.44f,side*4.55f),.125f,Iron);
+                        Beam(P(u,7.44f,side*4.55f),P(u,5.96f,side*7.1f),.125f,Iron);
                     }
                     float eave = side*7.1f;
                     Panel(P(-8.3f,5.9f,eave),P(8.3f,5.9f,eave),P(-8.3f,7.4f,side*4.5f),P(8.3f,7.4f,side*4.5f),Teal);

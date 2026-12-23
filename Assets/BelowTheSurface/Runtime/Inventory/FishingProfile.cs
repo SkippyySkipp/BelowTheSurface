@@ -118,7 +118,9 @@ namespace BelowTheSurface.Inventory
             get
             {
                 if (!InCabin || !motor.IsGrounded) return false;
-                var point = Boat.Bell.Point(Boat,new(-.64f,-.35f,-3.14f));
+                // Use the accessible foot of the berth. Its centre moves farther
+                // than arm's reach behind the collision rail on wider cabins.
+                var point = Boat.Bell.Point(Boat,new(-.54f,-.31f,-2.68f));
                 var delta = point - motor.StationEye;
                 return delta.sqrMagnitude < 4.2f && Vector3.Dot(delta.normalized,motor.View.forward) > .88f;
             }
@@ -433,7 +435,7 @@ namespace BelowTheSurface.Inventory
         }
         public int TankLevel => data.tankLevel;
         public bool HasVacuum => data.vacuum;
-        internal bool VacuumInHand => VacuumTaken && HasVacuum && Boat && sellingStation;
+        internal bool VacuumInHand => inventory.EquippedWeapon==0 && VacuumTaken && HasVacuum && Boat && sellingStation;
         public bool UsingVacuum => motor.IsSwimming && VacuumInHand && !inventory.NetEquipped &&
             (transform.position - Outlet).sqrMagnitude <= Range * Range;
         internal int VacuumPrice => vacuumPrice;
@@ -624,6 +626,7 @@ namespace BelowTheSurface.Inventory
             SetTools(data.netLevel, data.weightLevel, loading: true);
             SetAttractor(data.attractorLevel);
             SetGear(data.tankLevel, data.vacuum);
+            inventory.ReconcileWeapons(Expedition.knife,Expedition.spear);
         }
 
         private void OnEnable()

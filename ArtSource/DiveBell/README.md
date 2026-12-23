@@ -17,7 +17,26 @@ Open OceanTest with a disposable hosted save. The base Tidefin prefab owns BoatP
 
 BoatPrefab on Assets/BelowTheSurface/Prefabs/Boats/Tidefin.prefab holds the shared price tables, lift rates, cycle times, damage, lights and repair timing. PlayerHealth holds the injury, treatment and movement tuning. BoatTestPlayer holds rescue speeds and safety margin. Personal rescue choice lives in FishingProfile. Shared gear and the PressureHull record use the hosted boat hold. Intact deployments reset to the folded cradle on reload. A wreck is restored only when the current location has enough vertical clearance. Otherwise use the deck panel to service it.
 
-The editable Blender file and generator are here. Prototype contains the earlier source and export. Run build.py from Blender in background mode to regenerate Resources/DiveBell/Nautilus.fbx and the three Blender previews. The FBX is used as a model prefab with named GEO meshes. The separate ShellPhysics FBX contains a readable shell mesh. The art stays non-readable. All four observation windows allow passage. The airlock uses separate owner-gated physical seals. The URP Pressure shader deforms the envelope and flaps, renders the weave, observation glass, cracks, water and light cones. The diver rig uses procedural hand IK. Run sound.py with Python to regenerate the three original mono effects in Resources/DiveSounds. All other effects reuse the game's own library.
+### Habitat upgrades
+
+Stow the bell before fitting a wider pressure hull. This keeps the chamber, crew and lift clearance stable throughout each dive. The saved pressure level controls the footprint, while the existing motor and light levels can advance independently.
+
+| Pressure level | Rated depth | Diameter at the equator | Added fittings |
+| --- | --- | --- | --- |
+| I | 100 m | 9.00 m | Brass ports, blue oak cabin, compass deck |
+| II | 150 m | 9.81 m | Reinforcing belts and collars |
+| III | 200 m | 10.62 m | Paired ballast tanks |
+| IV | 250 m | 11.43 m | Crown plates and impact guards |
+
+Lowering upgrades add pumps under the hull. Retrieval upgrades add drums to the hoist. Lighting upgrades install keel rings and then four steerable lamps. The instrument lamps follow each beam mode. The ceiling, airlock and external lights run on separate circuits.
+
+### Model and lighting
+
+Run `build.py` in Blender 5.2 background mode to regenerate the editable `Nautilus.blend`, the three studio previews and `Resources/DiveBell/Nautilus.fbx`. Keep the named GEO meshes and linear corner colours on export. Blender bakes short-range ambient occlusion into the pigments. Runtime materials share the boat's 2K colour and normal maps, including the individual deck board and marine paint strips. The mesh UVs follow the layout in `ArtSource/Tidefin/build.py`. The Blender previews show the full set of modules at their authoring scale. Play Mode shows the installed width and equipment.
+
+Unity builds a separate collision mesh at runtime, including all four sealed windows. The two airlock seals allow one diver at a time. The pressure shader handles gathering the flaps, folding the hull, glass damage and wet surfaces. The dry viewing pocket keeps the surrounding biome's fog, water colour and depth lighting active through the glass. Searchlights and keel wash use the same DiveBeam budget as the fleet.
+
+The diver rig uses procedural hand IK. Run sound.py with Python to regenerate the three original mono effects in Resources/DiveSounds. All other effects reuse the game's own library.
 
 ## Validation
 

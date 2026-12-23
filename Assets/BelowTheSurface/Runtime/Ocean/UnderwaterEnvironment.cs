@@ -234,6 +234,7 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Range(0, 1)] private float shaftStrength = .74f;
         [SerializeField, Range(0, 2)] private float planktonDensity = 1;
         private Material shafts;
+        private bool cabinAir;
         private bool snowConfigured;
         private Camera diveCamera;
         private static readonly int DiveSun = Shader.PropertyToID("_DiveSun");
@@ -296,6 +297,7 @@ namespace BelowTheSurface.Ocean
             Shader.SetGlobalVector(DiveSun, new Vector4(direction.x, direction.y, direction.z, amount));
             if (shafts && diveCamera && amount > .009f)
             {
+                shafts.SetInt("_AirMask",cabinAir ? 1 : 0);
                 shafts.SetFloat(DiveTime, seconds);
                 var draw = new RenderParams(shafts)
                 {
@@ -402,7 +404,8 @@ namespace BelowTheSurface.Ocean
             float waveTime = ocean && ocean.Settings == settings ? ocean.WaveTime : Time.time;
             WaterSample sample = OceanWaveMath.Sample(settings, viewer.position, waveTime);
             float depth = sample.height - viewer.position.y;
-            bool underwater = depth > 0.05f && !Boats.DivingBell.Dry(viewer.position);
+            bool underwater = depth > 0.05f;
+            cabinAir = Boats.DivingBell.PublishAir(viewer.position);
 
             if (underwater)
             {
@@ -478,14 +481,14 @@ namespace BelowTheSurface.Ocean
                     cameraData.antialiasing = quality == 2 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
                         quality == 1 ? AntialiasingMode.FastApproximateAntialiasing : originalAA;
                 UpdateDay(waveTime, underwater, depth, quality);
-                bool showCoast = !underwater && ocean && ocean.HasFloor && cycleSky;
+                bool showCoast = !underwater && ocean && (ocean.HasFloor || gameObject.scene.name=="LoadingScreen") && cycleSky;
                 Shader.SetGlobalFloat(NorthernReach,showCoast ? OuterIsles.Passage(viewer.position.z) : 0);
                 if (showCoast)
                 {
                     isles ??= new OuterIsles();
                     isles.Draw(viewer,ocean);
                 }
-                if(underwater && observer && observer.VoidWeight>0)
+                if(underwater && !cabinAir && observer && observer.VoidWeight>0)
                 {
                     float shadow=observer.VoidWeight;
                     RenderSettings.fogColor=Color.Lerp(RenderSettings.fogColor,new Color(.002f,.004f,.01f),shadow);
@@ -510,7 +513,7 @@ namespace BelowTheSurface.Ocean
                         opticalColor.postExposure.Override(Mathf.Lerp(vision==0?0:green?.84f:.47f,vision>0?.25f:-1.42f,OceanRenderer.Storm));
                     }
                 }
-                UpdateGale(underwater || Boats.DivingBell.Sheltered(viewer.position));
+                UpdateGale(underwater || cabinAir || Boats.DivingBell.Sheltered(viewer.position));
             }
             wasUnderwater = underwater;
         }
@@ -557,6 +560,8 @@ namespace BelowTheSurface.Ocean
                     Destroy(cycleSky);
                 }
             }
+            Shader.SetGlobalVector("_BTS_Air",Vector4.zero);
+            Shader.SetGlobalVector("_BTS_OtherAir",Vector4.zero);
             wasUnderwater = false;
             Shader.SetGlobalFloat("_BTS_Underwater", 0f);
             Shader.SetGlobalFloat("_BTS_ViewerDepth", 0f);

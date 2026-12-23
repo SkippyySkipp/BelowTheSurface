@@ -1,5 +1,4 @@
 using UnityEngine;
-using BelowTheSurface.Player;
 using BelowTheSurface.Ocean;
 
 namespace BelowTheSurface.Boats
@@ -15,8 +14,11 @@ namespace BelowTheSurface.Boats
         }
         internal LightBank Lights=new();
         readonly Transform[] heads=new Transform[4];
-        readonly Light[] spots=new Light[4];
-        Light warm,porch,below;
+        readonly DiveBeam[] spots=new DiveBeam[4];
+        Light warm;
+        readonly Renderer[] lenses=new Renderer[4], relays=new Renderer[4];
+        static readonly int Power=Shader.PropertyToID("_Power"), House=Shader.PropertyToID("_House");
+        float lastHouse,lastWash;
 
         internal bool SetLight(BoatPrefab boat,int command)
         {
@@ -37,99 +39,90 @@ namespace BelowTheSurface.Boats
             return true;
         }
 
-        Light Lamp(Transform parent,Vector3 at,Color tint,float reach,float gain,float angle=0)
-        {
-            var light = new GameObject("Nautilus luminaire").AddComponent<Light>();
-            light.transform.SetParent(parent,false);
-            light.transform.localPosition = at;
-            light.color = tint;
-            light.type = angle == 0 ? LightType.Point : LightType.Spot;
-            if (angle>0) light.spotAngle = angle;
-            light.range = reach;
-            light.intensity = gain;
-            light.shadows = LightShadows.None;
-            return light;
-        }
-
-        Mesh beamMesh;
-        readonly Transform[] cones=new Transform[4];
-        void MakeBeams()
-        {
-            const int sides=14;
-            var points=new Vector3[sides*2];
-            var uv=new Vector2[sides*2];
-            var tris=new int[sides*6];
-            for(int i=0;i<sides;i++)
-            {
-                int j=(i+1)%sides;
-                var v=Quaternion.Euler(0,0,i*360f/sides)*Vector3.right;
-                points[i]=v*.018f;
-                points[i+sides]=v+Vector3.forward;
-                uv[i+sides]=Vector2.up;
-                int k=i*6;
-                tris[k]=i; tris[k+1]=j; tris[k+2]=j+sides;
-                tris[k+3]=i; tris[k+4]=j+sides; tris[k+5]=i+sides;
-            }
-            beamMesh=new Mesh { name="Scattering volume",vertices=points,uv=uv,triangles=tris };
-            beamMesh.RecalculateNormals();
-            var mat=Finish("Glass_87DFFF");
-            mat.SetFloat("_Beam",1);
-            for(int i=0;i<4;i++)
-            {
-                var cone=cones[i]=new GameObject("Shaft",typeof(MeshFilter),typeof(MeshRenderer)).transform;
-                cone.SetParent(spots[i].transform,false);
-                cone.GetComponent<MeshFilter>().sharedMesh=beamMesh;
-                cone.GetComponent<MeshRenderer>().sharedMaterial=mat;
-            }
-        }
+        // Share the fleet's light budget and scattering with the painted
+        // seabed, kelp and fish instead of a second set of decorative cones.
+        static readonly BeamSettings Wide = new(23,47,2.5f,new Color(.67f,.9f,1));
+        static readonly BeamSettings Spot = new(39,24,5.2f,new Color(.75f,.92f,1));
+        readonly BeamSettings wash = new(16,102,1,new Color(.37f,.86f,1));
+        readonly BeamSettings entry = new(4.6f,105,2.45f,new Color(.5f,.93f,1));
+        DiveBeam porch,below;
 
         void InstallLighting()
         {
             var t=model.transform;
+            lastHouse=lastWash=-10;
             var source=t.Find("GEO-Projector");
+            // Clone the bare housing before attaching a live light and scattering mesh.
+            heads[0]=source;
+            for(int i=1;i<4;i++) heads[i]=Object.Instantiate(source,t,false);
             for(int i=0;i<4;i++)
             {
-                var h=heads[i]=i==0 ? source : Object.Instantiate(source,t,false);
-                h.GetComponent<Renderer>().ResetLocalBounds();
+                var h=heads[i];
+                lenses[i]=h.GetComponent<Renderer>();
+                lenses[i].ResetLocalBounds();
+                relays[i]=t.Find("GEO-Relay"+i).GetComponent<Renderer>();
                 h.localPosition=Quaternion.Euler(0,45+90*i,0)*Vector3.forward*4.39f+Vector3.up*2.24f;
-                spots[i]=Lamp(h,Vector3.forward*.29f,new(.72f,.92f,1),20,5,43);
+                spots[i]=DiveBeam.Mount(h,"Pressure searchlight",true);
+                spots[i].transform.localPosition=Vector3.forward*.317f;
             }
-            MakeBeams();
-            warm=Lamp(t,new(0,2.8f,0),new(1,.82f,.59f),6,2.8f);
-            porch=Lamp(t,new(0,.84f,7.53f),new(.48f,.94f,1),4,1.3f);
-            below=Lamp(t,new(0,-4.82f,0),new(.37f,.86f,1),14,5,107);
+            warm = new GameObject("Ceiling lantern").AddComponent<Light>();
+            warm.type=LightType.Point;
+            warm.transform.SetParent(t,false);
+            warm.transform.localPosition=new(0,3.14f,0);
+            warm.shadows=LightShadows.None;
+            porch=DiveBeam.Mount(t,"Airlock downlight",false,false);
+            porch.transform.localPosition=new(0,1.09f,7.63f);
+            porch.transform.localRotation=Quaternion.Euler(63,0,0);
+            below=DiveBeam.Mount(t,"Keel wash",false);
+            below.transform.localPosition=new(0,-4.88f,0);
             below.transform.localRotation=Quaternion.Euler(90,0,0);
         }
 
         void UpdateLighting(BoatPrefab boat)
         {
             int level=boat.UnderLevel;
+            bool alert=Wreck || boat.Condition.Worst>=75 || Time.time<shockUntil;
+            float house=alert ? -1 : Ready && !Lights.dark ? boat.cabinIntensity/2.8f : 0;
+            bool keel=Ready && Lights.under && level>0;
+            float washPower=keel ? .5f+.22f*level : 0;
+            if (lastHouse!=house || lastWash!=washPower)
+            {
+                foreach (var mat in palette.Values)
+                {
+                    mat.SetFloat(House,house);
+                    mat.SetFloat("_Wash",washPower);
+                }
+                lastWash=washPower;
+                lastHouse=house;
+            }
             for(int i=0;i<heads.Length;i++)
             {
                 bool installed=Ready && level==3;
                 var head=heads[i];
                 if(installed!=head.gameObject.activeSelf) head.gameObject.SetActive(installed);
+                int mode=installed ? Lights.beam[i] : 0;
+                if(Ready)
+                {
+                    block.Clear();
+                    block.SetFloat(Power,mode==0 ? .024f : mode==1 ? .73f : 1.28f);
+                    relays[i].SetPropertyBlock(block);
+                    lenses[i].SetPropertyBlock(block);
+                    block.Clear();
+                }
                 if(!installed) continue;
                 int aim=Lights.aim[i];
                 head.localRotation=Quaternion.Euler(28+aim%1000-70,45+90*i+aim/1000-120,0);
-                int mode=Lights.beam[i];
-                var lamp=spots[i];
-                lamp.enabled=mode>0;
-                cones[i].gameObject.SetActive(mode>0 && (!DiveDisplay.Active || DiveDisplay.Active.GraphicsQuality>0));
-                cones[i].localScale=mode==2 ? new(5.1f,5.1f,24) : new(6.09f,6.09f,14);
-                lamp.range=mode==2 ? 39 : 23;
-                lamp.spotAngle=mode==2 ? 24 : 47;
-                lamp.intensity=boat.searchIntensity*(mode==2 ? 2 : 1);
+                spots[i].Aim(mode==2 ? Spot : Wide,mode>0,boat.searchIntensity);
             }
             warm.enabled=Ready && !Lights.dark;
-            warm.intensity=boat.cabinIntensity;
-            porch.enabled=Ready;
-            below.enabled=Ready && Lights.under && level>0;
-            below.intensity=boat.searchIntensity*(1+.6f*level);
-            below.range=10+6*level;
-            below.spotAngle=85+17*level;
-            float glow=Lights.dark ? .05f : 1.32f;
-            Finish("Glow_FFF2BA").SetFloat("_Glow",glow);
+            warm.intensity=boat.cabinIntensity*2.8f;
+            warm.range=6.6f*Span(boat,Depth);
+            porch.Aim(entry,Ready);
+            wash.range=10+6*level;
+            wash.angle=85+17*level;
+            below.Aim(wash,keel,boat.searchIntensity*(1+.6f*level));
+            Finish("Glow_FFF2BA").SetFloat("_Glow",house>0 ? 1.87f : .025f);
+            Finish("Keel_68ECFF").SetFloat("_Glow",keel ? 1.2f+.44f*level : .025f);
         }
 
     }

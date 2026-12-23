@@ -74,6 +74,8 @@ namespace BelowTheSurface.Multiplayer
                 float bearing=viewer.eulerAngles.y+Random.Range(33f,87f)*(attempt%2==0 ? 1:-1);
                 var course=new Migration { id=s.id,start=now,bearing=bearing,curl=Random.value<.5f?1:-1,
                     center=eye+Quaternion.Euler(0,viewer.eulerAngles.y,0)*Vector3.forward*Mathf.Min(10,s.sightRange*.53f) };
+                // Validate the detour against the bed before sharing the route.
+                course.center=course.SafeCenter(s);
                 if (!Seafloor.FitCourse(ref course,s,depth)) continue;
                 Vector3 entry=course.Point(s,0);
                 bool exposed=false;

@@ -33,6 +33,12 @@ namespace BelowTheSurface.Ocean
 
         [Header("Seafloor")]
         public int seabedSeed = 7619;
+        [Tooltip("Fraction of suitable deep shelf cells occupied by rock pillars.")]
+        [Range(0,1)] public float spireCoverage = .69f;
+        [Tooltip("Fraction of deep rock pillars that reach the sunlit water, 10 to 18 metres below the surface.")]
+        [Range(0,1)] public float sunlitSpireChance = .22f;
+        [Tooltip("Fraction of open-water cells with a drifting plant or colony.")]
+        [Range(0,1)] public float driftCoverage = .54f;
         [Min(40)] public float basinSpacing = 105;
         [Min(85)] public float trenchDepth = 124;
         [Min(0)] public float riftDrop = 130;

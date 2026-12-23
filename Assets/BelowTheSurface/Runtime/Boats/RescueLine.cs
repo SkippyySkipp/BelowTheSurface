@@ -21,7 +21,7 @@ namespace BelowTheSurface.Boats
             Mount(boat) + boat.transform.TransformVector(.06f,.054f + .009f * Grade(boat),0);
         internal static int Grade(BoatPrefab boat) => Mathf.Clamp(boat.Level(3), 0, Grades.Length - 1);
 
-        const int Sides = 12, Stride = Sides + 1, Rings = 64;
+        const int Sides = 12, Stride = Sides + 1, Rings = 192;
         readonly List<Vector3> path = new(Rings);
         readonly List<Vector3> vertices = new(Rings * Stride);
         readonly List<Vector3> normals = new(Rings * Stride);
@@ -33,7 +33,11 @@ namespace BelowTheSurface.Boats
         readonly Material braid;
         Transform snap;
         int grade = -1;
-        float radius, tension;
+        float radius, tension, recall;
+        bool tethered, fromLock;
+        BoatPrefab reel;
+        readonly List<Vector3> curve = new(Rings);
+        readonly List<Vector3> released = new(Rings);
 
         internal RescueLine(Transform body)
         {
@@ -85,6 +89,8 @@ namespace BelowTheSurface.Boats
             if (line) line.enabled = false;
             if (snap && snap.gameObject.activeSelf) snap.gameObject.SetActive(false);
             tension = 0;
+            tethered=false;
+            recall=0;
         }
 
         public void Dispose()
@@ -96,10 +102,14 @@ namespace BelowTheSurface.Boats
 
         public void Tether(BoatPrefab boat, Vector3 belt, Quaternion posture, bool swimming, bool pulling, bool cabin = false)
         {
+            reel=boat;
+            fromLock=cabin;
+            tethered=true;
+            recall=0;
             Begin(boat, true);
             tension = Mathf.MoveTowards(tension, pulling ? 1 : 0, Time.deltaTime * 3.8f);
             Vector3 lead = cabin ? boat.Bell.Socket(boat,true) : Lead(boat);
-            Vector3 outboard = cabin ? boat.transform.forward : boat.transform.right;
+            Vector3 outboard = boat.transform.right;
             Vector3 delta = lead - belt;
             float distance = delta.magnitude;
             Vector3 side = posture * new Vector3(.72f,0,-.694f);
@@ -117,7 +127,8 @@ namespace BelowTheSurface.Boats
             Vector3 bow = Vector3.down * slack;
             if (swimming)
                 bow += new Vector3(.36f*Mathf.Sin(Time.time*.82f),0,.28f*Mathf.Cos(Time.time*.61f))*slack;
-            Vector3 rail = swimming ? lead + outboard*.28f - boat.transform.up*.14f : lead;
+            Vector3 rail = cabin ? boat.Bell.Point(boat,new(3.92f,-.39f,5.06f)) :
+                swimming ? lead + outboard*.28f - boat.transform.up*.14f : lead;
             Vector3 span = rail - socket;
             Vector3 a = socket + axis * Mathf.Min(.24f, distance*.32f);
             Vector3 b = rail - span*.24f + bow;
@@ -129,9 +140,133 @@ namespace BelowTheSurface.Boats
                 float t = Mathf.SmoothStep(0,1,i/(float)steps), u = 1-t;
                 Add(u*u*u*socket + 3*u*u*t*a + 3*u*t*t*b + t*t*t*rail);
             }
-            if (swimming)
+            if (cabin)
+                Bend(boat.Bell.Point(boat,new(2.72f,-.39f,4.92f)),lead,8);
+            else if (swimming)
                 Bend(rail + boat.transform.up*.18f, lead, 8);
+            RouteLine();
             Draw(posture * Vector3.forward);
+        }
+
+        // Reuse the last visible path on every peer. Trim by arc length so
+        // the snap follows the bends back instead of flying through the lock.
+        internal void Retract()
+        {
+            if (!tethered || !reel || !snap || path.Count<2) { Hide(); return; }
+            Vector3 lead=fromLock ? reel.Bell.Socket(reel,true) : Lead(reel);
+            if (recall==0) { released.Clear(); released.AddRange(path); }
+            float length=0;
+            for(int i=1;i<released.Count;i++) length+=Vector3.Distance(released[i-1],released[i]);
+            recall+=Time.deltaTime/Mathf.Clamp(length/27,.38f,2.4f);
+            if (recall>=1) { Hide(); return; }
+            float trim=Mathf.SmoothStep(0,1,recall)*length;
+            path.Clear();
+            Vector3 shift=lead-released[released.Count-1];
+            for(int i=1;i<released.Count;i++)
+            {
+                Vector3 start=released[i-1],end=released[i];
+                float span=Vector3.Distance(start,end);
+                if(trim>=span) { trim-=span; continue; }
+                if(path.Count==0) Add(Vector3.MoveTowards(start,end,trim)+shift);
+                Add(end+shift);
+            }
+            if(path.Count<2) { Hide(); return; }
+            RouteLine();
+            if (path.Count<2) { Hide(); return; }
+            snap.SetPositionAndRotation(path[0],Quaternion.FromToRotation(Vector3.up,(path[1]-path[0]).normalized));
+            Draw(Vector3.forward);
+        }
+
+        void RouteLine()
+        {
+            var ocean=Ocean.OceanRenderer.Active;
+            if (!ocean) return;
+            Bypass(ocean.Vessel);
+            Bypass(ocean.OtherVessel);
+        }
+
+        // Subdivide only the part of a span crossing the bell. A fixed
+        // sampling rate alone misses deep dives with long near-vertical spans.
+        void Bypass(BoatPrefab boat)
+        {
+            if (!boat || !boat.HasBell || path.Count<2) return;
+            var bell=boat.Bell;
+            var center=bell.Point(boat,Vector3.zero);
+            var right=(bell.Point(boat,Vector3.right)-center).normalized;
+            var forward=Vector3.Cross(right,Vector3.up);
+            var gate=bell.Point(boat,Vector3.forward*8.26f);
+            // Projecting just the rings misses a diameter crossing. Interpolate
+            // around the rim between far-apart projections, including the two
+            // outside corners when switching sides of the protruding airlock.
+            void AlongRim(Vector3 end,int reserve)
+            {
+                if (path.Count==0) { Add(end); return; }
+                Vector3 start=path[path.Count-1];
+                float length=(start-end).magnitude;
+                if (length>.58f && path.Count+reserve+1<Rings)
+                {
+                    float x0=Vector3.Dot(start-center,right), x1=Vector3.Dot(end-center,right);
+                    float z0=Vector3.Dot(start-center,forward),z1=Vector3.Dot(end-center,forward);
+                    float a=Mathf.Atan2(x0,z0), b=Mathf.Atan2(x1,z1);
+                    float turn=Mathf.DeltaAngle(a*Mathf.Rad2Deg,b*Mathf.Rad2Deg)*Mathf.Deg2Rad;
+                    float r0=Mathf.Sqrt(x0*x0+z0*z0), r1=Mathf.Sqrt(x1*x1+z1*z1);
+                    int n=Mathf.Min(Mathf.CeilToInt(Mathf.Max(length/.44f,Mathf.Abs(turn)*6)),Rings-path.Count-reserve);
+                    bool across=x0*x1<=0 && Mathf.Abs(a-b)<Mathf.PI && Mathf.Abs(x1-x0)>1 &&
+                        Mathf.Min(Mathf.Abs(start.y-center.y),Mathf.Abs(end.y-center.y))<2.38f;
+                    for(int j=1;j<n;j++)
+                    {
+                        float t=j/(float)n;
+                        float theta=a+turn*t;
+                        var normal=right*Mathf.Sin(theta)+forward*Mathf.Cos(theta);
+                        var v=center+normal*Mathf.Lerp(r0,r1,t);
+                        v.y=Mathf.Lerp(start.y,end.y,t);
+                        DivingBell.KeepClear(boat,ref v,.14f);
+                        if (across && Mathf.Abs(theta)<.61f)
+                        {
+                            float ahead=Vector3.Dot(gate-v,forward);
+                            v+=forward*Mathf.Max(0,ahead);
+                        }
+                        Add(v);
+                    }
+                }
+                Add(end);
+            }
+            curve.Clear();
+            curve.AddRange(path);
+            path.Clear();
+            for(int i=1;i<curve.Count;i++)
+            {
+                var a=curve[i-1];
+                var d=curve[i]-a;
+                float length=d.magnitude;
+                if (length<.0001f) continue;
+                var axis=d/length;
+                float mid=Mathf.Clamp(Vector3.Dot(center-a,axis),0,length);
+                if ((a+axis*mid-center).sqrMagnitude>13*13) { Add(a); continue; }
+                float lo=Mathf.Max(0,mid-13),hi=Mathf.Min(length,mid+13);
+                if (lo>0 && path.Count+curve.Count-i+1<Rings) Add(a);
+                int steps=Mathf.Clamp(Mathf.CeilToInt((hi-lo)/.48f),1,Mathf.Max(1,Rings-path.Count-(curve.Count-i)));
+                for(int j=0;j<steps;j++)
+                {
+                    var point=a+axis*Mathf.Lerp(lo,hi,j/(float)steps);
+                    // Keep the ferrule on the outside of its own socket.
+                    if (fromLock && boat==reel && (point-curve[curve.Count-1]).sqrMagnitude<.12f) continue;
+                    var projected=point;
+                    DivingBell.KeepClear(boat,ref projected,.12f);
+                    if (projected!=point && i==1 && j==0 && lo==0 && bell.Ready)
+                    {
+                        // Retain the last short length between the fairlead and the
+                        // harness while the diver is swimming into the open flap.
+                        var local=bell.Local(boat,point-Vector3.up*.8f);
+                        if(local.z>7.29f && Mathf.Abs(local.x)<1.4f) Add(point);
+                    }
+                    if (projected!=point || (path.Count>0 && (point-path[path.Count-1]).sqrMagnitude>.36f &&
+                        (point-center).sqrMagnitude<12*12))
+                        AlongRim(projected,curve.Count-i+steps-j-1);
+                    else Add(point);
+                }
+            }
+            Add(curve[curve.Count-1]);
         }
 
         // This short feed is fixed in hull space and rebuilt only on a crew upgrade.

@@ -5,6 +5,27 @@ float4 _DiveOrigin[7], _DiveAxis[7], _DiveTint[7];
 float4 _BTS_DiverLight;
 half3 _BTS_DiverLightColor;
 
+float4x4 _BTS_ToCabin, _BTS_ToOtherCabin;
+float4 _BTS_Air, _BTS_OtherAir;
+
+bool DryVolume(float3 p,float4 layoutAir)
+{
+    return p.z < layoutAir.z ? dot(p,p) < 20.07 :
+        abs(p.x)<1.14 && p.z<layoutAir.w && p.y>layoutAir.y && p.y<1.3;
+}
+
+bool InCabinAir(float3 world)
+{
+    return _BTS_Air.x!=0 && DryVolume(mul(_BTS_ToCabin,float4(world,1)).xyz,_BTS_Air);
+}
+
+bool ExcludePlankton(float3 world)
+{
+    if (_BTS_Air.w==0) return false;
+    if (DryVolume(mul(_BTS_ToCabin,float4(world,1)).xyz,_BTS_Air)) return true;
+    return _BTS_OtherAir.w!=0 && DryVolume(mul(_BTS_ToOtherCabin,float4(world,1)).xyz,_BTS_OtherAir);
+}
+
 // World-space falloff, applied to surface pigment before fog and emission.
 half3 DiverFill(float3 world, half3 normal)
 {

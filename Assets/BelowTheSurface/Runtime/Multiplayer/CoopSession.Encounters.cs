@@ -48,8 +48,18 @@ namespace BelowTheSurface.Multiplayer
         private static bool Diving(Diver d) => d.Motor.enabled && !d.Health.IsDead &&
             d.Motor.IsSwimming && d.Vitals.HeadUnderwater && !d.Motor.Climbing;
 
+        // Maximum distance from the animation pivot to a swept fin or tail.
+        internal static float PredatorReach(Hunter kind) => kind switch
+        {
+            Hunter.Blacktip=>2.65f, Hunter.Eel=>3.8f, Hunter.Angler=>2.85f,
+            Hunter.Siren=>4.8f, Hunter.Ray=>8.5f, _=>1.45f
+        };
+
         private void SimulateDive()
         {
+            for (int i=0;i<dive.pearls.Length;i++)
+                if (dive.pearls[i]!=Vector3.zero) dive.pearls[i]=DeepWater.FreeWater(dive.pearls[i],.86f);
+            bool arriving=dive.phase==Hunt.Away;
             StormSearch();
             ListenForDivers();
             if (Time.time >= nextSearch)
@@ -59,9 +69,14 @@ namespace BelowTheSurface.Multiplayer
                 if (dive.phase == Hunt.Away && Time.time >= nextHunt) LookForPrey();
             }
             if (dive.phase == Hunt.Away) return;
+            Vector3 previous=dive.shark;
+            if (arriving) dive.shark=Boats.DivingBell.Outside(dive.shark,PredatorReach(dive.hunter));
             SwimPredator();
             float floorGap = dive.phase is Hunt.Forage or Hunt.Feed or Hunt.Hold ? .23f : 1.2f;
             dive.shark.y = Mathf.Max(dive.shark.y, Seafloor.Height(dive.shark) + floorGap);
+            float step=arriving || dive.phase is Hunt.Hold or Hunt.Strike ? 0 : (dive.shark-previous).magnitude;
+            dive.shark=DeepWater.ClearStone(dive.shark,PredatorReach(dive.hunter));
+            dive.shark=Boats.DivingBell.Swim(previous,dive.shark,PredatorReach(dive.hunter),step,ref dive.direction);
             if (Time.time >= nextScatter)
             {
                 nextScatter = Time.time + .5f;
@@ -107,7 +122,7 @@ namespace BelowTheSurface.Multiplayer
                 if (forward.sqrMagnitude < .5f) forward = Vector3.forward;
                 Vector3 spot = explorer.position + Quaternion.AngleAxis(Random.Range(-33f,33f), Vector3.up) * forward * 6;
                 spot.y = sea - depth;
-                if (spot.y > Seafloor.Height(spot) + .38f) dive.pearls[i] = spot;
+                if (spot.y > Seafloor.Height(spot) + .38f && !Boats.DivingBell.Intersects(spot,.86f)) dive.pearls[i] = spot;
             }
         }
 
@@ -291,7 +306,7 @@ namespace BelowTheSurface.Multiplayer
             }
             // Give the dodge cue half a second to reach clients before accelerating.
             if (Time.time > phaseUntil - 1.2f)
-                dive.shark += dive.direction * (8 * dt);
+                dive.shark = Boats.DivingBell.Outside(dive.shark+dive.direction*(8*dt),PredatorReach(dive.hunter));
             if ((eye - dive.shark - dive.direction * 1.45f).sqrMagnitude < 1.15f * 1.15f)
             {
                 if (school.Obstructed(prey.Diver.Motor.View,-toEye)) { Retreat(-dive.direction); return; }
@@ -346,7 +361,8 @@ namespace BelowTheSurface.Multiplayer
             float step = (eel ? school.eelSpeed : school.anglerSpeed) * dt;
             float along = Vector3.Dot(toEye,dive.direction);
             Vector3 delta = dive.direction * Mathf.Clamp(along,0,step) - toEye;
-            dive.shark += dive.direction * step;
+            dive.shark = Boats.DivingBell.Outside(dive.shark+dive.direction*step,PredatorReach(dive.hunter));
+            delta=Vector3.Lerp(dive.shark-dive.direction*step,dive.shark,Mathf.Clamp01(along/Mathf.Max(.001f,step)))-view.position;
             float miss = delta.magnitude;
             // Jaw contact is immediate. The pressure pulse only lands at closest approach.
             if (miss <= (eel ? 1.05f : 1.55f) || (!eel && along <= step && AnglerImpact(miss)>0))
@@ -392,6 +408,7 @@ namespace BelowTheSurface.Multiplayer
             for (int i = 0; i < shells.Length && i < state.pearls.Length; i++)
             {
                 var spot = state.pearls[i];
+                if (spot!=Vector3.zero) spot=DeepWater.FreeWater(spot,.86f);
                 var shell = shells[i];
                 Vector3 offset = eye - spot;
                 if (spot == Vector3.zero || offset.sqrMagnitude > 22*22)
@@ -467,6 +484,7 @@ namespace BelowTheSurface.Multiplayer
             Vector3 point = school.Replica && renderedWorld?.dive?.hunter == state.hunter &&
                 renderedWorld.dive.phase != Hunt.Away && (predatorPoint - state.shark).sqrMagnitude < 25
                 ? predatorPoint : Vector3.Lerp(body.position, state.shark, blend);
+            point=DeepWater.FreeWater(point,PredatorReach(state.hunter));
             body.SetPositionAndRotation(point,
                 Quaternion.Slerp(body.rotation, Quaternion.LookRotation(direction), rotationBlend));
             visibility = Mathf.MoveTowards(visibility, 1, Time.deltaTime * 1.6f);

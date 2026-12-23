@@ -12,6 +12,9 @@ namespace BelowTheSurface.Inventory
         FishFood
     }
 
+    // Cached equipment and food definitions are recreated on demand when
+    // Unity destroys their ScriptableObjects at the end of Play Mode.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     [CreateAssetMenu(menuName = "Below The Surface/Inventory Item", fileName = "NewInventoryItem")]
     public sealed class ItemDefinition : ScriptableObject
     {
@@ -26,6 +29,22 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private Vector3 gripOffset;
         [SerializeField] private Vector3 gripAngles;
         [SerializeField, Min(.01f)] private float heldScale = 1f;
+
+        internal const string KnifeId="diving_knife", SpearId="hunting_spear";
+        internal byte Weapon => itemId switch { KnifeId=>1, SpearId=>2, _=>0 };
+        internal bool Permanent => IsNet || Weapon!=0;
+        static readonly ItemDefinition[] weapons=new ItemDefinition[2];
+
+        internal static ItemDefinition FieldWeapon(int index)
+        {
+            if (weapons[index]) return weapons[index];
+            var item=CreateInstance<ItemDefinition>();
+            item.Configure(index==0 ? KnifeId : SpearId,FishingProfile.FieldNames[index+4],
+                "Permanent equipment. Drag into slots 1–3 to equip from the hotbar.",1,ItemUseEffect.None,0,false);
+            var art=Resources.Load<Texture2D>("Abyss/Kit"+(index+4));
+            if (art) item.icon=Sprite.Create(art,new Rect(0,0,art.width,art.height),Vector2.one*.5f);
+            return weapons[index]=item;
+        }
 
         internal bool IsNet => itemId == "fishing_net";
 

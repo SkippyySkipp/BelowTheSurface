@@ -31,6 +31,14 @@ public class FleetCheck : MonoBehaviour
         EditorApplication.EnterPlaymode();
     }
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+    static void Isolate()
+    {
+        if(!SessionState.GetBool("fleetCheck",false)) return;
+        // Keep scripted trades, death drops and reconnects away from real saves.
+        DiveDisplay.SaveSlot=-Mathf.Max(1,System.Guid.NewGuid().GetHashCode()&0x3fffffff);
+    }
+
     [RuntimeInitializeOnLoadMethod]
     static void Init()
     {
@@ -75,6 +83,7 @@ public class FleetCheck : MonoBehaviour
         var wire = new Loopback();
         Write(session,"socket",wire);
         var roster=(IDictionary)Read(session,"peers");
+        if(roster.Count==0) Call(session,"RegisterLocalHost","host");
         var main=host.Boat;
         int baseHull=main.HullCost(2),personal=main.Cost(1,host.Cargo);
         int baseFish=((IList)Read(school,"school")).Count;
@@ -89,6 +98,15 @@ public class FleetCheck : MonoBehaviour
             Check(main.HullCost(2)==Mathf.CeilToInt(baseHull*(100+15*(id-1))/100f) && main.Cost(1,host.Cargo)==personal,"only shared costs "+id);
             Check(((IList)Read(school,"school")).Count>baseFish,"fish growth "+id);
             baseFish=((IList)Read(school,"school")).Count;
+            if(id==4)
+            {
+                Call(session,"UpdateCrews");
+                Call(session,"PublishWorld");
+                var packet=SteamWorld.Encode(wire.last);
+                var state=SteamWorld.Decode(packet,packet.Length);
+                Check(state.twoBoats && state.divers.Length==4 && state.divers.Count(d=>d.crew==1)==1,
+                    "four-player round trip across both vessels");
+            }
         }
         var second=(BoatPrefab)Read(Read(session,"secondary"),"boat");
         Check(second && second!=main && second.gameObject.activeInHierarchy && second.Divers==6,"second vessel");
@@ -99,10 +117,27 @@ public class FleetCheck : MonoBehaviour
             var diver=Read(roster[id],"Diver");
             var p=(FishingProfile)diver.GetType().GetProperty("Profile",F).GetValue(diver);
             var target=id<=3?main:second;
-            Check(p.Boat==target && Read(p,"sellingStation")==target.transform.Find("FishMarket"),"crew stores "+id);
+            Check(p.Boat==target && (Transform)Read(p,"sellingStation")==target.transform.Find("FishMarket"),"crew stores "+id);
             Check(Vector3.Distance(p.transform.position,target.PlayerSpawns[(id-1)%3].position)<1,"spawn "+id);
             Check(p.Cargo!=host.Cargo && p.Cargo!=target.Storage,"personal cargo "+id);
         }
+        var partner=Read(roster[5],"Diver");
+        var diverProfile=(FishingProfile)partner.GetType().GetProperty("Profile",F).GetValue(partner);
+        var diverPack=diverProfile.GetComponent<PlayerInventory>();
+        diverProfile.SetExpedition(new ExpeditionProgress{knife=2,spear=3});
+        Call(diverProfile,"Save");
+        diverPack.ReconcileWeapons(2,3);
+        void Swap(int weapon,int to)
+        {
+            int at=diverPack.Slots.ToList().FindIndex(s=>!s.IsEmpty && s.Item.Weapon==weapon);
+            if(at!=to) Call(session,"HandleInput",5,new CoopInput{type="swap",slot=at,specimen=to,revision=(int)Read(roster[5],"Revision")},"fleet-qa-5");
+        }
+        Swap(2,0);
+        Swap(1,2);
+        Call(session,"HandleInput",5,new CoopInput{type="select",slot=0},"fleet-qa-5");
+        Call(session,"SimulateTools");
+        Check(diverPack.EquippedWeapon==2 && (byte)Read(partner,"tool")==2,"guest equips spear via input");
+        Check(host.GetComponent<PlayerInventory>().Slots.All(s=>s.IsEmpty || s.Item.Weapon==0),"guest purchase stays private");
         Join(7,7);
         Check(roster.Count==6 && wire.last.type=="rejected","reject seventh");
         Call(session,"RemovePeer",5);
@@ -110,6 +145,11 @@ public class FleetCheck : MonoBehaviour
         Check(roster.Count==5 && wire.last.type=="rejected","reject duplicate");
         Join(8,5);
         Check(roster.Count==6 && (int)Read(roster[8],"Seat")==4,"reclaim empty seat");
+        var returning=Read(roster[8],"Diver");
+        var restored=(PlayerInventory)returning.GetType().GetProperty("Inventory",F).GetValue(returning);
+        Check(restored.EquippedWeapon==2 && restored.SelectedIndex==0 && restored.Slots[2].Item?.Weapon==1 &&
+            restored.Slots.Count(s=>!s.IsEmpty && s.Item.Weapon!=0)==2,"guest hotbar persists once on reconnect");
+        Call(session,"SimulateTools");
         Call(session,"UpdateCrews");
         Check(((IDictionary)Read(Read(session,"primary"),"members")).Count==3 &&
             ((IDictionary)Read(Read(session,"secondary"),"members")).Count==3,"two crews");
@@ -154,6 +194,9 @@ public class FleetCheck : MonoBehaviour
         Call(session,"LateUpdate");
         Call(session,"PublishWorld");
         var snapshot=wire.last;
+        var encoded=SteamWorld.Encode(snapshot);
+        var decoded=SteamWorld.Decode(encoded,encoded.Length);
+        Check(decoded.divers.Any(p=>p.id==8 && p.heldItem==ItemDefinition.SpearId && p.armament==2),"guest spear pose in Steam packet");
         Check(snapshot.twoBoats && snapshot.divers.Count(d=>d.crew==1)==3 && snapshot.second.anchorDown==.87f &&
             snapshot.anchorDown==.1f,"two independent anchor poses");
         Check(!wire.raw.Contains("\"cargo\"") && !wire.raw.Contains("\"slots\"") && !wire.raw.Contains("\"balance\"") &&
@@ -234,6 +277,117 @@ public class FleetCheck : MonoBehaviour
         Check(root.Query<Button>().ToList().Any(b=>b.text=="Restart Tutorial"),"tutorial settings");
     }
 
+    void CheckRope(BoatPrefab boat, int tier)
+    {
+        var bell=boat.Bell;
+        var rig=new RescueLine(transform);
+        var path=(System.Collections.Generic.List<Vector3>)Read(rig,"path");
+        void Verify(Vector3 end,string test)
+        {
+            Check(path.Count>=2 && path.Count<=192 && Vector3.Distance(path.Last(),end)<.02f,"return to reel "+test);
+            for(int i=1;i<path.Count;i++)
+            {
+                int intervals=1+(int)((path[i]-path[i-1]).magnitude*22);
+                for(int j=0;j<=intervals;j++)
+                {
+                    var world=Vector3.Lerp(path[i-1],path[i],j/(float)intervals);
+                    var p=bell.Local(boat,world-Vector3.up*.8f);
+                    if(p.sqrMagnitude<4.5f*4.5f || (p.z>=3.9f && p.z<=7.32f && Mathf.Abs(p.x)<1.27f && Mathf.Abs(p.y)<1.43f))
+                    {
+                        Check(false,"rope pierced "+test+" at "+p+" segment "+i+"/"+path.Count);
+                        return;
+                    }
+                }
+            }
+        }
+        foreach(bool chamber in new[]{false,true})
+        {
+            Vector3 end=chamber ? bell.Socket(boat,true) : RescueLine.Lead(boat);
+            foreach(Vector3 pos in new Vector3[]{new(0,0,8.15f), new(-9,.02f,5.4f),new(0,0,-11),new(-5,-8,-8),new(0,-130,0)})
+            {
+                rig.Tether(boat,bell.Point(boat,pos),Quaternion.identity,true,true,chamber);
+                Verify(end,$"tier {tier} socket {chamber} from {pos}");
+                var span=path[0];
+                rig.Retract();
+                Check(path.Count>1 && (path[0]-span).sqrMagnitude>0,"reel takes up slack");
+                Verify(end,"retract "+pos);
+            }
+        }
+        rig.Dispose();
+    }
+
+    IEnumerator CheckGuidance(PlayerInventory inventory)
+    {
+        var ui=inventory.HUD;
+        Check(ui,"runtime inventory HUD");
+        if(!ui) yield break;
+        var doc=((LanternWatchMenu)Read(ui,"menu")).GetComponent<UIDocument>();
+        var bar=doc.rootVisualElement.Q("quick");
+        var guide=bar.Q("hotbar-guides");
+        var field=guide.Q<Label>("field-controls");
+        var items=guide.Q<Label>("item-controls");
+        bool menuOpen=inventory.MenuOpen;
+        inventory.MenuOpen=false;
+        var settings=doc.panelSettings;
+        var oldTarget=settings.targetTexture;
+        var previous=RenderTexture.active;
+        var start=inventory.Slots.ToArray();
+        int selected=inventory.SelectedIndex;
+        inventory.ReconcileWeapons(1,1);
+        inventory.SwapSlots(inventory.Slots.ToList().FindIndex(s=>s.Item?.Weapon==1),0);
+        inventory.SwapSlots(inventory.Slots.ToList().FindIndex(s=>s.Item?.Weapon==2),2);
+        if (inventory.SelectedIndex!=0) inventory.ToggleSlot(0);
+        inspectRide=()=>ui.Guidance("[Shift] Weights     [N] Night Vision","[LMB] Slash     [H] Heal ×2");
+        foreach(var size in new[]{(1280,720),(1366,768),(1920,1080),(2560,1440),(3840,2160),(3440,1440),(1083,757)})
+        {
+            var rt=new RenderTexture(size.Item1,size.Item2,24);
+            rt.Create();
+            settings.targetTexture=rt;
+            for(int i=0;i<5;i++) yield return null;
+            float scale=size.Item2/doc.rootVisualElement.panel.visualTree.layout.height;
+            Rect first=items.worldBound, second=field.worldBound;
+            float pixels=(bar.worldBound.yMin-first.yMax)*scale;
+            float x=Mathf.Abs(bar.worldBound.center.x-first.center.x)*scale;
+            Debug.Log($"HOTBAR {size} {scale} bar={bar.worldBound} gap={pixels} offset={x} rows={first} {second}");
+            Check(first.height>1 && second.height>1 && second.yMax<=first.yMin+.1f && first.yMax<bar.worldBound.yMin,"prompts clear slots "+size);
+            Check(x<3 && Mathf.Abs(second.center.x-bar.worldBound.center.x)*scale<3,"centered controls "+size);
+            Check(pixels>=8*scale && pixels<=13.5f*scale && (size.Item2!=1080 || pixels>=12 && pixels<=20),"scaled hotbar gap "+size);
+            if(size.Item1==1920)
+            {
+                RenderTexture.active=rt;
+                var tex=new Texture2D(850,280,TextureFormat.RGBA32,false);
+                tex.ReadPixels(new Rect(535,0,850,280),0,0);tex.Apply();
+                File.WriteAllBytes("Logs/Hotbar.png",tex.EncodeToPNG());Destroy(tex);
+                RenderTexture.active=previous;
+            }
+            settings.targetTexture=oldTarget;
+            Destroy(rt);
+        }
+        var inset=InventoryHUD.Insets(new Rect(45,25,1840,1030),new(1920,1080),new(1280,720));
+        Check(Mathf.Abs(inset.x-30)<.02f && Mathf.Abs(inset.z-16.667f)<.02f && inset.y>23,"asymmetric safe area");
+        inspectRide=null;
+        inventory.SetOpen(true);
+        for(int i=0;i<4;i++) yield return null;
+        Check(bar.worldBound.height>0 && bar.parent.ClassListContains("strip") && guide.resolvedStyle.display==DisplayStyle.None,
+            "open pack exposes draggable quick bar");
+        // Send input through the actual slot callbacks, including pointer capture
+        // and converting from panel coordinates back into the hotbar.
+        var cell=doc.rootVisualElement.Q("grid")[2];
+        var dest=bar.Query<VisualElement>(className:"slot").ToList()[0];
+        using(var ev=PointerDownEvent.GetPooled(new Event{type=EventType.MouseDown,button=0,mousePosition=cell.worldBound.center}))
+            cell.SendEvent(ev);
+        using(var ev=PointerMoveEvent.GetPooled(new Event{type=EventType.MouseDrag,button=0,mousePosition=dest.worldBound.center}))
+            cell.SendEvent(ev);
+        using(var ev=PointerUpEvent.GetPooled(new Event{type=EventType.MouseUp,button=0,mousePosition=dest.worldBound.center}))
+            cell.SendEvent(ev);
+        Check(inventory.Slots[0].Item.Weapon==2 && inventory.Slots[2].Item.Weapon==1,"pointer moves spear to first hotbar slot");
+        inventory.SetOpen(false);
+        inventory.MenuOpen=menuOpen;
+        inventory.ApplyNetworkSlots(start,selected);
+        inventory.ReconcileWeapons(0,0);
+        for(int i=0;i<3;i++) yield return null;
+    }
+
     IEnumerator Start()
     {
         if(!DiveDisplay.Active)new GameObject("QA").AddComponent<DiveDisplay>();
@@ -274,6 +428,7 @@ public class FleetCheck : MonoBehaviour
             EditorApplication.Exit(fails==0?0:1);
             yield break;
         }
+        yield return CheckGuidance(profile.GetComponent<PlayerInventory>());
         TestGuide(profile);
         int worldSeed=OceanRenderer.Active.FloorSeed;
         float Shelf(int n,float x=0) => Seafloor.ShelfCenter(worldSeed,n,x);
@@ -306,10 +461,16 @@ public class FleetCheck : MonoBehaviour
             cam.transform.position=hull.TransformPoint(position);
             cam.transform.LookAt(hull.TransformPoint(aim),file.StartsWith("Vista")?Vector3.up:hull.up);
             if(file.StartsWith("Passage")) passagePreview.Chart(cam,boat,OceanRenderer.Active,profile.Destination);
-            if(file.StartsWith("Vista"))
+            if(file.StartsWith("Vista") || file.StartsWith("Nautilus"))
             {
                 Call(OceanRenderer.Active,"LateUpdate");
                 Call(env,"LateUpdate");
+            }
+            if(file.StartsWith("Descent"))
+            {
+                Call(OceanRenderer.Active,"LateUpdate");
+                Call(env,"LateUpdate");
+                Call(OceanRenderer.Active.GetComponent<Seafloor>(),"LateUpdate");
             }
             if(file.StartsWith("Encounter"))Call(env,"LateUpdate");
             cam.Render();
@@ -321,6 +482,43 @@ public class FleetCheck : MonoBehaviour
             cam.transform.SetPositionAndRotation(p,r);cam.fieldOfView=angle;
             foreach(var part in renderers)part.enabled=true; foreach(var sign in signs)sign.enabled=true;
         }
+        var waterScene=OceanRenderer.Active;
+        var oldSeed=waterScene.FloorSeed;
+        waterScene.FloorSeed=44927;
+        int tallCount=0,shortCount=0;
+        for(int x=-5;x<=5;x++)
+        for(int z=30;z<=45;z++)
+        {
+            if(!DeepWater.Tower(waterScene,x,z,out var spire)) continue;
+            float depth=waterScene.Settings.waterLevel-spire.Top;
+            if(depth>18.01f) { shortCount++; continue; }
+            var tip=new Vector3(spire.root.x,spire.Top-2,spire.root.z);
+            Check(depth>=9.99f && DeepWater.Surface(tip)==spire.Top &&
+                DeepWater.Limit(waterScene,tip,tip+Vector3.forward*8,1,600)<=depth-5 &&
+                DeepWater.Slide(tip+Vector3.right*4.2f,Vector3.left*.25f).x>-.1f &&
+                DeepWater.ClearStone(tip,.8f).y>spire.Top,"sunlit rock clearance");
+            if(tallCount++==0)
+                Picture("DescentSun",hull.InverseTransformPoint(tip+new Vector3(9,-4,-13)),hull.InverseTransformPoint(tip+Vector3.down*2),60);
+        }
+        Check(tallCount>0 && shortCount>tallCount,"mixed shallow crowns and deep cliffs");
+        int rockCount=0;
+        for(int j=28;j<44 && rockCount<3;j++)
+        {
+            if(!DeepWater.Tower(waterScene,0,j,out var stone) || stone.layers<6) continue;
+            var mid=stone.root+Vector3.up*(stone.layers/2*14+4);
+            float cap=DeepWater.Limit(waterScene,mid,mid+Vector3.forward*8,1,600);
+            Check(cap<=waterScene.Settings.waterLevel-stone.Top-5 && cap>3.9f,"rock blocks lift at crown");
+            Check(DeepWater.Tower(waterScene,0,j,out var repeat) && repeat.root==stone.root && repeat.style==stone.style,"same stone on both peers");
+            Check(DeepWater.Slide(mid+Vector3.right*4.2f,Vector3.left*.25f).x>-.1f,"slide along basalt");
+            Check(DeepWater.Surface(mid)==stone.Top && (DeepWater.FreeWater(mid,.86f)-mid).magnitude>4.7f,
+                "anchor lands and pickups clear the new rock core");
+            Picture("Descent"+rockCount,hull.InverseTransformPoint(mid+new Vector3(-9,3.5f,-10)),hull.InverseTransformPoint(mid+new Vector3(3.5f,-3,0)),69);
+            Picture("DescentUp"+rockCount,hull.InverseTransformPoint(mid+new Vector3(6,-6.8f,-7.5f)),hull.InverseTransformPoint(mid+new Vector3(-4,1,0)),71);
+            rockCount++;
+        }
+        Check(rockCount>=2,"deep passage populated");
+        waterScene.FloorSeed=oldSeed;
+        Call(env,"LateUpdate");
         Check(OuterIsles.Passage(0)==0 && OuterIsles.Passage(580)>.25f &&
             OuterIsles.Passage(1200)>.9f && OuterIsles.Passage(10000)==1,"horizon progression");
         foreach(var vista in new[]{("Aft",5f,11f),("Inlet",36f,11.5f),("Light",550f,14f),("Beacon",550f,18.47f),
@@ -663,7 +861,22 @@ public class FleetCheck : MonoBehaviour
             predatorState.phase=CoopSession.Hunt.Circle;
             predatorState.shark=motor.View.position+motor.View.forward;
             Write(session,"wounds",0f);
-            Call(session,"UseTool",77,host,1);
+            var equipment=profile.GetComponent<PlayerInventory>();
+            var kitStart=equipment.Slots.ToArray();
+            int startSlot=equipment.SelectedIndex;
+            equipment.ReconcileWeapons(1,1);
+            equipment.ReconcileWeapons(3,4);
+            int WeaponIndex(int code)=>equipment.Slots.ToList().FindIndex(s=>s.Item && s.Item.Weapon==code);
+            Check(equipment.Slots.Count(s=>s.Item && s.Item.Weapon>0)==2 &&
+                ItemDefinition.FieldWeapon(0).Icon && ItemDefinition.FieldWeapon(1).Icon,"migrate once with icons");
+            Check(equipment.AddItem(ItemDefinition.FieldWeapon(0))==1,"reject duplicate equipment");
+            equipment.SwapSlots(WeaponIndex(1),0);
+            equipment.SwapSlots(WeaponIndex(2),1);
+            if(equipment.SelectedIndex!=0) equipment.ToggleSlot(0);
+            Call(session,"SimulateTools");
+            Check((byte)Read(host,"tool")==1,"hotbar knife");
+            Call(session,"UseTool",77,host,2);
+            Check((byte)Read(host,"tool")==1,"reject obsolete equip message");
             Call(session,"UseTool",77,host,3);
             Call(session,"UseTool",77,host,3);
             Check((float)Read(session,"wounds")==22,"host damage and attack cooldown");
@@ -672,14 +885,15 @@ public class FleetCheck : MonoBehaviour
             Check(predatorState.phase==CoopSession.Hunt.Retreat,"knife repels predator");
             Write(host,"nextSwing",0f);
             Write(host,"swing",(byte)0);
-            Call(session,"UseTool",77,host,2);
+            equipment.ToggleSlot(1);
+            Call(session,"SimulateTools");
             Call(session,"UseTool",77,host,4);
             Check((byte)Read(host,"tool")==3,"spear launch");
             Call(session,"UseTool",77,host,4);
             Check((byte)Read(host,"swing")==1,"single spear");
             Write(host,"tool",(byte)4);
             Write(host,"tip",motor.View.position+Vector3.forward);
-            Call(session,"UseTool",77,host,2);
+            Call(session,"UseTool",77,host,3);
             Check((byte)Read(host,"tool")==2,"manual recovery");
             Write(host,"tool",(byte)4);
             profile.SetExpedition(new ExpeditionProgress{knife=1,spear=1,recall=1});
@@ -693,10 +907,25 @@ public class FleetCheck : MonoBehaviour
                 visuals.SetField(item,0,Vector3.zero,Vector3.forward);
                 Call(visuals,"FieldPose",motor.View.position,motor.View.rotation,false);
                 Check(visuals.CarriedModel && visuals.CarriedModel.GetComponent<MeshFilter>().sharedMesh.vertexCount>200,"forged tool "+item);
+                var weapon=visuals.CarriedModel;
+                var forged=weapon.GetComponent<MeshFilter>().sharedMesh;
+                Check(forged.uv.Length==forged.vertexCount && weapon.GetComponent<MeshRenderer>().sharedMaterials.All(m=>m.mainTexture),"weapon UV and finishes "+item);
+                var sample=Instantiate(weapon);
+                sample.gameObject.SetActive(true);
+                Vector3 center=new(0,40,0);
+                var rotation=hull.rotation*Quaternion.Euler(0,0,22)*Quaternion.Euler(0,90,0)*Quaternion.Euler(0,0,76);
+                sample.SetPositionAndRotation(hull.TransformPoint(center)-rotation*Vector3.forward*(item==1?.15f:.22f),rotation);
+                Picture(item==1?"ReefKnife":"TideSpear",center-Vector3.forward*(item==1?.52f:1.31f),center,44);
+                sample.gameObject.SetActive(false);
+                Destroy(sample.gameObject);
             }
             visuals.SetField(0,0,Vector3.zero,Vector3.forward);
-            Write(host,"tool",(byte)0);
+            equipment.ToggleSlot(1);
             Call(session,"SimulateTools");
+            Check((byte)Read(host,"tool")==0,"hotbar unequip");
+            Check(!equipment.TakeCarriedItems().Any(s=>s.Item.Permanent) && WeaponIndex(1)==0 && WeaponIndex(2)==1,"permanent equipment survives death");
+            equipment.ApplyNetworkSlots(kitStart,startSlot);
+            equipment.ReconcileWeapons(gear.knife,gear.spear);
             sea.WeatherStart=saved;
             sea.Front=0;
             profile.SetExpedition(gear);
@@ -1039,6 +1268,8 @@ public class FleetCheck : MonoBehaviour
                 var previousPosition = body.position;
                 body.position = hull.position = new Vector3(0,previousPosition.y,Shelf(4));
                 Physics.SyncTransforms();
+                var previousTexture=rt;
+                rt=new RenderTexture(1500,900,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
                 var b = boat.Bell;
                 void Pose(float depth)
                 {
@@ -1048,13 +1279,93 @@ public class FleetCheck : MonoBehaviour
                 }
                 void Shot(string title,Vector3 from,Vector3 to,float degrees)
                     => Picture("Nautilus"+title,hull.InverseTransformPoint(b.Point(boat,from)),hull.InverseTransformPoint(b.Point(boat,to)),degrees);
+                var art=((GameObject)Read(b,"model")).transform;
+                var ironRope=(AnchorRope)Read(Read(session,"primary"),"anchorRope");
+                var linePoints=(System.Collections.Generic.List<Vector3>)Read(ironRope,"path");
+                foreach(float testDepth in new[]{5f,8.5f,12f,29f})
+                {
+                    Pose(testDepth);
+                    var iron=DivingBell.PortSide(boat,hull.position)-Vector3.up*(testDepth+12);
+                    ironRope.Update(1,0,iron);
+                    bool clear=true;
+                    float kink=0;
+                    for(int knot=1;knot<linePoints.Count-1;knot++)
+                    {
+                        var world=hull.TransformPoint(linePoints[knot]);
+                        if(DivingBell.Intersects(world,.05f))clear=false;
+                        if(world.y<hull.position.y-1 && world.y>iron.y+1)
+                            kink=Mathf.Max(kink,Vector3.Angle(linePoints[knot]-linePoints[knot-1],linePoints[knot+1]-linePoints[knot]));
+                    }
+                    Check(clear && kink<14,"anchor sweep "+testDepth+" clear "+clear+" angle "+kink);
+                }
+                Pose(5);
+                float lastWidth=0;
+                for(int mk=1;mk<=4;mk++)
+                {
+                    boat.Storage.bellPressure=boat.Storage.bellLowering=boat.Storage.bellRetrieval=mk-1;
+                    boat.Storage.bellGlow=mk-1;
+                    Pose(15);
+                    Check(art.localScale.x>lastWidth && art.localScale.y==1 && art.localScale.z==art.localScale.x,"wider pressure shell "+mk);
+                    lastWidth=art.localScale.x;
+                    Check(art.Find("GEO-Belt").gameObject.activeSelf==(mk>=2) &&
+                        art.Find("GEO-Ballast").gameObject.activeSelf==(mk>=3) &&
+                        art.Find("GEO-Crown").gameObject.activeSelf==(mk==4),"pressure fittings "+mk);
+                    Check(Mathf.Abs(b.Local(boat,b.Window(boat,0)-Vector3.up*.8f).magnitude-4.49f)<.01f,"scaled port "+mk);
+                    Check(art.Find("GEO-Optic2").gameObject.activeSelf==(mk>=3) &&
+                        art.Find("GEO-Reel1").gameObject.activeSelf==(mk>=2) &&
+                        art.Find("GEO-Pump3").gameObject.activeSelf==(mk==4),"rig fittings "+mk);
+                    if(mk<4)
+                    {
+                        long beforeRefit=profile.Balance;
+                        Check(!profile.CargoAction("bellUpgrade",mk) && beforeRefit==profile.Balance,"no resizing in water "+mk);
+                    }
+                    Check(DivingBell.Dry(b.Point(boat,new(3.7f,.05f,0))),"dry tier "+mk);
+                    foreach(float reach in new[]{.4f,2.65f,4.8f})
+                    {
+                        foreach(float z in new[]{-2,0,4.2f,5.8f,7.1f})
+                        {
+                            var forbidden=b.Point(boat,new(0,0,z));
+                            var safePoint=DivingBell.Outside(forbidden,reach);
+                            Check(Vector3.Distance(safePoint,forbidden)>reach && !DivingBell.Intersects(safePoint,reach-.01f),"full swept body "+mk+" "+reach+" "+z);
+                        }
+                    }
+                    var portLanding=DivingBell.PortSide(boat,b.Point(boat,Vector3.zero));
+                    Check(!DivingBell.Intersects(portLanding,1.2f),"anchor clearance "+mk);
+                    CheckRope(boat,mk);
+                    Picture("NautilusMk"+mk,hull.InverseTransformPoint(b.Point(boat,Vector3.zero)+Quaternion.Euler(0,hull.eulerAngles.y,0)*new Vector3(15,2.71f,6.66f)),
+                        hull.InverseTransformPoint(b.Point(boat,new(0,.42f,.93f))),48);
+                    Pose(5);
+                    Check(art.localScale==Vector3.one,"stowed size "+mk);
+                    var collar=new MaterialPropertyBlock();
+                    art.Find("GEO-Sleeve").GetComponent<Renderer>().GetPropertyBlock(collar);
+                    Check(collar.GetFloat("_Grade")==mk,"sleeve rating "+mk);
+                }
+                var skins=art.Find("GEO-Interior").GetComponent<Renderer>().sharedMaterials;
+                Check(skins.Any(x=>x.GetFloat("_Timber")==1 && x.GetTexture("_BaseMap") && x.GetTexture("_BumpMap")),"fleet relief maps");
                 Pose(5);
                 var deploymentSleeve=(Transform)Read(b,"sleeve");
                 Check(deploymentSleeve.localScale.y>.99f,"cinched deployment sleeve");
+                foreach(int dir in new[]{1,-1})
+                {
+                    b.Direction=dir;
+                    foreach(float depth in new[]{5.2f,7.2f,10f,12.5f,51f,123f,248f})
+                    {
+                        b.Depth=depth;
+                        Write(b,"displayedDepth",depth-dir*.37f);
+                        foreach(var localPoint in new Vector3[]{new(0,0,0),new(.25f,.03f,.52f)})
+                        {
+                            var origin=b.Point(boat,localPoint);
+                            var result=DivingBell.Outside(origin,2.8f);
+                            Check(!DivingBell.Intersects(result,2.79f) && (result-origin).magnitude>2.5f,
+                                "moving shell clearance "+dir+" depth "+depth);
+                        }
+                    }
+                }
+                b.Direction=0;
                 Pose(5.91f);
                 Check(deploymentSleeve.localScale.y>.28f && deploymentSleeve.localScale.y<.68f,"sleeve clip in transit");
                 Pose(5);
-                Shot("Stowed",new(6,0,9),new(0,1,0),46);
+                Shot("Stowed",new(3f,.52f,4.3f),new(0,.2f,0),36);
                 var console=(Transform)Read(b,"station");
                 var center=hull.InverseTransformPoint(console.position);
                 Check(((UnityEngine.UI.Text)Read(b,"statusLabel")).text==b.Status(boat) && ((UnityEngine.UI.Text)Read(b,"depthLabel")).text.Contains("5"),
@@ -1083,8 +1394,8 @@ public class FleetCheck : MonoBehaviour
                         Vector3 origin=b.Point(boat,Vector3.zero);
                         Vector3 ray=b.Point(boat,axis)-origin;
                         Check(shell.Raycast(new Ray(origin+ray*6,-ray),out var hit,3) &&
-                            Mathf.Abs(hit.distance-1.515f)<.05f,"outside shell "+sector+" at "+depth);
-                        Check(shell.Raycast(new Ray(origin,ray),out hit,5),"inside shell "+sector);
+                            Mathf.Abs(hit.distance-1.515f*ray.magnitude)<.072f,"outside shell "+sector+" at "+depth);
+                        Check(shell.Raycast(new Ray(origin,ray),out hit,5*ray.magnitude),"inside shell "+sector);
                         var start=origin+ray*6-Vector3.up*.8f;
                         var finish=origin+ray*3-Vector3.up*.8f;
                         Check(DivingBell.Reconcile(start,finish,2)==start && DivingBell.Reconcile(finish,start,1)==finish,
@@ -1115,6 +1426,37 @@ public class FleetCheck : MonoBehaviour
                 for(int k=0;k<12;k++)b.Display(boat);
                 Shot("Closed",new(2,0,11),new(0,-.12f,6),55);
                 Shot("Room",new(0,.28f,3.45f),new(0,-.15f,-2),80);
+                Shot("Market",new(2.18f,.22f,-.29f),new(3.4f,.136f,-.55f),51);
+                Shot("Medical",new(-.17f,.42f,-.52f),new(.125f,-.025f,-3.62f),59);
+                var turtle=ColossusCatalog.Load().Find("Reef");
+                var column=b.Point(boat,new(0,0,1.31f));
+                var reefCourse=new Migration{id=turtle.id,center=column,start=0,curl=1};
+                foreach(float bearing in new[]{0f,67.5f,180f,236f})
+                {
+                    reefCourse.bearing=bearing;
+                    float closest=float.PositiveInfinity;
+                    for(int j=0;j<=80;j++)
+                    {
+                        var pos=reefCourse.Point(turtle,j/80f);
+                        closest=Mathf.Min(closest,Vector3.Distance(pos,column));
+                    }
+                    Check(closest>14.8f,"reef migration clears full bell and hatch "+bearing+" at "+closest);
+                }
+                reefCourse.bearing=hull.eulerAngles.y-22.5f;
+                reefCourse.center=b.Point(boat,new(14.65f,-.8f,6.063f));
+                using(var visiting=new ColossusVisual(turtle))
+                {
+                    for(int frame=0;frame<135;frame++) visiting.Sample(reefCourse,turtle.duration*.5f,b.Window(boat,0),false);
+                    Shot("Lookout",new(2.135f,.17f,.233f),new(5.9f,.055f,2.33f),72);
+                    Shot("Glass",new(2.62f,.125f,1.072f),new(6,.18f,2.48f),65);
+                    var waterFog=RenderSettings.fogColor;
+                    float extinction=RenderSettings.fogDensity;
+                    Check(Shader.GetGlobalFloat("_BTS_Underwater")==1 && Shader.GetGlobalVector("_BTS_Air").x==1,"submerged dry view");
+                    Shot("Sea",new(4.92f,.125f,2.032f),new(8.3f,.18f,3.44f),65);
+                    Check(Shader.GetGlobalVector("_BTS_Air").w==CabinLock.Outer,"plankton mask retained outside the glass");
+                    Check(Shader.GetGlobalVector("_BTS_Air").x==0 && Mathf.Abs(extinction-RenderSettings.fogDensity)<.002f &&
+                        Vector4.Distance(waterFog,RenderSettings.fogColor)<.04f,"window matches ocean");
+                }
                 var outside=new Vector3(0,-.38f,8.3f);
                 var lockPos=new Vector3(0,-.42f,5.8f);
                 void Advance(Vector3 pos,bool held,int frames,int who=1)
@@ -1187,6 +1529,38 @@ public class FleetCheck : MonoBehaviour
                 Check(profile.AtLights && profile.CargoAction("relay",1) && profile.CargoAction("relay",2) &&
                     profile.CargoAction("relay",10) && b.Lights.under && b.Lights.beam[0]==1 && b.Lights.aim[0]==110070,"switchboard");
                 b.Display(boat);
+                var litSpots=(DiveBeam[])Read(b,"spots");
+                Check(litSpots[0].isActiveAndEnabled && !litSpots[2].isActiveAndEnabled && ((DiveBeam)Read(b,"below")).isActiveAndEnabled,"independent lamps");
+                Check(b.SetLight(boat,0),"toggle cabin lights");
+                b.Display(boat);
+                Check(!((Light)Read(b,"warm")).enabled && litSpots[0].isActiveAndEnabled,"independent room breaker");
+                Shot("Night",new(0,.28f,3.45f),new(0,-.15f,-2),80);
+                b.SetLight(boat,0);
+                b.Display(boat);
+                Check(art.GetComponentsInChildren<DiveBeam>(true).Length==6,"no duplicated searchlight cones");
+                Shot("Lit",new(11.61f,1.94f,6.42f),new(0,.36f,1.1f),45);
+                Shot("Entry",new(7.41f,2.38f,11.75f),new(0,.46f,2.25f),46);
+                Shot("Sockets",new(-2.54f,.032f,7.01f),new(-1.62f,-.21f,4.45f),36);
+                for(int circuit=0;circuit<4;circuit++)
+                {
+                    for(int pass=0;pass<3;pass++)
+                    {
+                        int next=(b.Lights.beam[circuit]+1)%3;
+                        bool toggled=b.SetLight(boat,2+circuit);
+                        b.Display(boat);
+                        var searchUnit=litSpots[circuit].GetComponent<Light>();
+                        Check(toggled && litSpots[circuit].isActiveAndEnabled==(next!=0) &&
+                            (next==0 || Mathf.Abs(searchUnit.spotAngle-(next==2 ? 24 : 47))<.1f),
+                            "searchlight "+circuit+" mode "+next);
+                    }
+                }
+                Pose(34);
+                Shot("Keel",new(-10f,-1.39f,7.61f),new(0,.31f,1.21f),43);
+                Pose(63);
+                Shot("Midnight",new(10.35f,1.41f,5.43f),new(0,.21f,1.69f),54);
+                Shot("Bridge",new(-1.26f,.276f,2.47f),new(.97f,-.16f,-2.27f),78);
+                Pose(15);
+                Shot("Switches",new(.51f,.22f,-2.09f),new(.83f,.29f,-3.31f),53);
                 Place(new Vector3(-.36f,-.43f,-1.63f));
                 for(int j=0;j<10;j++)Move(Vector2.zero);
                 motor.View.LookAt(b.Point(boat,new(-.64f,-.35f,-3.14f))+motor.View.position-motor.StationEye);
@@ -1233,6 +1607,7 @@ public class FleetCheck : MonoBehaviour
                 var rescued=b.Local(boat,motor.transform.position);
                 Check(CabinLock.InLock(rescued)&&b.Lock.water==0&&!motor.IsSwimming,"dry rescue "+rescued+" water "+b.Lock.water+" owner "+b.Lock.owner);
                 Call(vitals,"Update");
+                Check(!motor.Hooked && !motor.ChamberLine && !motor.Pulling && motor.Helpers==0,"line released on entry");
                 Check(vitals.Oxygen>11*vitals.DrainRate&&!vitals.HeadUnderwater,"replenish in airlock");
                 motor.ChamberLine=motor.Hooked=motor.ChamberEmergency=false;
                 motor.SetRescue(boat,0,0,false);
@@ -1327,6 +1702,9 @@ public class FleetCheck : MonoBehaviour
                 Pose(5);
                 boat.AnchorDown=0;
                 body.position = hull.position = previousPosition; Physics.SyncTransforms();
+                Destroy(rt);
+                rt=previousTexture;
+                Call(env,"LateUpdate");
                 Stand(0,-1.42f);
             }
             boat.ReceiveHold(JsonUtility.FromJson<BoatPrefab.Hold>(JsonUtility.ToJson(boat.Storage)));
@@ -1456,6 +1834,16 @@ public class FleetCheck : MonoBehaviour
                     body.position=hull.position=new Vector3(0,returnTo.y,Shelf(4));
                     Physics.SyncTransforms();
                     Stand(.48f,-1.88f);
+                    if(n==3)
+                    {
+                        var blocker=GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        blocker.transform.position=boat.Bell.Point(boat,new Vector3(0,-6,6));
+                        Physics.SyncTransforms();
+                        Check(!boat.Bell.Command(boat,1) && boat.Bell.Direction==0,"reject obstructed airlock deployment");
+                        blocker.GetComponent<Collider>().enabled=false;
+                        Destroy(blocker);
+                        Physics.SyncTransforms();
+                    }
                     Check(profile.CargoAction("bellMove",1),"lower Nautilus "+tag);
                     boat.Bell.Tick(boat,false);
                     Check(boat.Bell.Depth>DivingBell.Dock && boat.Bell.Out,"bell deployed "+tag);

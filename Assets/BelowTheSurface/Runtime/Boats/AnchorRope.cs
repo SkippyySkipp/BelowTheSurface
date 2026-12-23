@@ -8,6 +8,7 @@ namespace BelowTheSurface.Boats
     internal sealed class AnchorRope
     {
         readonly Transform hull, head;
+        readonly BoatPrefab vessel;
         readonly MeshRenderer source, line;
         readonly Mesh mesh;
         Vector3 stow, feed, rail, hullOffset;
@@ -20,6 +21,7 @@ namespace BelowTheSurface.Boats
 
         internal AnchorRope(BoatPrefab boat, Transform drum, Transform anchor, Material fallback, bool authored)
         {
+            vessel = boat;
             hull = boat.transform;
             head = anchor;
             hasEye = authored;
@@ -63,12 +65,12 @@ namespace BelowTheSurface.Boats
             var hull = boat.transform;
             var winch = hull.Find("Port anchor/Windlass");
             if (!winch) return Vector3.zero;
-            return Bottom(winch.position + hull.TransformVector(RailOffset + DropOffset), hull.lossyScale.y * .524f);
+            return Bottom(DivingBell.PortSide(boat,winch.position + hull.TransformVector(RailOffset + DropOffset)), hull.lossyScale.y * .524f);
         }
 
         static Vector3 Bottom(Vector3 point, float height)
         {
-            float bed = Seafloor.Height(point);
+            float bed = DeepWater.Surface(point);
             point.y = float.IsFinite(bed) ? Mathf.Min(point.y, bed + height) : point.y - 110f;
             return point;
         }
@@ -87,6 +89,8 @@ namespace BelowTheSurface.Boats
             Vector3 point = hull.TransformPoint(Vector3.Lerp(stow, clear, release));
             point += Vector3.up * (.09f * Mathf.Sin(release * Mathf.PI));
             point += (hull.forward * .11f + hull.right * .042f) * swing;
+            if (vessel.HasBell)
+                point=Vector3.Lerp(point,DivingBell.PortSide(vessel,point),release);
             if (drop > 0)
             {
                 // Keep the iron still on the bottom as the floating hull pitches.
@@ -100,6 +104,14 @@ namespace BelowTheSurface.Boats
                     float height = (hasEye ? .524f : .42f) * hull.lossyScale.y;
                     point = Vector3.Lerp(point, Bottom(point, height), drop);
                 }
+                // A saved landing can predate the bell or a wider pressure refit.
+                var clearPoint=DivingBell.PortSide(vessel,point);
+                if (clearPoint!=point && drop==1)
+                {
+                    clearPoint.y=hull.position.y;
+                    point=Bottom(clearPoint,(hasEye?.524f:.42f)*hull.lossyScale.y);
+                }
+                point=DivingBell.Outside(point,1.15f);
                 restingPoint = point;
             }
             planted = drop == 1;
@@ -138,9 +150,32 @@ namespace BelowTheSurface.Boats
             Vector3 corner = Vector3.Lerp(rail, shoulder, bend);
             Vector3 incoming = Vector3.Lerp(Vector3.right, Vector3.up, bend).normalized;
             float span = Vector3.Distance(corner, start);
-            Curve(start, start + lead * Mathf.Clamp(span * .38f, .075f, .27f) + current,
-                corner - incoming * Mathf.Max(.11f, span * .32f) + current, corner,
-                Mathf.Clamp(Mathf.CeilToInt(span / .32f), 12, 512));
+            // A fair curve between the two fittings. With the bell down, run
+            // vertically past the shell before sweeping back to the fairlead.
+            Vector3 tangent=start+lead*Mathf.Clamp(span*.28f,.075f,.27f);
+            if (vessel.HasBell && drop>0)
+            {
+                Vector3 iron=hull.TransformPoint(start), block=hull.TransformPoint(corner);
+                float depth=Mathf.Max(.01f,block.y-iron.y);
+                float open=Mathf.SmoothStep(0,1,Mathf.InverseLerp(DivingBell.Dock,DivingBell.Deployed,vessel.Bell.Depth));
+                float sweep=Mathf.Lerp(depth,Mathf.Min(depth,Mathf.Max(4,vessel.Bell.Depth-4.9f)),open);
+                var axis=Vector3.ProjectOnPlane(iron-block,Vector3.up);
+                Vector3 guide=hull.InverseTransformPoint(block+axis-Vector3.up*sweep);
+                if(depth-sweep>.05f)
+                {
+                    var rise=hull.InverseTransformVector(Vector3.up*((depth-sweep)*.32f));
+                    Curve(start,tangent+current,guide-rise+current,guide,Mathf.Clamp(Mathf.CeilToInt((depth-sweep)*2),12,384));
+                }
+                else guide=start;
+                Vector3 run=corner-guide;
+                Vector3 lower=guide==start ? Vector3.Lerp(run,hull.InverseTransformVector(Vector3.up*sweep),open)
+                    : hull.InverseTransformVector(Vector3.up*sweep);
+                Curve(guide,guide+lower*.34f+current,corner-run*.32f+current,corner,
+                    Mathf.Clamp(Mathf.CeilToInt(run.magnitude*4),28,384));
+                incoming=(run*.32f-current).normalized;
+            }
+            else Curve(start,tangent+current,corner-incoming*Mathf.Max(.11f,span*.32f)+current,corner,
+                Mathf.Clamp(Mathf.CeilToInt(span/.32f),12,512));
             if (bend > .001f)
                 Curve(corner, corner + incoming * (.085f * bend), rail + Vector3.left * (.09f * bend), rail, 9);
             Curve(rail, rail + Vector3.right * .12f, feed + Vector3.up * .17f, feed, 18);

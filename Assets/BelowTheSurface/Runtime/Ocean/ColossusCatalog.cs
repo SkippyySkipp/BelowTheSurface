@@ -58,11 +58,49 @@ namespace BelowTheSurface.Ocean
         public string id;
         public float start, bearing, curl;
         public Vector3 center;
+        // Reef turtles have a much wider swimming envelope than the trigger
+        // on the shell. Reserve the whole lift column, even during a descent.
+        // Work in course coordinates so we can steer an entire pass to one
+        // side without snapping the head round on first contact.
+        public Vector3 SafeCenter(ColossusCatalog.Species species)
+        {
+            var ocean=OceanRenderer.Active;
+            if (!ocean) return center;
+            var frame=Quaternion.Euler(0,bearing,0);
+            var origin=center;
+            float bend=curl*species.bend, run=species.run;
+            float slope=2*bend/run;
+            float reach=Mathf.Max(species.halfSpan,Mathf.Max(species.body.z*.5f+Mathf.Abs(species.center.z),species.body.x*.5f+Mathf.Abs(species.center.x)))+1.5f;
+            Vector2 Excluded(Boats.BoatPrefab vessel)
+            {
+                if (!vessel || !vessel.HasBell || (!vessel.Bell.Out && vessel.AnchorDown<=0)) return default;
+                // A disc centred slightly towards the hatch encloses the whole
+                // shell, lock and fittings at maximum span on any pressure tier.
+                Vector3 pivot=vessel.Bell.Point(vessel,new Vector3(0,0,1.31f));
+                Vector3 p=Quaternion.Inverse(frame)*(pivot-origin);
+                float reserved=(reach+8.42f)*(vessel.Bell.Out ? 1 : Mathf.Clamp01(vessel.AnchorDown));
+                if (Mathf.Abs(p.z)>run+reserved) return default;
+                float u=Mathf.Clamp(p.z/run,-1,1);
+                float dx=p.x-bend*u*u;
+                // The maximum slope of x(z) bounds the separation between
+                // samples, including the flipper sweep on a curved course.
+                float pad=reserved*Mathf.Sqrt(1+slope*slope);
+                return new Vector2(dx-pad,dx+pad);
+            }
+            Vector2 a=Excluded(ocean.Vessel), b=Excluded(ocean.OtherVessel);
+            if (a.x>b.x) (a,b)=(b,a);
+            if (a.y>=b.x) a.y=Mathf.Max(a.y,b.y);
+            else if (b.x<0) a=b;
+            if (a.x>=0 || a.y<=0) return center;
+            float shift=-a.x<a.y ? a.x-.02f : a.y+.02f;
+            return center+frame*Vector3.right*shift;
+        }
+
         public Vector3 Point(ColossusCatalog.Species species, float t)
         {
             float a = Mathf.Clamp01(t)*2-1;
             float u = a*(.74f+.26f*a*a);
-            return center + Quaternion.Euler(0,bearing,0)*new Vector3(
+            return SafeCenter(species) + Quaternion.Euler(0,bearing,0)*new Vector3(
                 curl*species.bend*u*u, species.bob*Mathf.Sin(5*a), species.run*u);
         }
         public Quaternion Facing(ColossusCatalog.Species species,float t) =>

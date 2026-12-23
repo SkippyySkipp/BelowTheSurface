@@ -87,9 +87,12 @@ namespace BelowTheSurface.Inventory
             }
         }
         internal bool FieldHeld;
+        internal byte EquippedWeapon => SelectedSlot is { IsEmpty:false } held ? held.Item.Weapon : (byte)0;
+        internal InventoryHUD HUD { get; set; }
+        private int ownedWeaponSlots;
         public bool NetEquipped => !FieldHeld && SelectedSlot?.Item?.ItemId == "fishing_net";
         // Each extra catch can be a different species. Keep legacy stacks addressable on downgrade.
-        public int SlotCapacity => Mathf.Max(slotCapacity + BackpackBonus, slots.Count);
+        public int SlotCapacity => Mathf.Max(slotCapacity + BackpackBonus + ownedWeaponSlots, slots.Count);
         public int SelectedIndex { get; private set; } = -1;
         public bool IsOpen { get; private set; }
         public InventorySlot SelectedSlot => SelectedIndex >= 0 && SelectedIndex < slots.Count ? slots[SelectedIndex] : null;
@@ -139,6 +142,8 @@ namespace BelowTheSurface.Inventory
             {
                 foreach (var starter in starterItems) if (starter.item) yield return starter.item;
                 for (int i = 0; i < 3; i++) yield return ItemDefinition.Food(i);
+                yield return ItemDefinition.FieldWeapon(0);
+                yield return ItemDefinition.FieldWeapon(1);
             }
         }
 
@@ -171,6 +176,46 @@ namespace BelowTheSurface.Inventory
             Changed?.Invoke();
         }
 
+        // Ranks are authoritative. Restore only missing items, keeping slot holes
+        // and selection stable across death, reconnects, old saves and upgrades.
+        internal bool ReconcileWeapons(int knife,int spear)
+        {
+            int mask=(knife>0?1:0)|(spear>0?2:0);
+            int count=(knife>0?1:0)+(spear>0?1:0);
+            bool dirty=ownedWeaponSlots!=count;
+            ownedWeaponSlots=count;
+            for(int i=0;i<slots.Count;i++)
+            {
+                var stack=slots[i];
+                if(stack.IsEmpty || stack.Item.Weapon==0) continue;
+                int bit=1<<(stack.Item.Weapon-1);
+                if ((mask&bit)==0)
+                {
+                    slots[i]=new InventorySlot(null,0,Array.Empty<FishCatch>());
+                    if (SelectedIndex==i) SelectedIndex=-1;
+                    dirty=true;
+                    continue;
+                }
+                mask &= ~bit;
+                if(stack.Quantity!=1 || stack.Catches.Count!=0)
+                {
+                    slots[i]=new InventorySlot(stack.Item,1,Array.Empty<FishCatch>());
+                    dirty=true;
+                }
+            }
+            for(int i=0;i<2;i++)
+            {
+                if((mask&(1<<i))==0) continue;
+                int empty=slots.FindIndex(s=>s.IsEmpty);
+                var item=new InventorySlot(ItemDefinition.FieldWeapon(i),1,Array.Empty<FishCatch>());
+                if(empty>=0) slots[empty]=item;
+                else slots.Add(item);
+                dirty=true;
+            }
+            if(dirty) Changed?.Invoke();
+            return dirty;
+        }
+
         internal void RestoreNet()
         {
             if (slots.Exists(s => !s.IsEmpty && s.Item.ItemId == "fishing_net")) return;
@@ -186,9 +231,9 @@ namespace BelowTheSurface.Inventory
 
         internal InventorySlot[] TakeCarriedItems()
         {
-            var carried = slots.FindAll(slot => !slot.IsEmpty && slot.Item.ItemId != "fishing_net").ToArray();
+            var carried = slots.FindAll(slot => !slot.IsEmpty && !slot.Item.Permanent).ToArray();
             for (int i = 0; i < slots.Count; i++)
-                if (!slots[i].IsEmpty && slots[i].Item.ItemId != "fishing_net")
+                if (!slots[i].IsEmpty && !slots[i].Item.Permanent)
                     slots[i] = new InventorySlot(null, 0, Array.Empty<FishCatch>());
             SelectedIndex = -1;
             Changed?.Invoke();
@@ -258,6 +303,7 @@ namespace BelowTheSurface.Inventory
 
         internal void RemoveOne(InventorySlot slot)
         {
+            if (slot.IsEmpty || slot.Item.Permanent) return;
             slot.Remove(1);
             if (slot == SelectedSlot && slot.IsEmpty) SelectedIndex = -1;
             Changed?.Invoke();
@@ -287,7 +333,7 @@ namespace BelowTheSurface.Inventory
 
         private int Add(ItemDefinition item, int amount, FishCatch? specimen)
         {
-            if (item == null || IsOxygenItem(item) || amount <= 0) return amount;
+            if (item == null || item.Weapon!=0 || IsOxygenItem(item) || amount <= 0) return amount;
             int overflow = item.IsFish ? Mathf.Clamp(amount - Mathf.Max(0, FishCapacity - FishCount), 0, amount) : 0;
             if (item.IsFood) overflow = Mathf.Clamp(amount - Mathf.Max(0, FoodLimit - FoodCount), 0, amount);
             int remaining = amount - overflow;

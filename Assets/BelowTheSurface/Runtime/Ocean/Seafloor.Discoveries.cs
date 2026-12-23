@@ -24,6 +24,21 @@ namespace BelowTheSurface.Ocean
         {
             readonly Dictionary<Vector3Int, Site> candidates = new();
             readonly Dictionary<Vector3Int, Site> resolved = new();
+            readonly Dictionary<Vector2Int, DeepWater.Stack> spires = new();
+            float spireCoverage,sunlitChance;
+            internal bool Tower(OceanRenderer owner,int x,int z,out DeepWater.Stack stone)
+            {
+                if (seed!=owner.FloorSeed || water!=owner.Settings.waterLevel) Reset(owner);
+                if (sunlitChance!=owner.Settings.sunlitSpireChance || spireCoverage!=owner.Settings.spireCoverage || spires.Count>=512)
+                {
+                    sunlitChance=owner.Settings.sunlitSpireChance;
+                    spireCoverage=owner.Settings.spireCoverage;
+                    spires.Clear();
+                }
+                var key=new Vector2Int(x,z);
+                if (!spires.TryGetValue(key,out stone)) spires[key]=stone=DeepWater.PlaceTower(owner,x,z);
+                return stone.layers>0;
+            }
             int seed;
 
             // Physics, anchor and fish queries repeatedly visit the same 2 m vertices.
@@ -51,6 +66,7 @@ namespace BelowTheSurface.Ocean
             {
                 seed = owner.FloorSeed;
                 water = owner.Settings.waterLevel;
+                spires.Clear();
                 candidates.Clear();
                 resolved.Clear();
                 System.Array.Clear(vertices,0,vertices.Length);
@@ -163,7 +179,7 @@ namespace BelowTheSurface.Ocean
             return dx * dx + dz * dz;
         }
 
-        static Site At(OceanRenderer owner, float x, float z, int layer) =>
+        internal static Site At(OceanRenderer owner, float x, float z, int layer) =>
             owner.Discoveries.Get(owner, new Vector3Int(Mathf.FloorToInt(x / Width), layer, Mathf.FloorToInt(z / Width)));
 
         internal static bool Reserved(OceanRenderer owner, float x, float z, int layer, float radius)

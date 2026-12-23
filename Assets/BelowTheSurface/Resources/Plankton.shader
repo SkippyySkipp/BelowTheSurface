@@ -38,6 +38,7 @@ Shader "BelowTheSurface/Plankton"
                 half3 scattered = beam * exp2(-d * d * unity_FogParams.x * unity_FogParams.x);
                 o.tint.rgb += scattered * 1.35;
                 o.tint.a *= 1 + 1.4 * saturate(scattered.g);
+                if (ExcludePlankton(world)) o.tint.a = 0;
                 return o;
             }
             half4 Frag(Output i):SV_Target

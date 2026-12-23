@@ -78,3 +78,33 @@
 #quick .vacant .icon { width: 14px; height: 2px; background-color: var(--hairline); }
 #quick .separator { margin: 0; height: 34px; }
 
+
+/* Outside normal flow so new controls cannot resize or cover the bar. */
+#hotbar-guides {
+    position: absolute;
+    align-items: center;
+    -unity-text-align: middle-center;
+    -unity-font-style: normal;
+}
+#hotbar-guides Label {
+    margin: 0;
+    max-width: 100%;
+    white-space: normal;
+    -unity-text-align: middle-center;
+}
+#item-controls {
+    color: rgb(255,217,145);
+    background-color: rgba(5,23,36,.82);
+    font-size: 17px;
+    padding: 4px 10px;
+}
+#field-controls {
+    font-size: 12px;
+    color: white;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #090b11;
+    padding: 1px 6px 3px;
+}
+#backpack #quick { position: relative; bottom: auto; margin-left: 16px; }
+#backpack #quick .slot { height: 52px; width: 66px; }
+#backpack #quick .icon { height: 36px; width: 36px; }

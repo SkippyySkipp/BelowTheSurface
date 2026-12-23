@@ -377,6 +377,7 @@ namespace BelowTheSurface.Ocean
             var ocean=OceanRenderer.Active;
             if (!ocean) return point;
             float pad=.14f+length*.62f;
+            point=DeepWater.ClearStone(point,pad);
             Avoid(ocean.Vessel,ref point,pad);
             Avoid(ocean.OtherVessel,ref point,pad);
             return point;
@@ -388,30 +389,8 @@ namespace BelowTheSurface.Ocean
             var root=boat.transform;
             var offset=point-root.position;
             if (Mathf.Abs(offset.x)>28+pad || Mathf.Abs(offset.z)>28+pad) return;
-            if (boat.HasBell && Mathf.Abs(offset.y+boat.Bell.Depth)<5.8f+pad)
-            {
-                var bell=boat.Bell;
-                // Local() measures from a player's feet, while swimmers are centred on their mesh.
-                var p=bell.Local(boat,point-Vector3.up*.8f);
-                float open=Mathf.SmoothStep(0,1,Mathf.InverseLerp(5,12,bell.Depth));
-                float r=Mathf.Lerp(1.25f,4.88f,open)+pad;
-                if(Mathf.Abs(p.y)>Mathf.Lerp(.53f,4.88f,open)+pad) r=0;
-                bool inside=p.sqrMagnitude<r*r;
-                if (inside)
-                {
-                    var axis=new Vector2(p.x,p.z);
-                    if(axis.sqrMagnitude<.0001f) axis=Vector2.right;
-                    axis=axis.normalized*Mathf.Sqrt(r*r-p.y*p.y);
-                    p.x=axis.x;
-                    p.z=axis.y;
-                }
-                if (open>.53f && p.z>3-pad && p.z<7.94f+pad && Mathf.Abs(p.y)<1.85f+pad && Mathf.Abs(p.x)<1.65f+pad)
-                {
-                    p.x=Mathf.Sign(p.x)*(1.65f+pad);
-                    inside=true;
-                }
-                if(inside) point=bell.Point(boat,p);
-            }
+            // Include the complete tail stroke and dorsal fins, even on player-sized catches.
+            Boats.DivingBell.KeepClear(boat,ref point,Mathf.Max(.38f,pad*1.53f));
             if(offset.y < -2.4f-pad) return;
             var local=root.InverseTransformPoint(point);
             float margin=pad/root.lossyScale.x;
@@ -432,11 +411,29 @@ namespace BelowTheSurface.Ocean
             }
         }
 
+        static void SwimTo(Fish f,Vector3 goal,Vector3 facing,float speed)
+        {
+            if (f.body.gameObject.activeSelf && (goal-f.body.position).sqrMagnitude<1024)
+                goal=Boats.DivingBell.Swim(f.body.position,goal,.24f+f.length,
+                    Mathf.Max(speed,Mathf.Abs(f.speed))*Time.deltaTime,ref facing);
+            f.body.SetPositionAndRotation(ClearWater(goal,f.length),Quaternion.LookRotation(facing));
+        }
+
         private void Update()
         {
             foreach (var drop in drops)
             {
-                if (!drop.body || !drop.stack.Item.IsFish) continue;
+                if (!drop.body) continue;
+                if (!Replica)
+                {
+                    var safe=DeepWater.FreeWater(drop.body.position,DropLength(drop.stack)+.45f);
+                    if (safe!=drop.body.position)
+                    {
+                        drop.body.SetParent(transform,true);
+                        drop.body.position=safe;
+                    }
+                }
+                if (!drop.stack.Item.IsFish) continue;
                 float angle = Time.time * 6f + drop.id;
                 float beat = Mathf.Max(0f, Mathf.Sin(angle));
                 if (beat == 0 && Mathf.Sin(angle - Time.deltaTime * 6f) > 0)
@@ -473,7 +470,7 @@ namespace BelowTheSurface.Ocean
                     var radialOffset = new Vector3(Mathf.Sin(f.angle), 0, Mathf.Cos(f.angle));
                     var spot = f.summonPoint + radialOffset * .65f;
                     spot.y = Mathf.Max(spot.y, Seafloor.Height(spot) + f.length * .55f);
-                    f.body.SetPositionAndRotation(ClearWater(spot,f.length), Quaternion.LookRotation(Vector3.Cross(Vector3.up, radialOffset)));
+                    SwimTo(f,spot,Vector3.Cross(Vector3.up, radialOffset),4);
                     if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + f.angle), 0);
                     continue;
                 }
@@ -587,7 +584,7 @@ namespace BelowTheSurface.Ocean
                     if (f.reroll || !f.model) BindSpecies(f, PelagicCatalog.Roll(f.pelagicBand, random));
                     Approach(f, eye, ref position, ref tangent, time, sea);
                 }
-                f.body.SetPositionAndRotation(ClearWater(position,f.length), Quaternion.LookRotation(tangent + Vector3.up * (.15f * Mathf.Cos(time * .8f + a * 3))));
+                SwimTo(f,position,tangent+Vector3.up*(.15f*Mathf.Cos(time*.8f+a*3)),f.returning ? feedingSpeed : 2);
                 if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + a), 0);
                 if (!f.body.gameObject.activeSelf) f.body.gameObject.SetActive(true);
             }
@@ -785,7 +782,7 @@ namespace BelowTheSurface.Ocean
                 if (!mirroredDrops.TryGetValue(pose.id, out var drop)) continue;
                 while (cursor < from.Length && from[cursor].id < pose.id) cursor++;
                 var start = cursor < from.Length && from[cursor].id == pose.id ? from[cursor] : pose;
-                drop.body.SetPositionAndRotation(Vector3.Lerp(start.point, pose.point, t),
+                drop.body.SetPositionAndRotation(DeepWater.FreeWater(Vector3.Lerp(start.point, pose.point, t),pose.length+.45f),
                     Quaternion.Slerp(start.rotation, pose.rotation, t));
             }
         }
@@ -811,6 +808,7 @@ namespace BelowTheSurface.Ocean
                 }
                 else point.y = WaterHeightSampler.Sample(point).height - .18f;
             }
+            if (Boats.DivingBell.Sheltered(eye.position) || Boats.DivingBell.Intersects(point,fish.length+.45f)) return false;
             SpawnDrop(new InventorySlot(slot.Item, 1, fish), point, rotation, parent);
             inventory.DropOneFish();
             return true;
@@ -841,6 +839,8 @@ namespace BelowTheSurface.Ocean
         private void SpawnDrop(InventorySlot stack, Vector3 point, Quaternion rotation, Transform parent)
         {
             point.y = Mathf.Max(point.y, Seafloor.Height(point) + .16f);
+            Vector3 clear=DeepWater.FreeWater(point,DropLength(stack)+.45f);
+            if (clear!=point) { point=clear; parent=transform; }
             var body = CreateDropBody(stack.Item, DropLength(stack));
             body.SetPositionAndRotation(point, rotation);
             body.SetParent(parent, true);

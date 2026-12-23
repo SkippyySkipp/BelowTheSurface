@@ -15,6 +15,7 @@ namespace BelowTheSurface.Boats
         readonly Dictionary<string, Material> palette = new();
         MaterialPropertyBlock block;
         Shader shader;
+        Material hullPaint;
         float displayedDepth, previousPack = -1, innerZip, outerZip;
         bool missing;
         static readonly int Pack = Shader.PropertyToID("_Pack"), Zip = Shader.PropertyToID("_Zip");
@@ -27,14 +28,26 @@ namespace BelowTheSurface.Boats
             if (name.StartsWith("Glass") || name.StartsWith("Water"))
             {
                 bool surface = name.StartsWith("Water");
-                tint.a = surface ? .63f : .32f;
+                tint.a = surface ? .63f : .22f;
+                if (name == "Glass_174B61") mat.SetFloat("_Pane",1);
                 mat.SetFloat("_Write", 0);
                 mat.SetFloat("_Water", surface ? 1 : 0);
                 mat.renderQueue = surface ? 3001 : 3000;
             }
             mat.SetColor("_BaseColor", tint);
-            mat.SetFloat("_Weave", name.StartsWith("Weave") ? 1 : 0);
-            mat.SetFloat("_Glow", name.StartsWith("Glow") ? 1.32f : 0);
+            if (name.StartsWith("Paint") && hullPaint)
+            {
+                mat.SetFloat("_Paint",1);
+                mat.SetTexture("_BaseMap",hullPaint.GetTexture("_BaseMap"));
+                mat.SetTexture("_BumpMap",hullPaint.GetTexture("_BumpMap"));
+            }
+            mat.SetFloat("_Weave",name.Contains("Weave") ? 1 : 0);
+            mat.SetFloat("_Timber",name.Contains("Timber") ? 1 : 0);
+            mat.SetFloat("_Metal",name.Contains("Brass") ? 1 : 0);
+            mat.SetFloat("_Line",name.StartsWith("Line") ? 1 : 0);
+            mat.SetFloat("_Monitor",name.StartsWith("Monitor") ? 1 : 0);
+            mat.SetFloat("_Bulb",name.StartsWith("Lens") ? 1 : name.StartsWith("Keel") || name=="Glow_FFF2BA" ? 2 : 0);
+            mat.SetFloat("_Glow", name.StartsWith("Lens") ? 2.4f : name.StartsWith("Glow") ? 1.32f : 0);
             palette.Add(name, mat);
             return mat;
         }
@@ -281,8 +294,45 @@ namespace BelowTheSurface.Boats
             plug.enabled=false;
         }
 
-        void Assemble()
+        // Columns correspond to pressure, lowering, retrieval and illumination.
+        // Cache the authored mesh roots once. Folding still updates inactive renderers.
+        readonly Transform[,] modules = new Transform[4,3];
+        readonly int[] installedTiers = new int[4];
+        void InstallModules(Transform root)
         {
+            string[] shells = { "Belt","Ballast","Crown" };
+            for (int i=0;i<3;i++)
+            {
+                modules[0,i]=root.Find("GEO-"+shells[i]);
+                modules[1,i]=root.Find("GEO-Pump"+(i+1));
+                modules[2,i]=root.Find("GEO-Reel"+(i+1));
+                modules[3,i]=root.Find("GEO-Optic"+(i+1));
+            }
+            System.Array.Fill(installedTiers,-1);
+        }
+
+        void FitModules(BoatPrefab boat)
+        {
+            for (int track=0;track<4;track++)
+            {
+                int count=track==3 ? boat.UnderLevel : boat.HabitatTier(track)-1;
+                if (installedTiers[track]==count) continue;
+                for (int i=0;i<3;i++) modules[track,i].gameObject.SetActive(i<count);
+                installedTiers[track]=count;
+                if (track==0)
+                {
+                    block.Clear();
+                    block.SetFloat("_Grade",count+1);
+                    sleeve.GetComponent<Renderer>().SetPropertyBlock(block);
+                    block.Clear();
+                }
+            }
+        }
+
+        void Assemble(BoatPrefab boat)
+        {
+            var source = boat.RiggingSource;
+            hullPaint = source ? source.sharedMaterial : null;
             var asset = Resources.Load<GameObject>("DiveBell/Nautilus");
             shader = Resources.Load<Shader>("DiveBell/Pressure");
             innerRunner = Resources.Load<AnimationClip>("DiveBell/InnerRunner");
@@ -314,6 +364,7 @@ namespace BelowTheSurface.Boats
             body.isKinematic = true;
             body.useGravity = false;
             Equip();
+            InstallModules(t);
             InstallLighting();
             InstallDamage();
             innerPull = t.Find("GEO-InnerPull");
@@ -337,7 +388,7 @@ namespace BelowTheSurface.Boats
                     med ? new(1,1,2.11f) : new(1.24f,1.42f,.84f),a*Mathf.Rad2Deg);
             }
             solids = System.Array.FindAll(model.GetComponentsInChildren<Collider>(),c=>c.enabled);
-            cable = Fitting("Lift cable",PrimitiveType.Cylinder,Vector3.zero,Vector3.one,"Gear_192737");
+            cable = Fitting("Lift cable",PrimitiveType.Cylinder,Vector3.zero,Vector3.one,"Line_192737");
             water = Fitting("Lock waterline",PrimitiveType.Cube,Vector3.zero,new(2.24f,.017f,2.96f),"Water_38BED9");
             indicators = new Renderer[4];
             for(int i=0;i<4;i++)
@@ -355,16 +406,23 @@ namespace BelowTheSurface.Boats
                 if (model) Dispose();
                 return;
             }
-            if (!model && !missing) Assemble();
+            if (!model && !missing) Assemble(boat);
             if (!model) return;
             Panel(boat);
             displayedDepth = Direction == 0 ? Depth : Mathf.Lerp(displayedDepth, Depth, 1-Mathf.Exp(-22*Time.deltaTime));
             Vector3 center = Center(boat, displayedDepth);
             model.transform.SetPositionAndRotation(center,Heading(boat));
             float pack = 1 - Mathf.InverseLerp(Dock, Deployed, displayedDepth);
+            FitModules(boat);
+            float width = Span(boat,displayedDepth);
+            var scale = new Vector3(width,1,width);
+            if (model.transform.localScale != scale)
+            {
+                model.transform.localScale=scale;
+                mount.localScale=new Vector3(1/width,1,1/width);
+            }
             mount.position = boat.transform.position - Vector3.up*.48f;
             Effects(boat);
-            UpdateLighting(boat);
             if (previousPack != pack || innerZip != Lock.inner || outerZip != Lock.outer)
             {
                 float speed = Time.deltaTime * Mathf.Max(2, 2/boat.unzipSeconds);
@@ -403,6 +461,7 @@ namespace BelowTheSurface.Boats
             // Pressure.shader collapses the airlock first. Keep the shell solid throughout travel.
             envelope.enabled = pack < .978f;
             plug.enabled = !expanded && envelope.enabled;
+            UpdateLighting(boat);
             DamageEffects(boat,pack);
             innerDoor.enabled = expanded && (!Ready || Lock.inner < 1 || Lock.closing);
             outerDoor.enabled = expanded && !Wreck && (!Ready || Lock.outer < 1 || Lock.closing);
@@ -417,13 +476,12 @@ namespace BelowTheSurface.Boats
             var eye = center + Vector3.up * (7.9f*Mathf.Lerp(1,.092f,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.05f,1,pack))));
             var top = mount.position - Vector3.up*.32f;
             cable.transform.SetPositionAndRotation((top+eye)*.5f,Quaternion.FromToRotation(Vector3.up,top-eye));
-            cable.transform.localScale = new Vector3(.076f, Vector3.Distance(top,eye)*.5f,.076f);
+            cable.transform.localScale = new Vector3(.076f/width, Vector3.Distance(top,eye)*.5f,.076f/width);
         }
 
         internal void Dispose()
         {
             if (envelope) Object.Destroy(envelope.sharedMesh);
-            if (beamMesh) Object.Destroy(beamMesh);
             cabins.Remove(this);
             if (model) Object.Destroy(model);
             if (station) Object.Destroy(station.gameObject);

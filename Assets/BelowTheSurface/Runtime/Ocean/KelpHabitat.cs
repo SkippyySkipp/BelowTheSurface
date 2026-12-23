@@ -76,7 +76,13 @@ namespace BelowTheSurface.Ocean
             if (!float.IsFinite(bottom) || sea-bottom <= column.topDepth) return false;
             if (Seafloor.Reserved(ocean,column.centre.x,column.centre.y,0,1.2f)) return false;
             float t = ocean.Biomes.Blend(sea-bottom,out var a,out var b);
-            return (column.seed & 65535u)/65536f < Mathf.Lerp(a.kelp,b.kelp,t);
+            float growth=Mathf.Lerp(a.kelp,b.kelp,t);
+            // Narrow, seed-specific kelp corridors throw long silhouettes
+            // between shelves, leaving most of the deep basins open.
+            if(sea-bottom>62 && Unit(Hash(x:Floor(column.centre.x),z:Floor(column.centre.y),salt:ocean.FloorSeed))<.16f)
+                growth=Mathf.Max(growth,.29f);
+            return (column.seed & 65535u)/65536f < growth;
+            static int Floor(float coord)=>Mathf.FloorToInt(coord/CellSize);
         }
 
         public static int Variant(Column column, int segment)

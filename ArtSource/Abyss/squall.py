@@ -48,6 +48,43 @@ for i in range(8):
     for j in range(i+1):
         x=120-(i*11)+j*22
         d.rectangle((x,183,x+15,193),brass)
+ elif i in (4,5):
+    # Separate silhouettes at hotbar size. Measurements in blade space.
+    from math import sqrt
+    def p(u,v):return (128+(u+v)/sqrt(2),128+(v-u)/sqrt(2))
+    def facet(c,*points):d.polygon([p(*q) for q in points],c)
+    def band(a,b,w,c):facet(c,(a,-w),(b,-w),(b,w),(a,w))
+    sea='#115671'; gold='#cf752e'; shine='#fff2b1'
+    if i==4:
+        facet(dark,(-34,-31),(62,-34),(153,-20),(97,22),(60,34),(-34,34))
+        facet(foam,(-31,-24),(61,-27),(139,-16),(92,15),(58,27),(-31,27))
+        facet('#64a6c4',(-31,2),(65,0),(139,-16),(92,15),(58,27),(-31,27))
+        facet(sea,(-27,-8),(89,-9),(38,6),(-27,10))
+        facet(jade,(-25,-4),(56,-6),(-25,5))
+        for a in range(6,49,13):facet(dark,(a,30),(a+3,20),(a+10,30))
+        base=-32
+    else:
+        base=36
+        for s in [-1,1]:
+            facet(dark,(23,56*s),(62,43*s),(103,16*s),(85,0),(60,18*s))
+            facet(foam,(40,45*s),(61,36*s),(92,13*s),(71,18*s))
+        facet(dark,(22,-21),(77,-29),(158,0),(77,29),(22,21))
+        facet(foam,(24,-15),(76,-21),(146,0),(76,21),(24,15))
+        facet('#559bba',(24,0),(146,0),(76,21),(24,15))
+        facet(sea,(27,-7),(98,0),(27,7))
+        facet(jade,(32,-3),(80,0),(32,4))
+    w=20 if i==4 else 13
+    band(-141,base,w+5,dark)
+    band(-135,base,w,sea)
+    band(-135,base,w-7,jade)
+    for k in range(-117,base-9,14):
+        facet(dark,(k,-w),(k+8,-w),(k+1,w),(k-7,w))
+    for lo,hi in [(-143,-119),(base-25,base-7)]:
+        band(lo-4,hi+4,w+6,dark);band(lo,hi,w+1,gold);band(lo,hi-6,w+1,brass);band(lo+1,lo+5,w+1,shine)
+    r=48 if i==4 else 27
+    band(base-10,base+12,r+6,dark);band(base-5,base+6,r,brass);band(base+2,base+6,r,shine)
+    d.ellipse((*p(base,-12)[:1],p(base,-12)[1],*p(base,12)),dark)
+    d.ellipse((*p(base,-7),*p(base,7)),jade)
  else:
     if i==7:
         d.arc((18,21,234,237),20,317,jade,15)
