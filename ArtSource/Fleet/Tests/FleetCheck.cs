@@ -395,6 +395,16 @@ public class FleetCheck : MonoBehaviour
         var snapshot=wire.last;
         var encoded=SteamWorld.Encode(snapshot);
         var decoded=SteamWorld.Decode(encoded,encoded.Length);
+        var invalid=SteamWorld.Decode(encoded,encoded.Length);
+        invalid.dive.shark=new Vector3(float.NaN,0,0);
+        bool rejectedBounds=false;
+        try
+        {
+            var packet=SteamWorld.Encode(invalid);
+            SteamWorld.Decode(packet,packet.Length);
+        }
+        catch(System.IO.InvalidDataException){rejectedBounds=true;}
+        Check(rejectedBounds,"non-finite predator position rejected before rendering");
         var compressed=SteamWorld.Pack(encoded);
         Debug.Log("FLEET compressed "+encoded.Length+" to "+compressed.Length);
         var unpacked=SteamWorld.Decode(compressed,compressed.Length);

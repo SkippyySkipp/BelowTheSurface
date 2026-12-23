@@ -16,8 +16,18 @@ namespace BelowTheSurface.Multiplayer
 
         private static void Put(this BinaryWriter w, Vector3 p) { w.Write(p.x); w.Write(p.y); w.Write(p.z); }
         private static void Put(this BinaryWriter w, Quaternion q) { w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w); }
-        private static Vector3 Point(this BinaryReader r) => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-        private static Quaternion Rotation(this BinaryReader r) => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+        private static Vector3 Point(this BinaryReader r)
+        {
+            var point=new Vector3(r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+            if(!float.IsFinite(point.sqrMagnitude))throw new InvalidDataException("Non-finite world vector");
+            return point;
+        }
+        private static Quaternion Rotation(this BinaryReader r)
+        {
+            var rotation=new Quaternion(r.ReadSingle(),r.ReadSingle(),r.ReadSingle(),r.ReadSingle());
+            if(!float.IsFinite(Quaternion.Dot(rotation,rotation)))throw new InvalidDataException("Non-finite world rotation");
+            return rotation;
+        }
 
         // The relay keeps the returned packet. Only reuse the encoder's staging area.
         [ThreadStatic] static MemoryStream scratch;
@@ -220,6 +230,8 @@ namespace BelowTheSurface.Multiplayer
             {
                 s.migration.center=r.Point(); s.migration.start=r.ReadSingle();
                 s.migration.bearing=r.ReadSingle(); s.migration.curl=r.ReadSingle();
+                if(!float.IsFinite(s.migration.start+s.migration.bearing+s.migration.curl))
+                    throw new InvalidDataException("Non-finite migration course");
             }
             int limit=LegendHunt.All.Length+(s.visitor==0?0:1);
             s.guardians=new GuardianPose[r.Count(limit)];
@@ -314,7 +326,9 @@ namespace BelowTheSurface.Multiplayer
                     !float.IsFinite(p.yaw) || !float.IsFinite(p.pitch)) throw new InvalidDataException();
             foreach (var f in s.fish)
                 if (f.index < 0 || !float.IsFinite(f.point.sqrMagnitude) || !float.IsFinite(f.yaw) ||
-                    !float.IsFinite(f.length)) throw new InvalidDataException();
+                    !float.IsFinite(f.length*f.length) || f.length<=0) throw new InvalidDataException();
+            foreach(var drop in s.drops)
+                if(!float.IsFinite(drop.length*drop.length) || drop.length<0)throw new InvalidDataException();
             return s;
         }
     }

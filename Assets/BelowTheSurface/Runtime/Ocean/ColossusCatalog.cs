@@ -11,7 +11,7 @@ namespace BelowTheSurface.Ocean
         public class Species
         {
             public string id, title, fieldNote;
-            internal string Rig => source??id;
+            internal string Rig => string.IsNullOrEmpty(source) ? id : source;
             internal string source;
             internal int pattern;
             internal Color crest;

@@ -17,7 +17,7 @@ namespace BelowTheSurface.Player
         private Label steamStatus;
         private Button hostButton, joinButton, acknowledge;
         private SteamDiveLobby steam;
-        private VisualElement modes,freeMenu,credits,racePage,conditions;
+        private VisualElement modes,freeMenu,credits;
         private Label slotStatus;
         private bool launching, restoring;
         private string returnMessage;
@@ -98,11 +98,14 @@ namespace BelowTheSurface.Player
             slotStatus=saves.Q<Label>("slot-status");
             slotStatus.enableRichText=false;
             var title=saves.Q<Label>("slot-title");
+            var start=saves.Q<Button>("new-competition");
+            var worldsHeading=saves.Q<Label>("worlds-heading");
             var more=saves.Q<Button>("more-saves");
             var back=saves.Q<Button>("save-back");
             var rows=new[]{saves.Q<Button>("slot0"),saves.Q<Button>("slot1"),saves.Q<Button>("slot2")};
             var slots=new List<int>(DiveDisplay.WorldSlots.Length);
             int page=0,pendingSlot=-1;
+            int newCompetitionSlot=-1;
             bool recovering=false;
             Voyage? selection=null;
 
@@ -120,7 +123,20 @@ namespace BelowTheSurface.Player
             void RefreshSaves()
             {
                 slots.Clear();
-                if(selection.HasValue)
+                bool competition=selection==Voyage.Competitive && !recovering;
+                newCompetitionSlot=-1;
+                if(competition)
+                {
+                    foreach(int slot in DiveDisplay.WorldSlots)
+                        if(DiveDisplay.HasWorld(slot) && DiveDisplay.SavedMode(slot)==(int)Voyage.Competitive &&
+                            DiveDisplay.SupportsMode(slot,(int)Voyage.Competitive))slots.Add(slot);
+                    for(int i=0;i<3;i++)
+                    {
+                        int slot=DiveDisplay.SlotForMode((int)Voyage.Competitive,i);
+                        if(!DiveDisplay.HasWorld(slot)){newCompetitionSlot=slot;break;}
+                    }
+                }
+                else if(selection.HasValue)
                 {
                     for(int i=0;i<3;i++)slots.Add(DiveDisplay.SlotForMode((int)selection.Value,i));
                 }
@@ -132,6 +148,9 @@ namespace BelowTheSurface.Player
                 if(page*3>=slots.Count)page=0;
                 int pages=(slots.Count+2)/3;
                 title.text=recovering?"Recover host save":selection.HasValue?Caption(selection.Value):"Continue a save";
+                start.EnableInClassList("hidden",!competition);
+                start.SetEnabled(newCompetitionSlot>=0);
+                worldsHeading.EnableInClassList("hidden",!competition);
                 more.EnableInClassList("hidden",pages<2);
                 more.text=$"More saves   ·   {page+1} / {pages}";
                 for(int i=0;i<rows.Length;i++)
@@ -142,9 +161,17 @@ namespace BelowTheSurface.Player
                     if(index>=slots.Count)continue;
                     int slot=slots[index];
                     bool used=DiveDisplay.HasWorld(slot);
-                    button.text=recovering ? SlotName(slot)+(used?"   ·   In use":"") :
+                    int worldIndex=System.Array.IndexOf(DiveDisplay.WorldSlots,slot);
+                    button.text=competition ? $"World {worldIndex%3+1}"+(worldIndex<3?"   ·   Original save":"") :
+                        recovering ? SlotName(slot)+(used?"   ·   In use":"") :
                         used ? SlotName(slot) : $"New game   ·   Save {i+1}";
                     button.SetEnabled(!recovering || !used);
+                }
+                if(competition)
+                {
+                    slotStatus.text=newCompetitionSlot<0?"All world slots are used. Right-click a world to delete it.":
+                        slots.Count==0?"No saved worlds yet.":"Right-click a world to delete it.";
+                    return;
                 }
                 slotStatus.text=recovering?"Choose an empty slot matching the backup.":
                     slots.Count==0?"No saved games yet. Choose Story Mode to start.":
@@ -185,29 +212,12 @@ namespace BelowTheSurface.Player
             root.Q<Button>("continue").clicked+=()=>Choose(null,modes);
             root.Q<Button>("story").clicked+=()=>Choose(Voyage.Story,modes);
             root.Q<Button>("cooperative").clicked+=()=>Choose(Voyage.Cooperative,freeMenu);
-            racePage=root.Q("race");
-            conditions=root.Q("conditions-page");
-            root.Q<Button>("competitive").clicked+=()=>Show(racePage);
-            root.Q<Button>("conditions").clicked+=()=>Show(conditions);
-            root.Q<Button>("conditions-back").clicked+=()=>Show(racePage);
-            root.Q<Button>("race-back").clicked+=()=>Show(freeMenu);
-            var rules=new RaceRules();
-            void Cycle(string id,string[] captions,System.Action<int> set)
+            root.Q<Button>("competitive").clicked+=()=>Choose(Voyage.Competitive,freeMenu);
+            start.clicked+=()=>
             {
-                var b=root.Q<Button>(id);
-                int index=0;
-                b.text=captions[0];
-                b.clicked+=()=>{index=(index+1)%captions.Length;set(index);b.text=captions[index];};
-            }
-            Cycle("score-rule",RaceRules.Titles,i=>rules.win=i);
-            Cycle("timer",new[]{"Unlimited","15 minutes","30 minutes","60 minutes"},i=>rules.minutes=new[]{0,15,30,60}[i]);
-            Cycle("cash",new[]{"Start with $0","Start with $500","Start with $2,500","Start with $10,000"},i=>rules.cash=new[]{0,500,2500,10000}[i]);
-            Cycle("teams",new[]{"Individual","Teams (up to 3 vs 3)"},i=>rules.teams=i==1);
-            Cycle("storms",new[]{"Storms · Regular","Storms · Occasional","Storms · Frequent"},i=>rules.storms=i);
-            Cycle("contact",new[]{"Friendly fire · Off","Friendly fire · On"},i=>rules.contact=i==1);
-            Cycle("rewards",new[]{"Story bonuses · Off","Story bonuses · On"},i=>rules.rewards=i==1);
-            root.Q<Button>("race-start").clicked+=()=>Choose(Voyage.Competitive,racePage);
-            root.Q<Button>("race-save").clicked+=()=>Choose(Voyage.Competitive,conditions);
+                if(selection!=Voyage.Competitive || newCompetitionSlot<0 || DiveDisplay.HasWorld(newCompetitionSlot))return;
+                OpenSlot(newCompetitionSlot);
+            };
             for (int i = 0; i < rows.Length; i++)
             {
                 int row=i;
@@ -226,44 +236,47 @@ namespace BelowTheSurface.Player
                 button.clicked += () =>
                 {
                     int index=page*3+row;
-                    if(steam.Busy || launching || restoring || index>=slots.Count)return;
-                    int slot=slots[index];
-                    bool used=DiveDisplay.HasWorld(slot);
-                    returnMessage=null;
-                    if(recovering)
-                    {
-                        if(used || !steam.Archive || !steam.Archive.CanRecover)
-                        {slotStatus.text="Recovery unavailable for this slot.";return;}
-                        restoring=true;
-                        saves.SetEnabled(false);
-                        slotStatus.text="Checking cloud backup…";
-                        steam.Archive.Recover(slot,result=>
-                        {
-                            if(!this)return;
-                            restoring=false;
-                            saves.SetEnabled(true);
-                            RefreshSaves();
-                            slotStatus.text=result;
-                        });
-                        return;
-                    }
-                    var chosen=used ? (Voyage?)DiveDisplay.SavedMode(slot) : selection;
-                    if(!chosen.HasValue || selection.HasValue && chosen!=selection ||
-                        !DiveDisplay.SupportsMode(slot,(int)chosen.Value))
-                    {
-                        RefreshSaves();
-                        slotStatus.text="Save unavailable. Check Continue a save.";
-                        return;
-                    }
-                    steam.Mode=chosen.Value;
-                    if(steam.Mode==Voyage.Competitive)
-                        steam.Rules=used?RaceRules.Read(PlayerPrefs.GetString(DiveDisplay.SlotKey(slot)+".rules")):rules;
-                    steam.SelectedSlot=slot;
-                    SteamLobbyManager.CreateLobby(steam);
-                    launching=steam.Busy;
-                    saves.SetEnabled(!launching);
-                    slotStatus.text=steam.AdmissionPending?steam.Archive.Status:steam.Status;
+                    if(index<slots.Count)OpenSlot(slots[index]);
                 };
+            }
+            void OpenSlot(int slot)
+            {
+                if(steam.Busy || launching || restoring)return;
+                bool used=DiveDisplay.HasWorld(slot);
+                returnMessage=null;
+                if(recovering)
+                {
+                    if(used || !steam.Archive || !steam.Archive.CanRecover)
+                    {slotStatus.text="Recovery unavailable for this slot.";return;}
+                    restoring=true;
+                    saves.SetEnabled(false);
+                    slotStatus.text="Checking cloud backup…";
+                    steam.Archive.Recover(slot,result=>
+                    {
+                        if(!this)return;
+                        restoring=false;
+                        saves.SetEnabled(true);
+                        RefreshSaves();
+                        slotStatus.text=result;
+                    });
+                    return;
+                }
+                var chosen=used ? (Voyage?)DiveDisplay.SavedMode(slot) : selection;
+                if(!chosen.HasValue || selection.HasValue && chosen!=selection ||
+                    !DiveDisplay.SupportsMode(slot,(int)chosen.Value))
+                {
+                    RefreshSaves();
+                    slotStatus.text="Save unavailable. Check Continue a save.";
+                    return;
+                }
+                steam.Mode=chosen.Value;
+                if(steam.Mode==Voyage.Competitive)
+                    steam.Rules=used?RaceRules.Read(PlayerPrefs.GetString(DiveDisplay.SlotKey(slot)+".rules")):new RaceRules();
+                steam.SelectedSlot=slot;
+                SteamLobbyManager.CreateLobby(steam);
+                launching=steam.Busy;
+                saves.SetEnabled(!launching);
+                slotStatus.text=steam.AdmissionPending?steam.Archive.Status:steam.Status;
             }
             var username = graphics.Q<TextField>("username");
             username.value = steam.DisplayName;
@@ -401,8 +414,6 @@ namespace BelowTheSurface.Player
 
         private void Show(VisualElement page)
         {
-            racePage?.EnableInClassList("hidden",page!=racePage);
-            conditions?.EnableInClassList("hidden",page!=conditions);
             modes?.EnableInClassList("hidden",page!=modes);
             credits?.EnableInClassList("hidden",page!=credits);
             freeMenu?.EnableInClassList("hidden",page!=freeMenu);

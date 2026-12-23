@@ -96,16 +96,17 @@ public sealed class LaunchCheck : MonoBehaviour
         yield return Press("host");
         yield return Press("free");
         yield return Press("competitive");
-        var start=Menu.Q("race").Q<Button>();
-        if(start.name!="race-start" || start.text!="Start Game")
-            throw new System.InvalidOperationException("Start Game must be first in New competition");
-        yield return Press("race-start");
-        yield return Press("save-back");
-        yield return Press("conditions");
-        yield return Press("race-save");
-        yield return Press("save-back");
-        yield return Press("conditions-back");
-        yield return Load(Voyage.Competitive,131,"race-start","slot0");
+        var start=Menu.Q("saves").Q<Button>();
+        if(start.name!="new-competition" || start.text!="Start Game")
+            throw new System.InvalidOperationException("Start Game must be first in Competitive");
+        if(!Menu.Q<Button>("slot0").ClassListContains("hidden"))
+            throw new System.InvalidOperationException("Empty slots should not appear under Your Worlds");
+        yield return Load(Voyage.Competitive,131,"new-competition");
+        string competition=PlayerPrefs.GetString(DiveDisplay.SlotKey(131)+".worldId");
+        yield return Back();
+        yield return Load(Voyage.Competitive,131,"host","free","competitive","slot0");
+        if(competition.Length!=32 || competition!=PlayerPrefs.GetString(DiveDisplay.SlotKey(131)+".worldId"))
+            throw new System.InvalidOperationException("Competitive world was replaced");
         yield return Back();
         if(PlayerPrefs.HasKey(DiveDisplay.SlotKey(0)+".mode"))
             throw new System.InvalidOperationException("An unrelated save was modified");

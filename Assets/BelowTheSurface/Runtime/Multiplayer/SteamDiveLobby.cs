@@ -367,7 +367,7 @@ namespace BelowTheSurface.Multiplayer
             if (pending && !expired && Time.unscaledTime >= deadline)
             {
                 expired = true;
-                Status = "Steam did not answer. You can try Render, or restart Play Mode to retry Steam.";
+                Status = "Steam did not answer. Restart the game and try again.";
             }
         }
 

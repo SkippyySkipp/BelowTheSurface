@@ -371,13 +371,15 @@ namespace BelowTheSurface.Ocean
         {
             if (!boat) return;
             var root=boat.transform;
+            float hullScale=Mathf.Abs(root.lossyScale.x);
+            if(!float.IsFinite(hullScale) || hullScale<.0001f)return;
             var offset=point-root.position;
             if (Mathf.Abs(offset.x)>28+pad || Mathf.Abs(offset.z)>28+pad) return;
             // Include the complete tail stroke and dorsal fins, even on player-sized catches.
             Boats.DivingBell.KeepClear(boat,ref point,Mathf.Max(.38f,pad*1.53f));
             if(offset.y < -2.4f-pad) return;
             var local=root.InverseTransformPoint(point);
-            float margin=pad/root.lossyScale.x;
+            float margin=pad/hullScale;
             float width=(boat.HasWorkDeck ? boat.HalfBeam : .9f)+margin;
             float bottom=(boat.HasWorkDeck ? -1.02f : -.73f)-margin;
             if(local.y<bottom || Mathf.Abs(local.x)>width ||

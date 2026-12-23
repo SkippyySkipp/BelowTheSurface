@@ -230,6 +230,9 @@ namespace BelowTheSurface.Player
             Vector3 axis=delta.normalized;
             Vector3 upper=hinge.position-root.position;
             float a=upper.magnitude, b=Vector3.Distance(hinge.position,tip.position);
+            // During an equipment change the new limb can briefly have no length.
+            // Its joint rotations must remain finite until both links are ready.
+            if (!float.IsFinite(a+b+delta.sqrMagnitude) || a<.001f || b<.001f) return;
             float d=Clamp(delta.magnitude,Abs(a-b)+.001f,a+b-.0004f);
             float along=(a*a-b*b+d*d)/(2*d);
             Vector3 outward=Vector3.ProjectOnPlane(pole,axis);

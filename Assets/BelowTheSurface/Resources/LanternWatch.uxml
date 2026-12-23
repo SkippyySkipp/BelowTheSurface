@@ -35,26 +35,10 @@
             <ui:Label text="Your own ship. Compete for the richest haul." class="error"/>
             <ui:Button name="free-back" text="Back" class="action"/>
         </ui:VisualElement>
-        <ui:VisualElement name="race" class="page hidden">
-            <ui:Label text="New competition" class="heading"/>
-            <ui:Button name="race-start" text="Start Game" class="action start-game"/>
-            <ui:Button name="score-rule" class="action"/>
-            <ui:Button name="timer" class="action"/>
-            <ui:Button name="cash" class="action"/>
-            <ui:Button name="teams" class="action"/>
-            <ui:Button name="conditions" text="Sea conditions" class="action"/>
-            <ui:Button name="race-back" text="Back" class="action"/>
-        </ui:VisualElement>
-        <ui:VisualElement name="conditions-page" class="page hidden">
-            <ui:Button name="storms" class="action"/>
-            <ui:Button name="contact" class="action"/>
-            <ui:Button name="rewards" class="action"/>
-            <ui:Label text="Existing competitions keep their saved rules." class="error"/>
-            <ui:Button name="race-save" text="Start Game" class="action"/>
-            <ui:Button name="conditions-back" text="Back" class="action"/>
-        </ui:VisualElement>
         <ui:VisualElement name="saves" class="page hidden">
             <ui:Label name="slot-title" text="Choose an expedition" class="heading"/>
+            <ui:Button name="new-competition" text="Start Game" class="action start-game hidden"/>
+            <ui:Label name="worlds-heading" text="Your Worlds" class="heading hidden"/>
             <ui:Button name="slot0" class="action"/>
             <ui:Button name="slot1" class="action"/>
             <ui:Button name="slot2" class="action"/>
