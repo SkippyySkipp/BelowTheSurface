@@ -986,17 +986,27 @@ namespace BelowTheSurface.Inventory
                 discovery.transform.parent.gameObject.SetActive(false);
                 hideAt = 0;
             }
-            bool submerged = vitals.HeadUnderwater || motor.OnDeck;
+            bool located = vitals.HeadUnderwater || motor.IsSwimming || motor.OnDeck || profile.InCabin;
+            var instruments = inventory.HUD ? inventory.HUD.Instruments : null;
             var tag = region.transform.parent.gameObject;
-            if (submerged != tag.activeSelf) tag.SetActive(submerged);
-            if (submerged && Time.unscaledTime>=nextRegion)
+            bool legacy = located && instruments == null;
+            if (legacy != tag.activeSelf) tag.SetActive(legacy);
+            instruments?.Locate(located);
+            if (located && Time.unscaledTime >= nextRegion)
             {
-                nextRegion=Time.unscaledTime+.15f;
+                nextRegion = Time.unscaledTime + .15f;
+                Seafloor.Location(profile.transform.position, out string biome, out string province);
                 float stress = profile.Stress;
-                region.color = Color.Lerp(Color.white, new Color(1,.39f,.18f), stress);
-                region.text = profile.OverLimit ? "VISOR CRACKING!  ASCEND" : stress > .04f
+                string info = profile.OverLimit ? "VISOR CRACKING!  ASCEND" : stress > .04f
                     ? (stress > .98f ? "Pressure limit" : "High pressure") + $"  {profile.DepthLimit:0.#} m"
                     : DiveRegion();
+                if (instruments != null)
+                    instruments.Position(biome, province, info, profile.OverLimit || stress > .04f);
+                else
+                {
+                    region.color = Color.Lerp(Color.white, new Color(1,.39f,.18f), stress);
+                    region.text = biome + "   ·   " + info;
+                }
             }
         }
 
@@ -1053,16 +1063,13 @@ namespace BelowTheSurface.Inventory
             if (motor.OnDeck && profile.TryPassage(out var site, out int distance) && distance<=FishingProfile.DropLead)
             {
                 float floor = site.y - Seafloor.Height(site);
-                return $"Dive site   ·   {BiomeCatalog.Current.At(floor).title}   ·   ~{floor:0} m deep";
+                return $"Dive site   ·   ~{floor:0} m deep";
             }
             string ping = SonarReading();
             if (ping != null) return ping;
             if (profile.NearbySite != null) return profile.NearbySite + "   ·   Find the glowing chest";
-            float depth = profile.PressureDepth;
-            if (motor.OnDeck && OceanRenderer.Active && OceanRenderer.Active.HasFloor)
-                depth = OceanRenderer.Active.Settings.waterLevel - Seafloor.Height(profile.transform.position);
-            string title = Seafloor.ProvinceName(profile.transform.position,BiomeCatalog.Current.At(depth).title);
-            return (OceanRenderer.Gale ? OceanRenderer.Active.StormTitle : title)+"   ·   "+Seafloor.Heading(profile.transform);
+            string heading = Seafloor.Heading(profile.transform);
+            return OceanRenderer.Gale ? OceanRenderer.Active.StormTitle + "   ·   " + heading : heading;
         }
 
         public void Show(bool sell)

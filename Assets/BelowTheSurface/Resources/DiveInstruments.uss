@@ -1,0 +1,63 @@
+.instrument {
+    position: absolute;
+    border-radius: 7px;
+}
+.instrument.hidden { display: none; }
+.instrument Label { margin: 0; padding: 0; -unity-text-align: middle-left; }
+#navigation {
+    top: 13px;
+    width: 252px;
+    max-width: 94%;
+    padding: 3px 9px 4px;
+}
+#navigation.with-depth, #navigation.with-province { width: 304px; }
+#dive-hud.narrow #wallet .shortcut { margin-right: 4px; font-size: 14px; }
+#navigation.below-wallet { top: 78px; }
+#dive-hud.stacked #wallet .shortcut { display: none; }
+#dive-hud.stacked #wallet .keycap { margin-right: 6px; }
+#position, #navigation-data {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+#navigation Label { -unity-text-align: middle-center; }
+.chart-rule { flex-grow: 1; flex-basis: 0; height: 16px; }
+#navigation.with-province .chart-rule { display: none; }
+#biome { margin: 0 7px; font-size: 17px; height: 20px; }
+#navigation.with-province #biome { margin: 0; font-size: 15px; }
+#province { margin-left: 6px; font-size: 12px; }
+#bearing { font-size: 13px; white-space: normal; flex-shrink: 1; }
+#bathymeter {
+    width: 54px;
+    height: 20px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+}
+#navigation.with-region #bathymeter {
+    border-left-width: 1px;
+    border-left-color: rgba(255, 193, 114, .65);
+    padding-left: 6px;
+    margin-left: 6px;
+}
+#metres { font-size: 15px; height: 17px; }
+#graduations { width: 42px; height: 2px; background-color: rgba(24, 17, 10, .58); }
+#depth-fill { height: 100%; background-color: #ffb15e; }
+#depth-caption { font-size: 10px; height: 10px; }
+#bathymeter.echo { height: 28px; }
+#bathymeter.echo #graduations { display: none; }
+.divisions { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
+#life-support { bottom: 20px; right: 20px; width: 226px; padding: 9px 15px 13px 11px; }
+.reading, .readout { flex-direction: row; align-items: center; }
+#air { margin-bottom: 9px; }
+.glyph { width: 32px; height: 32px; margin-right: 9px; margin-top: 3px; }
+.meter { flex-grow: 1; flex-shrink: 1; }
+.readout { height: 24px; margin-bottom: 5px; }
+.meter-name { font-size: 14px; letter-spacing: 1px; -unity-font-style: bold; flex-grow: 1; }
+.current { font-size: 19px; -unity-font-style: bold; color: var(--paper); }
+.instrument .capacity { margin-left: 5px; font-size: 14px; color: var(--quiet); }
+.channel { height: 10px; border-width: 1px; border-color: rgba(35,23,16,.85); border-radius: 4px; overflow: hidden; background-color: rgba(18,16,15,.55); }
+.level { height: 100%; border-radius: 4px; background-color: rgba(255, 253, 247, .94); }
+#health .level { background-color: rgba(255, 161, 65, .95); }
+#life-support .low .level { background-color: #ff7953; }
+

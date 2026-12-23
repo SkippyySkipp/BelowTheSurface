@@ -2,8 +2,58 @@
     <Style src="LanternWatchStyles.uss"/>
     <Style src="BoatStations.uss"/>
     <Style src="DiverPack.uss"/>
+    <Style src="DiveInstruments.uss"/>
+    <Style src="VoyageGlass.uss"/>
     <ui:VisualElement name="dive-hud" class="stations" picking-mode="Ignore">
-        <ui:VisualElement name="wallet">
+        <ui:VisualElement name="navigation" class="instrument glass hidden">
+            <ui:VisualElement name="position" class="hidden">
+                <ui:VisualElement name="port-star" class="chart-rule"/>
+                <ui:Label name="biome"/>
+                <ui:Label name="province" class="hidden"/>
+                <ui:VisualElement name="starboard-star" class="chart-rule"/>
+            </ui:VisualElement>
+            <ui:VisualElement name="navigation-data">
+                <ui:Label name="bearing" class="hidden"/>
+                <ui:VisualElement name="bathymeter" class="hidden">
+                    <ui:Label name="metres"/>
+                    <ui:VisualElement name="graduations">
+                        <ui:VisualElement name="depth-fill"/>
+                    </ui:VisualElement>
+                    <ui:Label name="depth-caption" text="-9999" class="hidden"/>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="life-support" class="instrument glass hidden">
+            <ui:VisualElement name="air" class="reading">
+                <ui:VisualElement class="glyph"/>
+                <ui:VisualElement class="meter">
+                    <ui:VisualElement class="readout">
+                        <ui:Label text="AIR" class="meter-name"/>
+                        <ui:Label class="current"/>
+                        <ui:Label class="capacity"/>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="channel">
+                        <ui:VisualElement class="level"/>
+                        <ui:VisualElement class="divisions"/>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="health" class="reading">
+                <ui:VisualElement class="glyph"/>
+                <ui:VisualElement class="meter">
+                    <ui:VisualElement class="readout">
+                        <ui:Label text="HEALTH" class="meter-name"/>
+                        <ui:Label class="current"/>
+                        <ui:Label class="capacity"/>
+                    </ui:VisualElement>
+                    <ui:VisualElement class="channel">
+                        <ui:VisualElement class="level"/>
+                        <ui:VisualElement class="divisions"/>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="wallet" class="glass">
             <ui:VisualElement class="coins">
                 <ui:VisualElement class="coin"/>
                 <ui:VisualElement class="coin second"/>
@@ -16,7 +66,7 @@
             <ui:Label name="pack-key" class="keycap"/>
             <ui:Label text="Inventory" class="shortcut"/>
         </ui:VisualElement>
-        <ui:VisualElement name="quick"/>
+        <ui:VisualElement name="quick" class="glass"/>
     </ui:VisualElement>
     <ui:VisualElement name="backpack" class="stations hidden">
         <ui:VisualElement name="shade" picking-mode="Ignore" class="shade"/>

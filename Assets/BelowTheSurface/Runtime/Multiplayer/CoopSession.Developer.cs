@@ -13,7 +13,12 @@ namespace BelowTheSurface.Multiplayer
         private const float DevTimeout = 300;
         private float devDeadline;
         private int devTarget;
-        private const ulong AdminSteamId = 76561199730504170UL;
+        private const ulong AustinSteamId = 76561199730504170UL;
+        private const ulong JimySteamId = 76561198847469713UL;
+
+        private static bool IsAdminAccount(ulong steamId) =>
+            steamId == AustinSteamId || steamId == JimySteamId;
+
         private float nextAdminCheck;
         private Label devStats;
         private Button godButton, airButton, freezeButton;
@@ -32,7 +37,7 @@ namespace BelowTheSurface.Multiplayer
         }
 
         private static bool SignedInAdmin => SteamDiveLobby.Active && SteamDiveLobby.Active.Ready &&
-            SteamUser.GetSteamID().m_SteamID == AdminSteamId;
+            IsAdminAccount(SteamUser.GetSteamID().m_SteamID);
 
         // Never accept identity, permissions or a target diver from a command.
         // Only Steam relay connections have an authenticated remote account.
@@ -41,7 +46,7 @@ namespace BelowTheSurface.Multiplayer
             if (server) return false;
             if (id == 1 && peer.Diver == local) return LocalDive && SignedInAdmin;
             return steam && steam.Hosting && steam.Guests.TryGetValue(id, out var channel) &&
-                channel.Connected && !channel.Finished && channel.Remote.m_SteamID == AdminSteamId;
+                channel.Connected && !channel.Finished && IsAdminAccount(channel.Remote.m_SteamID);
         }
 
         private void CheckAdminSession()

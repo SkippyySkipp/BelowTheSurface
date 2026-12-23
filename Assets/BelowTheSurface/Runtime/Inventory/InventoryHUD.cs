@@ -12,6 +12,7 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private Text selectedText;
         private FishingProfile profile;
         private int NetLevel => profile ? profile.NetLevel : 0;
+        internal DiveInstruments Instruments { get; private set; }
         private Canvas canvas;
         private bool hidingCanvas;
         private LanternWatchMenu menu;
@@ -102,6 +103,10 @@ namespace BelowTheSurface.Inventory
             if (selectedText) selectedText.gameObject.SetActive(false);
             if (inventory.TryGetComponent<FishingHUD>(out var fishing)) fishing.HideLegacyWallet();
             hud = view.Q("dive-hud");
+            Instruments = new DiveInstruments(hud);
+            if (canvas)
+                foreach (var meters in canvas.GetComponentsInChildren<PlayerVitalsHUD>())
+                    meters.Bind(Instruments);
             pack = view.Q("backpack");
             ghost = view.Q<Image>("drag");
             interaction = inventory.GetComponent<DiveInteraction>();
@@ -291,13 +296,17 @@ namespace BelowTheSurface.Inventory
             lastPanel=panel;
             lastBar=size;
             lastSafe=safe;
+            hud.style.top=(Screen.height-safe.yMax)*panel.y/Screen.height;
             hud.style.left=inset.x;
             hud.style.right=inset.y;
             hud.style.bottom=inset.z;
+            hud.EnableInClassList("narrow",inset.w<1200);
+            hud.EnableInClassList("stacked",inset.w<960);
             float width=inset.w*.94f;
             guides.style.width=width;
-            guides.style.left=(size.x-width)*.5f;
-            guides.style.bottom=size.y+guideGap;
+            // Absolute children start inside the hotbar border. Match the outer slot bounds.
+            guides.style.left=(size.x-width)*.5f-bar.resolvedStyle.borderLeftWidth;
+            guides.style.bottom=size.y+guideGap-bar.resolvedStyle.borderBottomWidth;
         }
 
         private void LateUpdate()

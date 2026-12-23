@@ -47,14 +47,23 @@ namespace BelowTheSurface.Ocean
             int shift=(int)(Offset(seed,group+174)*4.999f);
             return group*5+((lane+shift+stage/6+stage)%5+5)%5;
         }
-        internal static string ProvinceName(Vector3 point,string fallback)
+        // Use the same horizontal shelf boundaries as navigation. Waves, local ridges and
+        // the diver's Y coordinate must not change the name of the water we're sailing over.
+        internal static void Location(Vector3 point, out string biome, out string province)
         {
-            var water=OceanRenderer.Active;
-            if(!water || !water.HasFloor) return fallback;
-            int seed=water.FloorSeed;
-            int stage=ShelfIndex(seed,point.x,point.z);
-            return stage==0 ? fallback : provinces[Province(seed,stage,point.x)];
+            var water = OceanRenderer.Active;
+            if (!water || !water.HasFloor)
+            {
+                biome = BiomeCatalog.Current ? BiomeCatalog.Current.At(0).title : "Open Ocean";
+                province = null;
+                return;
+            }
+            int seed = water.FloorSeed;
+            int stage = ShelfIndex(seed,point.x,point.z);
+            biome = water.Biomes.At(Level(seed,stage)).title;
+            province = stage == 0 ? null : provinces[Province(seed,stage,point.x)];
         }
+
         static Color Sediment(int region)
         {
             var hue=(region/5) switch{0=>.09f,1=>.36f,2=>.046f,3=>.53f,4=>.01f,_=>.73f};

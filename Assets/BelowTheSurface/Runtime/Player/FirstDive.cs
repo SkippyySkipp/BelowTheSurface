@@ -34,6 +34,7 @@ namespace BelowTheSurface.Player
         private int displayed = -1;
         private string header, title, copy, counter, progress;
         private Camera camera;
+        private DiveInstruments instruments;
         private Transform fish;
         private PassageBuoys buoys;
         private int soundedFor;
@@ -124,6 +125,7 @@ namespace BelowTheSurface.Player
                 }
             }
             if (!visible) { hold = opacity = 0; return; }
+            instruments = bag && bag.HUD ? bag.HUD.Instruments : null;
             float dt = Time.unscaledDeltaTime;
             if (p.Learning)
             {
@@ -259,6 +261,15 @@ namespace BelowTheSurface.Player
             if (wash) Object.Destroy(wash);
         }
 
+        internal Vector2 CardOrigin(float width, Rect navigation)
+        {
+            float x = width - inset.x - 356;
+            // At large tutorial scales or in a narrow window, clear the entire readout.
+            float y = navigation.width > 0 && navigation.xMax + 12 > x
+                ? Mathf.Max(inset.y, navigation.yMax + 12) : inset.y;
+            return new Vector2(x, y);
+        }
+
         internal void Draw()
         {
             if (Event.current.type != EventType.Repaint) return;
@@ -275,7 +286,9 @@ namespace BelowTheSurface.Player
             float s = Mathf.Min(Screen.width/1380f,Screen.height/870f)*scale;
             GUI.matrix = Matrix4x4.Scale(new Vector3(s,s,1));
             float w = Screen.width/s, h = Screen.height/s;
-            float x = w-inset.x-356, y = inset.y;
+            Rect navigation = instruments?.NavigationBounds(new Vector2(w,h)) ?? default;
+            Vector2 origin = CardOrigin(w,navigation);
+            float x = origin.x, y = origin.y;
             void Box(Rect rect,Color color,bool gradient=false)
             {
                 color.a *= opacity;
@@ -297,6 +310,8 @@ namespace BelowTheSurface.Player
                 if (p.z<=0) d = d.sqrMagnitude<1 ? Vector2.up*h : -d.normalized*w;
                 float ratio = Mathf.Max(1, Mathf.Abs(d.x)/(w*.5f-65),Mathf.Abs(d.y)/(h*.5f-110));
                 Vector2 center = new Vector2(w,h)*.5f+d/ratio;
+                if (navigation.width > 0 && center.x > navigation.xMin - 34 && center.x < navigation.xMax + 34)
+                    center.y = Mathf.Max(center.y,navigation.yMax + 26);
                 if (center.x>x-40 && center.y<y+260) center.y = y+260;
                 float radius = 17+2*Mathf.Sin(Time.unscaledTime*4);
                 var baseMatrix = GUI.matrix;

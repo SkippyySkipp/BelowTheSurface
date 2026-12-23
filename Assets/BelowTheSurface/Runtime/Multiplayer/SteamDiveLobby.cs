@@ -46,6 +46,7 @@ namespace BelowTheSurface.Multiplayer
         internal static SteamDiveLobby Active { get; private set; }
         internal string Status { get; private set; }
         internal bool Busy => pending || HasLobby;
+        internal bool Entering => pending && !expired;
         internal string Account => SteamUser.GetSteamID().m_SteamID.ToString();
         internal bool Ready => initialized && SteamUser.BLoggedOn();
         internal bool HasInvite => invite.IsLobby();

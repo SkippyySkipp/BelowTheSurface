@@ -1,0 +1,29 @@
+/* The hotbar returns to the backpack theme when it moves into the inventory sheet. */
+#dive-hud .glass, #launch .glass {
+    background-color: rgba(23, 20, 18, .17);
+    border-color: rgba(255, 161, 65, .87);
+    border-width: 2px;
+    border-radius: 10px;
+}
+#dive-hud .glass Label, #launch Label {
+    color: rgba(255, 253, 247, .97);
+    -unity-font-definition: url("FredokaOne-Regular.ttf");
+    -unity-font-style: normal;
+    -unity-text-outline-color: rgba(26, 15, 9, .93);
+    -unity-text-outline-width: 1px;
+    text-shadow: 0 1px 2px rgba(23, 13, 7, .84);
+}
+#launch #wordmark Label { -unity-text-outline-width: 2px; }
+#launch #wordmark .surface-title, #launch #completion,
+#dive-hud .glass .keycap, #dive-hud .glass .meter-name,
+#dive-hud #quick .chosen .slot-key, #dive-hud #province, #dive-hud #depth-caption {
+    color: rgba(255, 171, 77, .97);
+}
+#dive-hud #navigation { border-width: 1px; border-radius: 8px; }
+#dive-hud #biome, #dive-hud #funds { -unity-text-outline-width: 1.5px; }
+#dive-hud #wallet .keycap { border-color: rgba(255, 165, 73, .88); border-width: 1px; }
+#dive-hud #quick .chosen { background-color: rgba(255, 164, 74, .22); border-bottom-color: #fff6e6; }
+#dive-hud #quick .vacant .icon, #dive-hud .glass .separator { background-color: rgba(255, 235, 207, .67); }
+#dive-hud .glass .capacity { color: rgba(255, 241, 222, .85); }
+#dive-hud #quick .stack { color: #fff6e6; }
+#dive-hud #navigation.pressure #bearing, #dive-hud #life-support .low Label { color: #ff9659; }

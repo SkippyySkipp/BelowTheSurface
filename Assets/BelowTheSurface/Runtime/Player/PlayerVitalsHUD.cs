@@ -61,6 +61,17 @@ namespace BelowTheSurface.Player
         private GameObject blackout;
         private int crackStage;
         private Inventory.FishingProfile diver;
+        private DiveInstruments instruments;
+
+        internal void Bind(DiveInstruments panel)
+        {
+            if (!healthFill || !oxygenFill || !depthBar || !health || !vitals || !movement) return;
+            instruments = panel;
+            // This behaviour lives on the original health bar. Keep its damage and death effects running.
+            foreach (Transform child in healthFill.transform.parent) child.gameObject.SetActive(false);
+            oxygenFill.transform.parent.gameObject.SetActive(false);
+            depthBar.SetActive(false);
+        }
 
         private void Start()
         {
@@ -192,6 +203,17 @@ namespace BelowTheSurface.Player
                     blackout.SetActive(dead);
                     if (dead) DiveAudio.Play("Implosion", .82f);
                 }
+            }
+            if (instruments != null)
+            {
+                instruments.Vitals(health, vitals, warningThreshold);
+                bool visible = !hideDepthOutsideWater || vitals.HeadUnderwater || movement.IsSwimming;
+                float stress = movement.SuitStress;
+                float range = diver && diver.Catalog ? diver.DepthLimit : fullScaleDepthMeters;
+                instruments.Depth(visible, diver ? diver.PressureDepth : vitals.DepthMeters,
+                    float.IsFinite(range) ? range : fullScaleDepthMeters, stress,
+                    diver && diver.DepthEcho && stress < .01f);
+                return;
             }
             if (health != null)
                 DrawMeter(healthFill, healthText, health.CurrentHealth, health.HealthNormalized, "HEALTH", ref previousHealth);

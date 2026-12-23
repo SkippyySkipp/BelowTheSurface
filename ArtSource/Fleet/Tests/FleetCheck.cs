@@ -373,7 +373,12 @@ public class FleetCheck : MonoBehaviour
         inventory.SwapSlots(inventory.Slots.ToList().FindIndex(s=>s.Item?.Weapon==1),0);
         inventory.SwapSlots(inventory.Slots.ToList().FindIndex(s=>s.Item?.Weapon==2),2);
         if (inventory.SelectedIndex!=0) inventory.ToggleSlot(0);
-        inspectRide=()=>ui.Guidance("[Shift] Weights     [N] Night Vision","[LMB] Slash     [H] Heal ×2");
+        inspectRide=()=>{
+            ui.Guidance("[Shift] Weights     [N] Night Vision","[LMB] Slash     [H] Heal ×2");
+            ui.Instruments.Depth(true,174,230,0,false);
+            ui.Instruments.Locate(true);
+            ui.Instruments.Position("Crystal Abyss","Starlit Arcade","Next drop 73m ahead  ·  275m deep",false);
+        };
         foreach(var size in new[]{(1280,720),(1366,768),(1920,1080),(2560,1440),(3840,2160),(3440,1440),(1083,757)})
         {
             var rt=new RenderTexture(size.Item1,size.Item2,24);
@@ -381,6 +386,27 @@ public class FleetCheck : MonoBehaviour
             settings.targetTexture=rt;
             for(int i=0;i<5;i++) yield return null;
             float scale=size.Item2/doc.rootVisualElement.panel.visualTree.layout.height;
+            var hud=doc.rootVisualElement.Q("dive-hud");
+            var wallet=hud.Q("wallet").worldBound;
+            var nav=ui.Instruments.NavigationBounds(new Vector2(size.Item1,size.Item2));
+            Check(nav.height>0 && nav.height<=54*scale, "two-line navigation with depth "+size);
+            Check(nav.width>0 && Mathf.Abs(nav.center.x-size.Item1*.5f)<2 &&
+                !nav.Overlaps(new Rect(wallet.position*scale,wallet.size*scale)), "centered navigation clear of wallet "+size);
+            foreach (float tutorialScale in new[]{1f,1.4f})
+            {
+                float unit=Mathf.Min(size.Item1/1380f,size.Item2/870f)*tutorialScale;
+                var viewport=new Vector2(size.Item1/unit,size.Item2/unit);
+                var readout=ui.Instruments.NavigationBounds(viewport);
+                var card=new Rect(new FirstDive().CardOrigin(viewport.x,readout),new Vector2(356,225));
+                Check(!card.Overlaps(readout),"First Dive clear of navigation "+size+" at "+tutorialScale);
+            }
+            Rect dial=hud.Q("bathymeter").worldBound;
+            Check(dial.width>0 && !dial.Overlaps(hud.Q("wallet").worldBound) &&
+                !dial.Overlaps(hud.Q("position").worldBound),"depth clear of wallet and biome "+size);
+            Rect support=hud.Q("life-support").worldBound;
+            Check(support.width>0 && support.xMin>bar.worldBound.xMax &&
+                support.xMax<=hud.worldBound.xMax && support.yMax<=hud.worldBound.yMax,
+                "vitals clear the quick slots "+size);
             Rect first=items.worldBound, second=field.worldBound;
             float pixels=(bar.worldBound.yMin-first.yMax)*scale;
             float x=Mathf.Abs(bar.worldBound.center.x-first.center.x)*scale;
@@ -469,14 +495,21 @@ public class FleetCheck : MonoBehaviour
         int worldSeed=OceanRenderer.Active.FloorSeed;
         float Shelf(int n,float x=0) => Seafloor.ShelfCenter(worldSeed,n,x);
         Check(Seafloor.ShelfIndex(worldSeed,hull.position.x,hull.position.z)==0,"launch shelf");
+        var surfaceBiomes=new System.Collections.Generic.HashSet<string>();
         for(int stage=0;stage<16;stage++)
         {
             var at=new Vector3(0,0,Shelf(stage));
+            Seafloor.Location(at+Vector3.up*2,out string title,out string area);
+            Seafloor.Location(at+Vector3.down*550,out string below,out string submergedArea);
+            Check(!string.IsNullOrEmpty(title) && title==below && area==submergedArea,
+                "same location on deck and at depth "+stage);
+            surfaceBiomes.Add(title);
             float bed=Seafloor.Height(at);
             Check(Seafloor.ShelfIndex(worldSeed,0,at.z)==stage && bed==Seafloor.Height(at+Vector3.down*1500),"open floor "+stage);
             float fall=bed-Seafloor.Height(new Vector3(0,0,Shelf(stage+1)));
             Check(fall>5 && (stage<3 ? fall<30 : fall>32),"step "+stage+" drop "+fall);
         }
+        Check(surfaceBiomes.Count>=8,"sailing at the surface reveals all eight biomes");
         string worldKey="TestShelf."+System.Guid.NewGuid().ToString("N");
         int firstSeed=Seafloor.WorldSeed(worldKey);
         Check(firstSeed==Seafloor.WorldSeed(worldKey) && firstSeed!=Seafloor.WorldSeed(worldKey+"2"),"save seed");

@@ -1,0 +1,27 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="LanternWatchStyles.uss"/>
+    <Style src="BoatStations.uss"/>
+    <Style src="OceanLaunch.uss"/>
+    <Style src="VoyageGlass.uss"/>
+    <ui:VisualElement name="launch" class="stations">
+        <ui:VisualElement name="sea"/>
+        <ui:VisualElement name="shade" class="shade"/>
+        <ui:VisualElement name="medallion">
+            <ui:VisualElement name="dial"/>
+            <ui:VisualElement name="sweep"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="wordmark">
+            <ui:Label text="BELOW THE"/>
+            <ui:Label text="SURFACE" class="surface-title"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="launch-card" class="glass">
+            <ui:VisualElement name="phase">
+                <ui:Label name="activity" text="Preparing your crew"/>
+                <ui:Label name="completion"/>
+            </ui:VisualElement>
+            <ui:VisualElement name="voyage-track">
+                <ui:VisualElement name="progress"/>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
