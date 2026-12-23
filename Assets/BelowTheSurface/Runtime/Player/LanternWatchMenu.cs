@@ -159,8 +159,10 @@ namespace BelowTheSurface.Player
                     selection.HasValue?"Each mode has its own saves. Find older worlds under Continue a save.":
                     "Right-click a saved expedition to delete it.";
             }
-            void Choose(Voyage? mode,bool restore=false)
+            VisualElement saveOrigin=null;
+            void Choose(Voyage? mode,VisualElement origin,bool restore=false)
             {
+                saveOrigin=origin;
                 selection=mode;
                 recovering=restore;
                 page=0;
@@ -168,7 +170,7 @@ namespace BelowTheSurface.Player
                 Show(saves);
             }
             more.clicked+=()=>{page++;RefreshSaves();};
-            back.clicked+=()=>Show(selection==Voyage.Competitive?conditions:selection==Voyage.Cooperative?freeMenu:modes);
+            back.clicked+=()=>Show(saveOrigin);
             root.Q<Button>("cancel-delete").clicked += () => { pendingSlot = -1; Show(saves); };
             root.Q<Button>("confirm-delete").clicked += () =>
             {
@@ -187,10 +189,10 @@ namespace BelowTheSurface.Player
             root.Q<Button>("mode-back").clicked+=()=>Show(home);
             root.Q<Button>("free-back").clicked+=()=>Show(modes);
             root.Q<Button>("free").clicked+=()=>Show(freeMenu);
-            root.Q<Button>("recover").clicked+=()=>Choose(null,true);
-            root.Q<Button>("continue").clicked+=()=>Choose(null);
-            root.Q<Button>("story").clicked+=()=>Choose(SteamDiveLobby.Voyage.Story);
-            root.Q<Button>("cooperative").clicked+=()=>Choose(SteamDiveLobby.Voyage.Cooperative);
+            root.Q<Button>("recover").clicked+=()=>Choose(null,modes,true);
+            root.Q<Button>("continue").clicked+=()=>Choose(null,modes);
+            root.Q<Button>("story").clicked+=()=>Choose(Voyage.Story,modes);
+            root.Q<Button>("cooperative").clicked+=()=>Choose(Voyage.Cooperative,freeMenu);
             racePage=root.Q("race");
             conditions=root.Q("conditions-page");
             root.Q<Button>("competitive").clicked+=()=>Show(racePage);
@@ -212,7 +214,8 @@ namespace BelowTheSurface.Player
             Cycle("storms",new[]{"Storms · Regular","Storms · Occasional","Storms · Frequent"},i=>rules.storms=i);
             Cycle("contact",new[]{"Friendly fire · Off","Friendly fire · On"},i=>rules.contact=i==1);
             Cycle("rewards",new[]{"Story bonuses · Off","Story bonuses · On"},i=>rules.rewards=i==1);
-            root.Q<Button>("race-save").clicked+=()=>Choose(SteamDiveLobby.Voyage.Competitive);
+            root.Q<Button>("race-start").clicked+=()=>Choose(Voyage.Competitive,racePage);
+            root.Q<Button>("race-save").clicked+=()=>Choose(Voyage.Competitive,conditions);
             for (int i = 0; i < rows.Length; i++)
             {
                 int row=i;

@@ -64,6 +64,10 @@
     font-size: 23px;
     -unity-text-align: middle-left;
 }
+.action.start-game {
+    color: var(--menu-accent);
+    -unity-font-style: bold;
+}
 .action:hover, .action:focus {
     color: var(--menu-accent);
     border-bottom-color: var(--menu-accent);

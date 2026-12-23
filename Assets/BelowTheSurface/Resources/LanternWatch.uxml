@@ -38,6 +38,7 @@
         </ui:VisualElement>
         <ui:VisualElement name="race" class="page hidden">
             <ui:Label text="New competition" class="heading"/>
+            <ui:Button name="race-start" text="Start Game" class="action start-game"/>
             <ui:Button name="score-rule" class="action"/>
             <ui:Button name="timer" class="action"/>
             <ui:Button name="cash" class="action"/>

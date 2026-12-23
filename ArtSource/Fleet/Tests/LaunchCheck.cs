@@ -77,7 +77,19 @@ public sealed class LaunchCheck : MonoBehaviour
         yield return Back();
         yield return Load(Voyage.Cooperative,121,"host","free","cooperative","slot0");
         yield return Back();
-        yield return Load(Voyage.Competitive,131,"host","free","competitive","conditions","race-save","slot0");
+        yield return Press("host");
+        yield return Press("free");
+        yield return Press("competitive");
+        var start=Menu.Q("race").Q<Button>();
+        if(start.name!="race-start" || start.text!="Start Game")
+            throw new System.InvalidOperationException("Start Game must be first in New competition");
+        yield return Press("race-start");
+        yield return Press("save-back");
+        yield return Press("conditions");
+        yield return Press("race-save");
+        yield return Press("save-back");
+        yield return Press("conditions-back");
+        yield return Load(Voyage.Competitive,131,"race-start","slot0");
         yield return Back();
         if(PlayerPrefs.HasKey(DiveDisplay.SlotKey(0)+".mode"))
             throw new System.InvalidOperationException("An unrelated save was modified");
