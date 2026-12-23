@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 using BelowTheSurface.Multiplayer;
 using Voyage = BelowTheSurface.Multiplayer.SteamDiveLobby.Voyage;
 using UnityEngine;
@@ -14,12 +13,9 @@ namespace BelowTheSurface.Player
         private PanelSettings panel;
         private Texture2D shade;
         private VisualElement home, saves, deleteSave;
-        private VisualElement connection;
         private VisualElement graphics;
-        private TextField code;
-        private Label error;
         private Label steamStatus;
-        private Button hostButton, joinButton, renderButton, acknowledge;
+        private Button hostButton, joinButton, acknowledge;
         private SteamDiveLobby steam;
         private VisualElement modes,freeMenu,credits,racePage,conditions;
         private Label slotStatus;
@@ -84,10 +80,7 @@ namespace BelowTheSurface.Player
         private void Bind(VisualElement root)
         {
             home = root.Q("home");
-            connection = root.Q("connection");
             graphics = root.Q("graphics");
-            code = root.Q<TextField>("code");
-            error = root.Q<Label>("error");
 
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
@@ -97,7 +90,6 @@ namespace BelowTheSurface.Player
             acknowledge.clicked+=()=>steam.Archive?.Acknowledge();
             hostButton = root.Q<Button>("host");
             joinButton = root.Q<Button>("join");
-            renderButton = root.Q<Button>("render");
             returnMessage = DiveDisplay.SessionError;
             DiveDisplay.SessionError = null;
             steam = SteamDiveLobby.Get();
@@ -286,18 +278,9 @@ namespace BelowTheSurface.Player
                 PlayerPrefs.Save();
             });
             joinButton.clicked += () => { returnMessage = null; SteamLobbyManager.JoinLobby(steam); };
-            renderButton.clicked += () => OpenConnection(root, "Dedicated Multiplayer");
-            root.Q<Button>("dedicated").clicked += () => OpenConnection(root, "Dedicated Multiplayer");
             root.Q<Button>("settings").clicked += () => Show(graphics);
             root.Q<Button>("quit").clicked += Quit;
-            root.Q<Button>("connect").clicked += Connect;
-            root.Q<Button>("connection-back").clicked += () => Show(home);
             root.Q<Button>("graphics-back").clicked += () => Show(home);
-            code.RegisterCallback<KeyDownEvent>(evt =>
-            {
-                if (evt.keyCode == KeyCode.Return || evt.keyCode == KeyCode.KeypadEnter)
-                    Connect();
-            }, TrickleDown.TrickleDown);
 
             BindGraphics(root);
         }
@@ -413,7 +396,6 @@ namespace BelowTheSurface.Player
                     "Multiplayer hosting unlocked" : "Editor preview · Local saves only") : "Finish Story Mode to host. Anyone can join.";
             }
             joinButton.SetEnabled(!steam.Busy && !steam.AdmissionPending);
-            renderButton.SetEnabled(!steam.HasLobby);
             joinButton.text = steam.HasInvite ? "Accept Steam Invitation" : "Join Steam Game";
         }
 
@@ -427,36 +409,8 @@ namespace BelowTheSurface.Player
             saves.EnableInClassList("hidden", page != saves);
             deleteSave.EnableInClassList("hidden", page != deleteSave);
             home.EnableInClassList("hidden", page != home);
-            connection.EnableInClassList("hidden", page != connection);
             graphics.EnableInClassList("hidden", page != graphics);
             page.Q<Button>()?.Focus();
-        }
-
-        private void OpenConnection(VisualElement root, string title)
-        {
-            root.Q<Label>("connection-title").text = title;
-            root.Q<Button>("connect").text = "Join Dedicated Server";
-            error.text = "";
-            Show(connection);
-            code.Focus();
-        }
-
-        private void Connect()
-        {
-            if (steam.HasLobby) return;
-            string value = code.value.Trim();
-            if (!Regex.IsMatch(value, @"\A[A-Za-z0-9_-]{12,96}\z"))
-            {
-                error.text = "Enter the shared server code (12–96 characters).";
-                return;
-            }
-
-            code.value = "";
-            DiveDisplay.SaveSlot = 0;
-            DiveDisplay.SessionError = null;
-            DiveDisplay.PendingBetaCode = value;
-            gameObject.SetActive(false);
-            DiveDisplay.Active.LoadDive();
         }
 
         private static void Quit()
