@@ -16,7 +16,7 @@ namespace BelowTheSurface.Multiplayer
         private const string GameMarker = "below-the-surface/2e8c1c49";
         private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
         // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
-        private const string Protocol = "46";
+        private const string Protocol = "47";
         private const int VirtualPort = 21367;
         private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
         {
@@ -131,7 +131,7 @@ namespace BelowTheSurface.Multiplayer
         internal Voyage Mode {get;set;}
         internal RaceRules Rules=new();
         internal bool TestWorld=>Application.isEditor && Debug.isDebugBuild && Ready && SteamUtils.GetAppID().m_AppId==480;
-        internal int Limit=>Mode is Voyage.Legacy or Voyage.Competitive ? Capacity : 4;
+        internal int Limit => Capacity;
         internal bool CanHostFree => Archive && Archive.FreeSeas ||
             TestWorld;
         internal int SelectedSlot { get; set; }
@@ -357,7 +357,8 @@ namespace BelowTheSurface.Multiplayer
             return friends;
         }
 
-        internal bool Invite(CSteamID friend) => Hosting && SteamMatchmaking.InviteUserToLobby(lobby, friend);
+        internal bool Invite(CSteamID friend) => Ready && HasLobby && !IsMember(friend) &&
+            SteamMatchmaking.GetNumLobbyMembers(lobby) < Limit && SteamMatchmaking.InviteUserToLobby(lobby, friend);
 
         private void Update()
         {

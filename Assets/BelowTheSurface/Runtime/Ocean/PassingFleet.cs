@@ -54,6 +54,47 @@ namespace BelowTheSurface.Ocean
             point.y = ride.height;
             return Quaternion.FromToRotation(Vector3.up, ride.up) * heading;
         }
+        internal struct TrafficPassage
+        {
+            internal int key, trip, fate;
+            internal uint rng;
+            internal float time, sink, heading, lateral;
+            internal Vector3 point;
+        }
+
+        internal static bool TryPassage(OceanRenderer sea, int block, int side, float now,
+            float cycle, float calm, out TrafficPassage passage)
+        {
+            int key = block * 19 + side;
+            float clock = now + PelagicClimate.Hash(sea.FloorSeed, key) % 127;
+            int trip = FloorToInt(clock / 128);
+            float t = clock - 128 * trip - 64;
+            uint rng = PelagicClimate.Hash(sea.FloorSeed ^ key * 577, trip);
+            bool storm = sea.StormStrength > .01f && Repeat(now - t - sea.WeatherStart, cycle) > calm;
+            int fate = Fate(rng, storm);
+            float sink = fate > 0 ? SmoothStep(0, 1, (t + .12f) / (fate == 1 ? 13f : 6.7f)) : 0;
+            passage = default;
+            if (sink >= 1 || Abs(t) > 61) return false;
+
+            float distance = fate == 0 || t < -8 ? t : t < 0 ? -t * t / 16 - 4 : -4;
+            float heading = (rng & 256) == 0 ? 1 : -1;
+            float turn = Clamp01((Abs(distance) - 32) / 29);
+            // Three parallel tracks on either side of the player fleet. Adjacent
+            // passages never share a track and one track repeats every 555 m.
+            int lane = (block % 3 + 3) % 3;
+            float offshore = SmoothStep(0, 7, turn);
+            float lateral = .051f * Cos(key + distance * .017f) +
+                side * Sign(distance) * 7 * 6 * turn * (1 - turn) / 29;
+            passage = new TrafficPassage
+            {
+                key = key, trip = trip, fate = fate, rng = rng, time = t,
+                sink = sink, heading = heading, lateral = lateral,
+                point = new Vector3(side * (104 + lane * 34 + offshore) + Sin(key + distance * .017f) * 3,
+                    sea.Settings.waterLevel, block * 185 + 87 + side * 44 + heading * distance * 3.18f)
+            };
+            return true;
+        }
+
         internal PassingFleet()
         {
             var m=new MarineSculpt();
@@ -167,26 +208,12 @@ namespace BelowTheSurface.Ocean
             for(int b=block-1;b<=block+1;b++)
             for(int side=-1;side<=1;side+=2)
             {
-                int key=b*19+side;
-                float offset=PelagicClimate.Hash(sea.FloorSeed,key)%127;
-                float eventClock=now+offset;
-                int trip=FloorToInt(eventClock/128);
-                float t=eventClock-128*trip-64;
-                uint rng=PelagicClimate.Hash(sea.FloorSeed^key*577,trip);
-                bool storm=sea.StormStrength>.01f && Repeat(now-t-sea.WeatherStart,cycle)>calm;
-                int fate=Fate(rng,storm);
-                bool calamity=fate>0;
-                float sink=calamity?SmoothStep(0,1,(t+.12f)/(fate==1?13f:6.7f)):0;
-                if(sink>=1 || Abs(t)>61)continue;
-                float distance=t;
-                // Stop way gradually on a disabled vessel.
-                if(calamity)distance=t< -8?t:t<0?-t*t/16-4:-4;
-                float heading=(rng&256)==0?1:-1;
-                float turn=Clamp01((Abs(distance)-32)/29);
-                float offshore=SmoothStep(0,164,turn);
-                float lateral=.119f*Cos(key+distance*.017f)+side*Sign(distance)*164*6*turn*(1-turn)/29;
-                var p=new Vector3(side*((side<0?69:91)+offshore)+Sin(key+distance*.017f)*7,sea.Settings.waterLevel,
-                    b*185+87+side*44+heading*distance*3.18f);
+                if (!TryPassage(sea, b, side, now, cycle, calm, out var passage)) continue;
+                int key = passage.key, trip = passage.trip, fate = passage.fate;
+                uint rng = passage.rng;
+                float t = passage.time, sink = passage.sink, heading = passage.heading, lateral = passage.lateral;
+                bool calamity = fate > 0;
+                var p = passage.point;
                 float range=(eye-p).magnitude;
                 if(range>195 || range<3)continue;
                 int model=(int)(rng%(uint)Hulls.Length);

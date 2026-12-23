@@ -19,6 +19,7 @@ namespace BelowTheSurface.Multiplayer
         }
 
         readonly List<Site> nearby = new(96);
+        readonly HashSet<Vector3Int> visitedSites = new();
         readonly Dictionary<Vector3Int, Landmark> landmarks = new();
         readonly Dictionary<(DiscoveryCatalog.Entry, int), Stack<Landmark>> reserves = new();
         readonly List<Vector3Int> retired = new();
@@ -37,13 +38,15 @@ namespace BelowTheSurface.Multiplayer
             nextStream = Time.unscaledTime + .2f;
             pass++;
             nearby.Clear();
+            visitedSites.Clear();
             int quality = OceanRenderer.SceneryQuality;
-            if (!server) Seafloor.Nearby(ocean, eye, quality switch
-            { 0 => 31, 1 => 45, _ => 62 }, nearby);
+            float localRange = quality switch { 0 => 31, 1 => 45, _ => 62 };
+            if (!server) Seafloor.Nearby(ocean, eye, localRange, nearby);
             float trimRange = quality switch { 0 => 20, 1 => 33, _ => 62 };
             // Remote divers need solids for host-side CharacterController simulation.
             foreach (var observer in observers)
-                if (observer && (server || observer != local.Motor.View))
+                if (observer && (server || observer != local.Motor.View) &&
+                    (server || (observer.position - eye).sqrMagnitude > (localRange - 26) * (localRange - 26)))
                     Seafloor.Nearby(ocean, observer.position, 26, nearby);
             if (streamedSeed != ocean.FloorSeed)
             {
@@ -53,6 +56,7 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.NearbySite = null;
             foreach (var site in nearby)
             {
+                if (!visitedSites.Add(site.cell)) continue;
                 if (!landmarks.TryGetValue(site.cell, out var mark))
                 {
                     GameObject prefab = site.entry.variations[site.variation];

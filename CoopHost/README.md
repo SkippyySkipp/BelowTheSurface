@@ -1,8 +1,10 @@
 # Below The Surface private co-op
 
-The Windows client opens `OceanTest`. Press **F8**, enter the private server name (initially **Jimmy's Dive**) and join code, then select **Join session**. Share the name and code with up to five friends. Host operators can rename a server or add another named host in `Assets/BelowTheSurface/Resources/PrivateServers.json`. Distribute the same directory with each client. Change the private code using the host's `COOP_JOIN_CODE` environment variable.
+Open **Dedicated Multiplayer** from the main menu or the Multiplayer submenu. Everyone enters the same private server code and connects directly to Jimmy's Render server. Up to six divers can join, split into two crews of three. Players can invite nearby divers aboard from the Escape menu.
 
-At the fish market press **T** for the next oxygen tank or **V** for the hose vacuum. Prices and tank capacities are on the player's Fishing Profile. With the vacuum purchased, deselect your held item, swim within hose range, aim at a fish and press **E**. The boat holds the actual catches for the session. **Sell All** sells your carried fish and the shared hold to the player making the sale.
+The cloud process owns the shared ocean. Each player maintains their own Internet connection and predicted movement. The gateway discards outdated world frames for a congested client so healthy connections continue. Reliable inventory and action responses are delivered individually. Dedicated clients must use protocol 36 and the matching server build.
+
+Server operators can update the configured host URL in `Assets/BelowTheSurface/Resources/PrivateServers.json` and rotate the private code via the Render service's `COOP_JOIN_CODE` environment variable. Keep the code private and share it only with invited crew members.
 
 ## Server build
 

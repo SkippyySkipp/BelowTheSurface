@@ -273,6 +273,67 @@ public class FleetCheck : MonoBehaviour
         Call(session,"RemovePeer",5);
         Join(8,4);
         Check(roster.Count==5 && wire.last.type=="rejected","reject duplicate");
+        main.AnchorDown=second.AnchorDown=1;
+        main.WinchDirection=second.WinchDirection=0;
+        main.Underway=second.Underway=false;
+        // The full suite runs after the main vessel has traveled downrange.
+        // Bring both vessels within boarding distance for this specific scenario.
+        var secondBody=second.GetComponent<Rigidbody>();
+        Vector3 previousSecond=secondBody.position;
+        second.transform.position=new Vector3(previousSecond.x,previousSecond.y,main.transform.position.z);
+        secondBody.position=second.transform.position;
+        void PlaceAtBerth(int id,BoatPrefab vessel,int berth)
+        {
+            var person=Read(roster[id],"Diver");
+            var motor=(BoatTestPlayer)person.GetType().GetProperty("Motor",F).GetValue(person);
+            motor.Board(vessel.PlayerSpawns[berth]);
+            motor.SetNetworkState(false,true,0);
+            var vitals=motor.GetComponent<PlayerVitals>();
+            vitals.ApplyNetworkState(vitals.MaximumOxygen,0);
+            motor.GetComponent<PlayerHealth>().Revive();
+        }
+        Physics.SyncTransforms();
+        PlaceAtBerth(3,main,2);
+        PlaceAtBerth(4,second,0);
+        PlaceAtBerth(6,second,2);
+        // A valid invitation must come from a real player and an available berth.
+        Call(session,"HandleInput",4,new CoopInput{type="boatInvite",slot=3},"fleet-qa-4");
+        var invites=(IDictionary)Read(session,"boatInvitations");
+        Check(invites.Contains(3),"host records boat invitation");
+        if(invites.Contains(3))
+        {
+            int token=(int)Read(invites[3],"token");
+            Call(session,"HandleInput",3,new CoopInput{type="boatAccept",revision=token+1},"fleet-qa-3");
+            Check(invites.Contains(3) && (int)Read(roster[3],"Seat")==2,"reject forged invite response");
+            Call(session,"HandleInput",3,new CoopInput{type="boatAccept",revision=token},"fleet-qa-3");
+            Check((int)Read(roster[3],"Seat")==4 && !invites.Contains(3),
+                $"accepted invite transfers into free berth; {wire.last.feedback}; primary={main.transform.position}, secondary={second.transform.position}");
+            Call(session,"HandleInput",2,new CoopInput{type="boatInvite",slot=3},"fleet-qa-2");
+            if(invites.Contains(3))
+                Call(session,"HandleInput",3,new CoopInput{type="boatAccept",revision=(int)Read(invites[3],"token")},"fleet-qa-3");
+            Check((int)Read(roster[3],"Seat")==2,"return to original crew");
+        }
+        second.transform.position=previousSecond;
+        secondBody.position=previousSecond;
+        Physics.SyncTransforms();
+        PlaceAtBerth(4,second,0);
+        PlaceAtBerth(6,second,2);
+        var ocean=OceanRenderer.Active;
+        Check(ocean.BirdClearance(main.transform.position,Time.time)>main.transform.position.y+3,
+            "bird clears player rig");
+        Check(ocean.BirdClearance(second.transform.position,Time.time)>second.transform.position.y+3,
+            "bird clears other rig");
+        for (int side=-1;side<=1;side+=2)
+        {
+            for(int block=-3;block<=3;block++)
+            {
+                if (!PassingFleet.TryPassage(ocean,block,side,Time.time,1000,800,out var firstTraffic) ||
+                    !PassingFleet.TryPassage(ocean,block+1,side,Time.time,1000,800,out var nextTraffic)) continue;
+                Check(Mathf.Abs(firstTraffic.point.x-nextTraffic.point.x)>20,"NPC tracks separated");
+                Check(ocean.BirdClearance(firstTraffic.point,Time.time)>ocean.Settings.waterLevel+10,
+                    "bird clearance over NPC ship");
+            }
+        }
         Join(8,5);
         Check(roster.Count==6 && (int)Read(roster[8],"Seat")==4,"reclaim empty seat");
         var returning=Read(roster[8],"Diver");
@@ -416,6 +477,11 @@ public class FleetCheck : MonoBehaviour
 
         // Real boat templates and assignments without opening Steam or contacting any accounts.
         var mode=inactive.gameObject.AddComponent<SteamDiveLobby>();
+        foreach (SteamDiveLobby.Voyage voyage in System.Enum.GetValues(typeof(SteamDiveLobby.Voyage)))
+        {
+            mode.Mode=voyage;
+            Check(mode.Limit==6,"six-player Steam limit "+voyage);
+        }
         mode.Mode=SteamDiveLobby.Voyage.Competitive;
         Write(session,"steam",mode);
         Write(session,"extraTemplate",spareBoat);

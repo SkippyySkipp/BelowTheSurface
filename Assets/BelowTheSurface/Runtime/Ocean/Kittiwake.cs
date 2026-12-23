@@ -114,6 +114,9 @@ namespace BelowTheSurface.Ocean
                 raid.point=d.body.position;
                 if(time<raid.contact)return;
                 if(!Exposed(raid.point,sea))break;
+                var ocean = OceanRenderer.Active;
+                if (ocean && ocean.BirdClearance(raid.point, time, 4f) > raid.point.y + .35f)
+                    break;
                 prize=d.body;
                 prize.SetParent(transform,true);
                 raid.id=-d.id;
@@ -149,6 +152,7 @@ namespace BelowTheSurface.Ocean
             {
                 float a=now*(.21f+.019f*i)+i*2.32f;
                 var p=home+new Vector3(Cos(a)*(21+i*4),14+i*2+2*Sin(a*3),Sin(a)*(22+i*4));
+                p.y = Max(p.y, sea.BirdClearance(p, now) + 1.6f);
                 flock.Draw(p,Quaternion.Euler(-6*Cos(a*3),-a*Rad2Deg,-18+9*Sin(a*2)),now*9+i,
                     .12f+.84f*SmoothStep(0,1,Sin(a*3+i)),.07f,1.04f+i*.045f,true);
             }
@@ -157,6 +161,7 @@ namespace BelowTheSurface.Ocean
             float t=Clamp(dt,-3.9f,5.6f);
             Vector3 heading=Quaternion.Euler(0,(Abs(raid.id)*137)%360,0)*Vector3.forward;
             var center=raid.point+heading*(t*8.55f)+Vector3.up*(.38f+1.31f*t*t);
+            center.y = Max(center.y, sea.BirdClearance(center, now, Lerp(4f, 14f, Clamp01(Abs(t)))) + .75f);
             var facing=Quaternion.LookRotation(heading*8.55f+Vector3.up*(2.62f*t));
             flock.Draw(center,facing,now*13,SmoothStep(.11f,1,(t+.82f)*2),SmoothStep(.69f,.08f,(t+.96f)*2),1.42f);
             if(!prize)return;

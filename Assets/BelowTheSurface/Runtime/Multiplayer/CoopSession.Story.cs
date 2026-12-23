@@ -44,7 +44,7 @@ namespace BelowTheSurface.Multiplayer
                     StoryCampaign.Goal.LandFish=>tally+profile.TotalCaught,
                     StoryCampaign.Goal.RecordGiants=>tally+profile.Giants.Count,
                     StoryCampaign.Goal.ReachSuit=>Math.Max(tally,profile.Suit.tier),
-                    StoryCampaign.Goal.UpgradeHull=>profile.Boat.HullTier,
+                    StoryCampaign.Goal.UpgradeHull=>Math.Max(tally,profile.Boat.HullTier),
                     StoryCampaign.Goal.MakeSales=>tally+profile.Sales,
                     _=>0
                 };

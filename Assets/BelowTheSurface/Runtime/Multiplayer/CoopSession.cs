@@ -14,9 +14,9 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 46 : lanGuest || lan != null ? 42 : 35;
+        private int Version => steam ? 47 : lanGuest || lan != null ? 42 : 36;
         private bool Race => steam && steam.Mode==SteamDiveLobby.Voyage.Competitive;
-        private int Seats => Race ? 1 : steam && steam.Mode!=SteamDiveLobby.Voyage.Legacy ? 4 : 3;
+        private int Seats => Race ? 1 : 3;
         internal const int Capacity = 6;
         private int SessionLimit=>steam ? steam.Limit : Capacity;
         internal const float MovementStep = 1f / 30f;

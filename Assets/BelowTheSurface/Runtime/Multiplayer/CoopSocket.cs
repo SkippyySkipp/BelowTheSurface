@@ -11,6 +11,9 @@ namespace BelowTheSurface.Multiplayer
     internal sealed class CoopSocket : IDiveChannel
     {
         private const int MaxMessageBytes = 128 * 1024;
+        internal const string WorldPrefix = "btsw:";
+        private string latestWorld;
+        private byte[] latestOutgoingWorld;
         private readonly ConcurrentQueue<string> incoming = new();
         private readonly ConcurrentQueue<byte[]> outgoing = new();
         private readonly SemaphoreSlim available = new(0);
@@ -24,7 +27,12 @@ namespace BelowTheSurface.Multiplayer
 
         public CoopSocket(Uri endpoint, string joinCode = null) => _ = Run(endpoint, joinCode);
 
-        public bool Read(out string message) => incoming.TryDequeue(out message);
+        public bool Read(out string message)
+        {
+            if (incoming.TryDequeue(out message)) return true;
+            message = Interlocked.Exchange(ref latestWorld, null);
+            return message != null;
+        }
 
         public void Send(string message)
         {
@@ -32,6 +40,13 @@ namespace BelowTheSurface.Multiplayer
             if (outgoing.Count >= 128) { Error = "Network connection is too slow."; Dispose(); return; }
             outgoing.Enqueue(Encoding.UTF8.GetBytes(message));
             available.Release();
+        }
+
+        internal void SendWorld(string message)
+        {
+            if (Finished || stop.IsCancellationRequested) return;
+            if (Interlocked.Exchange(ref latestOutgoingWorld, Encoding.UTF8.GetBytes(message)) == null)
+                available.Release();
         }
 
         private async Task Run(Uri endpoint, string joinCode)
@@ -76,7 +91,11 @@ namespace BelowTheSurface.Multiplayer
                     throw new InvalidDataException("Invalid multiplayer message size or type.");
                 message.Write(buffer, 0, result.Count);
                 if (!result.EndOfMessage) continue;
-                incoming.Enqueue(Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length));
+                string received = Encoding.UTF8.GetString(message.GetBuffer(), 0, (int)message.Length);
+                if (received.StartsWith(WorldPrefix, StringComparison.Ordinal))
+                    Interlocked.Exchange(ref latestWorld, received);
+                else
+                    incoming.Enqueue(received);
                 message.SetLength(0);
             }
         }
@@ -86,7 +105,9 @@ namespace BelowTheSurface.Multiplayer
             while (!stop.IsCancellationRequested)
             {
                 await available.WaitAsync(stop.Token).ConfigureAwait(false);
-                if (outgoing.TryDequeue(out var bytes))
+                if (!outgoing.TryDequeue(out var bytes))
+                    bytes = Interlocked.Exchange(ref latestOutgoingWorld, null);
+                if (bytes != null)
                     await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, stop.Token).ConfigureAwait(false);
             }
         }

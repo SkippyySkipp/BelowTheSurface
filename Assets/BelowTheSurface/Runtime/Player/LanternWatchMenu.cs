@@ -286,7 +286,8 @@ namespace BelowTheSurface.Player
                 PlayerPrefs.Save();
             });
             joinButton.clicked += () => { returnMessage = null; SteamLobbyManager.JoinLobby(steam); };
-            renderButton.clicked += () => OpenConnection(root, "Render Beta");
+            renderButton.clicked += () => OpenConnection(root, "Dedicated Multiplayer");
+            root.Q<Button>("dedicated").clicked += () => OpenConnection(root, "Dedicated Multiplayer");
             root.Q<Button>("settings").clicked += () => Show(graphics);
             root.Q<Button>("quit").clicked += Quit;
             root.Q<Button>("connect").clicked += Connect;
@@ -434,7 +435,7 @@ namespace BelowTheSurface.Player
         private void OpenConnection(VisualElement root, string title)
         {
             root.Q<Label>("connection-title").text = title;
-            root.Q<Button>("connect").text = "Enter Beta Session";
+            root.Q<Button>("connect").text = "Join Dedicated Server";
             error.text = "";
             Show(connection);
             code.Focus();
@@ -446,7 +447,7 @@ namespace BelowTheSurface.Player
             string value = code.value.Trim();
             if (!Regex.IsMatch(value, @"\A[A-Za-z0-9_-]{12,96}\z"))
             {
-                error.text = "Enter the shared beta code (12–96 characters).";
+                error.text = "Enter the shared server code (12–96 characters).";
                 return;
             }
 

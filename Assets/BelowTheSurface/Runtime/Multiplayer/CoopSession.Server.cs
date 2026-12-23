@@ -385,6 +385,11 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             var diver = peer.Diver;
+            if (input.type is "boatInvite" or "boatAccept" or "boatDecline")
+            {
+                HandleBoatInvitation(id, input);
+                return;
+            }
             if (input.type?.StartsWith("dev.", StringComparison.Ordinal) == true)
             {
                 HandleDev(id, peer, input);
@@ -588,6 +593,7 @@ namespace BelowTheSurface.Multiplayer
             if (dive.phase == Hunt.Hold && dive.target == id) Retreat(-dive.direction);
             if (authority) authority.RemovePeer(id);
             if (!peers.Remove(id, out var peer)) return;
+            ClearBoatInvitations(id);
             if (authority)
                 foreach (var other in steam.Guests.Keys)
                     if (peers.ContainsKey(other)) SendTo(other, new CoopState { type = "link", peer = id, seat = -1 });
@@ -634,7 +640,7 @@ namespace BelowTheSurface.Multiplayer
                     helpers = diver.Motor.Helpers, ropeSide = diver.Motor.RopeSide, emergency = diver.Motor.EmergencyPull,
                     intake = diver.Interaction.LastMotion is Player.DiveInteraction.Motion.Vacuum or Player.DiveInteraction.Motion.Treat
                         or Player.DiveInteraction.Motion.Grab or Player.DiveInteraction.Motion.Scoop or Player.DiveInteraction.Motion.Cast ? diver.Interaction.Intake?.ItemId : null,
-                    onDeck = diver.Motor.Aboard, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
+                    onDeck = diver.Motor.DeckFrame == diver.Profile.Boat.transform, vacuum = diver.Profile.VacuumInHand, vacuumTaken = diver.Profile.VacuumTaken,
                     actionSequence = diver.Interaction.ActionSequence, climb = diver.Motor.Climbing, climbPhase = diver.Motor.ClimbPhase,
                     motion = (int)diver.Interaction.LastMotion,
                     // The grip is boat-relative when climbing, diver-relative for catches, drops and food.
@@ -649,6 +655,16 @@ namespace BelowTheSurface.Multiplayer
                     swimming = diver.Motor.IsSwimming, oxygen = diver.Vitals.Oxygen, depth = diver.Vitals.DepthMeters,
                     activeAttractor = diver.Profile.ActiveAttractor,
                     health = diver.Health.CurrentHealth };
+            }
+            if (server)
+            {
+                // The cloud gateway forwards this disposable packet as text. Keep
+                // snapshots compact and independent of reliable inventory messages.
+                string payload = CoopSocket.WorldPrefix + Convert.ToBase64String(SteamWorld.Pack(SteamWorld.Encode(state)));
+                string envelope = JsonUtility.ToJson(new CoopEnvelope { peer = 0, message = payload });
+                if (socket is CoopSocket cloud) cloud.SendWorld(envelope);
+                else socket.Send(envelope);
+                return;
             }
             if (!steam) { SendTo(0, state); return; }
             var snapshot = SteamWorld.Pack(SteamWorld.Encode(state));

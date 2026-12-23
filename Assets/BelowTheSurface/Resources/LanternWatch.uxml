@@ -8,7 +8,7 @@
         <ui:VisualElement name="home" class="page">
             <ui:Button name="host" text="Play" class="action"/>
             <ui:Button name="join" text="Join Steam Game" class="action"/>
-            <ui:Button name="render" text="Render Beta" class="action"/>
+            <ui:Button name="render" text="Dedicated Multiplayer" class="action"/>
             <ui:Button name="settings" text="Settings" class="action"/>
             <ui:Button name="credits-button" text="Credits" class="action"/>
             <ui:Button name="quit" text="Quit" class="action"/>
@@ -30,8 +30,10 @@
             <ui:Button name="mode-back" text="Back" class="action"/>
         </ui:VisualElement>
         <ui:VisualElement name="free-menu" class="page hidden">
+            <ui:Button name="dedicated" text="Dedicated Multiplayer" class="action"/>
+            <ui:Label text="Up to six divers on the cloud server." class="error"/>
             <ui:Button name="cooperative" text="Cooperative" class="action"/>
-            <ui:Label text="One crew, one boat. Explore without a time limit." class="error"/>
+            <ui:Label text="Player-hosted. Up to two crews of three." class="error"/>
             <ui:Button name="competitive" text="Competitive" class="action"/>
             <ui:Label text="Your own ship. Compete for the richest haul." class="error"/>
             <ui:Button name="free-back" text="Back" class="action"/>
@@ -71,7 +73,7 @@
         </ui:VisualElement>
         <ui:VisualElement name="connection" class="page hidden">
             <ui:Label name="connection-title" class="heading"/>
-            <ui:TextField name="code" label="Private beta code" max-length="96" password="true"/>
+            <ui:TextField name="code" label="Private server code" max-length="96" password="true"/>
             <ui:Label name="error" class="error"/>
             <ui:Button name="connect" class="action"/>
             <ui:Button name="connection-back" text="Back" class="action"/>

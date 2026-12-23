@@ -23,8 +23,10 @@ function reject(socket, status) {
   socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
-function send(socket, message) {
+function send(socket, message, disposable = false) {
   if (socket?.readyState !== WebSocket.OPEN) return;
+  // A slow recipient can miss old world frames without affecting other clients.
+  if (disposable && socket.bufferedAmount > 32 * 1024) return;
   if (socket.bufferedAmount > 128 * 1024) {
     socket.terminate();
     return;
@@ -62,11 +64,22 @@ publicServer.on('upgrade', (request, socket, head) => {
       const now = Date.now();
       if (now - windowStart >= 1000) { windowStart = now; messages = 0; }
       if (binary || ++messages > 60) return player.close(1008, 'Invalid message or rate.');
-      send(engine, JSON.stringify({ peer, message: data.toString() }));
+      if (engine?.readyState !== WebSocket.OPEN) return player.close(1012, 'Game server unavailable.');
+      const message = data.toString();
+      if (engine.bufferedAmount > 128 * 1024) {
+        let command;
+        try { command = JSON.parse(message); } catch { return player.close(1008); }
+        if (command?.type === 'move') return;
+        // Do not terminate the shared engine connection because one player sent
+        // an action while the server was backlogged.
+        return player.close(1013, 'Server busy. Rejoin in a moment.');
+      }
+      engine.send(JSON.stringify({ peer, message }), { binary: false });
     });
     player.on('close', () => {
       players.delete(peer);
-      send(engine, JSON.stringify({ peer, left: true }));
+      if (engine?.readyState === WebSocket.OPEN)
+        engine.send(JSON.stringify({ peer, left: true }), { binary: false });
     });
   });
 });
@@ -82,7 +95,7 @@ engineServer.on('upgrade', (request, socket, head) => {
       try { packet = JSON.parse(data.toString()); } catch { return; }
       if (typeof packet?.message !== 'string' || !Number.isSafeInteger(packet.peer)) return;
       if (packet.peer === 0) {
-        for (const player of players.values()) send(player, packet.message);
+        for (const player of players.values()) send(player, packet.message, packet.message.startsWith('btsw:'));
       } else {
         send(players.get(packet.peer), packet.message);
       }

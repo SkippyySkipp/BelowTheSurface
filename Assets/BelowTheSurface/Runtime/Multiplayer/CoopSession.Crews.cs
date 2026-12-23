@@ -100,12 +100,9 @@ namespace BelowTheSurface.Multiplayer
         private void JoinCrew(int seat)
         {
             ReplicaHull(primary);
-            if (seat >= Seats)
-            {
-                EnsureFleet(seat/Seats,true);
-                current=CrewFor(seat/Seats);
-                RegisterViews();
-            }
+            EnsureFleet(seat / Seats, true);
+            current = CrewFor(seat / Seats);
+            RegisterViews();
             var spawn = CrewSpawn(boat,seat%Seats);
             local.Profile.AssignVessel(boat);
             local.Interaction.SetBoardingPoint(spawn);

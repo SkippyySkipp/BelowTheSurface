@@ -117,6 +117,20 @@ namespace BelowTheSurface.Multiplayer
                     Send(new CoopInput { type = "join", version = Version, identity = LegacyClientIdentity(), nickname = local.Nickname,
                         joinCode = lanGuest ? DiveDisplay.SessionCode : null });
             }
+            // Keep the two most recent world samples when relay packets arrive together.
+            // Reliable inventory, actions and other commands are still handled in order.
+            CoopState olderSample = null, newestSample = null;
+            void QueueWorld(CoopState sample)
+            {
+                if (sample == null || myId == 0) return;
+                if (newestSample == null || sample.time > newestSample.time)
+                {
+                    olderSample = newestSample;
+                    newestSample = sample;
+                }
+                else if (sample.time < newestSample.time && (olderSample == null || sample.time > olderSample.time))
+                    olderSample = sample;
+            }
             for (int i = 0; i < 64 && socket != null && socket.Read(out var message); i++)
             {
                 if (message=="") continue;
@@ -124,17 +138,31 @@ namespace BelowTheSurface.Multiplayer
                 {
                     if (audio.Snapshot != null)
                     {
-                        if (myId != 0) ApplyWorld(audio.Snapshot);
+                        QueueWorld(audio.Snapshot);
                         continue;
                     }
                     if (avatars.TryGetValue(BitConverter.ToInt32(audio.VoiceFrame, 1), out var speaker))
                         Hear(speaker, audio.VoiceFrame);
                     continue;
                 }
-                try { Receive(JsonUtility.FromJson<CoopState>(message)); }
-                catch (ArgumentException) { Disconnect("The server sent incompatible game data."); }
+                try
+                {
+                    if (message.StartsWith(CoopSocket.WorldPrefix, StringComparison.Ordinal))
+                    {
+                        byte[] packet = Convert.FromBase64String(message.Substring(CoopSocket.WorldPrefix.Length));
+                        QueueWorld(SteamWorld.Decode(packet, packet.Length));
+                        continue;
+                    }
+                    var state = JsonUtility.FromJson<CoopState>(message);
+                    if (state?.type == "world") QueueWorld(state);
+                    else Receive(state);
+                }
+                catch (Exception error) when (error is ArgumentException or FormatException or System.IO.IOException)
+                { Disconnect("The server sent incompatible game data."); }
             }
             if (socket == null) return;
+            if (olderSample != null) ApplyWorld(olderSample);
+            if (newestSample != null) ApplyWorld(newestSample);
             if (socket.Finished)
             {
                 Disconnect(steam ? socket.Error ?? "The host left the Steam session." :
@@ -369,6 +397,21 @@ namespace BelowTheSurface.Multiplayer
             {
                 case "link" when authority && steam && !steam.Hosting:
                     steam.PeerChanged(state.peer, state.seat, state.feedback);
+                    break;
+                case "linkSeat" when authority && steam && !steam.Hosting:
+                    if (state.seat >= 0 && state.seat < SessionLimit && steam.Links.TryGetValue(state.peer, out var connection))
+                        connection.seat = state.seat;
+                    break;
+                case "boatInvite": ReceiveBoatInvitation(state); break;
+                case "boatNotice": ReceiveBoatNotice(state.feedback); break;
+                case "boatAssignment" when myId != 0 && state.seat >= 0 && state.seat < SessionLimit:
+                    JoinCrew(state.seat);
+                    placed = false;
+                    local.Motor.Replica = true;
+                    frames.Clear();
+                    unacknowledged.Clear();
+                    pendingJump = stepped = false;
+                    correction = Vector3.zero;
                     break;
                 case "rejected": Disconnect(state.feedback); break;
                 case "joined" when myId == 0 && state.seat >= 0 && state.seat < SessionLimit:
@@ -974,7 +1017,7 @@ namespace BelowTheSurface.Multiplayer
         private void ShowPauseHome()
         {
             CloseDev();
-            subPage = false;
+            subPage = boatInvitationPage = false;
             actions.Clear();
             actions.RemoveFromClassList("hidden");
             graphics.AddToClassList("hidden");
@@ -989,7 +1032,9 @@ namespace BelowTheSurface.Multiplayer
             else
             {
                 AddAction(actions, "Resume Game", ClosePanel);
-                if (steam && steam.Hosting) AddAction(actions, "Invite Friend", ShowFriends);
+                if (steam && steam.HasLobby) AddAction(actions, "Invite Steam Friend", ShowFriends);
+                if (PlayerHost || myId != 0) AddAction(actions,
+                    HasBoatInvitation ? "Boat Invitations • NEW" : "Boat Invitations", ShowBoatInvitations);
                 if (!steam && lan == null && !lanGuest && myId == 0)
                     AddAction(actions, "Join Private Server", ShowServerForm);
                 if (!steam && !betaSession && !lanGuest && myId != 0)
@@ -1055,7 +1100,7 @@ namespace BelowTheSurface.Multiplayer
             subPage = true;
             actions.Clear();
             var friends = steam.OnlineFriends();
-            sessionInfo.text = friends.Count == 0 ? "No other friends online." : "Invite a Steam friend";
+            sessionInfo.text = friends.Count == 0 ? "No other friends online." : "Invite a Steam friend to this game";
             if (steam.OverlayAvailable)
                 AddAction(actions, "Steam Overlay", () => steam.OpenInviteOverlay());
             var list = new ScrollView(ScrollViewMode.Vertical);

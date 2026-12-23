@@ -5,7 +5,7 @@
 1. Open the project with Unity 6000.7.0f1. Allow Package Manager to resolve the checked-in manifest and lockfile. Under **Window → Package Management → Package Manager → In Project**, verify **Netcode for GameObjects 2.14.0** and **Steamworks.NET 2025.165.0**. Multiplayer Play Mode is an editor tool.
 2. If restoring a missing package, use **Install package by name** with `com.unity.netcode.gameobjects` version `2.14.0` or `com.rlabrecque.steamworks.net` version `2025.165.0`. Keep the existing OpenUPM registry scope and the embedded Steamworks.NET package. Unity resolves NGO's transport dependency automatically.
 3. The Steam adapter is part of this project in `Runtime/Multiplayer/SteamRelayTransport.cs`. It implements Unity's [NetworkTransport](https://docs.unity3d.com/Packages/com.unity.netcode.gameobjects@2.14/api/Unity.Netcode.NetworkTransport.html) using [SteamNetworkingSockets](https://partner.steamgames.com/doc/api/ISteamNetworkingSockets). The existing lobby initializes [Steam Datagram Relay](https://partner.steamgames.com/doc/features/multiplayer/steamdatagramrelay), disables ICE, and requires a relayed connection. Leave router ports closed.
-4. Check the Steam App ID below and start both copies from the same revision. The Steam protocol is 46. When changing it, keep SteamDiveLobby, CoopSession and SteamLobbyManager in sync.
+4. Check the Steam App ID below and start both copies from the same revision. The Steam protocol is 47. When changing it, keep SteamDiveLobby, CoopSession and SteamLobbyManager in sync.
 
 ## Inspector
 
@@ -20,8 +20,8 @@ The scenes are already wired. Use the following steps to check or restore config
 
 1. Sign in to Steam on separate PCs with separate online accounts. Add each other as friends.
 2. Open `Assets/Scenes/LoadingScreen.unity` and press Play on each computer.
-3. Select **Play → Multiplayer** and choose **Cooperative** or **Competitive**. Select a save and start the session. When the ocean loads, use **Esc → Invite Friend**. For story saves the normal progression rules still apply.
-4. On the guest title screen accept the Steam invitation. The in-game join button changes to **Accept Steam Invitation**. **Resume Game** closes the lobby menu.
+3. Select **Play → Multiplayer** and choose **Cooperative** or **Competitive**. Select a save and start the session. When the ocean loads, use **Esc → Invite Steam Friend**. For story saves the normal progression rules still apply.
+4. On the guest title screen accept the Steam invitation. The in-game join button changes to **Accept Steam Invitation**. **Resume Game** closes the lobby menu. Any lobby member can invite Steam friends. Select **Esc → Boat Invitations**, then a diver to invite them aboard. Both boats must be anchored and within 50 metres. When a cooperative berth is available, a guest joins that crew. Otherwise they can visit. Competitive boat ownership and the host’s home boat stay assigned.
 5. **Esc → Main Menu → Close Private Lobby** ends a hosted dive. If the original owner leaves or the connection times out, guests return to the title and can rejoin a new session. There is no mid-dive host migration.
 
 The Editor works with the in-game invite list when the overlay is unavailable. Use one game process per Steam account. App ID 480 may show the name **Spacewar**. It cannot reliably launch a local Unity project or an unregistered BelowTheSurface executable from Steam. Start the game on both computers before inviting during development. A Steam-registered standalone client can consume Steam's `+connect_lobby` launch argument when Steam launches it.
@@ -32,7 +32,7 @@ Package Manager may show a **Missing Signature** notice for Steamworks.NET from 
 
 The App ID is in `Assets/BelowTheSurface/Resources/SteamMultiplayer.json`. Both copies need the same ID. If there is a leftover local `steam_appid.txt`, make sure it agrees with that configuration. Use an official App ID for release. When an incompatible Steam multiplayer change lands, bump `Protocol` in `SteamDiveLobby.cs` on both copies.
 
-**Render Beta** on the title screen still takes the existing Render code. The Steam host uses separate local progress keys for the host and each authenticated guest. Render progress stays on the existing backend.
+**Dedicated Multiplayer** connects all players directly to the existing Render service. The dedicated server runs cooperative crews, compressed world snapshots and boat invitations. It administers its own world and saves. Story and competitive saves remain player-hosted. The Steam host uses separate local progress keys for the host and each authenticated guest. Render progress stays on the existing backend.
 
 ## Ownership and bandwidth
 
@@ -40,12 +40,12 @@ The App ID is in `Assets/BelowTheSurface/Resources/SteamMultiplayer.json`. Both 
 - Guests use a second Steam relay connection on virtual port 21368 for nearby visual poses and proximity voice. The later arrival calls the earlier one. Steam identity must match the host-supplied roster and lobby membership. A stale or implausible visual sample falls back to the buffered world. Voice falls back through the host when a direct send is unavailable. F4 on a guest reports the connection to the host, excluding the additional guest links.
 - The winch is the transfer point for a shared boat. The host checks focus, crew and anchor locks, assigns ownership and sends the initial pose. Only the active owner advances the hull. The host checks the sender, generation, sequence and motion limits. Another operator, a completed stop, loss of the driver or a timeout returns or transfers control. NPC ships are rendered locally from shared time and seed.
 - Global AI, world events, winch rules, health, catch validation, purchases, inventory, rewards and saves stay with the host. The host rechecks the targeted pool index and species or the stable loose item ID before granting a pickup. This prevents a second pickup from using a stale slot. Loose item collection is an atomic inventory change, with no physics lease.
-- The host compresses a shared snapshot once and transmits a copy to each guest. Each snapshot decodes independently. Every participant uses their own Internet connection. A player host still has upload and CPU costs. Offloading those entirely requires separate server hosting. LAN and Render retain their existing protocols.
+- The host compresses a shared snapshot once and transmits a copy to each guest. Each snapshot decodes independently. Every participant uses their own Internet connection. A player host still has upload and CPU costs. Offloading those entirely requires separate server hosting. LAN keeps its existing protocol. The dedicated server uses protocol 36 with independent compressed snapshots.
 
 ## Two-computer verification
 
 - Host with one account, invite the other, and check that both screens show two divers and that each can move and swim. Repeat with the other developer hosting.
 - Catch, drop, pick up, and sell fish. Check held items, the net, vacuum storage, oxygen, death, and respawn from both screens. Verify a guest's inventory changes stay private.
-- Leave and rejoin as the guest. Then leave as host and check that the guest returns to the title with a disconnect message. Repeat with four accounts to verify the cap.
+- Leave and rejoin as the guest. Then leave as host and check that the guest returns to the title with a disconnect message. Repeat with six accounts to verify the cap, with a seventh rejected.
 - Add a third PC to verify direct guest poses and proximity chat, including entering and leaving voice range. Check late joins while underway. Test disconnecting the driver, changing operators and raising the anchor again. Test all six competitive boats on distinct accounts.
 - Test the overlay and the in-game invite list separately. For protocol rejection, temporarily bump the Steam protocol on one developer's local copy and try to join.

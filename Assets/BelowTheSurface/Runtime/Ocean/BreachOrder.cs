@@ -59,6 +59,37 @@ namespace BelowTheSurface.Ocean
             return true;
         }
 
+        // Conservative clearances protect bird wings from rigging and decking.
+        // They use deterministic traffic routes, including on a headless host.
+        internal float BirdClearance(Vector3 point, float clock, float approach = 14f)
+        {
+            float height = settings.waterLevel;
+            for (int n = 0; n < Multiplayer.CoopSession.Capacity; n++)
+            {
+                var boat = BreachHull(n);
+                if (!boat) continue;
+                Vector3 local = boat.transform.InverseTransformPoint(point);
+                float beam = boat.HasWorkDeck ? boat.HalfBeam : 1.6f;
+                float bow = boat.HasWorkDeck ? boat.BowLength : 3.5f;
+                float stern = boat.HasWorkDeck ? boat.SternLength : 3.5f;
+                float horizontalGap = Mathf.Max(Mathf.Max(Mathf.Abs(local.x) - beam, local.z - bow), -local.z - stern);
+                float weight = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2f, approach, horizontalGap));
+                float top = boat.transform.position.y + (boat.HasWorkDeck ? 20f : 6f);
+                height = Mathf.Max(height, Mathf.Lerp(settings.waterLevel, top, weight));
+            }
+            int block = Mathf.FloorToInt(point.z / 185);
+            for (int b = block - 2; b <= block + 2; b++)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    if (!PassingFleet.TryPassage(this, b, side, clock, calmSeconds + galeSeconds, calmSeconds, out var traffic)) continue;
+                    Vector3 delta = point - traffic.point;
+                    float gap = Mathf.Max(Mathf.Abs(delta.x) - 10f, Mathf.Abs(delta.z) - 24f);
+                    float weight = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(2f, Mathf.Min(12f, approach), gap));
+                    height = Mathf.Max(height, settings.waterLevel + weight * 22f);
+                }
+            return height;
+        }
+
         // Ocean shading always puts the local hull first. Network addresses use
         // the original crew order, even when a guest is on the sixth boat.
         internal int ViewCrew;
