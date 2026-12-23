@@ -406,7 +406,7 @@ namespace BelowTheSurface.Player
                 modes.Q<Button>("recover").EnableInClassList("hidden",!steam.Archive || !steam.Archive.CanRecover);
                 modes.Q<Button>("free").SetEnabled(steam.CanHostFree);
                 modes.Q<Label>("unlock").text=steam.CanHostFree ? (steam.Archive && steam.Archive.FreeSeas ?
-                    "Free Seas unlocked" : "Editor preview · Local saves only") : "Finish Story Mode to host. Anyone can join.";
+                    "Multiplayer hosting unlocked" : "Editor preview · Local saves only") : "Finish Story Mode to host. Anyone can join.";
             }
             joinButton.SetEnabled(!steam.Busy && !steam.AdmissionPending);
             renderButton.SetEnabled(!steam.HasLobby);

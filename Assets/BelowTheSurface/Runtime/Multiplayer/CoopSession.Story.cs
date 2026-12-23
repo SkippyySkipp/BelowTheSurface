@@ -90,7 +90,7 @@ namespace BelowTheSurface.Multiplayer
                 float x=(Screen.width-width)*.5f,y=Screen.height*.28f;
                 GUI.Box(new Rect(x,y,width,200),"");
                 void Line(int row,string text)=>InteractionText.Draw(new Rect(x,y+14+row*34,width,30),text);
-                Line(0,"STORY COMPLETE    ·    FREE SEAS UNLOCKED");
+                Line(0,"STORY COMPLETE    ·    MULTIPLAYER HOSTING UNLOCKED");
                 Line(1,"Reinforced backpack   +10% fish capacity");
                 Line(2,"Improved vacuum motor   +10% suction speed");
                 Line(3,"Emergency recall   ·   Hold R while tethered");

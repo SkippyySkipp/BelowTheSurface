@@ -167,7 +167,7 @@ namespace BelowTheSurface.Multiplayer
             { Status="This save belongs to another mode. Use Continue a save."; return; }
             if (HostConflict(SelectedSlot,Account) is string warning) { Status=warning; return; }
             if((Mode==Voyage.Cooperative || Mode==Voyage.Competitive) && !CanHostFree)
-            { Status="Finish Story Mode to host Free Seas"; return; }
+            { Status="Finish Story Mode to host a multiplayer game."; return; }
             SteamAPICall_t call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePrivate, Limit);
             if (!Begin(call, "Creating private Steam lobby…")) return;
             createResult.Set(call);
