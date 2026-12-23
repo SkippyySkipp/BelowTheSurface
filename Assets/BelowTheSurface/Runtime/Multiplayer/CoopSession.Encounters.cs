@@ -7,7 +7,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         internal enum Hunt { Away, Circle, Warn, Rush, Retreat, Hold, Forage, Feed, Strike, Rise }
-        internal enum Hunter { Blacktip, Eel, Angler, Ray, Siren, Mimic }
+        internal enum Hunter { Blacktip, Eel, Angler, Ray, Siren, Mimic, Listener, Dynamo, Sentry, Lure }
 
         // Only the host rolls encounters. Send positions in the existing world snapshot.
         [System.Serializable]
@@ -32,6 +32,9 @@ namespace BelowTheSurface.Multiplayer
 
         private void InitializeDives()
         {
+            school.BiteLure=SpringLure;
+            school.Distress=FishCry;
+            if(!server) local.Interaction.SoundPing=PingPressed;
             tides=OceanEvents.Load();
             nextTide=Time.time+tides.first;
             int count = school.Zones.Count;
@@ -55,11 +58,45 @@ namespace BelowTheSurface.Multiplayer
             Hunter.Siren=>4.8f, Hunter.Ray=>8.5f, _=>1.45f
         };
 
+        private void RefreshLunarDivers()
+        {
+            school.LunarDivers.Clear();
+            if (OceanRenderer.BloodMoon)
+            {
+                foreach (var peer in peers.Values)
+                {
+                    var diver=peer.Diver;
+                    if (!Diving(diver) || Protected(diver)) continue;
+                    var eye=diver.Motor.View.position;
+                    if (Boats.DivingBell.Sheltered(eye)) continue;
+                    school.LunarDivers.Add(eye);
+                    CheckLunarBite(diver,Time.time);
+                }
+            }
+        }
+
+        private void CheckLunarBite(Diver diver,float now)
+        {
+            if (now<diver.checkBiteAt || dive.phase!=Hunt.Away || diver.Profile.Learning ||
+                diver.alarm!=0 || diver.Motor.Carried || diver.Motor.Carrying || diver.Motor.Struggling) return;
+            diver.checkBiteAt=now+.10f;
+            // Leave a margin for oxygen loss. School fish alone cannot cripple or kill a diver.
+            var health=diver.Health;
+            float damage=Mathf.Min(school.lunarBiteDamage,health.CurrentHealth-Mathf.Max(1,health.criticalThreshold));
+            if (damage<=0 || !school.TryLunarNip(diver.Motor.View,now)) return;
+            health.ApplyDamage(damage);
+            diver.checkBiteAt=now+school.lunarBiteInterval;
+            diver.biteUntil=now+.75f;
+        }
+
         private void SimulateDive()
         {
+            SeedPressureShelf();
+            RefreshLunarDivers();
             for (int i=0;i<dive.pearls.Length;i++)
                 if (dive.pearls[i]!=Vector3.zero) dive.pearls[i]=DeepWater.FreeWater(dive.pearls[i],.86f);
             bool arriving=dive.phase==Hunt.Away;
+            if(arriving)forcedHunt=false;
             StormSearch();
             ListenForDivers();
             if (Time.time >= nextSearch)
@@ -137,7 +174,8 @@ namespace BelowTheSurface.Multiplayer
             };
         }
 
-        private float HuntRate => (1f + .2f * Mathf.Max(0, peers.Count - 1)) * (OceanRenderer.Gale && OceanRenderer.Active.Front>=3 ? 1.45f : 1);
+        private float HuntRate => (1f + .2f * Mathf.Max(0, peers.Count - 1)) * school.LunarHuntFactor *
+            (OceanRenderer.Gale && OceanRenderer.Active.Front>=3 ? 1.45f : 1);
 
         private void LookForPrey()
         {
@@ -150,7 +188,8 @@ namespace BelowTheSurface.Multiplayer
                 var boat = d.Profile.Boat;
                 if (Protected(d) || !Diving(d) ||
                     (boat.HasBell && boat.Bell.Ready && Boats.CabinLock.InLock(boat.Bell.Local(boat,d.Body.position)))) continue;
-                float detection = d.Profile.DetectionFactor;
+                // Slightly more likely to notice a pass. Escape distances and damage stay unchanged.
+                float detection = d.Profile.DetectionFactor * Mathf.Lerp(1,school.LunarHuntFactor,.5f);
                 if (d.Profile.UsingVacuum && pair.Value.pumpMemory>=3 && Time.time<pair.Value.heardUntil)
                     detection*=1.18f;
                 float score = (Random.value + Mathf.Min(d.Inventory.FishCount, 5) * .12f) * detection;
@@ -179,6 +218,7 @@ namespace BelowTheSurface.Multiplayer
                 }
             }
             if (best < 0) return;
+            if(TryStalker(dive.target,peers[dive.target].Diver)) return;
             var eye = peers[dive.target].Diver.Motor.View;
             turn = Random.value < .5f ? 1 : -1;
             float angle = selected == Hunter.Angler ? 18 : 52;
@@ -186,6 +226,11 @@ namespace BelowTheSurface.Multiplayer
             Vector3 spot = eye.position + flank * range + Vector3.down * 2;
             spot.y = Mathf.Max(spot.y, Seafloor.Height(spot) + 1.2f);
             if (spot.y > eye.position.y + 3 || school.Obstructed(eye, spot - eye.position)) return;
+            StartPredator(selected, eye, spot);
+        }
+
+        private void StartPredator(Hunter selected, Transform eye, Vector3 spot)
+        {
             pursuitStart = eye.position;
             escapeAxis = (eye.position - spot).normalized;
             dive.shark = spot;
@@ -221,7 +266,9 @@ namespace BelowTheSurface.Multiplayer
 
         private void Retreat(Vector3 course)
         {
+            forcedHunt=false;
             if(StormActor(dive.hunter)) { nextStalker=Time.time+5; nextVoice=Time.time+20; }
+            listenAfter=Time.time+8;
             ReleaseContact();
             dive.direction = (course + Vector3.down * .33f).normalized;
             dive.phase = Hunt.Retreat;
@@ -241,6 +288,8 @@ namespace BelowTheSurface.Multiplayer
                 if (Time.time >= phaseUntil) dive.phase = Hunt.Away;
                 return;
             }
+            if(forcedHunt && StageHunter())return;
+            if(SoundHunter(dive.hunter)) { SoundPursuit(dt); return; }
             if(StormActor(dive.hunter)) { StormPursuit(dt); return; }
             if (dive.phase is Hunt.Circle or Hunt.Warn || dive.phase == Hunt.Hold && dive.hunter == Hunter.Eel)
                 SeekMeal();
@@ -261,7 +310,7 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             if (!peers.TryGetValue(dive.target, out var prey) || Protected(prey.Diver) || !Diving(prey.Diver) ||
-                !CanHunt(prey.Diver, dive.hunter, .55f))
+                !forcedHunt && !CanHunt(prey.Diver, dive.hunter, .55f))
             {
                 Retreat(dive.direction);
                 return;
@@ -438,20 +487,22 @@ namespace BelowTheSurface.Multiplayer
             bool angler = state.hunter == Hunter.Angler;
             bool nearShoal = !visible && Diving(local) && !local.Profile.GodMode && !local.Health.GodMode &&
                 !local.Motor.MenuOpen && !panel && !local.Inventory.IsOpen;
-            if ((nearShoal || visible && angler) && diveCamera && anglerScare == null)
+            if ((nearShoal || visible) && diveCamera && anglerScare == null)
                 anglerScare = diveCamera.gameObject.AddComponent<AnglerScare>();
             if (anglerScare)
             {
                 bool target = visible && angler && IsPrey(state) && Diving(local) && !local.Profile.GodMode &&
                     !local.Health.GodMode && !local.Motor.MenuOpen && !panel;
                 anglerScare.Track(target, state, school);
-                if (nearShoal) school.Startle(diveCamera.transform,anglerScare);
+                if (nearShoal && !moonListening && Time.time>=local.biteUntil) school.Startle(diveCamera.transform,anglerScare);
             }
             bool ray = state.hunter==Hunter.Ray;
             if (riser!=null && (!visible || !ray)) riser.root.gameObject.SetActive(false);
             if (blacktip && blacktip.gameObject.activeSelf && (!visible || !shark)) blacktip.gameObject.SetActive(false);
-            if (predator && predator.gameObject.activeSelf && (!visible || shark || ray || StormActor(state.hunter))) predator.gameObject.SetActive(false);
+            if (predator && predator.gameObject.activeSelf && (!visible || shark || ray || SoundHunter(state.hunter) || StormActor(state.hunter))) predator.gameObject.SetActive(false);
             ShowPhantoms(state,visible,eye);
+            ShowSoundHunter(state,visible,clock);
+            if(visible && SoundHunter(state.hunter)) { previousHunt=state.phase; return; }
             if(visible && StormActor(state.hunter)) { previousHunt=state.phase; return; }
             if (!visible)
             {
@@ -525,6 +576,8 @@ namespace BelowTheSurface.Multiplayer
             Transform eye = local.Motor.View;
             int choice = Repel;
             string prompt = null;
+            if(SoundHunter(state.hunter) && IsPrey(state) && state.phase is not (Hunt.Away or Hunt.Retreat))
+                return SoundWarning(state);
             if(state.phase==Hunt.Rise && IsPrey(state))
                 return "Below you!   Stop rising or swim sideways";
             if (state.phase == Hunt.Hold)

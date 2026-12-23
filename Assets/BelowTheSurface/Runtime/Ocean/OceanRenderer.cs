@@ -38,11 +38,12 @@ namespace BelowTheSurface.Ocean
         private MeshRenderer meshRenderer;
         private MaterialPropertyBlock properties;
         private Texture2D foamTexture;
+        private Texture2D lunarSeal;
         private readonly OceanWaveMath.GerstnerWave[] waves = new OceanWaveMath.GerstnerWave[OceanWaveMath.ShaderWaveCount];
         private readonly Vector4[] shapes = new Vector4[OceanWaveMath.ShaderWaveCount];
         private readonly Vector4[] motion = new Vector4[OceanWaveMath.ShaderWaveCount];
         private OceanBreakers breakers;
-        internal Boats.BoatPrefab Vessel, OtherVessel, ThirdVessel, FourthVessel;
+        internal Boats.BoatPrefab Vessel, OtherVessel, ThirdVessel, FourthVessel, FifthVessel, SixthVessel;
 
         public OceanSettings Settings => settings;
         public float NetworkTimeOffset { get; set; }
@@ -69,6 +70,8 @@ namespace BelowTheSurface.Ocean
             // Shift the replicated clock so the ordinary weather cycle takes over.
             WeatherStart = WaveTime - (start ? calmSeconds + Mathf.Min(15, galeSeconds * .3f) : 0);
         }
+        AbyssGarden garden;
+        PassingFleet traders;
         private bool gameplay;
         internal int FloorSeed { get; set; }
         internal readonly Seafloor.DiscoveryMap Discoveries = new();
@@ -93,6 +96,13 @@ namespace BelowTheSurface.Ocean
         }
         internal static float WaveScale => Active ? Mathf.Lerp(1, Active.stormWaveScale, Storm * Active.WaveForce) : 1;
 
+        private void Start()
+        {
+            // Menu time and previous voyages must not advance a new ocean.
+            // Joining clients receive the host's solar offset in the world state.
+            if (gameplay) SolarOffset = -WaveTime;
+        }
+
         private void OnEnable()
         {
             Active = this;
@@ -103,6 +113,8 @@ namespace BelowTheSurface.Ocean
             {
                 FloorSeed = settings.seabedSeed;
 #if UNITY_EDITOR || !UNITY_SERVER
+                lunarSeal = Resources.Load<Texture2D>("LunarSeal");
+                Shader.SetGlobalTexture("_LunarSeal", lunarSeal);
                 if (!floor) floor = gameObject.AddComponent<Seafloor>();
                 floor.enabled = true;
 #endif
@@ -118,6 +130,14 @@ namespace BelowTheSurface.Ocean
 
         private void OnDisable()
         {
+            if (lunarSeal && Shader.GetGlobalTexture("_LunarSeal") == lunarSeal)
+                Shader.SetGlobalTexture("_LunarSeal", null);
+            lunarSeal = null;
+            Shader.SetGlobalVector(SkyWeather,Vector4.zero);
+            Shader.SetGlobalFloat(Spring,0);
+            iceWake?.Dispose();iceWake=null;
+            garden?.Dispose();garden=null;
+            traders?.Dispose();traders=null;
             breakers?.Dispose();
             breakers = null;
             if (floor) floor.enabled = false;
@@ -156,6 +176,22 @@ namespace BelowTheSurface.Ocean
                     Mathf.Round(p.z / followSnap) * followSnap);
             }
 
+            PublishClimate();
+            if(HasFloor && followTarget)
+            {
+                var eye=followTarget.position;
+                if(eye.y<settings.waterLevel-32)
+                {
+                    garden??=new AbyssGarden();
+                    garden.Draw(this,eye);
+                }
+                if(eye.y>settings.waterLevel-11)
+                {
+                    traders??=new PassingFleet();
+                    traders.Draw(this,eye,calmSeconds+galeSeconds,calmSeconds);
+                    if(Climate.winter>.01f)traders.Brash(this,eye,Climate.winter);
+                }
+            }
             ApplySettings();
             if (settings && Storm > .1f && followTarget)
             {
@@ -185,6 +221,7 @@ namespace BelowTheSurface.Ocean
 
             properties ??= new MaterialPropertyBlock();
             properties.Clear();
+            iceWake?.Bind(properties,iceRefreezeSeconds);
             if (foamTexture) properties.SetTexture("_BreakerFoam", foamTexture);
             if (Vessel) properties.SetMatrix("_CockpitWorldToLocal", Vessel.transform.worldToLocalMatrix);
             properties.SetVector("_FleetHull", Vessel ? Vessel.OceanFootprint : Vector4.zero);
@@ -192,7 +229,7 @@ namespace BelowTheSurface.Ocean
             {
                 properties.SetMatrix("_OtherWorldToLocal", OtherVessel.transform.worldToLocalMatrix);
                 properties.SetVector("_OtherHull", OtherVessel.OceanFootprint);
-                properties.SetFloat("_TwoVessels", FourthVessel ? 3 : ThirdVessel ? 2 : 1);
+                properties.SetFloat("_TwoVessels", SixthVessel ? 5 : FifthVessel ? 4 : FourthVessel ? 3 : ThirdVessel ? 2 : 1);
             }
             else properties.SetFloat("_TwoVessels",0);
             if(ThirdVessel)
@@ -204,6 +241,16 @@ namespace BelowTheSurface.Ocean
             {
                 properties.SetMatrix("_FourthWorldToLocal",FourthVessel.transform.worldToLocalMatrix);
                 properties.SetVector("_FourthHull",FourthVessel.OceanFootprint);
+            }
+            if(FifthVessel)
+            {
+                properties.SetMatrix("_FifthWorldToLocal",FifthVessel.transform.worldToLocalMatrix);
+                properties.SetVector("_FifthHull",FifthVessel.OceanFootprint);
+            }
+            if(SixthVessel)
+            {
+                properties.SetMatrix("_SixthWorldToLocal",SixthVessel.transform.worldToLocalMatrix);
+                properties.SetVector("_SixthHull",SixthVessel.OceanFootprint);
             }
             properties.SetColor(ShallowColorId, settings.shallowColor);
             properties.SetColor(DeepColorId, settings.deepColor);

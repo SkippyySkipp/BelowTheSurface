@@ -39,6 +39,15 @@ namespace BelowTheSurface.Player
         private PassageBuoys buoys;
         private int soundedFor;
         private Vector3? mark;
+        private Vector3 localMark;
+        private Transform markerParent;
+
+        private void Pin(Transform parent, Vector3 point)
+        {
+            mark = point;
+            markerParent = parent;
+            localMark = parent.InverseTransformPoint(point);
+        }
         private Texture2D wash;
         private GUIStyle font;
         private bool visible;
@@ -63,7 +72,7 @@ namespace BelowTheSurface.Player
             Action("Disable Tutorial", Lesson.Skip, "First Dive disabled");
             tips.RegisterValueChangedCallback(e => owner.GuideRequest(e.newValue ? Lesson.TipsOn : Lesson.TipsOff));
             options.Add(tips);
-            var steady=new Toggle("Reduced motion · Siren spin"){value=PlayerPrefs.GetInt("BTS.Steady")==1};
+            var steady=new Toggle("Reduced motion · Horror effects"){value=PlayerPrefs.GetInt("BTS.Steady")==1};
             steady.RegisterValueChangedCallback(e=>{ PlayerPrefs.SetInt("BTS.Steady",e.newValue?1:0);PlayerPrefs.Save(); });
             options.Add(steady);
             options.Add(status);
@@ -164,7 +173,7 @@ namespace BelowTheSurface.Player
                         "Hold [E] at the winch to drop anchor before diving. The boat waits for everyone to board.";
                     if (!boat.Bell.Out && (raising || lowering || arriving || ready))
                     {
-                        mark = p.StationPoint(Station.Anchor);
+                        Pin(p.Boat.transform, p.StationPoint(Station.Anchor));
                         if (!camera) camera = Camera.main;
                     }
                     opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
@@ -223,18 +232,18 @@ namespace BelowTheSurface.Player
                     fish = school.GuideFish(eye,p);
                     scan = Time.unscaledTime + .25f;
                 }
-                if (fish && fish.gameObject.activeInHierarchy) mark = fish.position;
+                if (fish && fish.gameObject.activeInHierarchy) Pin(fish, fish.position);
             }
             else switch (step)
             {
-                case Lesson.Anchor: mark = p.StationPoint(Station.Anchor); break;
-                case Lesson.Rope: mark = p.StationPoint(Station.Rope); break;
+                case Lesson.Anchor: Pin(p.Boat.transform, p.StationPoint(Station.Anchor)); break;
+                case Lesson.Rope: Pin(p.Boat.transform, p.StationPoint(Station.Rope)); break;
                 case Lesson.Board:
                     float side = Mathf.Sign(p.Boat.transform.InverseTransformPoint(eye.position).x);
-                    mark = p.Boat.transform.TransformPoint(new Vector3(side * (p.Boat.HasWorkDeck ? p.Boat.HalfBeam : 1.08f),.1f,0));
+                    Pin(p.Boat.transform, p.Boat.transform.TransformPoint(new Vector3(side * (p.Boat.HasWorkDeck ? p.Boat.HalfBeam : 1.08f),.1f,0)));
                     break;
-                case Lesson.Sell: mark = p.StationPoint(Station.Market); break;
-                case Lesson.Gear: mark = p.StationPoint(Station.Gear); break;
+                case Lesson.Sell: Pin(p.Boat.transform, p.StationPoint(Station.Market)); break;
+                case Lesson.Gear: Pin(p.Boat.transform, p.StationPoint(Station.Gear)); break;
             }
             if (mark.HasValue && !camera) camera = Camera.main;
             progress = step switch {
@@ -273,6 +282,26 @@ namespace BelowTheSurface.Player
             return new Vector2(x, y);
         }
 
+        // The projection, brackets and distance label all share the scaled GUI space.
+        internal static Rect MarkerBar(Vector2 center, float radius, int corner, bool vertical)
+        {
+            float width = vertical ? 2.5f : 11, height = vertical ? 11 : 2.5f;
+            return new Rect(center.x + ((corner & 1) == 0 ? -radius : radius - width),
+                center.y + ((corner & 2) == 0 ? -radius : radius - height), width, height);
+        }
+
+        internal static Vector2 MarkerPosition(Vector3 viewport, Vector2 size, out Vector2 bearing)
+        {
+            Vector2 half = size * .5f;
+            Vector2 offset = new Vector2(viewport.x * size.x - half.x, half.y - viewport.y * size.y);
+            if (viewport.z <= 0) offset = offset.sqrMagnitude < .01f ? Vector2.up : -offset;
+            float reach = Mathf.Max(Mathf.Abs(offset.x) / Mathf.Max(1, half.x - 43),
+                Mathf.Abs(offset.y) / Mathf.Max(1, half.y - 53));
+            bool edge = viewport.z <= 0 || reach > 1;
+            bearing = edge ? offset.normalized : Vector2.zero;
+            return half + (edge ? offset / Mathf.Max(.000001f, reach) : offset);
+        }
+
         internal void Draw()
         {
             if (Event.current.type != EventType.Repaint) return;
@@ -306,40 +335,46 @@ namespace BelowTheSurface.Player
                 font.normal.textColor = color;
                 GUI.Label(new Rect(a,b,width,120),text,font);
             }
-            if (mark.HasValue && camera)
-            {
-                Vector3 p = camera.WorldToScreenPoint(mark.Value);
-                Vector2 d = new Vector2(p.x-Screen.width*.5f,Screen.height*.5f-p.y)/s;
-                if (p.z<=0) d = d.sqrMagnitude<1 ? Vector2.up*h : -d.normalized*w;
-                float ratio = Mathf.Max(1, Mathf.Abs(d.x)/(w*.5f-65),Mathf.Abs(d.y)/(h*.5f-110));
-                Vector2 center = new Vector2(w,h)*.5f+d/ratio;
-                if (navigation.width > 0 && center.x > navigation.xMin - 34 && center.x < navigation.xMax + 34)
-                    center.y = Mathf.Max(center.y,navigation.yMax + 26);
-                if (center.x>x-40 && center.y<y+260) center.y = y+260;
-                float radius = 17+2*Mathf.Sin(Time.unscaledTime*4);
-                var baseMatrix = GUI.matrix;
-                for (int i=0;i<4;i++)
-                {
-                    GUI.matrix = baseMatrix;
-                    GUIUtility.RotateAroundPivot(i*90,center);
-                    Box(new(center.x-radius,center.y-radius,10,2),gold);
-                    Box(new(center.x-radius,center.y-radius,2,10),gold);
-                }
-                GUI.matrix = baseMatrix;
-                if (ratio>1)
-                {
-                    GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y,d.x)*Mathf.Rad2Deg,center);
-                    Label(center.x-9,center.y-16,28,">",25,gold);
-                    GUI.matrix = baseMatrix;
-                }
-                int m = Mathf.RoundToInt(Vector3.Distance(camera.transform.position,mark.Value));
-                Box(new(center.x-32,center.y+22,64,22),ocean);
-                Label(center.x-32,center.y+23,64,$"{m} m",15,ink,TextAnchor.UpperCenter);
-            }
             bool lesson = displayed >= 0;
             font.fontSize = bodySize;
             float body = Mathf.Ceil(font.CalcHeight(new GUIContent(copy),316));
             float height = (lesson ? 150 : 68)+body;
+            if (mark.HasValue && camera && markerParent && markerParent.gameObject.activeInHierarchy)
+            {
+                Vector3 point = markerParent.TransformPoint(localMark);
+                var center = MarkerPosition(camera.WorldToViewportPoint(point), new Vector2(w,h), out var bearing);
+                bool edge = bearing != Vector2.zero;
+                if (edge && navigation.width > 0 && center.x > navigation.xMin-35 && center.x < navigation.xMax+35)
+                    center.y = Mathf.Max(center.y, navigation.yMax+26);
+                // Keep the pointer on the station even when the boat moves under the card.
+                if (new Rect(x-40,y-50,436,height+78).Contains(center))
+                    y = center.y+56+height < h ? center.y+56 : Mathf.Max(0,center.y-32-height);
+                float radius = 17 + 1.4f*Mathf.Sin(Time.unscaledTime*4);
+                var shadow = new Color(.025f,.06f,.08f,.85f);
+                for (int pass = 0; pass < 2; pass++)
+                    for (int i = 0; i < 8; i++)
+                    {
+                        Rect bar = MarkerBar(center,radius,i/2,(i&1)!=0);
+                        if (pass==0) Box(new Rect(bar.x-1,bar.y-1,bar.width+2,bar.height+2), shadow);
+                        else Box(bar,gold);
+                    }
+                if (edge)
+                {
+                    var basis = GUI.matrix;
+                    var facing = basis * Matrix4x4.TRS(center, Quaternion.Euler(0,0,
+                        Mathf.Atan2(bearing.y,bearing.x)*Mathf.Rad2Deg),Vector3.one);
+                    for (int side=-1; side<=1; side+=2)
+                    {
+                        GUI.matrix = facing * Matrix4x4.TRS(new Vector3(6,0),Quaternion.Euler(0,0,side*40),Vector3.one);
+                        Box(new(-14,-2.5f,16,5),shadow);
+                        Box(new(-13,-1.5f,14,3),gold);
+                    }
+                    GUI.matrix = basis;
+                }
+                int m = Mathf.RoundToInt(Vector3.Distance(camera.transform.position,point));
+                Box(new(center.x-36,center.y+22,72,22),ocean);
+                Label(center.x-36,center.y+23,72,$"{m} m",15,ink,TextAnchor.UpperCenter);
+            }
             Box(new(x,y,356,height),ocean,true);
             Label(x+20,y+12,310,header,17,gold);
             Box(new(x+20,y+40,316,1.4f),gold,true);

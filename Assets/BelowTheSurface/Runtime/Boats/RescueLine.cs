@@ -185,6 +185,8 @@ namespace BelowTheSurface.Boats
             Bypass(ocean.OtherVessel);
             Bypass(ocean.ThirdVessel);
             Bypass(ocean.FourthVessel);
+            Bypass(ocean.FifthVessel);
+            Bypass(ocean.SixthVessel);
         }
 
         // Subdivide only the part of a span crossing the bell. A fixed

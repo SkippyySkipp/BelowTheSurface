@@ -15,6 +15,8 @@ Shader "BelowTheSurface/OuterIsles"
 
             // Near coast flag, passage progress, visibility, variation.
             float4 _Island;
+            float4 _PelagicWeather;
+            float _SpringFlush;
             float4 _BTS_SurfaceLight;
             float3 _BTS_SkyTint;
 
@@ -135,7 +137,7 @@ Shader "BelowTheSurface/OuterIsles"
                         float rock=1-smoothstep(.26,.55,pitch+.57*(grit-.55));
                         // UV elevation is relative to each ridge. Keep snow off
                         // low spurs and the parts that sink into the horizon haze.
-                        snow*=smoothstep(47,97,height)*(1-rock*(1-smoothstep(.77,.975,t)));
+                        snow*=_PelagicWeather.x*smoothstep(47,97,height)*(1-rock*(1-smoothstep(.77,.975,t)));
                         float3 cap=lerp(float3(.188,.366,.61),float3(1.12,1.10,1.03),warm);
                         color=lerp(color,cap*(.69+.31*grit+.13*chip),snow);
                     }
@@ -251,6 +253,16 @@ Shader "BelowTheSurface/OuterIsles"
                     air=lerp(air,float3(.49,.23,.32),dusk*.6*(1-storm));
                 }
                 air+=float3(.01,.049,.057)*_Island.y*(1-day)*(1-dusk)*(1-storm);
+                if(i.uv.x<3.5)
+                {
+                    float foliage=saturate((color.g-color.r)*6);
+                    color=lerp(color,color.grb*float3(1.83,.83,.37),foliage*_PelagicWeather.y);
+                    color*=1+float3(.11,.27,.03)*_SpringFlush*foliage;
+                    float drift=smoothstep(.34,.66,n.y*.7+.43*brush+.12*t)*smoothstep(0,6,height);
+                    color=lerp(color,float3(.48,.66,.85)*(.71+.63*warm)*(.14+.86*day),drift*_PelagicWeather.x);
+                }
+                air=lerp(air,horizon,_PelagicWeather.z);
+                fog=max(fog,1-exp2(-range*range*.00145*_PelagicWeather.z*_PelagicWeather.z));
                 color=lerp(color,air,fog);
                 color+=beacon*float3(1.95,.785,.127)*(1-storm);
                 return half4(lerp(horizon,color,smoothstep(.02,.81,_Island.z)),1);

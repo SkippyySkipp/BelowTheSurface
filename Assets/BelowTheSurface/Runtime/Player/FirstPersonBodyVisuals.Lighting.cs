@@ -135,7 +135,7 @@ namespace BelowTheSurface.Player
             }
             mainBeam.transform.SetPositionAndRotation(origin,facing);
             SetInstrumentLight(lit);
-            float power = lit ? Meter(settings,origin,facing*Vector3.forward) : 1;
+            float power = lit ? Meter(settings,origin,facing*Vector3.forward)*profile.BeamPower : 1;
             mainBeam.Aim(settings,lit,power);
             if (lit && !ThirdPerson)
             {

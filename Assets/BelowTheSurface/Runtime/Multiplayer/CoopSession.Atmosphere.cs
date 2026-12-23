@@ -23,6 +23,8 @@ namespace BelowTheSurface.Multiplayer
 
         void ClearAtmosphere()
         {
+            if (moonListening) EndMoon();
+            if (afterimage) Destroy(afterimage.gameObject);
             apparition?.Dispose();
             landmark?.Dispose();
             riser?.Dispose();
@@ -37,7 +39,11 @@ namespace BelowTheSurface.Multiplayer
         void ObserveOcean()
         {
             var ocean=OceanRenderer.Active;
-            if(local==null || !local.Profile || !local.Profile.Boat || !ocean || !ocean.HasFloor) return;
+            if(local==null || !local.Profile || !local.Profile.Boat || !ocean || !ocean.HasFloor)
+            {
+                if(moonListening) EndMoon();
+                return;
+            }
             var p=local.Profile;
             var eye=local.Motor.View;
             bool wet=Diving(local);
@@ -54,7 +60,11 @@ namespace BelowTheSurface.Multiplayer
                 quietUntil=now+6;
                 if(apparition!=null) EndSign();
             }
-            if(!local.Motor.enabled || local.Health.IsDead)return;
+            if(!local.Motor.enabled || local.Health.IsDead)
+            {
+                if(moonListening) EndMoon();
+                return;
+            }
             if(wet && !wasDiving)
             {
                 dives++;
@@ -68,7 +78,10 @@ namespace BelowTheSurface.Multiplayer
             float depth=local.Vitals.DepthMeters;
             bool calm=!busy && !p.Learning && p.GuideReady && now>quietUntil;
             VisitSite(ocean,eye.position,wet,calm);
-            if(!calm || local.Motor.MenuOpen || local.Inventory.IsOpen)return;
+            bool available=calm && !local.Motor.MenuOpen && !local.Inventory.IsOpen && !panel;
+            ListenForMoon(eye,available && wet && depth>=3 && awakeFor>=4 && apparition==null &&
+                p.PressureDepth<=p.DepthLimit,dt);
+            if(!available || moonListening)return;
 
             if(apparition!=null)
             {
@@ -185,7 +198,7 @@ namespace BelowTheSurface.Multiplayer
                     duration=22;
                     break;
                 case OceanSign.Wake:
-                    startPoint=origin+flat*18-cross*32+Vector3.up*(origin.y< -26 && side<0 ? 9:-10);
+                    startPoint=origin+flat*26-cross*32+Vector3.up*(origin.y< -26 && side<0 ? 9:-10);
                     course=(cross+Vector3.up*.22f).normalized;
                     duration=32;
                     break;
@@ -204,8 +217,8 @@ namespace BelowTheSurface.Multiplayer
                     duration=Between(21,34);
                     break;
                 case OceanSign.Crag:
-                    startPoint=origin+flat*22+Vector3.down*4;
-                    duration=39;
+                    startPoint=origin+flat*(local.Profile.Panic>.5f ? 13 : 22)+Vector3.down*4;
+                    duration=local.Profile.Panic>.5f ? 8 : 39;
                     break;
                 case OceanSign.Watcher:
                     startPoint=origin+(local.Profile.OpticOn ? flat*16 : reflectionOffset*2);

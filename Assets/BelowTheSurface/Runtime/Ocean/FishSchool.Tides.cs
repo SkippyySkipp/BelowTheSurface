@@ -59,6 +59,8 @@ namespace BelowTheSurface.Ocean
             Vector3 point=regional.center+forward*(width*Mathf.Sin(t)+2*Mathf.Sin(a))+
                 side*(width*.53f*Mathf.Cos(t)+2.5f*Mathf.Cos(a));
             point.y+=Mathf.Sin(a+t*2)*1.12f+Mathf.Sin(t*.75f);
+            var course=forward*Mathf.Cos(t)-side*(.53f*Mathf.Sin(t));
+            LunarPass(f,time,Time.deltaTime,ref point,ref course);
             float bottom=Seafloor.Height(point)+f.length*.55f+.23f;
             if(bottom>sea-1 || !float.IsFinite(bottom))
             {
@@ -66,7 +68,7 @@ namespace BelowTheSurface.Ocean
                 return;
             }
             point.y=Mathf.Clamp(point.y,bottom,sea-1);
-            SwimTo(f,point,forward*Mathf.Cos(t)-side*(.53f*Mathf.Sin(t)),5);
+            SwimTo(f,point,course,5);
             if(!f.body.gameObject.activeSelf) f.body.gameObject.SetActive(true);
         }
     }

@@ -12,7 +12,7 @@ namespace BelowTheSurface.Multiplayer
         string raceKey,scoreText,finalBoard;
         float nextScore,elapsedSeconds,saveClock;
         int lastRoster;
-        readonly List<(long points,string name,string line)> entries=new(4);
+        readonly List<(long points,string name,string line)> entries=new(Capacity);
 
         void EnterRace(Peer peer)
         {

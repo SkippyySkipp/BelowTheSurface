@@ -22,7 +22,7 @@ namespace BelowTheSurface.Ocean
             this.range=range; this.notice=notice; this.reach=reach; this.warning=warning;
         }
         internal static readonly LegendHunt[] All={
-            new(Legend.Megalodon,"Megalodon","Fossil teeth",3,3,11,5.1f,14,2.2f,3.1f,"Stay behind its jaws"),
+            new(Legend.Megalodon,"Megalodon","Fossil teeth",3,3,26,5.1f,14,2.2f,3.1f,"Stay behind its jaws"),
             new(Legend.Kraken,"Kraken","Ink pearls",4,3,40,3.7f,15,2,4.3f,"Keep clear of its arms"),
             new(Legend.Twins,"Scylla & Charybdis","Oath rings",5,4,88,4.1f,13,2.4f,3.8f,"Avoid the whirlpool"),
             new(Legend.Midgard,"Jörmungandr","World scales",6,4,124,5.6f,16,1.8f,3.5f,"Circle behind its head"),
@@ -77,15 +77,46 @@ namespace BelowTheSurface.Ocean
         internal readonly Vector3 vortex;
         internal static Vector3 Radial(float angle) => new(Sin(angle),0,Cos(angle));
 
+        static Vector3 Origin(OceanRenderer sea,LegendHunt hunt)
+        {
+            int shelf=FishingProfile.PassageFor(hunt.tier-1);
+            // Off the bow, outside the deployment column of every starting lane.
+            float z=hunt.kind==Legend.Megalodon ? Seafloor.ShelfCenter(sea.FloorSeed,2,10)
+                : Seafloor.ShelfCenter(sea.FloorSeed,shelf,10)+32;
+            return new Vector3(10,sea.Settings.waterLevel-hunt.depth,z);
+        }
+
+        // Keep the 11 m relic circuit clear of solid spires. A pillar between
+        // two sockets can otherwise break pursuit even in exposed water.
+        internal static bool BlocksPatrol(OceanRenderer sea,Vector3 tower,float radius)
+        {
+            float gap=12f+radius;
+            if(Abs(tower.x-10)>=gap)return false;
+            foreach(var hunt in LegendHunt.All)
+            {
+                var d=Origin(sea,hunt)-tower;
+                if(d.x*d.x+d.z*d.z<gap*gap)return true;
+            }
+            return false;
+        }
+
+        // A visiting guardian patrols virtual waypoints. It never creates quest loot or terrain.
+        internal LegendGrounds(LegendHunt species, Vector3 point)
+        {
+            hunt=species;
+            center=point;
+            vortex=point+Vector3.right*5;
+            reefs=System.Array.Empty<ReefPinnacle>();
+            shelters=System.Array.Empty<Vector3>();
+            for(int i=0;i<prizes.Length;i++)prizes[i]=point+Radial(i*PI*2/prizes.Length)*9;
+        }
+
         internal LegendGrounds(OceanRenderer sea,LegendHunt hunt)
         {
             this.hunt=hunt;
             seed=sea.FloorSeed;
-            int shelf=FishingProfile.PassageFor(hunt.tier-1);
-            // Off the bow, outside the deployment column of every starting lane.
-            float z=Seafloor.ShelfCenter(seed,shelf,10)+(shelf==1?21:32);
             float level=sea.Settings.waterLevel;
-            Vector3 site=new(10,level-hunt.depth,z);
+            Vector3 site=Origin(sea,hunt);
             // Sample the entire patrol, so the shallow shark has water under its belly.
             float bed=Seafloor.Height(site);
             for(int i=0;i<12;i++)bed=Max(bed,Seafloor.Height(site+Radial(i*PI/6)*14));

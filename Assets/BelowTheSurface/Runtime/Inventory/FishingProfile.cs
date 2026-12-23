@@ -75,7 +75,7 @@ namespace BelowTheSurface.Inventory
         internal enum Station { None = -1, Market, Gear, Storage, Anchor, Rope, Vacuum, DeckLight, Floodlight }
         [SerializeField] private Vector3 vacuumMount = new(-.65f, 1.06f, -2.54f);
         // Transient, observer-only impressions. Never saved or used for physics.
-        internal float VoidWeight;
+        internal float VoidWeight, guardianFear, guardianShock;
         internal string StrangeEcho, TideReading;
         internal bool DepthEcho;
         internal bool VacuumTaken;
@@ -242,6 +242,7 @@ namespace BelowTheSurface.Inventory
             TrackDive();
             TickPressure(Time.deltaTime);
             UpdateAutomaticLamp();
+            if(empUntil>0 && !Jammed) { empUntil=0; UpdateLightDetection(); }
         }
 
         // Count elapsed time once per frame, independent of incoming movement packets.
@@ -693,6 +694,8 @@ namespace BelowTheSurface.Inventory
 
         private void OnEnable()
         {
+            inventory.Changed += WeighPack;
+            WeighPack();
             inventory.FishCaught += Record;
             health.Died += PowerDown;
             UpdateLightDetection();
@@ -700,6 +703,7 @@ namespace BelowTheSurface.Inventory
 
         private void OnDisable()
         {
+            inventory.Changed -= WeighPack;
             inventory.FishCaught -= Record;
             health.Died -= PowerDown;
             LightDetectionBonus = 0;

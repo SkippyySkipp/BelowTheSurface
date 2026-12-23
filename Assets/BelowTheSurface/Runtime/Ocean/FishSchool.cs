@@ -84,7 +84,7 @@ namespace BelowTheSurface.Ocean
             public Transform body, tail;
             public ItemDefinition species;
             public Zone zone;
-            public Vector3 centre, food;
+            public Vector3 centre, food, dart;
             public float feedingUntil, foodSpeed;
             public bool returning;
             public float response, zoneEnd;
@@ -94,7 +94,7 @@ namespace BelowTheSurface.Ocean
             public bool reroll;
             public float lastScare;
             public float angle, orbit, speed, depth, length, returnAt;
-            public bool visible;
+            public bool visible, prize, falseBait;
             public bool kelp, assigned, escort;
             public float retryAt;
             public float summonedUntil;
@@ -234,6 +234,7 @@ namespace BelowTheSurface.Ocean
                 school.Add(fish);
             }
             ReserveTide();
+            ReservePrizes();
         }
 
         private void AddBonusFish(int offset, int count)
@@ -286,6 +287,7 @@ namespace BelowTheSurface.Ocean
             {
                 mesh.shadowCastingMode = ShadowCastingMode.Off;
                 ShadeFish(mesh);
+                Soundable(mesh,item);
             }
             var fish = new Fish
             {
@@ -312,6 +314,7 @@ namespace BelowTheSurface.Ocean
         // Keep the fractures in the animated skin pass, including procedural fish.
         private void LateUpdate()
         {
+            DrawBirds();
             Shader.SetGlobalColor("_StormVeins",OceanRenderer.Gale && OceanRenderer.Active ?
                 OceanRenderer.Active.FrontColor : Color.clear);
         }
@@ -340,6 +343,7 @@ namespace BelowTheSurface.Ocean
 
         private void OnDestroy()
         {
+            flock?.Dispose();
             foreach (var finish in scales.Values) Destroy(finish);
             Shader.SetGlobalColor("_StormVeins",Color.clear);
         }
@@ -355,6 +359,8 @@ namespace BelowTheSurface.Ocean
             Avoid(ocean.OtherVessel,ref point,pad);
             Avoid(ocean.ThirdVessel,ref point,pad);
             Avoid(ocean.FourthVessel,ref point,pad);
+            Avoid(ocean.FifthVessel,ref point,pad);
+            Avoid(ocean.SixthVessel,ref point,pad);
             return point;
         }
 
@@ -434,6 +440,8 @@ namespace BelowTheSurface.Ocean
             float time = Time.time;
             var ocean = OceanRenderer.Active;
             float sea = ocean && ocean.Settings ? ocean.Settings.waterLevel : 0;
+            HostBird(time,sea);
+            float lunarSpeed=OceanRenderer.BloodMoon?1.25f:1;
             attractors.Clear();
             float band = 16f;
             if (OnlineObservers == null) band = Mathf.Max(band, AddAttractor(observer));
@@ -441,14 +449,17 @@ namespace BelowTheSurface.Ocean
             foreach (var f in school)
             {
                 if (f.minPlayers > population) continue;
+                if(f.prize) { DriftPrize(f,time); continue; }
                 if(f.tideSlot>0) { SwimTide(f,time,sea); continue; }
                 if (time < f.summonedUntil)
                 {
                     f.angle += Time.deltaTime * 1.2f;
                     var radialOffset = new Vector3(Mathf.Sin(f.angle), 0, Mathf.Cos(f.angle));
                     var spot = f.summonPoint + radialOffset * .65f;
+                    var course = Vector3.Cross(Vector3.up, radialOffset);
+                    LunarPass(f,time,Time.deltaTime,ref spot,ref course);
                     spot.y = Mathf.Max(spot.y, Seafloor.Height(spot) + f.length * .55f);
-                    SwimTo(f,spot,Vector3.Cross(Vector3.up, radialOffset),4);
+                    SwimTo(f,spot,course,4);
                     if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + f.angle), 0);
                     continue;
                 }
@@ -520,7 +531,7 @@ namespace BelowTheSurface.Ocean
                         f.retryAt = time + 2;
                     }
                 }
-                f.angle += Time.deltaTime * f.speed * Mathf.Lerp(1f, deepSpeedMultiplier, Mathf.Clamp01(f.depth / 100f)) / f.orbit;
+                f.angle += Time.deltaTime * f.speed * lunarSpeed * Mathf.Lerp(1f, deepSpeedMultiplier, Mathf.Clamp01(f.depth / 100f)) / f.orbit;
                 float a = f.angle;
                 float bob = Mathf.Sin(time * .8f + a * 3);
                 Vector3 radial = new(Mathf.Sin(a), 0, Mathf.Cos(a));
@@ -567,6 +578,14 @@ namespace BelowTheSurface.Ocean
                     if (f.reroll || !f.model) BindSpecies(f, PelagicCatalog.Roll(f.pelagicBand, random));
                     Approach(f, eye, ref position, ref tangent, time, sea);
                 }
+                LunarPass(f,time,Time.deltaTime,ref position,ref tangent);
+                if (f.dart!=Vector3.zero)
+                {
+                    float floor=Mathf.Max(Seafloor.Height(position)+f.length*.55f,sea-f.zoneEnd+.4f);
+                    float ceiling=sea-f.zone.startsAt-.4f;
+                    if (floor>ceiling) { position-=f.dart; f.dart=Vector3.zero; }
+                    else position.y=Mathf.Clamp(position.y,floor,ceiling);
+                }
                 SwimTo(f,position,tangent+Vector3.up*(.15f*Mathf.Cos(time*.8f+a*3)),f.returning ? feedingSpeed : 2);
                 if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + a), 0);
                 if (!f.body.gameObject.activeSelf) f.body.gameObject.SetActive(true);
@@ -598,7 +617,7 @@ namespace BelowTheSurface.Ocean
             if (OnlineObservers == null) return observer ? observer.position : transform.position;
             // Share extra slots even on the nursery shelf, where both crews may be
             // at the same depth but hundreds of metres apart.
-            if ((fish.minPlayers > 1 || fish.zoneEnd - fish.zone.startsAt > 34) && OnlineObservers.Count > 1)
+            if (!fish.prize && (fish.minPlayers > 1 || fish.zoneEnd - fish.zone.startsAt > 34) && OnlineObservers.Count > 1)
             {
                 int viewers = 0;
                 for (int i = 0; i < OnlineObservers.Count; i++)
@@ -793,6 +812,13 @@ namespace BelowTheSurface.Ocean
             }
             if (Boats.DivingBell.Sheltered(eye.position) || Boats.DivingBell.Intersects(point,fish.length+.45f)) return false;
             SpawnDrop(new InventorySlot(slot.Item, 1, fish), point, rotation, parent);
+            // Only deliberate, single-item drops out under open sky are bait.
+            var ocean=OceanRenderer.Active;
+            if(ocean && raid.id==0 && Time.time>=nextGull && Exposed(point,ocean.Settings.waterLevel))
+            {
+                raid=new Swoop{id=nextDropId,point=point,contact=Time.time+Mathf.Max(4,gullDelay)};
+                nextGull=raid.contact+8;
+            }
             inventory.DropOneFish();
             return true;
         }
@@ -845,6 +871,8 @@ namespace BelowTheSurface.Ocean
                 Vector3 sample = origin + direction*d;
                 if (sample.y < Seafloor.Height(sample)) return true;
                 if(sea && sea.ReefAt(sample,0,out var cliff) && sample.y<cliff.crown.y)return true;
+                if (sea && sea.HasFloor && sample.y<sea.Settings.waterLevel-2 &&
+                    DeepWater.ClearStone(sample,0)!=sample) return true;
             }
             int count = Physics.RaycastNonAlloc(origin, direction, blockers, length,
                 Player.BoatTestPlayer.EnvironmentMask, QueryTriggerInteraction.Ignore);
@@ -853,11 +881,15 @@ namespace BelowTheSurface.Ocean
             return false;
         }
 
-        public ItemDefinition FindDrop(Transform eye, float reach, float minDot, out int index, FishingProfile diver = null)
+        internal int DropId(int index) => drops[index].id;
+        internal int TargetSpecies(int index) => school[index].species.SpeciesNumber;
+
+        public ItemDefinition FindDrop(Transform eye, float reach, float minDot, out int index, FishingProfile diver = null, int requested = 0)
         {
             index = -1;
             for (int i = drops.Count - 1; i >= 0; i--)
             {
+                if (requested != 0 && drops[i].id != requested) continue;
                 var body = drops[i].body;
                 if (!body) continue;
                 if (diver && !diver.CanReach(body.position)) continue;
@@ -910,13 +942,15 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Range(1, 4)] private float deepSpeedMultiplier = 2.25f;
         [SerializeField, Range(.4f, 1)] private float deepReachFraction = .73f;
 
-        public int FindTarget(Transform eye, float reach, float minDot, FishingProfile diver = null)
+        public int FindTarget(Transform eye, float reach, float minDot, FishingProfile diver = null, int requested = -1)
         {
             float difficulty = Mathf.Clamp01((WaterHeightSampler.Sample(eye.position).height - eye.position.y) / 100f);
-            reach *= Mathf.Lerp(1, deepReachFraction, difficulty);
+            reach *= Mathf.Lerp(1, deepReachFraction, difficulty)*(OceanRenderer.BloodMoon?.87f:1);
             minDot = Mathf.Lerp(minDot, 1f, difficulty * .55f);
             int target = -1;
-            for (int i = 0; i < school.Count; i++)
+            if (requested >= school.Count || requested < -1) return -1;
+            int end = requested < 0 ? school.Count : requested + 1;
+            for (int i = Mathf.Max(0, requested); i < end; i++)
             {
                 var fish = school[i];
                 if (!fish.body.gameObject.activeSelf) continue;
@@ -977,6 +1011,15 @@ namespace BelowTheSurface.Ocean
         }
 
         // Reuse a networked fish slot so the test fish can be caught and replicated normally.
+        internal bool PlaceSupply(ItemDefinition item,Transform eye)
+        {
+            if(Replica || !item || !item.Consumable || !item.HasModel || item.IsFish || drops.Count>=96)return false;
+            Vector3 point=eye.position+eye.forward*1.35f;
+            if(Boats.DivingBell.Intersects(point,1) || Obstructed(eye,point-eye.position))return false;
+            SpawnDrop(new InventorySlot(item,1),point,Quaternion.LookRotation(eye.right),transform);
+            return true;
+        }
+
         internal bool Summon(ItemDefinition species, Transform eye)
         {
             if (Replica || !species || !species.IsFish) return false;
@@ -987,7 +1030,7 @@ namespace BelowTheSurface.Ocean
                 bool matches = species.SpeciesNumber > 0
                     ? fish.pelagicBand == PelagicCatalog.Band(species.SpeciesNumber-1)
                     : fish.species == species;
-                if (fish.tideSlot>0 || fish.minPlayers > population || fish.escort || !matches || fish.summonedUntil > Time.time) continue;
+                if (fish.prize || fish.tideSlot>0 || fish.minPlayers > population || fish.escort || !matches || fish.summonedUntil > Time.time) continue;
                 if (!fish.body.gameObject.activeSelf) { chosen = fish; break; }
                 float distance = (fish.body.position - eye.position).sqrMagnitude;
                 if (distance <= farthest) continue;
@@ -1021,11 +1064,11 @@ namespace BelowTheSurface.Ocean
             while (extra + 1 < diver.NetCatchLimit && inventory.FishCount < inventory.FishCapacity)
             {
                 int nearest = -1;
-                float best = netRadius * netRadius;
+                float best = netRadius * netRadius*(OceanRenderer.BloodMoon?.76f:1);
                 for (int i = 0; i < school.Count; i++)
                 {
                     var fish = school[i];
-                    if (!fish.body.gameObject.activeSelf || fish.zone.startsAt >= diver.DepthLimit) continue;
+                    if (!fish.body.gameObject.activeSelf || fish.prize || fish.zone.startsAt >= diver.DepthLimit) continue;
                     Vector3 delta = fish.body.position - eye.position;
                     if (delta.sqrMagnitude > best || !diver.CanReach(fish.body.position) ||
                         !inventory.CanFitFish(fish.species) || Obstructed(eye, delta)) continue;
@@ -1061,7 +1104,8 @@ namespace BelowTheSurface.Ocean
 
         public bool Catch(int index, PlayerInventory inventory, FishingProfile vacuum = null)
         {
-            if (index < 0 || index >= school.Count) return false;
+            LureSprung=false;
+            if (Replica || index < 0 || index >= school.Count) return false;
             Fish fish = school[index];
             if (!fish.body.gameObject.activeSelf) return false;
             if (inventory.TryGetComponent<FishingProfile>(out var diver) &&
@@ -1071,6 +1115,19 @@ namespace BelowTheSurface.Ocean
             if (diver) diver.CatchPoint = fish.body.position + Vector3.up * (fish.length * .25f + .09f);
             if(Resistance(index,diver,vacuum,false)!=null)return false;
             var specimen=new FishCatch(fish.species,fish.length,depth);
+            if(fish.prize)
+            {
+                if(!diver) return false;
+                if(fish.falseBait && BiteLure?.Invoke(diver,fish.body.position)==true)
+                {
+                    fish.body.gameObject.SetActive(false);
+                    fish.returnAt=Time.time+prizeRespawn;
+                    LureSprung=true;
+                    return false;
+                }
+                specimen.corrupted=depth>=30;
+                specimen.price=(int)System.Math.Min(int.MaxValue,(specimen.price*135L+99)/100);
+            }
             if(fish.tideSlot>0)
             {
                 if(Replica || !regional.Active(Time.time) || !diver || diver.Level<modifiers.level) return false;
@@ -1082,7 +1139,8 @@ namespace BelowTheSurface.Ocean
             fish.summonedUntil = 0;
             fish.body.gameObject.SetActive(false);
             fish.returning = false;
-            fish.returnAt = fish.tideSlot>0 ? regional.start+regional.seconds : Time.time + fish.zone.respawnSeconds;
+            if (diver && specimen.Heavy(fish.species)) Distress?.Invoke(diver,fish.body.position);
+            fish.returnAt = fish.prize ? Time.time+prizeRespawn : fish.tideSlot>0 ? regional.start+regional.seconds : Time.time + fish.zone.respawnSeconds;
             return true;
         }
     }

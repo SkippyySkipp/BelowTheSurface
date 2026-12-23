@@ -128,8 +128,8 @@ namespace BelowTheSurface.Ocean
                 float pad=reserved*Mathf.Sqrt(1+slope*slope);
                 return new Vector2(dx-pad,dx+pad);
             }
-            Span<Vector2> zones=stackalloc Vector2[4] {Excluded(ocean.Vessel),Excluded(ocean.OtherVessel),
-                Excluded(ocean.ThirdVessel),Excluded(ocean.FourthVessel)};
+            Span<Vector2> zones=stackalloc Vector2[6] {Excluded(ocean.Vessel),Excluded(ocean.OtherVessel),
+                Excluded(ocean.ThirdVessel),Excluded(ocean.FourthVessel),Excluded(ocean.FifthVessel),Excluded(ocean.SixthVessel)};
             Vector2 a=default;
             for(int pass=0;pass<zones.Length;pass++)
             {

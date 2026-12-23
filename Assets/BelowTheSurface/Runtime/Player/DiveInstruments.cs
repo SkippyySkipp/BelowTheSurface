@@ -99,9 +99,9 @@ namespace BelowTheSurface.Player
             navigation.EnableInClassList("pressure", warning);
         }
 
-        internal void Vitals(PlayerHealth body, PlayerVitals tank, float threshold)
+        internal void Vitals(PlayerHealth body, PlayerVitals tank, float threshold,bool jammed=false)
         {
-            support.EnableInClassList("hidden", body.IsDead);
+            support.EnableInClassList("hidden", body.IsDead || jammed);
             air.Show(tank.Oxygen, tank.MaximumOxygen, tank.OxygenNormalized <= threshold, tank.UnlimitedOxygen);
             health.Show(body.CurrentHealth, body.MaximumHealth, body.Critical || body.HealthNormalized <= threshold, false);
         }

@@ -23,7 +23,7 @@ Shader "BelowTheSurface/Legends"
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "../Shaders/DiveBeams.hlsl"
+            #include "../Shaders/WaterColumn.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float4 _Swim;
             float _Species, _Beat, _Life, _Phase, _Preview,_Strike,_Gape,_Lunge;
@@ -263,7 +263,8 @@ Shader "BelowTheSurface/Legends"
                 float water=sin(dot(net,float2(1.7,1.2))+_Beat*.64)+cos(dot(net,float2(-1,1.6))-_Beat*.71);
                 float shine=pow(saturate(1-abs(water)),5)*saturate(n.y);
                 float3 color=paint*(.26+light*light*1.31+shine*.36);
-                if(_Preview<.5)color+=paint*DiveBeams(i.ws,n);
+                bool submerged = _Preview<.5 && _BTS_WaterColumn.w>.5;
+                if(_Preview<.5 && !submerged)color+=paint*DiveBeams(i.ws,n);
                 color+=float3(.16,.43,.52)*pow(saturate(dot(n,normalize(v+key))),24)*(gloss+.11*lines);
                 color+=float3(.07,.33,.43)*rim*.56;
                 float flare=1.17+.25*sin(_Beat*2.3+p.y*1.6);
@@ -271,6 +272,12 @@ Shader "BelowTheSurface/Legends"
                     float red=_Phase==2?1.18+.17*sin(_Beat*5):.48;
                     color+=float3(.38,.025,.012)*red*(.035+rim*.63);
                     paint=lerp(paint,float3(1,.046,.012),.86);
+                }
+                if(submerged)
+                {
+                    float3 response=SubmergedSurface(i.ws,n,i.color.rgb,color,paint*glow*flare);
+                    if(_Species>=10)response=lerp(WaterScatter(v),response,_Life);
+                    return half4(response,1);
                 }
                 color+=paint*glow*flare;
                 float optical=dist*min(unity_FogParams.x*.69,lerp(.076,.044,saturate(glow)));

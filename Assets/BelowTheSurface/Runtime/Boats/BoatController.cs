@@ -18,6 +18,11 @@ namespace BelowTheSurface.Boats
         [SerializeField, Min(0)] private float passageSpeed = 6.2f;
         internal float PassageSpeed => passageSpeed;
         [SerializeField, Min(.1f)] float acceleration=3.1f, deceleration=7;
+        [Header("Work deck buoyancy")]
+        [SerializeField, Range(.18f,1.2f)] float swellResponse = .55f;
+        [SerializeField, Range(1f,5f)] float fairWeatherTilt = 2.1f;
+        [SerializeField, Range(3f,10f)] float stormTilt = 5.4f;
+        HullSwell swell;
         private float forwardSpeed;
         private float dropSpeed = -1f;
         internal void EnableDrift(BoatPrefab boat)
@@ -25,6 +30,25 @@ namespace BelowTheSurface.Boats
             expedition = boat;
             if (Anchored) body.constraints = RigidbodyConstraints.FreezeRotationY;
         }
+        internal BoatPrefab Expedition => expedition;
+        internal float TransitSpeed => forwardSpeed;
+
+        internal void SetSimulation(bool simulate, float speed)
+        {
+            if (!body) body = GetComponent<Rigidbody>();
+            if (!expedition) EnableDrift(GetComponent<BoatPrefab>());
+            if (simulate)
+            {
+                restRotation = Quaternion.Euler(0, body.rotation.eulerAngles.y, 0);
+                swell = default;
+                forwardSpeed = Mathf.Max(0, speed);
+                dropSpeed = -1f;
+            }
+            body.isKinematic = !simulate || Anchored;
+            body.interpolation = simulate ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
+            enabled = simulate;
+        }
+
         private Rigidbody body;
         private Quaternion restRotation;
         private bool Anchored => (expedition && expedition.AnchorDown >= 1) ||
@@ -124,20 +148,35 @@ namespace BelowTheSurface.Boats
                 count++;
             }
             if (count == 0) return;
-            Vector3 target = body.position;
-            // Lead the damped deck slightly on a rising swell. All roll and pitch
-            // come from the hull samples, including when a breaker passes broadside.
-            target.y = height / count + Mathf.Clamp(heave / count * .12f, -.19f, .19f);
-            Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized, (wide ? Mathf.Lerp(3.5f, 9, OceanRenderer.Storm) : Mathf.Lerp(7, 21, OceanRenderer.Storm)) * Mathf.Deg2Rad, 0);
-            float blend = 1f - Mathf.Exp((wide ? -2.25f : -4f) * Time.fixedDeltaTime);
-            Vector3 next = Vector3.Lerp(body.position, target, blend);
+            var next = body.position;
+            Quaternion rotation;
+            if (wide)
+            {
+                // A long hull rides the averaged swell. Leading a crest by its
+                // instantaneous vertical velocity amplified short, choppy waves.
+                Vector3 up = body.rotation * Vector3.up;
+                float tilt = Mathf.Lerp(fairWeatherTilt, stormTilt, OceanRenderer.Storm);
+                float weight = Mathf.InverseLerp(12, 36, expedition.BowLength + expedition.SternLength);
+                swell.Follow(ref next.y, ref up, height / count, normal,
+                    swellResponse * (1 + .33f * weight), tilt * (1 - .31f * weight), Time.fixedDeltaTime);
+                rotation = Quaternion.FromToRotation(Vector3.up, up) * restRotation;
+            }
+            else
+            {
+                swell = default;
+                float blend = 1f - Mathf.Exp(-4f * Time.fixedDeltaTime);
+                next.y = Mathf.Lerp(next.y, height / count + Mathf.Clamp(heave / count * .12f, -.19f, .19f), blend);
+                Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized,
+                    Mathf.Lerp(7, 21, OceanRenderer.Storm) * Mathf.Deg2Rad, 0);
+                rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend);
+            }
             if (expedition)
             {
                 UpdatePassageSpeed(Time.fixedDeltaTime);
                 next += Vector3.forward * (forwardSpeed * Time.fixedDeltaTime);
             }
             body.MovePosition(next);
-            body.MoveRotation(Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend));
+            body.MoveRotation(rotation);
         }
 
         private void UpdatePassageSpeed(float dt)

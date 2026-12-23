@@ -420,7 +420,7 @@ namespace BelowTheSurface.Inventory
                     foreach (var fish in selected.Catches)
                     {
                         total += fish.price;
-                        if (fish.gale != selected.Catches[0].gale || fish.electrified != selected.Catches[0].electrified) grade = "Mixed grades";
+                        if (fish.corrupted != selected.Catches[0].corrupted || fish.bloodMoon != selected.Catches[0].bloodMoon || fish.gale != selected.Catches[0].gale || fish.electrified != selected.Catches[0].electrified) grade = "Mixed grades";
                     }
                     info = $"{grade}    /    ${total:N0} for this stack    /    Sell at the boat";
                 }

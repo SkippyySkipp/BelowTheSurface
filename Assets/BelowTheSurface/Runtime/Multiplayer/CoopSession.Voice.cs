@@ -77,7 +77,20 @@ namespace BelowTheSurface.Multiplayer
                     outgoingVoice[9+i]=Compress(samples[i]);
                 }
                 if (steam.Hosting) RelayVoice(1, outgoingVoice);
-                else if (socket is SteamDiveChannel channel) channel.SendVoice(outgoingVoice);
+                else if (socket is SteamDiveChannel channel)
+                {
+                    int direct = 0;
+                    foreach (var link in steam.Links.Values)
+                    {
+                        if (link.channel is not { Connected:true } || !avatars.TryGetValue(link.id, out var listener) ||
+                            Audibility(local, listener, out _) <= 0) continue;
+                        if (link.channel.SendVoice(outgoingVoice)) direct |= 1 << link.seat;
+                    }
+                    // Bits describe recipients already served. The host ignores
+                    // the sender field and always derives identity from Steam.
+                    WriteNumber(outgoingVoice, 1, direct);
+                    channel.SendVoice(outgoingVoice);
+                }
             }
         }
 
@@ -117,16 +130,22 @@ namespace BelowTheSurface.Multiplayer
             return (acrossSurface ? .48f : 1f) * (1 - Mathf.SmoothStep(0, 1, fade));
         }
 
+        System.Action<int,byte[]> receiveSpeech;
+        void HearDirect(int id, byte[] packet)
+        {
+            if (avatars.TryGetValue(id, out var speaker)) Hear(speaker, packet);
+        }
+
         private void RelayVoice(int id, byte[] packet)
         {
             if (!peers.TryGetValue(id, out var sender)) return;
-            // Only the host supplies the speaker ID and decides who is in earshot.
+            int direct = id == 1 ? 0 : System.BitConverter.ToInt32(packet, 1);
             WriteNumber(packet, 1, id);
             foreach (var pair in peers)
             {
                 if (pair.Key == id || Audibility(sender.Diver, pair.Value.Diver, out _) <= 0) continue;
                 if (pair.Key == 1) Hear(sender.Diver, packet);
-                else if (steam.Guests.TryGetValue(pair.Key, out var guest)) guest.SendVoice(packet);
+                else if ((direct & (1 << pair.Value.Seat)) == 0 && steam.Guests.TryGetValue(pair.Key, out var guest)) guest.SendVoice(packet);
             }
         }
 

@@ -72,14 +72,16 @@ namespace BelowTheSurface.Ocean
             // Timed from the authoritative tell and hit phases on each peer.
             float target=phase==2?1:phase==1?.42f:0;
             intent[id]=Mathf.MoveTowards(intent[id],target,dt*(phase==3?6.8f:1.72f));
-            float windup=phase==2?-.43f:phase==3 && intent[id]>.05f?1.24f:0;
-            thrust[id]=Mathf.MoveTowards(thrust[id],windup,dt*(phase==3 && windup>0?13:2.5f));
+            float windup=phase==2?-.72f:phase==3 && intent[id]>.05f?1.78f:0;
+            thrust[id]=Mathf.MoveTowards(thrust[id],windup,dt*(phase==3 && windup>0?19:3.6f));
             return new Vector2(Mathf.SmoothStep(0,1,intent[id]),thrust[id]);
         }
 
         internal void Guardian(GuardianPose g,LegendGrounds site,Vector3 eye,float clock)
         {
-            float reveal=Mathf.Clamp01((57-(eye-site.center).magnitude)*.08f);
+            // Fade at the animal, not the patrol centre. A shark swimming
+            // towards the diver must never be half-dissolved at close range.
+            float reveal=Mathf.Clamp01((57-(eye-g.position).magnitude)*.08f);
             if(g.index==(int)Legend.Twins)
                 Draw(LegendSculpt.Whirlpool,site.vortex,Quaternion.Euler(0,clock*46,0),clock,reveal,g.phase);
             var facing=Track(g,clock,out var swim);

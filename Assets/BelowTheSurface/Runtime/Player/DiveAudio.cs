@@ -18,7 +18,11 @@ namespace BelowTheSurface.Player
         private PlayerHealth health;
         private float nextStep, nextCreak, nextCall, nextBreath, nextPulse, nextFlop, lastHealth;
         private bool swimming;
-        private float nextStrain;
+        private float nextStrain, lunarDread, nextAlarm, openSea;
+        internal static void DampenWater(float amount)
+        {
+            if (active) active.lunarDread=Mathf.Clamp01(amount);
+        }
         internal static float Effects { get; private set; }
         internal static float Voice { get; private set; }
         internal static bool Chat { get; private set; }
@@ -139,7 +143,7 @@ namespace BelowTheSurface.Player
                         source.clip = band.sound;
                         source.Play();
                     }
-                    if (source.clip == band.sound) target = Effects * band.volume * (band == a ? 1-t : t);
+                    if (source.clip == band.sound) target = Effects * openSea * band.volume * (band == a ? 1-t : t) * (1-.88f*lunarDread);
                 }
                 source.volume = Mathf.MoveTowards(source.volume,target,Time.deltaTime*.36f);
                 if (source.volume == 0 && band == null) { source.Stop(); source.clip = null; }
@@ -153,10 +157,14 @@ namespace BelowTheSurface.Player
             float shadow=listener ? listener.Blackout ? .93f : listener.VoidWeight : 0;
             if(hush.enabled!=(shadow>.005f))hush.enabled=shadow>.005f;
             if(hush.enabled)hush.cutoffFrequency=Mathf.Lerp(8000,390,Mathf.Sqrt(shadow));
+            // The habitat beds are the game's score. Keep positional sounds,
+            // regulator and safety cues independent of this fade.
+            openSea=submerged ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(11,27,vitals.DepthMeters)) : 1;
             MixHabitat(submerged);
             float blend = Time.unscaledDeltaTime * 2;
-            surface.volume = Mathf.MoveTowards(surface.volume, Effects * (sheltered ? .012f : submerged ? .018f : .34f), blend);
-            deep.volume = Mathf.MoveTowards(deep.volume, submerged ? Effects * .4f : 0, blend);
+            surface.volume = Mathf.MoveTowards(surface.volume, Effects * (sheltered ? .012f : submerged ? .018f*openSea : .34f), blend);
+            float quiet=(listener ? Mathf.Lerp(.4f,.067f,listener.guardianFear) : .4f)*(1-.88f*lunarDread);
+            deep.volume = Mathf.MoveTowards(deep.volume, submerged ? Effects * quiet * openSea : 0, blend);
             if (!diver || !diver.enabled) return;
             float now = Time.time;
             if (swimming != diver.IsSwimming)
@@ -170,10 +178,15 @@ namespace BelowTheSurface.Player
                 nextStep = now + .41f;
             }
             float pressure = diver.SuitStress;
-            if (submerged && pressure > .04f && now >= nextStrain)
+            if (submerged && !sheltered && (pressure>.04f || vitals.DepthMeters>28) && now>=nextStrain)
             {
-                Play("Strain", pressure * diver.GetComponent<Inventory.FishingProfile>().Catalog.creakGain);
-                nextStrain = now + Mathf.Lerp(5, 1.65f, pressure);
+                Play("HullStress", Mathf.Lerp(.24f,.64f,pressure));
+                nextStrain=now+Mathf.Lerp(Random.Range(12,23),3.6f,pressure);
+            }
+            if(submerged && listener && listener.OverLimit && now>=nextAlarm)
+            {
+                Play("CrushAlarm",.37f);
+                nextAlarm=now+Mathf.Lerp(1.82f,.98f,listener.Fracture);
             }
             if (diver.OnDeck && now >= nextCreak)
             {
@@ -182,13 +195,17 @@ namespace BelowTheSurface.Player
             }
             if (submerged && now >= nextBreath)
             {
-                Play("Bubbles", health.Critical ? .51f : .28f);
-                nextBreath = now + (health.Critical ? 1.75f : 3.8f);
+                float hurry=Mathf.Max(health.Critical?1:0,listener?listener.Panic:0,
+                    Mathf.InverseLerp(.65f,.06f,vitals.OxygenNormalized));
+                if(vitals.DepthMeters>11 || hurry>.12f)
+                    Play("Regulator",Mathf.Lerp(.36f,.66f,hurry));
+                else Play("Bubbles",.28f);
+                nextBreath=now+Mathf.Lerp(3.82f,1.53f,hurry);
             }
-            if (vitals.DepthMeters > 14 && now >= nextCall)
+            if (vitals.DepthMeters>14 && vitals.DepthMeters<27 && now>=nextCall)
             {
-                Play("Distant", Mathf.Lerp(.08f, .24f, vitals.DepthMeters / 80));
-                nextCall = now + Random.Range(17, 38);
+                Play("Distant", .09f*openSea);
+                nextCall=now+Random.Range(17,38);
             }
             if ((health.Critical || health.CurrentHealth < lastHealth || submerged && (vitals.OxygenNormalized < .2f || pressure > .8f)) && now >= nextPulse)
             {

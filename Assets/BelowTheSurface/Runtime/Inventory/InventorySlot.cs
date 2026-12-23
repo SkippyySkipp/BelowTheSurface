@@ -10,7 +10,8 @@ namespace BelowTheSurface.Inventory
     {
         public float length, depth;
         public int price;
-        public bool gale, electrified;
+        public bool gale, electrified, bloodMoon, corrupted;
+        internal bool Heavy(ItemDefinition species) => corrupted || depth>=15 && (int)species.Rarity>=(int)FishRarity.Rare;
         internal bool Charge()
         {
             if(electrified)return false;
@@ -18,7 +19,7 @@ namespace BelowTheSurface.Inventory
             price=(int)Math.Min(int.MaxValue,(price*135L+99)/100);
             return true;
         }
-        public string Grade(ItemDefinition species) => (electrified ? "Electrified " : "") + (gale
+        public string Grade(ItemDefinition species) => (corrupted ? "Corrupted " : "") + (bloodMoon ? "Blood Moon " : "") + (electrified ? "Electrified " : "") + (gale
             ? "Gale " + (FishRarity)Mathf.Min((int)FishRarity.Exceptional, (int)species.Rarity + 1)
             : species.Rarity.ToString());
 
@@ -26,10 +27,13 @@ namespace BelowTheSurface.Inventory
         {
             this.length = length;
             this.depth = depth;
+            corrupted=false;
             electrified=false;
             gale = Ocean.OceanRenderer.Gale;
             price = species.Price(length, depth);
-            if (gale) price = Mathf.CeilToInt(price * 1.75f);
+            bloodMoon=Ocean.OceanRenderer.BloodMoon;
+            // Lock the premium at capture. Cap the double event at 2.4x.
+            if (bloodMoon || gale)price=(int)Math.Min(int.MaxValue,((long)price*(bloodMoon?(gale?240:185):175)+99)/100);
         }
     }
 

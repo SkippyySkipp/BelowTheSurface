@@ -63,7 +63,7 @@ namespace BelowTheSurface.Multiplayer
                 p.ascending+=.4f;
                 if(p.ascending<1.6f || now<p.nextRiseRoll || now+Mathf.Min(7,school.predatorInterval*.25f)<nextHunt || dive.phase!=Hunt.Away) continue;
                 p.nextRiseRoll=now+32;
-                if(hearing.NextDouble()>=ascentChance) continue;
+                if(hearing.NextDouble()>=ascentChance*school.LunarHuntFactor) continue;
                 BeginAscent(pair.Key,d);
             }
         }

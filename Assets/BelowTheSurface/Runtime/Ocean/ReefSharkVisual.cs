@@ -39,10 +39,9 @@ namespace BelowTheSurface.Ocean
             palette.Apply(false, true);
             skin = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Reef blacktip" };
             skin.SetTexture("_BaseMap", palette);
-            // Keep the pale countershading legible at night without lighting the water.
-            skin.EnableKeyword("_EMISSION");
-            skin.SetTexture("_EmissionMap", palette);
-            skin.SetColor("_EmissionColor", new Color(.1f, .16f, .22f));
+            // Blacktip pigment reflects the local lighting, including diver lamps.
+            skin.SetFloat("_EnvironmentReflections", 0);
+            skin.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             skin.SetFloat("_Smoothness", .38f);
             var body = gameObject.AddComponent<SkinnedMeshRenderer>();
             body.sharedMesh = mesh;

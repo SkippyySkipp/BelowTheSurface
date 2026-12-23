@@ -607,7 +607,7 @@ namespace BelowTheSurface.Inventory
                 EquipmentRow(1, Gear.Drive);
                 EquipmentRow(2, Gear.Recovery);
                 EquipmentRow(3, Gear.Hold);
-                note.text = "Sonar finds unclaimed caches. Swim forward for thrust. Press E at chests or pearls.";
+                note.text = "[Z] below 12 m reveals terrain and rare fish. Hunters hear it. Upgrades extend range and find caches.";
                 return;
             }
             if (page == 1)
@@ -1075,6 +1075,7 @@ namespace BelowTheSurface.Inventory
         private float nextRegion;
         private string DiveRegion()
         {
+            if (profile.Jammed) return "EMP   ·   Rebooting";
             if (profile.StrangeEcho!=null) return profile.StrangeEcho;
             if (profile.TideReading!=null) return profile.TideReading;
             if (motor.OnDeck && profile.TryPassage(out var site, out int distance) && distance<=FishingProfile.DropLead)
@@ -1086,6 +1087,7 @@ namespace BelowTheSurface.Inventory
             if (ping != null) return ping;
             if (profile.NearbySite != null) return profile.NearbySite + "   ·   Find the glowing chest";
             string heading = Seafloor.Heading(profile.transform);
+            if(OceanRenderer.BloodMoon)return (OceanRenderer.Gale?"Blood Moon  ×2.4":"Blood Moon  ×1.85")+"  ·  "+heading;
             return OceanRenderer.Gale ? OceanRenderer.Active.StormTitle + "   ·   " + heading : heading;
         }
 

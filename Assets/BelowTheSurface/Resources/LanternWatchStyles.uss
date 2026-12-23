@@ -17,9 +17,12 @@
 .column.gold-accent {
     --menu-accent: #ffc375;
 }
-.column.admin-panel { width: 482px; }
+.column.admin-panel { width: 526px; }
+.admin-panel .settings-card .dev-tabs > Button { font-size: 14px; padding-left: 1px; padding-right: 1px; }
+.admin-panel .dev-page > .dev-tip { white-space: normal; color: #c4dce1; font-size: 14px; margin: 6px; }
+.admin-panel .dev-row > .unity-popup-field.wide-choice { width: 310px; flex-grow: 1; }
 .admin-panel > .title { font-size: 28px; }
-.admin-panel .settings-card { width: 482px; }
+.admin-panel .settings-card { width: 526px; }
 .admin-panel .heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .admin-panel .dev-row > .unity-popup-field { width: 156px; }
 .surface-title {

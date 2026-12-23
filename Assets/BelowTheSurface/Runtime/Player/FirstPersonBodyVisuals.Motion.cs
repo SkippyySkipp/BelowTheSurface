@@ -143,6 +143,12 @@ namespace BelowTheSurface.Player
                 float amplitude = movement.SuitStress*profile.Catalog.vibrationMillimeters*.001f;
                 if (movement.Struggling && !movement.MenuOpen) amplitude += .008f;
                 Vector3 shake = new Vector3(Sin(Time.time*43),Sin(Time.time*57),0);
+                if(!movement.MenuOpen && profile.guardianShock>0 && PlayerPrefs.GetInt("BTS.Steady")==0)
+                {
+                    float t=Time.time;
+                    eyeOffset+=profile.guardianShock*new Vector3(.035f*Sin(t*51)+.011f*Sin(t*85),
+                        .031f*Cos(t*64),.018f*Sin(t*31));
+                }
                 // Keep the eye above the working shoulder while turning the crank.
                 eyeOffset += transform.InverseTransformVector(RenderOffset+deckShift*task);
                 // The back-mounted tanks and breathing hose share the torso mesh.

@@ -30,17 +30,17 @@ namespace BelowTheSurface.Ocean
             shell = new Material(lit);
             shell.SetTexture("_BaseMap", palette);
             shell.SetFloat("_Smoothness", .68f);
-            shell.EnableKeyword("_EMISSION");
-            shell.SetTexture("_EmissionMap", palette);
-            shell.SetColor("_EmissionColor", new Color(.38f, .28f, .46f));
+            shell.EnableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             valve = MakeValve();
             lower = Part("Lower shell", valve, shell);
             upper = Part("Upper shell", valve, shell);
             upper.localPosition = lower.localPosition = Vector3.back * .55f;
 
-            opal = new Material(luminous);
-            opal.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            opal.SetColor("_BaseColor", new Color(1.45f, 1.32f, 1.25f));
+            opal = new Material(lit);
+            opal.SetColor("_BaseColor", new Color(.93f, .85f, .75f));
+            opal.SetFloat("_Smoothness", .54f);
+            opal.EnableKeyword("_EMISSION");
+            opal.SetColor("_EmissionColor", new Color(.085f, .062f, .038f));
             jewel = MakeOpal();
             pearl = Part("Heart pearl", jewel, opal);
             AddGlints(luminous);
@@ -186,7 +186,7 @@ namespace BelowTheSurface.Ocean
             main.startLifetime = 2.8f;
             main.startSpeed = 0;
             main.startSize = new ParticleSystem.MinMaxCurve(.065f, .21f);
-            main.startColor = new ParticleSystem.MinMaxGradient(new Color(.3f, 1, 1), new Color(1, .82f, .35f));
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(.3f, .84f, .92f, .24f), new Color(1, .82f, .35f, .31f));
             var shape = stars.shape;
             shape.shapeType = ParticleSystemShapeType.Sphere;
             shape.radius = .69f;

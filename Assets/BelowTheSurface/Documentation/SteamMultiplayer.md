@@ -1,12 +1,28 @@
 # Steam multiplayer development
 
+## Unity setup
+
+1. Open the project with Unity 6000.7.0f1. Allow Package Manager to resolve the checked-in manifest and lockfile. Under **Window → Package Management → Package Manager → In Project**, verify **Netcode for GameObjects 2.14.0** and **Steamworks.NET 2025.165.0**. Multiplayer Play Mode is an editor tool.
+2. If restoring a missing package, use **Install package by name** with `com.unity.netcode.gameobjects` version `2.14.0` or `com.rlabrecque.steamworks.net` version `2025.165.0`. Keep the existing OpenUPM registry scope and the embedded Steamworks.NET package. Unity resolves NGO's transport dependency automatically.
+3. The Steam adapter is part of this project in `Runtime/Multiplayer/SteamRelayTransport.cs`. It implements Unity's [NetworkTransport](https://docs.unity3d.com/Packages/com.unity.netcode.gameobjects@2.14/api/Unity.Netcode.NetworkTransport.html) using [SteamNetworkingSockets](https://partner.steamgames.com/doc/api/ISteamNetworkingSockets). The existing lobby initializes [Steam Datagram Relay](https://partner.steamgames.com/doc/features/multiplayer/steamdatagramrelay), disables ICE, and requires a relayed connection. Leave router ports closed.
+4. Check the Steam App ID below and start both copies from the same revision. The Steam protocol is 46. When changing it, keep SteamDiveLobby, CoopSession and SteamLobbyManager in sync.
+
+## Inspector
+
+The scenes are already wired. Use the following steps to check or restore configuration.
+
+1. Open `Assets/BelowTheSurface/Resources/Netcode/DiverAuthority.prefab`. Retain one **NetworkObject** with **Synchronize Transform** off and **Spawn With Observers** on. **Client Auth Player Controller** sends up to 30 poses per second plus control transitions. The actual playable diver, CharacterController, input, visuals, inventory and camera live in OceanTest. This network identity links to that diver. Adding a second camera, motor or NetworkTransform would compete with the existing owner and playback code.
+2. Inspect `Resources/Netcode/VesselAuthority.prefab` with the same NetworkObject settings and **Dynamic Ownership Interactable**. The defaults are 20 updates per second and a 1.75 second timeout. The server sets DontDestroyWithOwner before spawning a vessel identity on the first remote winch interaction. Keep the rigidbody and BoatController on the scene hull. **Work deck buoyancy** in BoatController tunes the larger boats.
+3. In a Steam session inspect **Steam / Dive network** in the Hierarchy. SteamLobbyManager creates one **NetworkManager**, selects **Steam Relay Transport**, registers both prefabs, assigns **DiverAuthority** as Player Prefab, and sets 30 ticks per second. Scene management is off because DiveDisplay loads OceanTest. Prefab matching is on. The game checks Steam membership, protocol and join admission before attaching a peer, so the additional NGO connection-approval callback is off. Keep the title screen and OceanTest free of additional NetworkManagers.
+4. On the guest, inspect the spawned DiverAuthority during play. Exactly one instance should have local player ownership. Remote avatars have no active cameras, audio listeners or input. On the host, a guest operating the winch should become owner of VesselAuthority while the corresponding BoatController is suspended.
+
 ## Play together from Unity
 
-1. Both developers open the Steam desktop client, sign into separate accounts, go online, and add each other as Steam friends.
-2. Both open the same BelowTheSurface revision in Unity and let Package Manager finish importing Steamworks.NET. Open `Assets/Scenes/LoadingScreen.unity` and press Play.
-3. On either computer, select **Host Private Lobby**. Once OceanTest loads, select **Invite Friend** and click the other developer's Steam name. **Invite Friend via Steam Overlay** also appears if this Steam session supports the overlay.
-4. The guest stays on the title screen. Accept the Steam invitation there with **Accept Steam Invitation** or accept it from Steam's chat or overlay. Once it is accepted, the game loads OceanTest and connects through Steam Datagram Relay.
-5. On the host, select **Resume dive**. Press **F8** to reopen the lobby panel for invitations, player count, and **Leave Steam lobby**.
+1. Sign in to Steam on separate PCs with separate online accounts. Add each other as friends.
+2. Open `Assets/Scenes/LoadingScreen.unity` and press Play on each computer.
+3. Select **Play → Multiplayer** and choose **Cooperative** or **Competitive**. Select a save and start the session. When the ocean loads, use **Esc → Invite Friend**. For story saves the normal progression rules still apply.
+4. On the guest title screen accept the Steam invitation. The in-game join button changes to **Accept Steam Invitation**. **Resume Game** closes the lobby menu.
+5. **Esc → Main Menu → Close Private Lobby** ends a hosted dive. If the original owner leaves or the connection times out, guests return to the title and can rejoin a new session. There is no mid-dive host migration.
 
 The Editor works with the in-game invite list when the overlay is unavailable. Use one game process per Steam account. App ID 480 may show the name **Spacewar**. It cannot reliably launch a local Unity project or an unregistered BelowTheSurface executable from Steam. Start the game on both computers before inviting during development. A Steam-registered standalone client can consume Steam's `+connect_lobby` launch argument when Steam launches it.
 
@@ -18,11 +34,18 @@ The App ID is in `Assets/BelowTheSurface/Resources/SteamMultiplayer.json`. Both 
 
 **Render Beta** on the title screen still takes the existing Render code. The Steam host uses separate local progress keys for the host and each authenticated guest. Render progress stays on the existing backend.
 
-Steam connections use the lobby owner's Steam identity and a virtual port. ICE is disabled on both ends, and the channel requires Steam to report a relay before sending gameplay packets. The host runs the existing authority for fish, boat, inventory, and remote movement. No dedicated Unity instance runs alongside the host.
+## Ownership and bandwidth
+
+- Each guest sends its own sequenced movement to the host over Steam virtual port 21367. Local movement, jumping, swimming, climbing, looking, camera, character collision and target picking run on that player's PC. The guest ignores echoes of ordinary movement. Spawn, death, assisted carry and authoritative corrections can reset position.
+- Guests use a second Steam relay connection on virtual port 21368 for nearby visual poses and proximity voice. The later arrival calls the earlier one. Steam identity must match the host-supplied roster and lobby membership. A stale or implausible visual sample falls back to the buffered world. Voice falls back through the host when a direct send is unavailable. F4 on a guest reports the connection to the host, excluding the additional guest links.
+- The winch is the transfer point for a shared boat. The host checks focus, crew and anchor locks, assigns ownership and sends the initial pose. Only the active owner advances the hull. The host checks the sender, generation, sequence and motion limits. Another operator, a completed stop, loss of the driver or a timeout returns or transfers control. NPC ships are rendered locally from shared time and seed.
+- Global AI, world events, winch rules, health, catch validation, purchases, inventory, rewards and saves stay with the host. The host rechecks the targeted pool index and species or the stable loose item ID before granting a pickup. This prevents a second pickup from using a stale slot. Loose item collection is an atomic inventory change, with no physics lease.
+- The host compresses a shared snapshot once and transmits a copy to each guest. Each snapshot decodes independently. Every participant uses their own Internet connection. A player host still has upload and CPU costs. Offloading those entirely requires separate server hosting. LAN and Render retain their existing protocols.
 
 ## Two-computer verification
 
 - Host with one account, invite the other, and check that both screens show two divers and that each can move and swim. Repeat with the other developer hosting.
 - Catch, drop, pick up, and sell fish. Check held items, the net, vacuum storage, oxygen, death, and respawn from both screens. Verify a guest's inventory changes stay private.
 - Leave and rejoin as the guest. Then leave as host and check that the guest returns to the title with a disconnect message. Repeat with four accounts to verify the cap.
+- Add a third PC to verify direct guest poses and proximity chat, including entering and leaving voice range. Check late joins while underway. Test disconnecting the driver, changing operators and raising the anchor again. Test all six competitive boats on distinct accounts.
 - Test the overlay and the in-game invite list separately. For protocol rejection, temporarily bump the Steam protocol on one developer's local copy and try to join.

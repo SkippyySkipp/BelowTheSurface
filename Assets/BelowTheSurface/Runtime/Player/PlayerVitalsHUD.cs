@@ -196,7 +196,7 @@ namespace BelowTheSurface.Player
                 float fracture = diver && diver.OverLimit && !dead ? Mathf.Max(.01f, diver.Fracture) : 0;
                 visor.Show(fracture);
                 int stage = Mathf.CeilToInt(fracture * 5);
-                if (stage > crackStage) DiveAudio.Play("VisorSnap", .34f + stage * .07f);
+                if (stage > crackStage) DiveAudio.Play(stage<3?"GlassCraze":stage<5?"GlassSplit":"GlassFail", .59f + stage * .049f);
                 crackStage = stage;
                 if (blackout.activeSelf != dead)
                 {
@@ -206,11 +206,11 @@ namespace BelowTheSurface.Player
             }
             if (instruments != null)
             {
-                instruments.Vitals(health, vitals, warningThreshold);
+                instruments.Vitals(health, vitals, warningThreshold, diver && diver.Jammed);
                 bool visible = !hideDepthOutsideWater || vitals.HeadUnderwater || movement.IsSwimming;
                 float stress = movement.SuitStress;
                 float range = diver && diver.Catalog ? diver.DepthLimit : fullScaleDepthMeters;
-                instruments.Depth(visible, diver ? diver.PressureDepth : vitals.DepthMeters,
+                instruments.Depth(visible && !(diver && diver.Jammed), diver ? diver.PressureDepth : vitals.DepthMeters,
                     float.IsFinite(range) ? range : fullScaleDepthMeters, stress,
                     diver && diver.DepthEcho && stress < .01f);
                 return;

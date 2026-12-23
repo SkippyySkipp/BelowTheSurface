@@ -3,6 +3,7 @@ Shader "BelowTheSurface/Abyssal angler"
     Properties
     {
         _Reveal("Reveal",Range(0,1))=1
+        _Mirage("Lunar apparition",Float)=-1
         _Threat("Gape",Range(0,1))=0
         _Pulse("Bioluminescence",Float)=1
         _Bulb("Lantern position",Vector)=(0,0,0,1)
@@ -17,8 +18,9 @@ Shader "BelowTheSurface/Abyssal angler"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/WaterColumn.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float _Threat, _Pulse, _Reveal;
+                float _Threat, _Pulse, _Reveal, _Mirage;
                 float4 _Bulb;
             CBUFFER_END
             struct Attributes
@@ -74,7 +76,7 @@ Shader "BelowTheSurface/Abyssal angler"
                 float rim=pow(1-saturate(dot(N,V)),3);
                 float spec=pow(saturate(dot(N,normalize(L+V))),26);
                 float lit=saturate(dot(L,N))/(.58+dot(D,D));
-                float3 cyan=float3(.09,.82,1);
+                float3 cyan=_Mirage>=0 ? float3(1,.014,.037) : float3(.09,.82,1);
                 float3 c=i.colour;
                 float power=i.tissue.y;
                 float kind=i.tissue.x;
@@ -123,8 +125,24 @@ Shader "BelowTheSurface/Abyssal angler"
                 }
                 else
                     c=(c+float3(.34,.24,.14)*(1-rim))*power*_Pulse*6;
+                if(_Mirage>=0)
+                {
+                    // Dissolve from the tail towards the eyes in ragged currents.
+                    float2 skin=float2(i.anchor.x+.6*i.anchor.z,i.anchor.y-.17*i.anchor.z);
+                    float erosion=.39*Noise(skin*6)+.23*Noise(skin*29)+.18*Hash(floor(i.clip.xy))+
+                        .18*saturate(-i.anchor.z*.36);
+                    clip(_Mirage-erosion);
+                    float heat=dot(c,float3(.4,.45,.15));
+                    c=lerp(c,heat*float3(1.6,.058,.089),kind>1.5 && kind<2.5 ? .18 : .81);
+                    c+=float3(.78,.008,.021)*rim*rim*(.19+.7*_Threat);
+                }
                 float arrival=kind>4.5 ? 1 : kind>3.5 ? saturate(_Reveal*2) : _Reveal;
                 c=lerp(c*.014,c,arrival);
+                if(_BTS_WaterColumn.w>.5)
+                {
+                    half3 glow=kind>2.5 ? c : cyan*lit*power*.39*arrival;
+                    return half4(SubmergedSurface(i.world,N,i.colour*arrival,c,glow),1);
+                }
                 float haze=1-exp2(-max(.00462,unity_FogParams.x*unity_FogParams.x)*depth*depth);
                 return half4(lerp(c,unity_FogColor.rgb*.34,haze),1);
             }

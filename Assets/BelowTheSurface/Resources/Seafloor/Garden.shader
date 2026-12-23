@@ -20,11 +20,12 @@ Shader "BelowTheSurface/Tidal Garden"
         {
             HLSLPROGRAM
             #pragma target 3.5
-            #include "../../Shaders/DiveBeams.hlsl"
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/WaterColumn.hlsl"
+            #include "../../Shaders/Echo.hlsl"
             TEXTURE2D(_Footprint);
             SAMPLER(sampler_Footprint);
             TEXTURE2D(_Timber);
@@ -235,7 +236,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 n = normalize(n - slope * (deep*nearby*.034 / (1+.075*length(slope))));
                 float diffuse = .35+.65*saturate(dot(n,normalize(float3(.42,.8,.35))));
                 // Local material fill is independent of sunlight and sky shafts.
-                float pigmentLight = max(light, deep*.52);
+                float pigmentLight = _BTS_WaterColumn.w>.5 ? max(.018,_BTS_WaterColumn.x) : light;
                 half3 lit = albedo * diffuse * (.42+sun*.88+caustic*.83) * pigmentLight;
                 lit *= lerp(half3(.44,.81,1),half3(.94,1,1),sun);
                 // Retain some pigment in shadow and keep the luminous tips saturated.
@@ -250,7 +251,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 half3 reflected = albedo*beam*(1+deep*.35*relief);
                 lit += reflected/(1+.48*deep*reflected);
                 half3 luminous = (albedo+lerp(.055,.012,abyss))*glow*lerp(2.4,1.67,abyss);
-                luminous *= lerp(1,.6+.45*form+.57*edge+.47*relief,deep);
+                luminous *= lerp(1,.6+.45*form+.57*edge+.47*relief,deep) * lerp(.39,1,light);
                 lit += luminous/(1+.32*deep*luminous);
                 lit += half3(.54,.94,1)*caustic*.16*light;
                 lit *= 1 - bed.r * half3(.96,.83,.69);
@@ -271,6 +272,7 @@ Shader "BelowTheSurface/Tidal Garden"
                         fissure*half3(2.1,.22+.23*heat,.012));
                 }
                 float visibility = exp2(-pow(dist*max(.019,unity_FogParams.x*lerp(.78,1,deep)),2));
+                if(_BTS_WaterColumn.w>.5)visibility=WaterTransmission(dist);
                 visibility *= 1-_LowDetail*smoothstep(26,39,dist);
                 float3 ray = normalize(p-_WorldSpaceCameraPos);
                 half up = saturate(ray.y*.8+.5);
@@ -279,7 +281,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 half3 fog = lerp(half3(.015,.18,.23),background,_BTS_Underwater);
                 half bloom=_BTS_Eddy.z*saturate((1-distance(p,_BTS_Tide.xyz)*_BTS_Tide.w)*4);
                 lit+=half3(.04,.52,.43)*bloom*(.12+.44*saturate(_Sway+_Colony))*(.85+.15*sin(t*1.7+q.x)*cos(q.y*3));
-                return half4(lerp(fog,lit,visibility),1);
+                return half4(lerp(fog,lit,visibility)+ShelfEcho(p,n,eye),1);
             }
             ENDHLSL
         }

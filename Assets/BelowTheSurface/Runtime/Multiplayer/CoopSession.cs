@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 42 : lanGuest || lan != null ? 40 : 33;
+        private int Version => steam ? 46 : lanGuest || lan != null ? 42 : 35;
         private bool Race => steam && steam.Mode==SteamDiveLobby.Voyage.Competitive;
         private int Seats => Race ? 1 : steam && steam.Mode!=SteamDiveLobby.Voyage.Legacy ? 4 : 3;
         internal const int Capacity = 6;
@@ -36,7 +36,7 @@ namespace BelowTheSurface.Multiplayer
         private int rescueTarget { get => current.target; set => current.target = value; }
         private int reservedSeat { get => current.reserved; set => current.reserved = value; }
         private Dictionary<int,Peer> crewPeers => secondary == null ? peers : current.members;
-        private int myCrew => current==primary?0:current==secondary?1:current==third?2:3;
+        private int myCrew => current==primary?0:current==secondary?1:current==third?2:current==fourth?3:current==fifth?4:5;
         private Diver local;
         private Transform inactiveRoot;
         private bool server;
@@ -51,7 +51,9 @@ namespace BelowTheSurface.Multiplayer
             public bool counted,due,knifeInFlight;
             internal byte alarm;
             internal bool concealed;
-            internal float suspicion,hiddenTime,claimTime;
+            internal float checkBiteAt, biteUntil, nextCry;
+            internal float suspicion,hiddenTime,claimTime,grace,unseenFor;
+            internal Vector3 lastSeen;
             internal int zone=-1,claim=-1;
             internal int? kelpSeed;
             internal Vector2Int kelpCell;
@@ -150,7 +152,7 @@ namespace BelowTheSurface.Multiplayer
                 if(Race && OceanRenderer.Active)OceanRenderer.Active.CompetitionWeather(steam.Rules.storms);
                 if (steam.Hosting)
                 {
-                    if (!steam.OpenHost())
+                    if (!SteamLobbyManager.Listen(steam))
                     {
                         Disconnect("Could not start the Steam relay listener. Check Steam and try again.");
                         return;
@@ -170,6 +172,8 @@ namespace BelowTheSurface.Multiplayer
                     boat.LoadHold(InventoryKey);
                     RestoreInventory(local, InventoryKey + ".steam.host");
                     RegisterLocalHost("steam."+steam.Account);
+                    authority = SteamLobbyManager.StartSession(this);
+                    if (!authority) { Disconnect("Could not start Steam player synchronization."); return; }
                     if(Race)EnterRace(peers[1]);
                     steam.Archive?.Begin(DiveDisplay.SaveSlot);
                     local.Profile.CheckpointIfNew();
@@ -178,7 +182,7 @@ namespace BelowTheSurface.Multiplayer
                 }
                 else
                 {
-                    socket = steam.OpenGuest();
+                    socket = SteamLobbyManager.Connect(steam);
                     if (socket == null)
                     {
                         Disconnect("Could not start the Steam relay connection.");
@@ -273,7 +277,9 @@ namespace BelowTheSurface.Multiplayer
             secondary?.Display(local, server, current == secondary);
             third?.Display(local,server,current==third);
             fourth?.Display(local,server,current==fourth);
-            if(!server) ObserveOcean();
+            fifth?.Display(local,server,current==fifth);
+            sixth?.Display(local,server,current==sixth);
+            if(!server) { ObserveOcean(); ObserveSoundings(); }
         }
 
         private void Update()
@@ -327,8 +333,11 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDestroy()
         {
+            StopAuthority();
             SaveRace();
             ClearAtmosphere();
+            ClearSoundings();
+            if(school) { school.BiteLure=null; school.Distress=null; }
             DisposeStorms();
             tideArt?.Dispose();
             giant?.Dispose();
@@ -339,7 +348,7 @@ namespace BelowTheSurface.Multiplayer
             if (school) school.FoodScattered -= Distract;
             primary?.Dispose();
             secondary?.Dispose();
-            third?.Dispose(); fourth?.Dispose();
+            third?.Dispose(); fourth?.Dispose(); fifth?.Dispose(); sixth?.Dispose();
             socket?.Dispose();
             if(lan!=null) { lan.Dispose(); Application.runInBackground=previousBackgroundSetting; }
             wakeRequest?.Dispose();

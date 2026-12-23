@@ -2,7 +2,9 @@ Shader "BelowTheSurface/Angler water"
 {
     Properties
     {
+        _Perception("Panic, motion, interference",Vector)=(0,0,0,0)
         _Veil("Darkness",Float)=0
+        _Dread("Peripheral darkness",Float)=0
         _Flare("Glow",Float)=0
         _Impact("Impact",Float)=0
         _Blackout("Blackout",Float)=0
@@ -20,8 +22,10 @@ Shader "BelowTheSurface/Angler water"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float _Veil,_Flare,_Impact,_Blackout;
+                float4 _Perception;
+                float _Veil,_Flare,_Impact,_Blackout,_Dread;
             CBUFFER_END
             struct Varyings { float4 clip: SV_POSITION; float2 p: TEXCOORD0; };
             Varyings Vert(float3 vertex:POSITION)
@@ -43,8 +47,27 @@ Shader "BelowTheSurface/Angler water"
                 float alpha=saturate(_Veil*(.72+.31*edge)+_Impact*.10);
                 // A dark pressure wave contracts to a tunnel and clears without a white flash.
                 alpha=max(alpha,saturate(_Blackout*(.99+.56*edge)));
+                alpha=max(alpha,_Dread*(.08+.75*edge));
                 float ring=smoothstep(.58,1.24,r);
-                return half4(float3(.0008,.002,.005)*alpha+float3(.009,.028,.037)*_Impact*ring,alpha);
+                float2 uv=GetNormalizedScreenSpaceUV(i.clip);
+                float fear=smoothstep(.19,.97,_Perception.x)*edge;
+                alpha=max(alpha,fear*.49);
+                alpha=max(alpha,_Perception.z*(.33+.54*edge));
+                float3 tint=float3(.0008,.002,.005)*alpha+float3(.009,.028,.037)*_Impact*ring;
+                if(fear*_Perception.y>.001 && _Blackout<.01)
+                {
+                    float swell=sin(r*21-_Time.y*2.3)+.38*sin(uv.y*37+_Time.y*4);
+                    float2 offset=(uv-.5)*swell*.022*fear;
+                    float mixIn=.41*fear*(1-alpha);
+                    tint+=SampleSceneColor(saturate(uv+offset))*mixIn;
+                    alpha+=mixIn;
+                }
+                if(_Perception.z>.8 && _Perception.y>.5)
+                {
+                    float wave=abs(r-9*(1-_Perception.z));
+                    tint+=float3(.043,.23,.32)*(1-smoothstep(.01,.14,wave));
+                }
+                return half4(tint,alpha);
             }
             ENDHLSL
         }

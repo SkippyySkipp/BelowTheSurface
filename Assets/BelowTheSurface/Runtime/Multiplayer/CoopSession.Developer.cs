@@ -39,7 +39,8 @@ namespace BelowTheSurface.Multiplayer
         private static bool SignedInAdmin => SteamDiveLobby.Active && SteamDiveLobby.Active.Ready &&
             IsAdminAccount(SteamUser.GetSteamID().m_SteamID);
 
-        // Never accept identity, permissions or a target diver from a command.
+        // Permissions always come from the connection. Only explicit grant and spawn
+        // commands read a separate recipient after the caller has been verified.
         // Only Steam relay connections have an authenticated remote account.
         private bool IsAdmin(int id, Peer peer)
         {
@@ -61,10 +62,10 @@ namespace BelowTheSurface.Multiplayer
             local.Motor.DevSwimStep = 0;
         }
 
-        private void RequestDev(string command, int amount = 0, string argument = null)
+        private void RequestDev(string command, int amount = 0, string argument = null, int recipient = 0)
         {
             if (!devOpen || !panel || leaving || !SignedInAdmin) return;
-            var input = new CoopInput { type = "dev." + command, slot = devTarget, specimen = amount, joinCode = argument };
+            var input = new CoopInput { type = "dev." + command, slot = devTarget, specimen = amount, joinCode = argument, rescueTarget = recipient };
             if (myId != 0) Send(input);
             else if (peers.TryGetValue(1, out var host)) HandleDev(1, host, input);
         }
@@ -153,10 +154,31 @@ namespace BelowTheSurface.Multiplayer
                     MoveDiver(caller, caller.Diver.Profile.Boat.PlayerSpawns[caller.Seat % Seats % caller.Diver.Profile.Boat.PlayerSpawns.Length], false);
                     message = "Returned diver to boat";
                     break;
+                case "dev.grantCash":
+                case "dev.grantLevel":
+                    message = GrantDiver(input.rescueTarget, input.specimen, input.type == "dev.grantLevel");
+                    break;
                 case "dev.fish":
-                    if (diver.Health.IsDead || !school.Summon(Resolve(input.joinCode), motor.View))
-                    { Reply("Face open water or wait for a free fish slot."); return; }
-                    message = "Fish spawned near diver";
+                case "dev.guardian":
+                case "dev.hunter":
+                case "dev.colossus":
+                case "dev.event":
+                case "dev.supply":
+                    message = SpawnAt(input.rescueTarget, input.type, input.specimen, input.joinCode);
+                    break;
+                case "dev.endHunt":
+                    if (dive.phase != Hunt.Away) Retreat(-dive.direction);
+                    if (VisitingKind != 0) SetVisitor(0, default);
+                    message = "Hunter recalled and visiting guardian dismissed";
+                    break;
+                case "dev.patrol":
+                    message = PatrolBoat(input.specimen, input.rescueTarget);
+                    break;
+                case "dev.breach":
+                    message = BreachBoat(input.specimen, input.rescueTarget, input.joinCode);
+                    break;
+                case "dev.weather":
+                    message = ApplyWeather(input.specimen);
                     break;
                 case "dev.level":
                     if (input.specimen < 1 || input.specimen > 9999) { Reply("Enter a level from 1 to 9,999."); return; }
@@ -278,7 +300,14 @@ namespace BelowTheSurface.Multiplayer
             card.Add(personal);
             card.Add(progress);
             card.Add(environment);
-            var groups = new[] { personal, progress, environment };
+            tabs.AddToClassList("dev-tabs");
+            var crew = new VisualElement();
+            var spawn = new VisualElement();
+            var fleet = new VisualElement();
+            card.Add(crew);
+            card.Add(spawn);
+            card.Add(fleet);
+            var groups = new[] { personal, progress, environment, crew, spawn, fleet };
             foreach (var group in groups) group.AddToClassList("dev-page");
             void Tab(int index)
             {
@@ -292,6 +321,9 @@ namespace BelowTheSurface.Multiplayer
             tabs.Add(new Button(() => Tab(0)) { text = "Diver" });
             tabs.Add(new Button(() => Tab(1)) { text = "Progress" });
             tabs.Add(new Button(() => Tab(2)) { text = "World" });
+            tabs.Add(new Button(() => Tab(3)) { text = "Crew" });
+            tabs.Add(new Button(() => Tab(4)) { text = "Spawn" });
+            tabs.Add(new Button(() => Tab(5)) { text = "Boats" });
             var travel = DevRow(personal);
             travel.Add(new Button(() => RequestDev("boat")) { text = "Return to boat" });
             var ids = new List<int>();
@@ -368,27 +400,7 @@ namespace BelowTheSurface.Multiplayer
             }) { text = "Set time" });
             freezeButton = new Button(() => RequestDev("freeze"));
             sun.Add(freezeButton);
-            var weather = DevRow(environment);
-            weather.Add(new Button(() => RequestDev("gale")) { text = "Start storm" });
-            weather.Add(new Button(() => RequestDev("calm")) { text = "End storm" });
-            var strength = new SliderInt("Strength %", 10, 100) { value = OceanRenderer.Active ?
-                Mathf.RoundToInt(OceanRenderer.Active.StormStrength * 100) : 100, showInputField = true };
-            environment.Add(strength);
-            environment.Add(new Button(() => RequestDev("intensity", strength.value)) { text = "Apply storm strength" });
-            var species = new List<string>();
-            var speciesIds = new List<string>();
-            foreach (var item in items.Values)
-            {
-                if (!item || !item.IsFish || !item.HasModel) continue;
-                species.Add(item.DisplayName);
-                speciesIds.Add(item.ItemId);
-            }
-            if (species.Count > 0)
-            {
-                var fish = new DropdownField("Fish", species, 0);
-                environment.Add(fish);
-                environment.Add(new Button(() => RequestDev("fish", argument: speciesIds[fish.index])) { text = "Spawn near me" });
-            }
+            OceanTools(environment, crew, spawn, fleet);
             Tab(0);
             card.Add(new Button(ClosePanel) { text = "Back to dive   ·   F3" });
         }

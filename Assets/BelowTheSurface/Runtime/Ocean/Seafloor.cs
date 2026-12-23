@@ -522,7 +522,9 @@ namespace BelowTheSurface.Ocean
             bool liftOut = (ocean.Vessel && ocean.Vessel.HasBell && ocean.Vessel.Bell.Out) ||
                            (ocean.OtherVessel && ocean.OtherVessel.HasBell && ocean.OtherVessel.Bell.Out) ||
                            (ocean.ThirdVessel && ocean.ThirdVessel.HasBell && ocean.ThirdVessel.Bell.Out) ||
-                           (ocean.FourthVessel && ocean.FourthVessel.HasBell && ocean.FourthVessel.Bell.Out);
+                           (ocean.FourthVessel && ocean.FourthVessel.HasBell && ocean.FourthVessel.Bell.Out) ||
+                           (ocean.FifthVessel && ocean.FifthVessel.HasBell && ocean.FifthVessel.Bell.Out) ||
+                           (ocean.SixthVessel && ocean.SixthVessel.HasBell && ocean.SixthVessel.Bell.Out);
             bool low = quality == 0, high = quality == 2;
             int radius = low ? 2 : Radius;
             float groundRange = low ? 40 : FullRange;

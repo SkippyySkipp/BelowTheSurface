@@ -151,6 +151,29 @@ namespace BelowTheSurface.Player
         public float GroundedAge => Mathf.Min(10, simulationTime - lastGroundedTime);
         public float JumpAge => Mathf.Min(10, simulationTime - lastJumpPressedTime);
 
+        internal void CorrectOwner()
+        {
+            if (Climbing) SetReplicaClimb(null, default, 1);
+            BoardingRevision++;
+        }
+
+        // A remote Steam diver is a pose for interactions and visuals. No input
+        // integration, replay or per-packet CharacterController recreation.
+        internal void AcceptReplicaPose(Vector3 point, Vector3 velocity, float fall, Rigidbody platform)
+        {
+            simulationTime = Time.time;
+            transform.position = point;
+            movementVelocity = velocity;
+            verticalVelocity = fall;
+            groundPlatform = platform;
+            if (platform)
+            {
+                previousPlatformPosition = platform.position;
+                previousPlatformRotation = platform.rotation;
+            }
+            if (IsGrounded) lastGroundedTime = simulationTime;
+        }
+
         public void RestoreMotion(Vector3 point, Vector3 velocity, float fallSpeed, float groundedAge, float jumpAge, Rigidbody platform)
         {
             controller.enabled = false;
@@ -696,6 +719,8 @@ namespace BelowTheSurface.Player
             // Thrust follows forward input. Backpedalling and fine lateral steering remain unpowered.
             float assist = !Pulling && !Hooked && !Struggling ? DriveBonus * Mathf.Clamp01(input.y) : 0;
             desiredVelocity += forward * (swimSpeed * assist);
+            if (pressure && desiredVelocity.y>0 && !Pulling && !Carried)
+                desiredVelocity.y *= 1-pressure.CatchDrag;
             float swimFactor = FinMultiplier * (1 + DevSwimStep * .25f) * (Injured ? injury.injuredSpeed : 1);
             movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity * swimFactor,
                 swimAcceleration * swimFactor * thrust * stepSeconds);

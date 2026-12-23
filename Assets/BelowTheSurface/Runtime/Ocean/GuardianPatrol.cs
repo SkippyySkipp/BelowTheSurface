@@ -127,7 +127,7 @@ namespace BelowTheSurface.Ocean
             var goal=target??patrol;
             goal.y=Clamp(goal.y,bottom+.73f,ceiling);
             var desired=goal-g.position;
-            float speed=pursuit?home.hunt.speed:shape.cruise;
+            float speed=pursuit && g.phase==1 ? home.hunt.speed*1.28f : shape.cruise;
             if(!target.HasValue)
             {
                 if(returning && desired.sqrMagnitude<10)returning=false;
@@ -192,7 +192,8 @@ namespace BelowTheSurface.Ocean
             else
             {
                 yawRate=pitchRate=0;
-                desired=Vector3.zero;
+                // Ease back against the current before the committed bite.
+                desired=-g.forward*.57f;
             }
             float response=attack?6:pursuit?3.4f:2.4f;
             velocity=Vector3.Lerp(velocity,desired,1-Exp(-response*dt));

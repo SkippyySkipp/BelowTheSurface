@@ -44,7 +44,7 @@ namespace BelowTheSurface.Ocean
             if (Seafloor.Reserved(ocean,p.x,p.z,0,Reach+1)) return default;
             float sea=ocean.Settings.waterLevel;
             p.y=Seafloor.Height(p)-2.2f;
-            if (p.y>sea-74) return default;
+            if (p.y>sea-74 || LegendGrounds.BlocksPatrol(ocean,p,Reach)) return default;
             // Bury the skirts on sloping terrain. Never put a shaft through
             // another shelf or across a major discovery.
             for (int i=0;i<4;i++)

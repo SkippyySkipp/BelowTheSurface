@@ -4,7 +4,7 @@ namespace BelowTheSurface.Ocean
     public sealed partial class Seafloor
     {
         // Leave clearance above the bed for flippers and tendrils.
-        internal static bool FitCourse(ref Migration course, ColossusCatalog.Species s, float depth)
+        internal static bool FitCourse(ref Migration course, ColossusCatalog.Species s, float depth, bool manual=false)
         {
             var ocean=OceanRenderer.Active;
             if (!ocean || !ocean.HasFloor) return false;
@@ -26,7 +26,7 @@ namespace BelowTheSurface.Ocean
                 }
             }
             course.center.y=Mathf.Clamp(sea-depth,low+s.clearanceBelow+s.bob,high-s.clearanceAbove-s.bob);
-            return Mathf.Abs(course.center.y-sea+depth)<s.sightRange*.75f && s.Eligible(sea-course.center.y);
+            return Mathf.Abs(course.center.y-sea+depth)<s.sightRange*.75f && (manual || s.Eligible(sea-course.center.y));
         }
     }
 }

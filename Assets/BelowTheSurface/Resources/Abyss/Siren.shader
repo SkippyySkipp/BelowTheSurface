@@ -21,6 +21,7 @@ Shader "BelowTheSurface/Veil"
         #pragma fragment frag
         #pragma multi_compile_fog
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/WaterColumn.hlsl"
         CBUFFER_START(UnityPerMaterial)
         float _Write,_Opacity,_Lit;
         CBUFFER_END
@@ -75,8 +76,10 @@ Shader "BelowTheSurface/Veil"
             {
                 half wet=saturate(2.8*dot(dye.rgb,half3(.33,.33,.34)));
                 color+=pearl*(.29*glint+.39*rim)*wet+half3(.13,.29,.32)*(sheen+.34*edge);
-                color+=cold*dye.a*pulse;
+                if(_BTS_WaterColumn.w<.5)color+=cold*dye.a*pulse;
             }
+            if(_BTS_WaterColumn.w>.5)
+                return half4(SubmergedSurface(i.pos,n,dye.rgb*map.a,color,cold*dye.a*pulse*_Write),a*_Opacity);
             return half4(MixFog(color,i.fog),a*_Opacity);
         }
         ENDHLSL

@@ -10,13 +10,13 @@ using UnityEngine.SceneManagement;
 namespace BelowTheSurface.Multiplayer
 {
     [DefaultExecutionOrder(-100)]
-    internal sealed class SteamDiveLobby : MonoBehaviour
+    internal sealed partial class SteamDiveLobby : MonoBehaviour
     {
         internal const int Capacity = CoopSession.Capacity;
         private const string GameMarker = "below-the-surface/2e8c1c49";
         private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
         // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
-        private const string Protocol = "42";
+        private const string Protocol = "46";
         private const int VirtualPort = 21367;
         private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
         {
@@ -131,7 +131,7 @@ namespace BelowTheSurface.Multiplayer
         internal Voyage Mode {get;set;}
         internal RaceRules Rules=new();
         internal bool TestWorld=>Application.isEditor && Debug.isDebugBuild && Ready && SteamUtils.GetAppID().m_AppId==480;
-        internal int Limit=>Mode==Voyage.Legacy ? Capacity : 4;
+        internal int Limit=>Mode is Voyage.Legacy or Voyage.Competitive ? Capacity : 4;
         internal bool CanHostFree => Archive && Archive.FreeSeas ||
             TestWorld;
         internal int SelectedSlot { get; set; }
@@ -307,6 +307,8 @@ namespace BelowTheSurface.Multiplayer
             if (!HasLobby) return;
             if (!Hosting)
             {
+                foreach (var link in Links.Values)
+                    if (!IsMember(link.account)) link.channel?.Dispose();
                 if (LostOwner(owner.m_SteamID,SteamMatchmaking.GetLobbyOwner(lobby).m_SteamID))
                     client?.Dispose();
                 return;
@@ -317,6 +319,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnConnection(SteamNetConnectionStatusChangedCallback_t change)
         {
+            if (PeerConnection(change)) return;
             if (client?.Handle == change.m_hConn) { client.OnState(change); return; }
             foreach (var guest in Guests.Values)
                 if (guest.Handle == change.m_hConn) { guest.OnState(change); return; }
@@ -369,6 +372,7 @@ namespace BelowTheSurface.Multiplayer
 
         internal void End()
         {
+            EndLinks();
             if(Archive) Archive.Flush(true);
             client?.Dispose();
             client = null;

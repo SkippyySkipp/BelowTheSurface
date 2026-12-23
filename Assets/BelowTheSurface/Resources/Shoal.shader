@@ -2,6 +2,7 @@ Shader "BelowTheSurface/Shoal"
 {
     Properties
     {
+        _EchoGrade("Sonar",Float)=0
         _BaseMap("Species palette",2D)="white"{}
         _EmissionColor("Biofluorescence",Color)=(0,0,0,1)
     }
@@ -22,10 +23,12 @@ Shader "BelowTheSurface/Shoal"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../Shaders/DiveBeams.hlsl"
             #include "../Shaders/StormVeins.hlsl"
+            #include "../Shaders/Echo.hlsl"
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
             CBUFFER_START(UnityPerMaterial)
                 half4 _EmissionColor;
+                float _EchoGrade;
             CBUFFER_END
             float _BTS_DiveLight, _BTS_Underwater;
             struct Attributes
@@ -106,8 +109,8 @@ Shader "BelowTheSurface/Shoal"
                 light += dark*proximity*(.035+.23*wrap)*half3(.53,.77,1);
                 half3 bio = _EmissionColor.rgb*markings*(.82+.52*wrap+.5*rim);
                 half3 color = base*(light+bio) + sheen*(.06*proximity+min(.58,peak*.31)+bio*.44);
-                color+=StormVeins(i.local);
-                return half4(MixFog(color,i.fog),1);
+                color=lerp(color,color*half3(.31,.095,.22),_PelagicWeather.w)+StormVeins(i.local,1);
+                return half4(MixFog(color,i.fog)+FishEcho(i.world,rim,_EchoGrade),1);
             }
             ENDHLSL
         }

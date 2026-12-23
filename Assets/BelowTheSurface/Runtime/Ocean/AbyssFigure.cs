@@ -8,7 +8,7 @@ using Object=UnityEngine.Object;
 namespace BelowTheSurface.Ocean
 {
     internal enum OceanSign { None, Ray, Wake, Iris, Watcher, Beacon, EmptySuit, Reflection, Veil,
-        Arch, Crag, Unnamed, Door, Forest, Village, Void, Bait, Keel, Brood }
+        Arch, Crag, Unnamed, Door, Forest, Village, Void, Bait, Keel, Brood, Listener, Dynamo, Sentry, Lure }
 
     // Coloured geometry is baked once per sighting. Only flexible extremities move in the shader.
     internal sealed partial class AbyssFigure
@@ -37,11 +37,33 @@ namespace BelowTheSurface.Ocean
             rng=new System.Random(seed);
             root=new GameObject("Undercurrent").transform;
             root.SetParent(owner,false);
+            if(kind==OceanSign.Lure)
+            {
+                // Share the imported atlas and mesh across sightings. Only the
+                // material is instance-owned so each mouth can animate independently.
+                ink=new Material(Resources.Load<Shader>("Abyss/Mimic"));
+                ink.SetTexture("_Paint",Resources.Load<Texture2D>("Abyss/MimicPaint"));
+                ink.SetTexture("_NormalMap",Resources.Load<Texture2D>("Abyss/MimicNormal"));
+                ink.SetTexture("_Surface",Resources.Load<Texture2D>("Abyss/MimicSurface"));
+                var prefab=Resources.Load<GameObject>("Abyss/Mimic");
+                var mesh=prefab.GetComponentInChildren<MeshFilter>().sharedMesh;
+                root.gameObject.AddComponent<MeshFilter>().sharedMesh=mesh;
+                var skin=root.gameObject.AddComponent<MeshRenderer>();
+                skin.sharedMaterial=ink;
+                skin.shadowCastingMode=ShadowCastingMode.Off;
+                var bounds=mesh.bounds;
+                bounds.Expand(new Vector3(1.1f,.72f,.54f));
+                skin.localBounds=bounds;
+                return;
+            }
             ink=new Material(Resources.Load<Shader>("Abyss/Penumbra"));
             ink.SetFloat("_Mist",kind is OceanSign.Wake or OceanSign.Iris or OceanSign.Crag or OceanSign.Unnamed ? .030f :
                 kind is OceanSign.Ray or OceanSign.Reflection or OceanSign.EmptySuit ? .09f : .061f);
             switch(kind)
             {
+                case OceanSign.Listener:
+                case OceanSign.Sentry:
+                case OceanSign.Dynamo: SoundBeast(kind); break;
                 case OceanSign.Wake: Wing(7.6f,false);break;
                 case OceanSign.Ray: Wing(1.15f,true);break;
                 case OceanSign.Watcher: case OceanSign.Beacon: Lantern(kind==OceanSign.Beacon);break;
@@ -355,7 +377,8 @@ namespace BelowTheSurface.Ocean
         {
             ink.SetFloat("_Clock",clock);
             ink.SetFloat("_Opacity",Clamp01(opacity));
-            ink.SetFloat("_Opening",response);
+            if(sign!=OceanSign.Lure) ink.SetFloat("_Opening",response);
+            if((int)sign>=(int)OceanSign.Listener) ink.SetFloat("_Gape",response);
             if(decoy)
             {
                 decoy.intensity=Clamp01(opacity)*2.7f;

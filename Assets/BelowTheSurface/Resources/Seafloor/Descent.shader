@@ -12,7 +12,8 @@ Shader "BelowTheSurface/Descent"
             #pragma fragment Fragment
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "../../Shaders/DiveBeams.hlsl"
+            #include "../../Shaders/WaterColumn.hlsl"
+            #include "../../Shaders/Echo.hlsl"
             float _WaveTime, _Range, _BTS_ViewerDepth, _BTS_DiveLight;
             struct Input
             {
@@ -83,18 +84,19 @@ Shader "BelowTheSurface/Descent"
                 half3 col=pigment*(half3(.22,.36,.46)+half3(.54,.64,.66)*key);
                 col*=.84+.28*_BTS_DiveLight;
                 col+=half3(.018,.072,.092)*edge*(.5+relief);
-                half3 lamp=pigment*DiveBeams(i.p,n);
-                col+=lamp/(1+.45*lamp);
-                // A longer falloff on the glowing fronds and mineral faces makes the
-                // drop legible in dark water without changing the fog on fish or loot.
-                half deep=smoothstep(45,115,_BTS_ViewerDepth);
-                float haze=max(.025,unity_FogParams.x*lerp(1,.49,deep))*d;
                 float rangeFade=1-smoothstep(.74*_Range,_Range,d);
+                if(_BTS_WaterColumn.w>.5)
+                {
+                    half3 glow=i.glow*i.paint.rgb*half3(.78,1,1)*(.7+.35*relief+.43*edge);
+                    half3 wet=SubmergedSurface(i.p,n,pigment,col,glow);
+                    return half4(lerp(WaterScatter(eye),wet,rangeFade)+ShelfEcho(i.p,n,eye),1);
+                }
+                float haze=max(.025,unity_FogParams.x)*d;
                 float fade=exp2(-haze*haze)*rangeFade;
                 half3 water=unity_FogColor.rgb*lerp(half3(.15,.13,.24),half3(1.65,1.95,1.8),pow(saturate(.5-.8*eye.y),2));
                 half3 emission=i.glow*i.paint.rgb*half3(.78,1,1)*(.7+.35*relief+.43*edge);
                 // Emissive details read a little further than the non-luminous stone.
-                return half4(lerp(water,col,fade)+emission*exp2(-.65*haze*haze)*rangeFade,1);
+                return half4(lerp(water,col,fade)+emission*exp2(-.65*haze*haze)*rangeFade+ShelfEcho(i.p,n,eye),1);
             }
             ENDHLSL
         }

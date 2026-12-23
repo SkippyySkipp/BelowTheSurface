@@ -78,6 +78,132 @@ public class FleetCheck : MonoBehaviour
         }
     }
 
+    sealed class TestPipe : IRelayPipe
+    {
+        public System.Action<System.ArraySegment<byte>> NetReceive { get; set; }
+        public TestPipe peer;
+        public bool lose;
+        public int Ping()=>36;
+        public void Dispose() => NetReceive=null;
+        public void SendNet(System.ArraySegment<byte> bytes,bool unreliable)
+        {
+            if(lose && unreliable){lose=false;return;}
+            peer.NetReceive?.Invoke(bytes);
+        }
+    }
+
+    IEnumerator CheckNetcode(CoopSession session)
+    {
+        Debug.Log("FLEET NGO starting");
+        // Independent of scene waves, inject a choppy cross-swell at three
+        // render rates. The long hull must suppress it without any unstable tilt.
+        float previousHeight=0;
+        foreach(int fps in new[]{30,60,144})
+        {
+            var response=new HullSwell();
+            float y=0, peak=0;
+            var up=Vector3.up;
+            for(int n=0;n<fps*6;n++)
+            {
+                float now=n/(float)fps;
+                response.Follow(ref y,ref up, .18f*Mathf.Sin(now*23)+.23f*Mathf.Sin(now*1.1f),
+                    new Vector3(.3f*Mathf.Cos(now*18),1,.06f),.55f,2.1f,1f/fps);
+                peak=Mathf.Max(peak,Vector3.Angle(Vector3.up,up));
+            }
+            Check(peak<2.3f && Mathf.Abs(y)<.3f && (fps==30 || Mathf.Abs(previousHeight-y)<.015f),
+                "stable large hull response at "+fps+" fps");
+            previousHeight=y;
+        }
+        // NGO and the transport schedule on real elapsed time. Rendering a
+        // fixed capture frame in a few milliseconds would advance boat physics
+        // several times faster than the packet clock.
+        Time.captureDeltaTime=0;
+        session.enabled=false;
+        var upstream=new TestPipe();
+        var downstream=new TestPipe { peer=upstream };
+        upstream.peer=downstream;
+        var server=SteamLobbyManager.StartSession(session);
+        Check(server && server.Net.IsHost,"NGO host");
+        if(!server)yield break;
+        server.AddPeer(2,downstream);
+        // Give the second NetworkManager a distinct scene hull. Keep its
+        // session inactive to avoid another scene bootstrap or Steam account.
+        var guestRoot=new GameObject("Guest binding");
+        guestRoot.SetActive(false);
+        var remoteSession=guestRoot.AddComponent<CoopSession>();
+        Write(remoteSession,"primary",Read(session,"secondary"));
+        var guestBoat=remoteSession.SharedHull(0).GetComponent<BoatPrefab>();
+        guestBoat.GetComponent<BoatController>().SetSimulation(false,0);
+        var guest=SteamLobbyManager.StartSession(remoteSession,upstream);
+        Check(guest && guest.Net.IsClient,"NGO guest");
+        if(!guest){server.StopSession();yield break;}
+        for(int n=0;n<100 && !guest.Player;n++)yield return null;
+        Check(guest.Player && guest.Player.IsOwner && server.IsReady(2) && server.PeerId(guest.Net.LocalClientId)==2,
+            "NGO transport handshake, mapping and local player");
+        if(guest.Player)
+        {
+            var p=((IDictionary)Read(session,"peers"))[2];
+            var diver=Read(p,"Diver");
+            var m=(BoatTestPlayer)diver.GetType().GetProperty("Motor",F).GetValue(diver);
+            m.Replica=true;
+            var origin=m.PhysicsPoint;
+            var pose=new ClientAuthPlayerController.Frame {
+                sequence=1, point=origin+Vector3.right*.25f,revision=m.BoardingRevision };
+            Check(pose.Valid,"owner pose");
+            var view=new DirectView();
+            var packet=new byte[DirectView.Size];
+            DirectView.Pack(packet,pose);
+            view.Receive(new System.ArraySegment<byte>(packet));
+            var shared=new DiverPose {health=1,boardingRevision=pose.revision};
+            Check(view.Sample(shared,null,origin,out var sample) && sample.point==pose.point &&
+                !view.Sample(shared,null,origin+Vector3.up*50,out _),"direct visual stream and distance guard");
+            upstream.lose=true;
+            guest.Player.SendPose(pose);
+            yield return new WaitForSecondsRealtime(.05f);
+            guest.Player.SendPose(pose);
+            for(int n=0;n<6;n++)yield return null;
+            Check((m.PhysicsPoint-pose.point).sqrMagnitude<.001f && (int)Read(p,"Acknowledged")==2,
+                "owner resumes on next pose after loss");
+            session.AcceptOwnerPose(2,new ClientAuthPlayerController.Frame{sequence=1,revision=m.BoardingRevision,point=origin});
+            Check((m.PhysicsPoint-pose.point).sqrMagnitude<.001f,"old pose ignored");
+            float expireAt=Time.unscaledTime+.21f;
+            while(Time.unscaledTime<expireAt)yield return null;
+            Check(!view.Sample(shared,null,origin,out _),"expired direct pose falls back to snapshot");
+            pose.point.x=float.NaN;
+            Check(!pose.Valid,"reject non-finite owner frame");
+            pose.sequence=3;pose.point=origin+Vector3.forward*500;
+            session.AcceptOwnerPose(2,pose);
+            Check(m.BoardingRevision!=pose.revision,"out-of-budget correction");
+            var boat=session.SharedHull(0).GetComponent<BoatPrefab>();
+            boat.Underway=guestBoat.Underway=true;
+            boat.AllAboard=guestBoat.AllAboard=true;
+            boat.Uncrewed=guestBoat.Uncrewed=false;
+            boat.AnchorDown=guestBoat.AnchorDown=0;
+            boat.WinchDirection=guestBoat.WinchDirection=0;
+            var motor=boat.GetComponent<BoatController>();
+            motor.SetSimulation(true,0);
+            float startZ=session.SharedHull(0).position.z;
+            server.HandOver(0,2);
+            yield return new WaitForSecondsRealtime(.65f);
+            var unit=server.Vehicles[0];
+            Check(unit && !motor.enabled && unit.Driver==2 && unit.OwnerClientId==guest.Net.LocalClientId &&
+                guest.Net.SpawnManager.SpawnedObjects.TryGetValue(unit.NetworkObjectId,out var remote) && remote.IsOwner,
+                "vehicle ownership and server suspension");
+            Debug.Log($"FLEET drive host {startZ} to {session.SharedHull(0).position.z}, guest {remoteSession.SharedHull(0).position.z}, speed {guestBoat.GetComponent<BoatController>().TransitSpeed} driver {guest.Vehicles[0]?.Driver} local {guest.Vehicles[0]?.Driving} last {Read(unit,"last")} underway {guestBoat.Underway} bell {guestBoat.Bell.Out} crew {guestBoat.AllAboard}");
+            Check(guest.Vehicles[0] && guest.Vehicles[0].Driving && (int)Read(unit,"last")>1 &&
+                session.SharedHull(0).position.z>startZ,"owner simulated, host interpolated moving hull");
+            Check(!DynamicOwnershipInteractable.Allowed(origin,origin+Vector3.forward*200,Quaternion.identity,0,20,2) &&
+                !DynamicOwnershipInteractable.Allowed(origin,origin,default,0,20,2),"bad vehicle updates");
+            server.RemovePeer(2);
+            Check(unit && unit.Driver==0 && motor.enabled,"vehicle reclaimed on disconnect");
+        }
+        guest.StopSession();
+        server.StopSession();
+        Destroy(guestRoot);
+        yield return null;
+        Debug.Log("FLEET NGO finished");
+    }
+
     void TestCrews(CoopSession session,FishingProfile host,FishSchool school)
     {
         var inactive=(Transform)Read(session,"inactiveRoot");
@@ -208,15 +334,28 @@ public class FleetCheck : MonoBehaviour
         var snapshot=wire.last;
         var encoded=SteamWorld.Encode(snapshot);
         var decoded=SteamWorld.Decode(encoded,encoded.Length);
+        var compressed=SteamWorld.Pack(encoded);
+        Debug.Log("FLEET compressed "+encoded.Length+" to "+compressed.Length);
+        var unpacked=SteamWorld.Decode(compressed,compressed.Length);
+        Check(compressed.Length<encoded.Length && unpacked.snapshotId==decoded.snapshotId &&
+            SteamWorld.Encode(unpacked).SequenceEqual(SteamWorld.Encode(decoded)),"compressed snapshot equivalence");
         Check(decoded.divers.Any(p=>p.id==8 && p.heldItem==ItemDefinition.SpearId && p.armament==2),"guest spear pose in Steam packet");
         Check(snapshot.twoBoats && snapshot.divers.Count(d=>d.crew==1)==3 && snapshot.second.anchorDown==.87f &&
             snapshot.anchorDown==.1f,"two independent anchor poses");
         Check(!wire.raw.Contains("\"cargo\"") && !wire.raw.Contains("\"slots\"") && !wire.raw.Contains("\"balance\"") &&
             !wire.raw.Contains("\"fishLedger\""),"public packet excludes all private fields");
         Debug.Log("FLEET SIX "+wire.raw.Length+" JSON "+SteamWorld.Encode(snapshot).Length+" Steam");
+        foreach(var hunter in new[]{CoopSession.Hunter.Mimic,CoopSession.Hunter.Listener,
+            CoopSession.Hunter.Dynamo,CoopSession.Hunter.Sentry,CoopSession.Hunter.Lure})
+        {
+            decoded.dive.hunter=hunter;
+            var packet=SteamWorld.Encode(decoded);
+            Check(SteamWorld.Decode(packet,packet.Length).dive.hunter==hunter,"Steam hunter "+hunter);
+        }
         var probe=SteamWorld.Decode(encoded,encoded.Length);
         probe.guardians=new[]{new GuardianPose{index=6,phase=2,position=Vector3.back*12,forward=Vector3.right}};
         probe.divers[2].alarm=255;
+        probe.divers[2].lunarBite=true;
         probe.additionalBoats=2;
         probe.third=new VesselState{boatPoint=Vector3.forward*230,boatRotation=Quaternion.identity,anchorDown=.29f};
         probe.fourth=new VesselState{boatPoint=Vector3.right*126,boatRotation=Quaternion.identity,anchorDown=.51f};
@@ -226,12 +365,47 @@ public class FleetCheck : MonoBehaviour
         var four=SteamWorld.Decode(fourBytes,fourBytes.Length);
         Check(four.guardians.Length==1 && four.guardians[0].position==Vector3.back*12 &&
             four.guardians[0].index==6 && four.guardians[0].phase==2 && four.divers[2].alarm==255,"Steam legend state");
+        Check(four.divers[2].lunarBite && !four.divers[3].lunarBite,"Steam nip only cues the bitten diver");
         Check(four.LastBoat==3 && four.divers[2].crew==2 && four.divers[3].crew==3 &&
             four.third.anchorDown==.29f && four.fourth.anchorDown==.51f && four.third.boatPoint.z==230 &&
             four.fourth.boatPoint.x==126,"four independent Steam vessels");
         Debug.Log("FLEET FOUR "+fourBytes.Length+" bytes");
+        probe.additionalBoats=4;
+        probe.fifth=new VesselState{boatPoint=Vector3.left*40,boatRotation=Quaternion.identity};
+        probe.sixth=new VesselState{boatPoint=Vector3.right*60,boatRotation=Quaternion.identity};
+        for(int seat=0;seat<6;seat++)probe.divers[seat].crew=seat;
+        probe.climate=4+8+32;
+        probe.visitor=2;
+        probe.visitCenter=new Vector3(8,-29,45);
+        probe.guardians=new[]{new GuardianPose{index=(byte)LegendHunt.All.Length,phase=1,position=probe.visitCenter,forward=Vector3.right}};
+        probe.breaches=new[]{
+            new BreachOrder{target=5,species=1,impact=84},
+            new BreachOrder{target=-20,traffic=true,trip=4,impact=85}
+        };
+        probe.bird=new Swoop{id=-81,point=Vector3.left*47,contact=45};
+        var sixBytes=SteamWorld.Encode(probe);
+        var six=SteamWorld.Decode(sixBytes,sixBytes.Length);
+        Check(six.climate==44 && six.visitor==2 && six.visitCenter==probe.visitCenter &&
+            six.guardians[0].index==LegendHunt.All.Length && six.breaches.Length==2 &&
+            six.breaches[0].target==5 && six.breaches[0].species==1 && six.breaches[1].target==-20 &&
+            six.breaches[1].traffic && six.breaches[1].trip==4,"admin effects round trip in six-player Steam world");
+        Check(six.bird.id==-81 && six.bird.contact==45 && six.LastBoat==5 && six.divers.Select(d=>d.crew).SequenceEqual(Enumerable.Range(0,6)) &&
+            six.fifth.boatPoint.x==-40 && six.sixth.boatPoint.x==60,"six independent Steam vessels");
         Call(session,"HandleInput",4,new CoopInput{type="pump",slot=3,quotePlayers=5},"fleet-qa-4");
         Check(wire.last.type=="purchase_feedback" && wire.last.feedback.StartsWith("Crew"),"stale quote rejected");
+        long beforeGift=buyer.Balance;
+        int oldLevel=buyer.Level, oldCaught=buyer.TotalCaught;
+        long hostBefore=host.Balance;
+        Call(session,"HandleInput",4,new CoopInput{type="dev.grantCash",slot=4,rescueTarget=4,specimen=43},"fleet-qa-4");
+        Check(buyer.Balance==beforeGift,"unauthenticated admin command ignored");
+        Call(session,"GrantDiver",4,43,false);
+        Call(session,"GrantDiver",4,2,true);
+        Check(buyer.Balance==beforeGift+43 && buyer.Level==oldLevel+2 && buyer.TotalCaught==oldCaught &&
+            host.Balance==hostBefore,"remote gifts additive and private");
+        Call(session,"GrantDiver",4,-1,false);
+        Call(session,"GrantDiver",4,9999,true);
+        Call(session,"GrantDiver",999,1,true);
+        Check(buyer.Balance==beforeGift+43 && buyer.Level==oldLevel+2,"invalid and stale grants ignored");
         foreach(int id in new[]{2,3,4,6,8}) Call(session,"RemovePeer",id);
         Check(main.Divers==1 && main.HullCost(2)==baseHull,"restore solo prices");
         Call(session,"Receive",wire.fourth);
@@ -248,18 +422,18 @@ public class FleetCheck : MonoBehaviour
         Write(session,"current",Read(session,"primary"));
         host.AssignVessel(main);
         version=(int)session.GetType().GetProperty("Version",F).GetValue(session);
-        for(int id=2;id<=4;id++)Join(id,100+id);
+        for(int id=2;id<=6;id++)Join(id,100+id);
         Call(session,"UpdateCrews");
-        var ships=new[]{main,second,(BoatPrefab)Read(Read(session,"third"),"boat"),(BoatPrefab)Read(Read(session,"fourth"),"boat")};
-        var lanes=new[]{0f,20f,-20f,40f};
+        var ships=new[]{main,second,(BoatPrefab)Read(Read(session,"third"),"boat"),(BoatPrefab)Read(Read(session,"fourth"),"boat"),(BoatPrefab)Read(Read(session,"fifth"),"boat"),(BoatPrefab)Read(Read(session,"sixth"),"boat")};
+        var lanes=new[]{0f,20f,-20f,40f,-40f,60f};
         for(int i=1;i<ships.Length;i++)
         {
             var pos=ships[i].transform.position;
             Check(Mathf.Abs(pos.x-launchX-lanes[i])<.01f && Seafloor.ShelfIndex(OceanRenderer.Active.FloorSeed,pos.x,pos.z)==0,
                 "nearby race lane on starter shelf "+i);
         }
-        Check(ships.Distinct().Count()==4 && ships.All(b=>b.gameObject.activeInHierarchy && b.Divers==1),"competition four single-owner hulls");
-        for(int id=2;id<=4;id++)
+        Check(mode.Limit==6 && ships.Distinct().Count()==6 && ships.All(b=>b.gameObject.activeInHierarchy && b.Divers==1),"competition six single-owner hulls");
+        for(int id=2;id<=6;id++)
         {
             var unit=Read(roster[id],"Diver");
             var account=(FishingProfile)unit.GetType().GetProperty("Profile",F).GetValue(unit);
@@ -279,14 +453,114 @@ public class FleetCheck : MonoBehaviour
             table.Show(tableText,true,true);
             var names=board.Query<Label>(className:"score-value").ToList();
             Check(!board.ClassListContains("hidden") && board.Q<Label>("race-goal").text==goals[win] &&
-                names.Count==16 && names.Any(label=>label.text=="QA102") && names.Any(label=>label.text=="QA104") &&
+                names.Count==24 && names.Any(label=>label.text=="QA106") && names.Any(label=>label.text=="QA102") && names.Any(label=>label.text=="QA104") &&
                 board.Q("race-teams").ClassListContains("hidden")!=teams,"standings goal and rows "+win);
         }
         table.Show(score,true,false);
         Check(board.ClassListContains("hidden") && !hud.Q("race-hint").ClassListContains("hidden"),"standings release Tab");
         table.Show(score,false,true);
         Check(board.ClassListContains("hidden") && hud.Q("race-hint").ClassListContains("hidden"),"standings hidden for menus");
+        TestAdmin(session,ships);
         Write(session,"steam",null);
+    }
+
+    void TestAdmin(CoopSession session,BoatPrefab[] ships)
+    {
+        var ocean=OceanRenderer.Active;
+        for(int viewer=0;viewer<6;viewer++)
+        {
+            string field=new[]{"primary","secondary","third","fourth","fifth","sixth"}[viewer];
+            Write(session,"current",Read(session,field));
+            Call(session,"RegisterViews");
+            for(int target=0;target<6;target++)
+                Check(ocean.BreachHull(target)==ships[target],"breach for hull "+target+" viewed from "+viewer);
+        }
+        Write(session,"current",Read(session,"primary"));
+        Call(session,"RegisterViews");
+        ocean.Breaches=null;
+        for(int i=0;i<6;i++) Call(session,"BreachBoat",i%2,i,null);
+        Call(session,"BreachBoat",1,5,null);
+        Call(session,"BreachBoat",1,6,null);
+        Call(session,"BreachBoat",0,1,"-42");
+        var original=ships[5].transform.position;
+        ships[5].transform.position=new Vector3(80,0,Seafloor.ShelfCenter(ocean.FloorSeed,6,80));
+        Call(session,"PatrolBoat",1,5);
+        var visit=(LegendGrounds[])Read(session,"grounds");
+        Check(visit.Length==LegendHunt.All.Length+1 && visit.Last().hunt.kind==Legend.Kraken &&
+            Mathf.Abs(visit.Last().center.x-ships[5].transform.position.x)<11,"submerged Kraken patrol sent to sixth boat");
+        ships[5].transform.position=original;
+        Call(session,"SetVisitor",(byte)0,Vector3.zero);
+        Check(ocean.Breaches?.Length==6 && ocean.Breaches[5].target==5 && ocean.Breaches[5].species==1,
+            "independent breaches reject duplicate, invalid and stale boat targets");
+        for(int i=0;i<6;i++) ocean.Breaches[i].impact=ocean.WaveTime-6;
+        Check(ocean.ActiveBreaches().Length==0,"expire breaches");
+        for(int i=0;i<5;i++)
+        {
+            Call(session,"ApplyWeather",i);
+            Call(session,"SimulateWeather");
+            Check(ocean.GaleCountdown<0 && ocean.Front==i,"admin weather front "+i);
+        }
+        Call(session,"ApplyWeather",5);
+        Check(ocean.GaleCountdown>0,"stop storm");
+        for(int season=0;season<4;season++)
+        {
+            Call(session,"ApplyWeather",season+8);
+            Check(ocean.Climate.season==season,"force season "+season);
+        }
+        Call(session,"ApplyWeather",6);
+        Call(session,"ApplyWeather",12);
+        Check(ocean.Climate.winter==1 && ocean.Climate.mist==1 && OceanRenderer.BloodMoon,"foggy winter blood moon");
+        Call(session,"ApplyWeather",7);
+        Check(ocean.Climate.mist==0 && OceanRenderer.BloodMoon,"independent fog");
+        Call(session,"ApplyWeather",13);
+        Check(!OceanRenderer.BloodMoon,"stop moon");
+        Call(session,"ApplyWeather",14);
+        Check(ocean.ClimateOverrides==0,"restore climate");
+
+        var ui=new VisualElement();
+        var root=FindAnyObjectByType<UIDocument>().rootVisualElement;
+        root.Add(ui);
+        var env=new VisualElement(); var crew=new VisualElement(); var spawn=new VisualElement(); var boats=new VisualElement();
+        ui.Add(env); ui.Add(crew); ui.Add(spawn); ui.Add(boats);
+        Call(session,"OceanTools",env,crew,spawn,boats);
+        Check(env.Q<DropdownField>().choices.Count==15 && boats.Q<DropdownField>().choices.Count>=6,"admin weather and fleet choices");
+        var menus=spawn.Query<DropdownField>().ToList();
+        var category=menus[1]; var options=menus[2];
+        var search=spawn.Q<TextField>();
+        search.value="Kraken";
+        Check(options.choices.Any(n=>n.Contains("Kraken")),"global guardian search");
+        category.index=0;
+        Check(options.choices.Count==10,"all ten hunter choices");
+        search.value="mermaid";
+        Check(options.choices.Count==1 && options.value.Contains("Siren"),"mermaid search");
+        for(int i=1;i<6;i++)
+        {
+            category.index=i;
+            Debug.Log("FLEET ADMIN "+category.value+" "+spawn.Query<Label>().ToList().FirstOrDefault(l=>l.text.Contains(" of "))?.text);
+            Check(options.enabledSelf && options.choices.Count<=12 && options.value!="No matches","available spawns "+category.value);
+        }
+        ui.RemoveFromHierarchy();
+        var hunter=(CoopSession.DiveState)Read(session,"dive");
+        hunter.phase=CoopSession.Hunt.Away;
+        string reply=(string)Call(session,"SpawnAt",2,"dev.hunter",(int)CoopSession.Hunter.Siren,null);
+        Check(hunter.hunter==CoopSession.Hunter.Siren && hunter.target==2 && hunter.phase==CoopSession.Hunt.Circle,
+            "siren summon near remote without storm "+reply);
+        Call(session,"SwimPredator");
+        Check(hunter.phase==CoopSession.Hunt.Circle,"summoned siren waits off deck");
+        Call(session,"Retreat",Vector3.down);
+        Check(!(bool)Read(session,"forcedHunt"),"hunt restores normal restrictions");
+        var sites=ocean.HuntingGrounds;
+        for(int i=0;i<LegendHunt.All.Length;i++)
+        {
+            var at=new Vector3(42,-21,Seafloor.ShelfCenter(ocean.FloorSeed,4,42));
+            Call(session,"SetVisitor",(byte)(i+1),at);
+            Call(session,"AdvanceGuardian",LegendHunt.All.Length,Time.time,.016f);
+            var visiting=((GuardianPose[])Call(session,"GuardianSnapshot")).Last();
+            Check(visiting.index==LegendHunt.All.Length && float.IsFinite(visiting.position.sqrMagnitude) &&
+                ocean.HuntingGrounds==sites && sites.Length==LegendHunt.All.Length,"visiting guardian separate from quests "+i);
+        }
+        Call(session,"SetVisitor",(byte)0,Vector3.zero);
+        Check(((LegendGrounds[])Read(session,"grounds")).Length==sites.Length,"dismiss visiting guardian");
     }
 
     void TestGuide(FishingProfile p)
@@ -392,6 +666,56 @@ public class FleetCheck : MonoBehaviour
         rig.Dispose();
     }
 
+    IEnumerator CheckAdminLayout(CoopSession session)
+    {
+        var menu=LanternWatchMenu.Create(gameObject.scene,"LanternWatch",100,false,out var root);
+        var settings=menu.GetComponent<UIDocument>().panelSettings;
+        var rt=new RenderTexture(1280,720,24);
+        rt.Create();
+        settings.targetTexture=rt;
+        var home=root.Q("home");
+        var prior=Read(session,"actions");
+        var target=(int)Read(session,"devTarget");
+        Write(session,"devTarget",1);
+        Write(session,"actions",home);
+        home.parent.AddToClassList("admin-panel");
+        home.style.marginTop=12;
+        var feedback=new Label("Hunter nearby · Dive within 25 s to engage");
+        feedback.AddToClassList("error");
+        home.parent.Insert(home.parent.IndexOf(home),feedback);
+        Call(session,"ShowDevTools");
+        ((Label)Read(session,"devStats")).text="Lv 175    $167,025    Swim 1×    Storm 100%";
+        ((Button)Read(session,"freezeButton")).text="Freeze clock";
+        var pages=home.Query<VisualElement>(className:"dev-page").ToList();
+        var tabs=home.Q(className:"dev-tabs");
+        for(int tab=2;tab<6;tab++)
+        {
+            for(int i=0;i<pages.Count;i++)
+            {
+                pages[i].style.display=i==tab?DisplayStyle.Flex:DisplayStyle.None;
+                tabs[i].EnableInClassList("selected",tab==i);
+            }
+            for(int i=0;i<4;i++) yield return null;
+            var box=home.Q(className:"settings-card").worldBound;
+            Check(box.yMax<root.worldBound.yMax && box.width>480 && pages[tab].worldBound.height>=249,
+                "admin layout "+tab+" "+box);
+            var previous=RenderTexture.active;
+            RenderTexture.active=rt;
+            var tex=new Texture2D(640,720,TextureFormat.RGB24,false);
+            tex.ReadPixels(new Rect(0,0,640,720),0,0);
+            tex.Apply();
+            File.WriteAllBytes("Logs/Admin"+tab+".png",tex.EncodeToPNG());
+            RenderTexture.active=previous;
+            Destroy(tex);
+        }
+        Write(session,"actions",prior);
+        Write(session,"devTarget",target);
+        foreach(var field in new[]{"devStats","godButton","airButton","freezeButton","resetConfirm"}) Write(session,field,null);
+        settings.targetTexture=null;
+        Destroy(rt);
+        Destroy(menu.gameObject);
+    }
+
     IEnumerator CheckGuidance(PlayerInventory inventory)
     {
         var ui=inventory.HUD;
@@ -443,6 +767,19 @@ public class FleetCheck : MonoBehaviour
                 var viewport=new Vector2(size.Item1/unit,size.Item2/unit);
                 var readout=ui.Instruments.NavigationBounds(viewport);
                 var card=new Rect(new FirstDive().CardOrigin(viewport.x,readout),new Vector2(356,225));
+                Vector2 pin=FirstDive.MarkerPosition(new Vector3(.67f,.42f,5),viewport,out var arrow);
+                Check((pin-Vector2.Scale(viewport,new Vector2(.67f,.58f))).sqrMagnitude<.0001f &&
+                    arrow==Vector2.zero,"tutorial centered on projection "+size+" at "+tutorialScale);
+                for(int corner=0;corner<4;corner++)
+                {
+                    Rect a=FirstDive.MarkerBar(pin,17,corner,false),b=FirstDive.MarkerBar(pin,17,corner,true);
+                    var elbow=pin+new Vector2((corner&1)==0?-16:16,(corner&2)==0?-16:16);
+                    Check(a.Contains(elbow) && b.Contains(elbow),"tutorial joined corner "+corner+" "+size+" at "+tutorialScale);
+                }
+                Vector2 off=FirstDive.MarkerPosition(new Vector3(2,.5f,1),viewport,out arrow);
+                Check(arrow.x>.99f && Mathf.Abs(off.x-viewport.x+43)<.01f,"tutorial right arrow "+size);
+                Vector2 behind=FirstDive.MarkerPosition(new Vector3(.5f,.5f,-1),viewport,out arrow);
+                Check(arrow.y>.99f && behind.y<viewport.y-46,"directly behind arrow "+size);
                 Check(!card.Overlaps(readout),"First Dive clear of navigation "+size+" at "+tutorialScale);
             }
             Rect dial=hud.Q("bathymeter").worldBound;
@@ -518,6 +855,463 @@ public class FleetCheck : MonoBehaviour
         for(int i=0;i<3;i++) yield return null;
     }
 
+    void CheckIceWake()
+    {
+        using var trail=new IceWake();
+        var block=new MaterialPropertyBlock();
+        var boats=Enumerable.Range(0,6).Select(_=>new object()).ToArray();
+        Vector4 Hull(int i,float z)=>new Vector4(20*i,1.3f+i*.12f,z,z+6);
+        Texture2D Stamp()
+        {
+            trail.Bind(block,32);
+            return (Texture2D)block.GetTexture("_IceCrossings");
+        }
+        for(int i=0;i<6;i++)trail.Track(i,boats[i],Hull(i,-3),120);
+        Check(Stamp().GetPixels().All(p=>p.g==0),"a new winter starts without lanes");
+        for(int i=0;i<6;i++)
+        {
+            trail.Track(i,boats[i],Hull(i,-3),121);
+            trail.Track(i,boats[i],Hull(i,5),122);
+        }
+        var marks=Stamp();
+        for(int i=0;i<6;i++)
+        {
+            var start=marks.GetPixel(IceWake.Samples-6,i);
+            var end=marks.GetPixel(9,i);
+            Check(start.r==i*20 && start.b==-6 && start.a>121 && start.a<end.a &&
+                end.b==9 && end.a==122 && marks.GetPixel(10,i).g==0 &&
+                marks.GetPixel(IceWake.Samples-7,i).g==0,"bounded stern sweep, lane "+i);
+        }
+        trail.Track(0,boats[0],Hull(0,5),123);
+        trail.Track(0,boats[0],Hull(0,105),123.04f);
+        Check(Stamp().GetPixel(9,0).a==122 && marks.GetPixel(75,0).g==0,
+            "mooring and teleport cannot refresh or extend old crossings");
+        trail.Track(0,new object(),Hull(0,105),124);
+        Check(Stamp().GetPixel(9,0).g==0 && marks.GetPixel(9,1).g>0,"hull replacement clears only its own trail");
+    }
+
+    void CheckSoundings(CoopSession session,BoatTestPlayer motor,FishingProfile p,Vector3 point)
+    {
+        var school=FindAnyObjectByType<FishSchool>();
+        var local=Read(session,"local");
+        var state=(CoopSession.DiveState)Read(session,"dive");
+        var pack=motor.GetComponent<PlayerInventory>();
+        var tank=motor.GetComponent<PlayerVitals>();
+        var hp=motor.GetComponent<PlayerHealth>();
+        var view=motor.View;
+        string suit=p.Suit.id;
+        int guide=p.Guide, net=p.NetLevel;
+        var alarm=Read(local,"alarm");
+        var concealed=Read(local,"concealed");
+        var savedLamp=(p.LampLevel,p.VisionLevel,p.Optic,p.OpticOn);
+        var health=hp.CurrentHealth;
+        try
+        {
+            Write(local,"concealed",false);
+            Write(local,"alarm",(byte)0);
+            p.ReceiveGuide(1024);
+            p.EquipSuit(p.Catalog.suits[1].id);
+            p.SetOptics(2,0,1,false);
+            p.SetTools(p.NetLimit,p.WeightLevel);
+            hp.ApplyNetworkState(100);
+            motor.RestoreMotion(new Vector3(point.x,p.SeaLevel-p.DepthLimit+3,point.z),Vector3.zero,0,1,1,null);
+            motor.SetNetworkState(true,false,0);
+            view.rotation=Quaternion.identity;
+            tank.ApplyNetworkState(100,35);
+            Physics.SyncTransforms();
+            state.phase=CoopSession.Hunt.Away;
+            Write(session,"listenAfter",0f);
+            Call(session,"RequestSounding",1,local);
+            Check(state.hunter==CoopSession.Hunter.Listener && state.phase==CoopSession.Hunt.Circle &&
+                Vector3.Distance((Vector3)Read(session,"heardPoint"),view.position)<.01f && p.nextPing>Time.time,
+                "manual pulse originates at the host eye");
+            float ping=p.nextPing;
+            for(int i=0;i<28;i++)Call(session,"SoundPursuit",.1f);
+            Check(state.phase==CoopSession.Hunt.Retreat,"lights out and motionless defeats listening hunter");
+            Call(session,"RequestSounding",1,local);
+            Check(p.nextPing==ping && state.phase==CoopSession.Hunt.Retreat,"sonar cannot be spammed");
+            void StartEnemy(CoopSession.Hunter hunter)
+            {
+                Call(session,"StartSoundHunter",1,local,hunter,view.position+view.forward*10);
+            }
+            p.ReceiveOptic(1,true);
+            StartEnemy(CoopSession.Hunter.Sentry);
+            var pos=state.shark;
+            for(int i=0;i<6;i++) Call(session,"SoundPursuit",.1f);
+            Check((pos-state.shark).sqrMagnitude<.00001f && state.phase==CoopSession.Hunt.Circle,"sentry stops in direct light");
+            p.ReceiveOptic(1,false);
+            Call(session,"SoundPursuit",.1f);
+            Check((pos-state.shark).magnitude>.1f,"sentry resumes in darkness");
+            StartEnemy(CoopSession.Hunter.Dynamo);
+            p.ReceiveOptic(1,true);
+            for(int i=0;i<18 && state.phase!=CoopSession.Hunt.Retreat;i++) Call(session,"SoundPursuit",.1f);
+            Check(p.Jammed && !p.OpticOn && state.phase==CoopSession.Hunt.Retreat,"sustained beam triggers EMP");
+            p.empUntil=Time.time-.1f;
+            Check(p.OpticOn,"lamp restored after EMP");
+            p.nextPing=0;
+            state.phase=CoopSession.Hunt.Away;
+            p.ReceiveOptic(1,false);
+            Write(session,"listenAfter",0f);
+            float time=Time.time;
+            bool placed=school.OfferPrize(p,view,time);
+            Check(placed,"rare swimmer inside suit boundary at "+p.DepthLimit);
+            var pool=(IList)Read(school,"school");
+            var prize=pool.Cast<object>().FirstOrDefault(f=>(bool)Read(f,"prize") && ((Transform)Read(f,"body")).gameObject.activeSelf);
+            if(placed && prize!=null)
+            {
+                int index=pool.IndexOf(prize);
+                var fish=(Transform)Read(prize,"body");
+                Check(p.CanReach(fish.position) && p.SeaLevel-fish.position.y>=p.DepthLimit-1.5f &&
+                    (int)school.SpeciesAt(index).Rarity>=(int)FishRarity.Rare,"edge is reachable and valuable");
+                Write(prize,"falseBait",true);
+                int count=pack.FishCount;
+                Check(!school.Catch(index,pack) && school.LureSprung && state.hunter==CoopSession.Hunter.Lure &&
+                    hp.CurrentHealth==91 && !fish.gameObject.activeSelf && pack.FishCount==count,"ambush hits once with no free fish");
+                Check(!school.Catch(index,pack) && hp.CurrentHealth==91,"no duplicate grab");
+                state.phase=CoopSession.Hunt.Away;
+                Write(prize,"returnAt",0f);
+                Write(prize,"falseBait",false);
+                fish.gameObject.SetActive(true);
+                Check(school.Catch(index,pack) && p.CatchDrag>0 && p.Tainted>0 &&
+                    state.hunter==CoopSession.Hunter.Listener && state.phase==CoopSession.Hunt.Circle,
+                    "true catch screams, adds weight and attracts listener");
+                p.Nerves(true,false,false,13);
+                Check(p.Panic>.2f,"corruption alone builds panic");
+                var slot=pack.Slots.FirstOrDefault(s=>s.Item==school.SpeciesAt(index) && s.Catches.Count>0);
+                if(slot!=null)
+                {
+                    Check(JsonUtility.FromJson<FishCatch>(JsonUtility.ToJson(slot.Catches.Last())).corrupted,"tainted grade survives save");
+                    if(slot!=pack.SelectedSlot) pack.ToggleSlot(pack.Slots.ToList().IndexOf(slot));
+                    pack.DropOneFish();
+                    Check(p.CatchDrag==0 && p.Tainted==0,"dropping prize removes weight and curse");
+                }
+            }
+            p.Nerves(false,false,false,.1f);
+            p.Nerves(true,true,false,32);
+            float nerve=p.Panic;
+            motor.RestoreMotion(point+Vector3.up*10,Vector3.up*2,0,1,1,null);
+            p.Nerves(true,true,false,4);
+            Check(nerve>.7f && p.Panic<nerve,"panic builds in darkness and abates on ascent");
+            Check(tank.CrushLoss(0)>tank.DrainRate && tank.CrushLoss(1)>tank.CrushLoss(0),"crush leak accelerates");
+            motor.RestoreMotion(point-Vector3.up*4,Vector3.zero,0,1,1,null);
+            tank.ApplyNetworkState(81,45);
+            float circuit=tank.ClosedCircuitDepth;
+            tank.ClosedCircuitDepth=1;
+            p.TickPressure(.75f);
+            Call(tank,"Update");
+            Check(p.OverLimit && p.Fracture>0 && tank.Oxygen<81,"pressure overrides closed circuit and cracks glass");
+            tank.ClosedCircuitDepth=circuit;
+            motor.RestoreMotion(point+Vector3.up*8,Vector3.zero,0,1,1,null);
+            p.TickPressure(.1f);
+            Check(!p.OverLimit && p.Fracture==0,"ascent ends leak and pressure cracks");
+        }
+        finally
+        {
+            p.Nerves(false,false,false,0);
+            p.ReceiveGuide(guide);
+            p.EquipSuit(suit);
+            p.SetTools(net,p.WeightLevel);
+            p.SetOptics(savedLamp.Item1,savedLamp.Item2,savedLamp.Item3,savedLamp.Item4);
+            p.empUntil=p.nextPing=0;
+            Write(local,"alarm",alarm);
+            Write(local,"concealed",concealed);
+            Write(session,"scanStart",-10f);
+            hp.ApplyNetworkState(health);
+            state.phase=CoopSession.Hunt.Away;
+        }
+    }
+
+    void CheckMoonSequence(CoopSession session,Vector3 offshore)
+    {
+        var listener=new GameObject("Lunar listener").transform;
+        listener.position=offshore;
+        const string setting="BTS.Steady";
+        bool hadSetting=PlayerPrefs.HasKey(setting);
+        int steady=PlayerPrefs.GetInt(setting);
+        var chance=Read(session,"lunarRushChance");
+        var pause=Read(session,"moonWait");
+        var sounds=Read(session,"soundAfter");
+        var next=Read(session,"nextSign");
+        bool Visible() => Read(session,"afterimage") is DeepPredatorVisual ghost && ghost.gameObject.activeSelf;
+        void Tick(bool available=true) => Call(session,"ListenForMoon",listener,available,.1f);
+        try
+        {
+            Write(session,"soundAfter",0f);
+            for(int scenario=0;scenario<3;scenario++)
+            {
+                PlayerPrefs.SetInt(setting,scenario==2?1:0);
+                Write(session,"lunarRushChance",scenario==1?0f:1f);
+                Write(session,"moonWait",0f);
+                listener.rotation=Quaternion.identity;
+                for(int i=0;i<9;i++) Tick();
+                Check((bool)Read(session,"moonListening") && !(bool)Read(session,"moonAnswered"),"taps precede breath");
+                listener.forward=Vector3.back;
+                Tick();
+                Check((bool)Read(session,"moonAnswered"),"turning brings the breath forward");
+                listener.forward=Vector3.forward;
+                for(int i=0;i<20;i++) Tick();
+                Check((bool)Read(session,"moonRushing") && Visible()==(scenario==0),
+                    "rush, false alarm, reduced motion scenario "+scenario);
+                Tick(false);
+                Tick();
+                Check(!Visible() && !(bool)Read(session,"moonListening") && (float)Read(session,"moonWait")>14,
+                    "safety cancels scare and prevents immediate repeat");
+            }
+        }
+        finally
+        {
+            Tick(false);
+            if(hadSetting) PlayerPrefs.SetInt(setting,steady); else PlayerPrefs.DeleteKey(setting);
+            Write(session,"lunarRushChance",chance);
+            Write(session,"moonWait",pause);
+            Write(session,"soundAfter",sounds);
+            Write(session,"nextSign",next);
+            Destroy(listener.gameObject);
+        }
+    }
+
+    void CheckLunarPass(CoopSession session,FishSchool school,Transform eye,Vector3 offshore)
+    {
+        var sea=OceanRenderer.Active;
+        var old=sea.SolarOffset;
+        var slot=((IList)Read(school,"school"))[0];
+        var fish=(Transform)Read(slot,"body");
+        bool active=fish.gameObject.activeSelf;
+        var previous=Read(slot,"returning");
+        var dazed=Read(slot,"dazed");
+        var dart=Read(slot,"dart");
+        var local=Read(session,"local");
+        var hidden=Read(local,"concealed");
+        try
+        {
+            for(int j=0;j<=4;j++)
+            {
+                sea.SolarOffset=(j+.625f)*1200-sea.WaveTime;
+                if(sea.Climate.moon>.9f)break;
+            }
+            Write(local,"concealed",true);
+            Call(session,"RefreshLunarDivers");
+            Check(!school.LunarDivers.Contains(eye.position),"concealed diver excluded from Blood Moon passes");
+            Write(local,"concealed",false);
+            Call(session,"RefreshLunarDivers");
+            Check(school.LunarDivers.Contains(eye.position) && Mathf.Approximately(school.LunarHuntFactor,1.08f),
+                "exposed diver attracts lunar school and slightly faster predator hunts");
+            fish.gameObject.SetActive(true);
+            Write(slot,"returning",false);
+            Write(slot,"dazed",0f);
+            Write(slot,"dart",Vector3.zero);
+            Vector3 Sample(float phase,float range=4)
+            {
+                Vector3 origin=eye.position-Vector3.right*range;
+                var args=new object[]{slot,phase,1/60f,origin,Vector3.forward};
+                Call(school,"LunarPass",args);
+                return (Vector3)args[3]-origin;
+            }
+            Check(Sample(1,8)==Vector3.zero && Sample(1,.8f)==Vector3.zero,"school respects range and personal space");
+            Write(slot,"returning",true);
+            Check(Sample(1)==Vector3.zero,"bait and scatter take priority");
+            Write(slot,"returning",false);
+            Write(slot,"dazed",3f);
+            Check(Sample(1)==Vector3.zero,"stun prevents lunar dart");
+            Write(slot,"dazed",0f);
+            float peak=0,side=0,speed=0;
+            Vector3 last=Vector3.zero;
+            for(int i=0;i<=180;i++)
+            {
+                var position=Sample(i/60f);
+                peak=Mathf.Max(peak,position.x);
+                side=Mathf.Max(side,Mathf.Abs(position.z));
+                speed=Mathf.Max(speed,(position-last).magnitude*60);
+                last=position;
+            }
+            Check(peak>1.4f && peak<1.7f && side>.25f && speed<3.12f && last==Vector3.zero,
+                $"lunar dart and return, peak {peak}, turn {side}, speed {speed}");
+            var profile=eye.GetComponentInParent<FishingProfile>();
+            var health=profile.GetComponent<PlayerHealth>();
+            int guide=profile.Guide;
+            float hp=health.CurrentHealth;
+            var phase=((CoopSession.DiveState)Read(session,"dive")).phase;
+            var fishPoint=fish.position;
+            var rotation=fish.rotation;
+            var nextCheck=Read(local,"checkBiteAt");
+            var earlierBite=Read(local,"biteUntil");
+            var priorAlarm=Read(local,"alarm");
+            var prevFood=Read(slot,"food");
+            var prevSpeed=Read(slot,"foodSpeed");
+            var prevUntil=Read(slot,"feedingUntil");
+            try
+            {
+                profile.ReceiveGuide(1024);
+                health.ApplyNetworkState(100);
+                ((CoopSession.DiveState)Read(session,"dive")).phase=CoopSession.Hunt.Away;
+                Write(local,"alarm",(byte)0);
+                Write(local,"checkBiteAt",0f);
+                Write(local,"biteUntil",0f);
+                CheckMoonSequence(session,offshore);
+                // Slot zero feints in the first pass of each 36 s cycle and
+                // commits on the second. Simulate the actual approach at 60 Hz.
+                const float cycle=36*100, contact=cycle+12+.93f;
+                Vector3 approach=Vector3.zero;
+                for(int frame=0;frame<=56;frame++) approach=Sample(cycle+12+frame/60f,2);
+                fish.SetPositionAndRotation(eye.position-Vector3.right*2+approach,Quaternion.LookRotation(Vector3.right));
+                Check(!school.TryLunarNip(eye,contact-12),"ordinary feint causes no damage");
+                Write(slot,"dazed",contact+1);
+                Check(!school.TryLunarNip(eye,contact),"stun prevents bite");
+                Write(slot,"dazed",0f);
+                Call(session,"CheckLunarBite",local,contact);
+                Check(health.CurrentHealth==96 && (bool)Read(slot,"returning"),
+                    $"committed bite disengages, health {health.CurrentHealth}, approach {approach}, reach {Read(slot,"length")}");
+                Write(slot,"dart",approach);
+                Write(slot,"returning",false);
+                Call(session,"CheckLunarBite",local,contact+.21f);
+                Check(health.CurrentHealth==96,"no stacked school damage");
+                health.ApplyNetworkState(31);
+                Call(session,"CheckLunarBite",local,contact+36);
+                Check(health.CurrentHealth==30,"school damage stops before critical injury");
+            }
+            finally
+            {
+                profile.ReceiveGuide(guide);
+                health.ApplyNetworkState(hp);
+                ((CoopSession.DiveState)Read(session,"dive")).phase=phase;
+                fish.SetPositionAndRotation(fishPoint,rotation);
+                Write(slot,"food",prevFood);Write(slot,"foodSpeed",prevSpeed);Write(slot,"feedingUntil",prevUntil);
+                Write(local,"checkBiteAt",nextCheck);Write(local,"biteUntil",earlierBite);
+                Write(local,"alarm",priorAlarm);
+                Write(slot,"dart",Vector3.zero);
+                Write(slot,"returning",false);
+            }
+            sea.SolarOffset=-sea.WaveTime;
+            Call(session,"RefreshLunarDivers");
+            Check(school.LunarDivers.Count==0 && Sample(1)==Vector3.zero && school.LunarHuntFactor==1,
+                "dawn restores normal hunts and school route");
+        }
+        finally
+        {
+            sea.SolarOffset=old;
+            Write(local,"concealed",hidden);
+            Write(slot,"returning",previous);
+            Write(slot,"dazed",dazed);
+            Write(slot,"dart",dart);
+            fish.gameObject.SetActive(active);
+            Call(session,"RefreshLunarDivers");
+        }
+    }
+
+    void CheckExpansion(FishSchool school)
+    {
+        var sea=OceanRenderer.Active;
+        var seal=Resources.Load<Texture2D>("LunarSeal");
+        Check(seal && seal.width==640 && seal.height==885 && seal.mipmapCount>1 &&
+            seal.wrapMode==TextureWrapMode.Clamp && !seal.isDataSRGB &&
+            Shader.GetGlobalTexture("_LunarSeal")==seal,"lunar marking loaded at original aspect with filtered edges");
+        foreach(var name in new[]{"MarineEnamel","OuterIsles","TradeSky","Pelagic","Shoal","GreenGale","Abyss/Angler","Abyss/AnglerWater","Abyss/Penumbra","Abyss/Mimic","Abyss/Siren",
+            "Colossi/Mantle","Tides/Salvage","Seafloor/Garden","Seafloor/Descent"})
+        {
+            var program=Resources.Load<Shader>(name);
+            Check(program && program.isSupported && !ShaderUtil.ShaderHasError(program),"expansion shader "+name);
+        }
+        using var garden=new AbyssGarden();
+        Check(garden.records.Length==50000*24,"all specimen recipes");
+        var codes=new System.Collections.Generic.HashSet<(ulong,ulong)>();
+        for(int k=0;k<garden.records.Length;k+=24)
+            codes.Add((System.BitConverter.ToUInt64(garden.records,k),System.BitConverter.ToUInt64(garden.records,k+8)));
+        Check(codes.Count==50000,"distinct geometry parameters independent of colors");
+        bool red=false,clear=false,bank=false,ordinary=false;
+        int seasons=0,daylight=0;
+        for(int j=0;j<1440;j++)
+        {
+            float clock=j*45;
+            var c=new PelagicClimate(491,clock,.375f+clock/1200,810);
+            seasons|=1<<c.season;
+            float hour=Mathf.Repeat(9+clock/50,24);
+            if(hour>10 && hour<14 && c.mist<.1f)daylight|=1<<c.season;
+            if(c.moon>.99f){red=true;clear|=c.mist<.001f;bank|=c.mist>.99f;}
+            else if(!c.Red && c.mist>.98f)ordinary=true;
+        }
+        Check(seasons==15 && daylight==15 && red && clear && bank && ordinary,"seasons and both blood moon skies");
+        var species=school.Zones[0].populations.First(p=>p.species && p.species.HasModel).species;
+        var old=sea.SolarOffset;
+        var basePrice=species.Price(.47f,4);
+        for(int j=0;j<=4;j++)
+        {
+            sea.SolarOffset=(j+.625f)*1200-sea.WaveTime;
+            if(sea.Climate.moon>.9f)break;
+        }
+        var catchRed=new FishCatch(species,.47f,4);
+        sea.SolarOffset=old;
+        Check(catchRed.bloodMoon && catchRed.price==(int)((basePrice*185L+99)/100) &&
+            JsonUtility.FromJson<FishCatch>(JsonUtility.ToJson(catchRed)).bloodMoon,"stored blood moon premium");
+        var open=new Vector3(-29,sea.Settings.waterLevel+.5f,22);
+        Call(school,"SpawnDrop",new InventorySlot(species,1,catchRed),open,Quaternion.identity,school.transform);
+        var id=school.CaptureDrops().Last().id;
+        school.raid=new Swoop{id=id,contact=Time.time+9,point=open};
+        school.HostBird(Time.time+8.9f,sea.Settings.waterLevel);
+        Check(school.CaptureDrops().Any(d=>d.id==id),"gull grace period");
+        school.HostBird(Time.time+9.1f,sea.Settings.waterLevel);
+        Check(!school.CaptureDrops().Any(d=>d.id==id) && school.raid.id==-id,"host gull takes one exposed catch");
+        school.HostBird(Time.time+15,sea.Settings.waterLevel);
+        Check(school.raid.id==0 && !(bool)Call(school,"Exposed",open-Vector3.up*3,sea.Settings.waterLevel),"gull recovery and submerged exclusion");
+        int wrecks=0,day=0;
+        for(uint i=0;i<120;i++){if(PassingFleet.Fate(i,true)!=0)wrecks++;if(PassingFleet.Fate(i,false)!=0)day++;}
+        Check(wrecks>day && day>0,"attacks favour thunderstorms");
+        foreach(var ship in PassingFleet.Hulls)
+        {
+            var src=Resources.Load<GameObject>("Fleet/"+ship).transform.Find(ship+"_LOD0");
+            Check(src.GetComponent<MeshFilter>().sharedMesh.vertexCount>2000 && src.GetComponent<MeshRenderer>().sharedMaterials.Length==2,
+                "detailed merchant vessel "+ship);
+        }
+        var deep=new Vector3(90,0,Seafloor.ShelfCenter(sea.FloorSeed,18,90));
+        deep.y=Seafloor.Height(deep)+4;
+        int Stream(Vector3 eye)
+        {
+            for(int n=0;n<10;n++)garden.Draw(sea,eye);
+            return ((System.Collections.IDictionary)Read(garden,"pool")).Count;
+        }
+        int anchored=Stream(deep);
+        deep.y=-380;
+        int drifting=Stream(deep);
+        Check(anchored>0 && drifting>0,"late game seabed and midwater populations "+anchored+" / "+drifting);
+        var rig=new GameObject("Specimens",typeof(MeshFilter),typeof(MeshRenderer));rig.layer=31;
+        var material=new Material(Resources.Load<Shader>("MarineEnamel"));
+        rig.GetComponent<MeshRenderer>().sharedMaterial=material;
+        rig.transform.position=new Vector3(0,1700,0);
+        var cam=new GameObject("Abyss review").AddComponent<Camera>();
+        cam.enabled=false;cam.cullingMask=1<<31;cam.clearFlags=CameraClearFlags.SolidColor;
+        cam.backgroundColor=new Color(.033f,.097f,.13f);
+        cam.orthographic=true;
+        const int w=300;
+        var target=new RenderTexture(w,w,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+        var sheet=new Texture2D(w*5,w*6,TextureFormat.RGB24,false);
+        var prev=RenderTexture.active;
+        cam.targetTexture=target;
+        int tris=0;
+        var bird=Kittiwake.Sculpt();
+        for(int i=0;i<30;i++)
+        {
+            var model=i<25?garden.Grow(i*2000+734):bird;
+            var box=model.bounds;
+            var v=model.vertices;
+            Check(v.All(x=>float.IsFinite(x.sqrMagnitude)) && model.GetIndexCount(0)>5000 && box.size.y<30,
+                "detailed finite mesh "+model.name);
+            tris+=(int)model.GetIndexCount(0)/3;
+            rig.GetComponent<MeshFilter>().sharedMesh=model;
+            float a=(i-25)*1.49f;
+            material.SetVector("_Flight",new Vector4(.49f*Mathf.Sin(a),.24f*Mathf.Sin(a-.92f),i==29?.79f:.08f,.01f));
+            cam.transform.rotation=Quaternion.Euler(i<25?22:i==29?57:14,180+(i<25?38:18+(i-25)*11),0);
+            cam.transform.position=rig.transform.position+box.center-cam.transform.forward*25;
+            cam.orthographicSize=i<25?Mathf.Max(box.size.y,Mathf.Max(box.size.x,box.size.z))*.54f:1.12f;
+            cam.Render();RenderTexture.active=target;
+            sheet.ReadPixels(new Rect(0,0,w,w),w*(i%5),w*(5-i/5),false);
+            if(i<25)Destroy(model);
+        }
+        sheet.Apply();
+        File.WriteAllBytes("Logs/AbyssStudy.png",sheet.EncodeToPNG());
+        Debug.Log("GARDEN samples "+tris+" triangles, gull "+bird.GetIndexCount(0)/3);
+        RenderTexture.active=prev;cam.targetTexture=null;
+        Destroy(sheet);Destroy(target);Destroy(bird);Destroy(material);Destroy(rig);Destroy(cam.gameObject);
+    }
+
     void LegendReview()
     {
         var shader=Resources.Load<Shader>("Legends");
@@ -586,6 +1380,46 @@ public class FleetCheck : MonoBehaviour
                 cam.transform.position=rig.transform.position+cam.transform.rotation*(box.center-Vector3.forward*50);
                 cam.Render();
                 RenderTexture.active=rt;
+                if (id == 0 && frame == 0)
+                {
+                    var column=Shader.GetGlobalVector("_BTS_WaterColumn");
+                    var torch=Shader.GetGlobalVector("_BTS_DiverLight");
+                    var tint=Shader.GetGlobalVector("_BTS_DiverLightColor");
+                    var fog=RenderSettings.fogColor;
+                    var bg=cam.backgroundColor;
+                    var position=cam.transform.position;
+                    var view=new Texture2D(w,h,TextureFormat.RGB24,false);
+                    skin.SetFloat("_Preview",0);
+                    cam.transform.position+=cam.transform.forward*34;
+                    cam.backgroundColor=RenderSettings.fogColor=new Color(.01f,.07f,.087f);
+                    float ReadLight(string name,float sunlight,float fill)
+                    {
+                        Shader.SetGlobalVector("_BTS_WaterColumn",new Vector4(sunlight,.039f,27,1));
+                        var p=cam.transform.position;
+                        Shader.SetGlobalVector("_BTS_DiverLight",new Vector4(p.x,p.y,p.z,.036f));
+                        Shader.SetGlobalVector("_BTS_DiverLightColor",new Vector4(.68f,.9f,1,0)*fill);
+                        cam.Render();
+                        RenderTexture.active=rt;
+                        view.ReadPixels(new Rect(0,0,w,h),0,0);
+                        view.Apply();
+                        File.WriteAllBytes("Logs/GuardianWater"+name+".png",view.EncodeToPNG());
+                        return view.GetPixels32().Average(pixel=>(float)pixel.g);
+                    }
+                    float day=ReadLight("Day",.83f,0);
+                    float night=ReadLight("Night",.024f,0);
+                    float lamp=ReadLight("Lamp",.024f,.84f);
+                    Debug.Log($"FLEET water response day {day} dark {night} lamp {lamp}");
+                    Check(day>night+1 && lamp>night+1,"guardian responds to darkness and nearby lamps");
+                    Destroy(view);
+                    cam.transform.position=position;
+                    cam.backgroundColor=bg;
+                    RenderSettings.fogColor=fog;
+                    Shader.SetGlobalVector("_BTS_WaterColumn",column);
+                    Shader.SetGlobalVector("_BTS_DiverLight",torch);
+                    Shader.SetGlobalVector("_BTS_DiverLightColor",tint);
+                    skin.SetFloat("_Preview",1);
+                    cam.Render();RenderTexture.active=rt;
+                }
                 if(habitat)
                 {
                     int n=id-LegendSculpt.Cliff;
@@ -760,9 +1594,9 @@ public class FleetCheck : MonoBehaviour
                 long bit=h.Bit(j);
                 Check((bit&ledger)==0,"unique slot "+h.name+" "+j);
                 ledger|=bit;
-                if(i==0 && j==0)
+                if(j==0)
                 {
-                    var w=((System.Array)Read(session,"watches")).GetValue(0);
+                    var w=((System.Array)Read(session,"watches")).GetValue(i);
                     void Swim(Vector3 p)
                     {
                         motor.transform.position+=p-motor.View.position;
@@ -772,24 +1606,64 @@ public class FleetCheck : MonoBehaviour
                     }
                     var prize=site.prizes[j];
                     Swim(prize);
-                    Write(w,"pose",new GuardianPose{position=prize-Vector3.forward*2,forward=Vector3.forward});
-                    Call(session,"Sense",diver,0,false,4f);
-                    Check((byte)Read(diver,"alarm")==255 && profile.Relics==0,"spotted diver cannot retrieve");
-                    Call(session,"AdvanceGuardian",0,1f,.03f);
-                    Check(((GuardianPose)Read(w,"pose")).phase==2,"committed attack tell");
+                    // Follow a continuous chase from the patrol with the diver exposed.
+                    // Skip the detection delay, but exercise steering and the full windup.
+                    float priorHealth=health.CurrentHealth;
+                    for(int trial=0;trial<site.prizes.Length;trial++)
+                    {
+                        Swim(site.prizes[trial]);
+                        int steps=0, tells=0;
+                        var pilot=new GuardianPatrol(site);
+                        Write(w,"pilot",pilot);
+                        Write(w,"pose",pilot.Spawn());
+                        Write(diver,"zone",i);
+                        Write(diver,"suspicion",1f);
+                        for(;steps<360 && health.CurrentHealth>=priorHealth;steps++)
+                        {
+                            Call(session,"Sense",diver,i,false,.05f);
+                            Call(session,"AdvanceGuardian",i,steps*.05f,.05f);
+                            if(((GuardianPose)Read(w,"pose")).phase==2)tells++;
+                        }
+                        var endPose=(GuardianPose)Read(w,"pose");
+                        var offset=site.prizes[trial]-endPose.position;
+                        Debug.Log($"PURSUIT {h.name} {trial} {steps*.05f:F1}s {priorHealth-health.CurrentHealth} damage, tell {tells} range {offset.magnitude:F1} aim {Vector3.Dot(endPose.forward,offset.normalized):F2} state {Read(diver,"alarm")}");
+                        Check(steps<360 && tells>0 && health.CurrentHealth<priorHealth,
+                            "patrol reaches exposed diver "+h.name+" / "+trial);
+                        health.ApplyNetworkState(priorHealth);
+                    }
+                    Swim(prize);
+                    Write(diver,"zone",-1);
+                    void Windup()
+                    {
+                        Write(w,"pose",new GuardianPose{position=prize-Vector3.forward*2,forward=Vector3.forward});
+                        Call(session,"Sense",diver,i,false,4f);
+                        Check((byte)Read(diver,"alarm")==255 && profile.Relics==ledger-bit,"spotted diver cannot retrieve "+h.name);
+                        Call(session,"AdvanceGuardian",i,1f,.03f);
+                        Check(((GuardianPose)Read(w,"pose")).phase==2,"committed attack tell "+h.name);
+                    }
+                    Windup();
                     float hp=health.CurrentHealth;
+                    Call(session,"AdvanceGuardian",i,2.5f,.03f);
+                    Check(health.CurrentHealth<hp && health.CurrentHealth>0,"uncovered strike "+h.name);
+                    health.ApplyNetworkState(hp);
+                    Windup();
+                    Swim(prize+Vector3.right*3.1f);
+                    Call(session,"AdvanceGuardian",i,2.5f,.03f);
+                    Check(health.CurrentHealth==hp,"sidestep dodges a committed bite "+h.name);
+                    Swim(prize);
+                    Windup();
                     Swim(site.shelters[0]);
-                    Call(session,"Sense",diver,0,true,.2f);
-                    Call(session,"AdvanceGuardian",0,2.5f,.03f);
-                    Check((byte)Read(diver,"alarm")==254 && health.CurrentHealth==hp,"cover cancels committed attack");
-                    Call(session,"Sense",diver,0,true,1.6f);
-                    Check((byte)Read(diver,"alarm")==253 && (float)Read(diver,"suspicion")==0,"lose pursuit after hiding");
+                    Call(session,"Sense",diver,i,true,.2f);
+                    Call(session,"AdvanceGuardian",i,2.5f,.03f);
+                    Check((byte)Read(diver,"alarm")==254 && health.CurrentHealth==hp,"cover cancels committed attack "+h.name);
+                    Call(session,"Sense",diver,i,true,1.6f);
+                    Check((byte)Read(diver,"alarm")==253 && (float)Read(diver,"suspicion")==0,"lose pursuit after hiding "+h.name);
                     Swim(prize);
                     Write(w,"pose",new GuardianPose{position=prize+Vector3.right*10,forward=Vector3.right});
-                    Call(session,"Sense",diver,0,false,.18f);
-                    Check(profile.Relics==0,"no drive-by grab");
-                    Call(session,"Sense",diver,0,false,.35f);
-                    Check(profile.Relics==bit,"server recovers a relic");
+                    Call(session,"Sense",diver,i,false,.18f);
+                    Check(profile.Relics==ledger-bit,"no drive-by grab "+h.name);
+                    Call(session,"Sense",diver,i,false,.35f);
+                    Check(profile.Relics==ledger,"server recovers a relic "+h.name);
                     Call(session,"Sense",diver,-1,false,.1f);
                 }
                 else Check(profile.Recover(h,j),"recover "+h.name+" "+j);
@@ -824,6 +1698,8 @@ public class FleetCheck : MonoBehaviour
                 Check(site.reefs.Length>0 && site.reefs.All(r=>r.down>0 &&
                     site.prizes.Concat(site.shelters).All(p=>new Vector2(p.x-r.crown.x,p.z-r.crown.z).magnitude>=r.radius+4.49f)),
                     "seed "+n+" clear habitat "+h.name);
+                Check(site.prizes.All(p=>LegendGrounds.OpenWater(site.center,p)),
+                    "seed "+n+" visible relic circuit "+h.name);
                 float safe=profile.Catalog.suits[h.tier-2].safeDepth;
                 Check(site.prizes.All(p=>sea.Settings.waterLevel-p.y<safe && p.y>Seafloor.Height(p)+1 &&
                     (site.center-p).magnitude<25 && site.shelters.Any(s=>(s-p).magnitude<11 && LegendGrounds.OpenWater(p,s)) &&
@@ -856,6 +1732,8 @@ public class FleetCheck : MonoBehaviour
         motor.ServerControlled=true;
         profile.Load(null);
         Check(boat.AnchorDown==1 && !boat.TransitGuard && !boat.Underway,"moored at launch");
+        CheckIceWake();
+        CheckExpansion(FindAnyObjectByType<FishSchool>());
         TestLegends(session,profile,motor);
         Check(FirstPersonBodyVisuals.Exposure(955,.5f)*955<.5f && FirstPersonBodyVisuals.Exposure(955,40)==1,"near and far lamp");
         Check(CoopSession.BrokePursuit(CoopSession.Hunter.Eel,Vector3.right*3.3f,Vector3.right) &&
@@ -873,10 +1751,12 @@ public class FleetCheck : MonoBehaviour
         {
             SessionState.EraseBool("crewsOnly");
             TestCrews(session,profile,FindAnyObjectByType<FishSchool>());
+            yield return CheckNetcode(session);
             Debug.Log("CREWS DONE "+checks+" checks, "+fails+" failed.");
             EditorApplication.Exit(fails==0?0:1);
             yield break;
         }
+        yield return CheckAdminLayout(session);
         yield return CheckGuidance(profile.GetComponent<PlayerInventory>());
         TestGuide(profile);
         int worldSeed=OceanRenderer.Active.FloorSeed;
@@ -926,13 +1806,59 @@ public class FleetCheck : MonoBehaviour
             {
                 Call(OceanRenderer.Active,"LateUpdate");
                 Call(env,"LateUpdate");
-                for(int stream=0;stream<(file=="DescentVillage"?6:1);stream++)Call(OceanRenderer.Active.GetComponent<Seafloor>(),"LateUpdate");
+                // A teleport only fetches two or three tiles on its first frame.
+                // Let the camera straddle tile boundaries with a fully loaded neighbourhood.
+                int frames=file=="DescentSounding"?9:file=="DescentVillage"?6:1;
+                for(int stream=0;stream<frames;stream++)Call(OceanRenderer.Active.GetComponent<Seafloor>(),"LateUpdate");
             }
             if(file.StartsWith("Encounter"))Call(env,"LateUpdate");
             cam.Render();
             RenderTexture.active=rt;
             var tex=new Texture2D(rt.width,rt.height,TextureFormat.RGBA32,false);
             tex.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);tex.Apply();
+            if(file=="EncounterBelljaw")
+            {
+                var sample=tex.GetPixels32();
+                Check(sample.Count(c=>c.r>134 && c.g>60 && c.b<c.r*.67f)>120 &&
+                    sample.Count(c=>c.b>52 && c.g>38 && c.r<c.b*.68f)>1300 &&
+                    sample.Count(c=>c.r>130 && c.b>130 && c.g<15)<100,"mimic pigment and light organs");
+            }
+            if(file=="DescentSounding")
+            {
+                var scan=tex.GetPixels32();
+                int returns=scan.Count(c=>c.g>62 && c.b>62 && c.r<c.g*.63f);
+                int gold=scan.Count(c=>c.r>171 && c.r>c.g*1.18f && c.b<c.g*.76f);
+                Check(returns>scan.Length*.012f && gold>60,"sonar terrain "+returns+" and specimen "+gold);
+            }
+            if(file is "VistaLunarCatch" or "VistaLunarDeep" or "VistaOrdinaryCatch" or "VistaLunarFace" or "VistaLunarFlank")
+            {
+                // Test the rendered fish too. A mask imported from the wrong
+                // channel binds successfully but produces no luminous marks.
+                var pixels=tex.GetPixels32();
+                int red=0;
+                for(int y=tex.height/3;y<tex.height*2/3;y++)
+                for(int x=tex.width/3;x<tex.width*2/3;x++)
+                {
+                    var c=pixels[y*tex.width+x];
+                    if(c.r>185 && c.g<75 && c.b<90)red++;
+                }
+                int limit=tex.width*tex.height/2000;
+                if(file=="VistaLunarFlank")
+                {
+                    int cheek=0, tail=0;
+                    for(int y=tex.height*2/5;y<tex.height*3/5;y++)
+                    for(int x=0;x<tex.width;x++)
+                    {
+                        var pixel=pixels[y*tex.width+x];
+                        if(pixel.r<185 || pixel.g>75 || pixel.b>90) continue;
+                        if(x>tex.width*.715f)cheek++;
+                        if(x<tex.width*.28f)tail++;
+                    }
+                    Check(cheek>limit && tail>limit,"lunar markings reach cheek and tail");
+                }
+                Check(file=="VistaOrdinaryCatch" ? red<limit : red>limit && red<tex.width*tex.height/14,
+                    file+" Blood Moon markings, red pixels "+red);
+            }
             File.WriteAllBytes("Logs/"+file+".png",tex.EncodeToPNG());Destroy(tex);
             RenderTexture.active=null;cam.targetTexture=null;
             cam.transform.SetPositionAndRotation(p,r);cam.fieldOfView=angle;
@@ -1115,6 +2041,137 @@ public class FleetCheck : MonoBehaviour
                     hull.InverseTransformPoint(from+direction),open?64:deck?72:55);
             }
             finally { waterScene.FloorSeed=oldSeed; }
+        }
+        float priorSolar=waterScene.SolarOffset;
+        foreach(string name in new[]{"Winter","Autumn","Blood","Fog"})
+        {
+            for(int j=0;j<1800;j++)
+            {
+                float shift=j*13f;waterScene.SolarOffset=shift-waterScene.WaveTime;
+                var c=waterScene.Climate;
+                float hour=Mathf.Repeat(9+shift/50,24);
+                bool match=name=="Blood"?c.moon>.97f && c.mist<.05f && hour>20 && hour<22:
+                    hour>9 && hour<15 && (name=="Fog"?c.mist>.96f:(name=="Winter"?c.winter:c.autumn)>.98f && c.mist<.05f);
+                if(!match)continue;
+                var from=new Vector3(0,2.87f,13);
+                var aim=name=="Blood"?Quaternion.Euler(hour*15-90,((Quaternion)Read(env,"sunRotation")).eulerAngles.y,0)*Vector3.forward: new Vector3(1,-.047f,.12f);
+                Picture("Vista"+name,hull.InverseTransformPoint(from),hull.InverseTransformPoint(from+aim),68);
+                if(name=="Winter")
+                {
+                    var origin=hull.position;
+                    var previousTime=waterScene.NetworkTimeOffset;
+                    float tripStart=waterScene.WaveTime;
+                    void WakePicture(string label,Vector3 eye,Vector3 target)
+                    {
+                        Picture("VistaWake"+label,hull.InverseTransformPoint(origin+eye),hull.InverseTransformPoint(origin+target),56);
+                    }
+                    var look=new Vector3(6,10,8);
+                    var aft=new Vector3(0,0,-10);
+                    WakePicture("Bow",new Vector3(0,2,-.25f),new Vector3(0,1,10));
+                    WakePicture("Still",look,aft);
+                    try
+                    {
+                        // Travel with the boat, then stop. Keep the sun and lens fixed.
+                        for(int step=0;step<=8;step++)
+                        {
+                            hull.position=origin+Vector3.forward*((step-8)*6);
+                            waterScene.NetworkTimeOffset=previousTime+step;
+                            waterScene.SolarOffset=shift-waterScene.WaveTime;
+                            Call(waterScene,"PublishClimate");
+                        }
+                        foreach(int wait in new[]{0,16,34})
+                        {
+                            waterScene.NetworkTimeOffset=previousTime+8+wait;
+                            waterScene.SolarOffset=shift-waterScene.WaveTime;
+                            WakePicture(wait.ToString(),look,aft);
+                        }
+                        var draw=(MaterialPropertyBlock)Read(waterScene,"properties");
+                        var wakeMap=(Texture2D)draw.GetTexture("_IceCrossings");
+                        var cut=wakeMap.GetPixels().Where(p=>p.g>0).ToArray();
+                        Check(cut.Length>=95 && cut.Length<=97 && cut.All(p=>p.b<origin.z*2 &&
+                            p.a<=tripStart+8.01f && p.a>tripStart && waterScene.WaveTime-p.a>32),
+                            "only sailed water marked, expires at anchor");
+                    }
+                    finally
+                    {
+                        hull.position=origin;
+                        waterScene.NetworkTimeOffset=previousTime;
+                        waterScene.SolarOffset=shift-waterScene.WaveTime;
+                    }
+                }
+                if(name=="Blood")
+                {
+                    var shoal=FindAnyObjectByType<FishSchool>();
+                    var at=new Vector3(6,-4,19);
+                    var models=shoal.Zones.SelectMany(z=>z.populations).Where(p=>p.species && p.species.HasModel)
+                        .Select(p=>p.species).Distinct().ToArray();
+                    foreach(bool deep in new[]{false,true})
+                    {
+                        var display=new GameObject("Lunar school");
+                        for(int row=0;row<5;row++)
+                        {
+                            var model=deep ? PelagicCatalog.All[6+row*37] : models[(row*7)%models.Length];
+                            var specimen=(Transform)Call(shoal,"CreateDropBody",model,row==0?1.7f:.79f);
+                            specimen.SetParent(display.transform);
+                            specimen.SetPositionAndRotation(at+new Vector3(row==0?0:row%2==0?1.17f:-1.17f,
+                                row==0?0:row<3?.52f:-.52f,row==0?0:.61f),Quaternion.Euler(0,(deep?-1:1)*(row%2==0?75:-95),0));
+                        }
+                        Picture(deep?"VistaLunarDeep":"VistaLunarCatch",hull.InverseTransformPoint(at-Vector3.forward*2.13f),
+                            hull.InverseTransformPoint(at),43);
+                        if(!deep)
+                        {
+                            // Inspect the snout and both transitions without changing the swim pose.
+                            var lead=display.transform.GetChild(0);
+                            var facing=lead.rotation;
+                            for(int i=1;i<display.transform.childCount;i++)display.transform.GetChild(i).gameObject.SetActive(false);
+                            foreach(var shot in new[]{("Face",180f),("Cheek",130f),("Flank",90f)})
+                            {
+                                lead.rotation=Quaternion.Euler(0,shot.Item2,0);
+                                var focus=at+lead.forward*(shot.Item1=="Flank"?0f:.41f);
+                                Picture("VistaLunar"+shot.Item1,hull.InverseTransformPoint(focus-Vector3.forward*(shot.Item1=="Face"?1.6f:1.94f)),
+                                    hull.InverseTransformPoint(focus),43);
+                            }
+                            lead.rotation=facing;
+                            for(int i=1;i<display.transform.childCount;i++)display.transform.GetChild(i).gameObject.SetActive(true);
+                            waterScene.SolarOffset=-waterScene.WaveTime;
+                            Picture("VistaOrdinaryCatch",hull.InverseTransformPoint(at-Vector3.forward*2.13f),
+                                hull.InverseTransformPoint(at),43);
+                            waterScene.SolarOffset=shift-waterScene.WaveTime;
+                        }
+                        display.SetActive(false);
+                        Destroy(display);
+                    }
+                    Check(Shader.GetGlobalVector("_PelagicWeather").w>.95f,"lunar pattern active during Blood Moon");
+                }
+                break;
+            }
+            yield return null;
+        }
+        float priorOffset=waterScene.NetworkTimeOffset;
+        float priorWeather=waterScene.WeatherStart;
+        // Aim a review camera across the trade lane at the moment of contact.
+        foreach(int fate in new[]{2,3})
+        {
+            const int lane=-1;
+            int trip=1;
+            while(trip<512 && PassingFleet.Fate(PelagicClimate.Hash(waterScene.FloorSeed^lane*577,trip),false)!=fate)trip++;
+            Check(trip<512,"reachable merchant attack "+fate);
+            var hash=PelagicClimate.Hash(waterScene.FloorSeed^lane*577,trip);
+            float now=128*trip+63.62f-PelagicClimate.Hash(waterScene.FloorSeed,lane)%127;
+            waterScene.NetworkTimeOffset=now-Time.time;
+            waterScene.WeatherStart=now-12;
+            for(int day=0;day<20;day++)
+            {
+                waterScene.SolarOffset=day*1200+146-now;
+                if(waterScene.Climate.mist<.1f && waterScene.Climate.winter<.1f)break;
+            }
+            var contact=new Vector3(-69+Mathf.Sin(-1.068f)*7,1.7f,43+((hash&256)==0?-1:1)*12.72f);
+            Picture(fate==2?"VistaShark":"VistaKraken",hull.InverseTransformPoint(contact+new Vector3(23,2,-9)),
+                hull.InverseTransformPoint(contact),43);
+            waterScene.NetworkTimeOffset=priorOffset;
+            waterScene.WeatherStart=priorWeather;
+            waterScene.SolarOffset=priorSolar;
+            yield return null;
         }
         var isles=Read(env,"isles");
         var ridges=(Mesh[])Read(isles,"mountains");
@@ -1314,12 +2371,27 @@ public class FleetCheck : MonoBehaviour
                 Seafloor.ShelfIndex(worldSeed,spot.x,spot.z)==layer,"seeded site "+kind);
         }
         Check(CoopSession.LocateSite(worldSeed,5,0,out _,out _)==OceanSign.None,"no shallow site");
-        foreach(string cue in new[]{"KeelKnock","VisorKnock","Undertone","DeadChannel","ShelfSong","OtherBreath"})
+        foreach(string cue in new[]{"KeelKnock","VisorKnock","Undertone","DeadChannel","ShelfSong","OtherBreath","LunarTaps","LunarInhale","LunarNip","LunarRush","GlassCraze","GlassSplit","GlassFail","Regulator","HullStress","CrushAlarm","DeepCall","Distress","Sounding","EchoBlip","Whisper","ShortCircuit"})
             Check(Resources.Load<AudioClip>("DiveSounds/"+cue),"sound "+cue);
-        var offshore=new Vector3(18,-42,Shelf(5,18));
+        // Open-water portraits and ascent tests must stay clear of the procedural
+        // pillar centres at the middle of each 34 m cell.
+        var offshore=new Vector3(0,-42,Shelf(5,0));
         foreach(var sound in new[]{"SurfThunder","FalseVoice","VeilSong","VeilCry","Edge","ReelSteel","Patch"})
             Check(Resources.Load<AudioClip>("DiveSounds/"+sound),"storm sound "+sound);
         for(int i=0;i<8;i++) Check(Resources.Load<Texture2D>("Abyss/Kit"+i),"field icon "+i);
+        var moonEye=new GameObject("Lunar test eye").transform;
+        moonEye.position=offshore;
+        Write(session,"moonBearing",Vector3.forward);
+        Write(session,"moonSide",1f);
+        for (int i=0;i<=40;i++) Call(session,"ShowMoonRush",moonEye,i/60f);
+        var mirage=(DeepPredatorVisual)Read(session,"afterimage");
+        Check(mirage && mirage.isActiveAndEnabled && !mirage.GetComponentInChildren<Collider>() &&
+            !mirage.GetComponentInChildren<Light>().enabled,"lunar apparition has no hitbox or physical light");
+        Picture("VistaLunarRush",hull.InverseTransformPoint(offshore),hull.InverseTransformPoint(offshore+Vector3.forward),73);
+        Call(session,"ShowMoonRush",moonEye,1.05f);
+        Check(mirage && !mirage.gameObject.activeSelf,"lunar rush dissolves");
+        Call(session,"EndMoon");
+        Destroy(moonEye.gameObject);
         var singer=new SirenVisual(session.transform);
         singer.Pose(offshore,Vector3.forward,5,1,false,true);
         var sirenSkins=singer.root.GetComponentsInChildren<SkinnedMeshRenderer>();
@@ -1342,7 +2414,44 @@ public class FleetCheck : MonoBehaviour
         Destroy(sirenMesh);
         singer.Pose(offshore,Vector3.back,20,1,true,false);
         Check(sirenSkins.Count(m=>m.enabled && m.name.EndsWith("Distant"))==1,"Siren distant mesh");
+        singer.root.gameObject.SetActive(false);
         singer.Dispose();
+        {
+            // Exercise sonar and peripheral distortion on the actual dive camera.
+            // Test an unobstructed return. A generated pillar can occupy the
+            // same x/z as the open-water camera several hundred metres above.
+            var origin=offshore;
+            for(int j=0;j<24;j++)
+            {
+                origin.x=(j%2==0?1:-1)*Mathf.Floor(j*.5f)*5;
+                origin.y=Seafloor.Height(origin)+7;
+                var sample=origin+Vector3.forward*2;
+                if((DeepWater.FreeWater(origin,4)-origin).sqrMagnitude<.001f &&
+                    (DeepWater.FreeWater(sample,4)-sample).sqrMagnitude<.001f &&
+                    DeepWater.Surface(sample)<origin.y-4)break;
+            }
+            var aim=origin+new Vector3(0,-7,3);
+            var screen=new GameObject("Sounding test");
+            var filter=screen.AddComponent<MeshFilter>();
+            filter.sharedMesh=Resources.GetBuiltinResource<Mesh>("Quad.fbx");
+            var veil=new Material(Resources.Load<Shader>("Abyss/AnglerWater"));
+            screen.AddComponent<MeshRenderer>().sharedMaterial=veil;
+            screen.transform.position=origin+(aim-origin).normalized;
+            veil.SetFloat("_Depth",8);
+            veil.SetFloat("_Dest",10);
+            veil.SetVector("_Perception",new Vector4(.53f,1,0,1));
+            Shader.SetGlobalVector("_BTS_EchoOrigin",origin);
+            Shader.SetGlobalVector("_BTS_EchoWave",new Vector4(11,13,1,1));
+            var pearlFish=PelagicCatalog.All[99];
+            var prize=pearlFish.SpawnModel(null);
+            prize.transform.SetPositionAndRotation(Vector3.Lerp(origin,aim,.28f),Quaternion.Euler(0,76,0));
+            typeof(FishSchool).GetMethod("Soundable",BindingFlags.NonPublic|BindingFlags.Static)
+                .Invoke(null,new object[]{prize.GetComponentInChildren<Renderer>(),pearlFish,true});
+            Picture("DescentSounding",hull.InverseTransformPoint(origin),hull.InverseTransformPoint(aim),64);
+            Shader.SetGlobalVector("_BTS_EchoWave",Vector4.zero);
+            screen.SetActive(false);prize.SetActive(false);
+            Destroy(veil);Destroy(screen);Destroy(prize);
+        }
         Check(new[]{1,2,3,4}.Select(CoopSession.MimicLimit).SequenceEqual(new[]{5,7,10,12}),"eligible storm limits");
         foreach(OceanSign kind in System.Enum.GetValues(typeof(OceanSign)))
         {
@@ -1356,17 +2465,40 @@ public class FleetCheck : MonoBehaviour
             var parts=fig.root.GetComponentsInChildren<MeshRenderer>();
             Check(parts.Length>0 && parts.All(m=>m.sharedMaterial.shader.isSupported && m.bounds.size.sqrMagnitude>0) &&
                 !fig.root.GetComponentInChildren<Collider>(),"atmospheric model "+kind);
-            if(kind is OceanSign.Iris or OceanSign.Door or OceanSign.Ray or OceanSign.Reflection or OceanSign.Village or OceanSign.Wake)
+            if(kind is OceanSign.Iris or OceanSign.Door or OceanSign.Ray or OceanSign.Reflection or OceanSign.Village or OceanSign.Wake || (int)kind>=(int)OceanSign.Listener)
             {
-                float range=kind switch {OceanSign.Ray=>4,OceanSign.Reflection=>3,OceanSign.Door=>6,OceanSign.Wake=>23,_=>14};
+                float range=(int)kind>=(int)OceanSign.Listener?2.1f:kind switch {OceanSign.Ray=>4,OceanSign.Reflection=>3,OceanSign.Door=>6,OceanSign.Wake=>23,_=>14};
                 var aim=spot+Vector3.up*(kind is OceanSign.Door or OceanSign.Village?1.7f:kind==OceanSign.Reflection?.9f:0);
                 var from=aim+new Vector3(kind==OceanSign.Wake?range:1,range*.19f,range);
                 Picture("Encounter"+kind,hull.InverseTransformPoint(from),hull.InverseTransformPoint(aim),65);
+                if(kind==OceanSign.Lure)
+                {
+                    var mesh=fig.root.GetComponent<MeshFilter>().sharedMesh;
+                    var skin=parts.Single().sharedMaterial;
+                    Check(mesh.vertexCount>20000 && mesh.bounds.size.z>2.9f && mesh.bounds.center.z<0 &&
+                        mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent) &&
+                        mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord1) &&
+                        skin.GetTexture("_Paint").width==4096 && skin.GetTexture("_NormalMap").width==4096 &&
+                        skin.GetTexture("_Surface").width==2048,"baked mimic, normal basis and jaw weights");
+                    void Portrait(string name,Vector3 at,Vector3 target,float fov)
+                    {
+                        Picture("Encounter"+name,hull.InverseTransformPoint(spot+at),hull.InverseTransformPoint(spot+target),fov);
+                    }
+                    Portrait("Fangs",new Vector3(.05f,.025f,2.46f),new Vector3(0,.023f,.52f),51);
+                    fig.Draw(3,1,.26f);
+                    Portrait("Belljaw",new Vector3(2.98f,.56f,2.42f),new Vector3(0,.09f,-.23f),36);
+                    Portrait("Profile",new Vector3(3.71f,.22f,.41f),new Vector3(0,.14f,-.32f),35);
+                    Portrait("Lurking",new Vector3(-.9f,.2f,6.6f),Vector3.zero,48);
+                }
             }
             fig.Dispose();
         }
         Call(env,"LateUpdate");
         var testVitals=profile.GetComponent<PlayerVitals>();
+        var savedPeer=peers[1];
+        peers[1]=peer;
+        CheckSoundings(session,motor,profile,offshore);
+        if(savedPeer!=null) peers[1]=savedPeer; else peers.Remove(1);
         peers[77]=peer;
         for(int mode=0;mode<3;mode++)
         {
@@ -1374,6 +2506,7 @@ public class FleetCheck : MonoBehaviour
             motor.SetNetworkState(true,false,1);
             testVitals.ApplyNetworkState(100,42);
             Physics.SyncTransforms();
+            if(mode==0) CheckLunarPass(session,FindAnyObjectByType<FishSchool>(),motor.View,offshore);
             Check((bool)Call(session,"BeginAscent",77,Read(session,"local")),"clear water ascent "+mode);
             Call(session,"FollowAscent",.1f);
             Check(predatorState.phase==CoopSession.Hunt.Rise && predatorState.shark.y<motor.View.position.y-8,"tracking "+mode);
@@ -2989,6 +4122,7 @@ public class FleetCheck : MonoBehaviour
         surveyEye.SetPositionAndRotation(originalEye,originalView);
         profile.Load(null);
         TestCrews(session,profile,surveySchool);
+        yield return CheckNetcode(session);
         Debug.Log("FLEET DONE "+checks+" checks, "+fails+" failed.");
         EditorApplication.Exit(fails==0?0:1);
     }

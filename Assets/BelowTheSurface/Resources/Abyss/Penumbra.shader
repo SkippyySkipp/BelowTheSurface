@@ -7,6 +7,8 @@ Shader "BelowTheSurface/Penumbra"
         _Opening("Response",Float)=1
         _Mist("Falloff",Float)=.052
         _Suit("Suit",Float)=0
+        _Hunter("Living skin",Float)=0
+        _Gape("Mandible",Float)=0
         _Wreck("Sunken wood",Float)=0
     }
     SubShader
@@ -19,18 +21,26 @@ Shader "BelowTheSurface/Penumbra"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/WaterColumn.hlsl"
             CBUFFER_START(UnityPerMaterial)
-                float _Opacity,_Clock,_Opening,_Mist,_Suit,_Wreck;
+                float _Opacity,_Clock,_Opening,_Mist,_Suit,_Wreck,_Hunter,_Gape;
             CBUFFER_END
-            float4 _BTS_DiverLight, _BTS_DiverLightColor;
+
             struct Vary { float4 clip:SV_POSITION; float3 world:TEXCOORD0; float3 n:TEXCOORD1;
                 float4 pigment:COLOR; float3 local:TEXCOORD2; float4 board:TEXCOORD3; };
-            Vary Vert(float3 p:POSITION,float3 n:NORMAL,float4 c:COLOR,float2 flex:TEXCOORD0,float4 board:TEXCOORD1)
+            Vary Vert(float3 p:POSITION,float3 n:NORMAL,float4 c:COLOR,float3 flex:TEXCOORD0,float4 board:TEXCOORD1)
             {
                 Vary v;
                 if (_Suit<.5)
                 {
                     float t=_Clock*1.38+p.z*.86+p.y*.24;
+                    if(_Hunter>.5)
+                    {
+                        float tail=1-smoothstep(-1,.28,p.z);
+                        p.x+=tail*.16*sin(_Clock*2.84+p.z*3.5);
+                        p.y+=tail*.085*cos(_Clock*2+p.z*4);
+                        p.y+=flex.z*(.014*sin(_Clock*4)+_Gape*.087);
+                    }
                     p.y+=flex.x*sin(t+abs(p.x)*.58);
                     p.x+=flex.y*sin(t*.7);
                 }
@@ -78,6 +88,17 @@ Shader "BelowTheSurface/Penumbra"
                 float pulse=.88+.12*sin(_Clock*1.8+p.z*1.65);
                 if(shine>2) shine=1.8*smoothstep(.12,.75,sin(_Clock*.41+p.x*3.02+p.z*6.8));
                 float3 surface=v.pigment.rgb*(shade+max(0,shine)*_Opening*pulse);
+                if(_Hunter>.5)
+                {
+                    float2 coord=float2(p.x*6+p.y*3.4,p.z*7+p.y*4);
+                    float veins=flecks(coord*2.1+wave*.24);
+                    float scales=abs(frac(coord.y+sin(coord.x*6)*.21)-.5);
+                    float ridge=(1-smoothstep(.015,.13,scales))*.23;
+                    surface*=.73+veins*.58+ridge;
+                    float sheen=pow(saturate(dot(n,normalize(float3(-.52,.76,.33)))),4);
+                    surface+=float3(.076,.144,.178)*(ridge+veins*.37+sheen*.72);
+                    surface+=v.pigment.rgb*max(0,shine)*.34;
+                }
                 if(shine<-.5)
                 {
                     float2 uv=p.xy/float2(2.67,2.74);
@@ -134,6 +155,13 @@ Shader "BelowTheSurface/Penumbra"
                 }
                 surface+=rim*float3(.094,.204,.25)*(1-.82*_Wreck);
                 surface+=float3(.014,.046,.064)*saturate(.64+n.y*.64)*saturate(1-shine);
+                if(_Hunter>.5 && shine<0)
+                    surface=lerp(surface,v.pigment.rgb*(.38+.37*shade),saturate(-shine*5));
+                if(_BTS_WaterColumn.w>.5)
+                {
+                    half3 glow=v.pigment.rgb*saturate(shine)*_Opening*pulse;
+                    return half4(SubmergedSurface(v.world,n,v.pigment.rgb,surface,glow),1);
+                }
                 float fade=exp2(-1.44*pow(dist*_Mist,2));
                 return half4(lerp(unity_FogColor.rgb,surface,fade),1);
             }

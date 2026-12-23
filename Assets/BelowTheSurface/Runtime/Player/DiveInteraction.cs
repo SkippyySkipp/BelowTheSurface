@@ -27,13 +27,17 @@ namespace BelowTheSurface.Player
         private float nextCatch, nextFood, nextDrop, nextSend;
         [SerializeField, Min(.05f)] float dropInterval = .2f;
         internal System.Action OnlineSuction;
+        // Zero is a miss, positive is a pool slot + 1, negative is a stable drop ID.
+        internal int AimedTarget { get; private set; }
+        internal int AimedSpecies { get; private set; }
         private int beam, dropping = -1;
         private bool vacuumHeld;
         private string controls;
         internal System.Func<string> FieldGuidance;
         internal Font GuidanceFace => prompt ? prompt.font : null;
         internal FontStyle GuidanceStyle => prompt ? prompt.fontStyle : FontStyle.Normal;
-        private (ItemDefinition, int, int, bool, bool, bool) hintKey;
+        internal System.Action SoundPing;
+        private (ItemDefinition, int, int, bool, bool, bool, bool, bool, bool) hintKey;
 
         internal void UpdateGuidance()
         {
@@ -47,7 +51,9 @@ namespace BelowTheSurface.Player
             var item = inventory.SelectedSlot is { IsEmpty:false } slot ? slot.Item : null;
             int pump=profile.UsingVacuum ? 1 : profile.VacuumInHand && !inventory.NetEquipped ? motor.IsSwimming ? 2 : 3 : 0;
             var key = (item, pump, profile.Optic, RescuePickerOpen, motor.IsSwimming && profile.ActiveWeights>0,
-                profile.StoryRewards && motor.IsSwimming && motor.Hooked && !motor.Carrying && !motor.Carried && !motor.HasPanel);
+                profile.StoryRewards && motor.IsSwimming && motor.Hooked && !motor.Carrying && !motor.Carried && !motor.HasPanel,
+                profile.CanSound && !profile.Jammed && Time.time>=profile.nextPing,profile.Jammed,
+                motor.IsSwimming && profile.CatchDrag>0);
             if (key != hintKey)
             {
                 hintKey = key;
@@ -64,6 +70,9 @@ namespace BelowTheSurface.Player
                 if (key.Item6) controls += "     [Hold R] Reel in";
                 if (key.Item5) controls += "     [Shift] Weights";
                 if (key.Item3 != 0) controls += key.Item3 > 0 ? "     [F] Light" : "     [N] Night Vision";
+                if(key.Item7) controls+="     [Z] Sonar · Loud";
+                if(key.Item8) controls+="     EMP · Instruments offline";
+                if(key.Item9 && item?.IsFish!=true) controls+="     Heavy catch · Select fish to drop";
                 controls = controls.Trim();
             }
             inventory.HUD.Guidance(Cursor.lockState==CursorLockMode.Locked ? controls : null,FieldGuidance?.Invoke());
@@ -203,6 +212,7 @@ namespace BelowTheSurface.Player
             if (motor.enabled && !motor.ServerControlled && !motor.RemoteAvatar && !motor.MenuOpen &&
                 !inventory.IsOpen && !health.IsDead && keyboard != null)
             {
+                if (keyboard.zKey.wasPressedThisFrame && profile.CanSound) SoundPing?.Invoke();
                 bool lamp = keyboard.fKey.wasPressedThisFrame;
                 if (lamp || keyboard.nKey.wasPressedThisFrame)
                 {
@@ -310,7 +320,13 @@ namespace BelowTheSurface.Player
             if (school && school.FindDrop(eye, reach, minDot, out int drop, profile) is ItemDefinition dropped)
             {
                 aimingAtFish = dropped.IsFish;
-                if (pressed && OnlineAction != null) { OnlineAction(false); return; }
+                if (pressed && OnlineAction != null)
+                {
+                    AimedTarget = -school.DropId(drop);
+                    AimedSpecies = 0;
+                    OnlineAction(false);
+                    return;
+                }
                 Show(!pressed ? $"{pickupHint} {dropped.DisplayName}" : PickUp(drop));
                 return;
             }
@@ -382,6 +398,8 @@ namespace BelowTheSurface.Player
             }
             int target = school && vitals.HeadUnderwater
                 ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
+            AimedTarget = target + 1;
+            AimedSpecies = target >= 0 ? school.TargetSpecies(target) : 0;
             aimingAtFish = target >= 0;
             if (target >= 0 && targetItem != school.SpeciesAt(target))
             {
@@ -440,7 +458,7 @@ namespace BelowTheSurface.Player
             feedbackUntil = Time.time + 1.15f;
         }
 
-        public string ExecuteNetworkAction(bool drop, bool suction=false)
+        public string ExecuteNetworkAction(bool drop, bool suction=false, int? aimed=null, int species=0)
         {
             if (!motor.enabled || motor.Climbing || !school || health.IsDead) return null;
             if (drop)
@@ -456,10 +474,12 @@ namespace BelowTheSurface.Player
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
             if (suction && (!profile.UsingVacuum || Time.time<nextCatch ||
                 profile.CargoCount>=profile.CargoLimit || profile.VacuumCount>=profile.VacuumLimit)) return null;
-            if (!suction && school.FindDrop(eye, reach, minDot, out int loose, profile))
+            if (!suction && (!aimed.HasValue || aimed < 0) && school.FindDrop(eye, reach, minDot, out int loose, profile, -aimed.GetValueOrDefault()))
                 return PickUp(loose);
             if (!motor.IsSwimming) return null;
-            int fish = vitals.HeadUnderwater ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
+            int fish = vitals.HeadUnderwater && (!aimed.HasValue || aimed > 0)
+                ? school.FindTarget(eye, CatchReach, minDot, profile, aimed.GetValueOrDefault() - 1) : -1;
+            if (fish >= 0 && aimed.HasValue && school.TargetSpecies(fish) != species) return null;
             if (fish >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) return "Equip fishing net to catch";
             if (fish >= 0) return TakeFish(fish);
             SwingEmptyNet();
@@ -487,15 +507,17 @@ namespace BelowTheSurface.Player
             if(resistance!=null)
             {
                 nextCatch=Time.time+catchInterval;
+                Intake=null;
                 LastMotion=vacuum?Motion.Vacuum:Motion.Scoop;
                 return resistance;
             }
             if (!school.Catch(index, inventory, vacuum ? profile : null))
-                return !vacuum ? "Inventory full" : profile.CargoCount >= profile.CargoLimit
+                return school.LureSprung ? "False lure!   Dodge sideways!" : !vacuum ? "Inventory full" : profile.CargoCount >= profile.CargoLimit
                     ? "Boat storage full" : "Vacuum full - withdraw or sell fish";
             nextCatch = Time.time + catchInterval / (vacuum ? profile.VacuumSpeed : 1);
-            Intake = vacuum ? school.SpeciesAt(index) : null;
-            if (vacuum) PickUpLocal = transform.InverseTransformPoint(profile.CatchPoint);
+            var landed=school.SpeciesAt(index);
+            Intake = vacuum || (int)landed.Rarity>=(int)FishRarity.Rare ? landed : null;
+            if (Intake) PickUpLocal = transform.InverseTransformPoint(profile.CatchPoint);
             LastMotion = vacuum ? Motion.Vacuum : Motion.Scoop;
             ActionSequence++;
             if (!vacuum && profile.NetLevel > 0)

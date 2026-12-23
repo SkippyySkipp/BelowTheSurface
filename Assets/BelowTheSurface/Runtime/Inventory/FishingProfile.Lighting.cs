@@ -9,7 +9,7 @@ namespace BelowTheSurface.Inventory
         internal int VisionLevel => data.visionLevel;
         internal int Optic => data.optic;
         internal bool Blackout;
-        internal bool OpticOn => !Blackout && (data.opticOn || automaticLamp);
+        internal bool OpticOn => !Jammed && !Blackout && (data.opticOn || automaticLamp);
         private bool inDarkWater, automaticLamp;
         private float nextSwitch, nextDeckSwitch, nextFloodSwitch;
 
@@ -104,6 +104,7 @@ namespace BelowTheSurface.Inventory
             }
             if (action == "powerOptic")
             {
+                if(Jammed) return false;
                 if (Time.time < nextSwitch || !OwnsOptic(Optic) || (slot != 0 && slot != Optic) ||
                     OpticOn == (slot != 0)) return false;
                 nextSwitch = Time.time + .15f;

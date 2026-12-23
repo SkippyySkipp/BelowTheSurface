@@ -210,7 +210,7 @@ namespace BelowTheSurface.Player
             Cycle("score-rule",RaceRules.Titles,i=>rules.win=i);
             Cycle("timer",new[]{"Unlimited","15 minutes","30 minutes","60 minutes"},i=>rules.minutes=new[]{0,15,30,60}[i]);
             Cycle("cash",new[]{"Start with $0","Start with $500","Start with $2,500","Start with $10,000"},i=>rules.cash=new[]{0,500,2500,10000}[i]);
-            Cycle("teams",new[]{"Individual","2 vs 2"},i=>rules.teams=i==1);
+            Cycle("teams",new[]{"Individual","Teams (up to 3 vs 3)"},i=>rules.teams=i==1);
             Cycle("storms",new[]{"Storms · Regular","Storms · Occasional","Storms · Frequent"},i=>rules.storms=i);
             Cycle("contact",new[]{"Friendly fire · Off","Friendly fire · On"},i=>rules.contact=i==1);
             Cycle("rewards",new[]{"Story bonuses · Off","Story bonuses · On"},i=>rules.rewards=i==1);
@@ -267,7 +267,7 @@ namespace BelowTheSurface.Player
                     if(steam.Mode==Voyage.Competitive)
                         steam.Rules=used?RaceRules.Read(PlayerPrefs.GetString(DiveDisplay.SlotKey(slot)+".rules")):rules;
                     steam.SelectedSlot=slot;
-                    steam.Host();
+                    SteamLobbyManager.CreateLobby(steam);
                     launching=steam.Busy;
                     saves.SetEnabled(!launching);
                     slotStatus.text=steam.AdmissionPending?steam.Archive.Status:steam.Status;
@@ -285,7 +285,7 @@ namespace BelowTheSurface.Player
                 username.SetValueWithoutNotify(steam.DisplayName);
                 PlayerPrefs.Save();
             });
-            joinButton.clicked += () => { returnMessage = null; steam.JoinInvitation(); };
+            joinButton.clicked += () => { returnMessage = null; SteamLobbyManager.JoinLobby(steam); };
             renderButton.clicked += () => OpenConnection(root, "Render Beta");
             root.Q<Button>("settings").clicked += () => Show(graphics);
             root.Q<Button>("quit").clicked += Quit;

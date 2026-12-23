@@ -17,7 +17,7 @@ Shader "BelowTheSurface/Tidal finds"
             #pragma fragment Frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "../../Shaders/DiveBeams.hlsl"
+            #include "../../Shaders/WaterColumn.hlsl"
             TEXTURE2D(_Pigment); SAMPLER(sampler_Pigment);
             TEXTURE2D(_Relief); SAMPLER(sampler_Relief);
             TEXTURE2D(_Surface); SAMPLER(sampler_Surface);
@@ -51,7 +51,8 @@ Shader "BelowTheSurface/Tidal finds"
                 half glint=pow(saturate(dot(n,normalize(eye+key))),16+surface.b*52);
                 // Lift deep teal and walnut in dim water without whitening the lightest paint.
                 c=lerp(c,sqrt(max(c,0)),.29);
-                half3 light=half3(.57,.68,.78)+.79*saturate(dot(n,key))+.42*DiveBeams(i.world,n);
+                half3 light=half3(.57,.68,.78)+.79*saturate(dot(n,key));
+                if(_BTS_WaterColumn.w<.5)light+=.42*DiveBeams(i.world,n);
                 half fresnel=pow(1-saturate(dot(n,eye)),3);
                 half3 paint=c*min(light,1.61)*lerp(.4,1,surface.g);
                 half sky=saturate(n.y*.65+.35);
@@ -60,7 +61,10 @@ Shader "BelowTheSurface/Tidal finds"
                 paint+=half3(.065,.16,.19)*fresnel*(.4+metal+i.dye.a);
                 // Only the enamel insets, living tips and mineral seams carry light.
                 half pulse=.88+.14*sin(_Time.y*1.9+i.world.y*4);
-                paint+=i.dye.a*pulse*(c+.31*_Tint.rgb+_Find.y*fresnel*.35);
+                half3 glow=i.dye.a*pulse*(c+.31*_Tint.rgb+_Find.y*fresnel*.35);
+                if(_BTS_WaterColumn.w>.5)
+                    return half4(SubmergedSurface(i.world,n,c*surface.g,paint,glow),1);
+                paint+=glow;
                 return half4(MixFog(paint,i.fog),1);
             }
             ENDHLSL

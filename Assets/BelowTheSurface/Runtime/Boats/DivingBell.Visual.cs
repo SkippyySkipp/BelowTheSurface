@@ -200,8 +200,8 @@ namespace BelowTheSurface.Boats
                     if (losses[i]>=0 && amount>losses[i])
                     {
                         shockUntil=Time.time+1.2f;
-                        Player.DiveAudio.Play(amount==100 ? "Implosion" : "VisorSnap",.79f,Window(boat,i));
-                        Player.DiveAudio.Play("Strain",.84f,Window(boat,i));
+                        Player.DiveAudio.Play(amount==100 ? "GlassFail" : amount>=50 ? "GlassSplit" : "GlassCraze",.79f,Window(boat,i));
+                        Player.DiveAudio.Play(amount==100?"Implosion":"HullStress",.69f,Window(boat,i));
                     }
                     losses[i]=amount;
                 }

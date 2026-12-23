@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace BelowTheSurface.Multiplayer
 {
-    internal sealed class SteamDiveChannel : IDiveChannel
+    internal sealed class SteamDiveChannel : IDiveChannel, IRelayPipe
     {
         internal static readonly UTF8Encoding Utf8 = new(false, true);
         private readonly byte[] incoming;
@@ -57,7 +57,7 @@ namespace BelowTheSurface.Multiplayer
             Handle = handle;
             Remote = remote;
             this.serverSide = serverSide;
-            incoming = new byte[serverSide ? 2048 : 128 * 1024];
+            incoming = new byte[serverSide ? SteamRelayTransport.MaxPacket+1 : 128 * 1024];
         }
 
         internal void OnState(SteamNetConnectionStatusChangedCallback_t change)
@@ -91,7 +91,7 @@ namespace BelowTheSurface.Multiplayer
                 var data = Marshal.PtrToStructure<SteamNetworkingMessage_t>(packet[0]);
                 float now = Time.unscaledTime;
                 if (now >= rateWindow + 1f) { rateWindow = now; received = voiceCount = 0; }
-                if (data.m_cbSize <= 0 || data.m_cbSize > incoming.Length || (serverSide && ++received > 90))
+                if (data.m_cbSize <= 0 || data.m_cbSize > incoming.Length || (serverSide && ++received > 128))
                 {
                     Close("Invalid Steam packet size or rate.");
                     return false;
@@ -100,6 +100,15 @@ namespace BelowTheSurface.Multiplayer
                 ReceivedBytes+=data.m_cbSize;
                 Motion=null;
                 Snapshot = null;
+                if(incoming[0]==SteamRelayTransport.Tag)
+                {
+                    if(NetReceive==null || data.m_cbSize<2 || data.m_cbSize>SteamRelayTransport.MaxPacket+1)
+                    { Close("Unexpected authority message."); return false; }
+                    NetReceive(new ArraySegment<byte>(incoming,1,data.m_cbSize-1));
+                    message="";
+                    return true;
+                }
+                if(serverSide && data.m_cbSize>2048) { Close("Invalid command size."); return false; }
                 if (serverSide && incoming[0]==SteamWorld.MoveTag)
                 {
                     Motion=SteamWorld.Movement(incoming,data.m_cbSize);
@@ -110,7 +119,7 @@ namespace BelowTheSurface.Multiplayer
                     if(!Reassemble(incoming,data.m_cbSize)) message="";
                     return true;
                 }
-                if (!serverSide && incoming[0] == SteamWorld.Tag)
+                if (!serverSide && (incoming[0] == SteamWorld.Tag || incoming[0] == SteamWorld.Packed))
                 {
                     SnapshotBytes=data.m_cbSize;
                     Snapshot = SteamWorld.Decode(incoming, data.m_cbSize);
@@ -138,17 +147,33 @@ namespace BelowTheSurface.Multiplayer
             finally { SteamNetworkingMessage_t.Release(packet[0]); }
         }
 
-        internal void SendVoice(byte[] packet)
+        internal bool SendVoice(byte[] packet)
         {
-            if (!Connected || Finished) return;
+            if (!Connected || Finished) return false;
             var pinned = GCHandle.Alloc(packet, GCHandleType.Pinned);
             try
             {
                 if (SteamNetworkingSockets.SendMessageToConnection(Handle, pinned.AddrOfPinnedObject(),
                     (uint)packet.Length, Constants.k_nSteamNetworkingSend_UnreliableNoDelay, out _) == EResult.k_EResultOK)
+                {
                     SentBytes+=packet.Length;
+                    return true;
+                }
+                return false;
             }
             finally { pinned.Free(); }
+        }
+
+        public Action<ArraySegment<byte>> NetReceive { get; set; }
+        byte[] netBuffer;
+        public void SendNet(ArraySegment<byte> payload,bool unreliable)
+        {
+            if(!Connected || Finished)return;
+            if(payload.Count>SteamRelayTransport.MaxPacket) { Close("Authority batch too large."); return; }
+            netBuffer??=new byte[SteamRelayTransport.MaxPacket+1];
+            netBuffer[0]=SteamRelayTransport.Tag;
+            Buffer.BlockCopy(payload.Array,payload.Offset,netBuffer,1,payload.Count);
+            Transmit(netBuffer,payload.Count+1,unreliable);
         }
 
         public void Send(string message) => Send(Utf8.GetBytes(message), false);
@@ -205,7 +230,7 @@ namespace BelowTheSurface.Multiplayer
             finally { pinned.Free(); }
         }
 
-        internal int Ping()
+        public int Ping()
         {
             SteamNetConnectionRealTimeStatus_t status = default;
             SteamNetConnectionRealTimeLaneStatus_t lane = default;

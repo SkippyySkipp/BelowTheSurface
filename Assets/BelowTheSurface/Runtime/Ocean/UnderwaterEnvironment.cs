@@ -146,7 +146,9 @@ namespace BelowTheSurface.Ocean
             if (submerged)
             {
                 float ambient = Mathf.Clamp01(naturalLight.Evaluate(depth)) * brightness;
-                float visibility = Mathf.Max(ambient, vision == 2 ? .98f : vision == 1 ? .71f : 0);
+                if(observer) observer.AmbientLight=ambient;
+                float visibility = Mathf.Max(ambient, vision == 2 ? .48f : vision == 1 ? .33f : 0);
+                waterExposure = visibility;
                 Shader.SetGlobalFloat(DiveLight, visibility);
                 RenderSettings.fogColor *= Mathf.Sqrt(visibility);
                 float limit = vision > 0 ? litFogLimit * .8f :
@@ -155,7 +157,7 @@ namespace BelowTheSurface.Ocean
                 float deep = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(40, 115, depth));
                 float storm = 1 + (OceanRenderer.Active?OceanRenderer.Active.Mist:0) * OceanRenderer.Storm;
                 float density = Mathf.Min(limit, RenderSettings.fogDensity * storm);
-                float penetration = vision == 2 ? .68f : vision == 1 ? .78f :
+                float penetration = vision == 2 ? .89f : vision == 1 ? .96f :
                     observer && observer.OpticOn ? .82f : 1f;
                 // In deep water the default fog leaves under 2% contrast beyond
                 // 11 m without a lamp or 14 m with the starter lamp.
@@ -167,6 +169,8 @@ namespace BelowTheSurface.Ocean
                 float fill = deep * (1 - visibility);
                 RenderSettings.ambientLight = RenderSettings.ambientLight * visibility
                     + new Color(.28f,.35f,.43f) * fill;
+                if (vision > 0)
+                    RenderSettings.fogDensity=Mathf.Max(RenderSettings.fogDensity,vision==2?.097f:.126f);
                 if (vision > 0)
                     RenderSettings.ambientLight += new Color(.42f,.49f,.51f) * (visibility-ambient);
                 if (causticLight) causticLight.intensity *= ambient;
@@ -186,6 +190,13 @@ namespace BelowTheSurface.Ocean
             // Linear sky radiance. Send the same horizon to distant water and fog.
             Color horizon = Palette(new(.037f,.084f,.17f), new(.51f,.85f,1), new(1.15f,.48f,.24f), new(.18f,.37f,.39f));
             Color zenith = Palette(new(.002f,.006f,.034f), new(.016f,.21f,.66f), new(.094f,.11f,.32f), new(.018f,.05f,.10f));
+            var weather=OceanRenderer.Active ? OceanRenderer.Active.Climate : default;
+            horizon=Color.Lerp(horizon,new Color(.215f,.022f,.036f),weather.moon*.81f);
+            zenith=Color.Lerp(zenith,new Color(.049f,.002f,.017f),weather.moon);
+            horizon=Color.Lerp(horizon,Color.Lerp(new Color(.078f,.104f,.14f),new Color(.55f,.698f,.70f),day),weather.mist*.65f);
+            RenderSettings.fog=initialFog || weather.mist>.001f;
+            RenderSettings.fogMode=weather.mist>.001f ? FogMode.ExponentialSquared : initialFogMode;
+            RenderSettings.fogDensity=Mathf.Lerp(initialFog?initialFogDensity:0,.032f,weather.mist);
             if (cycleSky)
             {
                 cycleSky.SetVector("_SkyClock", new Vector4(seconds, day, dusk, gale));
@@ -204,6 +215,7 @@ namespace BelowTheSurface.Ocean
             sun.color = Color.Lerp(Color.Lerp(new Color(.46f,.68f,1), initialSunColor, day),
                 new Color(1,.57f,.29f), dusk);
             sun.color = Color.Lerp(sun.color, Color.Lerp(Color.white,(OceanRenderer.Active?OceanRenderer.Active.FrontColor:Color.white),.28f), gale);
+            sun.color=Color.Lerp(sun.color,new Color(1,.18f,.14f),weather.moon);
             sun.intensity = initialSunIntensity * Mathf.Lerp(.31f, 1.37f, day) * Mathf.Lerp(1,(OceanRenderer.Active?OceanRenderer.Active.FrontLight:1),gale);
         }
 
@@ -238,6 +250,8 @@ namespace BelowTheSurface.Ocean
         private bool snowConfigured;
         private Camera diveCamera;
         private static readonly int DiveSun = Shader.PropertyToID("_DiveSun");
+        private static readonly int WaterColumn = Shader.PropertyToID("_BTS_WaterColumn");
+        private float waterExposure;
         private static readonly int DiveLight = Shader.PropertyToID("_BTS_DiveLight");
         private static readonly int DiveTime = Shader.PropertyToID("_DiveTime");
 
@@ -322,9 +336,46 @@ namespace BelowTheSurface.Ocean
             }
         }
 
+        ParticleSystem flurries;
+        Material snowMaterial;
+        void Snow(float winter)
+        {
+            if(winter<=.01f || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
+            {
+                if(flurries && flurries.isPlaying)flurries.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                return;
+            }
+            if(!flurries)
+            {
+                snowMaterial=new Material(Resources.Load<Shader>("GreenGale")){renderQueue=3011};
+                flurries=new GameObject("Windblown snow").AddComponent<ParticleSystem>();
+                flurries.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main=flurries.main;
+                main.simulationSpace=ParticleSystemSimulationSpace.World;
+                main.startLifetime=5.5f;main.maxParticles=3900;main.startSpeed=0;
+                main.startSize=new ParticleSystem.MinMaxCurve(.019f,.083f);
+                main.startColor=new Color(.94f,.98f,1,.97f);
+                var source=flurries.shape;source.shapeType=ParticleSystemShapeType.Box;
+                source.scale=new Vector3(33,8,33);
+                var n=flurries.noise;
+                n.enabled=true;n.strength=.48f;n.frequency=.67f;n.scrollSpeed=.31f;
+                var renderer=flurries.GetComponent<ParticleSystemRenderer>();
+                renderer.sharedMaterial=snowMaterial;renderer.shadowCastingMode=ShadowCastingMode.Off;
+            }
+            var v=flurries.velocityOverLifetime;
+            v.enabled=true;v.space=ParticleSystemSimulationSpace.World;
+            v.x=1.21f+OceanRenderer.Storm*2.7f;v.y=-2.35f;v.z=-.55f;
+            flurries.transform.position=viewer.position+new Vector3(-4,7.6f,3);
+            var rate=flurries.emission;rate.rateOverTime=winter*(475+195*OceanRenderer.Storm);
+            snowMaterial.SetFloat("_GaleStrength",1.28f);
+            if(!flurries.isPlaying)flurries.Play();
+        }
+
         private void UpdateGale(bool submerged)
         {
-            float strength = OceanRenderer.Storm;
+            float winter=OceanRenderer.Active?OceanRenderer.Active.Climate.winter:0;
+            Snow(submerged?0:winter);
+            float strength = OceanRenderer.Storm*(1-winter);
             if (submerged || strength <= .01f || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null)
             {
                 if (rain && rain.gameObject.activeSelf)
@@ -401,12 +452,14 @@ namespace BelowTheSurface.Ocean
                 return;
 
             var ocean = OceanRenderer.Active;
+            if(ocean){ocean.solarPeriod=Mathf.Max(6,60*dayMinutes);ocean.solarStart=startHour;}
             float waveTime = ocean && ocean.Settings == settings ? ocean.WaveTime : Time.time;
             WaterSample sample = OceanWaveMath.Sample(settings, viewer.position, waveTime);
             float depth = sample.height - viewer.position.y;
             bool underwater = depth > 0.05f;
             cabinAir = Boats.DivingBell.PublishAir(viewer.position);
 
+            waterExposure = 1;
             if (underwater)
             {
                 float depth01 = Mathf.Clamp01(depth / settings.fullDepth);
@@ -469,10 +522,11 @@ namespace BelowTheSurface.Ocean
                 if (opticalGrade)
                 {
                     opticalGrade.weight = vision > 0 ? 1 : 0;
-                    grain.active = vignette.active = green;
+                    grain.active = vignette.active = vision>0;
+                    vignette.intensity.Override(green?.43f:.34f);
                     opticalColor.colorFilter.Override(green ? new Color(.29f,1,.42f) : Color.white);
                     opticalColor.saturation.Override(green ? -42 : 0);
-                    opticalColor.postExposure.Override(green ? .84f : .47f);
+                    opticalColor.postExposure.Override(green ? .36f : .22f);
                 }
                 bloom.threshold.Override(underwater ? 1.5f : .94f);
                 bloom.intensity.Override(underwater ? .48f : .21f);
@@ -493,28 +547,53 @@ namespace BelowTheSurface.Ocean
                     float shadow=observer.VoidWeight;
                     RenderSettings.fogColor=Color.Lerp(RenderSettings.fogColor,new Color(.002f,.004f,.01f),shadow);
                     RenderSettings.fogDensity=Mathf.Lerp(RenderSettings.fogDensity,.54f,shadow);
+                    waterExposure*=1-.96f*shadow;
                     RenderSettings.ambientLight*=1-.96f*shadow;
                     if(sun)sun.intensity*=1-.94f*shadow;
                     if(opticalGrade)
                     {
                         opticalGrade.weight=1;
-                        opticalColor.postExposure.Override(Mathf.Lerp(vision==0?0:green?.84f:.47f,-3.3f,shadow));
+                        opticalColor.postExposure.Override(Mathf.Lerp(vision==0?0:green?.36f:.22f,-3.3f,shadow));
                     }
                 }
                 var weather=OceanRenderer.Active;
                 if(weather && !Boats.DivingBell.Sheltered(viewer.position))
                 {
                     float flash=weather.Flash;
+                    waterExposure+=flash*.13f;
                     if(flash>0 && sun) sun.intensity+=flash*(underwater?.12f:1.2f);
                     RenderSettings.ambientLight+=new Color(.32f,.36f,.49f)*flash*(underwater?.13f:1);
                     if(weather.Front==4 && OceanRenderer.Storm>0 && opticalGrade && (!observer || observer.VoidWeight==0))
                     {
                         opticalGrade.weight=Mathf.Max(opticalGrade.weight,OceanRenderer.Storm);
-                        opticalColor.postExposure.Override(Mathf.Lerp(vision==0?0:green?.84f:.47f,vision>0?.25f:-1.42f,OceanRenderer.Storm));
+                        opticalColor.postExposure.Override(Mathf.Lerp(vision==0?0:green?.36f:.22f,vision>0?.25f:-1.42f,OceanRenderer.Storm));
+                    }
+                }
+                if(underwater && !cabinAir && observer && observer.guardianFear>.005f)
+                {
+                    float fear=observer.guardianFear;
+                    float shock=observer.guardianShock;
+                    RenderSettings.fogColor=Color.Lerp(RenderSettings.fogColor,new Color(.016f,.023f,.044f),.91f*fear);
+                    RenderSettings.fogDensity=Mathf.Max(RenderSettings.fogDensity,.062f+.093f*fear);
+                    waterExposure*=1-.71f*fear;
+                    RenderSettings.ambientLight*=1-.71f*fear;
+                    if(sun)sun.intensity*=1-.74f*fear;
+                    if(opticalGrade)
+                    {
+                        opticalGrade.weight=1;
+                        vignette.active=true;
+                        vignette.intensity.Override(Mathf.Lerp(vision>0?.36f:.04f,.56f,fear)+.08f*shock);
+                        opticalColor.postExposure.Override(Mathf.Min(opticalColor.postExposure.value,
+                            (vision>0?.25f:0)-fear*1.35f-shock*.4f));
                     }
                 }
                 UpdateGale(underwater || cabinAir || Boats.DivingBell.Sheltered(viewer.position));
             }
+            // Publish after storms, panic and vision adjustments. The submerged
+            // camera sees the same water column through dry cabin windows.
+            Shader.SetGlobalVector(WaterColumn, underwater
+                ? new Vector4(Mathf.Clamp01(waterExposure), RenderSettings.fogDensity * 1.20112f, depth, 1)
+                : Vector4.zero);
             wasUnderwater = underwater;
         }
 
@@ -523,6 +602,8 @@ namespace BelowTheSurface.Ocean
             isles?.Dispose();
             isles=null;
             if (shafts) Destroy(shafts);
+            if(flurries)Destroy(flurries.gameObject);
+            if(snowMaterial)Destroy(snowMaterial);
             if (rain) Destroy(rain.gameObject);
             if (rainMaterial) Destroy(rainMaterial);
             if (wasUnderwater && !cycle) RestoreSurfaceLighting();
@@ -581,6 +662,7 @@ namespace BelowTheSurface.Ocean
             Shader.SetGlobalColor("_BTS_Spores", Color.clear);
             Shader.SetGlobalColor("_BTS_WaterTint", Color.clear);
             Shader.SetGlobalVector(DiveSun, Vector4.zero);
+            Shader.SetGlobalVector(WaterColumn, Vector4.zero);
             Shader.SetGlobalFloat(DiveLight, 0);
             if (marineSnow) marineSnow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             if (RenderSettings.skybox == underwaterSky) RenderSettings.skybox = surfaceSky;

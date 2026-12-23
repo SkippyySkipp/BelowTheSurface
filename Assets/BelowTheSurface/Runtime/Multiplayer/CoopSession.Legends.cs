@@ -10,13 +10,14 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         const byte Hidden=253, Hiding=254, Pursued=255;
-        const float LoseTrack=1.65f, TakeTime=.48f;
+        const float LoseTrack=1.25f, TakeTime=.48f;
         const float Territory=36f;
         sealed class Watch
         {
             internal GuardianPose pose;
             internal Diver prey;
-            internal float until;
+            internal float until,searchUntil;
+            internal Vector3 search, strikeOrigin;
             internal GuardianPatrol pilot;
             internal bool awake;
         }
@@ -51,6 +52,23 @@ namespace BelowTheSurface.Multiplayer
             return true;
         }
 
+        static int Visiting => LegendHunt.All.Length;
+        float visitEnd;
+        byte VisitingKind => grounds!=null && grounds.Length>Visiting ? (byte)(1+(int)grounds[Visiting].hunt.kind) : (byte)0;
+
+        void SetVisitor(byte kind, Vector3 center)
+        {
+            if(kind>Visiting || !InitGrounds())return;
+            if(VisitingKind==kind && (kind==0 || grounds[Visiting].center==center))return;
+            // Resize our own list only. The seafloor retains its original permanent sites.
+            Array.Resize(ref grounds,Visiting+(kind==0?0:1));
+            Array.Resize(ref watches,grounds.Length);
+            if(kind==0)return;
+            var site=grounds[Visiting]=new LegendGrounds(LegendHunt.All[kind-1],center);
+            var watch=watches[Visiting]=new Watch {pilot=new GuardianPatrol(site),awake=true};
+            watch.pose=watch.pilot.Spawn();
+        }
+
         GuardianPose[] GuardianSnapshot()
         {
             int n=0;
@@ -58,13 +76,19 @@ namespace BelowTheSurface.Multiplayer
             if(n==0)return Array.Empty<GuardianPose>();
             var poses=new GuardianPose[n];
             int i=0;
-            foreach(var w in watches)if(w.awake)poses[i++]=w.pose;
+            foreach(var w in watches)if(w.awake)
+            {
+                poses[i]=w.pose;
+                if(watches.Length>Visiting && w==watches[Visiting])poses[i].index=(byte)Visiting;
+                i++;
+            }
             return poses;
         }
 
         void BlendGuardians(WorldState older,WorldState newer,float t)
         {
             if(!InitGrounds())return;
+            SetVisitor(newer.visitor,newer.visitCenter);
             foreach(var w in watches)w.awake=false;
             if(newer.guardians==null)return;
             foreach(var next in newer.guardians)
@@ -73,6 +97,11 @@ namespace BelowTheSurface.Multiplayer
                 var w=watches[next.index];
                 w.awake=true;
                 w.pose=next;
+                if(next.index==Visiting)
+                {
+                    w.pose.index=(byte)(newer.visitor-1);
+                    if(older==null || older.visitor!=newer.visitor || older.visitCenter!=newer.visitCenter)continue;
+                }
                 if(older?.guardians==null) continue;
                 foreach(var prev in older.guardians)
                 {
@@ -86,14 +115,20 @@ namespace BelowTheSurface.Multiplayer
 
         int LairAt(Vector3 eye,float radius)
         {
+            int nearest=-1;
+            float best=radius*radius;
             for(int i=0;i<grounds.Length;i++)
-                if((grounds[i].center-eye).sqrMagnitude<radius*radius)return i;
-            return -1;
+            {
+                float sq=(grounds[i].center-eye).sqrMagnitude;
+                if(sq<best){nearest=i;best=sq;}
+            }
+            return nearest;
         }
 
         void SimulateLegends()
         {
             if(!InitGrounds())return;
+            if(VisitingKind!=0 && Time.time>=visitEnd)SetVisitor(0,default);
             foreach(var w in watches)w.awake=false;
             foreach(var peer in peers.Values)
             {
@@ -104,6 +139,7 @@ namespace BelowTheSurface.Multiplayer
                 if(zone>=0)watches[zone].awake=true;
                 bool wet=Diving(d) && !d.Motor.Pulling && !d.Motor.Carried && !DivingBell.Sheltered(eye);
                 int inside=wet ? LairAt(eye,Territory) : -1;
+                if(inside==0 && OceanRenderer.Active.Settings.waterLevel-eye.y<10)inside=-1;
                 bool covered=false;
                 if(wet)
                 {
@@ -114,7 +150,7 @@ namespace BelowTheSurface.Multiplayer
                         d.kelpCell=cell;
                         d.kelpPoint=LegendGrounds.Grove(OceanRenderer.Active,cell);
                     }
-                    covered=InKelp(inside,eye,d.kelpPoint);
+                    covered=InCanopy(inside,eye,d.kelpPoint,d.concealed);
                 }
                 d.Motor.LegendFlow=wet && !covered ? Undertow(eye) : Vector3.zero;
                 Sense(d,inside,covered,Time.deltaTime);
@@ -129,17 +165,26 @@ namespace BelowTheSurface.Multiplayer
         Vector3 Undertow(Vector3 eye)
         {
             Vector3 delta=grounds[(int)Legend.Twins].vortex-eye;
+            if(VisitingKind==(int)Legend.Twins+1 && (grounds[Visiting].vortex-eye).sqrMagnitude<delta.sqrMagnitude)
+                delta=grounds[Visiting].vortex-eye;
             if(delta.sqrMagnitude>49)return Vector3.zero;
             return (delta.normalized*1.45f+Vector3.Cross(delta.normalized,Vector3.up)*1.7f)*Clamp01(1-delta.magnitude/7);
         }
 
-        bool InKelp(int zone,Vector3 eye,Vector3 grove)
+        // Match the upright canopy. Briefly keep cover at its edges so a
+        // swimming stroke or a small correction from the host won't expose you.
+        bool InKelp(int zone,Vector3 eye,Vector3 grove) => InCanopy(zone,eye,grove,false);
+        bool InCanopy(int zone,Vector3 eye,Vector3 grove,bool alreadyHidden)
         {
-            const float r=LegendGrounds.ShelterRadius;
+            float r=LegendGrounds.ShelterRadius+(alreadyHidden?.38f:0);
+            bool Inside(Vector3 p)
+            {
+                var delta=eye-p;
+                return Abs(delta.y)<r && delta.x*delta.x+delta.z*delta.z<r*r;
+            }
             if(zone>=0) foreach(var p in grounds[zone].shelters)
-                if((eye-p).sqrMagnitude<=r*r)return true;
-            // Groves stay well within their own cells.
-            return (grove-eye).sqrMagnitude<=r*r;
+                if(Inside(p))return true;
+            return Inside(grove);
         }
 
         void Sense(Diver d,int zone,bool cover,float dt)
@@ -147,7 +192,7 @@ namespace BelowTheSurface.Multiplayer
             if(zone!=d.zone || zone<0)
             {
                 d.zone=zone;
-                d.suspicion=d.claimTime=d.hiddenTime=0;
+                d.grace=d.unseenFor=d.suspicion=d.claimTime=d.hiddenTime=0;
                 d.claim=-1;
             }
             d.concealed=cover;
@@ -158,6 +203,13 @@ namespace BelowTheSurface.Multiplayer
             var eye=d.Motor.View;
             if(cover)
             {
+                if(d.hiddenTime==0 && d.suspicion>=1)
+                {
+                    // Search where the diver disappeared. Never follow them through cover.
+                    var guard=watches[zone];
+                    guard.search=d.lastSeen;
+                    guard.searchUntil=Time.time+2.9f;
+                }
                 d.hiddenTime+=dt;
                 if(d.suspicion>=1 && d.hiddenTime<LoseTrack)
                 {
@@ -165,7 +217,8 @@ namespace BelowTheSurface.Multiplayer
                     d.alarm=Hiding;
                     return;
                 }
-                d.suspicion=0;
+                d.suspicion=d.unseenFor=0;
+                d.grace=.8f;
                 GatherRelic(d,site,dt);
                 return;
             }
@@ -178,14 +231,25 @@ namespace BelowTheSurface.Multiplayer
             bool gaze=h.kind==Legend.Dreamer && Vector3.Dot(eye.forward,-offset.normalized)>.83f;
             bool whirl=h.kind==Legend.Twins && (site.vortex-eye.position).sqrMagnitude<13;
             bool heard=h.kind==Legend.Monk && (noise>.48f || lit);
-            bool seen=dist<h.range*(lit?1.13f:1) && (gaze || heard || dist<h.reach+2 ||
-                Vector3.Dot(g.forward,offset.normalized)>(h.kind==Legend.Twins ? -.52f : .17f));
+            bool nearRelic=d.claimTime>0;
+            bool signal=whirl || dist<h.range*(lit?1.62f:1.37f) && (gaze || heard || nearRelic ||
+                noise>.67f || dist<h.reach+4.6f ||
+                Vector3.Dot(g.forward,offset.normalized)>(h.kind==Legend.Twins ? -.62f : -.12f));
+            bool visible=whirl || ((signal || d.suspicion>=1) && !school.Obstructed(eye,-offset));
+            d.grace=Max(0,d.grace-dt);
+            if(visible)
+            {
+                d.lastSeen=eye.position;
+                d.unseenFor=0;
+            }
+            else d.unseenFor+=dt;
+            if(d.suspicion>=1 && d.unseenFor>2.4f)d.suspicion=.4f;
             if(d.suspicion<1)
             {
-                if(whirl || (seen && !school.Obstructed(eye,-offset)))
-                    d.suspicion=Min(1,d.suspicion+dt/h.notice*(whirl || gaze ? 2.25f :
-                        (.61f+.42f*noise+(lit?.32f:0))*(dist<h.reach?1.65f:1)));
-                else d.suspicion=Max(0,d.suspicion-dt*.52f);
+                float gain=whirl || gaze ? 2.45f : 1.14f+.62f*noise+(lit?.58f:0)+(dist<h.reach+2?.76f:0);
+                if(signal && visible && d.grace<=0)
+                    d.suspicion=Min(1,d.suspicion+dt/h.notice*gain);
+                else d.suspicion=Max(0,d.suspicion-dt*.34f);
             }
             d.alarm=d.suspicion>=1 ? Pursued : (byte)RoundToInt(d.suspicion*252);
             GatherRelic(d,site,dt);
@@ -195,7 +259,7 @@ namespace BelowTheSurface.Multiplayer
         {
             var h=site.hunt;
             var eye=d.Motor.View;
-            if(d.alarm==Pursued || d.Motor.Struggling || !d.Profile.CanHunt(h))
+            if(d.zone==Visiting || d.alarm==Pursued || d.Motor.Struggling || !d.Profile.CanHunt(h))
             {
                 d.claimTime=0;
                 return;
@@ -210,7 +274,13 @@ namespace BelowTheSurface.Multiplayer
             d.claimTime+=dt;
             if(d.claimTime<TakeTime)return;
             d.claimTime=0;
-            d.Profile.Recover(h,slot);
+            if(d.Profile.Recover(h,slot))
+            {
+                var watch=watches[(int)h.kind];
+                watch.search=prize;
+                watch.searchUntil=Time.time+4.8f;
+                d.suspicion=Max(.56f,d.suspicion);
+            }
         }
 
         void AdvanceGuardian(int index,float now,float dt)
@@ -233,10 +303,14 @@ namespace BelowTheSurface.Multiplayer
                     Diving(victim) && !Protected(victim) && !DivingBell.Sheltered(victim.Motor.View.position))
                 {
                     var view=victim.Motor.View;
-                    var delta=view.position-g.position;
-                    bool fire=h.kind==Legend.Leviathan && delta.magnitude<10 && Vector3.Dot(delta.normalized,g.forward)>.87f;
+                    // Measure from the start of the windup. Recoil deliberately moves
+                    // the jaws backwards and must not make a stationary target miss.
+                    var delta=view.position-w.strikeOrigin;
+                    float aim=Vector3.Dot(delta.normalized,g.forward);
+                    bool fire=h.kind==Legend.Leviathan && delta.magnitude<10 && aim>.87f;
+                    bool bite=delta.magnitude<h.reach+1.2f && (delta.sqrMagnitude<1 || aim>.67f);
                     bool vortex=h.kind==Legend.Twins && (view.position-site.vortex).sqrMagnitude<10;
-                    if(vortex || ((fire || delta.magnitude<h.reach+1.2f) && !school.Obstructed(view,-delta)))
+                    if(vortex || ((fire || bite) && !school.Obstructed(view,g.position-view.position)))
                         victim.Health.ApplyDamage(Round(victim.Health.MaximumHealth*(fire?.46f:.63f)));
                 }
                 g.phase=3;
@@ -256,20 +330,36 @@ namespace BelowTheSurface.Multiplayer
             Vector3? goal=null;
             if(target!=null)
             {
+                // One coordinated flight at the start of pursuit warns divers
+                // even when the guardian is obscured by the reef.
+                if(g.phase!=1)school.ScatterFrom(g.position,15,Vector3.zero);
                 g.phase=1;
-                var point=target.Motor.View.position;
+                var point=target.unseenFor>0 ? target.lastSeen : target.Motor.View.position;
                 goal=point;
-                bool fire=h.kind==Legend.Leviathan && best<81;
+                bool fire=h.kind==Legend.Leviathan && best<90;
                 bool vortex=h.kind==Legend.Twins && (point-site.vortex).sqrMagnitude<9;
-                bool faces=best<.001f || Vector3.Dot(g.forward,(point-g.position).normalized)>=.92f;
-                if(vortex || (faces && (best<h.reach*h.reach || fire)))
+                bool faces=best<1 || Vector3.Dot(g.forward,(point-g.position).normalized)>=.92f;
+                float commit=h.reach+1.05f;
+                if(vortex || (target.unseenFor==0 && faces && (best<commit*commit || fire)))
                 {
                     g.phase=2;
+                    w.strikeOrigin=g.position;
                     w.prey=target;
-                    w.until=now+(fire?1.38f:1.05f);
+                    w.until=now+(fire?1.13f:.86f);
                 }
             }
-            else if(g.phase!=3)g.phase=0;
+            else if(g.phase!=3)
+            {
+                g.phase=0;
+                if(now<w.searchUntil && (w.search-g.position).sqrMagnitude>8)goal=w.search;
+                else foreach(var peer in peers.Values)
+                {
+                    var d=peer.Diver;
+                    if(d.zone!=index || d.concealed || d.suspicion<.32f || d.unseenFor>.7f)continue;
+                    goal=d.lastSeen;
+                    break;
+                }
+            }
             w.pilot.Step(ref g,goal,dt);
         }
 
@@ -303,16 +393,29 @@ namespace BelowTheSurface.Multiplayer
                 var w=watches[near];
                 if(w.awake)legendArt.Guardian(w.pose,site,eye,clock);
                 foreach(var p in site.shelters)legendArt.Kelp(p,eye,clock);
-                if(profile.CanHunt(site.hunt))
+                if(near!=Visiting && profile.CanHunt(site.hunt))
                     for(int j=0;j<site.prizes.Length;j++)
                         if((profile.Relics&site.hunt.Bit(j))==0)legendArt.Relic(site.prizes[j],eye,clock,j);
             }
+            bool exposed=near>=0 && Diving(local) && !local.Health.IsDead && !DivingBell.Sheltered(eye)
+                && (near!=0 || sea.Settings.waterLevel-eye.y>=10);
+            float fear=0;
+            profile.guardianShock=Max(0,profile.guardianShock-2.8f*Time.deltaTime);
+            if(exposed && watches[near].awake)
+            {
+                var threat=watches[near].pose;
+                float close=InverseLerp(31,4,(threat.position-eye).magnitude);
+                fear=local.alarm==Hidden?.09f:local.alarm==Hiding?.52f:local.alarm==Pursued?
+                    (threat.phase==2?1:.66f+.22f*close):close*.41f+.31f*local.alarm/252f;
+                if(threat.phase==2 && local.alarm==Pursued)profile.guardianShock=Max(profile.guardianShock,.24f);
+            }
+            profile.guardianFear=Lerp(profile.guardianFear,fear,1-Exp(-Time.deltaTime*(fear>profile.guardianFear?4.3f:1.35f)));
             if(Time.time<legendHudAt)return;
             legendHudAt=Time.time+.1f;
             byte alarm=local.alarm;
             if(school.Replica && seenRelics.HasValue && (profile.Relics & ~seenRelics.Value)!=0)
                 DiveAudio.Play("Bell",.53f);
-            int lair=Diving(local) ? LairAt(eye,Territory) : -1;
+            int lair=exposed ? LairAt(eye,Territory) : -1;
             if(lair!=lastLair)
             {
                 lastLair=lair;
@@ -327,13 +430,20 @@ namespace BelowTheSurface.Multiplayer
             if(lair>=0)
             {
                 var pose=watches[lair].pose;
-                if(pose.phase==3 && lastStrike==2)DiveAudio.Play("JawClap",.78f,pose.position);
+                if(pose.phase==2 && lastStrike!=2)DiveAudio.Play("KeelKnock",.61f,pose.position);
+                if(pose.phase==3 && lastStrike==2)
+                {
+                    DiveAudio.Play("JawClap",.78f,pose.position);
+                    if(alarm!=Hidden && alarm!=Hiding)profile.guardianShock=InverseLerp(14,3,(eye-pose.position).magnitude);
+                }
                 lastStrike=pose.phase;
             }
             seenRelics=profile.Relics;
             if(alarm!=lastAlarm)
             {
                 if(alarm==Pursued)DiveAudio.Play(near==(int)Legend.Dreamer?"VeilCry":"AnglerCall",.68f);
+                if(alarm==Hiding && near>=0)
+                    DiveAudio.Play("OtherBreath",.52f,Vector3.MoveTowards(eye,watches[near].pose.position,4));
                 if(alarm==Hidden)DiveAudio.Play("Undertone",.28f);
             }
             lastAlarm=alarm;
@@ -344,7 +454,7 @@ namespace BelowTheSurface.Multiplayer
             }
             bool inside=lair>=0;
             var active=inside ? grounds[near].hunt : quest;
-            bool collecting=profile.CanHunt(active);
+            bool collecting=near!=Visiting && profile.CanHunt(active);
             string title=null,guide=null;
             if(!local.Health.IsDead && (inside || collecting || alarm==Hidden))
             {
@@ -362,9 +472,9 @@ namespace BelowTheSurface.Multiplayer
                 {
                     var site=grounds[(int)active.kind];
                     title=inside ? active.name : active.Territory;
-                    if(active==quest || collecting)title+=$"  ·  {active.relic} {active.Count(profile.Relics)}/{active.required}";
+                    if(near!=Visiting && (active==quest || collecting))title+=$"  ·  {active.relic} {active.Count(profile.Relics)}/{active.required}";
                     if(inside && alarm>65)guide="Being watched  ·  "+active.warning;
-                    else if(!collecting)guide=active==quest?"Relics complete  ·  Return to upgrades":active.warning;
+                    else if(!collecting)guide=near!=Visiting && active==quest?"Relics complete  ·  Return to upgrades":active.warning;
                     else if(inside)
                     {
                         int slot=site.Closest(profile.Relics,eye);
@@ -375,7 +485,8 @@ namespace BelowTheSurface.Multiplayer
                     {
                         var delta=site.center-eye;
                         var flat=new Vector3(delta.x,0,delta.z);
-                        guide=flat.magnitude>70 && delta.z>55 && !Diving(local) ?
+                        bool atLimit=profile.Boat && profile.Boat.WinchLock==BoatPrefab.SuitLock;
+                        guide=flat.magnitude>70 && delta.z>55 && !Diving(local) && !atLimit ?
                             $"Sail forward  ·  {delta.z:0} m to hunting grounds" :
                             $"Dive to {sea.Settings.waterLevel-site.center.y:0} m  ·  "+Bearing(view,site.center);
                     }

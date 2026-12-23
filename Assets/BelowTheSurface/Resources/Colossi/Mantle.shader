@@ -26,7 +26,7 @@ Shader "BelowTheSurface/Mantle"
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "../../Shaders/DiveBeams.hlsl"
+            #include "../../Shaders/WaterColumn.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
             CBUFFER_START(UnityPerMaterial)
             float _Mode,_Life,_Beat,_Glass,_Pattern;
@@ -59,8 +59,8 @@ Shader "BelowTheSurface/Mantle"
                 float3 result=paint*(.36+light*.78+caustics)*float3(.88,.98,1.08);
                 float pulse=.5+.5*sin(_Beat+i.uv.y*16);
                 float glow=_Mode<.5 ? 0 : _Mode<1.5 ? .24+.46*step(10,index) : step(12,index)*.81;
-                result+=paint*DiveBeams(i.ws,n);
-                result+=paint*glow*(.62+.38*pulse);
+                float3 emission=paint*glow*(.62+.38*pulse);
+                if(_BTS_WaterColumn.w<.5)result+=paint*DiveBeams(i.ws,n)+emission;
                 if(_Pattern>.5)
                 {
                     float2 q=i.uv*float2(75+_Pattern*3,120);
@@ -96,10 +96,13 @@ Shader "BelowTheSurface/Mantle"
                 {
                     float wave=.5+.5*sin(i.ws.y*3.5+_Beat);
                     result+=float3(.028,.092,.126)*light*light*(.73+.27*wave);
-                    result+=paint*glow*.39;
+                    if(_BTS_WaterColumn.w<.5)result+=paint*glow*.39;
+                    else emission+=paint*glow*.39;
                     optical=dist*lerp(.072,.043,saturate(glow));
                 }
-                result=lerp(unity_FogColor.rgb,result,exp2(-optical*optical));
+                if(_BTS_WaterColumn.w>.5)
+                    result=SubmergedSurface(i.ws,n,paint,result,emission);
+                else result=lerp(unity_FogColor.rgb,result,exp2(-optical*optical));
                 return half4(result,alpha);
             }
             ENDHLSL

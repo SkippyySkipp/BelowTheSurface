@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 using BelowTheSurface.Player;
+using BelowTheSurface.Ocean;
 using BelowTheSurface.Multiplayer;
 using Voyage = BelowTheSurface.Multiplayer.SteamDiveLobby.Voyage;
 
@@ -68,6 +69,21 @@ public sealed class LaunchCheck : MonoBehaviour
     {
         timeout=Time.realtimeSinceStartup+120;
         for(int i=0;i<12;i++)yield return null;
+        for(int seed=-128;seed<128;seed++)
+        {
+            const float season=810;
+            for(int second=0;second<=300;second++)
+                if(new PelagicClimate(seed,second,.375f+second/1200f,season).mist!=0)
+                    throw new System.InvalidOperationException("Early fog for seed "+seed+" at "+second);
+            var summer=new PelagicClimate(seed,0,.375f,season);
+            var autumn=new PelagicClimate(seed,season,1,season);
+            var winter=new PelagicClimate(seed,2*season,2,season);
+            var thaw=new PelagicClimate(seed,3*season,3,season);
+            if(summer.season!=1 || summer.winter!=0 || autumn.season!=2 || autumn.winter!=0 ||
+                winter.winter<.99f || thaw.season!=0 || thaw.winter!=0)
+                throw new System.InvalidOperationException("Unexpected season progression for seed "+seed);
+        }
+        Debug.Log("LAUNCH fog-free first five minutes, summer start, winter and thaw passed for 256 seeds");
         yield return Load(Voyage.Story,111,"host","story","slot0");
         string first=PlayerPrefs.GetString(DiveDisplay.SlotKey(111)+".worldId");
         yield return Back();
@@ -126,6 +142,10 @@ public sealed class LaunchCheck : MonoBehaviour
             EditorApplication.Exit(2);
             yield break;
         }
+        var ocean=OceanRenderer.Active;
+        if(!ocean || !ocean.HasFloor || ocean.Climate.season!=1 || ocean.Climate.winter!=0 || ocean.Climate.mist!=0 ||
+            ocean.SolarSeconds<0 || ocean.SolarSeconds>Time.timeSinceLevelLoad+.1f)
+            throw new System.InvalidOperationException("Voyage did not start in clear summer weather "+mode);
         var session=FindAnyObjectByType<CoopSession>();
         bool loaded=steam.Hosting && steam.Mode==mode && DiveDisplay.SaveSlot==expected &&
             session && session.isActiveAndEnabled && FindAnyObjectByType<BoatTestPlayer>() &&

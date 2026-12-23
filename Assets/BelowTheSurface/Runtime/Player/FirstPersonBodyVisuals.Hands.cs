@@ -113,7 +113,7 @@ namespace BelowTheSurface.Player
             bool busy=climb || movement.Struggling || task>.01f;
             if (busy && motion==Motion.Treat) actionStart=-10;
             bool treating=Treating;
-            if (liftedItem && (busy || motion!=Motion.Grab || Age>=.8f))
+            if (liftedItem && (busy || motion is not (Motion.Grab or Motion.Scoop) || Age>=.8f))
             {
                 liftedItem.gameObject.SetActive(false);
                 Destroy(liftedItem.gameObject);
@@ -226,6 +226,23 @@ namespace BelowTheSurface.Player
                         sight*Quaternion.Euler(-98+22*release,-12,48),toss,1-release);
                 }
             }
+            if(motion==Motion.Scoop && liftedItem)
+            {
+                bool shown=liftFrame && !occluded && held && held.gameObject.activeInHierarchy && equipped && equipped.IsNet;
+                liftedItem.gameObject.SetActive(shown);
+                if(shown)
+                {
+                    // The imported shaft runs down local Y. Follow the actual bag
+                    // through its roll, then tuck the fish away as the net settles.
+                    float size=Clamp01((ThirdPerson ? heldNetLevel : profile.NetLevel)/3f);
+                    var bag=held.TransformPoint(0,-Lerp(.53f,.78f,size),-.028f);
+                    float kick=Sin(47*Age);
+                    var orientation=held.rotation*Quaternion.Euler(18*kick,90+31*Sin(Age*29),8+16*kick);
+                    var haul=Vector3.Lerp(liftFrame.TransformPoint(liftPoint),bag,Ease(.02f,.34f,Age));
+                    liftedItem.SetPositionAndRotation(haul+held.forward*(kick*.024f),orientation);
+                    liftedItem.localScale=liftScale*((1-Ease(.53f,.78f,Age))*Lerp(.73f,1,size));
+                }
+            }
             if(field!=0) FieldPose(eye,sight,occluded || busy);
             left.fingers.Set(left.glove,-1,leftGrip);
             right.fingers.Set(right.glove,1,rightGrip);
@@ -301,6 +318,11 @@ namespace BelowTheSurface.Player
                 item=transform.rotation*Quaternion.Euler(pitch*.74f,0,bob*160)*equipped.GripRotation;
                 Reach(right,grip,sight*Quaternion.Euler(-76,-19,65),ready,.42f);
                 socket=equipped.IsFish ? Vector3.down*.052f : Vector3.zero;
+                if (equipped.IsFish && (int)equipped.Rarity>=(int)FishRarity.Rare)
+                {
+                    float t=Time.time, kick=Mathf.Pow(Mathf.Max(0,Mathf.Sin(6*t)),2);
+                    item*=Quaternion.Euler(16*kick*Mathf.Sin(39*t),24*kick*Mathf.Sin(29*t),8*Mathf.Sin(20*t));
+                }
             }
             Vector3 palm=right.glove.TransformPoint(Palm(1));
             if (!equipped.IsFish && !equipped.IsNet && !equipped.IsFood && equipped.ItemId!="first_aid_kit")

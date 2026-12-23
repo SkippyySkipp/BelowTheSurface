@@ -70,7 +70,7 @@ namespace BelowTheSurface.Player
             if (next == DiveInteraction.Motion.Cast && item && item.IsFood)
                 StartCoroutine(ScatterBait(item, transform.TransformPoint(grip)));
             if (next == DiveInteraction.Motion.Treat) BeginTreatment(item);
-            if (next == DiveInteraction.Motion.Grab) BeginLift(item, grip);
+            if (next is DiveInteraction.Motion.Grab or DiveInteraction.Motion.Scoop) BeginLift(item, grip);
             actionStart = Time.time;
             if (next == DiveInteraction.Motion.Treat) return;
             DiveAudio.Play(next switch
@@ -383,7 +383,9 @@ namespace BelowTheSurface.Player
             }
             float dt = Time.deltaTime;
             UpdateRide(dt);
-            if (!movement.Replica && interaction)
+            // Network actions arrive with the shared action sequence even when
+            // travel is simulated locally. Never alternate the two counters.
+            if (interaction && !movement.RemoteAvatar && (movement.ServerControlled || interaction.OnlineAction == null))
                 ObserveAction(interaction.ActionSequence, interaction.LastMotion, interaction.Intake, interaction.PickUpLocal);
             UpdateSuit();
             UpdateOverlapFade();

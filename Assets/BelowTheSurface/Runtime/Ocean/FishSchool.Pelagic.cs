@@ -12,6 +12,90 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Min(8)] private float startleInterval = 19;
         private float nextStartle, nextLook;
 
+        [Header("Blood Moon behaviour")]
+        [SerializeField, Range(0,3)] private float lunarDartMetres = 1.65f;
+        [SerializeField, Range(0,.25f)] private float lunarHuntBoost = .08f;
+        [SerializeField, Range(0,10)] internal float lunarBiteDamage = 4;
+        [SerializeField, Min(6)] internal float lunarBiteInterval = 18;
+        internal float LunarHuntFactor => OceanRenderer.BloodMoon ? 1+lunarHuntBoost : 1;
+        // The host supplies only exposed, submerged divers. Replicas already
+        // receive the resulting positions in the usual school snapshots.
+        internal readonly System.Collections.Generic.List<Vector3> LunarDivers = new(6);
+
+        // Use a short offset from the normal path so fish keep their territory.
+        // Each slot turns in at a different time, even within a migration.
+        private void LunarPass(Fish fish, float now, float dt, ref Vector3 point, ref Vector3 heading)
+        {
+            if (LunarDivers.Count==0 && fish.dart==Vector3.zero) return;
+            if (fish.returning || fish.dazed>now || !fish.body.gameObject.activeSelf)
+            {
+                fish.dart=Vector3.zero;
+                return;
+            }
+
+            float clock=now+fish.shoalSlot*7.73f;
+            float phase=Mathf.Repeat(clock,12);
+            Vector3 offset=Vector3.zero;
+            if (phase<2.6f && LunarDivers.Count>0)
+            {
+                float nearest=6.5f*6.5f;
+                Vector3 toDiver=Vector3.zero;
+                foreach (var eye in LunarDivers)
+                {
+                    var delta=eye-point;
+                    float d=delta.sqrMagnitude;
+                    if (d>=nearest) continue;
+                    nearest=d;
+                    toDiver=delta;
+                }
+                float gap=toDiver==Vector3.zero ? 0 : Mathf.Sqrt(nearest);
+                // Some passes commit to a nip. The others turn short of the diver.
+                bool snap=Commits(fish,clock);
+                float room=gap-(snap ? .31f+fish.length*.43f : Mathf.Max(1.15f,.75f+fish.length*.6f));
+                if (room>0)
+                {
+                    var aim=toDiver/gap;
+                    float dart=Mathf.SmoothStep(0,1,phase/1.05f)*(1-Mathf.SmoothStep(0,1,(phase-1.05f)/1.55f));
+                    float reach=Mathf.Min(room,lunarDartMetres)*(1-Mathf.SmoothStep(0,1,(gap-4.5f)/2));
+                    // Break to one side before rejoining the normal orbit.
+                    var across=Vector3.Cross(Vector3.up,aim)*((fish.shoalSlot&1)==0 ? .52f : -.52f);
+                    offset=(aim+across*Mathf.SmoothStep(0,1,phase-.65f)).normalized*(reach*dart);
+                }
+            }
+            var previous=fish.dart;
+            fish.dart=Vector3.MoveTowards(previous,offset,dt*3.1f);
+            point+=fish.dart;
+            if (dt>0) heading+=(fish.dart-previous)/dt;
+        }
+
+        static bool Commits(Fish f,float clock) => (f.shoalSlot+Mathf.FloorToInt(clock/12))%3==1;
+
+        // Check the actual swimmer after avoidance, never a predicted point or a dropped fish.
+        // One successful nip scatters that fish and consumes the diver's shared cooldown.
+        internal bool TryLunarNip(Transform eye,float now)
+        {
+            if (Replica || !OceanRenderer.BloodMoon) return false;
+            foreach (var f in school)
+            {
+                if (f.dart.sqrMagnitude<.032f || f.returning || f.dazed>now || f.returnAt>now ||
+                    f.summonedUntil>now || f.tideSlot!=0 || !f.body.gameObject.activeInHierarchy) continue;
+                float clock=now+f.shoalSlot*7.73f;
+                float phase=Mathf.Repeat(clock,12);
+                if (!Commits(f,clock) || phase<.4f || phase>1.38f) continue;
+                var delta=eye.position-f.body.position;
+                float reach=.48f+.48f*f.length;
+                if (delta.sqrMagnitude>reach*reach || Vector3.Dot(f.dart,delta)<=0 ||
+                    Vector3.Dot(f.body.forward,delta.normalized)<.32f || Obstructed(eye,-delta)) continue;
+                f.food=f.body.position-delta.normalized*2.3f;
+                f.foodSpeed=1.7f;
+                f.feedingUntil=now+1.35f;
+                f.returning=true;
+                f.dart=Vector3.zero;
+                return true;
+            }
+            return false;
+        }
+
         // Append to the original network slots. A dormant slot has no renderer or model.
         private int extraBands;
         private int population = 1;
@@ -73,6 +157,7 @@ namespace BelowTheSurface.Ocean
                 fish.model = model.GetComponent<PelagicBody>();
             }
             else fish.model.Bind(species.SpeciesNumber);
+            Soundable(fish.model.GetComponent<Renderer>(),species,fish.prize);
         }
 
         private static bool Frightening(Fish fish) => fish.pelagicBand >= 0 && fish.species &&

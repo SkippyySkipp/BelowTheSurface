@@ -1,5 +1,6 @@
 Shader "BelowTheSurface/Pelagic"
 {
+    Properties { _EchoGrade("Sonar",Float)=0 }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
@@ -17,6 +18,10 @@ Shader "BelowTheSurface/Pelagic"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../Shaders/DiveBeams.hlsl"
             #include "../Shaders/StormVeins.hlsl"
+            #include "../Shaders/Echo.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float _EchoGrade;
+            CBUFFER_END
             float _PelagicPortrait;
             float4 _BTS_Tide,_BTS_Eddy;
             struct V
@@ -107,8 +112,10 @@ Shader "BelowTheSurface/Pelagic"
                 color+=half3(.016,.045,.063)*rim;
                 half bloom=_BTS_Eddy.z*saturate((1-distance(i.world,_BTS_Tide.xyz)*_BTS_Tide.w)*4);
                 color+=half3(.08,.69,.58)*bloom*pulse*(.16*rim+.62*saturate(i.detail.z));
-                color+=StormVeins(i.local);
-                return half4(MixFog(color,i.fog),1);
+                // Preserve the protruding eyes and pupil highlights over the lit cheek.
+                half cover = pattern==0 ? 1-smoothstep(.108,.128,i.local.z)*smoothstep(.001,.016,i.local.y) : 1;
+                color=lerp(color,color*half3(.31,.095,.22),_PelagicWeather.w)+StormVeins(i.local,cover);
+                return half4(MixFog(color,i.fog)+FishEcho(i.world,rim,_EchoGrade),1);
             }
             ENDHLSL
         }

@@ -58,13 +58,15 @@ namespace BelowTheSurface.Multiplayer
             }
         }
 
-        bool BeginTide(OceanEvents.Definition def,Diver lead,float now)
+        bool BeginTide(OceanEvents.Definition def,Diver lead,float now) => PlaceTide(def,lead,now,false);
+
+        bool PlaceTide(OceanEvents.Definition def,Diver lead,float now,bool manual)
         {
             var eye=lead.Motor.View;
             float sea=OceanRenderer.Active.Settings.waterLevel;
             var catalog=BiomeCatalog.Current;
             var biome=catalog.At(sea-eye.position.y);
-            if(!def.Eligible(biome.title,lead.Profile.Level) || tide.serial!=0 || !string.IsNullOrEmpty(migration.id)) return false;
+            if(!manual && !def.Eligible(biome.title,lead.Profile.Level) || tide.serial!=0 || !string.IsNullOrEmpty(migration.id)) return false;
             float yaw=eye.eulerAngles.y+Random.Range(-45f,45f);
             var state=new OceanEvent{id=def.id,start=now,seconds=def.duration,
                 band=System.Array.IndexOf(catalog.levels,biome),yaw=yaw,sites=new Vector3[def.nodes]};
@@ -72,11 +74,11 @@ namespace BelowTheSurface.Multiplayer
             if(def.giant)
             {
                 if(!migrations) migrations=ColossusCatalog.Load();
-                if(!migrations || now<restAfterMigration) return false;
+                if(!migrations || !manual && now<restAfterMigration) return false;
                 foreach(var animal in migrations.entries)
                 {
-                    if(returns.TryGetValue(animal.id,out float until) && until>now ||
-                       animal.duration>def.duration || !StartMigration(animal,eye,now)) continue;
+                    if(!manual && returns.TryGetValue(animal.id,out float until) && until>now ||
+                       animal.duration>def.duration || !RouteMigration(animal,eye,now,manual)) continue;
                     state.center=migration.center;
                     state.seconds=animal.duration;
                     break;

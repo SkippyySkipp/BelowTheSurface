@@ -14,6 +14,7 @@ Shader "BelowTheSurface/TradeSky"
             TEXTURE2D(_Banks); SAMPLER(sampler_Banks);
             float4 _SkyClock; // seconds, daylight, twilight, storm
             float3 _ToSun;
+            float4 _PelagicWeather;
             float3 _Horizon, _Zenith;
             #include "../Shaders/PolarLight.hlsl"
             struct Varyings { float4 clipPos:SV_POSITION; float3 ray:TEXCOORD0; };
@@ -48,12 +49,25 @@ Shader "BelowTheSurface/TradeSky"
                 float3 sky = lerp(_Horizon,_Zenith,pow(saturate(h*1.32),.49));
                 float3 sunlight = lerp(float3(1,.91,.66),float3(1,.39,.105),dusk);
                 sky += sunlight * (.23*pow(s,8)+.58*pow(s,90)+3*smoothstep(.99947,.99961,s)) * day;
-                sky += float3(.55,.8,1) * (.21*pow(m,85)+1.65*smoothstep(.99964,.99974,m))*(1-day);
+                float blood=_PelagicWeather.w;
+                sky += float3(.55,.8,1)*(.21*pow(m,85)+1.65*smoothstep(.99964,.99974,m))*(1-day)*(1-blood);
+                if(blood>.001 && m>.76) {
+                    float3 east=normalize(cross(_ToSun,float3(.06,1,.013)));
+                    float2 face=float2(dot(d,east),dot(d,cross(east,_ToSun)))*17.9;
+                    float2 crust=face*3.4+Noise(face*4)*.44;
+                    float maria=Noise(crust)*.5+Noise(crust*3)*.32+Noise(crust*10)*.18;
+                    float disk=smoothstep(.99838,.99853,m);
+                    float rim=pow(saturate(length(face)),5);
+                    float3 lava=lerp(float3(.34,.012,.004),float3(1.54,.18,.045),smoothstep(.33,.72,maria));
+                    sky+=blood*(float3(1.14,.042,.011)*(.33*pow(m,51)+.64*pow(m,485))*(1-disk)
+                          +disk*(lava+rim*float3(.99,.16,.042)));
+                }
                 float2 plane = d.xz / (.24+h);
                 float2 star = d.xz/(1+h)*176;
                 float seed = Hash(floor(star));
                 float sparkle = saturate(1-length(frac(star)-.5)*4);
-                sky += step(.981,seed)*sparkle*(.62+.3*sin(t*1.8+seed*737))*(1-day)*(1-dusk)*(1-storm)*smoothstep(.04,.32,h);
+                float occult=smoothstep(lerp(.99964,.99838,blood),lerp(.99974,.99853,blood),m);
+                sky += (1-occult)*step(.981,seed)*sparkle*(.62+.3*sin(t*1.8+seed*737))*(1-day)*(1-dusk)*(1-storm)*smoothstep(.04,.32,h);
 
                 // Two slowly folding curtains behind the cloud banks.
                 float polar=_BTS_NorthernReach*(1-day)*(1-dusk)*(1-storm);
@@ -94,6 +108,7 @@ Shader "BelowTheSurface/TradeSky"
                 cloud += bank.b*(.08+.55*pow(s,4))*sunlight*day*(1-storm);
                 cloud = lerp(cloud,_Horizon,.21*(1-bank.g));
                 sky = lerp(sky,cloud,bank.a);
+                sky=lerp(sky,_Horizon,_PelagicWeather.z*(1-smoothstep(0,.68,h)));
                 return half4(lerp(_Horizon,sky*(1-.52*storm),smoothstep(-.008,.075,d.y)),1);
             }
             ENDHLSL

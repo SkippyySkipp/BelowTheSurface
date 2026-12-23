@@ -6,20 +6,20 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        private Crew third,fourth;
+        private Crew third,fourth,fifth,sixth;
         private BoatPrefab extraTemplate;
         // Manta spans 18.7 m with its wings. Leave space for two fully upgraded
         // boats to pass without having to move an anchored crew after an upgrade.
         private const float LaunchSpacing = 20f;
         private static Vector3 LaunchOffset(int index) =>
             Vector3.right * (((index + 1) / 2) * (index % 2 == 0 ? -1 : 1) * LaunchSpacing);
-        private int LastBoat => fourth!=null?3:third!=null?2:secondary!=null?1:0;
-        private Crew CrewFor(int index) => index switch {1=>secondary,2=>third,3=>fourth,_=>primary};
+        private int LastBoat => sixth!=null?5:fifth!=null?4:fourth!=null?3:third!=null?2:secondary!=null?1:0;
+        private Crew CrewFor(int index) => index switch {1=>secondary,2=>third,3=>fourth,4=>fifth,5=>sixth,_=>primary};
         private void EnsureFleet(int index,bool replica)
         {
             if(index<1)return;
             LaunchSecond(replica);
-            if(!Race || index>3)return;
+            if(!Race || index>=Capacity)return;
             while(LastBoat<index)
             {
                 int n=LastBoat+1;
@@ -28,7 +28,7 @@ namespace BelowTheSurface.Multiplayer
                 extra.transform.SetPositionAndRotation(extraTemplate.transform.position + LaunchOffset(n),Quaternion.identity);
                 extra.transform.SetParent(null,true);
                 var crew=new Crew(extra);
-                if(n==2)third=crew;else fourth=crew;
+                if(n==2)third=crew;else if(n==3)fourth=crew;else if(n==4)fifth=crew;else sixth=crew;
                 extra.Resolve=Resolve;
                 extra.Divers=1;
                 extra.GetComponent<BoatController>().EnableDrift(extra);
@@ -42,9 +42,21 @@ namespace BelowTheSurface.Multiplayer
             var sea=OceanRenderer.Active;
             if(!sea)return;
             sea.Vessel=current.boat;
-            sea.OtherVessel=primary==current?secondary?.boat:primary.boat;
-            sea.ThirdVessel=current==third || current==fourth ? secondary.boat : third?.boat;
-            sea.FourthVessel=current==fourth ? third?.boat : fourth?.boat;
+            sea.ViewCrew=myCrew;
+            int slot=0;
+            for(int n=0;n<=LastBoat;n++)
+            {
+                var crew=CrewFor(n);
+                if(crew==current)continue;
+                switch(++slot)
+                {
+                    case 1:sea.OtherVessel=crew.boat;break;
+                    case 2:sea.ThirdVessel=crew.boat;break;
+                    case 3:sea.FourthVessel=crew.boat;break;
+                    case 4:sea.FifthVessel=crew.boat;break;
+                    case 5:sea.SixthVessel=crew.boat;break;
+                }
+            }
         }
 
         private static void ReplicaHull(Crew crew)
@@ -149,7 +161,7 @@ namespace BelowTheSurface.Multiplayer
             state.anchorBottom = crew.anchorBottom;
             state.direction = vessel.WinchDirection;
             state.winchFlags=(byte)((vessel.AutoDrop?1:0)|(vessel.WinchLock==BoatPrefab.SuitLock?2:0)|
-                (vessel.WinchLock==BoatPrefab.CrewLock?4:0)|(vessel.Underway?8:0));
+                (vessel.WinchLock==BoatPrefab.CrewLock?4:0)|(vessel.Underway?8:0)|(vessel.AllAboard?16:0)|(vessel.Uncrewed?32:0));
         }
 
         private static void InterpolateHull(Crew crew, VesselState from, VesselState to, float t)
@@ -157,6 +169,7 @@ namespace BelowTheSurface.Multiplayer
             from ??= to;
             // Show the winch at the same buffered instant as the guest's hull.
             crew.playbackAnchor = Mathf.Lerp(from.anchorDown,to.anchorDown,t);
+            if (crew.controller && crew.controller.enabled) return;
             crew.hull.position = Vector3.Lerp(from.boatPoint, to.boatPoint, t);
             crew.hull.rotation = Quaternion.Slerp(from.boatRotation, to.boatRotation, t);
         }

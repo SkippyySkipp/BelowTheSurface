@@ -44,6 +44,7 @@ namespace BelowTheSurface.Multiplayer
         public bool eligible, hooked, vacuumTaken, emergency, chamberLine, chamberHose, chamberEmergency, carrying, carried, hasPanel;
         public Vector3 velocity;
         public byte alarm;
+        public bool lunarBite;
         public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;
         public float yaw, pitch, movement, oxygen, depth, health, vacuumSpeed;
@@ -81,18 +82,21 @@ namespace BelowTheSurface.Multiplayer
         public int snapshotId;
         public bool solarFrozen;
         public bool twoBoats;
-        public VesselState second,third,fourth;
+        public VesselState second,third,fourth,fifth,sixth;
         // Unity JSON creates empty nested records even when they are absent.
         public int additionalBoats;
         public int LastBoat=>twoBoats?1+additionalBoats:0;
-        public VesselState Vessel(int crew)=>crew switch{1=>second,2=>third,3=>fourth,_=>this};
+        public VesselState Vessel(int crew)=>crew switch{1=>second,2=>third,3=>fourth,4=>fifth,5=>sixth,_=>this};
+        public Swoop bird;
         public GuardianPose[] guardians;
         public OceanEvent tide;
         public Migration migration;
         public float solarOffset, stormStrength;
         public int floorSeed;
         public float time, weatherStart;
-        public byte front;
+        public byte front, climate, visitor;
+        public Vector3 visitCenter;
+        public BreachOrder[] breaches;
         public int lightning;
         public Vector3 bolt;
         public float boltAt;

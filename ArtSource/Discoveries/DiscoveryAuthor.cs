@@ -82,7 +82,7 @@ public static class DiscoveryAuthor
         finish.SetTexture("_BumpMap", Map("Relief")); finish.SetFloat("_BumpScale", .69f);
         finish.SetTexture("_OcclusionMap", Map("Surface"));
         finish.SetTexture("_MetallicGlossMap", Map("Surface")); finish.SetFloat("_Smoothness", .29f);
-        finish.SetTexture("_EmissionMap", Map("Light")); finish.SetColor("_EmissionColor", Color.white * 1.45f);
+        finish.SetTexture("_EmissionMap", Map("Light")); finish.SetColor("_EmissionColor", Color.white * .14f);
         finish.globalIlluminationFlags = MaterialGlobalIlluminationFlags.RealtimeDirectEmission;
         foreach (var keyword in new[] { "_NORMALMAP", "_OCCLUSIONMAP", "_METALLICSPECGLOSSMAP", "_EMISSION" }) finish.EnableKeyword(keyword);
         finish.enableInstancing = true;

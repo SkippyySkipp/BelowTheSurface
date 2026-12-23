@@ -64,11 +64,13 @@ namespace BelowTheSurface.Multiplayer
             }
         }
 
-        private bool StartMigration(Species s,Transform viewer,float now)
+        private bool StartMigration(Species s,Transform viewer,float now) => RouteMigration(s,viewer,now,false);
+
+        private bool RouteMigration(Species s,Transform viewer,float now,bool manual)
         {
             Vector3 eye=viewer.position;
             float depth=OceanRenderer.Active.Settings.waterLevel-eye.y;
-            if (!s.Eligible(depth)) return false;
+            if (!manual && !s.Eligible(depth)) return false;
             for(int attempt=0;attempt<7;attempt++)
             {
                 float bearing=viewer.eulerAngles.y+Random.Range(33f,87f)*(attempt%2==0 ? 1:-1);
@@ -76,7 +78,7 @@ namespace BelowTheSurface.Multiplayer
                     center=eye+Quaternion.Euler(0,viewer.eulerAngles.y,0)*Vector3.forward*Mathf.Min(10,s.sightRange*.53f) };
                 // Validate the detour against the bed before sharing the route.
                 course.center=course.SafeCenter(s);
-                if (!Seafloor.FitCourse(ref course,s,depth)) continue;
+                if (!Seafloor.FitCourse(ref course,s,depth,manual)) continue;
                 Vector3 entry=course.Point(s,0);
                 bool exposed=false;
                 foreach(var pair in peers)
@@ -87,7 +89,7 @@ namespace BelowTheSurface.Multiplayer
                         (offset.magnitude<55 && Vector3.Dot(offset.normalized,view.forward)>.48f))
                     { exposed=true; break; }
                 }
-                if (exposed) continue;
+                if (!manual && exposed) continue;
                 migration=course;
                 returns[s.Rig]=now+s.duration+s.cooldown;
                 if (s.companions>0) school.ReefSchool(entry,course.Facing(s,0),s.companions,now+s.duration);

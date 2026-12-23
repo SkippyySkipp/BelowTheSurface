@@ -18,25 +18,27 @@ namespace BelowTheSurface.Multiplayer
         static bool SafeWater(Diver d)=>d.concealed || DivingBell.Sheltered(d.Motor.View.position) || d.Motor.OnDeck;
         internal static int MimicLimit(int divers)=>divers switch {1=>5,2=>7,3=>10,_=>12};
 
+        [SerializeField,Min(30)] float deepSongDepth=135;
+        bool deepSong,hadGale;
         void StormSearch()
         {
-            if(!OceanRenderer.Gale)
+            bool gale=OceanRenderer.Gale;
+            if(!gale && hadGale)
             {
-                if(checkWaterAt==0) return;
-                checkWaterAt=0;
                 entered.Clear();
                 foreach(var p in peers.Values) p.Diver.counted=p.Diver.due=false;
-                return;
             }
+            if(gale!=hadGale)checkWaterAt=0;
+            hadGale=gale;
             if(Time.time<checkWaterAt) return;
-            checkWaterAt=Time.time+.25f;
+            checkWaterAt=Time.time+(gale?.25f:1);
             int candidate=0,priority=0;
             foreach(var pair in peers)
             {
                 var d=pair.Value.Diver;
                 if(!d.Profile.Boat || d.Health.IsDead || d.Motor.Carried || d.Motor.Carrying || Protected(d)) continue;
                 bool wet=Diving(d) && !SafeWater(d);
-                if(wet && !d.counted && !d.Profile.Expedition.mimicSeen)
+                if(gale && wet && !d.counted && !d.Profile.Expedition.mimicSeen)
                 {
                     d.counted=true;
                     if(entered.Add(pair.Value.Identity??"solo")) d.Profile.RecordStorm(false);
@@ -45,12 +47,13 @@ namespace BelowTheSurface.Multiplayer
                 }
                 if(dive.phase!=Hunt.Away || Time.time<nextStalker) continue;
                 bool window=d.Profile.Boat.HasBell && d.Profile.Boat.Bell.Out && DivingBell.Dry(d.Motor.View.position);
-                if(d.due && !d.Profile.Expedition.mimicSeen && (wet || window))
+                if(gale && d.due && !d.Profile.Expedition.mimicSeen && (wet || window))
                 {
                     int score=2+d.Profile.Expedition.storms;
                     if(score>priority) { candidate=pair.Key; priority=score; }
                 }
                 if(priority>0 || !wet || Time.time<nextVoice || d.Vitals.DepthMeters<3 || d.Profile.Learning) continue;
+                if(d.zone>=0 || !gale && d.Vitals.DepthMeters<deepSongDepth)continue;
                 bool alone=true;
                 foreach(var neighbour in peers)
                     if(neighbour.Key!=pair.Key && Diving(neighbour.Value.Diver) &&
@@ -61,10 +64,12 @@ namespace BelowTheSurface.Multiplayer
             bool mimic=priority>1;
             if(!mimic)
             {
-                nextVoice=Time.time+8;
+                nextVoice=Time.time+(gale?8:22);
                 var sea=OceanRenderer.Active;
                 float hour=Mathf.Repeat(9+sea.SolarSeconds/50,24);
-                if(Random.value>(hour<6 || hour>18?nightChance:sirenChance)*(sea.Front==4?1.8f:1)) return;
+                float deep=Mathf.InverseLerp(deepSongDepth-50,deepSongDepth+140,peers[candidate].Diver.Vitals.DepthMeters);
+                float chance=(hour<6 || hour>18?nightChance:sirenChance);
+                if(Random.value>(gale?chance*(sea.Front==4?1.8f:1)+.145f*deep:chance*(.46f+.49f*deep))) return;
             }
             var target=peers[candidate].Diver;
             var eye=target.Motor.View;
@@ -83,6 +88,7 @@ namespace BelowTheSurface.Multiplayer
             wounds=0;
             finishedMimic=false;
             dive.anglerHit=false;
+            deepSong=!gale;
             dive.hunter=mimic?Hunter.Mimic:Hunter.Siren;
             dive.shark=point;
             dive.direction=(eye.position-point).normalized;
@@ -101,7 +107,7 @@ namespace BelowTheSurface.Multiplayer
         void StormPursuit(float dt)
         {
             bool mimic=dive.hunter==Hunter.Mimic;
-            if(!OceanRenderer.Gale || !peers.TryGetValue(dive.target,out var prey) ||
+            if((!forcedHunt && !OceanRenderer.Gale && (mimic || !deepSong)) || !peers.TryGetValue(dive.target,out var prey) ||
                 mimic && !peers.ContainsKey(dive.mimicId))
             {
                 Retreat(-dive.direction);
@@ -110,7 +116,7 @@ namespace BelowTheSurface.Multiplayer
             var d=prey.Diver;
             var eye=d.Motor.View;
             bool glass=mimic && atGlass && DivingBell.Dry(eye.position) && d.Profile.Boat.Bell.Out;
-            if(Protected(d) || d.Health.IsDead || d.Motor.Carried || (!glass && (!Diving(d) || SafeWater(d))))
+            if((deepSong && d.Vitals.DepthMeters<deepSongDepth-30) || Protected(d) || d.Health.IsDead || d.Motor.Carried || (!glass && (!Diving(d) || SafeWater(d))))
             {
                 Retreat(-dive.direction);
                 return;
@@ -132,7 +138,7 @@ namespace BelowTheSurface.Multiplayer
             float range=delta.magnitude;
             bool starter=d.Profile.Boat.HullTier<=1;
             dive.direction=Vector3.RotateTowards(dive.direction,delta.normalized,dt*3,0);
-            if(range>24 || (starter && (!mimic && Vector3.Dot(eye.forward,-delta.normalized)>.86f || range<5)))
+            if(range>24 || (!forcedHunt && starter && (!mimic && Vector3.Dot(eye.forward,-delta.normalized)>.86f || range<5)))
             {
                 Retreat(-dive.direction);
                 return;

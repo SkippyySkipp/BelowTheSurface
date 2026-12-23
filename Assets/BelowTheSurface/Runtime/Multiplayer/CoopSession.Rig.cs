@@ -13,12 +13,14 @@ namespace BelowTheSurface.Multiplayer
         {
             internal readonly BoatPrefab boat;
             internal readonly Rigidbody hull;
+            internal readonly BoatController controller;
             internal readonly Dictionary<int,Peer> members = new(4);
             internal int target, reserved;
             internal Crew(BoatPrefab vessel)
             {
                 boat = vessel;
                 hull = vessel.GetComponent<Rigidbody>();
+                controller = vessel.GetComponent<BoatController>();
             }
 
             private Transform drum, anchorHead;

@@ -18,6 +18,8 @@ namespace BelowTheSurface.Player
         [SerializeField] private UnityEvent oxygenDepleted;
 
         internal float ClosedCircuitDepth = float.PositiveInfinity;
+        private Inventory.FishingProfile pressure;
+        [SerializeField, Min(0)] float crushTankFraction=.072f;
         internal float OxygenEfficiency = 1;
         internal bool UnlimitedOxygen { get; set; }
         internal float DrainRate => underwaterDrainPerSecond / Mathf.Max(.1f, OxygenEfficiency);
@@ -54,6 +56,7 @@ namespace BelowTheSurface.Player
 
         private void Awake()
         {
+            pressure=GetComponent<Inventory.FishingProfile>();
             Oxygen = MaximumOxygen;
             if (breathingPoint == null && Camera.main != null)
                 breathingPoint = Camera.main.transform;
@@ -84,6 +87,8 @@ namespace BelowTheSurface.Player
             {
                 submergedTime += Time.deltaTime;
                 if (UnlimitedOxygen) Oxygen = MaximumOxygen;
+                else if (pressure && pressure.OverLimit)
+                    Oxygen=Mathf.Max(0,Oxygen-CrushLoss(pressure.Fracture)*Time.deltaTime);
                 else if (submergedTime > underwaterGraceSeconds && DepthMeters < ClosedCircuitDepth)
                     Oxygen = Mathf.Max(0f, Oxygen - DrainRate * Time.deltaTime);
             }
@@ -105,7 +110,11 @@ namespace BelowTheSurface.Player
         public void Configure(Transform newBreathingPoint)
         {
             breathingPoint = newBreathingPoint;
+            pressure=GetComponent<Inventory.FishingProfile>();
         }
+
+        internal float CrushLoss(float fracture) => Mathf.Max(DrainRate*2.5f,
+            MaximumOxygen*crushTankFraction*(1+Mathf.Clamp01(fracture)));
 
         public void RefillOxygen()
         {

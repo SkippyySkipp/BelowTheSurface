@@ -17,6 +17,8 @@ namespace BelowTheSurface.Ocean
         private float darkness, tremor, impact, shakeScale, nextBeat;
         private Hunt previous;
         private float flinch, blackout;
+        internal Vector4 Perception { get; set; }
+        internal float LunarDread { get; set; }
         private bool hitPlayed;
         internal void Startle(float amount) => flinch = Mathf.Clamp01(amount);
         private int updated = -1;
@@ -74,7 +76,10 @@ namespace BelowTheSurface.Ocean
                 tremor = Mathf.MoveTowards(tremor,0,Time.deltaTime*speed*2);
                 impact = Mathf.MoveTowards(impact,0,Time.deltaTime*speed);
             }
-            if (darkness <= 0 && impact <= 0 && blackout <= 0) return;
+            if (darkness <= 0 && impact <= 0 && blackout <= 0 && LunarDread<=0 &&
+                Perception.x<=0 && Perception.z<=0) return;
+            veil.SetVector("_Perception",Perception);
+            veil.SetFloat("_Dread",LunarDread);
             veil.SetFloat("_Blackout",Mathf.SmoothStep(0,1,blackout/1.1f));
             veil.SetFloat("_Veil",darkness);
             veil.SetFloat("_Impact",impact*impact);
@@ -115,7 +120,8 @@ namespace BelowTheSurface.Ocean
             RenderPipelineManager.beginCameraRendering -= BeforeRender;
             RenderPipelineManager.endCameraRendering -= AfterRender;
             AfterRender(default,eye);
-            darkness = tremor = impact = flinch = blackout = 0;
+            Perception=Vector4.zero;
+            darkness = tremor = impact = flinch = blackout = LunarDread = 0;
             hitPlayed = false;
             previous = Hunt.Away;
         }

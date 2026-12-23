@@ -50,7 +50,7 @@ namespace BelowTheSurface.Ocean
             palette = Swatches(Colours);
             var emission = (Color32[])Colours.Clone();
             for (int i = 0; i < (int)Paint.Cyan; i++)
-                emission[i] = (Color)emission[i] * (i == (int)Paint.Fang ? .36f : .54f);
+                emission[i] = Color.black;
             glow = Swatches(emission);
             skin = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "Deep predator" };
             skin.SetTexture("_BaseMap", palette);
@@ -84,7 +84,7 @@ namespace BelowTheSurface.Ocean
             spill.range = 4.2f;
         }
 
-        internal void Pose(bool angler, bool threatening, bool rushing, Camera observer)
+        internal void Pose(bool angler, bool threatening, bool rushing, Camera observer, float mirage = -1)
         {
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             if (!body) BuildRig();
@@ -121,7 +121,7 @@ namespace BelowTheSurface.Ocean
             joints[Jaw].localRotation = Quaternion.Euler(4 + (angler ? 39 : 38) * gape + 3 * Mathf.Sin(phase), 0, 0);
             if (!angler)
             {
-                skin.SetColor("_EmissionColor", Color.white * (1.5f + gape + .25f * Mathf.Cos(phase)));
+                skin.SetColor("_EmissionColor", Color.white * (.26f + .25f * gape + .06f * Mathf.Cos(phase)));
                 return;
             }
             joints[Lure].localRotation = Quaternion.Euler(7*Mathf.Sin(phase)-16*gape, 0, 9*Mathf.Cos(.75f*phase));
@@ -129,6 +129,18 @@ namespace BelowTheSurface.Ocean
             float reveal = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.64f,2.57f,approach));
             if (threatening) reveal = Mathf.Max(reveal,Mathf.Clamp01(gape*2));
             abyss.SetFloat("_Reveal",reveal);
+            abyss.SetFloat("_Mirage",mirage);
+            if (mirage>=0)
+            {
+                // A local apparition. No bait duplicate, light cast on the scene, or hitbox.
+                if(lureFish.root.gameObject.activeSelf) lureFish.root.gameObject.SetActive(false);
+                spill.enabled=false;
+                abyss.SetFloat("_Pulse",.45f+.24f*mirage);
+                abyss.SetFloat("_Threat",gape);
+                abyss.SetFloat("_Reveal",mirage);
+                abyss.SetVector("_Bulb",bulb.position);
+                return;
+            }
             // Only a luminous pattern on the esca. Never add a catch or a second hitbox.
             bool tempting = reveal < .99f;
             if (lureFish.root.gameObject.activeSelf != tempting) lureFish.root.gameObject.SetActive(tempting);

@@ -10,7 +10,7 @@ namespace BelowTheSurface.Multiplayer
     {
         readonly VisualElement board;
         readonly Label hint, title, clock, teams, other, goal;
-        readonly Row[] rows = new Row[4];
+        readonly Row[] rows = new Row[CoopSession.Capacity];
         string last;
 
         internal RaceStandings(VisualElement hud)

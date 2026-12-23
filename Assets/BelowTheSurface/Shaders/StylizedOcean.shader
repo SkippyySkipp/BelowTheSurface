@@ -51,6 +51,60 @@ Shader "BelowTheSurface/StylizedOcean"
             SAMPLER(sampler_BreakerFoam);
             float4 _BTS_SurfaceLight; // day, dusk, storm, cycle active
             float3 _BTS_SkyTint;
+            float4 _PelagicWeather, _IceHulls[6], _IceTiming;
+            TEXTURE2D(_IceCrossings);
+
+            float brokenIce(float2 p, float ragged, float clock, int last)
+            {
+                float openWater=0;
+                int cell=(int)floor(p.y*_IceTiming.x);
+                int column=cell & (int)_IceTiming.y;
+                [loop] for(int lane=0;lane<=last;lane++)
+                {
+                    float4 hull=_IceHulls[lane];
+                    if(hull.y<=0 || p.y>hull.w+.44)continue;
+                    // The bow splits the ice at the waterline. An anchored
+                    // boat displaces just its own outline, never a full lane.
+                    float bowDistance=hull.w-p.y;
+                    float sternDistance=p.y-hull.z;
+                    float taper=saturate(bowDistance/max(.1,(hull.w-hull.z)*.39));
+                    float extent=(hull.y+.92)*sqrt(taper*(2-taper));
+                    float side=extent-abs(p.x-hull.x);
+                    float margin=min(side,min(bowDistance+.04,sternDistance+.54));
+                    float cut=smoothstep(-.38,.31,margin+ragged);
+                    openWater=max(openWater,cut);
+
+                    if(sternDistance>.5 || sternDistance< -_IceTiming.w)continue;
+                    float4 mark=LOAD_TEXTURE2D(_IceCrossings,int2(column,lane));
+                    if(mark.y<=0 || mark.z!=cell)continue;
+                    float age=(clock-mark.w)*_IceTiming.z;
+                    if(age<0 || age>=1)continue;
+                    // The margins crust first, then smaller islands meet
+                    // across the middle. Water remains clear by the stern.
+                    float healed=smoothstep(.09,1,age);
+                    float width=(mark.y+.92)*(1-.83*healed);
+                    float iceEdge=width-abs(p.x-mark.x)+ragged*(1+healed);
+                    float opening=smoothstep(-.38,.31,iceEdge)*(1-healed*healed);
+                    openWater=max(openWater,opening);
+                }
+                return openWater;
+            }
+            float2 floe(float2 p)
+            {
+                float2 id=floor(p), f=frac(p);
+                float2 d=8;
+                [unroll] for(int j=-1;j<=1;j++)
+                [unroll] for(int i=-1;i<=1;i++)
+                {
+                    float2 g=float2(i,j);
+                    float3 h=frac((id+g).xyx*float3(.1031,.1030,.0973));
+                    h+=dot(h,h.yzx+33.33);
+                    float2 a=g+.12+.76*frac((h.xx+h.yz)*h.zy)-f;
+                    float q=dot(a,a);
+                    d=float2(min(q,d.x),min(d.y,max(q,d.x)));
+                }
+                return float2(d.y-d.x,d.x);
+            }
             #include "PolarLight.hlsl"
             TEXTURE2D(_BTS_Banks);
             SAMPLER(sampler_BTS_Banks);
@@ -60,8 +114,8 @@ Shader "BelowTheSurface/StylizedOcean"
             float4 _DiveSun;
             float _BTS_DiveLight;
             float4x4 _CockpitWorldToLocal;
-            float4 _FleetHull, _OtherHull, _ThirdHull, _FourthHull;
-            float4x4 _OtherWorldToLocal, _ThirdWorldToLocal, _FourthWorldToLocal;
+            float4 _FleetHull, _OtherHull, _ThirdHull, _FourthHull, _FifthHull, _SixthHull;
+            float4x4 _OtherWorldToLocal, _ThirdWorldToLocal, _FourthWorldToLocal, _FifthWorldToLocal, _SixthWorldToLocal;
             float _TwoVessels;
             // Packed once per frame by OceanRenderer using the buoyancy spectrum.
             float4 _WaveShape[8];  // direction, amplitude, wavenumber
@@ -244,6 +298,10 @@ Shader "BelowTheSurface/StylizedOcean"
                     ClipDeck(mul(_ThirdWorldToLocal, float4(input.positionWS, 1)), _ThirdHull);
                 if (_TwoVessels > 2.5)
                     ClipDeck(mul(_FourthWorldToLocal, float4(input.positionWS, 1)), _FourthHull);
+                if (_TwoVessels > 3.5)
+                    ClipDeck(mul(_FifthWorldToLocal, float4(input.positionWS, 1)), _FifthHull);
+                if (_TwoVessels > 4.5)
+                    ClipDeck(mul(_SixthWorldToLocal, float4(input.positionWS, 1)), _SixthHull);
                 float3 toEye = GetCameraPositionWS() - input.positionWS;
                 float eyeDistance = length(toEye);
                 half3 viewDir = toEye / max(0.001, eyeDistance);
@@ -391,9 +449,26 @@ Shader "BelowTheSurface/StylizedOcean"
                 half3 haze = lerp(half3(0.38h, 0.61h, 0.72h), unity_FogColor.rgb, 0.28h);
                 haze = lerp(haze,_BTS_SkyTint,cycle);
                 color = lerp(color, haze, 0.68h * smoothstep(75, 720 - 515*gale, eyeDistance));
+                half frost=0;
+                [branch] if(_PelagicWeather.x>.001)
+                {
+                    float2 fracture=floe(xz*.21+.057*sin(xz.yx*1.7)+.06*grain);
+                    float2 chip=floe(xz*1.49+.12*sin(xz.yx*4));
+                    float fissure=fracture.x+.035*(grain-.45);
+                    float scuff=exp2(-chip.x*33)*(1-smoothstep(17,68,eyeDistance));
+                    float shelf=smoothstep(.02,.066,fissure);
+                    float ragged=.44*(.5-grain)+.34*(.24-saturate(fracture.x))+.12*(.25-saturate(chip.x));
+                    float edge=1-brokenIce(xz,ragged,_OceanTime,(int)_TwoVessels);
+                    frost=_PelagicWeather.x*edge*lerp(shelf,.91,smoothstep(65,159,eyeDistance));
+                    float crystal=saturate(.31+.39*grain+.24*fracture.y+.21*scuff+.28*exp2(-fissure*15));
+                    float3 ice=lerp(float3(.125,.36,.47),float3(.93,1,1.07),crystal);
+                    ice*=sqrt(illumination)*(.91+.19*cells.r);
+                    color=lerp(color,ice,frost);
+                }
                 color = MixFog(color, input.fogFactor);
+                color=lerp(color,haze,1-exp2(-eyeDistance*eyeDistance*.00145*_PelagicWeather.z*_PelagicWeather.z));
                 half alpha = lerp(_SurfaceParams.x, 1.0h, saturate(0.90h * (1 - shallow) + fresnel + foam));
-                return half4(color, alpha);
+                return half4(color, max(alpha,frost));
             }
             ENDHLSL
         }
