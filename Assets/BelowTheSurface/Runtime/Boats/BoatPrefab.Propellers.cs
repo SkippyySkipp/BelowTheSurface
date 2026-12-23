@@ -108,6 +108,7 @@ namespace BelowTheSurface.Boats
         // Replicas already interpolate translation. No per-blade network messages.
         void LateUpdate()
         {
+            if (HeadlessHull) return;
             int count=Installed;
             if (count!=fitted || stern!=HullTier) FitDrives(count);
             if (fitted==0 || Time.deltaTime<=0) return;

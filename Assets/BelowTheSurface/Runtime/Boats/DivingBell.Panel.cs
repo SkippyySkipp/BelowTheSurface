@@ -231,14 +231,19 @@ namespace BelowTheSurface.Boats
             if (!station || previousHull != boat.HullTier)
             {
                 if (station) Object.Destroy(station.gameObject);
-                BuildConsole(boat);
+                if (Headless)
+                {
+                    station = new GameObject("Nautilus lift control target").transform;
+                    station.SetParent(boat.transform, false);
+                }
+                else BuildConsole(boat);
                 var mount=boat.transform.Find("Deck and hull/Stores");
                 station.localPosition=boat.transform.InverseTransformPoint(mount.position)+new Vector3(0,.79f,.024f);
                 station.localRotation=Quaternion.Euler(0,158,0);
                 previousHull=boat.HullTier;
                 nextRefresh=0;
             }
-            if (Time.time < nextRefresh) return;
+            if (Headless || Time.time < nextRefresh) return;
             nextRefresh=Time.time+.2f;
             float rating=boat.PressureRating;
             dial.localRotation=Quaternion.Euler(0,0,132-264*Mathf.Clamp01(SetPoint/rating));

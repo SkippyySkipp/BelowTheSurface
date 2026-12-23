@@ -74,7 +74,11 @@ namespace BelowTheSurface.Multiplayer
             catch (Exception exception)
             {
                 if (!stop.IsCancellationRequested || exception is not OperationCanceledException)
-                    Error ??= exception is OperationCanceledException ? "The server took too long to respond." : exception.Message;
+                {
+                    string detail = exception.GetBaseException().Message;
+                    if (!string.IsNullOrEmpty(joinCode)) detail = detail.Replace(joinCode, "[redacted]");
+                    Error ??= exception is OperationCanceledException ? "The server took too long to respond." : detail;
+                }
             }
             finally { Connected = false; Finished = true; }
         }

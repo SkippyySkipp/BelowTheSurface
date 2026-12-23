@@ -314,6 +314,9 @@ namespace BelowTheSurface.Ocean
         // Keep the fractures in the animated skin pass, including procedural fish.
         private void LateUpdate()
         {
+            // Dedicated Linux players strip graphics shaders. The server still
+            // simulates HostBird in Update and replicates the resulting swoop.
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             DrawBirds();
             Shader.SetGlobalColor("_StormVeins",OceanRenderer.Gale && OceanRenderer.Active ?
                 OceanRenderer.Active.FrontColor : Color.clear);
@@ -405,6 +408,7 @@ namespace BelowTheSurface.Ocean
 
         private void Update()
         {
+            bool animate = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
             foreach (var drop in drops)
             {
                 if (!drop.body) continue;
@@ -417,7 +421,7 @@ namespace BelowTheSurface.Ocean
                         drop.body.position=safe;
                     }
                 }
-                if (!drop.stack.Item.IsFish) continue;
+                if (!animate || !drop.stack.Item.IsFish) continue;
                 float angle = Time.time * 6f + drop.id;
                 float beat = Mathf.Max(0f, Mathf.Sin(angle));
                 if (beat == 0 && Mathf.Sin(angle - Time.deltaTime * 6f) > 0)
@@ -460,7 +464,7 @@ namespace BelowTheSurface.Ocean
                     LunarPass(f,time,Time.deltaTime,ref spot,ref course);
                     spot.y = Mathf.Max(spot.y, Seafloor.Height(spot) + f.length * .55f);
                     SwimTo(f,spot,course,4);
-                    if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + f.angle), 0);
+                    if (animate && f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + f.angle), 0);
                     continue;
                 }
                 if (f.summonedUntil > 0)
@@ -587,7 +591,7 @@ namespace BelowTheSurface.Ocean
                     else position.y=Mathf.Clamp(position.y,floor,ceiling);
                 }
                 SwimTo(f,position,tangent+Vector3.up*(.15f*Mathf.Cos(time*.8f+a*3)),f.returning ? feedingSpeed : 2);
-                if (f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + a), 0);
+                if (animate && f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + a), 0);
                 if (!f.body.gameObject.activeSelf) f.body.gameObject.SetActive(true);
             }
         }

@@ -103,7 +103,12 @@ namespace BelowTheSurface.Ocean
             if(Replica)return;
             if(raid.id<0)
             {
-                if(time>raid.contact+5.5f)raid=default;
+                if(time > raid.contact + 5.5f)
+                {
+                    raid = default;
+                    if (prize) Destroy(prize.gameObject);
+                    prize = null;
+                }
                 return;
             }
             if(raid.id==0 || time<raid.contact-3.9f)return;

@@ -106,6 +106,9 @@ namespace BelowTheSurface.Boats
 
         private bool PrepareWorkDeck(int tier)
         {
+            // The dedicated build strips render-only meshes and materials.
+            // The same authored deck dimensions still drive server collisions.
+            if (HeadlessHull) return smallHull != null || BindDeck();
             if (preparedTier == tier && prepared != null) return true;
             string modelName = HullName(tier);
             var model = Resources.Load<GameObject>("Fleet/" + modelName);
@@ -131,7 +134,7 @@ namespace BelowTheSurface.Boats
             portWinch = transform.Find("Port anchor");
             rescueWinch = transform.Find("Starboard rescue winch");
             smallMask = hullVisuals.Find("WaterSeal")?.GetComponent<MeshRenderer>();
-            if (!deck || !portWinch || !rescueWinch || !smallMask) return false;
+            if (!deck || !portWinch || !rescueWinch || (!HeadlessHull && !smallMask)) return false;
             market = transform.Find("FishMarket");
             locker = deck.Find("Stores");
             bait = deck.Find("Bait barrel");
@@ -168,7 +171,7 @@ namespace BelowTheSurface.Boats
             marketBox.center = active ? new Vector3(0,.174f,0) : marketCenter;
             locker.localPosition = active ? new Vector3(1.026f,.378f,-2.53f) : lockerOrigin;
             bait.localPosition = active ? new Vector3(-1.026f,.46f,-2.53f) : baitOrigin;
-            smallMask.enabled = !active;
+            if (smallMask) smallMask.enabled = !active;
             foreach (var c in smallHull)
                 if (c.transform != locker && c.transform != bait) c.enabled = !active;
 
@@ -180,6 +183,7 @@ namespace BelowTheSurface.Boats
             livery = null;
             if (!active) return;
             workDeck = BuildDeck();
+            if (HeadlessHull) return;
             livery = new MaterialPropertyBlock();
             livery.SetColor("_Paint",Pigment(Current.paint));
             livery.SetColor("_Brightwork",Pigment(Current.trim));

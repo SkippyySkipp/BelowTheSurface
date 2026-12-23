@@ -80,9 +80,21 @@ namespace BelowTheSurface.Boats
         private readonly List<(MeshFilter filter, Mesh original, Material[] materials, MeshFilter upgrade)> hullParts = new();
         private Vector3 oldCanopyPosition, oldCanopySize;
         private int displayedHull = 1;
+        private bool headlessHullReady;
+        private static bool HeadlessHull => SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
 
         private bool PrepareHull()
         {
+            if (HeadlessHull)
+            {
+                if (!headlessHullReady && canopy)
+                {
+                    oldCanopyPosition = canopy.transform.localPosition;
+                    oldCanopySize = canopy.size;
+                }
+                headlessHullReady = true;
+                return true;
+            }
             if (hullParts.Count == 3) return true;
             if (!crownfinModel || !hullVisuals) return false;
             hullParts.Clear();
@@ -161,7 +173,7 @@ namespace BelowTheSurface.Boats
                 canopy.transform.localPosition = HasCrownfin ? new Vector3(0, 2.13f, -1.67f) : oldCanopyPosition;
                 canopy.size = HasCrownfin ? new Vector3(1.65f, .064f, 1.75f) : oldCanopySize;
             }
-            if (hullVisuals.TryGetComponent<LODGroup>(out var group)) group.RecalculateBounds();
+            if (!HeadlessHull && hullVisuals.TryGetComponent<LODGroup>(out var group)) group.RecalculateBounds();
             displayedHull = HullTier;
         }
 

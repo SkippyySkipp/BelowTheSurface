@@ -94,7 +94,7 @@ namespace BelowTheSurface.Multiplayer
             // Competitive boats and the host's home berth retain their own progression.
             // A guest may join an available permanent cooperative crew berth.
             int seat = participant.Seat;
-            if (!Race && id != 1 && origin != destination)
+            if (!Race && !(PlayerHost && id == 1) && origin != destination)
             {
                 int first = pending.crew * Seats;
                 for (int n = first; n < first + Seats; n++)

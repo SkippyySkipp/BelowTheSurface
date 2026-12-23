@@ -166,8 +166,8 @@ namespace BelowTheSurface.Multiplayer
             if (socket.Finished)
             {
                 Disconnect(steam ? socket.Error ?? "The host left the Steam session." :
-                    myId == 0 ? "Connection failed. Check the server address, join code, and available slots." :
-                    "Disconnected from the game server.");
+                    socket.Error ?? (myId == 0 ? "Connection failed. Check the server address, join code, and available slots." :
+                    "Disconnected from the game server."));
                 return;
             }
             if (myId == 0)
