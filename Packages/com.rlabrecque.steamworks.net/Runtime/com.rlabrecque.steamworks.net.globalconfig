@@ -1,0 +1,7 @@
+is_global = true
+
+# Steamworks.NET generates native interop structs, not Unity-serialized assets.
+# Keep its platform-specific ABI declarations intact.
+dotnet_diagnostic.UAC1001.severity = none
+dotnet_diagnostic.UAC1002.severity = none
+dotnet_diagnostic.UAC0008.severity = none

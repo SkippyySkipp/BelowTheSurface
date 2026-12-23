@@ -70,7 +70,7 @@ namespace BelowTheSurface.Multiplayer
         private static void FishPoint(BinaryWriter w,Vector3 p,Vector3 origin)
         {
             Vector3 cm=(p-origin)*100;
-            if (Mathf.Abs(cm.x)>32766 || Mathf.Abs(cm.y)>32766 || Mathf.Abs(cm.z)>32766)
+            if (!float.IsFinite(cm.sqrMagnitude) || Mathf.Abs(cm.x)>32766 || Mathf.Abs(cm.y)>32766 || Mathf.Abs(cm.z)>32766)
             {
                 w.Write(short.MinValue);
                 w.Put(p);

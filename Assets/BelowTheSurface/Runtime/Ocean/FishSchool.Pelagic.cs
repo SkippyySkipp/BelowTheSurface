@@ -107,7 +107,11 @@ namespace BelowTheSurface.Ocean
             while (extraBands < population - 1)
             {
                 extraBands++;
+                int first = school.Count;
                 AddPelagicSlots(extraBands+1);
+                // Joining players append swimmers after Awake's habitat assignment.
+                // Give those slots a nonzero orbit before the first swimming update.
+                AssignHabitats(first);
             }
             if (!Replica)
                 foreach (var fish in school)

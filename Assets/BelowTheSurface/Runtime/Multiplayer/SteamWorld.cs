@@ -9,6 +9,8 @@ namespace BelowTheSurface.Multiplayer
 {
     // Independent, disposable snapshots. Only public world data goes on this channel.
     // Keep the Steam lobby protocol in sync with this layout. LAN and Render still use JSON.
+    // Thread-local encoder buffers can be reused between sessions; packet content is overwritten.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     internal static partial class SteamWorld
     {
         internal const byte Tag = 0xfe;
@@ -329,6 +331,7 @@ namespace BelowTheSurface.Multiplayer
                     !float.IsFinite(f.length*f.length) || f.length<=0) throw new InvalidDataException();
             foreach(var drop in s.drops)
                 if(!float.IsFinite(drop.length*drop.length) || drop.length<0)throw new InvalidDataException();
+            if (!s.HasValidGeometry()) throw new InvalidDataException("Invalid world geometry");
             return s;
         }
     }

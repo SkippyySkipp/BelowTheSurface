@@ -23,7 +23,7 @@ namespace BelowTheSurface.Multiplayer
             internal float yaw,pitch,move,fall,phase;
             internal byte flags;
             internal bool Has(byte mask)=>(flags & mask)!=0;
-            internal bool Valid => sequence>0 && float.IsFinite(point.sqrMagnitude) &&
+            internal bool Valid => sequence>0 && WorldState.ValidPoint(point) &&
                 velocity.sqrMagnitude<=250*250 && Mathf.Abs(yaw)<=361 && Mathf.Abs(pitch)<=90 &&
                 Mathf.Abs(fall)<=250 && move is >=0 and <=1.5f &&
                 !(Has(Riding) && Has(Swimming)) &&

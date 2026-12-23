@@ -9,6 +9,8 @@ using UnityEngine.SceneManagement;
 
 namespace BelowTheSurface.Multiplayer
 {
+    // Steam callback teardown and native shutdown are owned by OnDestroy.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     [DefaultExecutionOrder(-100)]
     internal sealed partial class SteamDiveLobby : MonoBehaviour
     {

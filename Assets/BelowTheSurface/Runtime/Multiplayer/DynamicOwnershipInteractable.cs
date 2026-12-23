@@ -163,7 +163,7 @@ namespace BelowTheSurface.Multiplayer
         internal static bool Allowed(Vector3 previous,Vector3 p,Quaternion q,float speed,float maxSpeed,float distance)
         {
             float norm=Quaternion.Dot(q,q);
-            return float.IsFinite(p.sqrMagnitude) && norm is >.99f and <1.01f &&
+            return WorldState.ValidPoint(p) && norm is >.99f and <1.01f &&
                 speed>=0 && speed<=maxSpeed && Mathf.Abs(p.x-previous.x)<.06f &&
                 p.z>=previous.z-.001f && p.z-previous.z<=distance &&
                 Mathf.Abs(p.y-previous.y)<3 && Vector3.Dot(q*Vector3.up,Vector3.up)>.77f;

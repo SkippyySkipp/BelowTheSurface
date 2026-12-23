@@ -3,9 +3,10 @@ using UnityEngine.UI;
 
 namespace BelowTheSurface.Player
 {
-    internal static class InteractionText
+    internal static partial class InteractionText
     {
         private static readonly Color32 Edge = new(9, 11, 17, 255);
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
         private static Font fredoka;
         private static Font Face => fredoka ? fredoka : fredoka = Resources.Load<Font>("FredokaOne-Regular");
 
@@ -30,6 +31,7 @@ namespace BelowTheSurface.Player
         }
 
         // Co-op tags and key hints are drawn by OnGUI, outside the HUD canvas.
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
         private static GUIStyle tag;
         public static void Draw(Rect rect, string text, bool left = false)
         {

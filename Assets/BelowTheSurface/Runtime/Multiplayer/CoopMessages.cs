@@ -104,6 +104,50 @@ namespace BelowTheSurface.Multiplayer
         public CoopSession.DiveState dive;
         public FishSchool.FishPose[] fish;
         public FishSchool.DropPose[] drops;
+
+        // Unity's physics and culling operate in single-precision world space.
+        // Reject corrupt coordinates before they reach transforms or mesh scales.
+        internal static bool ValidPoint(Vector3 point) => point.sqrMagnitude < 1e12f;
+        static bool ValidRotation(Quaternion rotation) => Quaternion.Dot(rotation, rotation) is > .95f and < 1.05f;
+
+        static bool ValidVessel(VesselState vessel) => vessel != null &&
+            ValidPoint(vessel.boatPoint) && ValidPoint(vessel.anchorBottom) && ValidRotation(vessel.boatRotation) &&
+            vessel.anchorDown is >= 0 and <= 1 && vessel.bellDepth is >= 0 and < 1e6f &&
+            vessel.bellTarget is >= 0 and < 1e6f &&
+            float.IsFinite(vessel.ingress + vessel.progress + vessel.bellLock.inner + vessel.bellLock.outer + vessel.bellLock.water);
+
+        internal bool HasValidGeometry()
+        {
+            if (LastBoat < 0 || LastBoat >= CoopSession.Capacity || !ValidVessel(this) ||
+                !float.IsFinite(time + weatherStart + solarOffset + stormStrength + boltAt) || !ValidPoint(bolt) ||
+                divers == null || fish == null || drops == null || dive == null ||
+                !ValidPoint(dive.shark) || !ValidPoint(dive.direction)) return false;
+            for (int n = 1; n <= LastBoat; n++)
+                if (!ValidVessel(Vessel(n))) return false;
+            foreach (var diver in divers)
+                if (!ValidPoint(diver.point) || !ValidPoint(diver.velocity) || !ValidPoint(diver.grip) ||
+                    !ValidPoint(diver.spearPoint) || !ValidPoint(diver.spearDir) ||
+                    !float.IsFinite(diver.yaw + diver.pitch + diver.movement + diver.fallSpeed + diver.groundedAge +
+                        diver.jumpAge + diver.climbPhase + diver.vacuumSpeed + diver.oxygen + diver.depth + diver.health)) return false;
+            foreach (var swimmer in fish)
+                if (!ValidPoint(swimmer.point) || !float.IsFinite(swimmer.yaw) || !FishSchool.ValidLength(swimmer.length)) return false;
+            foreach (var drop in drops)
+                if (!ValidPoint(drop.point) || !ValidRotation(drop.rotation) ||
+                    (drop.length != 0 && !FishSchool.ValidLength(drop.length))) return false;
+            if (visitor != 0 && !ValidPoint(visitCenter)) return false;
+            if (bird.id != 0 && (!ValidPoint(bird.point) || !float.IsFinite(bird.contact))) return false;
+            if (!string.IsNullOrEmpty(migration.id) && (!ValidPoint(migration.center) ||
+                !float.IsFinite(migration.start + migration.bearing + migration.curl))) return false;
+            if (tide.serial != 0 && (!ValidPoint(tide.center) || !float.IsFinite(tide.start + tide.seconds + tide.yaw))) return false;
+            if (tide.sites != null)
+                foreach (var site in tide.sites) if (!ValidPoint(site)) return false;
+            if (guardians != null)
+                foreach (var guardian in guardians)
+                    if (!ValidPoint(guardian.position) || !(guardian.forward.sqrMagnitude is > .95f and < 1.05f)) return false;
+            if (dive.pearls != null)
+                foreach (var pearl in dive.pearls) if (!ValidPoint(pearl)) return false;
+            return true;
+        }
     }
 
     [Serializable] internal sealed class CoopState : WorldState

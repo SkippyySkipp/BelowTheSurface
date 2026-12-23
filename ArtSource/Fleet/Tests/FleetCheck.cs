@@ -224,8 +224,11 @@ public class FleetCheck : MonoBehaviour
             Check(roster.Count==id && main.Divers==id,"roster "+id);
             Check((Read(session,"secondary")!=null)==(id>3),"second launch "+id);
             Check(main.HullCost(2)==Mathf.CeilToInt(baseHull*(100+15*(id-1))/100f) && main.Cost(1,host.Cargo)==personal,"only shared costs "+id);
-            Check(((IList)Read(school,"school")).Count>baseFish,"fish growth "+id);
-            baseFish=((IList)Read(school,"school")).Count;
+            var swimmers = (IList)Read(school,"school");
+            Check(swimmers.Count>baseFish,"fish growth "+id);
+            for (int n = baseFish; n < swimmers.Count; n++)
+                Check((float)Read(swimmers[n],"orbit") > 0, "new multiplayer swimmer has a valid orbit");
+            baseFish=swimmers.Count;
             if(id==4)
             {
                 Call(session,"UpdateCrews");
@@ -393,6 +396,7 @@ public class FleetCheck : MonoBehaviour
         Call(session,"LateUpdate");
         Call(session,"PublishWorld");
         var snapshot=wire.last;
+        Check(snapshot.fish.All(f => WorldState.ValidPoint(f.point)), "multiplayer fish positions are finite");
         var encoded=SteamWorld.Encode(snapshot);
         var decoded=SteamWorld.Decode(encoded,encoded.Length);
         var invalid=SteamWorld.Decode(encoded,encoded.Length);
@@ -405,6 +409,28 @@ public class FleetCheck : MonoBehaviour
         }
         catch(System.IO.InvalidDataException){rejectedBounds=true;}
         Check(rejectedBounds,"non-finite predator position rejected before rendering");
+        foreach (var corrupt in new System.Action<CoopState>[] {
+            s => s.boatPoint = Vector3.forward * 1e15f,
+            s => s.boatRotation = new Quaternion(0, 0, 0, 0),
+            s => s.bellDepth = float.PositiveInfinity,
+            s => s.anchorDown = float.NaN,
+            s => s.fish = new[] { new FishSchool.FishPose { point = new Vector3(float.NaN, 0, 0), length = .5f } },
+            s => s.fish = new[] { new FishSchool.FishPose { length = 1e12f } },
+            s => s.drops = new[] { new FishSchool.DropPose { species = "", length = 1e12f, rotation = Quaternion.identity } }
+        })
+        {
+            invalid = SteamWorld.Decode(encoded, encoded.Length);
+            corrupt(invalid);
+            Check(!invalid.HasValidGeometry(), "invalid world geometry rejected on JSON path");
+            rejectedBounds = false;
+            try
+            {
+                var packet = SteamWorld.Encode(invalid);
+                SteamWorld.Decode(packet, packet.Length);
+            }
+            catch (System.IO.InvalidDataException) { rejectedBounds = true; }
+            Check(rejectedBounds, "invalid world geometry rejected on binary path");
+        }
         var compressed=SteamWorld.Pack(encoded);
         Debug.Log("FLEET compressed "+encoded.Length+" to "+compressed.Length);
         var unpacked=SteamWorld.Decode(compressed,compressed.Length);

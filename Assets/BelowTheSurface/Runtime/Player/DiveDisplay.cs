@@ -7,6 +7,7 @@ using UnityEngine.SceneManagement;
 namespace BelowTheSurface.Player
 {
     // Own the runtime pipeline copy so changing quality never edits project assets.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     internal sealed partial class DiveDisplay : MonoBehaviour
     {
         internal static int SaveSlot { get; set; }
@@ -15,6 +16,17 @@ namespace BelowTheSurface.Player
         internal static string SessionCode { get; set; }
         internal static string SessionError { get; set; }
         internal static string PendingBetaCode { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSessionState()
+        {
+            SaveSlot = 0;
+            GuestConnection = null;
+            SessionCode = null;
+            SessionError = null;
+            PendingBetaCode = null;
+            Active = null;
+        }
         internal static string SlotRoot(int slot) => "BelowTheSurface.Expedition.v1." + slot;
         internal static string SlotKey(int slot) => SlotRoot(slot) + PlayerPrefs.GetString(SlotRoot(slot) + ".generation", "");
 

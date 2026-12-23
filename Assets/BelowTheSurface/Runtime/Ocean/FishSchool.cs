@@ -259,13 +259,14 @@ namespace BelowTheSurface.Ocean
             }
         }
 
-        private void AssignHabitats()
+        private void AssignHabitats(int first = 0)
         {
             // Carry fractional quotas across zones. Odd counts alternate the extra fish.
             float quota = 0;
             foreach (var zone in zones)
-                foreach (var fish in school)
+                for (int i = first; i < school.Count; i++)
                 {
+                    var fish = school[i];
                     if (fish.zone != zone) continue;
                     quota += kelpShare;
                     fish.kelp = quota >= 1;
@@ -848,8 +849,16 @@ namespace BelowTheSurface.Ocean
             }
         }
 
-        private static float DropLength(InventorySlot stack) =>
-            stack.Catches.Count > 0 ? stack.Catches[0].length : 0;
+        // Fish models use metres as their scale. Even the largest catch is well below
+        // this bound; a corrupt saved length must never create an enormous renderer.
+        internal static bool ValidLength(float length) => length is > 0 and <= 100;
+
+        private static float DropLength(InventorySlot stack)
+        {
+            if (stack.Catches.Count == 0) return 0;
+            float length = stack.Catches[0].length;
+            return ValidLength(length) ? length : .45f;
+        }
 
         private void SpawnDrop(InventorySlot stack, Vector3 point, Quaternion rotation, Transform parent)
         {

@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace BelowTheSurface.Multiplayer
 {
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     internal sealed class SteamDiveChannel : IDiveChannel, IRelayPipe
     {
         internal static readonly UTF8Encoding Utf8 = new(false, true);

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BelowTheSurface.Ocean
 {
     [CreateAssetMenu(menuName = "Below The Surface/Discovery catalog")]
-    public sealed class DiscoveryCatalog : ScriptableObject
+    public sealed partial class DiscoveryCatalog : ScriptableObject
     {
         [Serializable]
         public class Loot
@@ -58,6 +58,7 @@ namespace BelowTheSurface.Ocean
         public GameObject cache;
         [Range(0, 1)] public float density = .54f;
         public Entry[] entries;
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
         static DiscoveryCatalog catalog;
         public static DiscoveryCatalog Current => catalog ? catalog :
             catalog = Resources.Load<DiscoveryCatalog>("Discoveries/Atlas");

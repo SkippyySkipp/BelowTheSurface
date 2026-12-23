@@ -5,6 +5,7 @@ using System.Collections;
 namespace TMPro.Examples
 {
 
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     public class TextMeshProFloatingText : MonoBehaviour
     {
         public Font TheFont;

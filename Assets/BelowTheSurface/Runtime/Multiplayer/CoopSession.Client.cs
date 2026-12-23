@@ -14,6 +14,7 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
         private static string lastFailure;
         private readonly Dictionary<int, Diver> avatars = new();
         private CoopState world;
@@ -122,7 +123,7 @@ namespace BelowTheSurface.Multiplayer
             CoopState olderSample = null, newestSample = null;
             void QueueWorld(CoopState sample)
             {
-                if (sample == null || myId == 0) return;
+                if (sample == null || myId == 0 || !sample.HasValidGeometry()) return;
                 if (newestSample == null || sample.time > newestSample.time)
                 {
                     olderSample = newestSample;
@@ -444,7 +445,7 @@ namespace BelowTheSurface.Multiplayer
                     if (state.boatGear != null) boat.ReceiveHold(state.boatGear);
                     local.Root.GetComponent<FishingHUD>().RefreshOnline();
                     break;
-                case "world" when myId != 0: ApplyWorld(state); break;
+                case "world" when myId != 0 && state.HasValidGeometry(): ApplyWorld(state); break;
                 case "guide" when myId != 0: local.Profile.ReceiveGuide(state.guide); break;
                 case "inventory" when myId != 0: ApplyInventory(state); break;
             }

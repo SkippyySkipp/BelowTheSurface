@@ -8,6 +8,7 @@ namespace BelowTheSurface.Ocean
 
     // Entries are in permanent save order. Five unique sockets per site in the
     // diver's private ledger. The tier is the purchase that requires the hunt.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     internal sealed class LegendHunt
     {
         internal readonly Legend kind;

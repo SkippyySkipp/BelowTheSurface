@@ -10,7 +10,7 @@ namespace BelowTheSurface.Inventory
         Sonar = 5, Drive = 6, Recovery = 7, Hold = 8
     }
 
-    public sealed class EquipmentCatalog : ScriptableObject
+    public sealed partial class EquipmentCatalog : ScriptableObject
     {
         [Serializable]
         public class Tier
@@ -47,6 +47,7 @@ namespace BelowTheSurface.Inventory
         [Tooltip("Tier positions are saved ranks. Append generations to the end of a track.")]
         public Track[] tracks;
 
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
         private static EquipmentCatalog current;
         public static EquipmentCatalog Current => current ? current : current = Resources.Load<EquipmentCatalog>("ExpeditionGear");
 

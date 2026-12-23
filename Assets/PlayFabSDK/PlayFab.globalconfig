@@ -1,0 +1,7 @@
+is_global = true
+
+# Generated PlayFab request/response models use the SDK's JSON serializer.
+# Unity's scene and asset serialization rules do not apply to those DTOs.
+dotnet_diagnostic.UAC1001.severity = none
+dotnet_diagnostic.UAC1002.severity = none
+dotnet_diagnostic.UAC1015.severity = none
