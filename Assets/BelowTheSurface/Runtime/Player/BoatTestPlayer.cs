@@ -63,7 +63,7 @@ namespace BelowTheSurface.Player
         [SerializeField, Min(0f)] private float swimSpeed = 3.2f;
         internal float DriveBonus { get; set; }
         internal float FinMultiplier { get; set; } = 1f;
-        internal Vector3 Current;
+        internal Vector3 Current, LegendFlow;
         internal int DevSwimStep { get; set; }
         [SerializeField, Min(0f)] private float swimAcceleration = 8f;
         [SerializeField, Min(0f)] private float verticalSwimSpeed = 2.5f;
@@ -73,6 +73,9 @@ namespace BelowTheSurface.Player
         [Tooltip("Smaller than Enter Depth to prevent rapid state switching at the surface.")]
         [SerializeField, Min(0f)] private float swimExitDepth = 0.36f;
         [SerializeField] private bool swimInViewDirection = true;
+        [Tooltip("Depth of the swimmer's feet when holding the ascend control at the surface.")]
+        [SerializeField, Min(.1f)] private float surfaceSwimDepth = .95f;
+        private float surfaceRise;
 
         [Header("Camera and Cursor")]
         [SerializeField, Min(0.01f)] private float mouseSensitivity = 0.12f;
@@ -102,6 +105,14 @@ namespace BelowTheSurface.Player
         private float pitch;
         private float lastGroundedTime = float.NegativeInfinity;
         private float lastJumpPressedTime = float.NegativeInfinity;
+        private bool jumpHeld;
+
+        private void ReadJump(bool pressed, bool held)
+        {
+            if (pressed && !jumpHeld && !IsSwimming && !Carried)
+                lastJumpPressedTime = simulationTime;
+            jumpHeld = held;
+        }
         private Rigidbody groundPlatform;
         private Vector3 platformDelta;
         private float deckCorrection;
@@ -150,6 +161,8 @@ namespace BelowTheSurface.Player
             verticalVelocity = fallSpeed;
             lastGroundedTime = simulationTime - groundedAge;
             lastJumpPressedTime = simulationTime - jumpAge;
+            // The client will replay unacknowledged input from this snapshot.
+            jumpHeld = false;
             bootsPlanted = false;
             groundPlatform = platform;
             if (platform)
@@ -383,7 +396,7 @@ namespace BelowTheSurface.Player
             pitch = Mathf.Clamp(lookPitch, pitchLimits.x, pitchLimits.y);
             view.localRotation = Quaternion.Euler(pitch, 0, 0);
             PrepareMovement();
-            if (jump && !IsSwimming) lastJumpPressedTime = simulationTime;
+            ReadJump(jump, jump || vertical > 0);
             MoveWithInput(Vector2.ClampMagnitude(move, 1), Mathf.Clamp(vertical, -1, 1), weights);
         }
 
@@ -471,6 +484,8 @@ namespace BelowTheSurface.Player
             }
 
             float feetDepth = water.height - transform.position.y;
+            // Leave the head in air and the feet in water, even with powered fins.
+            surfaceRise = Mathf.Max(0, feetDepth - Mathf.Max(swimEnterDepth + .15f, surfaceSwimDepth));
             IsSwimming = !groundPlatform && (IsSwimming ? feetDepth > swimExitDepth : feetDepth > swimEnterDepth);
             if (IsSwimming)
             {
@@ -490,7 +505,7 @@ namespace BelowTheSurface.Player
 
         private void HandleMovement()
         {
-            Keyboard keyboard = ServerControlled ? null : Keyboard.current;
+            Keyboard keyboard = ServerControlled || !Application.isFocused ? null : Keyboard.current;
             Vector2 input = Vector2.zero;
             float vertical = 0f;
             if (!menuOpen && keyboard != null)
@@ -499,8 +514,12 @@ namespace BelowTheSurface.Player
                 input.y = (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f);
                 input = Pace(input, keyboard.shiftKey.isPressed);
                 vertical = SwimAxis(keyboard);
-                if (!IsSwimming && keyboard.spaceKey.wasPressedThisFrame)
-                    lastJumpPressedTime = Time.time;
+                ReadJump(keyboard.spaceKey.wasPressedThisFrame, keyboard.spaceKey.isPressed);
+            }
+            else
+            {
+                jumpHeld = keyboard?.spaceKey.isPressed == true;
+                lastJumpPressedTime = float.NegativeInfinity;
             }
 
             MoveWithInput(input, vertical, !menuOpen && keyboard != null && keyboard.shiftKey.isPressed);
@@ -541,8 +560,9 @@ namespace BelowTheSurface.Player
             float acceleration = IsGrounded ? groundAcceleration : airAcceleration;
             Vector3 planar = new Vector3(movementVelocity.x, 0f, movementVelocity.z);
             planar = Vector3.MoveTowards(planar, desired, acceleration * stepSeconds);
-            movementVelocity.x = planar.x;
-            movementVelocity.z = planar.z;
+            // Swimming uses a 3D velocity. Gravity and jumps own vertical movement
+            // on foot, including when a network correction puts us back on deck.
+            movementVelocity = planar;
 
             // Drop buffered jumps near the hull so they cannot fire on a deck contact.
             if (!OnDeck && IsNearBoat()) lastJumpPressedTime = float.NegativeInfinity;
@@ -724,9 +744,15 @@ namespace BelowTheSurface.Player
             // Keeping the bonus out of velocity prevents residual boost on release.
             Vector3 motion = movementVelocity * stepSeconds;
             // Riding a stream requires an active stroke. Idle divers, rescues and grabs never drift.
-            if (Current.sqrMagnitude>0 && desiredVelocity.sqrMagnitude>.01f &&
+            var flow=Current+LegendFlow;
+            if (flow.sqrMagnitude>0 && desiredVelocity.sqrMagnitude>.01f &&
                 !Boats.DivingBell.Sheltered(transform.position+Vector3.up*.8f))
-                motion+=Current*stepSeconds;
+                motion+=flow*stepSeconds;
+            if (motion.y > surfaceRise)
+            {
+                motion.y = surfaceRise;
+                movementVelocity.y = Mathf.Min(0, movementVelocity.y);
+            }
             if (weights && desiredVelocity.y < 0 && motion.y < 0 && pressure)
                 motion.y *= 1 + pressure.DescentBonus(pressure.ActiveWeights);
             SwimStep(motion);

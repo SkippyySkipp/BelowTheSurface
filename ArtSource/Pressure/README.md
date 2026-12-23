@@ -49,7 +49,7 @@ The eight suits share joint pivots. Keep the names and origins of the harness, h
 
 `FirstPersonBodyVisuals.Motion.cs` blends the motor's velocity, fall speed, swim state and boarding phase. The motor still controls the capsule. The animated glove follows the rendered windlass knob each frame. If the crank changes, update the local grip in `CoopSession` where the windlass is bound. Keep the hand sockets aligned with the net shaft and first aid handle when replacing those models.
 
-In OceanTest, compare standing, walking with Shift, full speed, jumping and swimming. Use E underwater with the net, F with a selected first aid kit after taking damage, and hold Space beside a gunwale to climb. Hold E through both directions of anchor travel. With a second player clipped to the safety rope in the water, check the alternating pull at the rescue station. Watch the same actions from another player's view, including using the last kit and changing suits while holding a tool.
+In OceanTest, compare standing, walking with Shift, full speed, jumping and swimming. Use E underwater with the net, F with a selected first aid kit after taking damage, and tap E beside a gunwale to climb. Hold E through both directions of anchor travel. With a second player clipped to the safety rope in the water, check the alternating pull at the rescue station. Watch the same actions from another player's view, including using the last kit and changing suits while holding a tool.
 
 ## Rebuilding the models
 

@@ -391,7 +391,10 @@ namespace BelowTheSurface.Ocean
             if (f.body.gameObject.activeSelf && (goal-f.body.position).sqrMagnitude<1024)
                 goal=Boats.DivingBell.Swim(f.body.position,goal,.24f+f.length,
                     Mathf.Max(speed,Mathf.Abs(f.speed))*Time.deltaTime,ref facing);
-            f.body.SetPositionAndRotation(ClearWater(goal,f.length),Quaternion.LookRotation(facing));
+            // Feeding, stuns and current reversals can cancel the heading.
+            // Keep the last facing until the school has a direction again.
+            var orientation = facing.sqrMagnitude > .000001f ? Quaternion.LookRotation(facing) : f.body.rotation;
+            f.body.SetPositionAndRotation(ClearWater(goal,f.length),orientation);
         }
 
         private void Update()
@@ -833,12 +836,17 @@ namespace BelowTheSurface.Ocean
         private readonly RaycastHit[] blockers = new RaycastHit[8];
         internal bool Obstructed(Transform eye, Vector3 delta)
         {
-            for (float d = 1; d < delta.magnitude; d += 1)
+            var sea=OceanRenderer.Active;
+            var origin=eye.position;
+            float length=delta.magnitude;
+            var direction=delta.normalized;
+            for (float d = 1; d < length; d += 1)
             {
-                Vector3 sample = eye.position + delta.normalized*d;
+                Vector3 sample = origin + direction*d;
                 if (sample.y < Seafloor.Height(sample)) return true;
+                if(sea && sea.ReefAt(sample,0,out var cliff) && sample.y<cliff.crown.y)return true;
             }
-            int count = Physics.RaycastNonAlloc(eye.position, delta.normalized, blockers, delta.magnitude,
+            int count = Physics.RaycastNonAlloc(origin, direction, blockers, length,
                 Player.BoatTestPlayer.EnvironmentMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < count; i++)
                 if (!eye.IsChildOf(blockers[i].collider.transform)) return true;

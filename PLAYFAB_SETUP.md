@@ -8,7 +8,7 @@ Deep Current Studios owns the existing development title **11AE47**. The isolate
 - [Game Manager statistics](https://developer.playfab.com/en-us/r/t/11AE47/progression/statistics) now include BTSDeepestDive with DepthMetres, and BTSLongestCatch with LargestMillimetres, HighestSale and Rarity. The columns retain maximum values.
 - [Game Manager leaderboards](https://developer.playfab.com/en-us/r/t/11AE47/progression/leaderboards) now include BTSDepthRecords, descending by DepthMetres, with a 1,000-entry limit and manual reset. These definitions have no verified submitted results.
 - Economy V2 showed a payment instrument requirement. Billing, access rights, secrets and account creation policy remain unchanged. No external service was deployed. No player account or real save was used for integration testing.
-- Steam still supplies lobbies, invitations, Sockets, relay and voice. Gameplay stays host-authoritative. Steam peers need matching protocol 41. Existing worlds use Legacy rules. New Steam voyages allow four divers. LAN and legacy sessions retain six seats across two boats.
+- Steam still supplies lobbies, invitations, Sockets, relay and voice. Gameplay stays host-authoritative. Steam peers need matching protocol 42. Existing worlds use Legacy rules. New Steam voyages allow four divers. LAN and legacy sessions retain six seats across two boats.
 
 ## Steam and cloud activation
 

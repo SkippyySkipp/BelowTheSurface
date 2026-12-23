@@ -9,7 +9,8 @@ namespace BelowTheSurface.Ocean
     // only the bands surrounding the viewer without colliders or scene objects.
     internal sealed class OuterIsles : System.IDisposable
     {
-        readonly Mesh[] mountains = new Mesh[6], saddles = new Mesh[3], shores = new Mesh[8];
+        readonly Mesh[] mountains = new Mesh[6], shores = new Mesh[8];
+        readonly Mesh menuPass;
         readonly Material paint = new(Resources.Load<Shader>("OuterIsles"));
         readonly MaterialPropertyBlock block = new();
         static readonly int Island = Shader.PropertyToID("_Island");
@@ -19,7 +20,7 @@ namespace BelowTheSurface.Ocean
         {
             var kit = new Builder();
             for (int i=0; i<mountains.Length; i++) mountains[i] = kit.Range(i);
-            for (int i=0; i<saddles.Length; i++) saddles[i] = kit.Saddle(i);
+            menuPass = kit.Saddle(1);
             for (int i=0; i<shores.Length; i++) shores[i] = i<6 ? kit.Headland(i) : kit.Glacier(i);
         }
 
@@ -58,7 +59,7 @@ namespace BelowTheSurface.Ocean
                 }
                 IslandAt(mountains[1],-308,665,new(186,143,532),-86,false);
                 IslandAt(mountains[4],355,811,new(232,181,496),87,false);
-                IslandAt(saddles[1],81,491,new(102,70,223),72,false);
+                IslandAt(menuPass,81,491,new(102,70,223),72,false);
                 IslandAt(shores[1],-89,168,Vector3.one*.52f,14,true);
                 IslandAt(shores[2],206,211,Vector3.one*.66f,-35,true);
                 float framing=Clamp(lens.aspect/1.778f,.67f,1.34f);
@@ -90,17 +91,8 @@ namespace BelowTheSurface.Ocean
                         new Vector3(213+22*a,peak,span)));
                 }
 
-                // Distant saddles frame the passage ahead and astern.
-                float gap = SmoothStep(0,1,InverseLerp(760,1090,distance))
-                    * (1-SmoothStep(0,1,InverseLerp(1230,1490,distance)));
-                if (gap>.001f)
-                {
-                    block.SetVector(Island,new Vector4(0,passage,gap,b));
-                    Graphics.RenderMesh(draw,saddles[(h>>12)%saddles.Length],0,Matrix4x4.TRS(
-                        new Vector3(x+side*(385+80*c),y,center),Quaternion.Euler(0,side<0 ? 180 : 0,0),
-                        new Vector3(113,(107+92*passage)*(.79f+.26f*a)*gap,210)));
-                }
-
+                // Leave the channel open. The foothills are part of the range
+                // so a separate fading pass can't mask them near the water.
                 // Shore placement stays independent of the ridgeline.
                 float z = (k+.22f+b*.5f)*400;
                 float scale = Passage(eye.z*.78f+z*.22f);
@@ -123,7 +115,7 @@ namespace BelowTheSurface.Ocean
         public void Dispose()
         {
             foreach (var m in mountains) Object.Destroy(m);
-            foreach (var m in saddles) Object.Destroy(m);
+            Object.Destroy(menuPass);
             foreach (var m in shores) Object.Destroy(m);
             Object.Destroy(paint);
         }
@@ -180,7 +172,7 @@ namespace BelowTheSurface.Ocean
 
             // Elevation in hundredths along each spine. Neighbouring bands
             // alternate between odd and even profiles to stagger the summits.
-            // UV0 paint IDs on the ranges: 0 rock, -1 far rock, -2 hills, -3 firs.
+            // UV0 paint IDs on the ranges: 0 rock, -1 far rock, -2 hills, -3 firs, -4 wooded slopes.
             static readonly int[][] Skylines =
             {
                 new[] { 0,16,28,34,53,51,68,86,100,92,70,55,53,39,35,17,0 }, // long western shoulder
@@ -203,11 +195,14 @@ namespace BelowTheSurface.Ocean
                     float u = i*2f/steps-1;
                     float section = (u+1)*.5f*(skyline.Length-1);
                     int k = Min((int)section,skyline.Length-2);
-                    float altitude = Lerp(skyline[k],skyline[k+1],section-k)*.01f;
+                    float blend = section-k;
+                    // Ease over shoulders without rounding off the main peaks.
+                    float altitude = Lerp(skyline[k],skyline[k+1],
+                        Lerp(blend,SmoothStep(0,1,blend),kind<=-2?.52f:.24f))*.01f;
                     float edge = Clamp01((1-Abs(u))*5);
                     float nick = (.027f*Sin(32*u+phase)+.013f*Cos(54*u)+Roll(-.021f,.021f))*edge;
-                    float top = altitude+nick;
-                    float spine = .14f*Sin(5*u+phase)+.085f*Sin(11*u)+nick;
+                    float top = altitude+nick*(kind<=-2?.32f:.78f);
+                    float spine = .126f*Sin(5*u+phase)+.063f*Sin(11*u)+nick*.36f;
                     float spur = .63f*Sin(13*u+phase)+.28f*Sin(29*u-phase)+.17f*Sin(48*u);
                     float lean = .129f*Sin(2*u+phase)+.043f*Sin(6*u);
                     float ravine = Sin(23*u+phase)+.57f*Sin(37*u-phase);
@@ -218,7 +213,7 @@ namespace BelowTheSurface.Ocean
                         float f = Abs(t);
                         float midway = 4*f*(1-f);
                         // Lobes widen below rocky spurs, pinching the snow gullies.
-                        float depth = t+spine*(1-f)+Sign(t)*.096f*spur*midway;
+                        float depth = t+spine*(1-f)+Sign(t)*.072f*spur*midway;
                         // Bend the contours in depth order so neighbouring
                         // strips cannot double back through one another.
                         float sweep = depth*depth;
@@ -226,7 +221,8 @@ namespace BelowTheSurface.Ocean
                         float bench = Max(0,1-Abs(f-shoulder)*4);
                         float flutes = .061f*spur+.046f*ravine+.042f*Sin(u*15+9*t+phase);
                         float carve = flutes+.033f*Sin(53*u+6*t-phase)+Roll(-.019f,.019f);
-                        float rise = top*(1-f+midway*(carve-.05f+.093f*bench));
+                        float relief = kind<=-2 ? .46f*carve+.056f*bench : .83f*carve-.044f+.078f*bench;
+                        float rise = top*(1-f+midway*relief);
                         var p = center+Vector3.Scale(extent,new Vector3(depth,rise-.055f,cross));
                         Vertex(p,kind,rise);
                     }
@@ -294,7 +290,10 @@ namespace BelowTheSurface.Ocean
                 rng = new System.Random(539+id*389);
                 Ridge((id+3)%6,-1,new Vector3(1.54f,0,.53f),new Vector3(1.24f,1.18f,1.17f),80,10);
                 Ridge(id,0,Vector3.zero,Vector3.one,96,16);
-                Ridge((id+2)%6,-2,new Vector3(-1.13f,0,-.28f),new Vector3(.43f,.245f,.65f),64,5);
+                Ridge((id+2)%6,-2,new Vector3(-1.13f,0,-.28f),new Vector3(.43f,.235f,.71f),64,5);
+                // Offset the shoulders along the coast to link the low wooded
+                // spurs with the rock faces without covering the boat route.
+                Ridge((id+5)%6,-4,new Vector3(-.72f,0,.21f),new Vector3(.58f,.37f,.84f),48,6);
                 return Finish("Coastal range "+id);
             }
 

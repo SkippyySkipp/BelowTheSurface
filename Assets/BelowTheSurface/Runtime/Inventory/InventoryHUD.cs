@@ -13,6 +13,40 @@ namespace BelowTheSurface.Inventory
         private FishingProfile profile;
         private int NetLevel => profile ? profile.NetLevel : 0;
         internal DiveInstruments Instruments { get; private set; }
+        private Multiplayer.RaceStandings standings;
+        internal bool ViewingStandings { get; private set; }
+
+        internal void ShowStandings(string text, bool visible, bool held)
+        {
+            standings ??= new Multiplayer.RaceStandings(hud);
+            visible &= !inventory.IsOpen && !inventory.MenuOpen;
+            ViewingStandings = visible && held;
+            standings.Show(text,visible,held);
+        }
+
+        private VisualElement hunt, threat;
+        private Label huntTitle,huntGuide;
+        internal void ShowHunt(string title,string tip,byte alarm)
+        {
+            if(hud==null)return;
+            if(hunt==null)
+            {
+                hunt=hud.Q("hunt");
+                huntTitle=hunt.Q<Label>("hunt-title");
+                huntGuide=hunt.Q<Label>("hunt-guide");
+                threat=hunt.Q("suspicion");
+            }
+            bool visible=title!=null && !ViewingStandings;
+            hunt.EnableInClassList("hidden",!visible);
+            if(!visible)return;
+            huntTitle.text=title;
+            huntGuide.text=tip;
+            bool covered=alarm is 253 or 254;
+            hunt.EnableInClassList("covered",covered);
+            hunt.EnableInClassList("pursuit",alarm==255);
+            threat.style.width=Length.Percent(covered?0:100f*alarm/255);
+        }
+
         private Canvas canvas;
         private bool hidingCanvas;
         private LanternWatchMenu menu;

@@ -43,6 +43,7 @@ namespace BelowTheSurface.Multiplayer
         public int helpers, ropeSide, work, activeAttractor;
         public bool eligible, hooked, vacuumTaken, emergency, chamberLine, chamberHose, chamberEmergency, carrying, carried, hasPanel;
         public Vector3 velocity;
+        public byte alarm;
         public float fallSpeed, groundedAge, jumpAge;
         public Vector3 point;
         public float yaw, pitch, movement, oxygen, depth, health, vacuumSpeed;
@@ -85,6 +86,7 @@ namespace BelowTheSurface.Multiplayer
         public int additionalBoats;
         public int LastBoat=>twoBoats?1+additionalBoats:0;
         public VesselState Vessel(int crew)=>crew switch{1=>second,2=>third,3=>fourth,_=>this};
+        public GuardianPose[] guardians;
         public OceanEvent tide;
         public Migration migration;
         public float solarOffset, stormStrength;
@@ -104,6 +106,7 @@ namespace BelowTheSurface.Multiplayer
     {
         public int seat;
         public int guide;
+        public long relics;
         public string[] giants;
         public string feedback, suitId;
         public int packLevel, finLevel, attractorLevel;

@@ -17,10 +17,15 @@ namespace BelowTheSurface.Player
         {
             navigation = hud.Q("navigation");
             var wallet = hud.Q("wallet");
+            var hunt = hud.Q("hunt");
             void ClearWallet(GeometryChangedEvent evt)
             {
                 if (navigation.layout.width > 0)
+                {
                     navigation.EnableInClassList("below-wallet", wallet.layout.xMax + 12 > navigation.layout.xMin);
+                    // Follow the measured bottom even if the bearing wraps to a second line.
+                    if(hunt!=null)hunt.style.top=Mathf.Max(74,navigation.layout.yMax+7);
+                }
             }
             wallet.RegisterCallback<GeometryChangedEvent>(ClearWallet);
             navigation.RegisterCallback<GeometryChangedEvent>(ClearWallet);

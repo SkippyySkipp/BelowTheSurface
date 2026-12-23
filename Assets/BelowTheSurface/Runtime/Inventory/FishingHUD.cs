@@ -51,7 +51,7 @@ namespace BelowTheSurface.Inventory
         private int nextXp;
         public bool Open { get; private set; }
         public bool CanTrade => profile.AtStation;
-        private bool showingSites, showingGiants;
+        private bool showingSites, showingGiants, showingHunts;
         private ColossusCatalog giants;
         private bool caughtOnly;
         private readonly List<UI.Button> journalTabs = new();
@@ -204,13 +204,14 @@ namespace BelowTheSurface.Inventory
                 strip.Add(tab);
                 tabs.Add(tab);
             }
-            foreach (string label in new[] { "All species", "Caught", "Discoveries", "Giants" })
+            foreach (string label in new[] { "All species", "Caught", "Discoveries", "Giants", "Hunts" })
             {
                 int index = journalTabs.Count;
                 var tab = new UI.Button(() =>
                 {
                     showingSites = index == 2;
                     showingGiants = index == 3;
+                    showingHunts = index == 4;
                     caughtOnly = index == 1;
                     page = 0;
                     Refresh();
@@ -284,6 +285,9 @@ namespace BelowTheSurface.Inventory
                         access += (access.Length == 0 ? "Unlocks " : " + ") + area.title;
                 }
             }
+            if (profile.RelicHunt is LegendHunt h)
+                access = profile.NeedsRelics ? $"{h.name}  ·  {h.relic} {h.Count(profile.Relics)}/{h.required}  ·  Hide in blue kelp"
+                    : $"{h.name}  ·  Relics recovered";
             bool boatReady = profile.Boat && profile.Boat.HullTier >= preview.requiredBoatTier;
             string rating = float.IsPositiveInfinity(limit) ? "Unlimited depth" : $"{limit:0.#} m  ·  {active.resistance:0.#} bar";
             string nextRating = float.IsPositiveInfinity(nextLimit) ? $"Unlimited depth   ·   Closed circuit from {preview.safeDepth:0} m" :
@@ -292,7 +296,7 @@ namespace BelowTheSurface.Inventory
                 $"Tier {preview.tier}   {preview.displayName}",
                 $"{preview.description}\n{nextRating}\n{access}",
                 nextSuit == null ? "Equipped" : $"Buy and equip   ${preview.price:N0}",
-                nextSuit != null && boatReady && profile.Level >= preview.requiredLevel && profile.Balance >= preview.price);
+                nextSuit != null && !profile.NeedsRelics && boatReady && profile.Level >= preview.requiredLevel && profile.Balance >= preview.price);
             if (nextSuit == null)
             {
                 note.text = $"Oxygen efficiency   {active.oxygenEfficiency:0.##}×";
@@ -335,7 +339,7 @@ namespace BelowTheSurface.Inventory
                 Preview(portrait,active,name,details,unlocked ? $"Upgrade   ${cost:N0}" : $"Locked   ${cost:N0}",
                     unlocked && profile.Balance >= cost);
                 note.text = !unlocked ? $"Requires {Boats.BoatPrefab.HullName(tier-1)} first." :
-                    tier >= 3 ? "Hold Space at either side step. The anchor is on the port bow." :
+                    tier >= 3 ? "Tap [E] at either side step to board. The anchor is on the port bow." :
                     "Upgrade the crew's boat. Everyone keeps their cargo and gear.";
                 return;
             }
@@ -346,7 +350,7 @@ namespace BelowTheSurface.Inventory
             Preview(portrait,active,name,details,price <= 0 ? "Max storage" : $"Expand   ${price:N0}",
                 gate == null && price > 0 && profile.Balance >= price);
             note.text = gate ?? (tier < total ? $"Select Next to preview {Boats.BoatPrefab.HullName(tier+1)}." :
-                "Hold Space at either side step. The anchor is on the port bow.");
+                "Tap [E] at either side step to board. The anchor is on the port bow.");
         }
 
         // Small palette sprites avoid depending on an installed emoji font.
@@ -871,6 +875,25 @@ namespace BelowTheSurface.Inventory
         private readonly Text[] signs = new Text[7];
         private int lastRevision = -1, anchorPercent = -1;
 
+        private void UpdateAnchorSign(Boats.BoatPrefab vessel)
+        {
+            string label = vessel.Bell.Out ? "Bell down" :
+                vessel.AutoDrop ? "Anchoring" :
+                vessel.WinchLock == Boats.BoatPrefab.CrewLock && vessel.WinchDirection <= 0 ? "Wait for crew" :
+                vessel.AnchorDown == 1 ? (vessel.WinchLock == null ? "E  Raise" : "Suit locked") :
+                vessel.AnchorDown == 0 ? "E  Drop" : null;
+            if (label != null)
+            {
+                anchorPercent = -1;
+                signs[4].text = label;
+                return;
+            }
+            int percent = Mathf.Clamp(Mathf.RoundToInt(vessel.AnchorDown * 100),1,99);
+            if (anchorPercent == percent) return;
+            anchorPercent = percent;
+            signs[4].text = $"E   {percent}%";
+        }
+
         private Image dockStripe, dockPointer;
         private int dockTier;
         private void BuildSigns()
@@ -939,13 +962,7 @@ namespace BelowTheSurface.Inventory
             }
             if (visible)
             {
-                int percent = Mathf.RoundToInt(profile.Boat.AnchorDown * 100);
-                if (profile.Boat.Bell.Out) percent = -1;
-                if (anchorPercent != percent)
-                {
-                    anchorPercent = percent;
-                    signs[4].text = percent < 0 ? "Bell down" : percent == 100 ? "E  Raise" : percent == 0 ? "E  Drop" : $"E   {percent}%";
-                }
+                UpdateAnchorSign(profile.Boat);
                 signs[5].text = motor.Hooked ? "T  Unclip" : "T  Clip";
             }
             var boat = profile.Boat;
@@ -1297,16 +1314,17 @@ namespace BelowTheSurface.Inventory
         }
 
         private readonly Dictionary<string, int> discoveryOrder = new();
-        private int JournalStep() => !market && !showingSites && !showingGiants &&
+        private int JournalStep() => !market && !showingSites && !showingGiants && !showingHunts &&
             UnityEngine.InputSystem.Keyboard.current?.shiftKey.isPressed == true ? 10 : 1;
 
         private void RefreshJournal()
         {
             note.RemoveFromClassList("feedback");
-            int tab = showingGiants ? 3 : showingSites ? 2 : caughtOnly ? 1 : 0;
+            int tab = showingHunts ? 4 : showingGiants ? 3 : showingSites ? 2 : caughtOnly ? 1 : 0;
             for (int i = 0; i < journalTabs.Count; i++) journalTabs[i].EnableInClassList("active", i == tab);
             Caption("right-value").text = balance.text;
             Caption("left-key").text = showingSites ? "SITES CHARTED" : "FISH FOUND";
+            if (showingHunts) { RefreshHunts(); return; }
             if (showingGiants) { RefreshGiants(); return; }
             if (showingSites) { RefreshSites(); return; }
             // Put new catches on page one and keep unknown species grouped by depth.
@@ -1338,6 +1356,30 @@ namespace BelowTheSurface.Inventory
                 row.Set(item.Icon, seen ? item.DisplayName : "Undiscovered",
                     seen ? $"{record.caught} caught    /    Best {record.longest * 100:F0} cm    /    First at {record.firstDepth:F1} m"
                          : Habitat(item), seen ? item.Rarity.ToString() : "", "", false);
+            }
+        }
+
+        private void RefreshHunts()
+        {
+            var hunts = LegendHunt.All;
+            ShowPage(hunts.Length, "No hunts charted.");
+            int completed = 0;
+            foreach (var h in hunts)
+                if (h.Count(profile.Relics) >= h.required) completed++;
+            Caption("left-key").text = "HUNTS COMPLETE";
+            Caption("left-value").text = $"{completed} / {hunts.Length}";
+            note.text = "Stay close to a gold relic to collect it. If spotted, hide in blue kelp until the chase ends.";
+            for (int i = 0; i < listings.Length && page * listings.Length + i < hunts.Length; i++)
+            {
+                var h = hunts[page * listings.Length + i];
+                int recovered = h.Count(profile.Relics);
+                string status = recovered >= h.required ? "Complete" :
+                    h == profile.RelicHunt ? "Active" : profile.CanHunt(h) ? "Optional" : $"Suit {h.tier-1} needed";
+                var row = listings[i];
+                row.icon.tintColor = Color.white;
+                row.Set(h.Portrait, $"{h.name}  ·  {status}",
+                    $"{h.relic}  ·  ~{h.depth:0} m  ·  {h.warning}",
+                    $"{recovered} / {h.required}", "", false, recovered, h.required);
             }
         }
 

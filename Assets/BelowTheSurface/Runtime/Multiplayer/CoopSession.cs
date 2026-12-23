@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 41 : lanGuest || lan != null ? 39 : 32;
+        private int Version => steam ? 42 : lanGuest || lan != null ? 40 : 33;
         private bool Race => steam && steam.Mode==SteamDiveLobby.Voyage.Competitive;
         private int Seats => Race ? 1 : steam && steam.Mode!=SteamDiveLobby.Voyage.Legacy ? 4 : 3;
         internal const int Capacity = 6;
@@ -49,6 +49,13 @@ namespace BelowTheSurface.Multiplayer
             public Vector3 tip,aim;
             public float nextSwing,nextKit,returnAt,remaining;
             public bool counted,due,knifeInFlight;
+            internal byte alarm;
+            internal bool concealed;
+            internal float suspicion,hiddenTime,claimTime;
+            internal int zone=-1,claim=-1;
+            internal int? kelpSeed;
+            internal Vector2Int kelpCell;
+            internal Vector3 kelpPoint;
             public string Nickname = "Diver";
             public int RemoteLevel = 1;
             public FirstPersonBodyVisuals Visuals { get; }
@@ -293,6 +300,7 @@ namespace BelowTheSurface.Multiplayer
                 UpdateCrews();
                 SimulateWeather();
                 SimulateTools();
+                SimulateLegends();
                 SimulateDive();
                 SimulateTides();
                 SimulateMigration();
@@ -305,7 +313,9 @@ namespace BelowTheSurface.Multiplayer
                 DisplayTools();
                 DisplayDive();
                 DisplayMigration();
+                DisplayLegends();
                 DisplayTide();
+                if (Race) UpdateStandings();
             }
             if (enabled && steam)
             {
@@ -322,6 +332,7 @@ namespace BelowTheSurface.Multiplayer
             DisposeStorms();
             tideArt?.Dispose();
             giant?.Dispose();
+            legendArt?.Dispose();
             ReleaseContact();
             if (foam) Destroy(foam);
             if (anglerScare) Destroy(anglerScare);

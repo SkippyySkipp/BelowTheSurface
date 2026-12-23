@@ -72,6 +72,18 @@ namespace BelowTheSurface.Ocean
         internal static float Limit(OceanRenderer sea,Vector3 hull,Vector3 lockEnd,float width,float limit)
         {
             if (!sea || !sea.HasFloor) return limit;
+            if(sea.NearbyReef(hull) is LegendGrounds region)
+            {
+                foreach(var r in region.reefs)
+                {
+                    if(r.drift)continue;
+                    var ab=new Vector2(lockEnd.x-hull.x,lockEnd.z-hull.z);
+                    var ac=new Vector2(r.crown.x-hull.x,r.crown.z-hull.z);
+                    float t=Clamp01(Vector2.Dot(ac,ab)/Max(.001f,ab.sqrMagnitude));
+                    if((ac-ab*t).magnitude<r.radius+6*width)
+                        limit=Min(limit,sea.Settings.waterLevel-r.crown.y-6);
+                }
+            }
             int a=FloorToInt(hull.x/Cell), b=FloorToInt(hull.z/Cell);
             for(int z=b-1;z<=b+1;z++) for(int x=a-1;x<=a+1;x++)
             {
@@ -100,8 +112,12 @@ namespace BelowTheSurface.Ocean
             return dx*dx+dz*dz<radius*radius;
         }
 
-        internal static float Surface(Vector3 p) =>
-            Column(p,0,out var s) ? s.Top : Seafloor.Height(p);
+        internal static float Surface(Vector3 p)
+        {
+            var sea=OceanRenderer.Active;
+            if(sea && sea.ReefAt(p,0,out var r))return r.crown.y;
+            return Column(p,0,out var s)?s.Top:Seafloor.Height(p);
+        }
 
         internal static Vector3 ClearStone(Vector3 p,float radius)
         {
@@ -116,13 +132,30 @@ namespace BelowTheSurface.Ocean
             return p;
         }
 
-        internal static Vector3 FreeWater(Vector3 p,float radius) =>
-            Boats.DivingBell.Outside(ClearStone(p,radius),radius);
+        internal static Vector3 FreeWater(Vector3 p,float radius)
+        {
+            var sea=OceanRenderer.Active;
+            p=ClearStone(p,radius);
+            if(sea && sea.ReefAt(p,radius,out var r))p=r.Push(p,radius);
+            return Boats.DivingBell.Outside(p,radius);
+        }
 
         internal static Vector3 Slide(Vector3 feet,Vector3 step)
         {
             var sea=OceanRenderer.Active;
-            if (!sea || !sea.HasFloor || feet.y+step.y>sea.Settings.waterLevel-MinimumDepth+.15f) return step;
+            if (!sea || !sea.HasFloor) return step;
+            if(sea.ReefAt(feet+step,.22f,out var r) && feet.y+step.y<r.crown.y+.14f)
+            {
+                if(feet.y>=r.crown.y+.13f)step.y=Max(step.y,r.crown.y+.14f-feet.y);
+                else
+                {
+                    var delta=feet-r.crown;
+                    delta.y=0;
+                    var n=delta.normalized;
+                    step-=n*Min(0,Vector3.Dot(n,step));
+                }
+            }
+            if(feet.y+step.y>sea.Settings.waterLevel-MinimumDepth+.15f)return step;
             Vector3 end=feet+step;
             if(!Column(end,.22f,out var s) || end.y>s.Top+.14f) return step;
             Vector3 outward=end-s.root;

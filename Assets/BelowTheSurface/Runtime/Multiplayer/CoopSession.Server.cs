@@ -221,7 +221,9 @@ namespace BelowTheSurface.Multiplayer
                 if (peer.Diver.Health.IsDead) motor.Hooked = false;
                 if (boat.Bell.Out || peer.WinchUntil <= Time.unscaledTime || peer.Diver.Health.IsDead || peer.Diver.Profile.Focus != Station.Anchor)
                 {
-                    peer.FinishedStroke = false;
+                    // Focus can flicker over a wave. Only releasing interact should
+                    // arm the opposite stroke. ZipUntil tracks the raw held E key.
+                    if (peer.ZipUntil <= Time.unscaledTime) peer.FinishedStroke = false;
                     continue;
                 }
                 if (peer.FinishedStroke || boat.AutoDrop ||
@@ -234,15 +236,23 @@ namespace BelowTheSurface.Multiplayer
             if (hands == 0) return;
             bool drop = boat.WinchDirection > 0;
             float speed = Boats.BoatPrefab.Factor(boat.Level(drop ? 4 : 5)) * (1 + .5f * (hands - 1));
-            boat.AnchorDown = Mathf.MoveTowards(boat.AnchorDown, drop ? 1 : 0,
+            float end = drop ? 1f : 0f;
+            boat.AnchorDown = Mathf.MoveTowards(boat.AnchorDown, end,
                 Time.deltaTime * speed / (drop ? boat.dropSeconds : boat.reelSeconds));
-            if (boat.AnchorDown != (drop ? 1 : 0)) return;
+            // Seat the last half-percent on the same tick the display would
+            // round to the endpoint. The motor still requires a fully raised anchor.
+            if (Mathf.Abs(boat.AnchorDown - end) > .005f) return;
+            boat.AnchorDown = end;
             boat.AutoDrop=false;
             boat.Underway = !drop;
             current.anchorBottom = drop ? Boats.AnchorRope.Landing(boat) : Vector3.zero;
             boat.WinchDirection = 0;
             foreach (var peer in crewPeers.Values)
-                if (peer.Diver.Motor.DeckWork != 0) peer.FinishedStroke = true;
+                if (peer.Diver.Motor.DeckWork != 0 || peer.WinchUntil > Time.unscaledTime)
+                {
+                    peer.FinishedStroke = true;
+                    peer.Diver.Motor.DeckWork = 0;
+                }
         }
 
         private void ShowRescue(int id, int helpers)
@@ -263,6 +273,7 @@ namespace BelowTheSurface.Multiplayer
                     boat.AutoDrop ? "Anchoring automatically" :
                     boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? boat.WinchLock ?? "Hold E to raise anchor" :
                     boat.WinchDirection > 0 ? "Keep holding E to lower anchor" :
+                    boat.WinchLock == Boats.BoatPrefab.CrewLock ? "Waiting for crew to board. Hold E to drop anchor" :
                     local.Profile.DistanceToShelf > Inventory.FishingProfile.DropLead ? "Hold E to stop early" :
                     "Hold E to drop anchor";
             else if (m.OnDeck && rescueTarget != 0 && local.Profile.Focus == Station.None) hint = "Rescue available at the starboard winch";
@@ -572,7 +583,7 @@ namespace BelowTheSurface.Multiplayer
                 stormStrength = ocean ? ocean.StormStrength : 1,
                 floorSeed = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.FloorSeed : 0,
                 weatherStart = Ocean.OceanRenderer.Active ? Ocean.OceanRenderer.Active.WeatherStart : 0,
-                tide = tide, migration = migration, dive = dive, fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
+                guardians = GuardianSnapshot(), tide = tide, migration = migration, dive = dive, fish = school.CaptureFish(), drops = school.CaptureDrops(), divers = new DiverPose[peers.Count] };
             CaptureVessel(primary,state);
             if (state.twoBoats) CaptureVessel(secondary,state.second = new VesselState());
             if(third!=null) CaptureVessel(third,state.third=new VesselState());
@@ -581,7 +592,7 @@ namespace BelowTheSurface.Multiplayer
             foreach (var pair in peers)
             {
                 var diver = pair.Value.Diver;
-                state.divers[index++] = new DiverPose { id = pair.Key, crew = pair.Value.Seat / Seats, point = diver.Motor.PhysicsPoint, yaw = diver.Body.eulerAngles.y,
+                state.divers[index++] = new DiverPose { id = pair.Key, crew = pair.Value.Seat / Seats, alarm = diver.alarm, point = diver.Motor.PhysicsPoint, yaw = diver.Body.eulerAngles.y,
                     boardingRevision = diver.Motor.BoardingRevision, acknowledged = pair.Value.Acknowledged, velocity = diver.Motor.Velocity, fallSpeed = diver.Motor.FallSpeed,
                     groundedAge = diver.Motor.GroundedAge, jumpAge = diver.Motor.JumpAge,
                     netLevel = diver.Profile.NetLevel, fins = diver.Profile.FinLevel, tanks = diver.Profile.TankLevel,
@@ -681,7 +692,7 @@ namespace BelowTheSurface.Multiplayer
                 catchPoints = peer.CatchPoints.Count > 1 ? peer.CatchPoints.ToArray() : null,
                 catchPoint = diver.Profile.CatchPoint,
                 packLevel = diver.Profile.PackLevel, balance = diver.Profile.Balance, fishLedger = CoopState.PackJournal(diver.Profile.Journal),
-                giants = diver.Profile.Giants.ToArray(), surveys = diver.Profile.Surveys.ToArray() });
+                relics = diver.Profile.Relics, giants = diver.Profile.Giants.ToArray(), surveys = diver.Profile.Surveys.ToArray() });
             peer.SentRevision = peer.Revision;
             peer.CatchPoints.Clear();
         }

@@ -45,6 +45,7 @@ namespace BelowTheSurface.Inventory
             public int guide;
             public string guideWorld;
             public string suitId;
+            public long relics;
             public int packLevel;
             public ExpeditionProgress expedition;
             public int tankLevel, finLevel, attractorLevel;
@@ -283,7 +284,7 @@ namespace BelowTheSurface.Inventory
             if (action == "suit")
             {
                 var next = NextSuit;
-                if (OnlineCargo != null || next == null || index != next.tier || !Near(Station.Gear) ||
+                if (OnlineCargo != null || next == null || index != next.tier || NeedsRelics || !Near(Station.Gear) ||
                     !Boat || Boat.HullTier < next.requiredBoatTier || Level < next.requiredLevel || Balance < next.price) return false;
                 PurchaseGear(next.id,next.price);
                 EquipSuit(next.id);

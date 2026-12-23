@@ -123,7 +123,7 @@ namespace BelowTheSurface.Player
         private FishingHUD hud;
         private ItemDefinition targetItem;
         private bool aimingAtFish;
-        private string feedback, boardHint, catchHint, marketHint, pickupHint;
+        private string feedback, boardHint, stepHint, catchHint, marketHint, pickupHint;
         public System.Action<bool> OnlineAction { get; set; }
 
         private void Awake()
@@ -140,7 +140,8 @@ namespace BelowTheSurface.Player
             prompt.fontStyle = FontStyle.Bold;
             prompt.horizontalOverflow = HorizontalWrapMode.Wrap;
             prompt.resizeTextMinSize = 14;
-            boardHint = "Tap Space to climb aboard";
+            boardHint = $"[{interact}] Board boat";
+            stepHint = $"[{interact}] Climb aboard";
             hud = GetComponent<FishingHUD>();
             marketHint = $"[ {interact} ]   Fish market";
             pickupHint = $"[ {interact} ]   Pick up";
@@ -156,6 +157,7 @@ namespace BelowTheSurface.Player
                 motor.RemoteAvatar || motor.MenuOpen || inventory.IsOpen || Cursor.lockState != CursorLockMode.Locked ||
                 (health && health.IsDead)) return;
 
+            if (inventory.HUD && inventory.HUD.ViewingStandings) return;
             int x = Screen.width / 2, y = Screen.height / 2;
             Color previous = GUI.color;
             GUI.color = aimingAtFish ? Color.red : Color.white;
@@ -233,13 +235,18 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
-            if (motor.IsSwimming && keyboard?.spaceKey.wasPressedThisFrame == true && CanBoard())
+            if (AssistHint != null) { Show(AssistHint); return; }
+            // One fresh interact press at a grip owns this frame. Space remains swim-up/jump.
+            if (motor.IsSwimming && CanBoard())
             {
-                if (OnlineBoard != null) OnlineBoard();
-                else Climb();
+                if (active && pressed)
+                {
+                    if (OnlineBoard != null) OnlineBoard();
+                    else Climb();
+                }
+                Show(motor.Climbing ? null : profile.Boat && profile.Boat.HasWorkDeck ? stepHint : boardHint);
                 return;
             }
-            if (AssistHint != null) { Show(AssistHint); return; }
             if (profile && profile.Boat && profile.Boat.HasBell && (profile.Boat.Condition.Worst>0 || profile.Boat.Bell.Wreck))
             {
                 var boat = profile.Boat;
@@ -416,9 +423,7 @@ namespace BelowTheSurface.Player
                 if (OnlineAction != null) OnlineAction(false);
                 else SwingEmptyNet();
             }
-            bool board = CanBoard();
-
-            Show(Time.time < feedbackUntil ? feedback : target >= 0 ? (profile.UsingVacuum ? $"[Hold {interact}] Vacuum to boat" : catchHint) : board ? boardHint : null);
+            Show(Time.time < feedbackUntil ? feedback : target >= 0 ? (profile.UsingVacuum ? $"[Hold {interact}] Vacuum to boat" : catchHint) : null);
         }
 
         public void SetBoardingPoint(Transform point) => entry = point;
@@ -521,7 +526,6 @@ namespace BelowTheSurface.Player
             if (!entry) return false;
             bool steps = profile.Boat && profile.Boat.HasWorkDeck;
             if (!steps && vitals.HeadUnderwater) return false;
-            boardHint = steps ? "Tap Space to climb the swim step" : "Tap Space to climb aboard";
             return motor.FindBoardingGrip(entry.root, out _, out _);
         }
 
@@ -530,7 +534,7 @@ namespace BelowTheSurface.Player
         private void Show(string label)
         {
             if (!motor.MenuOpen && !motor.Climbing && motor.enabled && !inventory.IsOpen && Time.time >= feedbackUntil)
-                label = motor.IsSwimming && CanBoard() && label == null ? boardHint : label ?? RescueHint;
+                label ??= RescueHint;
             var panel = prompt.transform.parent.gameObject;
             if (panel.activeSelf != (label != null)) panel.SetActive(label != null);
             if (label == null) return;

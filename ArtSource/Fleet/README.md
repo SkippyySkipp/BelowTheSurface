@@ -28,7 +28,7 @@ A full build replaces the named editable Blender file here and its FBX and shop 
 ## Layout and lighting
 
 - Blender uses −Y for the bow and +X for port. Unity uses +Z for the bow and −X for port. Beam in the catalog is the half-width. Dimensions are in prefab units, each 1.3 m at the scene scale.
-- The walking plane is 0.06 and the calm waterline is −0.26, for about 42 cm of freeboard. The two openings span 2.18 m each. Keep the stair treads, deck edges, ocean cutout and landing points aligned when editing the hull. The player holds Space to board.
+- The walking plane is 0.06 and the calm waterline is −0.26, for about 42 cm of freeboard. The two openings span 2.18 m each. Keep the stair treads, deck edges, ocean cutout and landing points aligned when editing the hull. The player taps E once to board.
 - Keep the anchor drum forward on the port rail and the rescue drum aft on starboard. The game measures the original pivots because OceanTest overrides the starter winch positions. Hold E at the port drum for either anchor stroke.
 - Tidefin and Crownfin use the bow switch. Minnow and up have separate amber deck and cyan flood controls. The generator body is part of the hull. BoatLighting adds the two hinged breakers, receiver and keel lamps. The two needle axes and fan center in MarineLacquer.shader match the generator in flotilla.py. Move these together. The red needles and steel rotor use distinct atlas chips.
 - Each upgrade from Minnow onward adds 10 cargo slots per diver. The crew pays $18,000 for Minnow, then $6,000 more for each successive tier. Windward and Undertow ownership flags migrate to tiers 3 and 4. Earlier saves with only a retired prototype number retain Crownfin. Use matching host and guest builds.

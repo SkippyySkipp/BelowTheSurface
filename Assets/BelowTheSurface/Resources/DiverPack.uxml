@@ -4,7 +4,13 @@
     <Style src="DiverPack.uss"/>
     <Style src="DiveInstruments.uss"/>
     <Style src="VoyageGlass.uss"/>
+    <Style src="RaceStandings.uss"/>
     <ui:VisualElement name="dive-hud" class="stations" picking-mode="Ignore">
+        <ui:VisualElement name="hunt" class="instrument glass hidden">
+            <ui:Label name="hunt-title"/>
+            <ui:Label name="hunt-guide"/>
+            <ui:VisualElement name="suspicion"/>
+        </ui:VisualElement>
         <ui:VisualElement name="navigation" class="instrument glass hidden">
             <ui:VisualElement name="position" class="hidden">
                 <ui:VisualElement name="port-star" class="chart-rule"/>
@@ -67,6 +73,21 @@
             <ui:Label text="Inventory" class="shortcut"/>
         </ui:VisualElement>
         <ui:VisualElement name="quick" class="glass"/>
+        <ui:Label name="race-hint" text="[Tab] Standings" class="hidden"/>
+        <ui:VisualElement name="standings" class="glass hidden">
+            <ui:VisualElement name="race-header">
+                <ui:Label name="race-title" enable-rich-text="false"/>
+                <ui:Label name="race-clock" enable-rich-text="false"/>
+            </ui:VisualElement>
+            <ui:Label name="race-teams" enable-rich-text="false" class="hidden"/>
+            <ui:VisualElement name="race-columns" class="score-row">
+                <ui:Label text="#" class="place"/>
+                <ui:Label text="DIVER" class="racer"/>
+                <ui:Label text="FISH" class="catch-count"/>
+                <ui:Label name="race-other" class="records"/>
+                <ui:Label name="race-goal" class="score"/>
+            </ui:VisualElement>
+        </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="backpack" class="stations hidden">
         <ui:VisualElement name="shade" picking-mode="Ignore" class="shade"/>

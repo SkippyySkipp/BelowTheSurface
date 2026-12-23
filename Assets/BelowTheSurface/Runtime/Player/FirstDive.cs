@@ -139,9 +139,10 @@ namespace BelowTheSurface.Player
                 bool route = p.TryPassage(out _, out int distance);
                 bool lowering = boat.WinchDirection > 0;
                 bool raising = boat.AnchorDown >= 1 || boat.WinchDirection < 0;
-                bool arriving = route && distance <= FishingProfile.DropLead && !raising;
+                bool waiting = !raising && !lowering && boat.WinchLock == Boats.BoatPrefab.CrewLock;
+                bool arriving = route && distance <= FishingProfile.DropLead && !raising && !waiting;
                 int remaining = Mathf.Max(0, distance - FishingProfile.DropLead);
-                bool ready = route && !raising && distance<=32 && remaining <= Mathf.CeilToInt(boat.SpeedAt(boat.Installed)*3);
+                bool ready = route && !raising && !waiting && distance<=32 && remaining <= Mathf.CeilToInt(boat.SpeedAt(boat.Installed)*3);
                 if (arriving && !lowering && soundedFor != p.Destination)
                 {
                     soundedFor = p.Destination;
@@ -150,9 +151,11 @@ namespace BelowTheSurface.Player
                 if (route || (p.TipsEnabled && boat.AnchorDown < 1 && !p.CelebrateDive))
                 {
                     header = boat.Bell.Out ? "RETRIEVE THE BELL" : lowering ? "LOWERING ANCHOR" :
+                        waiting ? "WAITING FOR CREW" :
                         raising ? "SAIL TO DEEPER WATER" : arriving ? "AUTO ANCHOR" :
                         ready ? "APPROACHING BUOY" : "UNDER WAY";
                     copy = boat.Bell.Out ? "Bring the diving bell back up before raising the anchor." :
+                        waiting ? "Anchor up. The boat will move when everyone is back aboard." :
                         lowering ? "Wait for the anchor to settle before diving." :
                         raising ? boat.WinchLock ?? "Hold [E] to sail to the deepest stop the whole crew can reach." :
                         arriving ? "The anchor will drop automatically." :
@@ -247,7 +250,7 @@ namespace BelowTheSurface.Player
                 Lesson.Swim => "Jump off the boat and enter the water.",
                 Lesson.Depth => "Swim down to 5 meters. Keep an eye on your oxygen.",
                 Lesson.Fish => $"{Net(bag)} and press [{interact}] near a fish to catch it.",
-                Lesson.Board => "Swim to the side of the boat and tap [Space] to climb aboard.",
+                Lesson.Board => $"Swim to the side of the boat and tap [{interact}] to climb aboard.",
                 Lesson.Sell when lost => $"Your pack is empty. {Net(bag)} and catch another fish [{interact}].",
                 Lesson.Sell => $"Open the fish market [{interact}] and sell your catch.",
                 Lesson.Gear => $"Visit the upgrade shop [{interact}] to improve your diving equipment.",

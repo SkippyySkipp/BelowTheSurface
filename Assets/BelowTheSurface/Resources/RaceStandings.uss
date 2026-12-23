@@ -1,0 +1,51 @@
+#race-hint {
+    position: absolute;
+    bottom: 69px;
+    left: 20px;
+    color: #ffbc72;
+    font-size: 14px;
+    -unity-font-definition: url("FredokaOne-Regular.ttf");
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: #190f0a;
+}
+#dive-hud #standings {
+    width: 520px;
+    max-width: 94%;
+    background-color: rgba(31, 26, 25, .78);
+    border-color: rgba(255, 166, 80, .87);
+    border-radius: 12px;
+    padding: 10px 14px 8px;
+}
+#standings Label {
+    margin: 0;
+    padding: 0;
+    font-size: 16px;
+    -unity-text-align: middle-right;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+#race-header, .score-row { flex-direction: row; align-items: center; }
+#race-header { justify-content: space-between; height: 32px; }
+#standings #race-title { font-size: 22px; -unity-text-align: middle-left; flex-shrink: 1; }
+#standings #race-clock {
+    font-size: 14px;
+    color: #ffbd74;
+    background-color: rgba(255, 165, 72, .14);
+    padding: 3px 9px;
+    border-radius: 6px;
+    flex-shrink: 0;
+}
+#standings #race-teams { font-size: 15px; color: #ffca89; -unity-text-align: middle-left; height: 24px; }
+.score-row { height: 46px; border-top-width: 1px; border-top-color: rgba(255,236,215,.22); }
+#race-columns { height: 27px; border-top-width: 0; }
+#race-columns Label { font-size: 12px; letter-spacing: 1px; color: #f4e4d4; }
+#standings .place { width: 30px; -unity-text-align: middle-center; flex-shrink: 0; }
+.racer { flex-grow: 1; flex-basis: 0; min-width: 0; }
+#standings .racer Label, #standings #race-columns .racer { -unity-text-align: middle-left; }
+.catch-count { width: 74px; }
+.records { width: 98px; }
+.score { width: 122px; }
+#standings .score Label, #standings #race-goal, #standings .leader .place { color: #ffb565; }
+#standings .leader { background-color: rgba(255, 165, 72, .12); }
+#standings .score-row .score-detail { color: #edddce; font-size: 12px; }

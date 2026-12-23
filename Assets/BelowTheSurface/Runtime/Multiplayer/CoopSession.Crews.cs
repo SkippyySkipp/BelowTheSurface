@@ -8,6 +8,11 @@ namespace BelowTheSurface.Multiplayer
     {
         private Crew third,fourth;
         private BoatPrefab extraTemplate;
+        // Manta spans 18.7 m with its wings. Leave space for two fully upgraded
+        // boats to pass without having to move an anchored crew after an upgrade.
+        private const float LaunchSpacing = 20f;
+        private static Vector3 LaunchOffset(int index) =>
+            Vector3.right * (((index + 1) / 2) * (index % 2 == 0 ? -1 : 1) * LaunchSpacing);
         private int LastBoat => fourth!=null?3:third!=null?2:secondary!=null?1:0;
         private Crew CrewFor(int index) => index switch {1=>secondary,2=>third,3=>fourth,_=>primary};
         private void EnsureFleet(int index,bool replica)
@@ -20,7 +25,7 @@ namespace BelowTheSurface.Multiplayer
                 int n=LastBoat+1;
                 var extra=Instantiate(extraTemplate,inactiveRoot,true);
                 extra.name="Boat "+(n+1);
-                extra.transform.SetPositionAndRotation(primary.hull.position+Vector3.right*(n*42),Quaternion.identity);
+                extra.transform.SetPositionAndRotation(extraTemplate.transform.position + LaunchOffset(n),Quaternion.identity);
                 extra.transform.SetParent(null,true);
                 var crew=new Crew(extra);
                 if(n==2)third=crew;else fourth=crew;
@@ -53,7 +58,7 @@ namespace BelowTheSurface.Multiplayer
         {
             if (secondary != null) return;
             if(Race)extraTemplate=Instantiate(reserve,inactiveRoot,true);
-            reserve.transform.SetPositionAndRotation(reserve.transform.position + Vector3.right * (Race?42:26), Quaternion.identity);
+            reserve.transform.SetPositionAndRotation(reserve.transform.position + LaunchOffset(1), Quaternion.identity);
             reserve.transform.SetParent(null, true);
             secondary = new Crew(reserve);
             if (OceanRenderer.Active) OceanRenderer.Active.OtherVessel = reserve;

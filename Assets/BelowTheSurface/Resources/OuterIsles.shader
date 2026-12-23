@@ -106,7 +106,12 @@ Shader "BelowTheSurface/OuterIsles"
                         float3 green=lerp(float3(.005,.038,.062),float3(.055,.19,.126),crown);
                         float3 cold=lerp(float3(.015,.048,.113),float3(.125,.214,.23),crown);
                         color=lerp(green,cold,alpine)*(.5+.87*brush);
-                        if (i.uv.x<-2.5) color*=.55+.27*t;
+                        if (i.uv.x<-3.5)
+                        {
+                            float3 pine=lerp(float3(.011,.054,.079),float3(.084,.215,.139),warm);
+                            color=lerp(pine,color,.51+.23*forest);
+                        }
+                        else if (i.uv.x<-2.5) color*=.55+.27*t;
                     }
                     else
                     {
@@ -128,7 +133,9 @@ Shader "BelowTheSurface/OuterIsles"
                         float shelf=t+.4*(pitch-.55)+.47*(grit-.5)+.13*(gully-.5);
                         float snow=smoothstep(snowLine-.023,snowLine+.015,shelf);
                         float rock=1-smoothstep(.26,.55,pitch+.57*(grit-.55));
-                        snow*=1-rock*(1-smoothstep(.77,.975,t));
+                        // UV elevation is relative to each ridge. Keep snow off
+                        // low spurs and the parts that sink into the horizon haze.
+                        snow*=smoothstep(47,97,height)*(1-rock*(1-smoothstep(.77,.975,t)));
                         float3 cap=lerp(float3(.188,.366,.61),float3(1.12,1.10,1.03),warm);
                         color=lerp(color,cap*(.69+.31*grit+.13*chip),snow);
                     }
@@ -223,12 +230,12 @@ Shader "BelowTheSurface/OuterIsles"
                 if (_Island.x<.5)
                 {
                     float bank=smoothstep(0,1,_Island.y);
-                    float low=1-smoothstep(0,67+58*bank,height);
-                    float haze=1-exp2(-range*(.00059+.0032*storm));
+                    float low=1-smoothstep(0,56+48*bank,height);
+                    float haze=1-exp2(-range*(.00054+.0032*storm));
                     if (i.uv.x<-1.5)
-                        fog=saturate(haze*.79+.092*wisp+.15*exp2(-height*.067));
+                        fog=saturate(haze*.71+.074*wisp+.13*exp2(-height*.067)+(i.uv.x<-3.5?.084:0));
                     else
-                        fog=saturate(haze+.115*wisp+.39*low+(i.uv.x<-.5 ? .122 : 0));
+                        fog=saturate(haze+.09*wisp+.245*low+(i.uv.x<-.5 ? .104 : 0));
                     fog=lerp(fog,1,smoothstep(1180,1600,range));
                     air=lerp(horizon,horizon*float3(.49,.68,1.014),saturate(height*.0046));
                     air=lerp(air,float3(.58,.278,.31),dusk*.55*(1-storm));

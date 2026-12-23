@@ -51,6 +51,11 @@ namespace BelowTheSurface.Multiplayer
             {
                 w.Put(s.migration.center); w.Write(s.migration.start); w.Write(s.migration.bearing); w.Write(s.migration.curl);
             }
+            w.Write(s.guardians?.Length ?? 0);
+            if(s.guardians!=null) foreach(var g in s.guardians)
+            {
+                w.Write(g.index); w.Write(g.phase); w.Put(g.position); w.Put(g.forward);
+            }
             var tide=s.tide;
             w.Write(tide.serial);
             if(tide.serial!=0)
@@ -80,7 +85,7 @@ namespace BelowTheSurface.Multiplayer
                 w.Write((byte)((p.chamberLine?1:0)|(p.chamberHose?2:0)|(p.chamberEmergency?4:0)|
                     (p.carrying?8:0)|(p.carried?16:0)|(p.hasPanel?32:0)|(p.crew<<6)));
                 w.Put(p.velocity);
-                w.Write(p.fallSpeed); w.Write(p.groundedAge); w.Write(p.jumpAge); w.Put(p.point);
+                w.Write(p.alarm); w.Write(p.fallSpeed); w.Write(p.groundedAge); w.Write(p.jumpAge); w.Put(p.point);
                 w.Write(p.yaw); w.Write(p.pitch); w.Write(p.movement); w.Write(p.oxygen);
                 w.Write(p.depth); w.Write(p.health); w.Write(p.vacuumSpeed);
                 w.Write((byte)((p.swimming?1:0)|(p.grounded?2:0)|(p.onDeck?4:0)|(p.vacuum?8:0)|(p.climb?16:0)));
@@ -144,6 +149,17 @@ namespace BelowTheSurface.Multiplayer
                 s.migration.center=r.Point(); s.migration.start=r.ReadSingle();
                 s.migration.bearing=r.ReadSingle(); s.migration.curl=r.ReadSingle();
             }
+            s.guardians=new GuardianPose[r.Count(LegendHunt.All.Length)];
+            int mask=0;
+            for(int i=0;i<s.guardians.Length;i++)
+            {
+                var g=new GuardianPose { index=r.ReadByte(),phase=r.ReadByte(),position=r.Point(),forward=r.Point() };
+                if(g.index>=LegendHunt.All.Length || (mask & (1<<g.index))!=0 || g.phase>3 ||
+                    !float.IsFinite(g.position.sqrMagnitude) || !(g.forward.sqrMagnitude is >.95f and <1.05f))
+                    throw new InvalidDataException();
+                mask|=1<<g.index;
+                s.guardians[i]=g;
+            }
             s.tide.serial=r.ReadInt32();
             if(s.tide.serial!=0)
             {
@@ -188,7 +204,7 @@ namespace BelowTheSurface.Multiplayer
                 p.carrying=(flags&8)!=0; p.carried=(flags&16)!=0; p.hasPanel=(flags&32)!=0; p.crew=(flags>>6)&3;
                 if (p.crew>lastBoat) throw new InvalidDataException();
                 p.velocity = r.Point();
-                p.fallSpeed = r.ReadSingle(); p.groundedAge = r.ReadSingle(); p.jumpAge = r.ReadSingle(); p.point = r.Point();
+                p.alarm = r.ReadByte(); p.fallSpeed = r.ReadSingle(); p.groundedAge = r.ReadSingle(); p.jumpAge = r.ReadSingle(); p.point = r.Point();
                 p.yaw = r.ReadSingle(); p.pitch = r.ReadSingle(); p.movement = r.ReadSingle(); p.oxygen = r.ReadSingle();
                 p.depth = r.ReadSingle(); p.health = r.ReadSingle(); p.vacuumSpeed = r.ReadSingle();
                 byte movement=r.ReadByte();

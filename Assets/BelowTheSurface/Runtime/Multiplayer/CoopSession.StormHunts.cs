@@ -15,7 +15,7 @@ namespace BelowTheSurface.Multiplayer
         bool atGlass,finishedMimic;
         readonly System.Collections.Generic.HashSet<string> entered=new();
         static bool StormActor(Hunter hunter)=>hunter is Hunter.Siren or Hunter.Mimic;
-        static bool SafeWater(Diver d)=>DivingBell.Sheltered(d.Motor.View.position) || d.Motor.OnDeck;
+        static bool SafeWater(Diver d)=>d.concealed || DivingBell.Sheltered(d.Motor.View.position) || d.Motor.OnDeck;
         internal static int MimicLimit(int divers)=>divers switch {1=>5,2=>7,3=>10,_=>12};
 
         void StormSearch()

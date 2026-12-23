@@ -165,6 +165,7 @@ namespace BelowTheSurface.Multiplayer
             var frame = frames.Count > 1 ? frames[1] : previousWorld;
             float t = Mathf.InverseLerp(previousWorld.time, frame.time, playback);
             InterpolateHull(primary, previousWorld, frame, t);
+            BlendGuardians(previousWorld,frame,t);
             for(int n=1;n<=frame.LastBoat;n++) InterpolateHull(CrewFor(n),previousWorld.Vessel(n),frame.Vessel(n),t);
             if (OceanRenderer.Active) OceanRenderer.Active.NetworkTimeOffset = playback - Time.time;
             if (renderedWorld != frame)
@@ -185,8 +186,8 @@ namespace BelowTheSurface.Multiplayer
             UpdateNetworkReadout();
             bool hasInput = !local.Motor.MenuOpen && !panel && Application.isFocused && !local.Health.IsDead;
             if (hasInput && HookKey) Send(new CoopInput { type = "hook" });
-            if (hasInput && !local.Motor.IsSwimming && keyboard?.spaceKey.wasPressedThisFrame == true) pendingJump = true;
-            if (local.Motor.Climbing) pendingJump = false;
+            if (!hasInput || !placed || local.Motor.IsSwimming || local.Motor.Climbing) pendingJump = false;
+            else if (keyboard?.spaceKey.wasPressedThisFrame == true) pendingJump = true;
             if (placed && !local.Health.IsDead && !local.Motor.Climbing)
             {
                 nextInput = Mathf.Max(nextInput, Time.unscaledTime - MovementStep * 2);
@@ -527,6 +528,7 @@ namespace BelowTheSurface.Multiplayer
                     local.Motor.Carried = pose.carried;
                     local.Motor.HasPanel = pose.hasPanel;
                     local.Motor.DeckWork = pose.work;
+                    local.alarm = pose.alarm;
                     local.Motor.SetRescue(boat, pose.ropeSide, pose.helpers, pose.emergency);
                     ApplyContact(local.Motor, state.dive, pose.id);
                     ShowRescue(myId, helpers);
@@ -553,7 +555,11 @@ namespace BelowTheSurface.Multiplayer
                     float look = placed ? local.Motor.Pitch : pose.pitch;
                     bool warped = !placed || pose.boardingRevision != boardingRevision;
                     boardingRevision = pose.boardingRevision;
-                    if (warped || pose.health <= 0 || local.Health.IsDead) unacknowledged.Clear();
+                    if (warped || pose.health <= 0 || local.Health.IsDead)
+                    {
+                        pendingJump = false;
+                        unacknowledged.Clear();
+                    }
                     while (unacknowledged.Count > 0 && unacknowledged.Peek().sequence <= pose.acknowledged)
                         unacknowledged.Dequeue();
                     // Replay from the same point on the client's hull even while it trails the network pose.
@@ -657,6 +663,7 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.ApplyNetworkState(state.balance, journal, Resolve, initialInventory, state.catchPoints);
             local.Profile.ReceiveSurveys(state.surveys);
             local.Profile.ReceiveGiants(state.giants);
+            local.Profile.ReceiveRelics(state.relics);
             inventoryRevision = state.revision;
             initialInventory = true;
             local.Root.GetComponent<FishingHUD>().RefreshOnline();
@@ -834,7 +841,7 @@ namespace BelowTheSurface.Multiplayer
         private void DrawCrew()
         {
             var view = Camera.main;
-            if (view && Event.current.type == EventType.Repaint)
+            if (view && Event.current.type == EventType.Repaint && local.Inventory.HUD?.ViewingStandings != true)
             {
                 if (PlayerHost)
                 {
@@ -859,8 +866,7 @@ namespace BelowTheSurface.Multiplayer
             if (panel || local == null || local.Health.IsDead) return;
 
             DrawCrew();
-            if(Race)DrawScores();
-            else if(steam && steam.Mode==SteamDiveLobby.Voyage.Story)ShowStory();
+            if(steam && steam.Mode==SteamDiveLobby.Voyage.Story)ShowStory();
             DrawImpostor();
             if (showNetwork && socket != null && networkText != null)
             {

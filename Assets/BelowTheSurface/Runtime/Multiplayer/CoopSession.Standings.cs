@@ -10,7 +10,6 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         string raceKey,scoreText,finalBoard;
-        string[] scoreLines;
         float nextScore,elapsedSeconds,saveClock;
         int lastRoster;
         readonly List<(long points,string name,string line)> entries=new(4);
@@ -114,23 +113,13 @@ namespace BelowTheSurface.Multiplayer
         {
             if(string.IsNullOrEmpty(value) || value.Length>2200)return;
             scoreText=value;
-            scoreLines=value.Split('\n');
         }
-        void DrawScores()
+
+        void UpdateStandings()
         {
-            if(scoreLines==null || Event.current.type!=EventType.Repaint)return;
-            if(Keyboard.current?.tabKey.isPressed!=true)
-            {
-                InteractionText.Draw(new Rect(16,Screen.height-96,430,26),"Tab   Standings",true);
-                return;
-            }
-            var old=GUI.matrix;
-            float scale=Mathf.Min(Screen.width/1450f,Screen.height/760f);
-            GUI.matrix=Matrix4x4.TRS(new Vector3(Screen.width*.5f,Screen.height*.42f,0),Quaternion.identity,Vector3.one*scale);
-            GUI.Box(new Rect(-702,-18,1404,46+42*scoreLines.Length),"");
-            for(int n=0;n<scoreLines.Length;n++)
-                InteractionText.Draw(new Rect(-700,n*42,1400,40),scoreLines[n]);
-            GUI.matrix=old;
+            if (scoreText == null || local == null || !local.Inventory.HUD) return;
+            bool visible = !panel && !local.Health.IsDead && !leaving;
+            local.Inventory.HUD.ShowStandings(scoreText, visible, Keyboard.current?.tabKey.isPressed == true);
         }
     }
 }

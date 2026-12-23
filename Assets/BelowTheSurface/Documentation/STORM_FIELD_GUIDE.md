@@ -26,7 +26,7 @@ Weather weights are on OceanRenderer. The host chooses one front per cycle. The 
 
 ## Integration notes
 
-- Steam lobby protocol 38 requires matching game versions. LAN uses 37 and dedicated sessions use 32. Peer identities come from authenticated Steam channels. Legacy Steam host progress migrates on the first host login in each world generation.
+- Steam lobby protocol 42 requires matching game versions. LAN uses 40 and dedicated sessions use 33. Peer identities come from authenticated Steam channels. Legacy Steam host progress migrates on the first host login in each world generation.
 - The host owns the current hunt, equipment, weather, drops, pressure and health. Impersonation only changes a local nameplate. The encounter scheduler postpones due encounters during other hunts, in solid terrain, on deck or when a diver is unavailable. Four or more divers use the twelve-storm deadline. Repeated entries in one storm count once.
 - The existing Rattlejaw used a movement reduction. Its latch now allows at least 84% mobility, an upward escape and two taps to escape. The separate ascent hunter still rewards stopping or dodging sideways.
 - Combat and encounter tuning is on the runtime CoopSession component. Adjust serialized defaults in the partial scripts for persistent changes. Personal field gear prices are in FishingProfile.Field.cs. See [pacing estimates](STORM_PACING.md).

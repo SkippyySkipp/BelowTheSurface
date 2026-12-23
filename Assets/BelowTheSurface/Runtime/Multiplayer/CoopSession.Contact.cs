@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
         private Material foam;
 
         private static bool Protected(Diver diver) =>
-            diver.Health.GodMode || diver.Profile.GodMode || diver.Motor.Pulling;
+            diver.concealed || diver.Health.GodMode || diver.Profile.GodMode || diver.Motor.Pulling;
 
         private void ApplyContact(BoatTestPlayer motor, DiveState state, int id)
         {

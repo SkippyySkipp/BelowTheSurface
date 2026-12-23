@@ -4,6 +4,17 @@
 }
 .instrument.hidden { display: none; }
 .instrument Label { margin: 0; padding: 0; -unity-text-align: middle-left; }
+#hunt {
+    top: 78px;
+    width: 342px;
+    max-width: 92%;
+    padding: 4px 9px 3px;
+}
+#hunt Label { -unity-text-align: middle-center; font-size: 14px; }
+#hunt #hunt-title { font-size: 15px; color: rgb(255, 192, 101); }
+#hunt.covered #hunt-title { color: rgb(100, 255, 239); }
+#hunt.pursuit #hunt-title { color: rgb(255, 109, 78); }
+#suspicion { height: 3px; margin-top: 2px; background-color: rgb(255, 109, 78); }
 #navigation {
     top: 13px;
     width: 252px;

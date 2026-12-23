@@ -1,0 +1,79 @@
+{
+  "piece": "Tideheart, suspended reliquary",
+  "type": "reliquary",
+  "reference": "A brass gimballed marine compass with a cut amber signal lens in place of a dial",
+  "view": {
+    "usual_m": 3,
+    "nearest_m": 0.6,
+    "display": "screen1080"
+  },
+  "tris_budget": 3500,
+  "bevel_tiers_mm": {
+    "primary": 4,
+    "secondary": 2,
+    "small": 1
+  },
+  "key_dims": {
+    "height": 1030
+  },
+  "parts": [
+    {
+      "name": "cage",
+      "role": "outer ring",
+      "size": [
+        920,
+        920,
+        80
+      ],
+      "made": "cast_metal",
+      "build": "sweep",
+      "attach_to": "free",
+      "edges": [
+        {
+          "where": "continuous profile",
+          "tier": "sharp"
+        }
+      ],
+      "notes": "eight chased lobes on a toroidal frame"
+    },
+    {
+      "name": "heart",
+      "role": "cut lens",
+      "size": [
+        440,
+        780,
+        440
+      ],
+      "made": "glass",
+      "build": "loft",
+      "attach_to": "cage",
+      "edges": [
+        {
+          "where": "facet",
+          "tier": "sharp"
+        }
+      ],
+      "notes": "two fluted points captured by the pole cups"
+    },
+    {
+      "name": "cup",
+      "count": 2,
+      "role": "ferrule",
+      "size": [
+        210,
+        160,
+        210
+      ],
+      "made": "cast_metal",
+      "build": "revolve",
+      "attach_to": "cage",
+      "edges": [
+        {
+          "where": "buried",
+          "tier": "sharp"
+        }
+      ],
+      "notes": "opposed knurled caps with flared sockets"
+    }
+  ]
+}
