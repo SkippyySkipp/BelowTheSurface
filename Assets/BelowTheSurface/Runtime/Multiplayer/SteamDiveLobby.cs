@@ -134,8 +134,6 @@ namespace BelowTheSurface.Multiplayer
         internal RaceRules Rules=new();
         internal bool TestWorld=>Application.isEditor && Debug.isDebugBuild && Ready && SteamUtils.GetAppID().m_AppId==480;
         internal int Limit => Capacity;
-        internal bool CanHostFree => Archive && Archive.FreeSeas ||
-            TestWorld;
         internal int SelectedSlot { get; set; }
         internal const string NameKey = "BTS.DiverName";
         internal string DisplayName => CleanName(PlayerPrefs.GetString(NameKey,
@@ -169,8 +167,6 @@ namespace BelowTheSurface.Multiplayer
                 DiveDisplay.HasWorld(SelectedSlot) && DiveDisplay.SavedMode(SelectedSlot)!=(int)Mode)
             { Status="This save belongs to another mode. Use Continue a save."; return; }
             if (HostConflict(SelectedSlot,Account) is string warning) { Status=warning; return; }
-            if((Mode==Voyage.Cooperative || Mode==Voyage.Competitive) && !CanHostFree)
-            { Status="Finish Story Mode to host a multiplayer game."; return; }
             SteamAPICall_t call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePrivate, Limit);
             if (!Begin(call, "Creating private Steam lobby…")) return;
             createResult.Set(call);

@@ -84,14 +84,13 @@ public sealed class LaunchCheck : MonoBehaviour
                 throw new System.InvalidOperationException("Unexpected season progression for seed "+seed);
         }
         Debug.Log("LAUNCH fog-free first five minutes, summer start, winter and thaw passed for 256 seeds");
-        yield return Load(Voyage.Story,111,"host","story","slot0");
-        string first=PlayerPrefs.GetString(DiveDisplay.SlotKey(111)+".worldId");
-        yield return Back();
-        yield return Load(Voyage.Story,111,"host","continue","more-saves","slot0");
-        if(first.Length!=32 || first!=PlayerPrefs.GetString(DiveDisplay.SlotKey(111)+".worldId"))
-            throw new System.InvalidOperationException("Continue replaced the world");
+        // Launch both multiplayer modes with untouched Story slots and no completion reward.
+        yield return Load(Voyage.Cooperative,121,"host","free","cooperative","slot0");
+        string cooperative=PlayerPrefs.GetString(DiveDisplay.SlotKey(121)+".worldId");
         yield return Back();
         yield return Load(Voyage.Cooperative,121,"host","free","cooperative","slot0");
+        if(cooperative.Length!=32 || cooperative!=PlayerPrefs.GetString(DiveDisplay.SlotKey(121)+".worldId"))
+            throw new System.InvalidOperationException("Cooperative world was replaced");
         yield return Back();
         yield return Press("host");
         yield return Press("free");
@@ -107,6 +106,15 @@ public sealed class LaunchCheck : MonoBehaviour
         yield return Load(Voyage.Competitive,131,"host","free","competitive","slot0");
         if(competition.Length!=32 || competition!=PlayerPrefs.GetString(DiveDisplay.SlotKey(131)+".worldId"))
             throw new System.InvalidOperationException("Competitive world was replaced");
+        yield return Back();
+        if(DiveDisplay.HasWorld(111) || DiveDisplay.HasWorld(112) || DiveDisplay.HasWorld(113))
+            throw new System.InvalidOperationException("Multiplayer modified a Story slot");
+        yield return Load(Voyage.Story,111,"host","story","slot0");
+        string first=PlayerPrefs.GetString(DiveDisplay.SlotKey(111)+".worldId");
+        yield return Back();
+        yield return Load(Voyage.Story,111,"host","continue","more-saves","slot0");
+        if(first.Length!=32 || first!=PlayerPrefs.GetString(DiveDisplay.SlotKey(111)+".worldId"))
+            throw new System.InvalidOperationException("Continue replaced the world");
         yield return Back();
         if(PlayerPrefs.HasKey(DiveDisplay.SlotKey(0)+".mode"))
             throw new System.InvalidOperationException("An unrelated save was modified");
@@ -154,6 +162,24 @@ public sealed class LaunchCheck : MonoBehaviour
             DiveDisplay.SavedMode(expected)==(int)mode;
         Debug.Log("LAUNCH result="+loaded);
         if(!loaded) throw new System.InvalidOperationException("Could not load "+mode);
+        if(mode is Voyage.Cooperative or Voyage.Competitive)
+        {
+            if(!steam.HasLobby || steam.Archive.FreeSeas)
+                throw new System.InvalidOperationException("Expected a private lobby without story rewards");
+            const System.Reflection.BindingFlags flags=System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic;
+            typeof(CoopSession).GetMethod("OpenPanel",flags).Invoke(session,null);
+            var pause=(VisualElement)typeof(CoopSession).GetField("actions",flags).GetValue(session);
+            var invite=pause.Query<Button>().Where(b=>b.text=="Invite Steam Friend").First();
+            if(invite==null || !invite.enabledInHierarchy)
+                throw new System.InvalidOperationException("Steam friend invitation unavailable in "+mode);
+            // Open the picker only. Never activate a friend's row during automation.
+            var clicked=typeof(Clickable).GetField("clicked",flags);
+            ((System.Action)clicked.GetValue(invite.clickable)).Invoke();
+            if(pause.Q<ScrollView>()==null)
+                throw new System.InvalidOperationException("Steam friend list did not open");
+            typeof(CoopSession).GetMethod("ClosePanel",flags).Invoke(session,null);
+            Debug.Log("LAUNCH friend picker opened without Story completion in "+mode);
+        }
     }
 }
 #endif

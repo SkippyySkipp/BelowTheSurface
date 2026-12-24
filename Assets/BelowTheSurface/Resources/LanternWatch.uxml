@@ -23,7 +23,7 @@
             <ui:Button name="story" text="Story Mode" class="action"/>
             <ui:Label text="Explore together and upgrade one ship." class="error"/>
             <ui:Button name="free" text="Multiplayer" class="action"/>
-            <ui:Label name="unlock" text="Finish Story Mode to host. Anyone can join." class="error"/>
+            <ui:Label text="Host a game and invite up to 5 friends." class="error"/>
             <ui:Button name="continue" text="Continue a save" class="action"/>
             <ui:Button name="recover" text="Recover host save" class="action hidden"/>
             <ui:Button name="mode-back" text="Back" class="action"/>

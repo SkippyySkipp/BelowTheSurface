@@ -20,7 +20,7 @@ The scenes are already wired. Use the following steps to check or restore config
 
 1. Sign in to Steam on separate PCs with separate online accounts. Add each other as friends.
 2. Open `Assets/Scenes/LoadingScreen.unity` and press Play on each computer.
-3. Select **Play → Multiplayer** and choose **Cooperative** or **Competitive**. Select a save and start the session. When the ocean loads, use **Esc → Invite Steam Friend**. For story saves the normal progression rules still apply.
+3. Select **Play → Multiplayer** and choose **Cooperative** or **Competitive**. You can host either mode before playing Story Mode. Start a new world or open an existing one. When the ocean loads, use **Esc → Invite Steam Friend**.
 4. On the guest title screen accept the Steam invitation. The in-game join button changes to **Accept Steam Invitation**. **Resume Game** closes the lobby menu. Any lobby member can invite Steam friends. Only **Competitive** offers **Esc → Boat Invitations**. Both boats must be anchored and within 50 metres. Invited divers visit without changing their assigned boat or upgrades.
 5. **Esc → Main Menu → Close Private Lobby** ends a hosted dive. If the original owner leaves or the connection times out, guests return to the title and can rejoin a new session. There is no mid-dive host migration.
 

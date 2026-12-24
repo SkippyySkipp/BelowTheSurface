@@ -174,7 +174,7 @@ namespace BelowTheSurface.Player
                     return;
                 }
                 slotStatus.text=recovering?"Choose an empty slot matching the backup.":
-                    slots.Count==0?"No saved games yet. Choose Story Mode to start.":
+                    slots.Count==0?"No saved games yet. Choose Story Mode or Multiplayer to start.":
                     selection.HasValue?"Each mode has its own saves. Find older worlds under Continue a save.":
                     "Right-click a saved expedition to delete it.";
             }
@@ -402,12 +402,7 @@ namespace BelowTheSurface.Player
                 returnMessage ?? (string.IsNullOrEmpty(steam.Status) ? archive?.Status : steam.Status);
             hostButton.SetEnabled(!steam.Busy && !steam.AdmissionPending);
             if(modes!=null && !modes.ClassListContains("hidden"))
-            {
                 modes.Q<Button>("recover").EnableInClassList("hidden",!steam.Archive || !steam.Archive.CanRecover);
-                modes.Q<Button>("free").SetEnabled(steam.CanHostFree);
-                modes.Q<Label>("unlock").text=steam.CanHostFree ? (steam.Archive && steam.Archive.FreeSeas ?
-                    "Multiplayer hosting unlocked" : "Editor preview · Local saves only") : "Finish Story Mode to host. Anyone can join.";
-            }
             joinButton.SetEnabled(!steam.Busy && !steam.AdmissionPending);
             joinButton.text = steam.HasInvite ? "Accept Steam Invitation" : "Join Steam Game";
         }
