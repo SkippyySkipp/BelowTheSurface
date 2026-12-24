@@ -48,8 +48,7 @@ namespace BelowTheSurface.Player
             markerParent = parent;
             localMark = parent.InverseTransformPoint(point);
         }
-        private Texture2D wash;
-        private GUIStyle font;
+        private VoyageOverlay panel;
         private bool visible;
 
         internal static void BindSettings(VisualElement root, FishingProfile owner)
@@ -270,7 +269,7 @@ namespace BelowTheSurface.Player
         internal void Dispose()
         {
             buoys?.Dispose();
-            if (wash) Object.Destroy(wash);
+            panel = null;
         }
 
         internal Vector2 CardOrigin(float width, Rect navigation)
@@ -306,39 +305,20 @@ namespace BelowTheSurface.Player
         {
             if (Event.current.type != EventType.Repaint) return;
             if (!visible || opacity<=0) return;
-            if (!wash)
-            {
-                wash = new Texture2D(64,1,TextureFormat.RGBA32,false) { wrapMode = TextureWrapMode.Clamp };
-                for(int i=0;i<64;i++) wash.SetPixel(i,0,new Color(1,1,1,.65f+.35f*Mathf.SmoothStep(0,1,i/63f)));
-                wash.Apply(false,true);
-                font = new GUIStyle { font = Resources.Load<Font>("FredokaOne-Regular"), wordWrap = true };
-            }
             var old = GUI.matrix;
             var tint = GUI.color;
             float s = Mathf.Min(Screen.width/1380f,Screen.height/870f)*scale;
+            if (s<=0) return;
             GUI.matrix = Matrix4x4.Scale(new Vector3(s,s,1));
             float w = Screen.width/s, h = Screen.height/s;
             Rect navigation = instruments?.NavigationBounds(new Vector2(w,h)) ?? default;
-            Vector2 origin = CardOrigin(w,navigation);
-            float x = origin.x, y = origin.y;
-            void Box(Rect rect,Color color,bool gradient=false)
-            {
-                color.a *= opacity;
-                GUI.color = color;
-                GUI.DrawTexture(rect,gradient ? wash : Texture2D.whiteTexture);
-            }
-            void Label(float a,float b,float width,string text,int size,Color color,TextAnchor align=TextAnchor.UpperLeft)
-            {
-                GUI.color = new Color(1,1,1,opacity);
-                font.fontSize = size;
-                font.alignment = align;
-                font.normal.textColor = color;
-                GUI.Label(new Rect(a,b,width,120),text,font);
-            }
-            bool lesson = displayed >= 0;
-            font.fontSize = bodySize;
-            float body = Mathf.Ceil(font.CalcHeight(new GUIContent(copy),316));
-            float height = (lesson ? 150 : 68)+body;
+            var safe = Screen.safeArea;
+            Vector2 origin = CardOrigin(safe.xMax/s,navigation);
+            float x = Mathf.Max(safe.xMin/s,origin.x);
+            float y = Mathf.Max(origin.y,(Screen.height-safe.yMax)/s+12);
+            GUI.color = new Color(1,1,1,opacity);
+            static void Box(Rect rect,Color color) => VoyageOverlay.Fill(rect,color);
+            float height = CardHeight();
             if (mark.HasValue && camera && markerParent && markerParent.gameObject.activeInHierarchy)
             {
                 Vector3 point = markerParent.TransformPoint(localMark);
@@ -372,23 +352,51 @@ namespace BelowTheSurface.Player
                     GUI.matrix = basis;
                 }
                 int m = Mathf.RoundToInt(Vector3.Distance(camera.transform.position,point));
-                Box(new(center.x-36,center.y+22,72,22),ocean);
-                Label(center.x-36,center.y+23,72,$"{m} m",15,ink,TextAnchor.UpperCenter);
+                var distance = new Rect(center.x-36,center.y+22,72,24);
+                VoyageOverlay.Glass(distance,.45f,8);
+                panel.Text(distance,$"{m} m",15,ink);
             }
-            Box(new(x,y,356,height),ocean,true);
-            Label(x+20,y+12,310,header,17,gold);
-            Box(new(x+20,y+40,316,1.4f),gold,true);
-            if (lesson)
-            {
-                Label(x+250,y+12,86,counter,17,ink,TextAnchor.UpperRight);
-                Label(x+20,y+52,322,title,headingSize,ink);
-                Label(x+20,y+height-60,316,progress,16,gold,TextAnchor.UpperRight);
-                Label(x+20,y+height-34,316,"Hold [F10] to skip tutorial",15,ink,TextAnchor.UpperRight);
-                Box(new(x,y+height-3,356*Mathf.Clamp01(hold*.5f),3),gold);
-            }
-            Label(x+20,y+(lesson?86:50),316,copy,bodySize,ink);
+            DrawCard(new Rect(x,y,356,height));
             GUI.color = tint;
             GUI.matrix = old;
+        }
+
+        private const float CardInner = 320;
+
+        private float CardHeight()
+        {
+            panel ??= new VoyageOverlay();
+            float textHeight = panel.Height(copy,bodySize,CardInner);
+            return 60 + textHeight + (displayed >= 0 ? panel.Height(title,headingSize,CardInner)+46 : 0);
+        }
+
+        private void DrawCard(Rect card)
+        {
+            bool lesson = displayed >= 0;
+            float x = card.x+18, y = card.y;
+            var glass = Color.Lerp(new Color(.08f,.068f,.06f),ocean,.24f);
+            glass.a = ocean.a*.5f;
+            VoyageOverlay.Fill(card,glass,14);
+            VoyageOverlay.Fill(card,VoyageOverlay.Rim,14,2);
+            panel.Text(new Rect(x,y+8,CardInner,24),header,17,gold,TextAnchor.MiddleLeft);
+            if (lesson)
+            {
+                panel.Text(new Rect(x,y+8,CardInner,24),counter,16,ink,TextAnchor.MiddleRight);
+                float span = (CardInner+4)/Titles.Length;
+                for (int i=0;i<Titles.Length;i++)
+                    VoyageOverlay.Fill(new Rect(x+i*span,y+35,span-4,3),
+                        i<=displayed ? gold : new Color(1,1,1,.34f),1.5f);
+                float titleHeight = panel.Height(title,headingSize,CardInner);
+                panel.Text(new Rect(x,y+46,CardInner,titleHeight),title,headingSize,ink,TextAnchor.MiddleLeft,true);
+                y += titleHeight+6;
+                float footer = card.yMax-39;
+                panel.Key(new Rect(x,footer,48,27),"F10");
+                panel.Text(new Rect(x+57,footer,110,27),"Hold to skip",15,ink,TextAnchor.MiddleLeft);
+                panel.Text(new Rect(x+168,footer,CardInner-168,27),progress,16,gold,TextAnchor.MiddleRight);
+                if (hold>0) VoyageOverlay.Fill(new Rect(x,footer+30,145*Mathf.Clamp01(hold*.5f),3),gold,1.5f);
+            }
+            else VoyageOverlay.Fill(new Rect(x,y+35,CardInner,2),VoyageOverlay.Rim,1);
+            panel.Text(new Rect(x,y+46,CardInner,panel.Height(copy,bodySize,CardInner)),copy,bodySize,ink,TextAnchor.MiddleLeft,true);
         }
     }
 }

@@ -49,6 +49,7 @@ Shader "BelowTheSurface/StylizedOcean"
             SAMPLER(sampler_RippleSlopes);
             TEXTURE2D(_BreakerFoam);
             SAMPLER(sampler_BreakerFoam);
+            float2 _DepartureWake; // speed weight and travelled metres, zero outside the film
             float4 _BTS_SurfaceLight; // day, dusk, storm, cycle active
             float3 _BTS_SkyTint;
             float4 _PelagicWeather, _IceHulls[6], _IceTiming;
@@ -444,6 +445,17 @@ Shader "BelowTheSurface/StylizedOcean"
                     _FoamParams.y * lerp(1.05,1.82,storm);
                 whitecap *= .46 + .58*cells.g + .39*cells.r;
                 half foam = saturate(max(contact, whitecap));
+                [branch] if (_DepartureWake.x > .001)
+                {
+                    // A pair of diverging bow fronts and an aerated screw wash.
+                    float aft = 2.48 - hull.z;
+                    float crest = abs(hull.x) - (.19 + .255*aft + .21*chop.x);
+                    half wake = (1-smoothstep(.07,.58,abs(crest))) * smoothstep(.2,1.5,aft);
+                    wake += .78 * (1-smoothstep(.24,1.1+.052*aft,abs(hull.x))) * smoothstep(4.8,6,aft);
+                    wake *= 1-smoothstep(5,16,aft);
+                    wake *= 1-smoothstep(_DepartureWake.y+3,_DepartureWake.y+5,aft);
+                    foam = max(foam,saturate(wake*_DepartureWake.x*smoothstep(.2,.71,grain)));
+                }
                 foam *= 1 - smoothstep(27, 78 + 36 * _DetailParams.w, eyeDistance);
                 color = lerp(color, _FoamColor.rgb * sqrt(illumination), foam * _FoamColor.a);
                 half3 haze = lerp(half3(0.38h, 0.61h, 0.72h), unity_FogColor.rgb, 0.28h);

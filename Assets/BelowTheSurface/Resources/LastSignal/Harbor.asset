@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 47e3d013f7be448484b4ae16e46c02ba, type: 3}
+  m_Name: Harbor
+  m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Multiplayer.MeridianHarbor
+  shelf: {fileID: 11400000, guid: 012dcd5183e920241bec20ff83d84645, type: 2}
+  sea: {fileID: 2100000, guid: a6b6d0243f6381d459eda6c189e6e8e8, type: 2}
+  tidefin: {fileID: 919132149155446097, guid: 089e5623c4d244d6b504ce6925e34525, type: 3}

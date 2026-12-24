@@ -290,6 +290,7 @@ namespace BelowTheSurface.Multiplayer
                 Disconnect(steam.Archive.Status);
                 return;
             }
+            AdvanceSignal();
             StreamDiscoveries();
             if (steam && steam.Hosting)
             {

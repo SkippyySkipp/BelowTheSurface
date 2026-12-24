@@ -1,6 +1,6 @@
 # First Dive
 
-Open OceanTest. On the player, expand Dive Interaction → First Dive to change the card inset, scale, font sizes, colors and fade time. The interaction and journal keys follow Dive Interaction. Bow winch, tether, climbing, movement and hotbar prompts follow the game's fixed controls. Guidance uses one private IMGUI layer with a generated gradient, Fredoka One, screen-space gold brackets and the existing Bell cue.
+Open OceanTest. On the player, expand Dive Interaction → First Dive to change the card inset, scale, font sizes, colors and fade time. The interaction and journal keys follow Dive Interaction. Bow winch, tether, climbing, movement and hotbar prompts follow the game's fixed controls. Guidance uses one private IMGUI layer with a translucent amber-bordered panel, outlined Fredoka One lettering, ten progress segments, screen-space gold brackets and the existing Bell cue.
 
 The profile holds ten event flags, quarter-meter walking progress, skip state, tip preference and tip receipts. The existing slot generation and host profile identity isolate players. Old profiles without guidance start at step one. Restart clears the lesson and tip history while preserving the tips preference. Disable leaves contextual tips available. A joining client displays nothing until it receives its own guide snapshot. Network peers must run the same revision.
 

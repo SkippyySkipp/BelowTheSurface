@@ -252,15 +252,24 @@ namespace BelowTheSurface.Ocean
                 properties.SetMatrix("_SixthWorldToLocal",SixthVessel.transform.worldToLocalMatrix);
                 properties.SetVector("_SixthHull",SixthVessel.OceanFootprint);
             }
+            BindSurface(settings, properties, highDetail, WaveTime, Storm, waves, shapes, motion);
+            meshRenderer.SetPropertyBlock(properties);
+        }
+
+        // The live sea and the cutscene camera use identical wave uniforms and grid topology.
+        internal static void BindSurface(OceanSettings settings, MaterialPropertyBlock properties,
+            bool highDetail, float clock, float storm, OceanWaveMath.GerstnerWave[] waves,
+            Vector4[] shapes, Vector4[] motion, float? strength = null)
+        {
             properties.SetColor(ShallowColorId, settings.shallowColor);
             properties.SetColor(DeepColorId, settings.deepColor);
             properties.SetColor(FoamColorId, settings.foamColor);
             properties.SetVector(SurfaceParamsId, new Vector4(settings.opacity, settings.smoothness, settings.reflectionStrength, settings.waterLevel));
-            properties.SetVector(FoamParamsId, new Vector4(settings.intersectionFoamDistance, settings.crestFoamStrength, settings.crestFoamThreshold, Storm));
+            properties.SetVector(FoamParamsId, new Vector4(settings.intersectionFoamDistance, settings.crestFoamStrength, settings.crestFoamThreshold, storm));
             properties.SetVector(DetailParamsId, new Vector4(settings.detailNormalStrength, settings.detailScale, settings.detailSpeed, highDetail ? 1f : 0f));
-            properties.SetFloat(WaveTimeId, WaveTime);
+            properties.SetFloat(WaveTimeId, clock);
 
-            int count = OceanWaveMath.Prepare(settings, WaveTime, waves);
+            int count = OceanWaveMath.Prepare(settings, clock, waves, strength);
             Vector2 wind = count > 0 ? waves[0].direction : Vector2.right;
             for (int i = 0; i < OceanWaveMath.ShaderWaveCount; i++)
             {
@@ -274,12 +283,11 @@ namespace BelowTheSurface.Ocean
             }
             properties.SetVectorArray(WavesId, shapes);
             properties.SetVectorArray(MotionId, motion);
-            meshRenderer.SetPropertyBlock(properties);
         }
 
         // Keep a regular, snap-aligned patch around the player. Expand only the outer
         // rings so nearby waves stay aligned with the height sampler as the grid moves.
-        private float GridOffset(int index, int radius)
+        private static float GridOffset(int index, int radius, float followSnap, bool highDetail, float distanceExponent, float oceanExtent)
         {
             float step = followSnap / Mathf.Ceil(followSnap / (highDetail ? 0.25f : 0.35f));
             int inner = Mathf.Min(32, radius / 4);
@@ -303,11 +311,17 @@ namespace BelowTheSurface.Ocean
 
             highDetail = UseHighDetail;
             int resolution = highDetail ? Mathf.Max(gridResolution, highResolution | 1) : gridResolution;
+            generatedMesh = SurfaceMesh(resolution, highDetail, followSnap, distanceExponent, oceanExtent);
+            filter.sharedMesh = generatedMesh;
+        }
+
+        internal static Mesh SurfaceMesh(int resolution, bool highDetail, float followSnap, float distanceExponent, float oceanExtent)
+        {
             int radius = resolution / 2;
             var offsets = new float[resolution];
             var spacing = new float[resolution];
             for (int i = 0; i < resolution; i++)
-                offsets[i] = GridOffset(i - radius, radius);
+                offsets[i] = GridOffset(i - radius, radius, followSnap, highDetail, distanceExponent, oceanExtent);
             for (int i = 0; i < resolution; i++)
                 spacing[i] = Mathf.Max(offsets[i] - offsets[Mathf.Max(i - 1, 0)],
                     offsets[Mathf.Min(i + 1, resolution - 1)] - offsets[i]);
@@ -338,7 +352,7 @@ namespace BelowTheSurface.Ocean
                 }
             }
 
-            generatedMesh = new Mesh { name = "Runtime Ocean Grid" };
+            var generatedMesh = new Mesh { name = "Runtime Ocean Grid" };
             generatedMesh.hideFlags = HideFlags.DontSave;
             generatedMesh.indexFormat = vertices.Length > 65535
                 ? UnityEngine.Rendering.IndexFormat.UInt32
@@ -347,7 +361,7 @@ namespace BelowTheSurface.Ocean
             generatedMesh.uv = uv;
             generatedMesh.triangles = triangles;
             generatedMesh.bounds = new Bounds(Vector3.zero, new Vector3(oceanExtent * 2f, 40f, oceanExtent * 2f));
-            filter.sharedMesh = generatedMesh;
+            return generatedMesh;
         }
     }
 }

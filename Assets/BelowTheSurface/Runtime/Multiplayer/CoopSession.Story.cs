@@ -24,6 +24,7 @@ namespace BelowTheSurface.Multiplayer
                 storyKey=DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".mission";
                 previousMission=PlayerPrefs.GetString(storyKey);
             }
+            CheckSignal();
             if(!campaign || !campaign.Next(previousMission,out var mission))
             {
                 if(objective!=null && !objective.StartsWith("Story complete",StringComparison.Ordinal))

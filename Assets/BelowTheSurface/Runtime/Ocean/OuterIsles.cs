@@ -120,7 +120,7 @@ namespace BelowTheSurface.Ocean
             Object.Destroy(paint);
         }
 
-        sealed class Builder
+        internal sealed class Builder
         {
             readonly List<Vector3> points = new(9600);
             readonly List<Vector2> uv = new(9600);

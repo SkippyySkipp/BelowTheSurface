@@ -18,7 +18,7 @@ namespace BelowTheSurface.Multiplayer
         [Serializable] internal class Snapshot
         {
             public int version=1, slot, seed, mode;
-            public string owner, world, profile, inventory, cargo, second, rules, finalBoard, story;
+            public string owner, world, profile, inventory, cargo, second, rules, finalBoard, story, signal;
             public float elapsed;
             public uint app;
         }
@@ -225,6 +225,7 @@ namespace BelowTheSurface.Multiplayer
             Stage(".rules",data.rules);
             Stage(".competition.final",data.finalBoard);
             Stage(".mission",data.story);
+            Stage(".mission.signal",data.signal);
             PlayerPrefs.SetFloat(key+".competition",data.elapsed);
             PlayerPrefs.SetInt(key+".inventory.used",1);
             PlayerPrefs.SetInt(key+".shelfSeed",data.seed);
@@ -330,7 +331,7 @@ namespace BelowTheSurface.Multiplayer
                 uint.TryParse(PlayerPrefs.GetString(key+".origin"),out uint origin);
                 var snap=new Snapshot {owner=account,slot=slot,app=origin,
                     rules=PlayerPrefs.GetString(key+".rules"),elapsed=PlayerPrefs.GetFloat(key+".competition"),
-                    story=PlayerPrefs.GetString(key+".mission"),finalBoard=PlayerPrefs.GetString(key+".competition.final"),
+                    signal=PlayerPrefs.GetString(key+".mission.signal"),story=PlayerPrefs.GetString(key+".mission"),finalBoard=PlayerPrefs.GetString(key+".competition.final"),
                     world=PlayerPrefs.GetString(key+".worldId"),
                     seed=PlayerPrefs.GetInt(key+".shelfSeed"),mode=PlayerPrefs.GetInt(key+".mode"),
                     profile=PlayerPrefs.GetString(key+".profile.coop.steam."+account),

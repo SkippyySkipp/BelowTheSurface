@@ -42,22 +42,22 @@ namespace BelowTheSurface.Ocean
             }
         }
 
-        internal static int Prepare(OceanSettings settings, float time, System.Span<GerstnerWave> waves)
+        internal static int Prepare(OceanSettings settings, float time, System.Span<GerstnerWave> waves, float? strength = null)
         {
             int count = Mathf.Min(ShaderWaveCount, settings.waves?.Length ?? 0);
-            float scale = settings.waveHeightMultiplier * OceanRenderer.WaveScale;
+            float scale = settings.waveHeightMultiplier * (strength ?? OceanRenderer.WaveScale);
             for (int i = 0; i < count; i++)
                 waves[i] = new GerstnerWave(settings, i, time, scale);
             return count;
         }
 
-        public static WaterSample Sample(OceanSettings settings, Vector3 worldPosition, float time)
+        public static WaterSample Sample(OceanSettings settings, Vector3 worldPosition, float time, float? strength = null)
         {
             if (settings == null)
                 return new WaterSample(0f, Vector3.up, Vector3.zero);
 
             System.Span<GerstnerWave> waves = stackalloc GerstnerWave[ShaderWaveCount];
-            int count = Prepare(settings, time, waves);
+            int count = Prepare(settings, time, waves, strength);
 
             // Gerstner moves vertices sideways. Invert that map at the requested world
             // XZ, then evaluate the normal and fixed-point speed. In heavy seas one

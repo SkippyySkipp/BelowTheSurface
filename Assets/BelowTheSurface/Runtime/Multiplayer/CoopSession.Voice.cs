@@ -218,6 +218,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDisable()
         {
+            EndSignal(false);
             StopCapture();
             foreach (var peer in peers.Values) peer.Diver.Speech?.Release();
             foreach (var diver in avatars.Values) diver.Speech?.Release();

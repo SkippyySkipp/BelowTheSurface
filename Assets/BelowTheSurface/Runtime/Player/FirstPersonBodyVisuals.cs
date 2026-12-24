@@ -100,12 +100,18 @@ namespace BelowTheSurface.Player
         public bool ThirdPerson { get; set; }
         public bool SuppressBody { get; set; }
 
-        private sealed class Side
+        private sealed class Side : SuitSide
         {
             public readonly FingerCurl fingers = new();
+            public Side(Transform root, string side) : base(root, side) { }
+        }
+
+        // The same joint hierarchy drives the equipped suit and the story actor.
+        internal class SuitSide
+        {
             public readonly Transform sleeve, forearm, glove, thigh, shin, boot;
 
-            public Side(Transform root, string side)
+            public SuitSide(Transform root, string side)
             {
                 sleeve = root.Find(side + "Sleeve");
                 forearm = root.Find(side + "Forearm");

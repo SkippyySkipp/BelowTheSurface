@@ -955,6 +955,7 @@ namespace BelowTheSurface.Multiplayer
         private void OnGUI()
         {
             if (server || !enabled) return;
+            if(stage!=null){ShowSignal();return;}
             if (panel || local == null || local.Health.IsDead) return;
 
             DrawCrew();

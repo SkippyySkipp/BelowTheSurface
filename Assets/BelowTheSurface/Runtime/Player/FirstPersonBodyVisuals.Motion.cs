@@ -223,7 +223,7 @@ namespace BelowTheSurface.Player
         }
 
         // Two-link solve in world space. The bend pole selects the elbow/knee side.
-        private static void Solve(Transform root, Transform hinge, Transform tip, Vector3 target, Vector3 pole)
+        internal static void Solve(Transform root, Transform hinge, Transform tip, Vector3 target, Vector3 pole)
         {
             Vector3 delta=target-root.position;
             if (delta.sqrMagnitude<.000001f) return;

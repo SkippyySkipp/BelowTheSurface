@@ -1,0 +1,628 @@
+{
+  "scenes": [
+    {
+      "id": "intro",
+      "tier": 1,
+      "cues": [
+        {
+          "at": 25,
+          "until": 34.705882352941174,
+          "speaker": "Father",
+          "text": "The ocean has a way of making our problems feel small."
+        },
+        {
+          "at": 34.705882352941174,
+          "until": 46.705882352941174,
+          "speaker": "Father",
+          "text": "Every time you think you understand it, it shows you something new."
+        },
+        {
+          "at": 46.705882352941174,
+          "until": 55.0,
+          "speaker": "Father",
+          "text": "Promise me you\u2019ll never stop asking questions."
+        },
+        {
+          "at": 55,
+          "until": 60.609756097560975,
+          "speaker": "Father",
+          "text": "If you\u2019re reading this, I never made it home."
+        },
+        {
+          "at": 60.609756097560975,
+          "until": 68.41463414634146,
+          "speaker": "Father",
+          "text": "I found something beneath these waters that I couldn\u2019t explain."
+        },
+        {
+          "at": 68.41463414634146,
+          "until": 75.73170731707316,
+          "speaker": "Father",
+          "text": "I thought I would be back before you ever had to read this."
+        },
+        {
+          "at": 75.73170731707316,
+          "until": 77.07317073170731,
+          "speaker": "Father",
+          "text": "I\u2019m sorry."
+        },
+        {
+          "at": 77.07317073170731,
+          "until": 84.99999999999999,
+          "speaker": "Father",
+          "text": "Whatever you choose to do, don\u2019t let fear decide how far you go."
+        },
+        {
+          "at": 85,
+          "until": 91.96428571428571,
+          "speaker": "Father",
+          "text": "Start with what you have."
+        },
+        {
+          "at": 91.96428571428571,
+          "until": 95.98214285714285,
+          "speaker": "Father",
+          "text": "Learn the sea."
+        },
+        {
+          "at": 95.98214285714285,
+          "until": 99.19642857142856,
+          "speaker": "Father",
+          "text": "Respect it."
+        },
+        {
+          "at": 99.19642857142856,
+          "until": 114.99999999999999,
+          "speaker": "Father",
+          "text": "And remember, coming home matters more than any discovery."
+        },
+        {
+          "at": 135,
+          "until": 143.90625,
+          "speaker": "Expedition",
+          "text": "Collect fish and sell your catch to fund the expedition."
+        },
+        {
+          "at": 143.90625,
+          "until": 150.0,
+          "speaker": "Expedition",
+          "text": "Discover what happened to your father."
+        }
+      ],
+      "duration": 150
+    },
+    {
+      "id": "signal",
+      "tier": 4,
+      "cues": [
+        {
+          "at": 20,
+          "until": 24.528301886792452,
+          "speaker": "Meridian",
+          "text": "This is expedition vessel Meridian."
+        },
+        {
+          "at": 24.528301886792452,
+          "until": 27.169811320754715,
+          "speaker": "Meridian",
+          "text": "Is anyone receiving?"
+        },
+        {
+          "at": 27.169811320754715,
+          "until": 31.698113207547166,
+          "speaker": "Meridian",
+          "text": "I\u2019ve lost contact with the surface."
+        },
+        {
+          "at": 31.698113207547166,
+          "until": 40.0,
+          "speaker": "Meridian",
+          "text": "My instruments are giving me readings that shouldn\u2019t be possible."
+        },
+        {
+          "at": 40,
+          "until": 42.622950819672134,
+          "speaker": "Father",
+          "text": "If this reaches home..."
+        },
+        {
+          "at": 42.622950819672134,
+          "until": 47.54098360655738,
+          "speaker": "Father",
+          "text": "tell my family I\u2019m still trying to get back."
+        },
+        {
+          "at": 47.54098360655738,
+          "until": 56.39344262295083,
+          "speaker": "Father",
+          "text": "I found a way through the lower layers, but the water changes the deeper you go."
+        },
+        {
+          "at": 56.39344262295083,
+          "until": 60.00000000000001,
+          "speaker": "Father",
+          "text": "My equipment can barely hold up."
+        },
+        {
+          "at": 60,
+          "until": 68.0,
+          "speaker": "Father",
+          "text": "I\u2019m leaving a record aboard the Meridian."
+        },
+        {
+          "at": 68.0,
+          "until": 73.71428571428571,
+          "speaker": "Father",
+          "text": "Follow the expedition beacon."
+        },
+        {
+          "at": 73.71428571428571,
+          "until": 80.0,
+          "speaker": "Father",
+          "text": "Please, if anyone can hear me..."
+        },
+        {
+          "at": 80,
+          "until": 90.0,
+          "speaker": "Expedition",
+          "text": "Reach the next depth region and locate the Meridian\u2019s signal."
+        }
+      ],
+      "duration": 90
+    },
+    {
+      "id": "wreckage",
+      "tier": 8,
+      "cues": [
+        {
+          "at": 50,
+          "until": 53.10344827586207,
+          "speaker": "Father",
+          "text": "Expedition log, day nineteen."
+        },
+        {
+          "at": 53.10344827586207,
+          "until": 59.724137931034484,
+          "speaker": "Father",
+          "text": "We passed the depth where our instruments predicted the seabed."
+        },
+        {
+          "at": 59.724137931034484,
+          "until": 61.689655172413794,
+          "speaker": "Father",
+          "text": "There was nothing."
+        },
+        {
+          "at": 61.689655172413794,
+          "until": 63.758620689655174,
+          "speaker": "Father",
+          "text": "Just another layer."
+        },
+        {
+          "at": 63.758620689655174,
+          "until": 74.51724137931035,
+          "speaker": "Father",
+          "text": "The water is behaving differently, and the pressure readings no longer agree with the density readings."
+        },
+        {
+          "at": 74.51724137931035,
+          "until": 80.0,
+          "speaker": "Father",
+          "text": "We found a material that seems to resist the effect."
+        },
+        {
+          "at": 80,
+          "until": 84.06976744186046,
+          "speaker": "Father",
+          "text": "The Meridian can\u2019t go any farther."
+        },
+        {
+          "at": 84.06976744186046,
+          "until": 91.3953488372093,
+          "speaker": "Father",
+          "text": "I\u2019m leaving the ship behind and continuing in a modified suit."
+        },
+        {
+          "at": 91.3953488372093,
+          "until": 98.95348837209302,
+          "speaker": "Father",
+          "text": "If someone finds this, don\u2019t follow without the right equipment."
+        },
+        {
+          "at": 98.95348837209302,
+          "until": 101.9767441860465,
+          "speaker": "Father",
+          "text": "There\u2019s a light below us."
+        },
+        {
+          "at": 101.9767441860465,
+          "until": 104.99999999999999,
+          "speaker": "Father",
+          "text": "I think it\u2019s a structure."
+        },
+        {
+          "at": 105,
+          "until": 120.0,
+          "speaker": "Expedition",
+          "text": "Upgrade your equipment and investigate the source of the light."
+        }
+      ],
+      "duration": 120
+    },
+    {
+      "id": "beyond_science",
+      "tier": 12,
+      "cues": [
+        {
+          "at": 50,
+          "until": 53.099173553719005,
+          "speaker": "Father",
+          "text": "It isn\u2019t a natural formation."
+        },
+        {
+          "at": 53.099173553719005,
+          "until": 59.607438016528924,
+          "speaker": "Father",
+          "text": "Whoever built this understood the ocean in ways we never have."
+        },
+        {
+          "at": 59.607438016528924,
+          "until": 65.59917355371901,
+          "speaker": "Father",
+          "text": "The material changes the behavior of the water around it."
+        },
+        {
+          "at": 65.59917355371901,
+          "until": 70.0413223140496,
+          "speaker": "Father",
+          "text": "I\u2019ve adapted some of it into my equipment."
+        },
+        {
+          "at": 70.0413223140496,
+          "until": 75.00000000000001,
+          "speaker": "Father",
+          "text": "It\u2019s the only reason I\u2019m still able to descend."
+        },
+        {
+          "at": 75,
+          "until": 78.2512315270936,
+          "speaker": "Father",
+          "text": "There are more structures below."
+        },
+        {
+          "at": 78.2512315270936,
+          "until": 80.1231527093596,
+          "speaker": "Father",
+          "text": "They\u2019re connected."
+        },
+        {
+          "at": 80.1231527093596,
+          "until": 84.16256157635468,
+          "speaker": "Father",
+          "text": "I think I\u2019ve found a route through them."
+        },
+        {
+          "at": 84.16256157635468,
+          "until": 88.39901477832512,
+          "speaker": "Father",
+          "text": "If you\u2019re following my signal, keep going."
+        },
+        {
+          "at": 88.39901477832512,
+          "until": 89.97536945812809,
+          "speaker": "Father",
+          "text": "But be careful."
+        },
+        {
+          "at": 89.97536945812809,
+          "until": 95.0,
+          "speaker": "Father",
+          "text": "Nothing down here behaves quite the way it should."
+        },
+        {
+          "at": 95,
+          "until": 105.0,
+          "speaker": "Expedition",
+          "text": "Reach the deeper layers using advanced diving equipment."
+        }
+      ],
+      "duration": 105
+    },
+    {
+      "id": "truth",
+      "tier": 16,
+      "cues": [
+        {
+          "at": 25,
+          "until": 25.95022624434389,
+          "speaker": "Father",
+          "text": "Hello?"
+        },
+        {
+          "at": 25.95022624434389,
+          "until": 28.393665158371043,
+          "speaker": "Father",
+          "text": "Is someone there?"
+        },
+        {
+          "at": 28.393665158371043,
+          "until": 34.90950226244344,
+          "speaker": "Father",
+          "text": "I\u2019ve been trying to reach the surface for days."
+        },
+        {
+          "at": 34.90950226244344,
+          "until": 40.203619909502265,
+          "speaker": "Father",
+          "text": "I found a chamber with breathable air."
+        },
+        {
+          "at": 40.203619909502265,
+          "until": 45.09049773755656,
+          "speaker": "Father",
+          "text": "The systems here are still running."
+        },
+        {
+          "at": 45.09049773755656,
+          "until": 55.0,
+          "speaker": "Father",
+          "text": "I can survive, but I can\u2019t get my suit through the upper layers anymore."
+        },
+        {
+          "at": 55,
+          "until": 56.20967741935484,
+          "speaker": "Father",
+          "text": "Wait."
+        },
+        {
+          "at": 56.20967741935484,
+          "until": 59.233870967741936,
+          "speaker": "Father",
+          "text": "That signal..."
+        },
+        {
+          "at": 59.233870967741936,
+          "until": 66.08870967741936,
+          "speaker": "Father",
+          "text": "that\u2019s my old boat\u2019s transmitter."
+        },
+        {
+          "at": 66.08870967741936,
+          "until": 69.31451612903226,
+          "speaker": "Father",
+          "text": "Who\u2019s using it?"
+        },
+        {
+          "at": 69.31451612903226,
+          "until": 71.93548387096774,
+          "speaker": "Father",
+          "text": "Is that you?"
+        },
+        {
+          "at": 71.93548387096774,
+          "until": 74.55645161290323,
+          "speaker": "Father",
+          "text": "It can\u2019t be."
+        },
+        {
+          "at": 74.55645161290323,
+          "until": 80.0,
+          "speaker": "Father",
+          "text": "How long have I been gone?"
+        },
+        {
+          "at": 80,
+          "until": 80.6140350877193,
+          "speaker": "Father",
+          "text": "Years?"
+        },
+        {
+          "at": 80.6140350877193,
+          "until": 80.96491228070175,
+          "speaker": "Father",
+          "text": "No."
+        },
+        {
+          "at": 80.96491228070175,
+          "until": 82.63157894736842,
+          "speaker": "Father",
+          "text": "That\u2019s impossible."
+        },
+        {
+          "at": 82.63157894736842,
+          "until": 85.08771929824562,
+          "speaker": "Father",
+          "text": "It\u2019s only been days for me."
+        },
+        {
+          "at": 85.08771929824562,
+          "until": 90.26315789473685,
+          "speaker": "Father",
+          "text": "Something down here is changing time as well as the water."
+        },
+        {
+          "at": 90.26315789473685,
+          "until": 94.82456140350878,
+          "speaker": "Father",
+          "text": "Listen, I\u2019m sending the chamber\u2019s beacon frequency."
+        },
+        {
+          "at": 94.82456140350878,
+          "until": 99.9122807017544,
+          "speaker": "Father",
+          "text": "You\u2019ve already come farther than I ever thought possible."
+        },
+        {
+          "at": 99.9122807017544,
+          "until": 105.00000000000001,
+          "speaker": "Father",
+          "text": "Just make sure your equipment can handle the final layer."
+        },
+        {
+          "at": 105,
+          "until": 107.65625,
+          "speaker": "Father",
+          "text": "I\u2019ll be waiting."
+        },
+        {
+          "at": 107.65625,
+          "until": 114.375,
+          "speaker": "Father",
+          "text": "And this time, we\u2019re coming home together."
+        },
+        {
+          "at": 114.375,
+          "until": 120.0,
+          "speaker": "Expedition",
+          "text": "Reach the final expedition chamber."
+        }
+      ],
+      "duration": 120
+    },
+    {
+      "id": "finale",
+      "tier": 20,
+      "cues": [
+        {
+          "at": 35,
+          "until": 53.421052631578945,
+          "speaker": "Father",
+          "text": "Someone actually made it..."
+        },
+        {
+          "at": 53.421052631578945,
+          "until": 60.0,
+          "speaker": "Father",
+          "text": "It\u2019s you."
+        },
+        {
+          "at": 60,
+          "until": 70.9375,
+          "speaker": "Father",
+          "text": "I thought I\u2019d never see you again."
+        },
+        {
+          "at": 70.9375,
+          "until": 81.25,
+          "speaker": "Father",
+          "text": "I\u2019m so sorry I left you waiting."
+        },
+        {
+          "at": 81.25,
+          "until": 89.375,
+          "speaker": "Father",
+          "text": "Look how far you\u2019ve come."
+        },
+        {
+          "at": 89.375,
+          "until": 95.0,
+          "speaker": "Father",
+          "text": "I\u2019m proud of you."
+        },
+        {
+          "at": 95,
+          "until": 101.54545454545455,
+          "speaker": "Father",
+          "text": "I tried to understand why the ocean kept going."
+        },
+        {
+          "at": 101.54545454545455,
+          "until": 108.22727272727273,
+          "speaker": "Father",
+          "text": "These structures aren\u2019t just changing the water."
+        },
+        {
+          "at": 108.22727272727273,
+          "until": 115.72727272727273,
+          "speaker": "Father",
+          "text": "They\u2019re connecting places that shouldn\u2019t be connected."
+        },
+        {
+          "at": 115.72727272727273,
+          "until": 123.22727272727273,
+          "speaker": "Father",
+          "text": "I thought I was searching for the bottom of our ocean."
+        },
+        {
+          "at": 123.22727272727273,
+          "until": 125.0,
+          "speaker": "Father",
+          "text": "I was wrong."
+        },
+        {
+          "at": 125,
+          "until": 132.00934579439252,
+          "speaker": "Father",
+          "text": "There is no final depth."
+        },
+        {
+          "at": 132.00934579439252,
+          "until": 134.8130841121495,
+          "speaker": "Father",
+          "text": "Not here."
+        },
+        {
+          "at": 134.8130841121495,
+          "until": 144.62616822429905,
+          "speaker": "Father",
+          "text": "Every passage leads somewhere new."
+        },
+        {
+          "at": 144.62616822429905,
+          "until": 154.99999999999997,
+          "speaker": "Father",
+          "text": "We\u2019ve barely begun to understand it."
+        },
+        {
+          "at": 155,
+          "until": 160.0420168067227,
+          "speaker": "Father",
+          "text": "But the discoveries can wait."
+        },
+        {
+          "at": 160.0420168067227,
+          "until": 166.09243697478993,
+          "speaker": "Father",
+          "text": "I promised we\u2019d come home together."
+        },
+        {
+          "at": 166.09243697478993,
+          "until": 169.62184873949582,
+          "speaker": "Father",
+          "text": "When you\u2019re ready..."
+        },
+        {
+          "at": 169.62184873949582,
+          "until": 172.47899159663868,
+          "speaker": "Father",
+          "text": "what do you say?"
+        },
+        {
+          "at": 172.47899159663868,
+          "until": 175.00000000000003,
+          "speaker": "Father",
+          "text": "One more dive?"
+        },
+        {
+          "at": 175,
+          "until": 180.78313253012047,
+          "speaker": "",
+          "text": "The end of one journey."
+        },
+        {
+          "at": 180.78313253012047,
+          "until": 187.04819277108433,
+          "speaker": "",
+          "text": "The beginning of another."
+        },
+        {
+          "at": 187.04819277108433,
+          "until": 195.0,
+          "speaker": "Expedition",
+          "text": "Continue the endless expedition."
+        }
+      ],
+      "duration": 195
+    }
+  ]
+}
