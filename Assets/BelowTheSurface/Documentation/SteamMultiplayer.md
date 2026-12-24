@@ -21,7 +21,7 @@ The scenes are already wired. Use the following steps to check or restore config
 1. Sign in to Steam on separate PCs with separate online accounts. Add each other as friends.
 2. Open `Assets/Scenes/LoadingScreen.unity` and press Play on each computer.
 3. Select **Play → Multiplayer** and choose **Cooperative** or **Competitive**. Select a save and start the session. When the ocean loads, use **Esc → Invite Steam Friend**. For story saves the normal progression rules still apply.
-4. On the guest title screen accept the Steam invitation. The in-game join button changes to **Accept Steam Invitation**. **Resume Game** closes the lobby menu. Any lobby member can invite Steam friends. Select **Esc → Boat Invitations**, then a diver to invite them aboard. Both boats must be anchored and within 50 metres. When a cooperative berth is available, a guest joins that crew. Otherwise they can visit. Competitive boat ownership and the host’s home boat stay assigned.
+4. On the guest title screen accept the Steam invitation. The in-game join button changes to **Accept Steam Invitation**. **Resume Game** closes the lobby menu. Any lobby member can invite Steam friends. Only **Competitive** offers **Esc → Boat Invitations**. Both boats must be anchored and within 50 metres. Invited divers visit without changing their assigned boat or upgrades.
 5. **Esc → Main Menu → Close Private Lobby** ends a hosted dive. If the original owner leaves or the connection times out, guests return to the title and can rejoin a new session. There is no mid-dive host migration.
 
 The Editor works with the in-game invite list when the overlay is unavailable. Use one game process per Steam account. App ID 480 may show the name **Spacewar**. It cannot reliably launch a local Unity project or an unregistered BelowTheSurface executable from Steam. Start the game on both computers before inviting during development. A Steam-registered standalone client can consume Steam's `+connect_lobby` launch argument when Steam launches it.
@@ -32,7 +32,7 @@ Package Manager may show a **Missing Signature** notice for Steamworks.NET from 
 
 The App ID is in `Assets/BelowTheSurface/Resources/SteamMultiplayer.json`. Both copies need the same ID. If there is a leftover local `steam_appid.txt`, make sure it agrees with that configuration. Use an official App ID for release. When an incompatible Steam multiplayer change lands, bump `Protocol` in `SteamDiveLobby.cs` on both copies.
 
-**Dedicated Multiplayer** connects all players directly to the existing Render service. The dedicated server runs cooperative crews, compressed world snapshots and boat invitations. It administers its own world and saves. Story and competitive saves remain player-hosted. The Steam host uses separate local progress keys for the host and each authenticated guest. Render progress stays on the existing backend.
+**Dedicated Multiplayer** connects all players directly to the existing Render service. The dedicated server runs cooperative crews and compressed world snapshots. It administers its own world and saves. Story and competitive saves remain player-hosted. The Steam host uses separate local progress keys for the host and each authenticated guest. Render progress stays on the existing backend.
 
 ## Ownership and bandwidth
 

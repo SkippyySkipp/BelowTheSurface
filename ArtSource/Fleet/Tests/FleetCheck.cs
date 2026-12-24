@@ -299,23 +299,10 @@ public class FleetCheck : MonoBehaviour
         PlaceAtBerth(3,main,2);
         PlaceAtBerth(4,second,0);
         PlaceAtBerth(6,second,2);
-        // A valid invitation must come from a real player and an available berth.
+        // A free cooperative berth must not enable invitations, even via a direct input.
         Call(session,"HandleInput",4,new CoopInput{type="boatInvite",slot=3},"fleet-qa-4");
         var invites=(IDictionary)Read(session,"boatInvitations");
-        Check(invites.Contains(3),"host records boat invitation");
-        if(invites.Contains(3))
-        {
-            int token=(int)Read(invites[3],"token");
-            Call(session,"HandleInput",3,new CoopInput{type="boatAccept",revision=token+1},"fleet-qa-3");
-            Check(invites.Contains(3) && (int)Read(roster[3],"Seat")==2,"reject forged invite response");
-            Call(session,"HandleInput",3,new CoopInput{type="boatAccept",revision=token},"fleet-qa-3");
-            Check((int)Read(roster[3],"Seat")==4 && !invites.Contains(3),
-                $"accepted invite transfers into free berth; {wire.last.feedback}; primary={main.transform.position}, secondary={second.transform.position}");
-            Call(session,"HandleInput",2,new CoopInput{type="boatInvite",slot=3},"fleet-qa-2");
-            if(invites.Contains(3))
-                Call(session,"HandleInput",3,new CoopInput{type="boatAccept",revision=(int)Read(invites[3],"token")},"fleet-qa-3");
-            Check((int)Read(roster[3],"Seat")==2,"return to original crew");
-        }
+        Check(invites.Count==0 && (int)Read(roster[3],"Seat")==2,"no boat invitations outside competition");
         second.transform.position=previousSecond;
         secondBody.position=previousSecond;
         Physics.SyncTransforms();
@@ -513,13 +500,29 @@ public class FleetCheck : MonoBehaviour
 
         // Real boat templates and assignments without opening Steam or contacting any accounts.
         var mode=inactive.gameObject.AddComponent<SteamDiveLobby>();
+        Write(session,"steam",mode);
+        var priorActions=Read(session,"actions");
+        var priorGraphics=Read(session,"graphics");
+        var pauseActions=new VisualElement();
+        Write(session,"actions",pauseActions);
+        Write(session,"graphics",new VisualElement());
         foreach (SteamDiveLobby.Voyage voyage in System.Enum.GetValues(typeof(SteamDiveLobby.Voyage)))
         {
             mode.Mode=voyage;
             Check(mode.Limit==6,"six-player Steam limit "+voyage);
+            Call(session,"ShowPauseHome");
+            bool competitive=voyage==SteamDiveLobby.Voyage.Competitive;
+            Check(pauseActions.Children().OfType<Button>().Any(b=>b.text.StartsWith("Boat Invitations"))==competitive,
+                "boat invitation menu visibility "+voyage);
+            if(!competitive)
+            {
+                Call(session,"Receive",new CoopState{type="boatInvite",guide=123,feedback="QA"});
+                Check((int)Read(session,"receivedBoatToken")==0,"ignore out-of-mode boat invitation "+voyage);
+            }
         }
+        Write(session,"actions",priorActions);
+        Write(session,"graphics",priorGraphics);
         mode.Mode=SteamDiveLobby.Voyage.Competitive;
-        Write(session,"steam",mode);
         Write(session,"extraTemplate",spareBoat);
         Write(session,"current",Read(session,"primary"));
         host.AssignVessel(main);
@@ -540,6 +543,25 @@ public class FleetCheck : MonoBehaviour
             var unit=Read(roster[id],"Diver");
             var account=(FishingProfile)unit.GetType().GetProperty("Profile",F).GetValue(unit);
             Check(account.Boat==ships[id-1] && account.Boat.Storage!=main.Storage && account.Boat.AnchorDown==1,"isolated guest boat "+id);
+        }
+        Physics.SyncTransforms();
+        PlaceAtBerth(2,ships[1],0);
+        PlaceAtBerth(4,ships[3],0);
+        Call(session,"HandleInput",4,new CoopInput{type="boatInvite",slot=2},"fleet-qa-104");
+        Check(invites.Contains(2),"competitive boat invitation recorded");
+        if(invites.Contains(2))
+        {
+            int token=(int)Read(invites[2],"token");
+            Call(session,"HandleInput",2,new CoopInput{type="boatAccept",revision=token+1},"fleet-qa-102");
+            Check(invites.Contains(2),"reject forged invite response");
+            Call(session,"HandleInput",2,new CoopInput{type="boatAccept",revision=token},"fleet-qa-102");
+            var guest=Read(roster[2],"Diver");
+            var profile=(FishingProfile)guest.GetType().GetProperty("Profile",F).GetValue(guest);
+            var motor=(BoatTestPlayer)guest.GetType().GetProperty("Motor",F).GetValue(guest);
+            Check(!invites.Contains(2) && profile.Boat==ships[1] && (int)Read(roster[2],"Seat")==1 &&
+                Vector3.Distance(motor.PhysicsPoint,ships[3].PlayerSpawns[1].position)<2,
+                "competitive visitor boards and keeps their own boat");
+            PlaceAtBerth(2,ships[1],0);
         }
         var score=(string)Call(session,"Standings",new RaceRules(),true);
         Check(score.Contains("QA102") && score.Contains("QA104"),"host competition standings");

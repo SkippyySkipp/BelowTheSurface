@@ -399,21 +399,8 @@ namespace BelowTheSurface.Multiplayer
                 case "link" when authority && steam && !steam.Hosting:
                     steam.PeerChanged(state.peer, state.seat, state.feedback);
                     break;
-                case "linkSeat" when authority && steam && !steam.Hosting:
-                    if (state.seat >= 0 && state.seat < SessionLimit && steam.Links.TryGetValue(state.peer, out var connection))
-                        connection.seat = state.seat;
-                    break;
-                case "boatInvite": ReceiveBoatInvitation(state); break;
-                case "boatNotice": ReceiveBoatNotice(state.feedback); break;
-                case "boatAssignment" when myId != 0 && state.seat >= 0 && state.seat < SessionLimit:
-                    JoinCrew(state.seat);
-                    placed = false;
-                    local.Motor.Replica = true;
-                    frames.Clear();
-                    unacknowledged.Clear();
-                    pendingJump = stepped = false;
-                    correction = Vector3.zero;
-                    break;
+                case "boatInvite" when Race: ReceiveBoatInvitation(state); break;
+                case "boatNotice" when Race: ReceiveBoatNotice(state.feedback); break;
                 case "rejected": Disconnect(state.feedback); break;
                 case "joined" when myId == 0 && state.seat >= 0 && state.seat < SessionLimit:
                     JoinCrew(state.seat);
@@ -1035,7 +1022,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 AddAction(actions, "Resume Game", ClosePanel);
                 if (steam && steam.HasLobby) AddAction(actions, "Invite Steam Friend", ShowFriends);
-                if (PlayerHost || myId != 0) AddAction(actions,
+                if (Race && (PlayerHost || myId != 0)) AddAction(actions,
                     HasBoatInvitation ? "Boat Invitations • NEW" : "Boat Invitations", ShowBoatInvitations);
                 if (!steam && lan == null && !lanGuest && myId == 0)
                     AddAction(actions, "Join Private Server", ShowServerForm);

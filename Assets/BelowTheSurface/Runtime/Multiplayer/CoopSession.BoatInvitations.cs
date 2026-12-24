@@ -25,6 +25,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void BoatCommand(string type, int target = 0, int token = 0)
         {
+            if (!Race) return;
             var order = new CoopInput { type = type, slot = target, revision = token };
             if (PlayerHost) HandleBoatInvitation(1, order);
             else if (myId != 0) Send(order);
@@ -41,7 +42,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void HandleBoatInvitation(int id, CoopInput order)
         {
-            if (!peers.TryGetValue(id, out var participant)) return;
+            if (!Race || !peers.TryGetValue(id, out var participant)) return;
             if (order.type == "boatInvite")
             {
                 float now = Time.unscaledTime;
@@ -91,45 +92,11 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
 
-            // Competitive boats and the host's home berth retain their own progression.
-            // A guest may join an available permanent cooperative crew berth.
-            int seat = participant.Seat;
-            if (!Race && !(PlayerHost && id == 1) && origin != destination)
-            {
-                int first = pending.crew * Seats;
-                for (int n = first; n < first + Seats; n++)
-                {
-                    if (peers.Values.Any(peer => peer.Seat == n)) continue;
-                    seat = n;
-                    break;
-                }
-            }
-
-            bool transfer = seat != participant.Seat;
-            int berth = transfer ? seat % Seats : Race ? 1 : Seats;
-            var spawn = CrewSpawn(destination.boat, berth);
-            if (transfer)
-            {
-                // Revoke any stale lease and refresh both personal and vessel data.
-                authority?.Vehicles[participant.Seat / Seats]?.Reclaim();
-                participant.Seat = seat;
-                participant.Diver.Profile.AssignVessel(destination.boat);
-                participant.Diver.Interaction.SetBoardingPoint(spawn);
-                participant.Diver.Root.GetComponent<Player.PlayerDeathController>().SetSpawn(spawn);
-                participant.SentCargo = participant.SentBoatGear = -1;
-                for (int n = 0; n < participant.FleetRevision.Length; n++) participant.FleetRevision[n] = -1;
-                DeliverBoatMessage(id, new CoopState { type = "boatAssignment", seat = seat });
-                if (authority)
-                    foreach (int other in steam.Guests.Keys)
-                        if (other != id && peers.ContainsKey(other))
-                            SendTo(other, new CoopState { type = "linkSeat", peer = id, seat = seat });
-            }
-
-            MoveDiver(participant, spawn, false);
+            // Competitive invitations are visits. Keep both home boats and their upgrades assigned.
+            MoveDiver(participant, CrewSpawn(destination.boat, 1), false);
             participant.OwnerDistance = 3;
             participant.LastMoveAt = Time.unscaledTime;
-            string detail = transfer ? "You joined the crew." : "You are visiting. Your home boat stays assigned.";
-            BoatNotice(id, $"Aboard Boat {pending.crew + 1}. {detail}");
+            BoatNotice(id, $"Aboard Boat {pending.crew + 1}. You are visiting. Your home boat stays assigned.");
             BoatNotice(pending.sender, $"{participant.Diver.Nickname} is aboard your boat.");
         }
 
@@ -187,6 +154,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void ShowBoatInvitations()
         {
+            if (!Race) return;
             subPage = boatInvitationPage = true;
             actions.Clear();
             sessionInfo.text = "Invite players aboard • Both boats anchored, within 50 m";
