@@ -1,3 +1,4 @@
+using BelowTheSurface.Inventory;
 using UnityEngine;
 using System.Collections.Generic;
 
@@ -14,12 +15,18 @@ namespace BelowTheSurface.Player
         Vector3 point;
         Transform weapon;
         MeshFilter weaponMesh;
-        Mesh blade,harpoon;
+        Mesh blade,harpoon,thornBlade,leafHarpoon;
+        MeshFilter projectileMesh;
+        MeshRenderer weaponRenderer,projectileRenderer;
+        Material thornWrap,leafWrap;
+        Material[] thornFinish,leafFinish;
+        byte forgeMask;
         Material[] steel;
         ParticleSystem arcs;
 
-        internal void SetField(byte state,byte swing,Vector3 tip,Vector3 axis,bool knifeOut=false)
+        internal void SetField(byte state,byte swing,Vector3 tip,Vector3 axis,bool knifeOut=false,byte forge=0)
         {
+            forgeMask=forge;
             if(swing!=lastCut)
             {
                 lastCut=swing;
@@ -38,21 +45,20 @@ namespace BelowTheSurface.Player
                 {
                     projectile=new GameObject("Thrown spear").transform;
                     projectile.SetParent(transform,false);
-                    if(!harpoon) harpoon=Forge(true);
-                    projectile.gameObject.AddComponent<MeshFilter>().sharedMesh=harpoon;
-                    projectile.gameObject.AddComponent<MeshRenderer>().sharedMaterials=steel;
+                    projectileMesh=projectile.gameObject.AddComponent<MeshFilter>();
+                    projectileRenderer=projectile.gameObject.AddComponent<MeshRenderer>();
                 }
+                FitWeapon(projectileMesh,projectileRenderer,false);
                 projectile.gameObject.SetActive(true);
                 projectile.SetPositionAndRotation(point-axis*1.04f,Quaternion.LookRotation(axis));
             }
             else if (projectile && projectile.gameObject.activeSelf) projectile.gameObject.SetActive(false);
-            if(!ThirdPerson && inventory) ChargeEffect();
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) ChargeEffect();
         }
 
         void ChargeEffect()
         {
-            var slot=inventory.SelectedSlot;
-            bool spark=field==0 && held && slot!=null && slot.Catches.Count>0 && slot.Catches[0].electrified;
+            bool spark=field==0 && held && held.gameObject.activeInHierarchy && (heldAppearance & FishCatch.ElectricFlag)!=0;
             if(!spark)
             {
                 if(arcs && arcs.isPlaying) arcs.Stop();
@@ -135,19 +141,37 @@ namespace BelowTheSurface.Player
                     steel[i].SetTexture("_EmissionMap",steel[i].mainTexture);
                     steel[i].SetVector("_EmissionColor",(Vector4)tones[i].linear*(i==2?.29f:i==3?.31f:.21f));
                 }
-                weapon.gameObject.AddComponent<MeshRenderer>().sharedMaterials=steel;
+                weaponRenderer=weapon.gameObject.AddComponent<MeshRenderer>();
                 if(!ThirdPerson) ShadeGear(weapon);
             }
+        }
+
+        void FitWeapon(MeshFilter holder, MeshRenderer surface, bool knife)
+        {
+            bool made=(forgeMask & (knife?1:2))!=0;
+            ref Mesh model=ref (knife ? ref (made ? ref thornBlade : ref blade) : ref (made ? ref leafHarpoon : ref harpoon));
+            if(!model) model=Forge(!knife,made);
+            if(holder.sharedMesh==model)return;
+            holder.sharedMesh=model;
+            if(!made) { surface.sharedMaterials=steel; return; }
+            ref Material[] finish=ref (knife ? ref thornFinish : ref leafFinish);
+            if(finish==null)
+            {
+                var dye=knife ? new Color32(223,106,255,255) : new Color32(65,249,180,255);
+                // Polished plant resin follows the satin bevel grain, even on the long tines.
+                var wrap=new Material(steel[2]) {color=dye};
+                wrap.SetColor("_EmissionColor",((Color)dye).linear*.64f);
+                if(knife)thornWrap=wrap; else leafWrap=wrap;
+                finish=new[]{steel[0],steel[1],steel[2],wrap};
+            }
+            surface.sharedMaterials=finish;
         }
 
         void FieldPose(Vector3 eye,Quaternion sight,bool hide)
         {
             EnsureWeapon();
             bool knife=field==1;
-            if(knife && !blade) blade=Forge(false);
-            if(!knife && !harpoon) harpoon=Forge(true);
-            var model=knife?blade:harpoon;
-            if(weaponMesh.sharedMesh!=model) weaponMesh.sharedMesh=model;
+            FitWeapon(weaponMesh,weaponRenderer,knife);
             weapon.gameObject.SetActive(!hide);
             float cut=Mathf.Sin(Mathf.PI*Mathf.Clamp01((Time.time-cutAt)/.43f));
             Vector3 grip=eye+sight*Framed(new Vector3(.274f-cut*(knife?.34f:.15f),-.245f+.086f*cut,.39f+.28f*cut));
@@ -158,7 +182,7 @@ namespace BelowTheSurface.Player
         }
 
         // Swept steel bevels, diamond-section fuller, guard, cord wraps and brass ferrules.
-        static Mesh Forge(bool longShaft)
+        static Mesh Forge(bool longShaft,bool crafted)
         {
             var v=new List<Vector3>();
             var uv=new List<Vector2>();
@@ -267,9 +291,41 @@ namespace BelowTheSurface.Player
                         Shape(2,4,(t,0,0,.037f),(t+.004f,.006f,.003f,.039f),(t+.013f,0,0,.037f));
                     }
             }
+            if(crafted)
+            {
+                // Recurved leaves grow from the ferrule. Their raised ribs sit proud
+                // of the folded faces so the inlay reads from either side.
+                foreach(int s in new[]{-1,1})
+                {
+                    if(longShaft)
+                    {
+                        Shape(3,10,(g-.025f,0,0,.018f*s),(g+.012f,.016f,.012f,.043f*s),
+                            (g+.068f,.019f,.014f,.079f*s),(g+.127f,.013f,.009f,.103f*s),
+                            (g+.167f,.006f,.005f,.106f*s),(g+.201f,0,0,.095f*s));
+                        Shape(1,8,(g+.002f,0,0,.029f*s),(g+.058f,.006f,.019f,.075f*s),
+                            (g+.121f,.005f,.015f,.101f*s),(g+.168f,0,0,.107f*s));
+                        Shape(2,8,(g+.093f,0,0,.096f*s),(g+.13f,.004f,.006f,.111f*s),
+                            (g+.168f,.002f,.003f,.11f*s),(g+.201f,0,0,.095f*s));
+                    }
+                    else
+                    {
+                        Shape(3,10,(g-.003f,0,0,.035f*s),(g+.017f,.019f,.012f,.06f*s),
+                            (g+.046f,.014f,.01f,.079f*s),(g+.079f,.006f,.007f,.091f*s),
+                            (g+.117f,0,0,.082f*s));
+                        Shape(1,8,(g+.013f,0,0,.054f*s),(g+.031f,.006f,.018f,.071f*s),
+                            (g+.065f,.003f,.011f,.088f*s),(g+.089f,0,0,.09f*s));
+                    }
+                }
+                for(int i=0;i<3;i++)
+                {
+                    float t=g+.104f+i*.038f;
+                    float x=longShaft?0:.003f+i*.001f;
+                    Shape(3,8,(t,0,.012f,x),(t+.014f,.009f,.016f,x),(t+.034f,0,.011f,x));
+                }
+            }
             // Gold maker's lozenge inlaid into the central channel.
             Shape(1,4,(g+.044f,0,.011f,0),(g+.067f,.011f,.019f,0),(g+.102f,0,.011f,0));
-            var mesh=new Mesh{name=longShaft?"Tide lance":"Reef knife"};
+            var mesh=new Mesh{name=crafted?(longShaft?"Airleaf spear":"Shadethorn knife"):longShaft?"Tide lance":"Reef knife"};
             mesh.SetVertices(v);
             mesh.SetUVs(0,uv);
             mesh.subMeshCount=4;

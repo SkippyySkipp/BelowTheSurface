@@ -13,9 +13,12 @@ namespace BelowTheSurface.Ocean
             public Vector3Int cell;
             public int seed, variation, tier;
             public float rank, loot, depth;
+            public float Radius => MermaidCourt.IsCastle(this) ? MermaidCourt.Radius : entry.radius;
             public int catchValue;
             public string Key => $"{seed}.{cell.x}.{cell.y}.{cell.z}.{entry.id}";
-            public Vector3 Point(int index) => position + rotation * entry.interactions[index];
+            public Vector3 CacheOffset(int index) => entry.interactions[index] +
+                (MermaidCourt.IsCastle(this) ? Vector3.up * (MermaidCourt.VaultY + .115f) : Vector3.zero);
+            public Vector3 Point(int index) => position + rotation * CacheOffset(index);
         }
 
         // Cache decisions, never scene objects. A cold query must yield the same answer
@@ -24,6 +27,7 @@ namespace BelowTheSurface.Ocean
         {
             readonly Dictionary<Vector3Int, Site> candidates = new();
             readonly Dictionary<Vector3Int, Site> resolved = new();
+            readonly Dictionary<Vector3Int, List<Site>> foundations = new();
             readonly Dictionary<Vector2Int, DeepWater.Stack> spires = new();
             float spireCoverage,sunlitChance;
             internal bool Tower(OceanRenderer owner,int x,int z,out DeepWater.Stack stone)
@@ -69,6 +73,7 @@ namespace BelowTheSurface.Ocean
                 spires.Clear();
                 candidates.Clear();
                 resolved.Clear();
+                foundations.Clear();
                 System.Array.Clear(vertices,0,vertices.Length);
             }
 
@@ -87,6 +92,31 @@ namespace BelowTheSurface.Ocean
                 return site;
             }
 
+            // A rotated court can cover parts of nine terrain tiles. Only the centre
+            // cell owns the prefab, but all nine must agree on the bed and exclusion zone.
+            internal Site Footprint(OceanRenderer owner, Vector3Int cell, float x, float z, float reach, Site own)
+            {
+                if (MermaidCourt.IsCastle(own)) return own;
+                if (!foundations.TryGetValue(cell, out var courts))
+                {
+                    if (foundations.Count >= 4096) foundations.Clear();
+                    for (int dz=-1; dz<=1; dz++)
+                        for (int dx=-1; dx<=1; dx++)
+                        {
+                            var key = cell + new Vector3Int(dx,0,dz);
+                            if (!MermaidCourt.IsCastle(Candidate(owner,key))) continue;
+                            var court = Get(owner,key);
+                            if (court.entry != null) (courts ??= new List<Site>(1)).Add(court);
+                        }
+                    foundations[cell] = courts;
+                }
+                if (courts != null)
+                    foreach (var court in courts)
+                        if (PlanarDistanceSquared(new Vector3(x,0,z),court.position) < reach * reach)
+                            return court;
+                return own;
+            }
+
             bool Wins(OceanRenderer owner, Site site)
             {
                 // Jitter stays inside +/- 6 m and separation is capped at two cells.
@@ -98,6 +128,8 @@ namespace BelowTheSurface.Ocean
                         if (adjacent.entry == null || adjacent.rank < site.rank) continue;
                         if (adjacent.rank == site.rank && (x < 0 || x == 0 && z < 0)) continue;
                         float gap = Mathf.Max(site.entry.separation, adjacent.entry.separation);
+                        if (MermaidCourt.IsCastle(site) || MermaidCourt.IsCastle(adjacent))
+                            gap = Mathf.Max(gap, site.Radius + adjacent.Radius + 9);
                         if (PlanarDistanceSquared(adjacent.position, site.position) < gap * gap) return false;
                     }
                 return true;
@@ -156,7 +188,7 @@ namespace BelowTheSurface.Ocean
                     float px = x + radius * Mathf.Cos(angle), pz = z + radius * Mathf.Sin(angle);
                     if (Mathf.Abs(Natural(owner, px, pz, layer) - height) > 3.6f) return default;
                 }
-                return new Site
+                var site = new Site
                 {
                     entry = entry,
                     cell = cell,
@@ -170,6 +202,28 @@ namespace BelowTheSurface.Ocean
                     loot = random.Roll(),
                     catchValue = band.catchValue
                 };
+                // Keep the original seed rolls and claim key. A large court needs
+                // a flat footprint across tiles and clearance above its pearl spire.
+                if (MermaidCourt.IsCastle(site))
+                {
+                    float cx=(cell.x+.5f)*Width, cz=(cell.z+.5f)*Width;
+                    float baseY=Natural(owner,cx,cz,layer);
+                    bool fits=sea-baseY>=MermaidCourt.MinimumDepth && owner.Biomes.At(sea-baseY)==band;
+                    for(int k=0;fits && k<16;k++)
+                    {
+                        float a=k*Mathf.PI/8;
+                        fits=Mathf.Abs(Natural(owner,cx+MermaidCourt.Radius*Mathf.Cos(a),cz+MermaidCourt.Radius*Mathf.Sin(a),layer)-baseY)<5.5f;
+                    }
+                    if(fits)
+                    {
+                        site.position=new Vector3(cx,baseY,cz);
+                        site.depth=sea-baseY;
+                        site.rank=1.05f+site.rank*.5f;
+                    }
+                    else if(entry.variations.Length>1)site.variation=1; // original smaller ruin at this location
+                    else return default;
+                }
+                return site;
             }
         }
 
@@ -179,15 +233,24 @@ namespace BelowTheSurface.Ocean
             return dx * dx + dz * dz;
         }
 
-        internal static Site At(OceanRenderer owner, float x, float z, int layer) =>
-            owner.Discoveries.Get(owner, new Vector3Int(Mathf.FloorToInt(x / Width), layer, Mathf.FloorToInt(z / Width)));
+        internal static Site At(OceanRenderer owner, float x, float z, int layer)
+        {
+            var cell = new Vector3Int(Mathf.FloorToInt(x / Width),layer,Mathf.FloorToInt(z / Width));
+            return owner.Discoveries.Footprint(owner,cell,x,z,MermaidCourt.Skirt,owner.Discoveries.Get(owner,cell));
+        }
 
         internal static bool Reserved(OceanRenderer owner, float x, float z, int layer, float radius)
         {
-            var site = At(owner, x, z, layer);
-            if (site.entry == null) return false;
-            float gap = site.entry.radius + radius;
-            return PlanarDistanceSquared(new Vector3(x, 0, z), site.position) < gap * gap;
+            var cell = new Vector3Int(Mathf.FloorToInt(x / Width),layer,Mathf.FloorToInt(z / Width));
+            var site = owner.Discoveries.Get(owner,cell);
+            if (site.entry != null)
+            {
+                float gap = site.Radius + radius;
+                if (PlanarDistanceSquared(new Vector3(x,0,z),site.position) < gap * gap) return true;
+                if (MermaidCourt.IsCastle(site)) return false;
+            }
+            // The widest spires have a larger reach than the terrain blend.
+            return MermaidCourt.IsCastle(owner.Discoveries.Footprint(owner,cell,x,z,MermaidCourt.Radius+radius,site));
         }
 
         static float Sample(OceanRenderer owner, float x, float z, int layer)
@@ -196,21 +259,26 @@ namespace BelowTheSurface.Ocean
             var site = At(owner, x, z, layer);
             if (site.entry == null) return bed;
             float distance = Mathf.Sqrt(PlanarDistanceSquared(new Vector3(x, 0, z), site.position));
+            if (MermaidCourt.IsCastle(site))
+                return Mathf.SmoothStep(bed,site.position.y,(MermaidCourt.Skirt-distance)/(MermaidCourt.Skirt-site.Radius));
             float edge = Mathf.Min(Width * .5f - Mathf.Abs(x - (site.cell.x + .5f) * Width),
                 Width * .5f - Mathf.Abs(z - (site.cell.z + .5f) * Width));
-            float skirt = Mathf.Min(edge, site.entry.radius + 3 - distance);
+            float skirt = Mathf.Min(edge, site.Radius + 3 - distance);
             return Mathf.SmoothStep(bed, site.position.y, skirt / 1.75f);
         }
 
-        internal static void Nearby(OceanRenderer ocean, Vector3 eye, float range, List<Site> results)
+        internal static void Nearby(OceanRenderer ocean, Vector3 eye, float range, List<Site> results, float courtExtra = 0)
         {
             const int layer=0;
+            float extent = range + courtExtra;
             {
-                for (int z = Mathf.FloorToInt((eye.z - range) / Width); z <= Mathf.FloorToInt((eye.z + range) / Width); z++)
-                    for (int x = Mathf.FloorToInt((eye.x - range) / Width); x <= Mathf.FloorToInt((eye.x + range) / Width); x++)
+                for (int z = Mathf.FloorToInt((eye.z - extent) / Width); z <= Mathf.FloorToInt((eye.z + extent) / Width); z++)
+                    for (int x = Mathf.FloorToInt((eye.x - extent) / Width); x <= Mathf.FloorToInt((eye.x + extent) / Width); x++)
                     {
                         var site = ocean.Discoveries.Get(ocean, new Vector3Int(x, layer, z));
-                        if (site.entry != null && (site.position - eye).sqrMagnitude < range * range) results.Add(site);
+                        if (site.entry == null) continue;
+                        float reach = MermaidCourt.IsCastle(site) ? extent : range;
+                        if ((site.position - eye).sqrMagnitude < reach * reach) results.Add(site);
                     }
             }
         }

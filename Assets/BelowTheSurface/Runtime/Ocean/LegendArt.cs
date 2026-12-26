@@ -46,7 +46,8 @@ namespace BelowTheSurface.Ocean
         readonly float[] thrust=new float[LegendSculpt.Whirlpool+1];
         readonly float[] lastSample=new float[LegendSculpt.Whirlpool+1];
         static readonly int Strike=Shader.PropertyToID("_Strike"), Lunge=Shader.PropertyToID("_Lunge");
-        void Draw(int id,Vector3 point,Quaternion facing,float beat,float reveal,int phase=0,Vector3? scale=null)
+        static readonly int Socket=Shader.PropertyToID("_Socket"), Bone=Shader.PropertyToID("_Bone");
+        void Draw(int id,Vector3 point,Quaternion facing,float beat,float reveal,int phase=0,Vector3? scale=null,Vector2? attack=null)
         {
             if(reveal<=0)return;
             if(!meshes[id])
@@ -54,7 +55,7 @@ namespace BelowTheSurface.Ocean
                 meshes[id]=id>=LegendSculpt.Cliff ? LegendSculpt.Habitat(id) : LegendSculpt.Make(id);
                 meshes[id].UploadMeshData(true);
             }
-            var motion=id<=LegendSculpt.Whirlpool ? Pose(id,beat,phase) : Vector2.zero;
+            var motion=attack ?? (id<=LegendSculpt.Whirlpool ? Pose(id,beat,phase) : Vector2.zero);
             props.SetFloat(Strike,motion.x);
             props.SetFloat(Lunge,motion.y);
             props.SetFloat(Species,id);
@@ -77,7 +78,7 @@ namespace BelowTheSurface.Ocean
             return new Vector2(Mathf.SmoothStep(0,1,intent[id]),thrust[id]);
         }
 
-        internal void Guardian(GuardianPose g,LegendGrounds site,Vector3 eye,float clock)
+        internal void Guardian(GuardianPose g,LegendGrounds site,Vector3 eye,float clock,GuardianAttack rig=null)
         {
             // Fade at the animal, not the patrol centre. A shark swimming
             // towards the diver must never be half-dissolved at close range.
@@ -86,7 +87,26 @@ namespace BelowTheSurface.Ocean
                 Draw(LegendSculpt.Whirlpool,site.vortex,Quaternion.Euler(0,clock*46,0),clock,reveal,g.phase);
             var facing=Track(g,clock,out var swim);
             props.SetVector(Swim,swim);
-            Draw(g.index,g.position,facing,clock,reveal,g.phase);
+            if(rig && GuardianAttack.Active(g.phase))
+            {
+                float t=g.progress;
+                float blend=g.phase==GuardianAttack.Telegraph ? GuardianAttack.Ease(t*2.7f) :
+                    g.phase==GuardianAttack.Recover ? 1-GuardianAttack.Ease(t) : 1;
+                facing=Quaternion.Slerp(facing,GuardianAttack.Basis(g.forward),blend);
+                var delta=Quaternion.Inverse(facing)*(g.grip-g.position)-rig.socket;
+                float roll=g.phase==GuardianAttack.Thrash ? rig.GripRoll(t)*Mathf.Deg2Rad : 0;
+                // Root, spine and terminal bone share the displacement. The
+                // terminal point always ends at the replicated grip.
+                var root=delta*(rig.bodyFollow*blend);
+                float grasp=g.phase==GuardianAttack.Grab ? GuardianAttack.Ease(t) :
+                    g.phase==GuardianAttack.Thrash ? 1-GuardianAttack.Ease((t-.91f)/.09f) : 0;
+                props.SetFloat("_Clasp",grasp);
+                props.SetVector(Socket,new Vector4(rig.socket.x,rig.socket.y,rig.socket.z,blend));
+                props.SetVector(Bone,new Vector4(delta.x-root.x,delta.y-root.y,delta.z-root.z,roll));
+                Draw(g.index,g.position+facing*root,facing,clock,reveal,g.phase,null,new Vector2(rig.Jaw(g.phase,t),0));
+                props.SetVector(Socket,Vector4.zero);
+            }
+            else Draw(g.index,g.position,facing,clock,reveal,g.phase);
         }
 
         internal void Territory(LegendGrounds site,Vector3 eye,float clock)
@@ -108,26 +128,46 @@ namespace BelowTheSurface.Ocean
             }
         }
 
+        Mesh veilStem;
         internal void Kelp(Vector3 p,Vector3 eye,float clock)
         {
             float d=(p-eye).sqrMagnitude;
             if(d>32*32)return;
             Draw(LegendSculpt.Grove,p,Quaternion.identity,clock+p.x*.09f,Mathf.Clamp01((32-Mathf.Sqrt(d))*.16f));
+            var hub=p-Vector3.up*2.56f;
+            float floor=Seafloor.Height(p);
+            if(!float.IsFinite(floor) || floor>=hub.y)return;
+            if(!veilStem)
+            {
+                veilStem=LegendSculpt.VeilStem();
+                veilStem.UploadMeshData(true);
+            }
+            // Reuse the grove draw properties, including reveal and water lighting.
+            var scale=new Vector3(1,hub.y-floor+.32f,1);
+            Graphics.DrawMesh(veilStem,Matrix4x4.TRS(hub,Quaternion.identity,scale),skin,0,null,0,props,
+                ShadowCastingMode.Off,false,null,LightProbeUsage.Off);
         }
 
-        internal void Relic(Vector3 p,Vector3 eye,float clock,int slot)
+        readonly GuardianRelic[] loot = new GuardianRelic[LegendHunt.All.Length];
+        internal void Relic(Vector3 p,Vector3 eye,float clock,int slot,Legend kind=Legend.Megalodon)
         {
-            float a=clock*1.36f+slot*2;
             var view=eye-p;
-            if(view.sqrMagnitude<.01f)return;
-            Draw(LegendSculpt.Jewel,p+Vector3.up*(Mathf.Sin(a)*.14f),
-                Quaternion.LookRotation(view)*Quaternion.Euler(0,Mathf.Sin(a)*34,clock*12),a,
-                Mathf.Clamp01((34-view.magnitude)*.17f));
+            if(view.sqrMagnitude<.01f || view.sqrMagnitude>=34*34)return;
+            var item=loot[(int)kind]??=new GuardianRelic(LegendHunt.All[(int)kind]);
+            float a=clock*1.36f+slot*2;
+            var up=Mathf.Abs(view.normalized.y)>.995f ? Vector3.forward : Vector3.up;
+            var rot=Quaternion.LookRotation(view,up)*Quaternion.Euler(5,Mathf.Sin(a)*21,Mathf.Cos(a)*5);
+            var matrix=Matrix4x4.TRS(p+Vector3.up*(Mathf.Sin(a)*.095f),rot,Vector3.one);
+            props.Clear();
+            props.SetFloat(Life,Mathf.Clamp01((34-view.magnitude)*.17f));
+            Graphics.DrawMesh(item.mesh,matrix,item.material,0,null,0,props,ShadowCastingMode.Off,false,null,LightProbeUsage.Off);
         }
 
         public void Dispose()
         {
+            foreach(var item in loot)item?.Dispose();
             foreach(var mesh in meshes)if(mesh)Object.Destroy(mesh);
+            if(veilStem)Object.Destroy(veilStem);
             Object.Destroy(skin);
         }
     }

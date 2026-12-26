@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4cb5fec5d2e4cd080cad4593a640151, type: 3}
+  m_Name: Dreamer
+  m_EditorClassIdentifier:
+  reach: 11.6
+  facing: 0.68
+  contact: 1.2
+  warning: 1.5
+  lunge: 0.44
+  clasp: 0.23
+  thrash: 3
+  tumble: 0.94
+  recovery: 2.95
+  socket: {x: 0, y: -0.96, z: 2.22}
+  tracking: 0.98
+  maxLead: 3.9
+  missCooldown: 3.1
+  holdGape: 0.7
+  bodyFollow: 0.37
+  cycles: 1.63
+  sweep: {x: 0.96, y: 0.84, z: 0.48}
+  roll: 29
+  impulse: 10.6
+  lift: 3.4
+  drag: 2.25
+  swimBlend: 0.64
+  damage: 0.5
+  protection: 8
+  cooldown: 15
+  call: {fileID: 8300000, guid: dbb794007ee6eb44eb68697f92db8ffd, type: 3}
+  catchSound: {fileID: 8300000, guid: b650d5b029564120a5ef5f55c6fdff80, type: 3}
+  stress: {fileID: 8300000, guid: 1427f7db727ff4c4bbe5f3aa1c78b804, type: 3}
+  impact: {fileID: 8300000, guid: 9ab69113664547688e9d482851a873a8, type: 3}
+  volume: 0.76
+  shake: 0.82

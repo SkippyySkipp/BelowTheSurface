@@ -125,6 +125,7 @@ Shader "BelowTheSurface/StylizedKelp"
                 return background + half3(.035,.24,.32) * intensity;
             }
 
+            float4 _PelagicWeather;
             half4 Frag(Varyings input, FRONT_FACE_TYPE frontFace : FRONT_FACE_SEMANTIC) : SV_Target
             {
                 half face = IS_FRONT_VFACE(frontFace, 1.0h, -1.0h);
@@ -154,6 +155,8 @@ Shader "BelowTheSurface/StylizedKelp"
                 half luminance = dot(albedo, half3(.2126h, .7152h, .0722h));
                 half3 filtered = lerp(albedo, luminance.xxx, .42h);
                 filtered *= lerp(half3(.79h, .94h, .91h), half3(.24h, .67h, .88h), deep);
+                half rime=smoothstep(.24,.49,abs(frac(input.uv.x*2)-.5));
+                filtered=lerp(filtered,half3(.51,.82,.98)+filtered*.15,_PelagicWeather.x*(.21+.6*rime));
                 half3 ambient = lerp(half3(.26h, .33h, .39h), half3(.09h, .16h, .23h), deep);
                 half3 direct = min(sun.color, 1.25h) * nearLight;
                 half3 color = filtered * (DiveBeams(input.positionWS,normal) + ambient * lerp(1,_BTS_DiveLight,_BTS_Underwater) + direct * (.19h + .64h * diffuse + transmission));

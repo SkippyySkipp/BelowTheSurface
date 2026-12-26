@@ -70,6 +70,7 @@ namespace BelowTheSurface.Ocean
         internal byte ClimateOverrides;
         internal PelagicClimate Climate=>HasFloor?new PelagicClimate(FloorSeed,SolarSeconds,
             solarStart/24+SolarSeconds/solarPeriod,seasonLength,ClimateOverrides):default;
+        internal static bool Snowing => Active && Active.Climate.winter > .01f;
         internal static bool BloodMoon=>Active && Active.Climate.Red;
         static readonly int SkyWeather=Shader.PropertyToID("_PelagicWeather");
         static readonly int Spring=Shader.PropertyToID("_SpringFlush");

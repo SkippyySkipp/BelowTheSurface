@@ -58,7 +58,7 @@ namespace BelowTheSurface.Inventory
         void RefreshField()
         {
             ShowPage(8,"");
-            note.text=$"Personal kit   ·   {profile.Kits}/2 medical slots    [H] Heal    Drag weapons to slots 1–3 in inventory";
+            note.text=$"Med kits {profile.Kits}/2    [H] Quick heal    [1–3] or scroll to equip    Click to heal";
             for(int i=0;i<listings.Length;i++)
             {
                 int slot=page*listings.Length+i;
@@ -71,12 +71,15 @@ namespace BelowTheSurface.Inventory
                 int rank=profile.FieldRank(slot),max=FishingProfile.FieldMax(slot),price=profile.FieldPrice(slot);
                 string gate=profile.FieldGate(slot);
                 string detail=slot switch {
-                    <4=>$"Restore {FishingProfile.Recovery[slot]} HP   ·   {rank} packed",
-                    4 or 5=>rank==0?"Permanent   ·   No sharpening required":$"Edge {rank-1}/{max-1}"+(rank<max?"   ·   +10 damage":""),
-                    6=>$"Launch   {FishingProfile.CastSpeed[rank]}×"+(rank<max?$"  →  {FishingProfile.CastSpeed[rank+1]}×":""),
+                    <4=>$"Heal {FishingProfile.Recovery[slot]} HP   ·   {rank} packed",
+                    4 or 5=>rank==0?"Stays sharp forever":$"Edge {rank-1}/{max-1}"+(rank<max?"   ·   +10 damage":""),
+                    6=>$"Launch   {profile.LaunchSpeed(rank):0.##}×"+(rank<max?$"  →  {profile.LaunchSpeed(rank+1):0.##}×":""),
                     _=>rank==0?"Manual  →  Automatic return 1×":$"Return   {FishingProfile.ReturnSpeed[rank]}×"+(rank<max?$"  →  {FishingProfile.ReturnSpeed[rank+1]}×":"")
                 };
-                listings[i].Set(fieldIcons[slot],FishingProfile.FieldNames[slot],gate??detail,
+                string label=profile.Crafted(slot-4)?FishingProfile.Weapons[slot-4].name:FishingProfile.FieldNames[slot];
+                listings[i].icon.tintColor=Color.white;
+                var icon=profile.Crafted(slot-4)?ItemDefinition.ForgedIcon(slot-4):fieldIcons[slot];
+                listings[i].Set(icon,label,gate??detail,
                     price==0?"Max":$"${price:N0}",gate!=null?"Locked":price==0?"Owned":slot<4 || rank==0?"Buy":"Upgrade",
                     gate==null && price>0 && profile.Balance>=price,rank,max);
             }

@@ -12,7 +12,7 @@
             <ui:Button name="credits-button" text="Credits" class="action"/>
             <ui:Button name="quit" text="Quit" class="action"/>
             <ui:Label name="steam-status" class="error"/>
-            <ui:Button name="acknowledge" text="Acknowledge notice" class="action hidden"/>
+            <ui:Button name="acknowledge" text="Got it" class="action hidden"/>
         </ui:VisualElement>
         <ui:VisualElement name="credits" class="page hidden">
             <ui:Label text="BelowTheSurface" class="heading"/>
@@ -24,19 +24,19 @@
             <ui:Label text="Explore together and upgrade one ship." class="error"/>
             <ui:Button name="free" text="Multiplayer" class="action"/>
             <ui:Label text="Host a game and invite up to 5 friends." class="error"/>
-            <ui:Button name="continue" text="Continue a save" class="action"/>
-            <ui:Button name="recover" text="Recover host save" class="action hidden"/>
+            <ui:Button name="continue" text="Keep playing" class="action"/>
+            <ui:Button name="recover" text="Restore host save" class="action hidden"/>
             <ui:Button name="mode-back" text="Back" class="action"/>
         </ui:VisualElement>
         <ui:VisualElement name="free-menu" class="page hidden">
             <ui:Button name="cooperative" text="Cooperative" class="action"/>
-            <ui:Label text="Player-hosted. Up to two crews of three." class="error"/>
+            <ui:Label text="Share one boat with up to 5 friends." class="error"/>
             <ui:Button name="competitive" text="Competitive" class="action"/>
-            <ui:Label text="Your own ship. Compete for the richest haul." class="error"/>
+            <ui:Label text="Captain your own boat and race for the richest haul." class="error"/>
             <ui:Button name="free-back" text="Back" class="action"/>
         </ui:VisualElement>
         <ui:VisualElement name="saves" class="page hidden">
-            <ui:Label name="slot-title" text="Choose an expedition" class="heading"/>
+            <ui:Label name="slot-title" text="Pick a game" class="heading"/>
             <ui:Button name="new-competition" text="Start Game" class="action start-game hidden"/>
             <ui:Label name="worlds-heading" text="Your Worlds" class="heading hidden"/>
             <ui:Button name="slot0" class="action"/>
@@ -48,7 +48,7 @@
         </ui:VisualElement>
         <ui:VisualElement name="delete-save" class="page hidden">
             <ui:Label name="delete-title" class="heading"/>
-            <ui:Label text="This clears the expedition for you and your crew. You cannot undo it." class="error"/>
+            <ui:Label text="This deletes the world for everyone on your crew. You cannot undo this." class="error"/>
             <ui:Button name="cancel-delete" text="Cancel" class="action"/>
             <ui:Button name="confirm-delete" text="Delete" class="action"/>
         </ui:VisualElement>

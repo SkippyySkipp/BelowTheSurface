@@ -26,7 +26,7 @@ namespace BelowTheSurface.Inventory
             if(i<4 && Kits>=2) return "Pouch full";
             if(i==5 && Expedition.knife==0) return "Requires knife";
             if(i>=6 && Expedition.spear==0) return "Requires spear";
-            if(i==7 && Expedition.recall==1 && SuitIndex<1) return "Requires suit rank 2";
+            if(i==7 && Expedition.recall==1 && SuitIndex<1) return "You need suit level 2";
             if(i==7 && Expedition.recall==2 && (SuitIndex<2 || !Boat || Boat.HullTier<2)) return "Requires suit 3 + boat 2";
             return null;
         }
@@ -41,19 +41,23 @@ namespace BelowTheSurface.Inventory
                 case 3:data.expedition.elite+=amount;break;
             }
         }
-        internal bool HealKit(PlayerHealth health)
+        float kitReadyAt;
+        internal bool HealKit(PlayerHealth health,int requested=-1)
         {
-            if(OnlineCargo!=null || health.IsDead || health.CurrentHealth>=health.MaximumHealth) return false;
+            if(OnlineCargo!=null || Time.time<kitReadyAt || health.IsDead || health.CurrentHealth>=health.MaximumHealth) return false;
             int best=-1;
             for(int i=0;i<4;i++)
-                if(FieldRank(i)>0)
+                if((requested==-1 || requested==i) && FieldRank(i)>0)
                 {
                     best=i;
                     if(Recovery[i]>=health.MaximumHealth-health.CurrentHealth) break;
                 }
             if(best<0 || !health.RestoreHealth(Recovery[best])) return false;
+            kitReadyAt=Time.time+1.6f;
             AddKit(best,-1);
             Save();
+            inventory.ReconcileKits(this);
+            GetComponent<DiveInteraction>()?.PlayTreatment(inventory.KitDefinition(best));
             Sold?.Invoke();
             return true;
         }
@@ -85,6 +89,7 @@ namespace BelowTheSurface.Inventory
                     case 7:data.expedition.recall++;break;
                     default:AddKit(slot,1);break;
                 }
+                if(slot<4) inventory.ReconcileKits(this,slot);
                 if (slot is 4 or 5) inventory.ReconcileWeapons(Expedition.knife,Expedition.spear);
             }
             Save();

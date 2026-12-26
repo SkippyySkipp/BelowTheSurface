@@ -24,6 +24,31 @@ namespace BelowTheSurface.Ocean
 
         // Use a short offset from the normal path so fish keep their territory.
         // Each slot turns in at a different time, even within a migration.
+        internal bool StrikeLunarFish(Transform eye, Vector3 origin, Vector3 direction, float reach)
+        {
+            if (Replica || !OceanRenderer.BloodMoon) return false;
+            Fish victim=null;
+            float nearest=reach;
+            foreach (var f in school)
+            {
+                if (!f.body.gameObject.activeSelf || f.dart.sqrMagnitude<.001f || f.returning) continue;
+                Vector3 delta=f.body.position-origin;
+                float along=Mathf.Clamp(Vector3.Dot(delta,direction),0,nearest);
+                float radius=Mathf.Clamp(.29f*f.length,.23f,1.15f);
+                if ((delta-direction*along).sqrMagnitude>radius*radius ||
+                    Obstructed(eye,f.body.position-eye.position)) continue;
+                victim=f;
+                nearest=along;
+            }
+            if (victim==null) return false;
+            victim.dart=Vector3.zero;
+            victim.summonedUntil=0;
+            victim.body.gameObject.SetActive(false);
+            victim.returnAt=victim.prize ? Time.time+prizeRespawn :
+                victim.tideSlot>0 ? regional.start+regional.seconds : Time.time+victim.zone.respawnSeconds;
+            return true;
+        }
+
         private void LunarPass(Fish fish, float now, float dt, ref Vector3 point, ref Vector3 heading)
         {
             if (LunarDivers.Count==0 && fish.dart==Vector3.zero) return;
@@ -154,6 +179,8 @@ namespace BelowTheSurface.Ocean
             fish.reroll = false;
             if (fish.species == species && fish.model) return;
             fish.species = species;
+            fish.dazed = 0;
+            if (fish.rolledLength > 0) ApplyLength(fish);
             fish.lastScare = -100;
             if (!fish.model)
             {

@@ -58,6 +58,7 @@ Shader "BelowTheSurface/Descent"
                 return lerp(lerp(hash(cell),hash(cell+float2(1,0)),t.x),
                     lerp(hash(cell+float2(0,1)),hash(cell+1),t.x),t.y);
             }
+            float4 _PelagicWeather;
             half4 Fragment(Varyings i):SV_Target
             {
                 float3 v=GetCameraPositionWS()-i.p;
@@ -81,6 +82,8 @@ Shader "BelowTheSurface/Descent"
                 half3 pigment=i.paint.rgb*i.paint.rgb*(.63+.96*relief-.19*seam);
                 half key=saturate(dot(n,normalize(float3(-.48,.76,.41))));
                 half edge=pow(1-saturate(dot(n,eye)),3);
+                half rime=saturate(.43+.41*n.y+.31*relief-.29*seam);
+                pigment=lerp(pigment,half3(.39,.65,.84)*(.55+.59*rime)+pigment*.22,rime*_PelagicWeather.x);
                 half3 col=pigment*(half3(.22,.36,.46)+half3(.54,.64,.66)*key);
                 col*=.84+.28*_BTS_DiveLight;
                 col+=half3(.018,.072,.092)*edge*(.5+relief);

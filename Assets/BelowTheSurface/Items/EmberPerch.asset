@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
   itemId: emberperch
   displayName: Ember Perch
-  description: Sell your catch at the boat market.
+  description: Sell this fish on your boat.
   icon: {fileID: 21300000, guid: b6e0870c16cbf3d4197b7016b5a86a75, type: 3}
   heldModel: {fileID: 6647550750651837127, guid: 2f33288d9676bfb41973448a722f73f7, type: 3}
   gripOffset: {x: 0, y: -0.085, z: -0.087}

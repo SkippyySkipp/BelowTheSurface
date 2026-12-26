@@ -16,6 +16,10 @@ namespace BelowTheSurface.Multiplayer
             public GameObject[] caches;
             public string key;
             public int seen;
+            public CourtWatch court;
+            public GameObject herb;
+            public string herbKey;
+            public bool shade;
         }
 
         readonly List<Site> nearby = new(96);
@@ -41,13 +45,13 @@ namespace BelowTheSurface.Multiplayer
             visitedSites.Clear();
             int quality = OceanRenderer.SceneryQuality;
             float localRange = quality switch { 0 => 31, 1 => 45, _ => 62 };
-            if (!server) Seafloor.Nearby(ocean, eye, localRange, nearby);
+            if (!server) Seafloor.Nearby(ocean, eye, localRange, nearby, 20);
             float trimRange = quality switch { 0 => 20, 1 => 33, _ => 62 };
             // Remote divers need solids for host-side CharacterController simulation.
             foreach (var observer in observers)
                 if (observer && (server || observer != local.Motor.View) &&
                     (server || (observer.position - eye).sqrMagnitude > (localRange - 26) * (localRange - 26)))
-                    Seafloor.Nearby(ocean, observer.position, 26, nearby);
+                    Seafloor.Nearby(ocean, observer.position, 26, nearby, 20);
             if (streamedSeed != ocean.FloorSeed)
             {
                 RecycleDistant();
@@ -59,6 +63,7 @@ namespace BelowTheSurface.Multiplayer
                 if (!visitedSites.Add(site.cell)) continue;
                 if (!landmarks.TryGetValue(site.cell, out var mark))
                 {
+                    bool castle=MermaidCourt.IsCastle(site);
                     GameObject prefab = site.entry.variations[site.variation];
                     if (!prefab) continue;
                     var poolKey = (site.entry, site.variation);
@@ -68,7 +73,7 @@ namespace BelowTheSurface.Multiplayer
                     {
                         mark = new Landmark
                         {
-                            root = Instantiate(prefab, transform),
+                            root = castle ? MermaidCourt.Create("Court",transform) : Instantiate(prefab, transform),
                             caches = new GameObject[site.entry.interactions.Length]
                         };
                         // The outer LOD keeps the full solid silhouette and collision.
@@ -76,23 +81,30 @@ namespace BelowTheSurface.Multiplayer
                             if (part.name.EndsWith("Trim", System.StringComparison.Ordinal))
                                 mark.trim = part.GetComponent<Renderer>();
                         for (int i = 0; i < mark.caches.Length; i++)
-                            mark.caches[i] = Instantiate(DiscoveryCatalog.Current.cache, mark.root.transform);
+                            mark.caches[i] = castle ? MermaidCourt.Create("Hoard",mark.root.transform) :
+                                Instantiate(DiscoveryCatalog.Current.cache, mark.root.transform);
                     }
                     mark.site = site;
                     mark.key = site.Key;
                     mark.root.transform.SetPositionAndRotation(site.position, site.rotation);
                     for (int i = 0; i < mark.caches.Length; i++)
-                        mark.caches[i].transform.localPosition = site.entry.interactions[i];
+                        mark.caches[i].transform.localPosition = site.CacheOffset(i);
+                    PrepareReef(mark,castle);
                     mark.root.SetActive(true);
                     landmarks.Add(site.cell, mark);
                 }
                 mark.seen = pass;
                 float distanceSquared = (site.position - eye).sqrMagnitude;
                 if (mark.trim)
-                    mark.trim.enabled = !server && distanceSquared < trimRange * trimRange;
+                {
+                    float detailRange=mark.court!=null ? Mathf.Clamp(trimRange,36,48) : trimRange;
+                    mark.trim.enabled = !server && distanceSquared < detailRange * detailRange;
+                }
                 bool visible = !server && !local.Profile.Surveyed(mark.key);
-                if (visible && distanceSquared < (site.entry.radius + 3) * (site.entry.radius + 3))
+                if (visible && distanceSquared < (site.Radius + 3) * (site.Radius + 3))
                     local.Profile.NearbySite = site.entry.title;
+                if(mark.herb)
+                    mark.herb.SetActive(!server && distanceSquared<32*32 && !local.Profile.Surveyed(mark.herbKey));
                 foreach (var chest in mark.caches)
                     if (chest.activeSelf != visible) chest.SetActive(visible);
             }
@@ -107,6 +119,7 @@ namespace BelowTheSurface.Multiplayer
                 var mark = pair.Value;
                 if (mark.seen == pass) continue;
                 retired.Add(pair.Key);
+                if(mark.court!=null) ReleaseSentries(mark.court);
                 mark.root.SetActive(false);
                 var pool = reserves[(mark.site.entry, mark.site.variation)];
                 if (pool.Count < 2) pool.Push(mark);
@@ -135,10 +148,10 @@ namespace BelowTheSurface.Multiplayer
             {
                 var site = mark.site;
                 if (site.seed != OceanRenderer.Active.FloorSeed ||
-                    (site.position - eye.position).sqrMagnitude > (site.entry.radius + reach + 1) * (site.entry.radius + reach + 1)) continue;
-                foreach (var offset in site.entry.interactions)
+                    (site.position - eye.position).sqrMagnitude > (site.Radius + reach + 1) * (site.Radius + reach + 1)) continue;
+                for (int i = 0; i < site.entry.interactions.Length; i++)
                 {
-                    var point = site.position + site.rotation * offset + Vector3.up * .46f;
+                    var point = site.Point(i) + Vector3.up * .46f;
                     if (diver.Profile.Suit.tier < site.tier || !diver.Profile.CanReach(site.position) ||
                         !CanSalvage(diver, point, reach, .75f)) continue;
                     found = site;

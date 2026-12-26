@@ -13,6 +13,8 @@ namespace BelowTheSurface.Player
         private Transform kit, pad, wrap, liftedItem;
         private Transform liftFrame;
         private Vector3 liftPoint, liftScale;
+        private FishGrip heldFish, liftedFish;
+        private const float NetHandoff = .36f, ShowCatchEnd = 1.18f;
         private Material dressings;
         private Texture2D weave;
         private Mesh wrapMesh;
@@ -100,6 +102,106 @@ namespace BelowTheSurface.Player
         private static float ScoopYaw(float t) =>
             26*Ease(0,.13f,t)-63*Ease(.13f,.41f,t)+37*Ease(.41f,.77f,t);
 
+        private struct FishGrip
+        {
+            internal float length;
+            internal Quaternion angle;
+            internal Vector3 left, right;
+            internal bool TwoHands => length >= FishCatch.TwoHandLength;
+        }
+
+        // Read the actual flank once per specimen. Both fish meshes mark trunk vertices
+        // with a positive pattern in UV0.w and the height around each ring in UV0.y.
+        // Ignore fins and lures, which can be much wider than the body.
+        private FishGrip FitFish(Transform model, ItemDefinition fish, float length)
+        {
+            float scale = Ocean.FishSchool.ModelScale(length);
+            model.localScale = Vector3.one * (scale / bodyScale);
+            var grip = new FishGrip { length = length };
+            var mesh = model.TryGetComponent<MeshFilter>(out var filter) ? filter.sharedMesh : null;
+            bool wings = fish.SpeciesNumber > 0
+                ? Ocean.PelagicCatalog.Families[(fish.SpeciesNumber - 1) / Ocean.PelagicCatalog.Variants].Has('R')
+                : fish.ItemId == "twilightray";
+            float large = Ease(.82f, 2.5f, length);
+            float halfSpan = grip.TwoHands ? Min(.088f, .226f / scale) : 0;
+            float centre = Lerp(.032f, wings ? .138f : .117f, large);
+            // Cradle the belly, then brace nearer the gills as the tail outgrows
+            // the arm span. Roll tall dorsal fins away and keep broad rays upright.
+            float height = wings ? .83f : Lerp(-.9f, -.18f, Ease(.6f, 1.7f, length));
+            float tilt = wings ? Lerp(44, 5, large) : -54 * large;
+            // Observers can see the entire animal broadside. Keep the belly
+            // above the deck instead of using the camera-relative tilt.
+            if (ThirdPerson)
+            {
+                height = Lerp(height, -.18f, large);
+                centre = .032f;
+                tilt = wings ? 27 : 0;
+            }
+            grip.angle = Quaternion.Euler(0, !grip.TwoHands ? -76 : ThirdPerson ? -90 : -90 - 31 * large, tilt);
+            grip.left = new Vector3(-.03f, .06f * height, centre + halfSpan);
+            grip.right = new Vector3(-.03f, .06f * height, centre - halfSpan);
+            if (mesh && mesh.isReadable)
+            {
+                using var vertices = UnityEngine.Pool.ListPool<Vector3>.Get(out var points);
+                using var coordinates = UnityEngine.Pool.ListPool<Vector4>.Get(out var uv);
+                mesh.GetVertices(points);
+                mesh.GetUVs(0, uv);
+                float bestLeft = float.MaxValue, bestRight = float.MaxValue;
+                for (int i = 0; i < uv.Count; i++)
+                {
+                    Vector3 p = points[i];
+                    if (uv[i].w <= 0 || p.x > 0) continue;
+                    float dy = Abs(uv[i].y - height) * .06f;
+                    float l = Abs(p.z - centre - halfSpan) + dy;
+                    float r = Abs(p.z - centre + halfSpan) + dy;
+                    if (l < bestLeft) { bestLeft = l; grip.left = p; }
+                    if (r < bestRight) { bestRight = r; grip.right = p; }
+                }
+            }
+            grip.left *= scale;
+            grip.right *= scale;
+            return grip;
+        }
+
+        private void HoldFish(Transform model, FishGrip grip, Vector3 eye, Quaternion sight,
+            float ready, bool lifting = false)
+        {
+            bool both = grip.TwoHands;
+            float mass = Ease(FishCatch.TwoHandLength, 2.3f, grip.length);
+            float bob = (.012f * stride * Sin(phase * 2) + .007f * Sin(Time.time * 1.9f)) * (1 - .55f * mass);
+            float lower = lifting ? Ease(.92f, ShowCatchEnd, Age) : 0;
+            var target = Framed(new Vector3(both ? 0 : .21f, -.255f + bob, .48f));
+            target.y -= .07f * Ease(.55f, 1.1f, grip.length) + .48f * lower;
+            target.z += .053f * mass;
+            var middle = eye + sight * target;
+            var angle = sight * grip.angle;
+            if (!lifting && (int)equipped.Rarity >= (int)FishRarity.Rare)
+            {
+                float t = Time.time, kick = Pow(Max(0, Sin(6*t)), 2) * (grip.TwoHands ? .23f : 1);
+                angle *= Quaternion.Euler(10*kick*Sin(39*t), 14*kick*Sin(29*t), 6*kick*Sin(20*t));
+            }
+            Vector3 offset = both ? angle * ((grip.left - grip.right) * .5f) : Vector3.zero;
+            float roll = Lerp(86, 25, mass);
+            float curl = Lerp(.54f, .17f, mass);
+            Reach(right, middle - offset, sight * Quaternion.Euler(0,-17,-roll) * Quaternion.Euler(-82,0,0), ready, curl);
+            var palm = right.glove.TransformPoint(Palm(1));
+            Vector3 centre = palm - angle * grip.right;
+            if (both)
+            {
+                Reach(left, middle + offset, sight * Quaternion.Euler(0,17,roll) * Quaternion.Euler(-82,0,0), ready, curl);
+                centre = (centre + left.glove.TransformPoint(Palm(-1)) - angle * grip.left) * .5f;
+            }
+            if (lifting)
+            {
+                // The right wrist swings the net down during the handoff. Move
+                // the fish toward its final sockets independently of that swing.
+                Vector3 goal = middle - angle * ((grip.left + grip.right) * .5f);
+                centre = Vector3.Lerp(liftFrame.TransformPoint(liftPoint),
+                    Vector3.Lerp(goal, centre, Ease(.4f,.48f,Age)), Ease(.06f,.48f,Age));
+            }
+            model.SetPositionAndRotation(centre, angle);
+        }
+
         private bool handlingSeal, servicing;
         private void AnimateHands(float dt, float pitch, float task, bool crank)
         {
@@ -113,11 +215,14 @@ namespace BelowTheSurface.Player
             bool busy=climb || movement.Struggling || task>.01f;
             if (busy && motion==Motion.Treat) actionStart=-10;
             bool treating=Treating;
-            if (liftedItem && (busy || motion is not (Motion.Grab or Motion.Scoop) || Age>=.8f))
+            bool trophy = liftedItem && liftedFish.TwoHands && liftFrame;
+            if (liftedItem && (busy || HandsBusy || field!=0 || motion is not (Motion.Grab or Motion.Scoop) ||
+                Age >= (trophy ? ShowCatchEnd : .8f) || (motion == Motion.Scoop && (!equipped || !equipped.IsNet))))
             {
                 liftedItem.gameObject.SetActive(false);
                 Destroy(liftedItem.gameObject);
                 liftedItem=null;
+                trophy=false;
             }
             if (wrap)
             {
@@ -129,16 +234,38 @@ namespace BelowTheSurface.Player
             }
             if (kit) kit.gameObject.SetActive(treating && !occluded);
             if (pad) pad.gameObject.SetActive(treating && Age<1.42f);
-            if (held && held.gameObject.activeSelf != (field==0 && !HandsBusy && !occluded))
-                held.gameObject.SetActive(field==0 && !HandsBusy && !occluded);
+            // Free the off hand while displaying a trophy. An active suction
+            // stroke takes priority until the catch has passed through the hose.
+            bool vacuum = ShowVacuum;
+            bool otherAction = (motion is Motion.Grab or Motion.Pearl && Age < .8f) ||
+                (motion==Motion.Cast && Age<.19f);
+            bool showHeld = field==0 && !HandsBusy && !occluded && !(trophy && Age>=NetHandoff) &&
+                !(heldFish.TwoHands && vacuum) && !(equipped && equipped.IsFish && otherAction);
+            if (held && held.gameObject.activeSelf != showHeld) held.gameObject.SetActive(showHeld);
             draw=MoveTowards(draw,busy || (treating && !HoldingKit) ? 0 : 1,dt*4.8f);
             float aim=Clamp(pitch,-72,75);
             Quaternion facing=transform.rotation;
             Quaternion sight=facing*Quaternion.Euler(aim,0,0);
             // Use a virtual eye for replicas so tool arcs also follow their replicated look.
             Vector3 eye=ThirdPerson ? harness.position+Vector3.up*.54f+transform.forward*.06f : view.position;
-            bool vacuum=ThirdPerson ? NetworkVacuum : profile.VacuumInHand;
-            if (movement.Struggling)
+            if(movement.InGuardianAttack)
+            {
+                float roll=GuardianLean(out float a,out float weight);
+                var contact=movement.BitePose;
+                float push=contact.phase==Ocean.GuardianAttack.Throw ? Sin(PI*contact.progress) : 0;
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    float beat=a-.36f*sign;
+                    var hand=new Vector3(sign*(.255f+.16f*push)+.003f*roll,
+                        -.27f+.106f*Cos(beat)+push*.18f,.39f+.09f*Sin(beat));
+                    Vector3 brace=contact.grip+Vector3.up*.34f+Ocean.GuardianAttack.Basis(contact.forward)*
+                        new Vector3(sign*.36f,.08f*Sin(beat),-.28f);
+                    var goal=eye+sight*hand;
+                    if(ThirdPerson && contact.phase!=Ocean.GuardianAttack.Throw)goal=Vector3.Lerp(goal,brace,.82f);
+                    Reach(sign<0?left:right,goal,sight*Quaternion.Euler(-82+13*Cos(beat),-sign*14,-sign*36),weight,.73f-.48f*push);
+                }
+            }
+            else if (movement.Struggling)
             {
                 for (int sign=-1; sign<=1; sign+=2)
                 {
@@ -185,7 +312,11 @@ namespace BelowTheSurface.Player
             else if (treating) Treat(eye,sight);
             else
             {
-                if(held && field==0) Carry(eye,sight,pitch);
+                if(held && showHeld)
+                {
+                    if (equipped.IsFish) HoldFish(held, heldFish, eye, sight, SmoothStep(0,1,draw));
+                    else Carry(eye,sight,pitch);
+                }
                 if(vacuum)
                 {
                     float pulse = motion==Motion.Vacuum ? Pulse(0,.12f,.15f,.37f,Age) : 0;
@@ -193,7 +324,14 @@ namespace BelowTheSurface.Player
                     Reach(left,eye+sight*Framed(new Vector3(-.27f+.069f*inspect,-.305f+.043f*inspect,.55f+.045f*pulse-.083f*inspect)),
                         sight*Quaternion.Euler(-80,9+35*inspect,-9),SmoothStep(0,1,draw),.94f);
                 }
-                if (Age<.9f && (motion==Motion.Grab || motion==Motion.Pearl))
+                if (trophy)
+                {
+                    // The net stays selected. A new action can interrupt the lift at any time.
+                    liftedItem.gameObject.SetActive(!occluded);
+                    HoldFish(liftedItem, liftedFish, eye, sight, Ease(.21f,.48f,Age), true);
+                    if (Age >= NetHandoff) draw = 0;
+                }
+                else if (Age<.9f && (motion==Motion.Grab || motion==Motion.Pearl))
                 {
                     var arm=vacuum ? right : left;
                     float sign=arm==left ? -1 : 1;
@@ -226,7 +364,7 @@ namespace BelowTheSurface.Player
                         sight*Quaternion.Euler(-98+22*release,-12,48),toss,1-release);
                 }
             }
-            if(motion==Motion.Scoop && liftedItem)
+            if(motion==Motion.Scoop && liftedItem && !trophy)
             {
                 bool shown=liftFrame && !occluded && held && held.gameObject.activeInHierarchy && equipped && equipped.IsNet;
                 liftedItem.gameObject.SetActive(shown);
@@ -240,7 +378,7 @@ namespace BelowTheSurface.Player
                     var orientation=held.rotation*Quaternion.Euler(18*kick,90+31*Sin(Age*29),8+16*kick);
                     var haul=Vector3.Lerp(liftFrame.TransformPoint(liftPoint),bag,Ease(.02f,.34f,Age));
                     liftedItem.SetPositionAndRotation(haul+held.forward*(kick*.024f),orientation);
-                    liftedItem.localScale=liftScale*((1-Ease(.53f,.78f,Age))*Lerp(.73f,1,size));
+                    liftedItem.localScale=liftScale*(1-Ease(.53f,.78f,Age));
                 }
             }
             if(field!=0) FieldPose(eye,sight,occluded || busy);
@@ -248,7 +386,7 @@ namespace BelowTheSurface.Player
             right.fingers.Set(right.glove,1,rightGrip);
         }
 
-        private void BeginLift(ItemDefinition item, Vector3 localPoint)
+        private void BeginLift(ItemDefinition item, Vector3 localPoint, float length, byte appearance)
         {
             if (liftedItem)
             {
@@ -257,12 +395,19 @@ namespace BelowTheSurface.Player
                 liftedItem=null;
             }
             liftFrame=null;
+            liftedFish=default;
             if (!body || localPoint==Vector3.zero) return;
             liftFrame=profile.Boat && !movement.IsSwimming ? profile.Boat.transform : transform;
             liftPoint=liftFrame.InverseTransformPoint(transform.TransformPoint(localPoint)+RenderOffset);
             if (!item || !item.HasModel) return;
             liftedItem=item.SpawnModel(body, ThirdPerson ? heldNetLevel : profile.NetLevel).transform;
-            liftScale=Vector3.one*item.HeldScale;
+            if (!ThirdPerson) ShadeGear(liftedItem);
+            if (item.IsFish)
+            {
+                if (length >= FishCatch.TwoHandLength) liftedFish=FitFish(liftedItem, item, length);
+                Ocean.CatchAppearance.Apply(liftedItem, appearance, !ThirdPerson);
+            }
+            liftScale=Vector3.one*(item.IsFish ? Ocean.FishSchool.ModelScale(length)/bodyScale : item.HeldScale);
             foreach (var collider in liftedItem.GetComponentsInChildren<Collider>()) collider.enabled=false;
         }
 
@@ -288,12 +433,13 @@ namespace BelowTheSurface.Player
                 float windup=Pulse(0,.12f,.13f,.28f,age);
                 float sweep=Pulse(.1f,.32f,.4f,.76f,age);
                 float lift=Pulse(.27f,.44f,.47f,.76f,age);
+                float release=liftedItem && liftedFish.TwoHands ? Ease(.25f,NetHandoff,age) : 0;
                 float yaw=ScoopYaw(age);
                 grip=eye+sight*Framed(new Vector3(.295f+.15f*windup-.25f*sweep,
-                    -.29f+bob-.072f*windup+.146f*lift,.506f-.127f*windup+.207f*sweep));
+                    -.29f+bob-.072f*windup+.146f*lift-.39f*release,.506f-.127f*windup+.207f*sweep));
                 // The handle axis and the thumb agree. Roll the hoop through the water,
                 // then rotate the bag down as the catch is lifted out of the stroke.
-                var shaft=sight*Quaternion.Euler(-14+17*windup+12*sweep-25*lift,8+yaw,-18+72*sweep-61*lift);
+                var shaft=sight*Quaternion.Euler(-14+17*windup+12*sweep-25*lift+65*release,8+yaw,-18+72*sweep-61*lift);
                 Reach(right,grip,shaft,ready,.98f);
                 item=right.glove.rotation*Quaternion.Euler(-90,0,0);
                 socket=Vector3.zero; // All net pivots are at the center of the wrapped grip.
@@ -305,7 +451,7 @@ namespace BelowTheSurface.Player
                 Reach(right,grip,sight*Quaternion.Euler(-69,-16,63),ready,.72f);
                 socket=new Vector3(.029f,-.051f,-.012f);
             }
-            else if(equipped.ItemId=="first_aid_kit")
+            else if(equipped.IsMedical)
             {
                 grip=eye+sight*Framed(KitCarryPoint+Vector3.up*bob);
                 item=sight*Quaternion.Euler(KitCarryAngles+Vector3.forward*(3*Sin(phase)*stride));
@@ -317,15 +463,10 @@ namespace BelowTheSurface.Player
                 grip=eye+sight*Framed(new Vector3(.24f,-.257f+bob,.475f));
                 item=transform.rotation*Quaternion.Euler(pitch*.74f,0,bob*160)*equipped.GripRotation;
                 Reach(right,grip,sight*Quaternion.Euler(-76,-19,65),ready,.42f);
-                socket=equipped.IsFish ? Vector3.down*.052f : Vector3.zero;
-                if (equipped.IsFish && (int)equipped.Rarity>=(int)FishRarity.Rare)
-                {
-                    float t=Time.time, kick=Mathf.Pow(Mathf.Max(0,Mathf.Sin(6*t)),2);
-                    item*=Quaternion.Euler(16*kick*Mathf.Sin(39*t),24*kick*Mathf.Sin(29*t),8*Mathf.Sin(20*t));
-                }
+                socket=Vector3.zero;
             }
             Vector3 palm=right.glove.TransformPoint(Palm(1));
-            if (!equipped.IsFish && !equipped.IsNet && !equipped.IsFood && equipped.ItemId!="first_aid_kit")
+            if (!equipped.IsNet && !equipped.IsFood && !equipped.IsMedical)
                 palm=right.glove.TransformPoint(equipped.GripOffset);
             held.SetPositionAndRotation(palm-item*Vector3.Scale(socket,held.lossyScale),item);
         }
@@ -472,7 +613,7 @@ namespace BelowTheSurface.Player
             return mesh;
         }
 
-        private bool HoldingKit => held && equipped.ItemId=="first_aid_kit";
+        private bool HoldingKit => held && equipped.IsMedical;
 
         private void Treat(Vector3 eye, Quaternion sight)
         {

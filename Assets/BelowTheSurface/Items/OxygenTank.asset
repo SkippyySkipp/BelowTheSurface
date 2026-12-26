@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
   itemId: oxygen_tank
   displayName: Oxygen Tank
-  description: Restores 45 oxygen.
+  description: Get 45 air back.
   icon: {fileID: 21300000, guid: d166d93d421a55a4382fdfa49c650d4d, type: 3}
   heldModel: {fileID: 919132149155446097, guid: 254a76fcb49958d42ac4a6e8dbedf94e, type: 3}
   gripOffset: {x: 0, y: -0.087, z: -0.025}

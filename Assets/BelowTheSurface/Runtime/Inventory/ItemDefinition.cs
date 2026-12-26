@@ -33,6 +33,27 @@ namespace BelowTheSurface.Inventory
         internal const string KnifeId="diving_knife", SpearId="hunting_spear";
         internal byte Weapon => itemId switch { KnifeId=>1, SpearId=>2, _=>0 };
         internal bool Permanent => IsNet || Weapon!=0;
+        internal int KitTier => itemId switch
+        {
+            "field_basic"=>0,"field_improved"=>1,"field_advanced"=>2,"field_elite"=>3,_=>-1
+        };
+        internal bool IsMedical => useEffect==ItemUseEffect.RestoreHealth;
+        static readonly ItemDefinition[] pouchItems=new ItemDefinition[4];
+        static readonly string[] kitIds={"field_basic","field_improved","field_advanced","field_elite"};
+
+        internal static ItemDefinition FieldKit(int tier,ItemDefinition starter)
+        {
+            // Copy the authored case and grip. The original 35 HP starter stack
+            // stays independent of the four shop tiers on old saves.
+            if(pouchItems[tier] && (pouchItems[tier].heldModel || !starter)) return pouchItems[tier];
+            var item=starter ? Instantiate(starter) : CreateInstance<ItemDefinition>();
+            int amount=FishingProfile.Recovery[tier];
+            item.Configure(kitIds[tier],FishingProfile.FieldNames[tier],$"Restores {amount} HP.",2,
+                ItemUseEffect.RestoreHealth,amount);
+            var art=Resources.Load<Texture2D>("Abyss/Kit"+tier);
+            if(art) item.icon=Sprite.Create(art,new Rect(0,0,art.width,art.height),Vector2.one*.5f);
+            return pouchItems[tier]=item;
+        }
         static readonly ItemDefinition[] weapons=new ItemDefinition[2];
 
         internal static ItemDefinition FieldWeapon(int index)
@@ -40,7 +61,7 @@ namespace BelowTheSurface.Inventory
             if (weapons[index]) return weapons[index];
             var item=CreateInstance<ItemDefinition>();
             item.Configure(index==0 ? KnifeId : SpearId,FishingProfile.FieldNames[index+4],
-                "Permanent equipment. Drag into slots 1–3 to equip from the hotbar.",1,ItemUseEffect.None,0,false);
+                "You keep this. Drag it to slots 1–3 to use it.",1,ItemUseEffect.None,0,false);
             var art=Resources.Load<Texture2D>("Abyss/Kit"+(index+4));
             if (art) item.icon=Sprite.Create(art,new Rect(0,0,art.width,art.height),Vector2.one*.5f);
             return weapons[index]=item;
@@ -52,8 +73,18 @@ namespace BelowTheSurface.Inventory
             IsNet && level > 0 ? EquipmentCatalog.Get(Gear.Net).At(level) : null;
 
         internal string NameAt(int netLevel) => Upgrade(netLevel)?.label ?? displayName;
-        internal Sprite IconAt(int netLevel)
+        static readonly Sprite[] forgedIcons=new Sprite[2];
+        internal static Sprite ForgedIcon(int recipe)
         {
+            if(forgedIcons[recipe]) return forgedIcons[recipe];
+            var image=Resources.Load<Texture2D>(recipe==0 ? "Nacre/ShadethornIcon" : "Nacre/AirleafSpearIcon");
+            if(!image) return FieldWeapon(recipe).Icon;
+            return forgedIcons[recipe]=Sprite.Create(image,new Rect(0,0,image.width,image.height),Vector2.one*.5f);
+        }
+
+        internal Sprite IconAt(int netLevel, FishingProfile owner=null)
+        {
+            if(Weapon!=0 && owner && owner.Crafted(Weapon-1))return ForgedIcon(Weapon-1);
             var sprite = Upgrade(netLevel)?.icon;
             return sprite ? sprite : Icon;
         }
@@ -66,6 +97,22 @@ namespace BelowTheSurface.Inventory
             if (SpeciesNumber > 0) return Ocean.PelagicBody.Create(SpeciesNumber, parent);
             var model = Upgrade(netLevel)?.model;
             var item=Instantiate(model ? model : heldModel, parent, false);
+            // The basic and starter cases already use the original red enamel.
+            int tier = KitTier;
+            if (tier > 0)
+            {
+                var paint = Resources.Load<Texture2D>($"Abyss/Kit{tier}Case");
+                var glow = Resources.Load<Texture2D>($"Abyss/Kit{tier}Glow");
+                var block = new MaterialPropertyBlock();
+                foreach (var part in item.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    part.GetPropertyBlock(block);
+                    block.SetTexture("_BaseMap", paint);
+                    block.SetTexture("_MainTex", paint);
+                    block.SetTexture("_EmissionMap", glow);
+                    part.SetPropertyBlock(block);
+                }
+            }
             if(IsNet && netLevel>5) Player.PressureTrim.Enhance(item,netLevel);
             return item;
         }
@@ -106,7 +153,7 @@ namespace BelowTheSurface.Inventory
             var item = CreateInstance<ItemDefinition>();
             string label = tier == 0 ? "Flakes" : tier == 1 ? "Krill pellets" : "Squid chum";
             float speed = tier == 0 ? 1f : tier == 1 ? 1.5f : 2.5f;
-            item.Configure("fish_food_" + tier, label, $"Attracts nearby fish at {speed:0.#}x speed", 3,
+            item.Configure("fish_food_" + tier, label, $"Brings fish closer at {speed:0.#}x speed", 3,
                 ItemUseEffect.FishFood, speed);
             var piece = TackleCatalog.Current.food[tier];
             item.FoodTier = tier;
@@ -162,7 +209,8 @@ namespace BelowTheSurface.Inventory
                 return icon;
             }
         }
-        public int MaximumStack => maximumStack;
+        // Authored and generated fish share definitions, but each catch is a distinct item.
+        public int MaximumStack => IsFish ? 1 : maximumStack;
         public bool Consumable => consumable;
         public ItemUseEffect UseEffect => useEffect;
         public float EffectAmount => effectAmount;

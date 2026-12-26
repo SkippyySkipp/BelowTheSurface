@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4cb5fec5d2e4cd080cad4593a640151, type: 3}
+  m_Name: Monk
+  m_EditorClassIdentifier:
+  reach: 11.2
+  facing: 0.69
+  contact: 1.2
+  warning: 1.5
+  lunge: 0.47
+  clasp: 0.23
+  thrash: 3
+  tumble: 0.94
+  recovery: 3.25
+  socket: {x: 0, y: -2.39, z: 3.33}
+  tracking: 0.98
+  maxLead: 3.9
+  missCooldown: 3.35
+  holdGape: 0.38
+  bodyFollow: 0.32
+  cycles: 1.34
+  sweep: {x: 0.62, y: 1.12, z: 0.72}
+  roll: 9
+  impulse: 8.9
+  lift: 3.8
+  drag: 2.25
+  swimBlend: 0.64
+  damage: 0.5
+  protection: 8
+  cooldown: 15
+  call: {fileID: 8300000, guid: 366c748ec9903584e8a52a7eec5f9528, type: 3}
+  catchSound: {fileID: 8300000, guid: 0221d9812001dc44c9b55bd353a6feeb, type: 3}
+  stress: {fileID: 8300000, guid: 1427f7db727ff4c4bbe5f3aa1c78b804, type: 3}
+  impact: {fileID: 8300000, guid: 9ab69113664547688e9d482851a873a8, type: 3}
+  volume: 0.76
+  shake: 0.82

@@ -61,16 +61,17 @@ namespace BelowTheSurface.Player
         private LineRenderer ripple;
         private AudioSource buzz;
 
-        public void ObserveAction(int sequence, DiveInteraction.Motion next, ItemDefinition item = null, Vector3 grip = default)
+        public void ObserveAction(int sequence, DiveInteraction.Motion next, ItemDefinition item = null,
+            Vector3 grip = default, float length = 0, byte appearance = 0)
         {
             if (sequence == actionSequence) return;
             actionSequence = sequence;
             motion = next;
-            if (next == DiveInteraction.Motion.Vacuum && item && item.HasModel) SendFish(item, grip);
+            if (next == DiveInteraction.Motion.Vacuum && item && item.HasModel) SendFish(item, grip, length, appearance);
             if (next == DiveInteraction.Motion.Cast && item && item.IsFood)
                 StartCoroutine(ScatterBait(item, transform.TransformPoint(grip)));
             if (next == DiveInteraction.Motion.Treat) BeginTreatment(item);
-            if (next is DiveInteraction.Motion.Grab or DiveInteraction.Motion.Scoop) BeginLift(item, grip);
+            if (next is DiveInteraction.Motion.Grab or DiveInteraction.Motion.Scoop) BeginLift(item, grip, length, appearance);
             actionStart = Time.time;
             if (next == DiveInteraction.Motion.Treat) return;
             DiveAudio.Play(next switch
@@ -220,16 +221,34 @@ namespace BelowTheSurface.Player
 
         private void Equip()
         {
-            InventorySlot slot = inventory.SelectedSlot;
-            if (!ThirdPerson) DisplayHeld(slot == null || slot.IsEmpty ? null : slot.Item, profile ? profile.NetLevel : 0);
+            if (!ThirdPerson) DisplaySlot(inventory.SelectedSlot, profile ? profile.NetLevel : 0);
         }
 
-        private int heldNetLevel;
+        internal void DisplaySlot(InventorySlot slot, int netLevel) =>
+            DisplayHeld(slot is { IsEmpty: false } ? slot.Item : null, netLevel,
+                slot?.HeldLength ?? 0, slot?.HeldCatch.Appearance ?? 0);
 
-        public void DisplayHeld(ItemDefinition next, int netLevel = 0)
+        private int heldNetLevel;
+        private GameObject heldIce;
+        private byte heldAppearance;
+
+        public void DisplayHeld(ItemDefinition next, int netLevel = 0, float length = 0, byte appearance = 0)
         {
             int level = next && next.IsNet ? netLevel : 0;
-            if (equipped == next && heldNetLevel == level) return;
+            if (equipped == next && heldNetLevel == level)
+            {
+                // Switching between two fish of the same species reuses the mesh.
+                if (held && next.IsFish)
+                {
+                    if (heldFish.length != length) heldFish = FitFish(held, next, length);
+                    if (heldAppearance != appearance)
+                    {
+                        heldAppearance = appearance;
+                        Ocean.CatchAppearance.Apply(held, appearance, !ThirdPerson, ref heldIce);
+                    }
+                }
+                return;
+            }
             heldNetLevel = level;
             if (held != null)
             {
@@ -238,11 +257,19 @@ namespace BelowTheSurface.Player
                 held = null;
             }
             equipped = next;
+            heldFish = default;
+            heldIce = null;
+            heldAppearance = appearance;
             draw = 0;
             if (equipped == null || !equipped.HasModel) return;
             held = equipped.SpawnModel(right.glove, heldNetLevel).transform;
             if (!ThirdPerson) ShadeGear(held);
-            held.localScale = Vector3.one * equipped.HeldScale;
+            if (equipped.IsFish)
+            {
+                heldFish = FitFish(held, equipped, length);
+                Ocean.CatchAppearance.Apply(held, appearance, !ThirdPerson, ref heldIce);
+            }
+            else held.localScale = Vector3.one * equipped.HeldScale;
             held.localPosition = equipped.GripOffset;
         }
 
@@ -392,7 +419,8 @@ namespace BelowTheSurface.Player
             // Network actions arrive with the shared action sequence even when
             // travel is simulated locally. Never alternate the two counters.
             if (interaction && !movement.RemoteAvatar && (movement.ServerControlled || interaction.OnlineAction == null))
-                ObserveAction(interaction.ActionSequence, interaction.LastMotion, interaction.Intake, interaction.PickUpLocal);
+                ObserveAction(interaction.ActionSequence, interaction.LastMotion, interaction.Intake, interaction.PickUpLocal,
+                    interaction.IntakeLength, interaction.IntakeAppearance);
             UpdateSuit();
             UpdateOverlapFade();
             AnimateDiver(dt);
@@ -416,7 +444,7 @@ namespace BelowTheSurface.Player
             }
             else if (replacement) Destroy(replacement.gameObject);
             UpdateAttractor(movement.RemoteAvatar ? NetworkAttractor : profile.ActiveAttractor);
-            UpdateHose(!HandsBusy && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand));
+            UpdateHose(ShowVacuum);
         }
 
         private void UpdateAttractor(int level)
@@ -492,6 +520,10 @@ namespace BelowTheSurface.Player
             if(steel!=null) foreach(var m in steel) { Destroy(m.mainTexture); Destroy(m); }
             if(blade) Destroy(blade);
             if(harpoon) Destroy(harpoon);
+            if(thornBlade) Destroy(thornBlade);
+            if(leafHarpoon) Destroy(leafHarpoon);
+            if(thornWrap) Destroy(thornWrap);
+            if(leafWrap) Destroy(leafWrap);
             if (sleeve) Destroy(sleeve);
             left?.fingers.Dispose();
             right?.fingers.Dispose();

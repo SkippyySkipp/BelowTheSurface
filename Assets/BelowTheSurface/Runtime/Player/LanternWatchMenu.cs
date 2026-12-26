@@ -147,7 +147,7 @@ namespace BelowTheSurface.Player
                 }
                 if(page*3>=slots.Count)page=0;
                 int pages=(slots.Count+2)/3;
-                title.text=recovering?"Recover host save":selection.HasValue?Caption(selection.Value):"Continue a save";
+                title.text=recovering?"Restore host save":selection.HasValue?Caption(selection.Value):"Keep playing";
                 start.EnableInClassList("hidden",!competition);
                 start.SetEnabled(newCompetitionSlot>=0);
                 worldsHeading.EnableInClassList("hidden",!competition);
@@ -173,10 +173,10 @@ namespace BelowTheSurface.Player
                         slots.Count==0?"No saved worlds yet.":"Right-click a world to delete it.";
                     return;
                 }
-                slotStatus.text=recovering?"Choose an empty slot matching the backup.":
+                slotStatus.text=recovering?"Pick an empty space for this backup.":
                     slots.Count==0?"No saved games yet. Choose Story Mode or Multiplayer to start.":
-                    selection.HasValue?"Each mode has its own saves. Find older worlds under Continue a save.":
-                    "Right-click a saved expedition to delete it.";
+                    selection.HasValue?"Each mode has its own saves. Find older worlds under Keep playing.":
+                    "Right-click a world to delete it.";
             }
             VisualElement saveOrigin=null;
             void Choose(Voyage? mode,VisualElement origin,bool restore=false)
@@ -266,7 +266,7 @@ namespace BelowTheSurface.Player
                     !DiveDisplay.SupportsMode(slot,(int)chosen.Value))
                 {
                     RefreshSaves();
-                    slotStatus.text="Save unavailable. Check Continue a save.";
+                    slotStatus.text="Save unavailable. Check Keep playing.";
                     return;
                 }
                 steam.Mode=chosen.Value;
@@ -325,7 +325,7 @@ namespace BelowTheSurface.Player
             });
             fov.RegisterCallback<DetachFromPanelEvent>(_=>PlayerPrefs.Save());
             displayOptions.Add(fov);
-            displayOptions.Add(new Button(()=>fov.value=DefaultFov) { text="Reset FOV to default  ·  85°" });
+            displayOptions.Add(new Button(()=>fov.value=DefaultFov) { text="Reset view  ·  85°" });
             var master = root.Q<Slider>("master");
             var effects = root.Q<Slider>("effects");
             var voice = root.Q<Slider>("voice");

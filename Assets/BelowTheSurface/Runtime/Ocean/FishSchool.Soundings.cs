@@ -45,7 +45,11 @@ namespace BelowTheSurface.Ocean
             var start=Vector3.ProjectOnPlane(eye.forward,Vector3.up).normalized;
             if(start.sqrMagnitude<.1f) start=Vector3.forward;
             fish.returnAt=now+3;
-            float length=Mathf.Clamp(fish.zone.length.y,.42f,1.48f);
+            var levels=BiomeCatalog.Current;
+            int band=Mathf.Clamp(System.Array.IndexOf(levels.levels,levels.At(depth)),0,7);
+            int species=random.Next(2)*PelagicCatalog.Edition+band*PelagicCatalog.PerBand+
+                (random.Next(5)+1)*PelagicCatalog.Variants-1;
+            float length=AdultLength(fish.zone.length.y,band,species+1);
             for(int n=0;n<7;n++)
             {
                 Vector3 point=eye.position+Quaternion.Euler(0,(n%2==0?1:-1)*(16+n*24),0)*start*8;
@@ -54,14 +58,10 @@ namespace BelowTheSurface.Ocean
                     Obstructed(eye,point-eye.position) || (ClearWater(point,length)-point).sqrMagnitude>.04f) continue;
                 var centre=point-Vector3.right;
                 if ((DeepWater.FreeWater(centre,length+1)-centre).sqrMagnitude>.01f) continue;
-                var levels=BiomeCatalog.Current;
-                int band=Mathf.Clamp(System.Array.IndexOf(levels.levels,levels.At(depth)),0,7);
-                int species=random.Next(2)*PelagicCatalog.Edition+band*PelagicCatalog.PerBand+
-                    (random.Next(5)+1)*PelagicCatalog.Variants-1;
                 BindSpecies(fish,PelagicCatalog.All[species]);
                 fish.pelagicBand=band;
                 fish.length=length;
-                fish.body.localScale=Vector3.one*(length/.45f);
+                fish.body.localScale=Vector3.one*ModelScale(length);
                 // Start on the near side of the orbit to avoid a first-frame jump.
                 fish.angle=-now*.82f;
                 fish.centre=centre;

@@ -14,6 +14,8 @@ namespace BelowTheSurface.Multiplayer
         [SerializeField] bool friendlyFire=true;
         [SerializeField, Range(0,1)] float crewDamage=.12f;
         [SerializeField, Min(1)] float launchSpeed=14, returnSpeed=11;
+        [SerializeField, Min(10)] float guardianRespawnSeconds=110;
+        [SerializeField, Min(50)] float guardianHealth=240;
         float wounds;
         const byte Knife=1,Spear=2,Flying=3,Stuck=4,Returning=5;
 
@@ -34,14 +36,12 @@ namespace BelowTheSurface.Multiplayer
         void UseTool(int id,Diver d,int request)
         {
             var kit=d.Profile.Expedition;
-            if(d.Health.IsDead || d.Motor.Carried || d.Motor.Carrying || d.Motor.Climbing) return;
+            if(d.Health.IsDead || d.Motor.InGuardianAttack || d.Motor.Carried || d.Motor.Carrying || d.Motor.Climbing) return;
             if(request==0)
             {
-                if(Time.time<d.nextKit) return;
                 if(d.Profile.HealKit(d.Health))
                 {
-                    d.nextKit=Time.time+1.6f;
-                    Tell(id,$"Wounds dressed   ·   {d.Health.CurrentHealth:0} HP");
+                    Tell(id,$"Bandage on   ·   {d.Health.CurrentHealth:0} HP");
                     if(d==local) DiveAudio.Play("Patch",.65f);
                 }
                 return;
@@ -65,7 +65,7 @@ namespace BelowTheSurface.Multiplayer
                 d.aim=view.forward;
                 d.tip=view.position;
                 d.tool=Flying;
-                d.remaining=23;
+                d.remaining=d.Profile.ThrowRange;
                 return;
             }
             bool blade=selected==Knife;
@@ -73,22 +73,75 @@ namespace BelowTheSurface.Multiplayer
                 spearDamage+edgeBonus*(kit.spear-1),false);
         }
 
+        void CombatNotice(Diver d,string text)
+        {
+            foreach (var pair in peers)
+                if (pair.Value.Diver==d) { Tell(pair.Key,text); break; }
+        }
+
         bool Hit(Diver d,Vector3 from,Vector3 direction,float distance,float damage,bool cast)
         {
+            if (school.Replica || damage<=0) return false;
+            damage=d.Profile.WeaponDamage(damage,!cast && d.Inventory.EquippedWeapon==Knife,cast);
             bool InReach(Vector3 point,float radius)
             {
                 Vector3 delta=point-from;
-                float along=Vector3.Dot(direction,delta);
-                return along>=0 && along<=distance+radius && (delta-along*direction).sqrMagnitude<=radius*radius &&
+                float along=Mathf.Clamp(Vector3.Dot(direction,delta),0,distance);
+                return (delta-along*direction).sqrMagnitude<=radius*radius &&
                     !school.Obstructed(d.Motor.View,point-d.Motor.View.position);
             }
             if(dive.phase is not (Hunt.Away or Hunt.Retreat) &&
-                (InReach(dive.shark,cast?.84f:1.12f) || !cast && dive.phase==Hunt.Hold &&
+                (InReach(dive.shark,cast?.84f:1.12f) ||
+                 InReach(dive.shark-dive.direction*(PredatorReach(dive.hunter)*.36f),Mathf.Clamp(PredatorReach(dive.hunter)*.28f,.5f,2)) ||
+                 !cast && dive.phase==Hunt.Hold &&
                  peers.TryGetValue(dive.target,out var victim) && victim.Diver==d))
             {
                 wounds+=damage;
                 float hp=dive.hunter switch { Hunter.Eel=>44,Hunter.Siren=>102,Hunter.Mimic=>88,Hunter.Angler=>95,_=>75 };
-                if(wounds>=hp) Retreat(direction);
+                if(wounds>=hp)
+                {
+                    // Release any latch first. Away removes the predator from every
+                    // view immediately, without playing the ordinary retreat swim.
+                    Retreat(direction);
+                    dive.phase=Hunt.Away;
+                    dive.target=0;
+                    nextHunt=Mathf.Max(nextHunt,Time.time+20);
+                    nextStalker=Mathf.Max(nextStalker,Time.time+20);
+                    listenAfter=Mathf.Max(listenAfter,Time.time+20);
+                    CombatNotice(d,$"{dive.hunter} defeated");
+                }
+                else CombatNotice(d,$"{dive.hunter}   ·   {hp-wounds:0} HP");
+                return true;
+            }
+            if(HitSentry(d,damage,InReach))return true;
+            if(watches!=null)
+            {
+                for(int i=0;i<watches.Length;i++)
+                {
+                    var w=watches[i];
+                    if(!w.awake || Time.time<w.defeatedUntil) continue;
+                    var h=grounds[i].hunt;
+                    float radius=Mathf.Clamp(h.reach*.55f,1.55f,3);
+                    var spine=w.pose.forward*(radius*1.24f);
+                    if(!InReach(w.pose.position,radius) && !InReach(w.pose.position+spine,radius*.82f) &&
+                        !InReach(w.pose.position-spine,radius*.84f)) continue;
+                    w.wounds+=damage;
+                    float hp=guardianHealth+(int)h.kind*36;
+                    if(w.wounds<hp) CombatNotice(d,$"{h.name}   ·   {hp-w.wounds:0} HP");
+                    else
+                    {
+                        w.defeatedUntil=Time.time+guardianRespawnSeconds;
+                        w.wounds=w.searchUntil=w.until=0;
+                        CancelAttack(w);
+                        w.awake=false;
+                        CombatNotice(d,$"{h.name} defeated");
+                    }
+                    return true;
+                }
+            }
+            if(school.StrikeLunarFish(d.Motor.View,from,direction,distance))
+            {
+                CombatNotice(d,"Attacking fish defeated");
                 return true;
             }
             if(friendlyFire && crewDamage>0)
@@ -117,7 +170,7 @@ namespace BelowTheSurface.Multiplayer
                 float dt=Mathf.Min(Time.deltaTime,.1f);
                 if(d.tool==Flying)
                 {
-                    float step=Mathf.Min(d.remaining,dt*launchSpeed*FishingProfile.CastSpeed[kit.cast]);
+                    float step=Mathf.Min(d.remaining,dt*launchSpeed*d.Profile.SpearSpeed);
                     Vector3 end=d.tip+d.aim*step;
                     d.remaining-=step;
                     var ocean=OceanRenderer.Active;
@@ -145,6 +198,7 @@ namespace BelowTheSurface.Multiplayer
         {
             d.Profile.ShowAppearance(pose.costume);
             d.tool=pose.armament;
+            d.remoteForge=pose.forgeMask;
             d.knifeInFlight=d.tool>=Flying && pose.heldItem==ItemDefinition.KnifeId;
             d.swing=pose.swing;
             d.tip=pose.spearPoint;
@@ -178,7 +232,8 @@ namespace BelowTheSurface.Multiplayer
         {
             if(!d.Visuals) return;
             d.Inventory.FieldHeld=d.tool is Knife or Spear || d.knifeInFlight || (d.tool>=Flying && d.Inventory.EquippedWeapon==Spear);
-            d.Visuals.SetField(d.tool,d.swing,d.tip,d.aim,d.knifeInFlight);
+            byte forge=school.Replica && d!=local ? d.remoteForge : d.Profile.Expedition.ForgeMask;
+            d.Visuals.SetField(d.tool,d.swing,d.tip,d.aim,d.knifeInFlight,forge);
         }
 
         string Bearing()

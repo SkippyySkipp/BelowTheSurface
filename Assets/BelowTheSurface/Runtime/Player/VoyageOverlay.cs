@@ -30,12 +30,13 @@ namespace BelowTheSurface.Player
         }
 
         internal void Text(Rect rect, string text, int size, Color color,
-            TextAnchor anchor = TextAnchor.MiddleCenter, bool wrap = false)
+            TextAnchor anchor = TextAnchor.MiddleCenter, bool wrap = false, bool richText = false)
         {
             if (string.IsNullOrEmpty(text)) return;
             face.fontSize = size;
             face.alignment = anchor;
             face.wordWrap = wrap;
+            face.richText = richText;
             content.text = text;
             float stroke = Mathf.Clamp(size * .055f, 1f, 2.5f);
             face.normal.textColor = Edge;
@@ -48,6 +49,7 @@ namespace BelowTheSurface.Player
             }
             face.normal.textColor = color;
             GUI.Label(rect, content, face);
+            face.richText = false;
         }
 
         internal static void Fill(Rect rect, Color color, float radius = 0, float border = 0)

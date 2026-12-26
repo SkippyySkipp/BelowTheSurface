@@ -172,15 +172,35 @@ namespace BelowTheSurface.Multiplayer
             bool lesson=memory && t<32;
             Place("Practice",lesson,V(0,1.083f+.017f*Sin(t*3),-.476f));
             if(!father.gameObject.activeSelf)return;
-            float breath=Sin(t*1.72f),nod=Sin(t*2.8f)*.73f+Sin(t*1.13f);
+            // Reaction beats lead the shoulders. Look at the diver first, then commit to the turn.
+            float breath=Sin(t*1.5f+.34f*Sin(.66f*t));
+            float nod=memory ? Window(t,28,28.4f,28.55f,29)+Window(t,35,35.32f,35.55f,36) :
+                home ? Window(t,170,170.5f,170.72f,171.3f) :
+                Window(t,43,43.35f,43.54f,44)+Window(t,57.2f,57.48f,57.64f,58)+
+                Window(t,61.4f,62.8f,64,66)+Window(t,90,90.5f,91,92);
+            float lead=memory ? 32*Window(t,45.42f,46.26f,46.5f,48.3f) :
+                home ? 21*Window(t,163,164.5f,169,171) :
+                -48*Window(t,38.1f,39,39.6f,41.6f)+43*Window(t,94,95,96,99);
+            float brace=aboard ? -boat.localEulerAngles.z : 0;
+            brace=DeltaAngle(0,brace)*.53f;
             float wave=memory?Window(t,41,42,46,47.3f):0;
             float point=memory?Window(t,31,33,37,39):0;
-            float reach=Window(t,66,69.5f,87,91);
-            float embrace=Window(t,70,72,85,89);
+            float reach=Window(t,68.6f,71.1f,86.4f,90);
+            float embrace=Window(t,71,72.25f,84.6f,88);
             float explain=Window(t,98,101,117,121);
-            float stride=Clamp01((t-68)/3.6f)*4;
-            float walk=Window(t,67.95f,68.3f,71.35f,71.7f);
-            float step=Sin(stride*PI)*walk;
+            // Four planted steps. Spend the first fifth of each transferring weight.
+            float stride=Clamp01((t-68.3f)/3.1f)*4;
+            float walk=Window(t,68.05f,68.55f,71.05f,71.53f);
+            float step=Sin((stride-.12f)*PI)*walk;
+            // Use a short closing step so the back leg never overextends.
+            float advance=.3775f*(stride-.31f*Sin(PI*stride*.5f));
+            float Foot(int side)=>side>0 ?
+                .49f*Ease(stride,.08f,.85f)+1.02f*Ease(stride,1.97f,2.84f) :
+                1.0f*Ease(stride,1.02f,1.84f)+.51f*Ease(stride,3.01f,3.96f);
+            float Swing(int side)=>Sin(PI*Ease(Repeat(stride+(side<0?1:0),2),.17f,1));
+            float Lift(int side)=>.107f*Swing(side);
+            float Reach(int side)=>Sqrt(Max(0,.789f*.789f-Pow(Foot(side)-advance,2)))+Lift(side);
+            float drop=.789f-Min(.789f,Min(Reach(1),Reach(-1)));
             float turn=Ease(t,39,43);
             float tilt=memory?Window(t,25,26,29,31):home?Window(t,164,166,171,174):0;
             float heading=memory?Lerp(32,180,Ease(t,46.1f,48.5f)):home?125+11*tilt:
@@ -189,68 +209,105 @@ namespace BelowTheSurface.Multiplayer
             if(father.parent!=mount)father.SetParent(mount,false);
             father.localScale=Vector3.one*(aboard?.69f:1);
             father.localPosition=home?V(.495f,.048f,-.32f):aboard?Vector3.Lerp(V(-.11f,.048f,-.12f),V(0,.048f,.065f),Ease(t,46.4f,48.2f)):
-                V(.033f*step,-.038f-.032f*walk*Abs(step),-.81f-1.51f*stride/4);
+                V(-.042f*step+.052f*embrace,-.038f-drop,-.81f-advance-.128f*embrace);
             father.localRotation=Quaternion.Euler(0,heading,0);
-            spine.localRotation=Quaternion.Euler(-1.7f-.8f*breath-7*tilt-3*embrace,6*step+9*point,2*nod+2*step);
+            float lean=Window(t,67.3f,68.4f,69.7f,71.9f);
+            spine.localRotation=Quaternion.Euler(-1.7f-.64f*breath-7*tilt-5*embrace-5*lean,
+                4*step+9*point+.28f*lead,brace+2*step-4*embrace);
             float look=memory?29*point-25*wave+17*Ease(t,45,46):home?9-14*tilt:
-                -42*Window(t,37.7f,39.9f,40.2f,43)+24*explain+19*Window(t,94,95,97,99);
-            head.localRotation=Quaternion.Euler(2.3f*nod-16*tilt+7*point-8*embrace,look+4*Sin(t*1.2f),3*nod+10*embrace);
-            float blink=Repeat(t+.21f*Sin(t*.71f),3.8f);
-            eyes.localScale=V(1,1-.96f*Window(blink,0,.075f,.096f,.21f),1);
+                24*explain-19*Window(t,71,72,84,88);
+            head.localRotation=Quaternion.Euler(-6*nod-16*tilt+7*point-6*embrace+breath,
+                look+lead+1.8f*Sin(t*.86f),-2*nod+10*embrace+.3f*brace);
+            float blink=Repeat(t+.51f*Sin(t*.71f),3.8f);
+            float shut=Max(Window(blink,0,.075f,.096f,.21f),Window(t,72,72.48f,78,79));
+            eyes.localScale=V(1,1-.96f*shut,1);
             float speech=Clamp01(.44f+.32f*Sin(t*16)+.23f*Sin(t*23.1f))*
                 (memory?Window(t,25,26,44,45):home?Window(t,165,166,173,174):
                 Window(t,41,42,51,52)+Window(t,55,56,65,66)+Window(t,75,76,83,84)+Window(t,93,94,123,124));
+            // Leave the jaw at rest through the two audible pauses in the reunion call.
+            if(reunion && t>=51 && t<61)
+            {
+                float voice=t-51;
+                float words=Window(voice,.72f,.86f,3.2f,3.45f)+Window(voice,4.31f,4.42f,4.68f,4.86f)
+                    +Window(voice,6.43f,6.58f,7.18f,7.29f)+Window(voice,7.35f,7.43f,7.92f,8.16f);
+                speech=words*Clamp01(.48f+.29f*Sin(voice*18)+.2f*Sin(voice*27));
+            }
             mouth.localScale=V(1,.35f+1.34f*speech,1);
             lip.localPosition=V(0,.12f-.018f*speech,-.189f);
 
-            // Four alternating steps. Feet hold world position during each stance.
+            // Roll off the toe and catch the heel just before contact. Solve from the
+            // same bind pose for every sample, including seeks and paused frames.
             void Plant(Limb leg,int side)
             {
-                float travelled=stride*.4f;
-                float foot=side==1?.6f*Ease(stride,0,1)+.8f*Ease(stride,2,3)+.2f*Ease(stride,3,4):
-                    1f*Ease(stride,1,2)+.6f*Ease(stride,3,4);
-                float forward=(foot-travelled)*(1.51f/1.6f);
-                float lift=.097f*Max(0,step*side);
-                float angle=Atan2(forward,.79f-lift)*Rad2Deg;
-                float bend=Acos(Clamp01(Sqrt(forward*forward+Pow(.79f-lift-.032f*walk*Abs(step),2))/.79f))*Rad2Deg;
-                leg.Pose(angle+bend,0,-2*bend,bend-angle);
+                float swing=Swing(side);
+                float phase=Repeat(stride+(side<0?1:0),2);
+                float roll=-14*Window(phase,.10f,.27f,.32f,.51f)+8*Window(phase,.61f,.86f,.92f,1);
+                leg.Pose(0,0,0);
+                var ankle=father.TransformPoint(V(.131f*side+.042f*step,.136f+drop+Lift(side),.015f+advance-Foot(side)));
+                FirstPersonBodyVisuals.Solve(leg.upper,leg.lower,leg.end,ankle,-father.forward+father.right*(side*.09f));
+                leg.end.rotation=father.rotation*Quaternion.Euler(roll,side*(-4-3*swing),0);
             }
             Plant(footL,-1);Plant(footR,1);
             float gesture=reunion?Window(t,53,55,59,61)+Window(t,106,107,110,112):0;
             float palm=Window(t,119,121,124,125);
-            if(lesson)
-            {
-                float thread=Sin(t*3);
-                right.Pose(24+3*thread,-1,65,9*thread,21);
-                left.Pose(21-2*thread,-1,70+4*thread,8,19);
-                return;
-            }
-            if(memory && t>=48)
-            {
-                float correction=steer*.41f;
-                right.Pose(48-correction,1,54,9,5);
-                left.Pose(48+correction,1,54,9,5);
-                return;
-            }
-            float farewell=wave*Sin((t-42)*5);
-            right.Pose(6+breath+point*75+wave*83+reach*83-22*embrace+57*explain+76*palm+gesture*19-13*step,
-                7+point*18+wave*26+12*reach-13*embrace+16*explain,
-                8+wave*66+gesture*88+tilt*51+embrace*22+explain*24,10*farewell,
-                -21*reach+13*embrace+19*explain-12*point+farewell*18,54*embrace);
-            left.Pose(7-breath+tilt*34+reach*79-18*embrace+step*13+32*gesture,8+reach*11-13*embrace+16*gesture,
-                9+tilt*41+embrace*22+12*point+gesture*48,-6*embrace,-18*reach+10*embrace,54*embrace);
-            right.end.localRotation*=Quaternion.Euler(0,74*embrace-18*wave,17*farewell);
+            float farewell=wave*Sin((t-42)*4.55f);
+            float wristWave=wave*Sin((t-42.095f)*4.55f);
+            float thread=Sin(t*3),knot=memory?1-Ease(t,31.18f,32.34f):0;
+            float helm=memory?Ease(t,46.7f,48.3f):0;
+            float correction=steer*.41f;
+            right.Pose(6+breath+point*75+wave*83+reach*83-22*embrace+57*explain+76*palm+gesture*19-9*step+helm*(42-correction)+knot*(18+3*thread),
+                7-8*knot-6*helm+point*18+wave*26+12*reach-13*embrace+16*explain,
+                8+57*knot+46*helm+wave*66+gesture*88+tilt*(1-knot)*51+embrace*22+explain*24,10*wristWave+9*knot*thread+9*helm,
+                -21*reach+13*embrace+19*explain-12*point+farewell*18+21*knot+5*helm,54*embrace);
+            left.Pose(7-breath+knot*(14-2*thread)-tilt*knot*34+helm*(41+correction)+tilt*34+reach*79-18*embrace+step*13+32*gesture,8-9*knot-7*helm+reach*11-13*embrace+16*gesture,
+                9+knot*(61+4*thread-tilt*41)+45*helm+tilt*41+embrace*22+12*point+gesture*48,8*knot+9*helm-6*embrace,19*knot+5*helm-18*reach+10*embrace,54*embrace);
+            right.end.localRotation*=Quaternion.Euler(0,74*embrace-18*wave,17*wristWave);
             left.end.localRotation*=Quaternion.Euler(0,74*embrace,0);
+
+            // Solve on the positive shoulder, reflecting the target for the mirrored sleeve.
+            // A world-space quaternion solve directly on a negative scale reverses the bend.
+            void Contact(Limb arm,Vector3 target,float amount,Vector3 pole)
+            {
+                if(amount<=0)return;
+                var mount=arm.upper.parent;
+                var localTarget=mount.InverseTransformPoint(target);
+                var mirror=mount.localScale;
+                mount.localScale=Vector3.one;
+                var goal=Vector3.Lerp(arm.end.position,mount.TransformPoint(localTarget),amount);
+                FirstPersonBodyVisuals.Solve(arm.upper,arm.lower,arm.end,goal,mount.rotation*pole);
+                mount.localScale=mirror;
+            }
+            void Hands(Limb arm,int side)
+            {
+                if(knot>0)
+                {
+                    var tie=CoatPoint(.16f*side,1.14f+.018f*Sin(t*3+side),-.38f+.03f*side*thread);
+                    Contact(arm,tie,knot,V(1,-1,0));
+                }
+                if(helm>0)
+                {
+                    var rim=boat.TransformPoint(V(.21f*side,.81f+.046f-.21f*side*Sin(steer*Deg2Rad),.416f));
+                    Contact(arm,rim,helm,V(1,-1,0));
+                }
+                if(embrace>0)
+                {
+                    float pat=side>0 ? Window(t,76.2f,76.56f,76.62f,76.88f)+Window(t,76.89f,77.18f,77.22f,77.49f) : 0;
+                    var back=root.transform.TransformPoint(V(.277f*side,1.21f+.084f*side+.025f*breath,-3.05f-.063f*pat));
+                    Contact(arm,back,embrace,V(1,-.56f,0));
+                }
+            }
+            Vector3 CoatPoint(float x,float y,float z)=>spine.TransformPoint(V(x,y-.98f,z));
+            Hands(right,1);Hands(left,-1);
         }
 
         void Swim(int chapter,float t,bool atSea)
         {
             if(!diver)return;
             bool wreck=chapter==2;
-            bool reunion=chapter==5 && t>=35 && t<95;
+            bool reunion=chapter==5 && t>=35 && t<125;
             bool home=chapter==5 && atSea;
             bool pilot=chapter==0 && t>=115 && atSea;
-            bool show=wreck && t<25 || chapter==5 && t<95 || home || pilot || chapter==3 && t<25;
+            bool show=wreck && t<25 || chapter==5 && t<125 || home || pilot || chapter==3 && t<25;
             diver.gameObject.SetActive(show);
             if(!show)return;
             bool aboard=home || pilot;
@@ -269,31 +326,39 @@ namespace BelowTheSurface.Multiplayer
                 foreach(var part in suitParts)part.SetPropertyBlock(tint);
             }
 
-            float kick=t*4.08f;
-            float hug=Window(t,67,70,86,91);
+            // A compact frog kick: fold, turn the fins out, push, then coast.
+            float cycle=t/(wreck?3.7f:3.24f);
+            float kick=Repeat(cycle,1);
+            float load=Window(kick,.04f,.32f,.41f,.65f);
+            float spread=Window(kick,.18f,.42f,.48f,.69f);
+            float thrust=Window(kick,.38f,.54f,.56f,.73f);
+            float glide=.094f*(Ease(kick,.39f,.73f)-kick);
+            float search=Window(t,6,8,10,12)-.8f*Window(t,13,15,17,20);
+            float breath=Sin(t*1.24f);
+            float hug=Window(t,69.64f,71.87f,85.4f,88.92f);
             float glance=home?Window(t,164,166,173,175):0;
             float scale=aboard?.748f:1.08f;
             diver.localScale=Vector3.one*scale;
-            var centre=wreck?V(-1.73f+.58f*Sin(t*.3f)+3.4f*Ease(t,6,18),1.6f+.1f*Sin(kick),-11+9*Ease(t,-5,24)):
-                V(.22f*Sin(t*.6f),3.37f+.08f*Sin(kick),-21+18*Ease(t,-8,chapter==3?24:36));
-            diver.localRotation=swimming?Quaternion.Euler(77+4*Sin(kick*.5f),0,6*Sin(kick*.5f)):Quaternion.identity;
+            var centre=wreck?V(-1.73f+.58f*Sin(t*.3f)+3.4f*Ease(t,6,18),1.6f+.052f*breath,-11+glide+9*Ease(t,-5,24)):
+                V(.22f*Sin(t*.6f),3.37f+.052f*breath,-21+glide+18*Ease(t,-8,chapter==3?24:36));
+            diver.localRotation=swimming?Quaternion.Euler(84+1.3f*breath-2*load,wreck?31*Window(t,4,8,15,19):4*search,3*search):Quaternion.identity;
             diver.localPosition=aboard?V(0,.049f,.08f):reunion?V(0,-.034f,-3.02f):
                 centre-diver.localRotation*Vector3.up*(1.17f*scale);
-            harness.localRotation=Quaternion.Euler(1.3f*Sin(t*1.9f)+(aboard?5:3*hug),
-                swimming?7*Sin(kick*.41f):6*glance,2.5f*hug);
-            helmet.localRotation=Quaternion.Euler(swimming?-33:reunion?-7+3*Sin(t*1.7f):2*Sin(t),48*glance,4*hug);
+            harness.localRotation=Quaternion.Euler(1.2f*breath+(aboard?5:6*hug),
+                swimming?5*search:6*glance,aboard?DeltaAngle(0,-boat.localEulerAngles.z)*.5f:4*hug);
+            helmet.localRotation=Quaternion.Euler(swimming?-45+3*breath:reunion?-7+2*breath-25*Ease(t,100,104):2*Sin(t),swimming?14*search:48*glance+18*hug-23*Window(t,96,98,101,105),4*hug);
 
             void Pose(FirstPersonBodyVisuals.SuitSide limb,float side)
             {
-                float stroke=kick*.41f+(side<0?PI:0);
-                limb.thigh.localRotation=Quaternion.Euler(swimming?23*side*Sin(kick):0,0,side*3);
-                limb.shin.localRotation=Quaternion.Euler(swimming?25+17*side*Sin(kick-.87f):0,0,0);
-                limb.boot.localRotation=Quaternion.Euler(swimming?26:0,side*7,0);
+                float trim=Sin(t*.93f+.63f*side);
+                limb.thigh.localRotation=Quaternion.Euler(swimming?-6-14*load:0,0,side*(swimming?4+14*spread:3));
+                limb.shin.localRotation=Quaternion.Euler(swimming?12+65*load:0,swimming?-side*19*spread:0,0);
+                limb.boot.localRotation=Quaternion.Euler(swimming?39-45*load+13*thrust:0,side*(7+32*spread),-side*18*spread);
                 if(swimming)
                 {
-                    limb.sleeve.localRotation=Quaternion.Euler(-129-31*Sin(stroke),side*12,side*(29-16*Cos(stroke)));
-                    limb.forearm.localRotation=Quaternion.Euler(-27-17*Cos(stroke),-side*18,-side*4);
-                    limb.glove.localRotation=Quaternion.Euler(6,side*5,side*(29+16*Sin(stroke)));
+                    limb.sleeve.localRotation=Quaternion.Euler(-68+4*trim,side*7,side*(27+3*trim));
+                    limb.forearm.localRotation=Quaternion.Euler(-67+4*breath,-side*24,-side*12);
+                    limb.glove.localRotation=Quaternion.Euler(3+6*trim,side*5,side*12);
                     return;
                 }
                 // Solve from rest on every sample. Replaying or pausing cannot accumulate joint rotation.

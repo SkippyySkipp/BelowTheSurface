@@ -6,7 +6,7 @@ namespace BelowTheSurface.Player
 {
     [DisallowMultipleComponent]
     [RequireComponent(typeof(CharacterController))]
-    public sealed class BoatTestPlayer : MonoBehaviour
+    public sealed partial class BoatTestPlayer : MonoBehaviour
     {
         [Header("References")]
         [SerializeField] private Transform view;
@@ -257,7 +257,7 @@ namespace BelowTheSurface.Player
                 HandleCursor();
                 HandleLook();
             }
-            if (Replica || ServerControlled) return;
+            if (Replica || ServerControlled || InGuardianAttack) return;
             simulationTime = Time.time;
             stepSeconds = Time.deltaTime;
             PrepareMovement();
@@ -272,8 +272,8 @@ namespace BelowTheSurface.Player
             swimAnimation = animation;
         }
 
-        private Transform cachedRailBoat;
-        private BoxCollider[] boardingRails;
+        private Transform cachedRailBoat, spareRailBoat;
+        private BoxCollider[] boardingRails, spareRails;
 
         // Use the same swim step or gunwale check for
         // the HUD, local climb start and host validation.
@@ -285,9 +285,13 @@ namespace BelowTheSurface.Player
                 return vessel.SwimStep(transform.position, out grip, out side);
             if (cachedRailBoat != boat)
             {
+                // Checking both co-op hulls every swim tick must not rescan their hierarchies.
+                var rails = spareRailBoat == boat ? spareRails :
+                    System.Array.FindAll(boat.GetComponentsInChildren<BoxCollider>(), rail => rail.name == "Gunwale");
+                spareRailBoat = cachedRailBoat;
+                spareRails = boardingRails;
                 cachedRailBoat = boat;
-                boardingRails = System.Array.FindAll(boat.GetComponentsInChildren<BoxCollider>(),
-                    rail => rail.name == "Gunwale");
+                boardingRails = rails;
             }
 
             Vector3 swimmer = boat.InverseTransformPoint(transform.position);
@@ -412,7 +416,7 @@ namespace BelowTheSurface.Player
 
         public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds, bool weights = false)
         {
-            if (Climbing) return;
+            if (Climbing || InGuardianAttack) return;
             stepSeconds = seconds;
             simulationTime += seconds;
             transform.rotation = Quaternion.Euler(0, yaw, 0);
@@ -563,16 +567,51 @@ namespace BelowTheSurface.Player
                 MoveWalking(input);
         }
 
+        internal Boats.BoatPrefab[] VisitableBoats;
+        internal static bool AcceptsVisitors(Boats.BoatPrefab boat) =>
+            boat && boat.isActiveAndEnabled && !boat.Uncrewed && !boat.Underway &&
+            boat.AnchorDown>=1 && boat.WinchDirection==0;
+
+        // Zero is home or open water. Visiting slots are one-based in all three pose streams.
+        internal byte VisitSlot
+        {
+            get
+            {
+                if(VisitableBoats==null)return 0;
+                var deck=Climbing ? climbBoat : DeckFrame;
+                if(!deck || (jumpBoat && deck==jumpBoat.transform))return 0;
+                for(int i=0;i<VisitableBoats.Length;i++)
+                    if(VisitableBoats[i] && VisitableBoats[i].transform==deck)return (byte)(i+1);
+                return 0;
+            }
+        }
+        internal bool VisitingDeck => VisitSlot!=0;
+        private Boats.BoatPrefab WalkingDeck
+        {
+            get
+            {
+                int visit=VisitSlot;
+                return visit!=0 ? VisitableBoats[visit-1] : pressure ? pressure.Boat : null;
+            }
+        }
         private Boats.BoatPrefab jumpBoat;
         internal void AssignVessel(Boats.BoatPrefab vessel) => jumpBoat = vessel;
         private bool IsNearBoat()
         {
             if (!jumpBoat) jumpBoat = GetComponent<Inventory.FishingProfile>()?.Boat;
-            if (!jumpBoat) return false;
-            Vector3 point = jumpBoat.transform.InverseTransformPoint(transform.position);
-            if (jumpBoat.HasWorkDeck)
-                return Mathf.Abs(point.x) < jumpBoat.HalfBeam + 1.48f && point.z < jumpBoat.BowLength + .81f &&
-                    point.z > -jumpBoat.SternLength - .85f && point.y > -2.05f && point.y < 2.54f;
+            if(NearHull(jumpBoat))return true;
+            if(VisitableBoats!=null)foreach(var hull in VisitableBoats)
+                if(hull!=jumpBoat && AcceptsVisitors(hull) && NearHull(hull))return true;
+            return false;
+        }
+
+        private bool NearHull(Boats.BoatPrefab vessel)
+        {
+            if (!vessel) return false;
+            Vector3 point = vessel.transform.InverseTransformPoint(transform.position);
+            if (vessel.HasWorkDeck)
+                return Mathf.Abs(point.x) < vessel.HalfBeam + 1.48f && point.z < vessel.BowLength + .81f &&
+                    point.z > -vessel.SternLength - .85f && point.y > -2.05f && point.y < 2.54f;
             return Mathf.Abs(point.x) < 2.65f && Mathf.Abs(point.z) < 3.7f &&
                 point.y > -1.65f && point.y < 2.4f;
         }
@@ -591,7 +630,7 @@ namespace BelowTheSurface.Player
             if (!OnDeck && IsNearBoat()) lastJumpPressedTime = float.NegativeInfinity;
             bool bufferedJump = simulationTime - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = simulationTime - lastGroundedTime <= coyoteTime;
-            var vessel = Aboard && pressure ? pressure.Boat : null;
+            var vessel = Aboard ? WalkingDeck : null;
             bool guarded = vessel && vessel.TransitGuard && groundPlatform.transform == vessel.transform;
             if (bufferedJump && canJump)
             {
@@ -661,7 +700,7 @@ namespace BelowTheSurface.Player
         internal bool Pulling => EmergencyPull || Helpers > 0;
         private Vector3 tow;
         private float contactUntil, latchSpeed;
-        internal bool Struggling => Time.time < contactUntil && !Climbing && !Pulling && IsSwimming;
+        internal bool Struggling => InGuardianAttack || Time.time < contactUntil && !Climbing && !Pulling && IsSwimming;
 
         // Short lease renewed by host simulation or fresh snapshots. A lost release
         // packet can never leave a diver stuck after the connection closes.
@@ -722,6 +761,7 @@ namespace BelowTheSurface.Player
             if (pressure && desiredVelocity.y>0 && !Pulling && !Carried)
                 desiredVelocity.y *= 1-pressure.CatchDrag;
             float swimFactor = FinMultiplier * (1 + DevSwimStep * .25f) * (Injured ? injury.injuredSpeed : 1);
+            desiredVelocity *= SwimControl;
             movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity * swimFactor,
                 swimAcceleration * swimFactor * thrust * stepSeconds);
             movementVelocity = Vector3.MoveTowards(movementVelocity, Vector3.zero, waterDrag * 0.15f * stepSeconds);
@@ -831,8 +871,8 @@ namespace BelowTheSurface.Player
                 deckCorrection = lift - hit.distance + (controller.skinWidth + .005f +
                     (controller.radius - radius) * (1 - up)) / up;
             }
-            else if (groundPlatform && pressure && pressure.Boat && pressure.Boat.TransitGuard &&
-                groundPlatform.transform == pressure.Boat.transform)
+            else if (groundPlatform && WalkingDeck is Boats.BoatPrefab ridingBoat && ridingBoat && ridingBoat.TransitGuard &&
+                groundPlatform.transform == ridingBoat.transform)
             {
                 // A pitching gunwale can obscure the ground probe for a step. Preserve the
                 // existing ride across that seam, never attach a swimmer or a boarding diver.
@@ -840,7 +880,7 @@ namespace BelowTheSurface.Player
                 Vector3 local = Quaternion.Inverse(groundPlatform.rotation) *
                     (transform.position + platformDelta - groundPlatform.position) / scale;
                 if (local.y > -.2f && local.y < .8f &&
-                    (pressure.Boat.SafeDeckPoint(local,controller.radius/scale)-local).sqrMagnitude < .25f)
+                    (ridingBoat.SafeDeckPoint(local,controller.radius/scale)-local).sqrMagnitude < .25f)
                 {
                     deckCorrection = Mathf.Min(0,(.1f-local.y)*scale);
                     IsGrounded = true;

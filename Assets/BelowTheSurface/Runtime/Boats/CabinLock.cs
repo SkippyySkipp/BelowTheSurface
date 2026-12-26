@@ -25,18 +25,18 @@ namespace BelowTheSurface.Boats
         public string Hint(int id, Vector3 p)
         {
             if (!AtEntrance(p)) return null;
-            if (owner != 0 && owner != id) return "Airlock occupied  ·  Wait for the green light";
+            if (owner != 0 && owner != id) return "Someone is inside. Wait for green";
             if (pump != 0) return pump > 0 ? $"Flooding   {water:P0}" : $"Draining   {1-water:P0}";
-            if (closing) return "Sealing entrance";
+            if (closing) return "Closing the door";
             bool within = InLock(p);
             if (inner == 1 || outer == 1)
             {
-                if (!Clear(p)) return "Move clear of the zipper";
-                if (within && openingFromLock) return outer == 1 ? "Swim outside" : "Walk into habitat";
-                if (within) return outer == 1 ? "[Hold E] Seal and drain" : "[Hold E] Seal and flood";
+                if (!Clear(p)) return "Step away from the zipper";
+                if (within && openingFromLock) return outer == 1 ? "Swim outside" : "Walk inside";
+                if (within) return outer == 1 ? "[Hold E] Close and drain water" : "[Hold E] Close and fill with water";
                 return openingFromLock ? "Leaving airlock" : "Enter airlock";
             }
-            if (!within && (Outside(p) ? water < 1 : water > 0)) return "[Hold E] Equalize airlock";
+            if (!within && (Outside(p) ? water < 1 : water > 0)) return "[Hold E] Match air pressure";
             if (inner + outer > 0) return $"[Hold E] Unzipping   {inner+outer:P0}";
             return "[Hold E] Unzip Entrance";
         }

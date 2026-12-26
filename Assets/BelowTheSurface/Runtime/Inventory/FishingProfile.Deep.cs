@@ -36,11 +36,11 @@ namespace BelowTheSurface.Inventory
                 {
                     var specimen=slot.Catches[i];
                     if(specimen.corrupted) Tainted++;
-                    if(specimen.Heavy(slot.Item))
-                        mass+=Mathf.Clamp(specimen.length*.09f,.045f,.13f)+(specimen.corrupted?.095f:.04f);
+                    mass+=specimen.Drag(slot.Item);
                 }
             }
-            CatchDrag=Mathf.Min(maximumCatchDrag,mass);
+            CatchDrag=Mathf.Min(maximumCatchDrag,mass) * (1 - .2f * Expedition.harness);
+            UpdateReefPack();
         }
 
         internal void Nerves(bool wet,bool dark,bool hunting,float dt)

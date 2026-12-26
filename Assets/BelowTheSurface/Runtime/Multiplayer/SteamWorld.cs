@@ -8,7 +8,8 @@ using BelowTheSurface.Ocean;
 namespace BelowTheSurface.Multiplayer
 {
     // Independent, disposable snapshots. Only public world data goes on this channel.
-    // Keep the Steam lobby protocol in sync with this layout. LAN and Render still use JSON.
+    // Steam and the dedicated gateway share this layout. Bump the lobby and
+    // dedicated join versions together when changing it. LAN uses JSON.
     // Thread-local encoder buffers can be reused between sessions; packet content is overwritten.
     [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
     internal static partial class SteamWorld
@@ -78,6 +79,7 @@ namespace BelowTheSurface.Multiplayer
             if(s.guardians!=null) foreach(var g in s.guardians)
             {
                 w.Write(g.index); w.Write(g.phase); w.Put(g.position); w.Put(g.forward);
+                if(GuardianAttack.Active(g.phase)) { w.Write(g.victim); w.Write(g.progress); w.Put(g.grip); }
             }
             var tide=s.tide;
             w.Write(tide.serial);
@@ -98,9 +100,12 @@ namespace BelowTheSurface.Multiplayer
             {
                 w.Write(p.id); w.Write(p.acknowledged); w.Write(p.boardingRevision);
                 w.Write(p.heldItem ?? ""); w.Write(p.intake ?? ""); w.Write(p.suitId ?? "");
+                w.Write(p.heldLength); w.Write(p.intakeLength);
+                w.Write(p.heldAppearance); w.Write(p.intakeAppearance);
                 w.Write((byte)p.netLevel); w.Write((byte)p.fins); w.Write((byte)p.tanks); w.Write((byte)p.drive);
                 w.Write((byte)p.sonar); w.Write((byte)p.vacuumFinish); w.Write((byte)p.ballast); w.Write((byte)p.stealth);
-                w.Write(p.costume); w.Write(p.armament); w.Write(p.swing);
+                // The low three bits encode tool state. Two spare bits carry plant finishes.
+                w.Write(p.costume); w.Write((byte)(p.armament | (p.forgeMask<<3))); w.Write(p.swing);
                 if(p.armament>=3) { w.Put(p.spearPoint); w.Put(p.spearDir); }
                 w.Write(p.optic); w.Write(p.opticOn); w.Write(p.helpers); w.Write(p.ropeSide);
                 w.Write(p.work); w.Write(p.activeAttractor); w.Write(p.eligible); w.Write(p.hooked);
@@ -111,7 +116,8 @@ namespace BelowTheSurface.Multiplayer
                 w.Write(p.alarm); w.Write(p.fallSpeed); w.Write(p.groundedAge); w.Write(p.jumpAge); w.Put(p.point);
                 w.Write(p.yaw); w.Write(p.pitch); w.Write(p.movement); w.Write(p.oxygen);
                 w.Write(p.depth); w.Write(p.health); w.Write(p.vacuumSpeed);
-                w.Write((byte)((p.swimming?1:0)|(p.grounded?2:0)|(p.onDeck?4:0)|(p.vacuum?8:0)|(p.climb?16:0)|((p.crew&4)<<3)|(p.lunarBite?64:0)));
+                w.Write((byte)((p.swimming?1:0)|(p.grounded?2:0)|(p.onDeck?4:0)|(p.vacuum?8:0)|(p.climb?16:0)|((p.crew&4)<<3)|(p.lunarBite?64:0)|(p.visiting?128:0)));
+                if(p.visiting)w.Write(p.visitSlot);
                 w.Write(p.actionSequence); w.Write(p.motion); w.Write(p.level);
                 w.Write(p.nickname ?? ""); w.Put(p.grip); w.Write(p.climbPhase);
             }
@@ -127,7 +133,7 @@ namespace BelowTheSurface.Multiplayer
             w.Write(s.drops.Length);
             foreach (var f in s.drops)
             {
-                w.Write(f.id); w.Write(f.species); w.Put(f.point); w.Put(f.rotation); w.Write(f.length);
+                w.Write(f.id); w.Write(f.species); w.Put(f.point); w.Put(f.rotation); w.Write(f.length); w.Write(f.appearance);
             }
             return stream.ToArray();
         }
@@ -241,7 +247,8 @@ namespace BelowTheSurface.Multiplayer
             for(int i=0;i<s.guardians.Length;i++)
             {
                 var g=new GuardianPose { index=r.ReadByte(),phase=r.ReadByte(),position=r.Point(),forward=r.Point() };
-                if(g.index>=limit || (mask & (1<<g.index))!=0 || g.phase>3 ||
+                if(GuardianAttack.Active(g.phase)) { g.victim=r.ReadInt32(); g.progress=r.ReadSingle(); g.grip=r.Point(); }
+                if(g.index>=limit || (mask & (1<<g.index))!=0 || !g.ValidAttack ||
                     !float.IsFinite(g.position.sqrMagnitude) || !(g.forward.sqrMagnitude is >.95f and <1.05f))
                     throw new InvalidDataException();
                 mask|=1<<g.index;
@@ -278,10 +285,14 @@ namespace BelowTheSurface.Multiplayer
                 {
                     id = r.ReadInt32(), acknowledged = r.ReadInt32(), boardingRevision = r.ReadInt32(),
                     heldItem = r.ReadString(), intake = r.ReadString(), suitId = r.ReadString(),
+                    heldLength = r.ReadSingle(), intakeLength = r.ReadSingle(),
+                    heldAppearance = r.ReadByte(), intakeAppearance = r.ReadByte(),
                     netLevel = r.ReadByte(), fins = r.ReadByte(), tanks = r.ReadByte(), drive = r.ReadByte(),
                     sonar = r.ReadByte(), vacuumFinish = r.ReadByte(), ballast = r.ReadByte(), stealth = r.ReadByte(),
                     costume=r.ReadByte(), armament=r.ReadByte(), swing=r.ReadByte()
                 };
+                p.forgeMask=(byte)(p.armament>>3);
+                p.armament&=7;
                 if(p.armament>=3) { p.spearPoint=r.Point(); p.spearDir=r.Point(); }
                 p.optic=r.ReadInt32(); p.opticOn=r.ReadBoolean(); p.helpers=r.ReadInt32(); p.ropeSide=r.ReadInt32();
                 p.work=r.ReadInt32(); p.activeAttractor=r.ReadInt32(); p.eligible=r.ReadBoolean(); p.hooked=r.ReadBoolean();
@@ -296,6 +307,12 @@ namespace BelowTheSurface.Multiplayer
                 byte movement=r.ReadByte();
                 // Two crew bits in flags, one extra bit for boats five and six.
                 p.crew|=(movement>>3)&4;
+                if((movement&128)!=0)
+                {
+                    p.visitSlot=r.ReadByte();
+                    if(!p.visiting || p.Deck>lastBoat || p.Deck==p.crew || (movement&20)==0)
+                        throw new InvalidDataException();
+                }
                 if (p.crew>lastBoat) throw new InvalidDataException();
                 p.swimming=(movement&1)!=0; p.grounded=(movement&2)!=0; p.onDeck=(movement&4)!=0;
                 p.lunarBite=(movement&64)!=0;
@@ -316,14 +333,14 @@ namespace BelowTheSurface.Multiplayer
             s.drops = new FishSchool.DropPose[r.Count(256)];
             for (int i = 0; i < s.drops.Length; i++)
                 s.drops[i] = new FishSchool.DropPose { id = r.ReadInt32(), species = r.ReadString(),
-                    point = r.Point(), rotation = r.Rotation(), length = r.ReadSingle() };
+                    point = r.Point(), rotation = r.Rotation(), length = r.ReadSingle(), appearance = r.ReadByte() };
             if (s.front>4 || !float.IsFinite(s.boltAt) || !float.IsFinite(s.bolt.sqrMagnitude) ||
                 stream.Position != size || s.divers.Length == 0 || !float.IsFinite(s.time) ||
                 !float.IsFinite(s.boatPoint.sqrMagnitude) || !float.IsFinite(Quaternion.Dot(s.boatRotation, s.boatRotation)) ||
-                s.dive.hunter > CoopSession.Hunter.Lure || s.dive.phase > CoopSession.Hunt.Rise)
+                s.dive.hunter > CoopSession.Hunter.Lure || s.dive.phase > CoopSession.Hunt.Guard)
                 throw new InvalidDataException();
             foreach (var p in s.divers)
-                if (p.armament>5 || !float.IsFinite(p.spearPoint.sqrMagnitude) || !float.IsFinite(p.spearDir.sqrMagnitude) ||
+                if (p.armament>5 || p.forgeMask>3 || !float.IsFinite(p.spearPoint.sqrMagnitude) || !float.IsFinite(p.spearDir.sqrMagnitude) ||
                     p.id <= 0 || !float.IsFinite(p.point.sqrMagnitude) || !float.IsFinite(p.velocity.sqrMagnitude) ||
                     !float.IsFinite(p.yaw) || !float.IsFinite(p.pitch)) throw new InvalidDataException();
             foreach (var f in s.fish)

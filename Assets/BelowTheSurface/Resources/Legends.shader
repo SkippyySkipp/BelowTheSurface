@@ -2,6 +2,9 @@ Shader "BelowTheSurface/Legends"
 {
     Properties
     {
+        _Clasp ("Finger curl", Float) = 0
+        _Socket ("Grip pivot", Vector) = (0,0,0,0)
+        _Bone ("Grip offset and roll", Vector) = (0,0,0,0)
         _Swim ("Turn, pitch, drive, stroke", Vector) = (0,0,0,0)
         _Species ("Shape", Float) = 0
         _Beat ("Clock", Float) = 0
@@ -25,8 +28,8 @@ Shader "BelowTheSurface/Legends"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../Shaders/WaterColumn.hlsl"
             CBUFFER_START(UnityPerMaterial)
-            float4 _Swim;
-            float _Species, _Beat, _Life, _Phase, _Preview,_Strike,_Gape,_Lunge;
+            float4 _Swim,_Socket,_Bone;
+            float _Clasp, _Species, _Beat, _Life, _Phase, _Preview,_Strike,_Gape,_Lunge;
             CBUFFER_END
             struct Input { float4 position:POSITION; float3 normal:NORMAL; half4 color:COLOR; float2 uv:TEXCOORD0; float4 pivot:TEXCOORD1; float4 data:TEXCOORD2; };
             struct Varying { float4 position:SV_POSITION; float3 ws:TEXCOORD0; float3 n:TEXCOORD1; half4 color:COLOR; float3 skin:TEXCOORD2; float kind:TEXCOORD3; float along:TEXCOORD4; };
@@ -77,6 +80,7 @@ Shader "BelowTheSurface/Legends"
                 // Read the rest position for weights so opening a jaw doesn't
                 // detach the teeth or change the head's blend region.
                 float3 restPos=v.position.xyz;
+                float3 joint=p, jointNormal=n;
                 float turn=_Swim.x, pitch=_Swim.y, drive=_Swim.z;
                 float swim=_Swim.w;
                 float flow=swim+_Beat*.17;
@@ -182,7 +186,16 @@ Shader "BelowTheSurface/Legends"
                     p.xz*=.065+.915*bite+.68*u*u*(1-bite);
                     p.y+=.17*sin(t*3+length(p.xz)*4)+.4*(1-bite);
                 } else if(_Species==8) {
-                    p.xz+=smoothstep(-2.6,2.8,p.y)*.32*float2(sin(t*.84+p.z+.8*p.y),cos(t+p.x));
+                    // Keep the holdfast still. Leaf markings use the unbent blade coordinates.
+                    if(v.data.z> -1.5)
+                        p.xz+=smoothstep(-2.4,2.8,p.y)*.21*float2(sin(t*.84+p.z+.8*p.y),cos(t+p.x));
+                    if(v.data.y==5)o.skin.xy=float2(v.data.z,v.uv.y);
+                    if(v.data.y==11) {
+                        float age=frac(v.data.z+t*.24);
+                        float phase=6.283185*v.data.z+t;
+                        p+=age*float3(.45*sin(phase)+.26,.98,.34*cos(phase));
+                        o.skin.y=age;
+                    }
                 }
                 if(v.data.y==10) {
                     p.xz+=v.uv.y*.53*float2(sin(1.31*t-p.y*1.43),cos(1.12*t-p.y));
@@ -190,6 +203,39 @@ Shader "BelowTheSurface/Legends"
                 o.along=v.uv.y;
                 p.xz+=v.uv.x*float2(sin(1.56*t+p.y+p.x),cos(1.22*t+p.z));
                 if(_Species<7)p.z+=_Lunge*smoothstep(-10,0,p.z);
+                if(_Socket.w>0 && _Species<7) {
+                    // Preserve hinge weights, then replace idle neck sway
+                    // with the strike chain. Tail and fin tips still follow.
+                    float w=smoothstep(-8,-2.65,restPos.z);
+                    float closeGrip=_Clasp;
+                    if(_Species==1) {
+                        // The long club pair sweeps inward over the last part of
+                        // the strike. Short arms and mantle keep their own pulse.
+                        w*=smoothstep(1.0,6.0,restPos.z);
+                        float club=smoothstep(2.25,7.35,restPos.z);
+                        joint.x-=sign(restPos.x)*club*lerp(2.55,3.16,closeGrip);
+                        joint.y-=club*.22;
+                    } else if(_Species==2) {
+                        // Third neck catches. Its five siblings keep scanning.
+                        w=head==3?smoothstep(-4.6,-1.3,restPos.z):0;
+                    } else if(_Species==4) {
+                        // Two cupped hands, weighted from elbows to finger roots.
+                        w=smoothstep(2.2,4.1,abs(restPos.x))*smoothstep(-1.9,1.5,restPos.z);
+                        joint.x-=sign(restPos.x)*smoothstep(-.8,2.54,restPos.z)*lerp(3.1,3.86,closeGrip);
+                        joint.z+=smoothstep(-.8,2.54,restPos.z)*.5;
+                    } else if(_Species==6) {
+                        // Face tendrils wrap to either side of the harness.
+                        w=abs(head)==1?(1-smoothstep(.14,2.76,restPos.y)):0;
+                        float curl=smoothstep(.2,2.6,restPos.z);
+                        joint.x*=1-curl*lerp(.16,.53,closeGrip);
+                        joint.y+=curl*.32*sin(_Beat*3.2+restPos.x);
+                    }
+                    float3 grip=joint-_Socket.xyz;
+                    grip.xy=bend(grip.xy,_Bone.w);
+                    jointNormal.xy=bend(jointNormal.xy,_Bone.w);
+                    p=lerp(p,_Socket.xyz+grip+_Bone.xyz,w*_Socket.w);
+                    n=lerp(n,jointNormal,w*_Socket.w);
+                }
                 o.ws=TransformObjectToWorld(p);
                 o.position=TransformWorldToHClip(o.ws);
                 o.n=TransformObjectToWorldNormal(n);
@@ -227,6 +273,25 @@ Shader "BelowTheSurface/Legends"
                     clip((1-i.along)*(.24+.85*noise3(p*2.13))-threshold);
                 }
                 n*=dot(n,v)<0?-1:1;
+                bool veilLeaf=_Species==8 && abs(i.kind-5)<.5;
+                if(_Species==8) {
+                    // Only the occupant gets a viewing aperture. The continuous lining
+                    // recedes first, then individual leaves frame the sights at the edges.
+                    float3 eyeOS=TransformWorldToObject(GetCameraPositionWS());
+                    float inside=1-smoothstep(2.08,2.45,max(length(eyeOS.xz),abs(eyeOS.y)));
+                    if(inside>0) {
+                        float facing=saturate(dot(v,UNITY_MATRIX_V[2].xyz));
+                        float opening=1-facing;
+                        if(i.kind>11.5)clip(opening-inside*.82);
+                        if(i.kind>7.5 && i.kind<8.5)clip(opening-inside*.043);
+                        if(veilLeaf) {
+                            float gap=.28+.09*sin(i.skin.y*4+i.skin.z*3)+.045*cos(i.skin.x*6);
+                            clip(max(abs(v.y),opening*1.8)+.001-inside*gap);
+                            clip(opening+.001-.029*inside);
+                        }
+                    }
+                    if(veilLeaf)p.xy*=float2(.52,1.82);
+                }
                 float m=noise3(p*1.74);
                 float fine=noise3(p*9+2.9*m);
                 float large=noise3(p*.65+fine*.28);
@@ -251,6 +316,18 @@ Shader "BelowTheSurface/Legends"
                 if(i.kind>2.5 && i.kind<4.5) {height*=.18;gloss=.88;}
                 if(i.kind>5.5 && i.kind<6.5) {paint*=.6+.46*m;gloss=.48;}
                 if(i.kind>7.5 && i.kind<8.5) {paint*=.4+.65*fine+.46*m; height*=1.51;gloss=.13;}
+                if(veilLeaf) {
+                    float edge=abs(i.skin.x),u=i.skin.y;
+                    float rib=1-smoothstep(.015,.062,edge);
+                    float stroke=abs(frac(u*6.0-edge*.94+.13*m)-.5);
+                    float vein=(1-smoothstep(.012,.085,stroke))*smoothstep(.04,.25,edge)*(1-edge);
+                    float margin=smoothstep(.79,1,edge);
+                    float fleck=smoothstep(.69,.83,fine)*smoothstep(.4,.8,u);
+                    paint*=.66+.42*m+.21*large+.16*fine;
+                    paint+=float3(.12,.29,.16)*(rib*.72+vein*.64+margin*.49+fleck);
+                    height=.08*m+.032*fine+.025*rib+.009*vein;
+                    gloss=.18;
+                }
                 float3 dp1=ddx(i.ws),dp2=ddy(i.ws),r1=cross(dp2,n),r2=cross(n,dp1);
                 float det=dot(dp1,r1);
                 float3 bump=ddx(height)*r1+ddy(height)*r2;
@@ -268,6 +345,18 @@ Shader "BelowTheSurface/Legends"
                 color+=float3(.16,.43,.52)*pow(saturate(dot(n,normalize(v+key))),24)*(gloss+.11*lines);
                 color+=float3(.07,.33,.43)*rim*.56;
                 float flare=1.17+.25*sin(_Beat*2.3+p.y*1.6);
+                if(veilLeaf) {
+                    // Blue-green translucency remains legible even below the sunlit shelf.
+                    glow+=.065+.15*smoothstep(.75,1,abs(i.skin.x));
+                }
+                if(_Species==8 && abs(i.kind-6)<.5) {
+                    paint=lerp(i.color.rgb,float3(.86,1,.46),.4*rim);
+                    glow*=.95+.23*sin(_Beat*2.1-p.y*6+p.x);
+                }
+                if(_Species==8 && abs(i.kind-11)<.5) {
+                    glow*=1.65*sin(i.skin.y*3.14159);
+                    color*=1-i.skin.y;
+                }
                 if(_Species<8 && (_Phase==1 || _Phase==2)) {
                     float red=_Phase==2?1.18+.17*sin(_Beat*5):.48;
                     color+=float3(.38,.025,.012)*red*(.035+rim*.63);

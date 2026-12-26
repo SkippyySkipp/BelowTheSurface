@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
   itemId: sailfin
   displayName: Sailfin
-  description: Sell your catch at the boat market.
+  description: Sell this fish on your boat.
   icon: {fileID: 21300000, guid: b08c230b432aabd4e9de155aea4040e2, type: 3}
   heldModel: {fileID: 4971711584891901346, guid: 70b734513a601d44cb04d86f3e54a908, type: 3}
   gripOffset: {x: 0, y: -0.085, z: -0.087}

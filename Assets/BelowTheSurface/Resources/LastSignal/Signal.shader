@@ -31,9 +31,15 @@ Shader "BelowTheSurface/Signal"
     Out o;
     if(_Wing>.5){
      float span=abs(v.vertex.x);
-     float beat=_Clock*1.16-span*.74;
-     v.vertex.y+=sin(beat)*span*.31;
-     v.normal.x-=sign(v.vertex.x)*(.31*sin(beat)-.23*span*cos(beat))*v.normal.y;
+     // Delayed tips and a trailing edge that follows the leading edge.
+     float flex=max(0,span-.79);
+     float beat=_Clock*1.31-flex*.39+v.vertex.z*.21;
+     float amp=.086*flex*flex;
+     v.vertex.y+=sin(beat)*amp;
+     v.normal.x-=sign(v.vertex.x)*(.172*flex*sin(beat)-.39*amp*cos(beat))*v.normal.y;
+     v.normal.z-=.21*amp*cos(beat)*v.normal.y;
+     float tail=max(0,-v.vertex.z-2.2);
+     v.vertex.x+=.022*tail*tail*sin(_Clock*1.29-tail*.61);
     }
     o.pos=UnityObjectToClipPos(v.vertex);
     o.normal=UnityObjectToWorldNormal(v.normal);

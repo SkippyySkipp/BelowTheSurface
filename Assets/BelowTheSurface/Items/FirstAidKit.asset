@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
   itemId: first_aid_kit
   displayName: First-Aid Kit
-  description: Restores 35 health.
+  description: Get 35 health back.
   icon: {fileID: 21300000, guid: 2c6720f456bdf3a49a2c656f09201e40, type: 3}
   heldModel: {fileID: 919132149155446097, guid: e64660b184714ad458473cb22c6db2ff, type: 3}
   gripOffset: {x: 0, y: -0.083, z: -0.028}

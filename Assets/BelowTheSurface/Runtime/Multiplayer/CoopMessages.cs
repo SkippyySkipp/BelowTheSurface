@@ -33,10 +33,12 @@ namespace BelowTheSurface.Multiplayer
     [Serializable] internal struct DiverPose
     {
         public int id;
-        public byte armament, swing, costume;
+        public byte armament, swing, costume, forgeMask;
         public Vector3 spearPoint, spearDir;
         public int acknowledged, boardingRevision, crew;
         public string heldItem, intake, suitId;
+        public float heldLength, intakeLength;
+        public byte heldAppearance, intakeAppearance;
         public int netLevel, fins, tanks, drive, sonar, vacuumFinish, ballast, stealth;
         public int optic;
         public bool opticOn;
@@ -51,6 +53,9 @@ namespace BelowTheSurface.Multiplayer
         public bool swimming, grounded;
         // onDeck selects the hull reference frame. A jumping rider is onDeck but not grounded.
         public bool onDeck, vacuum, climb;
+        public byte visitSlot;
+        public bool visiting => visitSlot!=0;
+        public int Deck => visiting ? visitSlot-1 : crew;
         public int actionSequence, motion, level;
         public string nickname;
         public Vector3 grip;
@@ -126,6 +131,8 @@ namespace BelowTheSurface.Multiplayer
                 if (!ValidVessel(Vessel(n))) return false;
             foreach (var diver in divers)
                 if (!ValidPoint(diver.point) || !ValidPoint(diver.velocity) || !ValidPoint(diver.grip) ||
+                    (diver.heldLength != 0 && !FishSchool.ValidLength(diver.heldLength)) ||
+                    (diver.intakeLength != 0 && !FishSchool.ValidLength(diver.intakeLength)) ||
                     !ValidPoint(diver.spearPoint) || !ValidPoint(diver.spearDir) ||
                     !float.IsFinite(diver.yaw + diver.pitch + diver.movement + diver.fallSpeed + diver.groundedAge +
                         diver.jumpAge + diver.climbPhase + diver.vacuumSpeed + diver.oxygen + diver.depth + diver.health)) return false;
@@ -143,7 +150,7 @@ namespace BelowTheSurface.Multiplayer
                 foreach (var site in tide.sites) if (!ValidPoint(site)) return false;
             if (guardians != null)
                 foreach (var guardian in guardians)
-                    if (!ValidPoint(guardian.position) || !(guardian.forward.sqrMagnitude is > .95f and < 1.05f)) return false;
+                    if (!guardian.ValidAttack || !ValidPoint(guardian.position) || !(guardian.forward.sqrMagnitude is > .95f and < 1.05f)) return false;
             if (dive.pearls != null)
                 foreach (var pearl in dive.pearls) if (!ValidPoint(pearl)) return false;
             return true;
@@ -154,12 +161,16 @@ namespace BelowTheSurface.Multiplayer
     {
         public int seat;
         public int guide;
+        public FishingProfile.ReefRun reefRun;
+        public int reefCount, reefBand;
+        public bool reefStep;
         public long relics;
         public string[] giants;
         public string feedback, suitId;
         public int packLevel, finLevel, attractorLevel;
         public int netLevel, weightLevel;
         public ExpeditionProgress expedition;
+        public CoopSession.CourtOrder court;
         public int lampLevel, visionLevel, optic;
         public bool opticOn;
         public int silentLevel, levelOffset;

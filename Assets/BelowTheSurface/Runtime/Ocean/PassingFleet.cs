@@ -15,10 +15,9 @@ namespace BelowTheSurface.Ocean
         readonly MaterialPropertyBlock props=new();
         readonly Mesh[] monster=new Mesh[2];
         readonly Material skin=new(Resources.Load<Shader>("Legends"));
-        readonly Material flecks=new(Resources.Load<Shader>("MarineEnamel")){enableInstancing=true};
         readonly Material spraySkin=new(Resources.Load<Shader>("BreachSpray")){enableInstancing=true};
         readonly Matrix4x4[] fragments=new Matrix4x4[384];
-        readonly Mesh chip,foam;
+        readonly Mesh foam;
         int lastAlarm=int.MinValue;
 
         // Three visible blocks, two lanes each. Keep the state keyed to the
@@ -97,56 +96,17 @@ namespace BelowTheSurface.Ocean
 
         internal PassingFleet()
         {
-            var m=new MarineSculpt();
-            for(int j=0;j<6;j++)
-            {
-                float r=j==0 || j==5?.001f:j==1 || j==4?.8f:1;
-                m.Ring(j==0,18,j*.2f,new Vector3(0,(j-2.5f)*.058f,0),Vector3.up,Vector3.right,r,.68f*r,
-                    Color.Lerp(Paint(0x498da5),Paint(0xf5ffff),j*.2f),5,.137f,.04f*j);
-            }
-            chip=m.Finish("Broken blue ice");
             foam=new Mesh{name="Wake and spray",
                 vertices=new[]{new Vector3(-1,-1),new Vector3(-1,1),new Vector3(1,1),new Vector3(1,-1)},
                 triangles=new[]{0,1,2,2,3,0}};
             foam.bounds=new Bounds(Vector3.zero,Vector3.one*3);
         }
-        void Burst(Mesh mesh,int count)
+        void Burst(int count)
         {
             if(count==0)return;
-            var material=mesh==chip?flecks:spraySkin;
             if(SystemInfo.supportsInstancing)
-                Graphics.DrawMeshInstanced(mesh,0,material,fragments,count,null,ShadowCastingMode.Off,false,0,null,LightProbeUsage.Off);
-            else for(int i=0;i<count;i+=4)Graphics.DrawMesh(mesh,fragments[i],material,0,null,0,null,ShadowCastingMode.Off,false);
-        }
-        internal void Brash(OceanRenderer sea,Vector3 eye,float winter)
-        {
-            int count=0;
-            void Trail(Boats.BoatPrefab boat)
-            {
-                if(!boat || (boat.transform.position-eye).sqrMagnitude>75*75)return;
-                float width=boat.HasWorkDeck?boat.HalfBeam:1.25f;
-                float front=boat.HasWorkDeck?boat.BowLength:3.1f;
-                float rear=boat.HasWorkDeck?boat.SternLength:3.1f;
-                var tr=boat.transform;
-                float length=front+rear+5;
-                for(int i=0;i<64;i++)
-                {
-                    float seed=i*13.711f;
-                    // World-fixed ice passes the bow at the hull's actual speed.
-                    float offset=Repeat(tr.position.z+seed,length),t=offset/length;
-                    float push=SmoothStep(0,1,t*5);
-                    float x=Lerp(width*.32f,width+1.18f,push)+.9f*Sin(seed+t*2.3f);
-                    float z=front+1.1f-offset;
-                    var p=tr.TransformPoint(new Vector3((i%2==0?1:-1)*x,0,z));
-                    float size=winter*(.071f+.167f*(.5f+.5f*Cos(seed*14)))*SmoothStep(0,1,t*16)*SmoothStep(0,1,(1-t)*8);
-                    p.y=WaterHeightSampler.Sample(p).height+.018f*Sin(seed+sea.WaveTime*2);
-                    fragments[count++]=Matrix4x4.TRS(p,Quaternion.Euler(24*Sin(t*6+seed),seed*88+t*210,7+30*Sin(seed+t*5)),
-                        new Vector3(size,size*1.12f,size*.71f));
-                }
-            }
-            Trail(sea.Vessel);Trail(sea.OtherVessel);Trail(sea.ThirdVessel);
-            Trail(sea.FourthVessel);Trail(sea.FifthVessel);Trail(sea.SixthVessel);
-            Burst(chip,count);
+                Graphics.DrawMeshInstanced(foam,0,spraySkin,fragments,count,null,ShadowCastingMode.Off,false,0,null,LightProbeUsage.Off);
+            else for(int i=0;i<count;i+=4)Graphics.DrawMesh(foam,fragments[i],spraySkin,0,null,0,null,ShadowCastingMode.Off,false);
         }
         internal static int Fate(uint roll,bool storm)
         {
@@ -183,7 +143,7 @@ namespace BelowTheSurface.Ocean
             Breach(order.species,root,t,now,-side);
             if(t>=-.18f && t<.32f && sounded.Add((order.target,order.traffic,order.impact)))
                 Player.DiveAudio.Play("JawClap",.78f*InverseLerp(158,36,(eye-root).magnitude),Vector3.MoveTowards(eye,root,7));
-            if(t> -1 && t<4)Burst(foam,Spray(root,t,order.species+2,side,0));
+            if(t> -1 && t<4)Burst(Spray(root,t,order.species+2,side,0));
         }
 
         internal void Draw(OceanRenderer sea,Vector3 eye,float cycle,float calm)
@@ -265,7 +225,7 @@ namespace BelowTheSurface.Ocean
                 }
                 if(calamity && t> -1 && t<4)
                     n=Spray(root,t,fate,side,n);
-                Burst(foam,n);
+                Burst(n);
             }
         }
         int Spray(Vector3 root,float t,int fate,int side,int n)
@@ -295,7 +255,7 @@ namespace BelowTheSurface.Ocean
         public void Dispose()
         {
             foreach(var part in monster)if(part)Object.Destroy(part);
-            Object.Destroy(skin);Object.Destroy(flecks);Object.Destroy(spraySkin);Object.Destroy(foam);Object.Destroy(chip);
+            Object.Destroy(skin);Object.Destroy(spraySkin);Object.Destroy(foam);
         }
     }
 }

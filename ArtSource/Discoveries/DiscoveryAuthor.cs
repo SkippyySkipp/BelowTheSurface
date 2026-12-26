@@ -112,14 +112,14 @@ public static class DiscoveryAuthor
         }
         Site("Skiff", "Minnow's End", "012", 5, 5.24f, 5, 23, "A handline still trails from the split bow.", "Brass hook", "Pearl compass");
         Site("Galleon", "The Bellwether", "12347", 21, 8.42f, 4, 34, "A torn pennant marks the flooded hold.", "Spice tin", "Captain's seal");
-        Site("Portico", "Tidecourt", "01236", 8, 6.48f, 3, 25, "The gate faces a vanished road.", "Mosaic shard", "Sun tablet");
+        Site("Portico", "Tidecourt", "01236", 8, 6.48f, 3, 25, "Look for shell towers. Defeat all six mermaids for a chance at a treasure map.", "Mosaic shard", "Sun tablet");
         Site("Geode", "The Glass Choir", "23467", 41, 8.15f, 4, 32, "The walls hum at the turn of the tide.", "Prism", "Singing geode");
         Site("Whale", "Cathedral of Ribs", "12347", 16, 7.53f, 3, 32, "A reef grows between the last great ribs.", "Ambergris", "Scrimshaw");
         Site("Habitat", "Station Nacre", "12345", 18, 6.32f, 3, 30, "The last sample vial is still warm.", "Depth gauge", "Survey recorder");
         Site("Quarter", "The Drowned Ward", "3467", 84, 9.27f, 5, 41, "Lanterns still burn on Lantern Street.", "House key", "Mayor's signet");
         Site("Ironclad", "Rusted Leviathan", "2357", 45, 8.46f, 4, 34, "The boilers burst along the waterline.", "Copper valve", "Ship chronometer");
         Site("Wyrm", "Cinderwing", "567", 232, 8.33f, 4, 39, "Obsidian has grown over the wing joints.", "Scale fossil", "Dragon opal");
-        Site("Sanctum", "Temple of the Ebb", "2467", 49, 8.21f, 4, 38, "Every carving points toward the deep.", "Temple coin", "Eclipse idol");
+        Site("Sanctum", "Temple of the Ebb", "2467", 49, 8.21f, 4, 38, "Defeat two mermaids per floor. Follow the gold-rimmed shafts to the vault beneath the dome.", "Temple coin", "Eclipse idol");
         Site("Furnace", "The Ember Organ", "57", 235, 7.43f, 5, 32, "Hot chimneys whistle in shifting chords.", "Basalt glass", "Fire pearl");
         Site("Light", "Last Light", "01236", 10, 6.04f, 2, 29, "The beacon shines for ships long gone.", "Lens fragment", "Keeper's watch");
         atlas.entries = list.ToArray();

@@ -13,7 +13,7 @@ def story(path):
   a,b,c,f=map(int,m.groups());start=a*60+b;end=c*60+f
   if not start:
    i=len(scenes)
-   scenes.append(dict(id=['intro','signal','wreckage','beyond_science','truth','finale'][i],tier=[1,4,8,12,16,20][i],cues=[]))
+   scenes.append(dict(id=['intro','signal','wreckage','beyond_science','truth','finale'][i],tier=1,cues=[]))
   s=scenes[-1];s['duration']=end
   quotes=re.findall('“([^”]+)”',line.split('Objective:')[0])
   if 'Objective:' in line:quotes=re.findall('“([^”]+)”',line)
@@ -29,7 +29,8 @@ def story(path):
     s['cues'].append(dict(at=start,until=start+length,speaker=label,text=bit))
     start+=length
  assert len(scenes)==6
- (out/'Script.json').write_text(json.dumps(dict(scenes=scenes),indent=2))
+ from route import bind
+ (out/'Script.json').write_text(json.dumps(bind(scenes),indent=2))
 if __name__=='__main__':
  import sys
  if '--textures-only' not in sys.argv:story(sys.argv[1])

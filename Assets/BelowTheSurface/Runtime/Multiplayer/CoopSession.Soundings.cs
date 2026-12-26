@@ -51,6 +51,7 @@ namespace BelowTheSurface.Multiplayer
             if(school.Replica || !p.CanSound || p.Jammed || Time.time<p.nextPing || !Diving(d) ||
                 d.Motor.Carried || d.Motor.Pulling || d.Motor.Struggling || Boats.DivingBell.Sheltered(d.Motor.View.position)) return;
             p.nextPing=Time.time+pingInterval;
+            p.FieldPing();
             Cue(id,"ping");
             if(InOpenWater(d)) BroadcastNoise(id,d);
         }
@@ -103,6 +104,13 @@ namespace BelowTheSurface.Multiplayer
             if(dive.phase==Hunt.Away)
             {
                 if(Time.time>=listenAfter) ApproachSound(id,d,Hunter.Listener);
+                return;
+            }
+            if(dive.phase==Hunt.Guard && (point-dive.shark).sqrMagnitude<18*18 &&
+                !school.Obstructed(d.Motor.View,dive.shark-point))
+            {
+                dive.target=id;
+                BeginShoalChase(point);
                 return;
             }
             if(dive.phase!=Hunt.Circle || (point-dive.shark).sqrMagnitude>24*24 ||
@@ -250,10 +258,10 @@ namespace BelowTheSurface.Multiplayer
             if(state.phase==Hunt.Rush) return "Dodge sideways!";
             return state.hunter switch
             {
-                Hunter.Listener => "It heard you.   Light off · Stop swimming",
-                Hunter.Dynamo => "Lamp hunter!   [F] Switch off before overload",
+                Hunter.Listener => "It heard you! Turn off your light. Stay still!",
+                Hunter.Dynamo => "Lamp hunter! Press [F] to turn off your light!",
                 Hunter.Sentry => (state.shark-local.Motor.View.position).sqrMagnitude<32 ?
-                    "Behind you · Hold your beam on it" : null,
+                    "Behind you! Keep your light on it" : null,
                 Hunter.Lure => "False lure!   Dodge sideways!",
                 _ => null
             };

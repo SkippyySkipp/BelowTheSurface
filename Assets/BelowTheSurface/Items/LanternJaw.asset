@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
   itemId: lanternjaw
   displayName: Lantern Jaw
-  description: Sell your catch at the boat market.
+  description: Sell this fish on your boat.
   icon: {fileID: 21300000, guid: b5d65b05815079849b053b1c71a69c6f, type: 3}
   heldModel: {fileID: 4256653499717669531, guid: d58838da7b0cc6b41aad95a201e65e7b, type: 3}
   gripOffset: {x: 0, y: -0.085, z: -0.087}

@@ -331,7 +331,7 @@ namespace BelowTheSurface.Ocean
             if (site.entry != null)
             {
                 Vector3 local = site.position - corner;
-                Stamp(local.x,local.z,site.entry.radius*.59f,false);
+                Stamp(local.x,local.z,site.Radius*.59f,false);
             }
             if (count > 0 && tile.detail != Detail.Bed)
                 Plant(tile,key,corner,sea,endless,current,relics);
@@ -339,15 +339,10 @@ namespace BelowTheSurface.Ocean
             tile.footprint.Apply(false);
         }
 
-        void Plant(Tile tile, Vector2Int key, Vector3 corner, float sea, bool endless, float current, BiomeCatalog.Biome relics)
+        void PlaceVault(Tile tile, Vector3 corner, float sea, bool endless, BiomeCatalog.Biome relics,
+            int stage, BiomeCatalog.Biome architecture, ref Stream stream)
         {
-            int layer = tile.layer;
-            var stream = new Stream { state = unchecked((uint)(key.x*73856093 ^ key.y*19349663 ^ layer*83492791 ^ tile.seed)) };
-            int stage=ShelfIndex(tile.seed,corner.x+Width*.5f,corner.z+Width*.5f);
-            int region=Province(tile.seed,stage,corner.x+Width*.5f);
-            var architecture=book.levels[stone[region]];
-            var garden=book.levels[growth[region]];
-            int form=region%5;
+            int layer=tile.layer;
             // A vault gets a clear approach. Choose on the flatter shelves and align to the contour.
             if (stream.Roll() < (layer == 0 ? .58f : .85f))
             {
@@ -362,6 +357,60 @@ namespace BelowTheSurface.Ocean
                     if (Place(tile,p,item,ref stream,true)) break;
                 }
             }
+        }
+
+        // A remote diver may be several kilometres outside the host camera's tile pool.
+        // Reproduce just the first landmark using the same terrain grid and seed.
+        Tile surveyTile;
+        readonly Dictionary<Vector2Int,Matrix4x4> vaults=new();
+        int vaultSeed;
+        internal bool UnderArch(Vector3 eye)
+        {
+            if(!ocean || !book || eye.y-Height(eye)>7)return false;
+            var key=new Vector2Int(Mathf.FloorToInt(eye.x/Width),Mathf.FloorToInt(eye.z/Width));
+            if(vaultSeed!=ocean.FloorSeed || vaults.Count>256)
+            {
+                vaults.Clear();
+                vaultSeed=ocean.FloorSeed;
+            }
+            if(!vaults.TryGetValue(key,out var inverse))
+            {
+                var tile=surveyTile??=new Tile();
+                tile.key=key;
+                tile.seed=vaultSeed;
+                tile.garden.Clear();
+                footprints.Clear();
+                var corner=new Vector3(key.x*Width,0,key.y*Width);
+                for(int i=0;i<Surface;i++)
+                    points[i].y=ocean.Discoveries.VertexHeight(ocean,corner.x+i%Row*Step,corner.z+i/Row*Step);
+                int stage=ShelfIndex(vaultSeed,corner.x+Width*.5f,corner.z+Width*.5f);
+                int region=Province(vaultSeed,stage,corner.x+Width*.5f);
+                var sector=new Stream {state=unchecked((uint)(stage*19349663 ^ vaultSeed))};
+                sector.Roll();
+                var relics=book.levels[(int)(sector.Roll()*book.levels.Length)];
+                var stream=new Stream { state=unchecked((uint)(key.x*73856093 ^ key.y*19349663 ^ vaultSeed)) };
+                PlaceVault(tile,corner,ocean.Settings.waterLevel,stage>=9,relics,stage,book.levels[stone[region]],ref stream);
+                inverse=Matrix4x4.zero;
+                if(tile.garden.Count>0 && IsVault(tile.garden[0].kind))inverse=tile.garden[0].pose.inverse;
+                vaults[key]=inverse;
+            }
+            if(inverse.m33==0)return false;
+            var p=inverse.MultiplyPoint3x4(eye);
+            return Mathf.Abs(p.x)<1.43f && Mathf.Abs(p.z)<1.32f && p.y>.08f && p.y<2.9f;
+        }
+
+        static bool IsVault(Patch item)=>item.mesh.name.Contains("Vault") || item.mesh.name.StartsWith("TempleSpire");
+
+        void Plant(Tile tile, Vector2Int key, Vector3 corner, float sea, bool endless, float current, BiomeCatalog.Biome relics)
+        {
+            int layer = tile.layer;
+            var stream = new Stream { state = unchecked((uint)(key.x*73856093 ^ key.y*19349663 ^ layer*83492791 ^ tile.seed)) };
+            int stage=ShelfIndex(tile.seed,corner.x+Width*.5f,corner.z+Width*.5f);
+            int region=Province(tile.seed,stage,corner.x+Width*.5f);
+            var architecture=book.levels[stone[region]];
+            var garden=book.levels[growth[region]];
+            int form=region%5;
+            PlaceVault(tile,corner,sea,endless,relics,stage,architecture,ref stream);
             // Noise reserves open stretches of sand between irregular islands of growth.
             for (int j = 0; j < 33; j++)
             {
@@ -403,7 +452,7 @@ namespace BelowTheSurface.Ocean
                 var (landmark, pose) = tile.garden[0];
                 var anchor = footprints[0];
                 float radius = anchor.y;
-                bool arch = landmark.mesh.name.Contains("Vault") || landmark.mesh.name.StartsWith("TempleSpire");
+                bool arch = IsVault(landmark);
                 if (arch)
                 {
                     var cross = pose.MultiplyVector(Vector3.right*(landmark.abyss ? 2 : 2.6f));
@@ -619,6 +668,7 @@ namespace BelowTheSurface.Ocean
 
         void OnDestroy()
         {
+            if(surveyTile!=null){Destroy(surveyTile.mesh);Destroy(surveyTile.footprint);}
             foreach (var tile in pool)
                 if (tile != null) { Destroy(tile.mesh); Destroy(tile.footprint); }
             descent?.Dispose();

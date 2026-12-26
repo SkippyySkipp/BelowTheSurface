@@ -9,7 +9,8 @@ namespace BelowTheSurface.Ocean
         internal byte Front;
         internal float Flash;
         internal string StormTitle => Front switch {1=>"Arctic Surge",2=>"Thunderstorm",3=>"Crimson Tempest",4=>"Abyssal Eclipse",_=>"Green Gale"};
-        internal Color FrontColor => Front switch {
+        internal Color FrontColor => ColorForFront(Front);
+        internal static Color ColorForFront(int front) => front switch {
             1=>new(.08f,.94f,1), 2=>new(1,.84f,.1f), 3=>new(1,.065f,.09f),
             4=>new(.72f,.27f,1), _=>new(.12f,1,.37f)};
         internal float WaveForce => .57f+.11f*Front;

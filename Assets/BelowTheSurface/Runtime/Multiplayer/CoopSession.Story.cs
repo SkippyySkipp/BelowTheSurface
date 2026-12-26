@@ -20,7 +20,7 @@ namespace BelowTheSurface.Multiplayer
             updateStory=Time.unscaledTime+.5f;
             if(storyKey==null)
             {
-                campaign=Resources.Load<StoryCampaign>("StoryCampaign");
+                if(steam.Mode==SteamDiveLobby.Voyage.Story)campaign=Resources.Load<StoryCampaign>("StoryCampaign");
                 storyKey=DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".mission";
                 previousMission=PlayerPrefs.GetString(storyKey);
             }
@@ -73,8 +73,8 @@ namespace BelowTheSurface.Multiplayer
 
         void ShowStory()
         {
-            if(!steam || !steam.Archive || Event.current.type!=EventType.Repaint)return;
-            if(steam.Archive.FreeSeas && !presented)
+            if(!steam || Event.current.type!=EventType.Repaint)return;
+            if(steam.Mode==SteamDiveLobby.Voyage.Story && steam.Archive && steam.Archive.FreeSeas && !presented)
             {
                 presented=true;
                 string key="BelowTheSurface.RewardsShown."+steam.Account;
@@ -92,11 +92,14 @@ namespace BelowTheSurface.Multiplayer
                 GUI.Box(new Rect(x,y,width,200),"");
                 void Line(int row,string text)=>InteractionText.Draw(new Rect(x,y+14+row*34,width,30),text);
                 Line(0,"STORY COMPLETE    ·    REWARDS UNLOCKED");
-                Line(1,"Reinforced backpack   +10% fish capacity");
+                Line(1,"Bigger pack! Carry 10% more fish");
                 Line(2,"Improved vacuum motor   +10% suction speed");
-                Line(3,"Emergency recall   ·   Hold R while tethered");
+                Line(3,"Rope on? Hold R to get pulled back");
                 Line(4,"Use your rewards in Cooperative");
             }
+            else if(chapterIndex>=0 && signalLoad==null && RadioAvailable() &&
+                    (chapterIndex==0 || (ScreeningAvailable || !local.Profile.Learning) && RouteOpen))
+                DrawTransmission();
             else if(!string.IsNullOrEmpty(objective) && !local.Profile.Learning)
                 InteractionText.Draw(new Rect(0,Screen.height*.145f,Screen.width,32),objective);
         }

@@ -36,6 +36,9 @@ namespace BelowTheSurface.Inventory
         public bool MenuOpen { get; set; }
         public event Action<bool> OpenStateChanged;
         public Action<int> OnlineSelection { get; set; }
+        internal Action<int> OnlineCycle { get; set; }
+        internal const int QuickSlots=3;
+        private int kitSlots;
         public Action<int, int> OnlineRearrange { get; set; }
         public Action OnlineUse { get; set; }
 
@@ -94,8 +97,8 @@ namespace BelowTheSurface.Inventory
         internal InventoryHUD HUD { get; set; }
         private int ownedWeaponSlots;
         public bool NetEquipped => !FieldHeld && SelectedSlot?.Item?.ItemId == "fishing_net";
-        // Each extra catch can be a different species. Keep legacy stacks addressable on downgrade.
-        public int SlotCapacity => Mathf.Max(slotCapacity + BackpackBonus + ownedWeaponSlots + FishCapacity - StandardCapacity, slots.Count);
+        // Keep every individual catch addressable, even after a pack downgrade.
+        public int SlotCapacity => Mathf.Max(slotCapacity + BackpackBonus + ownedWeaponSlots + kitSlots + FishCapacity - StandardCapacity, slots.Count);
         public int SelectedIndex { get; private set; } = -1;
         public bool IsOpen { get; private set; }
         public InventorySlot SelectedSlot => SelectedIndex >= 0 && SelectedIndex < slots.Count ? slots[SelectedIndex] : null;
@@ -129,6 +132,17 @@ namespace BelowTheSurface.Inventory
                 if (keyboard[toggleKey].wasPressedThisFrame) SetOpen(!IsOpen);
             }
 
+            if (!IsOpen && motor && motor.HasGameplayPointer && Mouse.current!=null)
+            {
+                float wheel=Mouse.current.scroll.ReadValue().y;
+                if(wheel!=0)
+                {
+                    int step=wheel>0 ? -1 : 1;
+                    if(OnlineCycle!=null) OnlineCycle(step);
+                    else CycleHotbar(step);
+                }
+            }
+
             bool healClick = Mouse.current?.leftButton.wasPressedThisFrame == true &&
                 !IsOpen && motor && motor.HasGameplayPointer &&
                 SelectedSlot?.Item?.UseEffect == ItemUseEffect.RestoreHealth;
@@ -139,12 +153,35 @@ namespace BelowTheSurface.Inventory
             }
         }
 
+        internal void CycleHotbar(int step)
+        {
+            if(step!=1 && step!=-1)return;
+            int count=Mathf.Min(QuickSlots,slots.Count);
+            int start=SelectedIndex>=0 && SelectedIndex<count ? SelectedIndex : step>0 ? -1 : 0;
+            for(int i=1;i<=count;i++)
+            {
+                int next=(start+step*i+count)%count;
+                if(slots[next].IsEmpty)continue;
+                if(next!=SelectedIndex)ToggleSlot(next);
+                return;
+            }
+        }
+
+        internal ItemDefinition KitDefinition(int tier)
+        {
+            foreach(var starter in starterItems)
+                if(starter.item && starter.item.ItemId=="first_aid_kit")
+                    return ItemDefinition.FieldKit(tier,starter.item);
+            return ItemDefinition.FieldKit(tier,null);
+        }
+
         public IEnumerable<ItemDefinition> StarterDefinitions
         {
             get
             {
                 foreach (var starter in starterItems) if (starter.item) yield return starter.item;
                 for (int i = 0; i < 3; i++) yield return ItemDefinition.Food(i);
+                for(int i=0;i<4;i++)yield return KitDefinition(i);
                 yield return ItemDefinition.FieldWeapon(0);
                 yield return ItemDefinition.FieldWeapon(1);
             }
@@ -155,6 +192,22 @@ namespace BelowTheSurface.Inventory
             slots.Clear();
             foreach (var slot in state)
                 slots.Add(IsOxygenItem(slot.Item) ? new InventorySlot(null, 0, Array.Empty<FishCatch>()) : slot);
+            // Older saves grouped fish by species. Leave the previously held fish and all
+            // other hotkeys in place. Restore the rest without awarding new catch credit.
+            int empty = 0, originalCount = slots.Count;
+            for (int i = 0; i < originalCount; i++)
+            {
+                var stack = slots[i];
+                if (stack.Catches.Count <= 1 || !stack.Item || !stack.Item.IsFish) continue;
+                slots[i] = new InventorySlot(stack.Item, 1, stack.HeldCatch);
+                for (int j = 0; j < stack.Catches.Count - 1; j++)
+                {
+                    var single = new InventorySlot(stack.Item, 1, stack.Catches[j]);
+                    while (empty < originalCount && (!slots[empty].IsEmpty || empty == selected)) empty++;
+                    if (empty < originalCount) slots[empty++] = single;
+                    else slots.Add(single);
+                }
+            }
             SelectedIndex = selected >= 0 && selected < SlotCapacity ? selected : -1;
             Changed?.Invoke();
         }
@@ -219,6 +272,70 @@ namespace BelowTheSurface.Inventory
             return dirty;
         }
 
+        // The pouch is authoritative. Its stacks occupy inventory positions,
+        // but never consume a fish slot or become a second lootable copy.
+        internal void ReconcileKits(FishingProfile profile,int purchased=-1)
+        {
+            int seen=0,count=0;
+            bool dirty=false;
+            for(int i=0;i<slots.Count;i++)
+            {
+                var stack=slots[i];
+                int tier=stack.Item ? stack.Item.KitTier : -1;
+                if(tier<0)continue;
+                int qty=profile.FieldRank(tier);
+                if(qty==0 || (seen&(1<<tier))!=0)
+                {
+                    slots[i]=new InventorySlot(null,0,Array.Empty<FishCatch>());
+                    if(SelectedIndex==i)SelectedIndex=-1;
+                    dirty=true;
+                    continue;
+                }
+                seen|=1<<tier;
+                if(stack.Quantity==qty && stack.Catches.Count==0)continue;
+                slots[i]=new InventorySlot(KitDefinition(tier),qty);
+                dirty=true;
+            }
+            for(int tier=0;tier<4;tier++)
+            {
+                int qty=profile.FieldRank(tier);
+                if(qty<=0)continue;
+                count++;
+                bool missing=(seen&(1<<tier))==0;
+                if(!missing && purchased!=tier)continue;
+                int pos;
+                if(missing)
+                {
+                    var stack=new InventorySlot(KitDefinition(tier),qty);
+                    pos=slots.FindIndex(s=>s.IsEmpty);
+                    if(pos<0){pos=slots.Count;slots.Add(stack);}
+                    else slots[pos]=stack;
+                    dirty=true;
+                }
+                else pos=slots.FindIndex(s=>s.Item && s.Item.KitTier==tier);
+                if(pos<QuickSlots)continue;
+                // Prefer a vacancy, then spare consumables or fish. Never delete
+                // the displaced item, and follow it if it was equipped.
+                int dest=-1,lowest=int.MaxValue;
+                for(int i=0;i<QuickSlots;i++)
+                {
+                    var item=slots[i].Item;
+                    if(slots[i].IsEmpty){dest=i;break;}
+                    if(item.KitTier>=0 || item.IsNet)continue;
+                    int cost=(i==SelectedIndex?4:0)+(item.Weapon!=0?2:0);
+                    if(cost<lowest){dest=i;lowest=cost;}
+                }
+                if(dest<0)continue;
+                (slots[pos],slots[dest])=(slots[dest],slots[pos]);
+                if(SelectedIndex==dest)SelectedIndex=pos;
+                else if(SelectedIndex==pos)SelectedIndex=dest;
+                dirty=true;
+            }
+            if(kitSlots!=count)dirty=true;
+            kitSlots=count;
+            if(dirty)Changed?.Invoke();
+        }
+
         internal void RestoreNet()
         {
             if (slots.Exists(s => !s.IsEmpty && s.Item.ItemId == "fishing_net")) return;
@@ -234,9 +351,9 @@ namespace BelowTheSurface.Inventory
 
         internal InventorySlot[] TakeCarriedItems()
         {
-            var carried = slots.FindAll(slot => !slot.IsEmpty && !slot.Item.Permanent).ToArray();
+            var carried = slots.FindAll(slot => !slot.IsEmpty && !slot.Item.Permanent && slot.Item.KitTier<0).ToArray();
             for (int i = 0; i < slots.Count; i++)
-                if (!slots[i].IsEmpty && !slots[i].Item.Permanent)
+                if (!slots[i].IsEmpty && !slots[i].Item.Permanent && slots[i].Item.KitTier<0)
                     slots[i] = new InventorySlot(null, 0, Array.Empty<FishCatch>());
             SelectedIndex = -1;
             Changed?.Invoke();
@@ -259,13 +376,8 @@ namespace BelowTheSurface.Inventory
 
         public int AddItem(ItemDefinition item, int amount = 1) => Add(item, amount, null);
 
-        internal bool CanFitFish(ItemDefinition species)
-        {
-            if (slots.Count < SlotCapacity) return true;
-            foreach (var slot in slots)
-                if (slot.IsEmpty || (slot.Item == species && slot.Quantity < species.MaximumStack)) return true;
-            return false;
-        }
+        internal bool CanFitFish => FishCount < FishCapacity &&
+            (slots.Count < SlotCapacity || slots.Exists(slot => slot.IsEmpty));
 
         public bool AddFish(ItemDefinition species, float length, float depth)
         {
@@ -275,6 +387,7 @@ namespace BelowTheSurface.Inventory
 
         internal bool AddSpecimen(ItemDefinition species,FishCatch caught)
         {
+            if (TryGetComponent<FishingProfile>(out var owner)) caught.reefTag = owner.ReefTag;
             if (Add(species, 1, caught) != 0) return false;
             FishCaught?.Invoke(species, caught);
             return true;
@@ -306,7 +419,7 @@ namespace BelowTheSurface.Inventory
 
         internal void RemoveOne(InventorySlot slot)
         {
-            if (slot.IsEmpty || slot.Item.Permanent) return;
+            if (slot.IsEmpty || slot.Item.Permanent || slot.Item.KitTier>=0) return;
             slot.Remove(1);
             if (slot == SelectedSlot && slot.IsEmpty) SelectedIndex = -1;
             Changed?.Invoke();
@@ -336,14 +449,18 @@ namespace BelowTheSurface.Inventory
 
         private int Add(ItemDefinition item, int amount, FishCatch? specimen)
         {
-            if (item == null || item.Weapon!=0 || IsOxygenItem(item) || amount <= 0) return amount;
+            if (item == null || item.Weapon!=0 || item.KitTier>=0 || IsOxygenItem(item) || amount <= 0) return amount;
             int overflow = item.IsFish ? Mathf.Clamp(amount - Mathf.Max(0, FishCapacity - FishCount), 0, amount) : 0;
             if (item.IsFood) overflow = Mathf.Clamp(amount - Mathf.Max(0, FoodLimit - FoodCount), 0, amount);
             int remaining = amount - overflow;
-            foreach (InventorySlot slot in slots)
+            if (item.MaximumStack > 1)
             {
-                if (slot.Item == item && slot.Quantity < item.MaximumStack)
-                    remaining = slot.Add(remaining, specimen);
+                foreach (InventorySlot slot in slots)
+                {
+                    if (remaining == 0) break;
+                    if (slot.Item == item && slot.Quantity < item.MaximumStack)
+                        remaining = slot.Add(remaining, specimen);
+                }
             }
             // Reuse depleted stacks without moving the other items to different hotkeys.
             for (int i = 0; i < slots.Count && remaining > 0; i++)
@@ -367,6 +484,11 @@ namespace BelowTheSurface.Inventory
         {
             InventorySlot slot = SelectedSlot;
             if (slot == null || slot.IsEmpty || (health != null && health.IsDead)) return false;
+            if(slot.Item.KitTier>=0)
+            {
+                var profile=GetComponent<FishingProfile>();
+                return profile && health && profile.HealKit(health,slot.Item.KitTier);
+            }
             bool used = slot.Item.UseEffect switch
             {
                 ItemUseEffect.RestoreHealth => health != null && health.RestoreHealth(slot.Item.EffectAmount),

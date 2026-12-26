@@ -39,6 +39,7 @@ namespace BelowTheSurface.Inventory
         {
             public long balance,earned,spent;
             public int sales;
+            public ReefRun reefRun;
             public List<Purchase> purchases=new();
             public int recordPrice,rarest,returnedDepth,deaths;
             public bool raceStarted;
@@ -276,9 +277,24 @@ namespace BelowTheSurface.Inventory
             vitals.OxygenEfficiency = Mathf.Max(.1f, Suit.oxygenEfficiency);
         }
 
+        internal Action SuitPurchased;
+        internal void ReceiveCrewSuit(int tier)
+        {
+            if(tier<=Suit.tier || OnlineCargo!=null)return;
+            var unlocked=System.Array.Find(Catalog.suits,s=>s!=null && s.tier==tier);
+            if(unlocked==null)return;
+            EquipSuit(unlocked.id);
+            ChartPassage(tier);
+            Save();
+            Sold?.Invoke();
+        }
+
         internal Action<string, int> OnlineCargo;
         internal bool CargoAction(string action, int index)
         {
+            if (action == "liftHarness") return FitHarness(index);
+            if (action == "brew") return Brew(index);
+            if (action == "craft") return CraftWeapon(index);
             if (action is "field" or "appearance") return FieldAction(action,index);
             if (action is "buyOptic" or "equipOptic" or "powerOptic" or "deckLight" or "floodlight" or "refrigerate" or "bellBuy" or "bellMove" or "bellDial" or "bellPanel" or "bellHome" or "propeller" or "bellUpgrade" or "habitatHose" or "habitatRope" or "treat" or "relay" or "bellOptics" or "supply" or "panel")
                 return EquipmentAction(action, index);
@@ -293,6 +309,7 @@ namespace BelowTheSurface.Inventory
                 ChartPassage(next.tier);
                 Save();
                 Sold?.Invoke();
+                SuitPurchased?.Invoke();
                 return true;
             }
             if (action == "buyFood")
@@ -433,7 +450,7 @@ namespace BelowTheSurface.Inventory
         // Set from the host's equipped light state when wearable lighting is available.
         internal float LightDetectionBonus { get; set; }
         internal float DetectionFactor => (1 - DetectionReduction(ActiveSilent)) *
-            (1 + Mathf.Clamp01(LightDetectionBonus));
+            (1 + Mathf.Clamp01(LightDetectionBonus)) * (HasTreasure(Treasure.VeilScale) ? .85f : 1f);
         internal bool ChamberRescue => data.chamberRescue && AutoRescue;
         internal bool AutoRescue => !data.rescueDisabled;
         internal int LevelOffset => data.levelOffset;
@@ -499,7 +516,7 @@ namespace BelowTheSurface.Inventory
         public void SetPackLevel(int level)
         {
             data.packLevel = Mathf.Clamp(level, 0, MaximumPackLevel);
-            inventory.BackpackBonus = Mathf.RoundToInt(Stat(Gear.Pack));
+            inventory.BackpackBonus = Mathf.RoundToInt(Stat(Gear.Pack)) + HarnessCapacity;
         }
 
         public bool BuyBackpack() => BuyEquipment(Gear.Pack, PackLevel);
@@ -674,6 +691,18 @@ namespace BelowTheSurface.Inventory
             string world = DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
             if (data.guideWorld != world) data.guide = 0;
             data.guideWorld = world;
+            // Skipping First Dive also starts the regular rotation, even without a sale.
+            if ((data.sales > 0 || !Learning) && data.reefRun == ReefRun.None) data.reefRun = ReefRun.Open;
+            if (data.reefRun is ReefRun.PaidBroad or ReefRun.PaidPair)
+            {
+                data.expedition.voyages = 1;
+                data.reefRun = ReefRun.Open;
+            }
+            PrepareOrders(saveKey != null && PlayerPrefs.HasKey(saveKey));
+            ResetReefPack();
+            receivedQuestLedger = false;
+            ReefPayout = MarksEarned = 0;
+            BeginDiveStudy();
             walked = 0;
             GuideReady = true;
             CelebrateDive = PredatorNearby = false;
@@ -690,10 +719,13 @@ namespace BelowTheSurface.Inventory
             SetAttractor(data.attractorLevel);
             SetGear(data.tankLevel, data.vacuum);
             inventory.ReconcileWeapons(Expedition.knife,Expedition.spear);
+            kitReadyAt=0;
+            inventory.ReconcileKits(this);
         }
 
         private void OnEnable()
         {
+            health.Died += ResetReefPack;
             inventory.Changed += WeighPack;
             WeighPack();
             inventory.FishCaught += Record;
@@ -703,6 +735,7 @@ namespace BelowTheSurface.Inventory
 
         private void OnDisable()
         {
+            health.Died -= ResetReefPack;
             inventory.Changed -= WeighPack;
             inventory.FishCaught -= Record;
             health.Died -= PowerDown;
@@ -747,7 +780,7 @@ namespace BelowTheSurface.Inventory
             return sessionFinds.Contains(key);
         }
 
-        internal string SurveySite(Ocean.Seafloor.Site site)
+        internal string SurveySite(Ocean.Seafloor.Site site, Vector3? chart=null)
         {
             if (site.entry == null || OnlineCargo != null || !CanReach(site.position) ||
                 Suit.tier < site.tier || site.depth > DepthLimit) return null;
@@ -764,16 +797,18 @@ namespace BelowTheSurface.Inventory
                 Surveys.Add(record);
             }
             record.count++;
+            FieldFind(3,site.depth);
             record.location = site.position;
             record.depth = site.depth;
             record.lastKey = key;
             record.artifact = loot.artifact;
             if (saveKey == null) sessionFinds.Add(key);
             else PlayerPrefs.SetInt(saveKey + ".site." + key,1);
+            string special=Ocean.MermaidCourt.IsCastle(site) ? CastleSpoils(site,chart)+"  ·  " : "";
             Credit(award);
             Save();
             Sold?.Invoke();
-            return loot.artifact + (award > 0 ? $"   +${award}" : "   ·   Logged") + "   [J]";
+            return special+loot.artifact + (award > 0 ? $"   +${award}" : "   ·   Logged") + "   [J]";
         }
 
         public void ApplyNetworkState(long balance, Discovery[] journal, Func<string, ItemDefinition> resolve, bool announce,
@@ -811,8 +846,10 @@ namespace BelowTheSurface.Inventory
                 data.journal.Add(entry);
             }
             entry.caught++;
-            data.recordPrice=Math.Max(data.recordPrice,fish.price);
+            data.recordPrice=Math.Max(data.recordPrice,fish.SalePrice);
             data.rarest=Math.Max(data.rarest,Math.Min(3,(int)species.Rarity+(fish.gale?1:0)));
+            CountCatch(fish.iced);
+            StudyEvent("catch");
             LessonDone(Lesson.Fish);
             XpEarned?.Invoke(1);
             entry.longest = Mathf.Max(entry.longest, fish.length);
@@ -831,6 +868,7 @@ namespace BelowTheSurface.Inventory
         public int Sell(InventorySlot slot = null, int index = -1)
         {
             if (!Near(Station.Market)) return 0;
+            int before = inventory.FishCount + CargoCount;
             int proceeds = inventory.RemoveCatch(slot, index);
             if (slot == null && Boat)
             {
@@ -839,8 +877,15 @@ namespace BelowTheSurface.Inventory
                 proceeds += Boat.ChilledValue(stored);
             }
             if (proceeds <= 0) return 0;
+            CountSales(before - inventory.FishCount - CargoCount, Ocean.OceanRenderer.Gale, Ocean.OceanRenderer.BloodMoon);
             Credit(proceeds);
             data.sales++;
+            if (data.sales == 1 && data.reefRun == ReefRun.None)
+            {
+                data.reefRun = ReefRun.Open;
+                ResetReefPack();
+            }
+            StudyEvent("sale");
             LessonDone(Lesson.Sell);
             Save();
             Sold?.Invoke();

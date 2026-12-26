@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
         private Material foam;
 
         private static bool Protected(Diver diver) =>
-            diver.concealed || diver.Health.GodMode || diver.Profile.GodMode || diver.Motor.Pulling;
+            diver.concealed || diver.Motor.InGuardianAttack || diver.Health.GuardianShield || diver.Health.GodMode || diver.Profile.GodMode || diver.Motor.Pulling;
 
         private void ApplyContact(BoatTestPlayer motor, DiveState state, int id)
         {
@@ -136,7 +136,22 @@ namespace BelowTheSurface.Multiplayer
         private void ContactEffects(DiveState state, bool visible)
         {
             bool held = visible && state.phase == Hunt.Hold && state.hunter!=Hunter.Mimic;
-            if (!held)
+            bool seized=local?.Motor && local.Motor.InGuardianAttack;
+            // One world-space emitter, prioritizing the local encounter.
+            GuardianPose attack=seized ? local.Motor.BitePose : default;
+            if(!seized && !held && watches!=null && local?.Motor)
+            {
+                float nearest=24*24;
+                foreach(var w in watches)
+                {
+                    if(!w.awake || w.pose.phase is not (GuardianAttack.Grab or GuardianAttack.Thrash))continue;
+                    float sq=(w.pose.grip-local.Body.position).sqrMagnitude;
+                    if(sq>=nearest)continue;
+                    nearest=sq;
+                    attack=w.pose;
+                }
+            }
+            if (!held && !seized && !GuardianAttack.Captive(attack.phase))
             {
                 if (bubbles && bubbles.isPlaying) bubbles.Stop();
                 return;
@@ -163,6 +178,18 @@ namespace BelowTheSurface.Multiplayer
                 emission.rateOverTime = OceanRenderer.SceneryQuality == 0 ? 13 : 36;
                 foam = new Material(Resources.Load<Shader>("DiveBubbles"));
                 bubbles.GetComponent<ParticleSystemRenderer>().sharedMaterial = foam;
+            }
+            if(seized || GuardianAttack.Captive(attack.phase))
+            {
+                bubbles.transform.position=seized ? Chest(local) : attack.grip;
+                if(!bubbles.isPlaying)bubbles.Play();
+                if(attack.phase==GuardianAttack.Thrash && Time.time>=nextThrash)
+                {
+                    nextThrash=Time.time+.59f;
+                    bubbles.Emit(7);
+                    DiveAudio.Play("Bubbles",.23f,bubbles.transform.position);
+                }
+                return;
             }
             bubbles.transform.position = state.shark + state.direction * (state.hunter == Hunter.Blacktip ? 1.42f : .37f);
             if (!bubbles.isPlaying) bubbles.Play();

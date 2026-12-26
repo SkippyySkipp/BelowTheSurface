@@ -26,7 +26,8 @@ namespace BelowTheSurface.Multiplayer
         }
 
         internal void Draw(Rect screen, Rect safe, Texture frame, float brightness, int chapter,
-            float time, bool paused, float held, float hints, Input input, string speaker, string line)
+            float time, bool paused, float held, float hints, Input input, string speaker, string line, bool host=true,
+            string revealed=null, bool canStep=false)
         {
             int depth = GUI.depth;
             var oldMatrix = GUI.matrix;
@@ -61,7 +62,7 @@ namespace BelowTheSurface.Multiplayer
                     Wordmark(w,h,end,fade);
                 }
                 GUI.color = Color.white;
-                if (!string.IsNullOrWhiteSpace(line)) Caption(w,h,speaker,line);
+                if (!string.IsNullOrWhiteSpace(line)) Caption(w,h,speaker,line,revealed);
                 if (paused)
                 {
                     Glass(new Rect(w/2-78,30,156,44),.55f);
@@ -69,8 +70,10 @@ namespace BelowTheSurface.Multiplayer
                     Fill(new Rect(w/2-47,43,5,18),Amber,1);
                     ui.Text(new Rect(w/2-31,30,96,44),"Paused",23,Cream,TextAnchor.MiddleLeft);
                 }
-                if (hints > 0 || held > 0 || paused)
-                    Controls(w,h,input,paused,held,paused || held>0 ? 1 : hints);
+                if (!host && (hints>0 || paused))
+                    ui.Text(new Rect(w-330,h-62,300,32),"Crew screening   /   Host controls",18,Cream,TextAnchor.MiddleRight);
+                else if (hints > 0 || held > 0 || paused)
+                    Controls(w,h,input,paused,held,paused || held>0 ? 1 : hints,canStep);
             }
             finally
             {
@@ -108,7 +111,7 @@ namespace BelowTheSurface.Multiplayer
             Fill(new Rect(x+4,y+178,69*fade,4),TitleIvory,1);
         }
 
-        void Caption(float w,float h,string speaker,string line)
+        void Caption(float w,float h,string speaker,string line,string revealed)
         {
             const int size=26;
             float measure=Min(w*.76f,890);
@@ -139,14 +142,14 @@ namespace BelowTheSurface.Multiplayer
                 }
                 ui.Text(new Rect(box.x,box.y+11,box.width,29),speaker,19,Amber);
             }
-            ui.Text(new Rect((w-inner)/2,box.y+14+heading,inner,body+2),line,size,Cream,TextAnchor.MiddleCenter,true);
+            ui.Text(new Rect((w-inner)/2,box.y+14+heading,inner,body+2),revealed??line,size,Cream,TextAnchor.MiddleCenter,true,true);
         }
 
-        void Controls(float w,float h,Input input,bool paused,float held,float alpha)
+        void Controls(float w,float h,Input input,bool paused,float held,float alpha,bool canStep)
         {
             GUI.color=new Color(1,1,1,Clamp01(alpha));
             float x=w-32, y=h-59;
-            if(held>0)
+            if(held>0 && (!canStep || held>=.4f))
             {
                 var pill=new Rect(x-198,y-10,198,52);
                 Glass(pill,.55f,11);
@@ -168,10 +171,10 @@ namespace BelowTheSurface.Multiplayer
                 }
                 x-=24;
             }
-            if(input==Input.Touch && !paused)Action(null,"Touch and hold to skip");
+            if(input==Input.Touch && !paused)Action(null,canStep?"Tap for next line   /   Hold to skip":"Touch and hold to skip");
             else
             {
-                Action(input==Input.Gamepad?"A":"Space","Hold to skip");
+                Action(input==Input.Gamepad?"A":"Space",canStep?"Tap for next line   /   Hold to skip":"Hold to skip");
                 Action(input==Input.Gamepad?"Start":"Esc",paused?"Resume":"Pause");
             }
         }

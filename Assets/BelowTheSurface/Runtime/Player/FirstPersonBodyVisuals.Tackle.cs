@@ -20,6 +20,8 @@ namespace BelowTheSurface.Player
         private const float ThroughTool = BellTime + GlassTime + RearTime;
         // Sleeve radius is 47 mm. Fit the entire silhouette, including fins, inside bends.
         private const float InTubeScale = .18f;
+        private bool ShowVacuum => !HandsBusy && (ThirdPerson ? NetworkVacuum : profile.VacuumInHand) &&
+            (transit.Count > 0 || !(heldFish.TwoHands || (liftedItem && liftedFish.TwoHands)));
 
         // Roll the tool across the sight line as the catch enters the glass. Use
         // all live catches so a second suction stroke cannot snap the wrist back.
@@ -35,14 +37,15 @@ namespace BelowTheSurface.Player
         }
         private Vector3[] path, vertices, normals;
         private Vector2[] coordinates;
-        private readonly List<(Transform model, Vector3 origin, Vector3 scale, float start, float duration)> transit = new();
+        private readonly List<(Transform model, Vector3 origin, float scale, float tubeScale, float start, float duration)> transit = new();
 
         // Visuals only. The school and hold have already completed the authoritative catch.
-        private void SendFish(ItemDefinition fish, Vector3 localPoint)
+        private void SendFish(ItemDefinition fish, Vector3 localPoint, float length, byte appearance)
         {
             if (!body || !profile || !profile.Boat) return;
             var model = fish.SpawnModel(body).transform;
             if (!ThirdPerson) ShadeGear(model);
+            Ocean.CatchAppearance.Apply(model, appearance, !ThirdPerson);
             var parts = model.GetComponentsInChildren<Renderer>();
             if (parts.Length == 0) { Destroy(model.gameObject); return; }
             // Measure in model space, independent of the animated hand and first-frame renderer bounds.
@@ -56,12 +59,13 @@ namespace BelowTheSurface.Player
                     Vector3.Scale(box.extents,new Vector3((i&1)==0?-1:1,(i&2)==0?-1:1,(i&4)==0?-1:1))));
             }
             float diameter=2*Mathf.Max(bounds.min.magnitude,bounds.max.magnitude);
-            Vector3 scale=Vector3.one*(.43f/Mathf.Max(.38f,diameter)/Mathf.Max(.01f,body.lossyScale.x));
-            model.localScale = scale;
+            float scale = Ocean.FishSchool.ModelScale(length) / bodyScale;
+            float tubeScale = Mathf.Min(scale, InTubeScale * .43f / Mathf.Max(.38f,diameter) / bodyScale);
+            model.localScale = Vector3.one * scale;
             model.position = transform.TransformPoint(localPoint);
             float speed = movement.RemoteAvatar ? NetworkVacuumSpeed : profile.VacuumSpeed;
             float duration = Mathf.Clamp(Vector3.Distance(transform.position, profile.Outlet) / 22f, .65f, 5f);
-            transit.Add((model, model.position, scale, Time.time, duration / Mathf.Max(1, speed)));
+            transit.Add((model, model.position, scale, tubeScale, Time.time, duration / Mathf.Max(1, speed)));
         }
 
         private void ClearHose()
@@ -157,7 +161,7 @@ namespace BelowTheSurface.Player
                     float angle = t*2*Mathf.PI;
                     Vector3 spin = nozzle.right*Mathf.Cos(angle) + nozzle.up*Mathf.Sin(angle);
                     fish.model.position = Curve(fish.origin, approach, mouth, t*t) + spin*(.125f*Mathf.Sin(t*Mathf.PI));
-                    fish.model.localScale = fish.scale * Mathf.SmoothStep(1,InTubeScale,Mathf.InverseLerp(.45f,1,t));
+                    fish.model.localScale = Vector3.one * Mathf.SmoothStep(fish.scale, fish.tubeScale, Mathf.InverseLerp(.25f,1,t));
                     Vector3 dir = Vector3.Lerp(approach-fish.origin, mouth-approach, t*t);
                     if (dir.sqrMagnitude > .00001f) fish.model.forward = dir;
                 }
@@ -170,11 +174,11 @@ namespace BelowTheSurface.Player
                         t < BellTime + GlassTime ? Vector3.Lerp(path[0], path[1], (t-BellTime)/GlassTime) :
                         Vector3.Lerp(path[1], path[2], (t-BellTime-GlassTime)/RearTime);
                     fish.model.SetPositionAndRotation(position, Quaternion.LookRotation(-nozzle.forward, nozzle.up));
-                    fish.model.localScale = fish.scale*InTubeScale;
+                    fish.model.localScale = Vector3.one * fish.tubeScale;
                 }
                 else
                 {
-                    fish.model.localScale = fish.scale*(InTubeScale*Mathf.Clamp01((1-progress)*14));
+                    fish.model.localScale = Vector3.one * (fish.tubeScale*Mathf.Clamp01((1-progress)*14));
                     float along = progress < .22f ? Mathf.Lerp(2,Bend,progress/.22f) :
                         Mathf.Lerp(Bend,Rings-1,(progress-.22f)/.78f);
                     int n = Mathf.Min((int)along, Rings-2);

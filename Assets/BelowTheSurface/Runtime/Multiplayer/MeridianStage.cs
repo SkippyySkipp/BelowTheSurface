@@ -17,13 +17,14 @@ namespace BelowTheSurface.Multiplayer
         readonly List<Mesh> meshes = new();
         readonly Shader shader = Resources.Load<Shader>("LastSignal/Signal");
         readonly Camera lens;
-        readonly AudioSource bed, music, fx;
+        readonly AudioSource bed, fx;
         public readonly RenderTexture Frame;
         const int Layer = 30;
         static Vector3 V(float x,float y,float z) => new(x,y,z);
 
-        public MeridianStage()
+        public MeridianStage(bool field=false)
         {
+            if(field)return;
             root.transform.position = Vector3.up * 4000;
             lens = Child("Lens",root.transform).AddComponent<Camera>();
             lens.cullingMask = 1 << Layer;
@@ -35,9 +36,8 @@ namespace BelowTheSurface.Multiplayer
             lens.targetTexture = Frame;
             lens.enabled = false;
             bed = root.AddComponent<AudioSource>();
-            music = root.AddComponent<AudioSource>();
             fx = root.AddComponent<AudioSource>();
-            bed.loop = music.loop = true;
+            bed.loop = true;
         }
 
         static GameObject Child(string name,Transform parent)
@@ -80,6 +80,18 @@ namespace BelowTheSurface.Multiplayer
         // Blender exports one interleaved vertex stream per prop and surface.
         public void Load(byte[] data,int chapter,FirstPersonBodyVisuals wardrobe,SuitCatalog suits)
         {
+            ReadProps(data,chapter,false);
+            Rig();
+            DressDiver(chapter,wardrobe,suits);
+            if(chapter is 0 or 2 or 3 or 5)BuildDrift(chapter);
+            foreach(var mesh in meshes)mesh.UploadMeshData(true);
+            if(chapter is 0 or 1 or 4 or 5)BuildCoast();
+            bed.clip=Resources.Load<AudioClip>("DiveSounds/"+(chapter is 2 or 3 or 5?"Bubbles":"Swell"));
+            lens.enabled=true;
+        }
+
+        void ReadProps(byte[] data,int chapter,bool field)
+        {
             if(!shader || !shader.isSupported) throw new InvalidDataException("Signal shader unavailable");
             using var stream=new MemoryStream(data);
             using var reader=new BinaryReader(stream);
@@ -92,7 +104,7 @@ namespace BelowTheSurface.Multiplayer
                 int offset=(int)stream.Position;
                 stream.Seek(count*32+indices*4,SeekOrigin.Current);
                 string id=pair[0];
-                bool needed=id switch {
+                bool needed=field ? SiteProp(id,chapter) : id switch {
                     "Desk" or "Radio" or "Kit" or "Photo" or "Tuner" or "Knob"=>chapter is 0 or 1 or 4,
                     "Dock" or "Harbor" or "Practice" or "Case" or "Lid"=>chapter==0,
                     "Wheel" or "Binnacle"=>chapter is 0 or 5,
@@ -108,6 +120,7 @@ namespace BelowTheSurface.Multiplayer
                 if(!needed)continue;
                 if(!props.TryGetValue(id,out var parent))props[id]=parent=Child(id,root.transform).transform;
                 var go=Child(pair[1],parent);
+                if(field)go.layer=0;
                 var mesh=new Mesh { name=id+" "+pair[1],indexFormat=IndexFormat.UInt32 };
                 meshes.Add(mesh);
                 mesh.SetVertexBufferParams(count,new VertexAttributeDescriptor(VertexAttribute.Position),
@@ -130,22 +143,14 @@ namespace BelowTheSurface.Multiplayer
                     mesh.bounds=new Bounds(Vector3.zero,new Vector3(12,6,14));
                 }
             }
-            Rig();
-            DressDiver(chapter,wardrobe,suits);
-            if(chapter is 0 or 2 or 3 or 5)BuildDrift(chapter);
-            foreach(var mesh in meshes)mesh.UploadMeshData(true);
-            if(chapter is 0 or 1 or 4 or 5)BuildCoast();
-            bed.clip=Resources.Load<AudioClip>("DiveSounds/"+(chapter is 2 or 3 or 5?"Bubbles":"Swell"));
-            music.clip=Resources.Load<AudioClip>("LastSignal/Return");
-            lens.enabled=true;
         }
 
         static readonly string[] Cues={"","GaleRadio","HullStress","Below","Regulator","Timber","Splash","EchoBlip","PressureVent"};
         int lastSound=-1;
         public void Draw(int chapter,float t,bool paused,float volume)
         {
-            bed.volume=volume*.36f;music.volume=volume*.5f;fx.volume=volume*.61f;
-            foreach(var source in sources ??= (engine?new[]{bed,music,fx,engine}:new[]{bed,music,fx}))
+            bed.volume=volume*.32f;fx.volume=volume*(chapter==5 && t>=51 && t<61?.95f:.61f);
+            foreach(var source in sources ??= (engine?new[]{bed,fx,engine}:new[]{bed,fx}))
             {
                 if(paused)source.Pause();
                 else if(!source.isPlaying) { source.UnPause(); if(source!=fx && !source.isPlaying)source.Play(); }
@@ -153,7 +158,7 @@ namespace BelowTheSurface.Multiplayer
             int sound=chapter switch {
                 0 when t>=127=>6,0 when t>=115=>0,0 when t>=85=>1,0 when t<4=>5,
                 1 when t>=17=>1,2 when t>=105=>7,2 when t>=7=>2,3 when t>=25=>3,
-                4 when t>=3=>1,5 when t<35=>4,5 when t<38=>8,5 when t>=183=>6,
+                4 when t>=3=>1,5 when t<35=>4,5 when t<38=>8,5 when t>=51 && t<61=>9,5 when t>=183=>6,
                 5 when t>=125 && t<155=>3,_=>0};
             if(lastSound!=sound && !paused)
             {
@@ -161,8 +166,15 @@ namespace BelowTheSurface.Multiplayer
                 fx.Stop();
                 if(sound>0)
                 {
-                    fx.clip=Resources.Load<AudioClip>("DiveSounds/"+Cues[sound]);
-                    fx.Play();
+                    fx.clip=Resources.Load<AudioClip>(sound switch {
+                        1=>"LastSignal/Frequency/Squelch", 9=>"LastSignal/Frequency/Call6",
+                        _=>"DiveSounds/"+Cues[sound] });
+                    // Joining partway through the reunion must not restart Dad's line.
+                    if(fx.clip && (sound!=9 || t-51<fx.clip.length))
+                    {
+                        fx.time=sound==9 ? t-51 : 0;
+                        fx.Play();
+                    }
                 }
             }
             Direct(chapter,t);

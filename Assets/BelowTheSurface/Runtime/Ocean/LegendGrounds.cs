@@ -12,6 +12,7 @@ namespace BelowTheSurface.Ocean
     internal sealed class LegendHunt
     {
         internal readonly Legend kind;
+        internal bool TeachesCover => kind == Legend.Megalodon;
         internal readonly string name, relic, warning;
         internal readonly int tier, required;
         internal readonly float depth, speed, range, notice, reach;
@@ -23,7 +24,7 @@ namespace BelowTheSurface.Ocean
             this.range=range; this.notice=notice; this.reach=reach; this.warning=warning;
         }
         internal static readonly LegendHunt[] All={
-            new(Legend.Megalodon,"Megalodon","Fossil teeth",3,3,26,5.1f,14,2.2f,3.1f,"Stay behind its jaws"),
+            new(Legend.Megalodon,"Megalodon","Fossil teeth",3,3,26,6.6f,14,1.6f,3.1f,"Stay behind its jaws"),
             new(Legend.Kraken,"Kraken","Ink pearls",4,3,40,3.7f,15,2,4.3f,"Keep clear of its arms"),
             new(Legend.Twins,"Scylla & Charybdis","Oath rings",5,4,88,4.1f,13,2.4f,3.8f,"Avoid the whirlpool"),
             new(Legend.Midgard,"Jörmungandr","World scales",6,4,124,5.6f,16,1.8f,3.5f,"Circle behind its head"),
@@ -43,6 +44,27 @@ namespace BelowTheSurface.Ocean
         {
             foreach(var h in All) if(h.tier==tier)return h;
             return null;
+        }
+        internal string Art => "GuardianLoot/" + (kind switch
+        {
+            Legend.Megalodon => "FossilTooth", Legend.Kraken => "InkPearl",
+            Legend.Twins => "OathRing", Legend.Midgard => "WorldScale",
+            Legend.Monk => "DrownedBell", Legend.Leviathan => "EmberPlate",
+            Legend.Dreamer => "DreamShard",
+            _ => throw new System.ArgumentOutOfRangeException()
+        });
+        Sprite specimen;
+        internal Sprite Specimen
+        {
+            get
+            {
+                if (!specimen)
+                {
+                    var tex = Resources.Load<Texture2D>(Art + "Icon");
+                    specimen = Sprite.Create(tex, new Rect(0,0,tex.width,tex.height), new Vector2(.5f,.5f));
+                }
+                return specimen;
+            }
         }
         Sprite portrait;
         internal Sprite Portrait
@@ -226,7 +248,12 @@ namespace BelowTheSurface.Ocean
     internal struct GuardianPose
     {
         public byte index,phase;
-        public Vector3 position,forward;
+        public Vector3 position,forward,grip;
+        public int victim;
+        public float progress;
+        public bool ValidAttack => phase<=GuardianAttack.Detect && progress>=0 && progress<=1 &&
+            victim>=0 && (!GuardianAttack.Active(phase) || float.IsFinite(grip.sqrMagnitude) &&
+            (grip-position).sqrMagnitude<1600) && (!GuardianAttack.Captive(phase) || victim>0);
     }
 }
 

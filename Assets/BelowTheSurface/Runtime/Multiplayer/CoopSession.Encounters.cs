@@ -6,7 +6,7 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        internal enum Hunt { Away, Circle, Warn, Rush, Retreat, Hold, Forage, Feed, Strike, Rise }
+        internal enum Hunt { Away, Circle, Warn, Rush, Retreat, Hold, Forage, Feed, Strike, Rise, Guard }
         internal enum Hunter { Blacktip, Eel, Angler, Ray, Siren, Mimic, Listener, Dynamo, Sentry, Lure }
 
         // Only the host rolls encounters. Send positions in the existing world snapshot.
@@ -103,7 +103,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 nextSearch = Time.time + .5f;
                 PlacePearls();
-                if (dive.phase == Hunt.Away && Time.time >= nextHunt) LookForPrey();
+                if (dive.phase == Hunt.Away && Time.time >= nextHunt && !GuardShoal()) LookForPrey();
             }
             if (dive.phase == Hunt.Away) return;
             Vector3 previous=dive.shark;
@@ -240,13 +240,13 @@ namespace BelowTheSurface.Multiplayer
             dive.hunter = selected;
             dive.direction = (eye.position - spot).normalized;
             dive.phase = Hunt.Circle;
-            phaseUntil = Time.time + (selected == Hunter.Blacktip ? 4 : selected == Hunter.Angler ? school.anglerStalk : 2.5f);
+            phaseUntil = Time.time + (selected == Hunter.Blacktip ? 1.35f : selected == Hunter.Angler ? school.anglerStalk : 2.5f);
             nextSightCheck = Time.time + .25f;
         }
 
         private void Distract(Vector3 bait)
         {
-            if ((dive.phase is Hunt.Circle or Hunt.Warn or Hunt.Rise) && (bait - dive.shark).sqrMagnitude < 16*16)
+            if ((dive.phase is Hunt.Guard or Hunt.Circle or Hunt.Warn or Hunt.Rise) && (bait - dive.shark).sqrMagnitude < 16*16)
                 Retreat((bait - dive.shark).normalized);
         }
 
@@ -289,6 +289,7 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             if(forcedHunt && StageHunter())return;
+            if(dive.phase==Hunt.Guard) { PatrolShoal(dt); return; }
             if(SoundHunter(dive.hunter)) { SoundPursuit(dt); return; }
             if(StormActor(dive.hunter)) { StormPursuit(dt); return; }
             if (dive.phase is Hunt.Circle or Hunt.Warn || dive.phase == Hunt.Hold && dive.hunter == Hunter.Eel)
@@ -339,23 +340,29 @@ namespace BelowTheSurface.Multiplayer
                 flank = Quaternion.AngleAxis(18 * turn * dt, Vector3.up) * flank;
                 Vector3 path = eye + flank * 7 + Vector3.down - dive.shark;
                 dive.direction = Vector3.RotateTowards(dive.direction, path.normalized, 2.4f*dt, 0);
-                dive.shark += dive.direction * (3.6f * dt);
+                dive.shark += dive.direction * (5.5f * dt);
                 if (Time.time < phaseUntil) return;
                 dive.phase = Hunt.Warn;
-                phaseUntil = Time.time + 2.4f;
+                phaseUntil = Time.time + 1.5f;
             }
             if (dive.phase == Hunt.Warn)
             {
                 dive.direction = Vector3.RotateTowards(dive.direction, toEye.normalized, 3*dt, 0);
-                dive.shark = Vector3.MoveTowards(dive.shark, eye - toEye.normalized * 7, 3f*dt);
+                dive.shark = Vector3.MoveTowards(dive.shark, eye - toEye.normalized * 6, 6f*dt);
                 if (Time.time < phaseUntil) return;
+                if(prey.Diver.Profile.UseDose(true))
+                {
+                    Tell(dive.target,"Ink veil  ·  Shark lost your trail");
+                    Retreat(-toEye.normalized);
+                    return;
+                }
                 // Lock the heading before the rush so a sidestep can avoid it.
                 dive.phase = Hunt.Rush;
                 phaseUntil = Time.time + 1.7f;
             }
             // Give the dodge cue half a second to reach clients before accelerating.
             if (Time.time > phaseUntil - 1.2f)
-                dive.shark = Boats.DivingBell.Outside(dive.shark+dive.direction*(8*dt),PredatorReach(dive.hunter));
+                dive.shark = Boats.DivingBell.Outside(dive.shark+dive.direction*(11*dt),PredatorReach(dive.hunter));
             if ((eye - dive.shark - dive.direction * 1.45f).sqrMagnitude < 1.15f * 1.15f)
             {
                 if (school.Obstructed(prey.Diver.Motor.View,-toEye)) { Retreat(-dive.direction); return; }
@@ -543,7 +550,7 @@ namespace BelowTheSurface.Multiplayer
             bool chewing = state.phase == Hunt.Feed;
             float jaw = chewing ? .52f + .45f*Mathf.Sin(clock*13) :
                 state.phase == Hunt.Rush ? 1 : state.phase == Hunt.Hold ? .46f+.09f*Mathf.Sin(clock*9) : .05f;
-            if (shark) blacktip.Animate(clock, state.phase == Hunt.Circle ? .25f : 1, jaw);
+            if (shark) blacktip.Animate(clock, state.phase is Hunt.Circle or Hunt.Guard ? .25f : 1, jaw);
             else predator.Pose(angler, state.phase is Hunt.Warn or Hunt.Rush or Hunt.Hold || chewing && jaw > .45f,
                 state.phase == Hunt.Rush, diveCamera);
             if (previousHunt != state.phase)
@@ -589,7 +596,7 @@ namespace BelowTheSurface.Multiplayer
                 }
                 else if (Aimed(eye,state.shark,school.netRescueReach,.45f))
                 {
-                    if (!local.Inventory.NetEquipped) return "Equip your net to free the diver";
+                    if (!local.Inventory.NetEquipped) return "Use your net to free your friend";
                     choice = AssistHold;
                     prompt = "[E] Free diver with net";
                 }
@@ -598,7 +605,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(StormActor(state.hunter)) return "Siren!  Swim toward your crew!";
                 if (state.hunter == Hunter.Eel) return "Rattlejaw!  Swim away or dodge sideways!";
-                return state.phase == Hunt.Warn ? "Angler!  Clear the rush by 4 m!" : "Dodge wide!  Avoid the shockwave!";
+                return state.phase == Hunt.Warn ? "Angler! Dodge 4 m to the side!" : "Dodge wide!  Avoid the shockwave!";
             }
             if (state.hunter == Hunter.Blacktip && state.phase is (Hunt.Warn or Hunt.Rush))
             {
@@ -609,7 +616,7 @@ namespace BelowTheSurface.Multiplayer
                     Vector3 delta = eye.InverseTransformPoint(state.shark);
                     if (state.phase == Hunt.Rush) return "Dodge sideways!";
                     if (delta.z > 0 && Vector3.Dot(eye.forward, (state.shark - eye.position).normalized) > .7f &&
-                        local.Inventory.NetEquipped) return "Shark closing in!";
+                        local.Inventory.NetEquipped) return "Shark coming!";
                     if (!local.Inventory.NetEquipped) return local.Inventory.SelectedSlot?.Item?.IsFood == true
                         ? "Shark!  [Q] Distract" : "Shark!  Equip net";
                     if (Mathf.Abs(delta.y) > Mathf.Abs(delta.x) && delta.z > 0)
@@ -622,10 +629,22 @@ namespace BelowTheSurface.Multiplayer
                 choice=token;
                 prompt=find;
             }
+            if(prompt==null && AtHoard(local))
+            {
+                choice=HoardAction;
+                prompt="[E] Open mapped treasure";
+            }
+            if(prompt==null && HerbTarget(local) is Landmark herb)
+            {
+                choice=HarvestAction;
+                prompt=herb.shade ? "[E] Harvest shade bud" : "[E] Harvest air leaf";
+            }
             if (prompt == null && SurveyTarget(local, out var target) && !local.Profile.Surveyed(target.Key))
             {
                 choice = SurveyAction;
-                prompt = "[E]  Survey " + target.entry.title;
+                if(MermaidCourt.IsCastle(target) && !landmarks[target.cell].court.order.Cleared)
+                    return $"Chest sealed  ·  {landmarks[target.cell].court.order.Remaining} guards left  ·  Use a knife or spear";
+                prompt = MermaidCourt.IsCastle(target) ? "[E] Open mermaid chest" : "[E]  Survey " + target.entry.title;
             }
             if (prompt == null)
             {
@@ -671,10 +690,33 @@ namespace BelowTheSurface.Multiplayer
             }
             if (d.Motor.Struggling) return;
             if(choice>=16) { TakeFind(id,d,choice); return; }
+            if(choice==HarvestAction)
+            {
+                var herb=HerbTarget(d);
+                if(herb!=null && d.Profile.Harvest(herb.herbKey,herb.shade))
+                {
+                    d.Interaction.PlayDiveAction(false);
+                    Tell(id,(herb.shade?"Shade bud":"Air leaf")+$" ×{d.Profile.HarvestAmount}  ·  Craft or brew at boat storage",herb.herbKey);
+                }
+                return;
+            }
+            if(choice==HoardAction)
+            {
+                if(AtHoard(d) && d.Profile.OpenHoard(OceanRenderer.Active.FloorSeed) is string reward)
+                {
+                    d.Interaction.PlayDiveAction(false);
+                    Tell(id,reward);
+                }
+                return;
+            }
             if (choice == SurveyAction)
             {
                 if (!SurveyTarget(d, out var site)) return;
-                string receipt = d.Profile.SurveySite(site);
+                bool castle=MermaidCourt.IsCastle(site);
+                if(castle && !landmarks[site.cell].court.order.Cleared)return;
+                Vector3? chart=castle && !d.Profile.Surveyed(site.Key) && d.Profile.WantsChart(site)
+                    ? ChartDestination(site,d.Profile.DepthLimit) : null;
+                string receipt = d.Profile.SurveySite(site,chart);
                 if (receipt != null) d.Interaction.PlayDiveAction(false);
                 Tell(id, receipt ?? "Already surveyed   [J]", site.Key);
                 return;

@@ -31,7 +31,18 @@
                         <ui:Label name="equipped"/>
                         <ui:Label name="product"/>
                         <ui:Label name="description"/>
-                        <ui:Button name="purchase" class="action"/>
+                        <ui:VisualElement name="suit-relic" class="hidden">
+                            <ui:Image name="relic-image"/>
+                            <ui:VisualElement name="relic-copy">
+                                <ui:Label name="relic-reason"/>
+                                <ui:Label name="relic-count"/>
+                                <ui:Label name="relic-site"/>
+                            </ui:VisualElement>
+                            <ui:Button name="hunt-hints" text="Show hints"/>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="purchase-actions">
+                            <ui:Button name="purchase" class="action"/>
+                        </ui:VisualElement>
                     </ui:VisualElement>
                 </ui:VisualElement>
             </ui:VisualElement>
@@ -49,11 +60,11 @@
         </ui:VisualElement>
         <ui:VisualElement name="rank-lesson" class="hidden">
             <ui:VisualElement name="rank-card">
-                <ui:Label class="key" text="FIRST DIVE    /    OUTFITTER"/>
-                <ui:Label name="rank-title" text="How gear ranks work"/>
-                <ui:Label class="rank-copy" text="Each item has its own rank. Buy the next upgrade to raise it by one. Your diver level is separate."/>
-                <ui:Label class="rank-copy" text="Buy ranks in order. Check the row for what improves and any suit, boat or diver level you need first."/>
-                <ui:Button name="rank-next" text="Browse upgrades" class="action"/>
+                <ui:Label class="key" text="FIRST DIVE    /    SHOP"/>
+                <ui:Label name="rank-title" text="How to upgrade"/>
+                <ui:Label class="rank-copy" text="Each item has its own level. Buy an upgrade to make it better."/>
+                <ui:Label class="rank-copy" text="Pick an item to see what gets better and what you need to buy it."/>
+                <ui:Button name="rank-next" text="See upgrades" class="action"/>
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

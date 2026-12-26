@@ -87,7 +87,14 @@ namespace BelowTheSurface.Multiplayer
             foreach(float cut in Cuts[chapter])
             {
                 if(t>=cut)shot++;
-                Exposure=Min(Exposure,SmoothStep(.13f,1,Clamp01(Abs(t-cut)/.42f)));
+                // Cut directly between angles in the same place. Fade only on time or setting changes.
+                bool transition=chapter switch {
+                    0=>cut is 13 or 25 or 55 or 115 or 127,
+                    1 or 4=>cut is 18 or 80 or 12 or 105,
+                    5=>cut is 35 or 125 or 155 or 183,
+                    _=>false
+                };
+                if(transition)Exposure=Min(Exposure,SmoothStep(.09f,1,Clamp01(Abs(t-cut)/.46f)));
             }
             var fog=deep?new Color(.024f,.205f,.25f):chamber?new Color(.048f,.099f,.171f):
                 chapter==4?new Color(.71f,.39f,.34f):new Color(.8f,.87f,.92f);
@@ -126,7 +133,9 @@ namespace BelowTheSurface.Multiplayer
             Place("Lid",box,V(-.29f,1.13f,-.037f));
             if(box)props["Lid"].localRotation=Quaternion.Euler(101*E(56,59)-4*E(59,60)-97*E(76,78),0,0);
             Place("Radio",desk,V(.27f,1,.19f));
-            float tune=.68f*Sin(t*.9f)+.25f*Sin(t*2.2f);
+            float dial=chapter switch {0=>t-85,1=>t-31,_=>t-42};
+            float tune=-.63f+1.34f*Ease(dial,.64f,2.2f)-.55f*Ease(dial,3.41f,4.05f)
+                +.14f*Ease(dial,4.39f,4.84f)+.043f*Sin(dial*14)*Window(dial,1,1.5f,4.6f,5.3f);
             Place("Tuner",desk,V(.092f*tune,1,0));
             Place("Knob",desk,default);
             if(!desk)Place("Grip",false,default);
@@ -158,7 +167,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(!props.TryGetValue(id,out var reel))return;
                 var hub=V(x,.154f,-.204f);
-                reel.localRotation=Quaternion.Euler(0,0,rate*Max(0,t-37));
+                reel.localRotation=Quaternion.Euler(0,0,rate*(Max(0,t-37)-.48f*(1-Exp(-Max(0,t-37)/.48f))));
                 reel.localPosition=recorder+hub-reel.localRotation*hub;
             }
             Reel("Takeup",.65f,-87);
@@ -188,7 +197,8 @@ namespace BelowTheSurface.Multiplayer
             var crossing=titles?V(-5+11*Sin(pass*1.48f),3.7f+.47f*drift,8+3*pass):
                 V(-7+14*pass,3.1f+.68f*drift,chapter==2?-6:7);
             Place("Ray",passing,crossing);
-            if(passing)props["Ray"].localRotation=Quaternion.Euler(6*drift,titles?52:66,13*Sin(.67f*t));
+            if(passing)props["Ray"].localRotation=Quaternion.Euler(3*drift,
+                titles?65-24*pass:84+7*drift,9*Sin(pass*PI*2-.72f));
 
             Vector3 eye,aim;
             float fov=43;
@@ -291,7 +301,18 @@ namespace BelowTheSurface.Multiplayer
                     t<67?V(-1.23f,1.86f,-3.54f):t<76?V(2.36f,1.24f,-3.1f):
                     t<85?V(1.63f,1.83f,-3.11f):t<95?V(-1.42f,1.68f,-3.52f):
                     t<104?V(-1.89f,1.7f,-4.69f):t<116?V(1.72f,1.77f,-5.94f):V(0,2,-6.85f);
-                if(t>=67 && t<95)aim=V(0,t<76?1.25f:1.68f,-2.58f);
+                if(t>=67 && t<95)
+                {
+                    float approach=E(68,72.3f);
+                    aim=V(0,t<76?1.12f+.25f*approach:1.68f,-1.93f-.65f*approach);
+                    if(t<76)eye=V(2.53f-.52f*approach,1.22f+.22f*approach,-2.91f-.4f*approach);
+                    else eye+=V(.12f*drift,.04f*drift,.23f*drift);
+                }
+                if(t>=95 && t<104)
+                {
+                    aim=V(0,1.64f+.16f*E(99,104),-2.54f);
+                    eye=V(-2.06f,1.72f,-3.41f-.36f*E(95,104));
+                }
                 if(t>=104)aim=V(0,2.06f+1.72f*E(104,125),0);
                 fov=t>=104?64:t>=67 && t<76?62:46;
             }

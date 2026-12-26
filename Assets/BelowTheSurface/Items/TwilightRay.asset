@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
   itemId: twilightray
   displayName: Twilight Ray
-  description: Sell your catch at the boat market.
+  description: Sell this fish on your boat.
   icon: {fileID: 21300000, guid: e5551bd25504448478da45257363c726, type: 3}
   heldModel: {fileID: 8199151553468714503, guid: 72a967fc2be903748833d085354acb94, type: 3}
   gripOffset: {x: 0, y: -0.085, z: -0.058}

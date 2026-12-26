@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
   itemId: reefrunner
   displayName: Reef Runner
-  description: Sell your catch at the boat market.
+  description: Sell this fish on your boat.
   icon: {fileID: 21300000, guid: d664b3a954e20044daba448922f515e9, type: 3}
   heldModel: {fileID: 1467672816221792362, guid: 91fb8b2342ef6954492c81fae1ccf8cf, type: 3}
   gripOffset: {x: 0, y: -0.085, z: -0.087}

@@ -36,7 +36,7 @@ namespace BelowTheSurface.Inventory
                 huntGuide=hunt.Q<Label>("hunt-guide");
                 threat=hunt.Q("suspicion");
             }
-            bool visible=title!=null && !ViewingStandings;
+            bool visible=title!=null && !ViewingStandings && !inventory.IsOpen && !inventory.MenuOpen;
             hunt.EnableInClassList("hidden",!visible);
             if(!visible)return;
             huntTitle.text=title;
@@ -59,7 +59,6 @@ namespace BelowTheSurface.Inventory
         private Rect lastSafe;
         private Slot[] cells, quick;
         private Image ghost;
-        private readonly Image[] fieldBadges=new Image[4];
         private int pressed = -1;
         private Vector2 origin;
         private bool dragging;
@@ -105,16 +104,20 @@ namespace BelowTheSurface.Inventory
                 root.Add(stack);
             }
 
-            internal void Draw(InventorySlot slot, bool chosen, int netLevel)
+            internal void Draw(InventorySlot slot, bool chosen, int netLevel, FishingProfile owner)
             {
                 bool empty = slot == null || slot.IsEmpty;
                 root.EnableInClassList("chosen", chosen);
                 root.EnableInClassList("vacant", empty);
-                icon.sprite = empty ? null : slot.Item.IconAt(netLevel);
-                stack.text = !empty && slot.Quantity > 1 ? $"×{slot.Quantity}" : "";
+                icon.sprite = empty ? null : slot.Portrait(netLevel,owner);
+                float length = empty ? 0 : slot.HeldLength;
+                if (name == null) root.EnableInClassList("measured", length > 0);
+                stack.text = empty ? "" : length > 0 ? $"{length * 100:0} cm" :
+                    slot.Quantity > 1 ? $"×{slot.Quantity}" : "";
                 if (name == null) return;
-                name.text = empty ? "Empty slot" : slot.Item.NameAt(netLevel);
-                detail.text = empty ? "" : slot.Item.IsFish ? slot.Item.Rarity.ToString() :
+                name.text = empty ? "Empty slot" : owner && owner.Crafted(slot.Item.Weapon-1)
+                    ? FishingProfile.Weapons[slot.Item.Weapon-1].name : slot.Item.NameAt(netLevel);
+                detail.text = empty ? "" : slot.Item.IsFish ? slot.HeldCatch.Grade(slot.Item) :
                     slot.Item.IsFood ? "Fish food" : slot.Item.UseEffect != ItemUseEffect.None ? "Consumable" : "Equipment";
             }
         }
@@ -148,19 +151,11 @@ namespace BelowTheSurface.Inventory
             hud.Q<Label>("journal-key").text = interaction ? interaction.JournalKey.ToString() : "J";
             hud.Q<Label>("pack-key").text = inventory.ToggleKey.ToString();
             strip=pack.Q<Label>("selection").parent;
-            for(int i=0;i<fieldBadges.Length;i++)
-            {
-                var badge=fieldBadges[i]=new Image{image=Resources.Load<Texture2D>("Abyss/Kit"+i),scaleMode=ScaleMode.ScaleToFit};
-                badge.style.width=38;
-                badge.style.height=38;
-                badge.style.marginLeft=5;
-                strip.Add(badge);
-            }
             var close = pack.Q<Button>("close");
             close.text = $"Close    [{inventory.ToggleKey}]";
             close.clicked += () => inventory.SetOpen(false);
             bar = hud.Q("quick");
-            quick = new Slot[Mathf.Min(3, inventory.SlotCapacity)];
+            quick = new Slot[Mathf.Min(PlayerInventory.QuickSlots, inventory.SlotCapacity)];
             for (int i = 0; i < quick.Length; i++)
             {
                 if (i > 0)
@@ -220,7 +215,7 @@ namespace BelowTheSurface.Inventory
             Vector2 point = e.position;
             if (!dragging && (point - origin).sqrMagnitude < 25) return;
             dragging = true;
-            ghost.sprite = inventory.Slots[pressed].Item.IconAt(NetLevel);
+            ghost.sprite = inventory.Slots[pressed].Portrait(NetLevel,profile);
             point = pack.WorldToLocal(point);
             ghost.style.left = point.x - 29;
             ghost.style.top = point.y - 29;
@@ -272,7 +267,7 @@ namespace BelowTheSurface.Inventory
             profile = inventory.GetComponent<FishingProfile>();
             if (profile) profile.NetChanged += Refresh;
             inventory.Changed += Refresh;
-            if (menu) Refresh();
+            if (menu && view != null && pack != null) Refresh();
         }
 
         private void OnDisable()
@@ -345,7 +340,7 @@ namespace BelowTheSurface.Inventory
 
         private void LateUpdate()
         {
-            if (!menu) return;
+            if (!menu || !inventory || hud == null || pack == null) return;
             bool show = !inventory.IsOpen && !inventory.MenuOpen && (!canvas || canvas.enabled);
             hud.EnableInClassList("hidden", !show);
             if(show)
@@ -361,7 +356,7 @@ namespace BelowTheSurface.Inventory
 
         private void Refresh()
         {
-            if (!menu) return;
+            if (!menu || !inventory || view == null || pack == null) return;
             if (cells == null || cells.Length != inventory.SlotCapacity) BuildGrid();
             view.style.display = DisplayStyle.Flex;
             bool open = inventory.IsOpen;
@@ -384,45 +379,39 @@ namespace BelowTheSurface.Inventory
             {
                 var slot = i < inventory.Slots.Count ? inventory.Slots[i] : null;
                 bool chosen = i == inventory.SelectedIndex;
-                if (i < quick.Length) quick[i].Draw(slot, chosen, NetLevel);
-                if (open) cells[i].Draw(slot, chosen, NetLevel);
+                if (i < quick.Length) quick[i].Draw(slot, chosen, NetLevel, profile);
+                if (open) cells[i].Draw(slot, chosen, NetLevel, profile);
                 if (slot != null && !slot.IsEmpty) used++;
             }
             if (!open) return;
-            if(profile)
-                for(int i=0;i<fieldBadges.Length;i++)
-                {
-                    int rank=profile.FieldRank(i);
-                    fieldBadges[i].style.display=rank>0?DisplayStyle.Flex:DisplayStyle.None;
-                    fieldBadges[i].tooltip=FishingProfile.FieldNames[i]+$" ×{rank}  [H]";
-                }
             pack.Q<Label>("capacity").text = $"{inventory.FishCount} / {inventory.FishCapacity}";
             pack.Q<Label>("slots-used").text = $"{used} / {cells.Length} slots in use";
             int index = inventory.SelectedIndex;
             pack.Q<Label>("selection").text = index < 0 ? $"Select with 1–{Mathf.Min(9, cells.Length)} or click" : $"Slot {index + 1} selected";
             var selected = inventory.SelectedSlot;
             var item = selected == null || selected.IsEmpty ? null : selected.Item;
-            pack.Q<Label>("item-title").text = item ? item.NameAt(NetLevel) : "Drag to rearrange";
+            pack.Q<Label>("item-title").text = item ? item.NameAt(NetLevel) : "Drag to move";
             string action = "", info = item ? item.Description : "Slots 1–3 appear on your quick bar.";
             if (item)
             {
+                if (profile && profile.Crafted(item.Weapon-1))
+                {
+                    var recipe=FishingProfile.Weapons[item.Weapon-1];
+                    pack.Q<Label>("item-title").text=recipe.name;
+                    info=recipe.effect+"   ·   "+info;
+                }
                 if (item.IsNet) action = $"Up to {(profile ? profile.NetCatchLimit : 1)} fish per scoop";
-                else if (item.Weapon==1) action="[LMB] Slash";
-                else if (item.Weapon==2) action="[LMB] Thrust  [RMB] Throw";
+                else if (item.Weapon==1) action="[Left click] Swing";
+                else if (item.Weapon==2) action="[Left click] Stab  [Right click] Throw";
                 else if (item.IsFood) action = $"[{inventory.DropFishKey}] Scatter underwater";
                 else if (item.IsFish) action = $"[{inventory.DropFishKey}] Drop one · Hold to repeat";
                 else if (item.UseEffect == ItemUseEffect.RestoreHealth) action = $"Left click or [{inventory.UseKey}] to heal";
                 else if (item.UseEffect != ItemUseEffect.None) action = $"[{inventory.UseKey}] Use";
                 if (selected.Catches.Count > 0)
                 {
-                    long total = 0;
-                    string grade = selected.Catches[0].Grade(item);
-                    foreach (var fish in selected.Catches)
-                    {
-                        total += fish.price;
-                        if (fish.corrupted != selected.Catches[0].corrupted || fish.bloodMoon != selected.Catches[0].bloodMoon || fish.gale != selected.Catches[0].gale || fish.electrified != selected.Catches[0].electrified) grade = "Mixed grades";
-                    }
-                    info = $"{grade}    /    ${total:N0} for this stack    /    Sell at the boat";
+                    var fish = selected.HeldCatch;
+                    info = $"{fish.MarketGrade(item)}   ·   {fish.length * 100:0} cm   ·   {fish.depth:F1} m deep   ·   ${fish.SalePrice:N0}" +
+                        (fish.Heavy(item) ? "   ·   Heavy" : "   ·   Sell at the boat");
                 }
             }
             pack.Q<Label>("item-action").text = action;

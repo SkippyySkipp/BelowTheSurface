@@ -458,14 +458,15 @@ def export(name,model,radius):
  print('KIT',name,len(a.data.polygons),len(b.data.polygons),round(max(math.hypot(v.co.x,v.co.y) for o in [a,b] for v in o.data.vertices),2))
  for o in [a,b]:o.location=(index%5*20,index//5*20,0)
 index=0
-export('Coffer',cache,0)
-for idx,(kind,f,r) in enumerate([
- ('Skiff',hull,4.9),('Galleon',lambda:hull(True),8.5),('Portico',terrace,6.3),
- ('Geode',grotto,7),('Whale',bones,7.55),('Habitat',lab,6),
- ('Quarter',lambda:terrace(True),9.1),('Ironclad',lambda:hull(True,True),8.5),
- ('Wyrm',lambda:bones(True),8.5),('Sanctum',lambda:terrace(False,True),8),
- ('Furnace',lambda:grotto(True),7.2),('Light',beacon,5.8)]):
- for alt in [0,1]:
-    index+=1;random.seed(5901+index*91)
-    export(kind+str(alt+1),f,r)
-bpy.ops.wm.save_as_mainfile(filepath=str(root/'Soundings.blend'),compress=True)
+if __name__=='__main__':
+ export('Coffer',cache,0)
+ for idx,(kind,f,r) in enumerate([
+  ('Skiff',hull,4.9),('Galleon',lambda:hull(True),8.5),('Portico',terrace,6.3),
+  ('Geode',grotto,7),('Whale',bones,7.55),('Habitat',lab,6),
+  ('Quarter',lambda:terrace(True),9.1),('Ironclad',lambda:hull(True,True),8.5),
+  ('Wyrm',lambda:bones(True),8.5),('Sanctum',lambda:terrace(False,True),8),
+  ('Furnace',lambda:grotto(True),7.2),('Light',beacon,5.8)]):
+  for alt in [0,1]:
+     index+=1;random.seed(5901+index*91)
+     export(kind+str(alt+1),f,r)
+ bpy.ops.wm.save_as_mainfile(filepath=str(root/'Soundings.blend'),compress=True)

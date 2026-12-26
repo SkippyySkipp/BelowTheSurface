@@ -260,7 +260,7 @@ namespace BelowTheSurface.Player
             int reading = Mathf.RoundToInt(depth * (compact ? 1f : 10f));
             if (reading == previousDepth) return;
             previousDepth = reading;
-            depthText.text = compact ? $"{reading}m" : $"DEPTH   {reading / 10f:0.0} m";
+            depthText.text = compact ? $"{reading}m\nDEEP" : $"{reading / 10f:0.0} m DEEP";
         }
 
         private void DrawMeter(Image fill, Text label, float value, float fraction, string title, ref int previous)

@@ -120,7 +120,7 @@ namespace BelowTheSurface.Multiplayer
             BitConverter.TryWriteBytes(data.AsSpan(20), f.yaw);
             BitConverter.TryWriteBytes(data.AsSpan(24), f.pitch);
             BitConverter.TryWriteBytes(data.AsSpan(28), f.move);
-            data[32] = (byte)(f.flags & 15);
+            data[32] = (byte)((f.flags & 15) | (f.visitSlot << 4));
         }
 
         internal void Receive(ArraySegment<byte> bytes)
@@ -132,11 +132,11 @@ namespace BelowTheSurface.Multiplayer
                 sequence = BitConverter.ToInt32(data,p), revision = BitConverter.ToInt32(data,p+4),
                 point = new Vector3(BitConverter.ToSingle(data,p+8),BitConverter.ToSingle(data,p+12),BitConverter.ToSingle(data,p+16)),
                 yaw = BitConverter.ToSingle(data,p+20), pitch = BitConverter.ToSingle(data,p+24),
-                move = BitConverter.ToSingle(data,p+28), flags = data[p+32]
+                move = BitConverter.ToSingle(data,p+28), flags = (byte)(data[p+32]&15), visitSlot = (byte)(data[p+32]>>4)
             };
             if (!f.Valid || f.sequence <= latest.sequence) return;
             float gap = Time.unscaledTime - at;
-            previous = latest.sequence == 0 || gap > .18f || latest.revision != f.revision ||
+            previous = latest.sequence == 0 || gap > .18f || latest.revision != f.revision || latest.visitSlot != f.visitSlot ||
                 latest.Has(ClientAuthPlayerController.Riding) != f.Has(ClientAuthPlayerController.Riding) ||
                 (latest.point - f.point).sqrMagnitude > 9 ? f : latest;
             latest = f;
@@ -149,7 +149,7 @@ namespace BelowTheSurface.Multiplayer
             f = latest;
             float age = Time.unscaledTime - at;
             if (latest.sequence == 0 || age > .18f || latest.revision != shared.boardingRevision ||
-                shared.health <= 0 || shared.carried || shared.climb || latest.Has(ClientAuthPlayerController.Climbing)) return false;
+                latest.visitSlot != shared.visitSlot || shared.health <= 0 || shared.carried || shared.climb || latest.Has(ClientAuthPlayerController.Climbing)) return false;
             float t = Mathf.Clamp01(age / interval);
             f.point = Vector3.Lerp(previous.point,latest.point,t);
             if (f.Has(ClientAuthPlayerController.Riding)) f.point = deck.position + deck.rotation * f.point;

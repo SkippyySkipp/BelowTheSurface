@@ -78,6 +78,7 @@ namespace BelowTheSurface.Ocean
         internal BiomeCatalog Biomes { get; private set; }
         internal bool HasFloor => gameplay && settings && Biomes;
         private Seafloor floor;
+        internal bool UnderArch(Vector3 eye)=>floor && floor.UnderArch(eye);
         internal static float Storm => Active && Active.gameplay ? Mathf.Clamp01(Active.Intensity * Active.StormStrength) : 0;
         internal void CompetitionWeather(int cadence)
         {
@@ -189,7 +190,6 @@ namespace BelowTheSurface.Ocean
                 {
                     traders??=new PassingFleet();
                     traders.Draw(this,eye,calmSeconds+galeSeconds,calmSeconds);
-                    if(Climate.winter>.01f)traders.Brash(this,eye,Climate.winter);
                 }
             }
             ApplySettings();

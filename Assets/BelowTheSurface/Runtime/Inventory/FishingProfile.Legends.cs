@@ -4,6 +4,9 @@ namespace BelowTheSurface.Inventory
 {
     public sealed partial class FishingProfile
     {
+        // Local presentation, derived from the existing replicated alarm.
+        internal bool EvadingGuardian, LosingGuardian, InCover;
+        internal UnityEngine.Vector3? EscapePoint;
         internal long Relics => data.relics;
         internal void ReceiveRelics(long bits) => data.relics=bits;
         internal LegendHunt RelicHunt => LegendHunt.ForTier(NextSuit?.tier ?? 0);

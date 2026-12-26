@@ -127,12 +127,20 @@ namespace BelowTheSurface.Ocean
             var goal=target??patrol;
             goal.y=Clamp(goal.y,bottom+.73f,ceiling);
             var desired=goal-g.position;
-            float speed=pursuit && g.phase==1 ? home.hunt.speed*1.28f : shape.cruise;
+            bool chasing=pursuit && g.phase==GuardianAttack.Pursue;
+            float speed=chasing ? Clamp(home.hunt.speed*1.52f,6.35f,8.45f) : shape.cruise;
             if(!target.HasValue)
             {
                 if(returning && desired.sqrMagnitude<10)returning=false;
                 desired+=tangent*(returning?1.61f:3.74f);
                 if(returning)speed*=1.24f;
+            }
+            // Keep enough room to turn toward a nearby diver. Otherwise the
+            // pivot can overrun the target before the jaw has finished aiming.
+            if(pursuit && g.phase==GuardianAttack.Pursue)
+            {
+                float range=(target.Value-g.position).magnitude;
+                desired*=SmoothStep(0,1,InverseLerp(3.2f,6,range));
             }
             desired=Vector3.ClampMagnitude(desired*(pursuit?1.4f:.86f),speed);
             foreach(var p in home.shelters)Avoid(g.position,p,4.06f,ref desired);
@@ -171,6 +179,7 @@ namespace BelowTheSurface.Ocean
                 float azimuth=span>.045f?Atan2(look.x,look.z)*Rad2Deg:yaw;
                 float slope=Clamp(Atan2(look.y,Max(span,.03f))*Rad2Deg,-74,74);
                 float maxTurn=shape.turn*(pursuit?1:.63f);
+                if(chasing)maxTurn=swims ? 80f : 74f;
                 yawRate=MoveTowards(yawRate,Clamp(DeltaAngle(yaw,azimuth)*3,-maxTurn,maxTurn),maxTurn*4*dt);
                 pitchRate=MoveTowards(pitchRate,Clamp((slope-pitch)*3,-43,43),167*dt);
                 yaw+=yawRate*dt;
@@ -195,7 +204,8 @@ namespace BelowTheSurface.Ocean
                 // Ease back against the current before the committed bite.
                 desired=-g.forward*.57f;
             }
-            float response=attack?6:pursuit?3.4f:2.4f;
+            if(chasing)desired=Vector3.ClampMagnitude(desired,speed);
+            float response=attack?6:chasing?5.2f:pursuit?3.4f:2.4f;
             velocity=Vector3.Lerp(velocity,desired,1-Exp(-response*dt));
             Vector3 to=g.position+velocity*dt;
             Vector3 guide=g.forward;

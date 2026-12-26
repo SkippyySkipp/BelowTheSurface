@@ -66,15 +66,18 @@ namespace BelowTheSurface.Ocean
         readonly Mesh gull=Sculpt(),glider=Sculpt(true);
         readonly Material wings=new(Resources.Load<Shader>("MarineEnamel"));
         readonly MaterialPropertyBlock props=new();
-        internal void Draw(Vector3 point,Quaternion rot,float beat,float effort,float tuck,float scale,bool distant=false)
+        internal void Draw(Vector3 point,Quaternion rot,float beat,float effort,float tuck,float scale,bool distant=false,float visible=1)
         {
             float flap=Sin(beat);
+            props.SetFloat("_Reveal",visible);
             props.SetVector("_Flight",new Vector4(.04f+.52f*flap*effort,.072f+.34f*Sin(beat-.9f)*effort,
                 tuck,.039f*Sin(beat*.69f)));
             Graphics.DrawMesh(distant?glider:gull,Matrix4x4.TRS(point,rot,Vector3.one*scale),wings,0,null,0,props,
                 ShadowCastingMode.On,false,null,LightProbeUsage.Off);
         }
-        public void Dispose(){Object.Destroy(gull);Object.Destroy(glider);Object.Destroy(wings);}
+        readonly MarineSpray spray=new();
+        internal void Splash(Vector3 point,float age)=>spray.Draw(point,age,false,.82f);
+        public void Dispose(){spray.Dispose();Object.Destroy(gull);Object.Destroy(glider);Object.Destroy(wings);}
     }
 
     [System.Serializable] internal struct Swoop
@@ -91,8 +94,187 @@ namespace BelowTheSurface.Ocean
         [SerializeField,Min(4)] float gullDelay=9;
         internal Swoop raid;
         float nextGull;
-        Transform prize;
+        Transform prize, baitfish;
         Kittiwake flock;
+        [SerializeField,Range(22,90)] float feedingInterval=38;
+        int lastPlunge=int.MinValue;
+        Vector3 impact;
+        float wetSince;
+        bool surfaced;
+
+        // Anchor the grip between the tips of both mandibles, in bird space.
+        internal static Vector3 Bill(Vector3 centre,Quaternion facing,float size) =>
+            centre+facing*new Vector3(0,.062f,.403f)*size;
+
+        static void Carry(Transform fish,Vector3 centre,Quaternion facing,float size,float clock)
+        {
+            var wriggle=Quaternion.Euler(0,90,0)*Quaternion.Euler(13+Sin(clock*16)*9,0,13*Sin(clock*11));
+            fish.SetPositionAndRotation(Bill(centre,facing,size)-facing*Vector3.up*.035f,facing*wriggle);
+        }
+
+        // Flight corridors belong to the ocean. Moving the camera or sailing past a
+        // cell only changes visibility, never the trajectory of a bird already there.
+        internal readonly struct GullPass
+        {
+            internal const float Cell=112, Radius=112;
+            internal readonly Vector3 origin,forward,right;
+            internal readonly float time,half,phase,rate,speed,arc,height,scale;
+            internal readonly bool paired;
+
+            internal GullPass(int seed,int x,int z,int lane,float now)
+            {
+                int region=unchecked((int)PelagicClimate.Hash(seed^x*397,z));
+                uint clock=PelagicClimate.Hash(region,lane+31);
+                half=10+(clock&7)*.44f;
+                float cycle=now+((clock>>8)&1023)*.028f;
+                int trip=FloorToInt(cycle/(2*half));
+                time=cycle-(trip*2+1)*half;
+                uint roll=PelagicClimate.Hash(region,unchecked(trip*7+lane));
+                float bearing=(roll&1023)*(2*PI/1024);
+                forward=new Vector3(Sin(bearing),0,Cos(bearing));
+                right=new Vector3(forward.z,0,-forward.x);
+                origin=new Vector3(x*Cell,0,z*Cell)+right*(((roll>>10)&255)-127f)*.23f;
+                speed=7.4f+((roll>>18)&31)*.136f;
+                phase=((roll>>23)&255)*.02464f;
+                uint style=PelagicClimate.Hash((int)roll,97);
+                rate=8.9f+(style&31)*.12f;
+                scale=.99f+((style>>6)&15)*.019f;
+                paired=((style>>10)&7)==0;
+                // Low skimmers, long glides, sweeping banks and high crossings.
+                (arc,height)=((style>>13)&3) switch
+                {
+                    0=>(5f,6f),
+                    1=>(2f,18f),
+                    2=>(14f,15f),
+                    _=>(9f,29f)
+                };
+            }
+
+            internal Vector3 Position(float t)
+            {
+                float sweep=arc*(Sin(t*.34f+phase)+.18f*Sin(t*.61f-phase));
+                float level=height+Min(4,height*.34f)*Sin(t*.47f+phase)+.66f*Sin(t*.87f-phase);
+                return origin+forward*(t*speed)+right*sweep+Vector3.up*level;
+            }
+
+            internal Quaternion Facing(float t)
+            {
+                float drift=arc*(.34f*Cos(t*.34f+phase)+.1098f*Cos(t*.61f-phase));
+                float bend=-arc*(.1156f*Sin(t*.34f+phase)+.066978f*Sin(t*.61f-phase));
+                float rise=Min(4,height*.34f)*.47f*Cos(t*.47f+phase)+.5742f*Cos(t*.87f-phase);
+                var direction=forward*speed+right*drift+Vector3.up*rise;
+                return Quaternion.LookRotation(direction)*Quaternion.AngleAxis(-Atan2(bend,9.81f)*Rad2Deg,Vector3.forward);
+            }
+
+            internal float Visibility(float distance)=>SmoothStep(0,1,InverseLerp(Radius,90,distance))*
+                SmoothStep(0,1,Clamp01((half-Abs(time))/2.4f));
+        }
+
+        void Crossings(OceanRenderer sea,Vector3 eye,float now)
+        {
+            int cx=RoundToInt(eye.x/GullPass.Cell),cz=RoundToInt(eye.z/GullPass.Cell);
+            // Even the longest route plus the view radius fits within two cells each way.
+            for(int x=cx-2;x<=cx+2;x++)
+            for(int z=cz-2;z<=cz+2;z++)
+            for(int lane=0;lane<2;lane++)
+            {
+                var pass=new GullPass(sea.FloorSeed,x,z,lane,now);
+                for(int member=0;member<=(pass.paired?1:0);member++)
+                {
+                    float t=pass.time-member*.46f;
+                    var point=pass.Position(t)+member*(pass.right*4.2f+Vector3.up*1.4f);
+                    point.y+=sea.Settings.waterLevel;
+                    float range=(point-eye).sqrMagnitude;
+                    if(range>=GullPass.Radius*GullPass.Radius)continue;
+                    float visible=pass.Visibility(Sqrt(range));
+                    if(visible<.005f)continue;
+                    point.y=Max(point.y,sea.BirdClearance(point,now,32)+1.65f);
+                    float phase=pass.phase+member*1.84f;
+                    float effort=.055f+.91f*SmoothStep(0,1,InverseLerp(-.15f,.68f,Sin(t*1.31f+phase)));
+                    flock.Draw(point,pass.Facing(t),t*pass.rate+phase,effort,.045f,pass.scale,
+                        range>26*26,visible);
+                }
+            }
+        }
+
+        int feedingTrip=int.MinValue;
+        Vector3 feedingPoint,feedingHeading;
+
+        internal static float PlungeHeight(float t,float altitude)
+        {
+            float u=Clamp01(Abs(t)/(t<0?3.25f:4.8f));
+            return Lerp(-.79f,altitude,SmoothStep(0,1,u));
+        }
+
+        // One foraging pass per local flock. The small wild catch is purely visual.
+        // The independent host-owned raid below is the only path that removes a drop.
+        void Forage(OceanRenderer sea,Vector3 home,float now)
+        {
+            float period=Max(22,feedingInterval);
+            float clock=now+(sea.FloorSeed&255);
+            int trip=FloorToInt((clock+period*.5f)/period);
+            float t=clock-period*trip;
+            if(baitfish && baitfish.gameObject.activeSelf && (t<0 || t>5 || lastPlunge!=trip))baitfish.gameObject.SetActive(false);
+            if(Abs(t)>=10.5f || sea.Climate.winter>.5f)
+            {
+                if(baitfish && baitfish.gameObject.activeSelf)baitfish.gameObject.SetActive(false);
+                return;
+            }
+            // Commit to a patch of open water. Once the gull starts its run, the
+            // ship can sail away from it without pulling the dive along behind it.
+            if(feedingTrip!=trip)
+            {
+                feedingTrip=trip;
+                uint roll=PelagicClimate.Hash(sea.FloorSeed^431,trip);
+                float angle=(roll&1023)*(PI*2/1024);
+                feedingHeading=new Vector3(Sin(angle),0,Cos(angle));
+                feedingPoint=home+new Vector3(((roll&1024)==0?1:-1)*(15+((roll>>11)&7)),0,((roll>>14)&31)-15f);
+            }
+            float blend=SmoothStep(0,1,InverseLerp(-4,-1,t))*(1-SmoothStep(0,1,InverseLerp(1,5,t)));
+            float altitude=15+2*Sin(trip*2.7f);
+            var centre=feedingPoint+feedingHeading*(t*8.4f);
+            float wave=blend>0 ? WaterHeightSampler.Sample(centre).height : home.y;
+            float obstacle=sea.BirdClearance(centre,now,14)-home.y;
+            centre.y=Max(Lerp(home.y,wave,blend)+PlungeHeight(t,altitude),
+                Max(home.y,wave)-.79f+1.75f*obstacle);
+            float slope=(PlungeHeight(t+.035f,altitude)-PlungeHeight(t-.035f,altitude))/.07f;
+            var facing=Quaternion.LookRotation(feedingHeading*8.4f+Vector3.up*slope);
+            float tuck=SmoothStep(0,1,InverseLerp(-1.82f,-.58f,t))*(1-SmoothStep(0,1,InverseLerp(.38f,1.15f,t)));
+            float scale=Lerp(1.04f,1.32f,blend);
+            float visible=SmoothStep(0,1,InverseLerp(10.5f,8,Abs(t)));
+            float effort=Lerp(.18f,1,InverseLerp(-1,1,t))*(1-tuck);
+            flock.Draw(centre,facing,now*11,effort,.07f+1.14f*tuck,scale,Abs(t)>5,visible);
+            if(t< -1 || t>5)return;
+
+            var bill=Bill(centre,facing,scale);
+            if(lastPlunge!=trip && Abs(t)<.85f && obstacle<.05f && bill.y<wave-.12f)
+            {
+                lastPlunge=trip;
+                surfaced=false;
+                wetSince=now;
+                impact=new Vector3(bill.x,wave,bill.z);
+            }
+            if(lastPlunge!=trip)return;
+            if(!surfaced && t>0 && centre.y>=wave)
+            {
+                surfaced=true;
+                wetSince=now;
+                impact=new Vector3(centre.x,wave,centre.z);
+            }
+            flock.Splash(impact,now-wetSince);
+            if(t<0)return;
+            if(!baitfish)
+            {
+                baitfish=CreateDropBody(PelagicCatalog.All[5],.39f);
+                baitfish.name="Gull catch";
+                baitfish.SetParent(transform,true);
+            }
+            float swallow=SmoothStep(0,1,InverseLerp(4.37f,5,t));
+            baitfish.gameObject.SetActive(swallow<1);
+            baitfish.localScale=Vector3.one*(1-swallow);
+            Carry(baitfish,centre,facing,scale,now);
+            baitfish.position-=facing*Vector3.forward*(.16f*swallow);
+        }
         bool Exposed(Vector3 p,float sea)
         {
             return p.y>sea-.55f && p.y<sea+4 && !Boats.DivingBell.Sheltered(p) &&
@@ -148,30 +330,32 @@ namespace BelowTheSurface.Ocean
             if(!observer || observer.position.y<sea.Settings.waterLevel-4)
             {
                 if(prize)prize.gameObject.SetActive(false);
+                if(baitfish)baitfish.gameObject.SetActive(false);
                 return;
             }
             flock??=new Kittiwake();
             var home=sea.Vessel?sea.Vessel.transform.position:observer.position;
             home.y=sea.Settings.waterLevel;
-            for(int i=0;i<5;i++)
-            {
-                float a=now*(.21f+.019f*i)+i*2.32f;
-                var p=home+new Vector3(Cos(a)*(21+i*4),14+i*2+2*Sin(a*3),Sin(a)*(22+i*4));
-                p.y = Max(p.y, sea.BirdClearance(p, now) + 1.6f);
-                flock.Draw(p,Quaternion.Euler(-6*Cos(a*3),-a*Rad2Deg,-18+9*Sin(a*2)),now*9+i,
-                    .12f+.84f*SmoothStep(0,1,Sin(a*3+i)),.07f,1.04f+i*.045f,true);
-            }
+            Crossings(sea,observer.position,now);
+            Forage(sea,home,now);
             float dt=now-raid.contact;
-            if(raid.id==0 || dt< -3.9f || dt>5.6f)return;
+            if(raid.id==0 || dt< -3.9f || dt>5.6f)
+            {
+                if(prize)prize.gameObject.SetActive(false);
+                return;
+            }
             float t=Clamp(dt,-3.9f,5.6f);
             Vector3 heading=Quaternion.Euler(0,(Abs(raid.id)*137)%360,0)*Vector3.forward;
-            var center=raid.point+heading*(t*8.55f)+Vector3.up*(.38f+1.31f*t*t);
-            center.y = Max(center.y, sea.BirdClearance(center, now, Lerp(4f, 14f, Clamp01(Abs(t)))) + .75f);
             var facing=Quaternion.LookRotation(heading*8.55f+Vector3.up*(2.62f*t));
+            var center=raid.point+heading*(t*8.55f)+Vector3.up*(1.31f*t*t)-Bill(Vector3.zero,facing,1.42f);
+            float clearance=sea.BirdClearance(center,now,Lerp(4f,14f,Clamp01(Abs(t))));
+            center.y=Max(center.y,clearance+Lerp(-.65f,.75f,InverseLerp(0,.5f,clearance-home.y)));
             flock.Draw(center,facing,now*13,SmoothStep(.11f,1,(t+.82f)*2),SmoothStep(.69f,.08f,(t+.96f)*2),1.42f);
             if(!prize)return;
             prize.gameObject.SetActive(true);
-            prize.SetPositionAndRotation(center+facing*new Vector3(0,-.31f,-.06f),facing*Quaternion.Euler(0,90,64));
+            if(prize.childCount>0)
+                prize.localScale=Vector3.one/Max(1,prize.GetChild(0).localScale.x);
+            Carry(prize,center,facing,1.42f,now);
         }
     }
 }

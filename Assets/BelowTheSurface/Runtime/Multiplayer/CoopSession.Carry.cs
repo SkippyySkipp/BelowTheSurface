@@ -8,6 +8,7 @@ namespace BelowTheSurface.Multiplayer
         static bool CanLift(Diver helper, Diver patient)
         {
             if (helper == patient || helper.Health.IsDead || helper.Health.Critical || !patient.Health.Critical ||
+                helper.Motor.InGuardianAttack || patient.Motor.InGuardianAttack ||
                 helper.Motor.Climbing || helper.Motor.Pulling || patient.Motor.Climbing || patient.Motor.Pulling ||
                 helper.Motor.Carried || patient.Motor.Carried || patient.Motor.Carrying || helper.Motor.Carrying ||
                 patient.Profile.InCabin != helper.Profile.InCabin) return false;
@@ -27,11 +28,11 @@ namespace BelowTheSurface.Multiplayer
         string CarryPrompt(Diver diver)
         {
             var m = diver.Motor;
-            if (m.Carried) return "[R] Release   ·   Receiving assistance";
+            if (m.Carried) return "A friend is helping  [R] Let go";
             if (m.Carrying)
             {
-                if (AtHandoff(diver)) return "[Hold E] Send patient through airlock   [R] Release";
-                if (diver.Profile.AtBerth) return "[Hold E] Treat patient   [R] Release";
+                if (AtHandoff(diver)) return "[Hold E] Move friend through airlock   [R] Let go";
+                if (diver.Profile.AtBerth) return "[Hold E] Heal friend   [R] Let go";
                 return "[R] Put down teammate";
             }
             if (PlayerHost || server)

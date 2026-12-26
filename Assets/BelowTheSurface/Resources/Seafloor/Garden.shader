@@ -115,6 +115,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 o.tint = v.tint;
                 return o;
             }
+            float4 _PelagicWeather;
             half4 Frag(Varyings i) : SV_Target
             {
                 float3 p = i.world;
@@ -234,6 +235,17 @@ Shader "BelowTheSurface/Tidal Garden"
                 float det = dot(dx,rx);
                 float3 slope = (rx*ddx(relief)+ry*ddy(relief))*sign(det)/max(abs(det),1e-7);
                 n = normalize(n - slope * (deep*nearby*.034 / (1+.075*length(slope))));
+                if (_PelagicWeather.x>.001)
+                {
+                    // Broken blue glaze in recesses, white rime on upward-facing ledges.
+                    float2 frostUV = p.xz + p.y * float2(.37,.81);
+                    float brush = sin(frostUV.x*2.4+sin(frostUV.y*4.3))*.12 + relief*.32;
+                    float coat = saturate(.62+.37*n.y+brush);
+                    float crust = smoothstep(.57,.76,coat);
+                    half3 frozen = lerp(albedo*half3(.26,.68,1.04)+half3(.04,.18,.25),
+                        half3(.64,.86,.99)*(.87+brush*.61)+albedo*.19,crust);
+                    albedo=lerp(albedo,frozen,_PelagicWeather.x*(.39+.53*coat));
+                }
                 float diffuse = .35+.65*saturate(dot(n,normalize(float3(.42,.8,.35))));
                 // Local material fill is independent of sunlight and sky shafts.
                 float pigmentLight = _BTS_WaterColumn.w>.5 ? max(.018,_BTS_WaterColumn.x) : light;

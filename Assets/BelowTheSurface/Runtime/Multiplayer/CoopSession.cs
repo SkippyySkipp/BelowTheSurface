@@ -14,9 +14,9 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 47 : lanGuest || lan != null ? 42 : 36;
+        private int Version => steam ? 52 : lanGuest || lan != null ? 46 : 40;
         private bool Race => steam && steam.Mode==SteamDiveLobby.Voyage.Competitive;
-        private int Seats => Race ? 1 : 3;
+        private int Seats => Race ? 1 : Capacity;
         internal const int Capacity = 6;
         private int SessionLimit=>steam ? steam.Limit : Capacity;
         internal const float MovementStep = 1f / 30f;
@@ -45,12 +45,14 @@ namespace BelowTheSurface.Multiplayer
         private sealed class Diver
         {
             public SpeechPlayer Speech;
-            public byte tool,swing;
+            public byte tool,swing,remoteForge;
             public Vector3 tip,aim;
-            public float nextSwing,nextKit,returnAt,remaining;
+            public float nextSwing,returnAt,remaining;
             public bool counted,due,knifeInFlight;
             internal byte alarm;
             internal bool concealed;
+            internal float coverCheck,noiseCheck,flushedUntil;
+            internal bool underRock;
             internal float checkBiteAt, biteUntil, nextCry;
             internal float suspicion,hiddenTime,claimTime,grace,unseenFor;
             internal Vector3 lastSeen;
@@ -209,6 +211,11 @@ namespace BelowTheSurface.Multiplayer
                 serverName="LAN";
                 openPanelNextFrame=true;
             }
+            else if (DiveDisplay.SaveSlot == 0)
+            {
+                // Direct solo and Steam Save 1 share a slot number, never a vessel.
+                boat.LoadHold(DiveDisplay.SlotRoot(0)+".solo.inventory");
+            }
             else if (DiveDisplay.SaveSlot > 0)
             {
                 boat.LoadHold(InventoryKey);
@@ -229,7 +236,11 @@ namespace BelowTheSurface.Multiplayer
 
         private void Start()
         {
-            if (primary != null && !local.Motor.Replica) primary.Moor();
+            if (primary != null && !local.Motor.Replica)
+            {
+                primary.Moor();
+                if (primary.boat.ResumedRoute) local.Motor.Board(CrewSpawn(primary.boat,0));
+            }
             if (!server && !PlayerHost && !steam && !lanGuest && !betaSession && socket==null && DiveDisplay.SaveSlot<=0)
                 RestoreLocalInventory();
         }
@@ -239,6 +250,7 @@ namespace BelowTheSurface.Multiplayer
         private void RegisterLocalHost(string identity)
         {
             local.Profile.UseLegacyCargo();
+            local.Profile.SuitPurchased=ShareSuit;
             peers.Add(1, new Peer { Diver = local, Seat = 0, Identity = identity });
             observers.Add(local.Motor.View);
             school.OnlineObservers = observers;
@@ -259,6 +271,7 @@ namespace BelowTheSurface.Multiplayer
             diver.Inventory.Changed += () => SaveInventory(diver,key);
             var kit=diver.Profile.Expedition;
             diver.Inventory.ReconcileWeapons(kit.knife,kit.spear);
+            diver.Inventory.ReconcileKits(diver.Profile);
         }
 
         private static void SaveInventory(Diver diver,string key)
@@ -305,9 +318,15 @@ namespace BelowTheSurface.Multiplayer
             {
                 if (!server && peers.Count == 0) peers.Add(1, new Peer { Diver = local });
                 UpdateCrews();
+                if (Time.unscaledTime >= nextRouteSave)
+                {
+                    nextRouteSave = Time.unscaledTime + 15;
+                    CheckpointFleet();
+                }
                 SimulateWeather();
                 SimulateTools();
                 SimulateLegends();
+                SimulateReef();
                 SimulateDive();
                 SimulateTides();
                 SimulateMigration();
@@ -320,7 +339,9 @@ namespace BelowTheSurface.Multiplayer
                 DisplayTools();
                 DisplayDive();
                 DisplayMigration();
+                DisplayCetaceans();
                 DisplayLegends();
+                DisplayReef();
                 DisplayTide();
                 if (Race) UpdateStandings();
             }
@@ -332,6 +353,47 @@ namespace BelowTheSurface.Multiplayer
             }
         }
 
+        Cetaceans cetaceans;
+        void DisplayCetaceans()
+        {
+            var sea=OceanRenderer.Active;
+            if(!sea || !sea.HasFloor || !local.Motor.View ||
+                SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var eye=local.Motor.View.position;
+            float water=sea.Settings.waterLevel;
+            float clear=Mathf.InverseLerp(.72f,.18f,sea.Climate.winter)*
+                Mathf.InverseLerp(43,20,water-eye.y);
+            if(clear<=0)return;
+            cetaceans??=new Cetaceans();
+            for(int n=0;n<=LastBoat;n++)
+            {
+                Vector3 centre=CrewFor(n).hull.position;
+                if((eye-centre).sqrMagnitude>172*172) continue;
+                // Choose the same interested swimmer on each machine, even when
+                // a guest is viewing another boat. No new per-frame messages.
+                int selected=int.MaxValue;
+                Vector3? visitor=null;
+                void Consider(int id,Vector3 p,bool swimming)
+                {
+                    if(!swimming || id>=selected || water-p.y>14 || (p-centre).sqrMagnitude>38*38) return;
+                    visitor=p;
+                    selected=id;
+                }
+                if(school.Replica && world?.divers!=null)
+                {
+                    foreach(var d in world.divers)
+                        if(d.crew==n && d.health>0)Consider(d.id,d.point,d.swimming);
+                }
+                else foreach(var pair in peers)
+                {
+                    var d=pair.Value.Diver;
+                    if(pair.Value.Seat/Seats==n && !d.Health.IsDead)
+                        Consider(pair.Key,d.Motor.PhysicsPoint,d.Motor.IsSwimming);
+                }
+                cetaceans.Passage(sea,n,centre,eye,visitor,clear);
+            }
+        }
+
         private void OnDestroy()
         {
             StopAuthority();
@@ -339,10 +401,12 @@ namespace BelowTheSurface.Multiplayer
             ClearAtmosphere();
             ClearSoundings();
             if(school) { school.BiteLure=null; school.Distress=null; }
+            DisposeReef();
             DisposeStorms();
             tideArt?.Dispose();
             giant?.Dispose();
             legendArt?.Dispose();
+            cetaceans?.Dispose();
             ReleaseContact();
             if (foam) Destroy(foam);
             if (anglerScare) Destroy(anglerScare);
@@ -364,6 +428,10 @@ namespace BelowTheSurface.Multiplayer
             GameObject root = Instantiate(local.Root, inactiveRoot);
             root.name = $"Diver {seat + 1}";
             var motor = root.GetComponent<BoatTestPlayer>();
+            // The template is the live player. Never bake a host camera lean or
+            // cinematic offset into the guest's neutral eye when Awake runs.
+            if(motor.View && motor.View.IsChildOf(root.transform) && local.Motor.View.parent)
+                motor.View.localPosition=local.Motor.View.parent.InverseTransformPoint(local.Motor.StationEye);
             var diver = new Diver(motor);
             motor.ServerControlled = simulated;
             motor.Replica = !simulated;
@@ -390,6 +458,7 @@ namespace BelowTheSurface.Multiplayer
             root.transform.SetPositionAndRotation(spawn.position, Quaternion.Euler(0, spawn.eulerAngles.y, 0));
             root.GetComponent<PlayerDeathController>().SetSpawn(spawn);
             diver.Interaction.SetBoardingPoint(spawn);
+            BindOtherDeck(diver);
             root.GetComponent<CharacterController>().enabled = simulated;
             root.SetActive(true);
             root.transform.SetParent(null, true);

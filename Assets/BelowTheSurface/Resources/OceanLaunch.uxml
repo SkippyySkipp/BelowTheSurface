@@ -16,7 +16,7 @@
         </ui:VisualElement>
         <ui:VisualElement name="launch-card" class="glass">
             <ui:VisualElement name="phase">
-                <ui:Label name="activity" text="Preparing your crew"/>
+                <ui:Label name="activity" text="Getting ready"/>
                 <ui:Label name="completion"/>
             </ui:VisualElement>
             <ui:VisualElement name="voyage-track">

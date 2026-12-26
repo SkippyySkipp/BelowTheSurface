@@ -5,8 +5,16 @@ from scipy.ndimage import gaussian_filter as blur,zoom
 from PIL import Image
 out=Path(__file__).resolve().parents[2]/'Assets/BelowTheSurface/Resources/Discoveries'
 out.mkdir(parents=True,exist_ok=True)
-rng=np.random.default_rng(924)
+import sys
+palace='--palace' in sys.argv
+court=palace or '--court' in sys.argv
+if court:
+    out=Path(__file__).resolve().parent/('Palace' if palace else 'Nacre')
+    out.mkdir(exist_ok=True)
+rng=np.random.default_rng(3103 if court else 924)
 palette='995332 c48b52 256567 43322b 858879 b6b394 466765 eab350 384d57 bf6035 a9bcb3 183541 dbbf92 36b8bb 71ffe3 ffb04f'.split()
+if court: palette='713f30 b57443 166063 39364b 426072 99a99c 287775 f2ac52 23384c 9b5531 ebd6a3 181e3a c9ad91 56bcc4 70ffe5 ef8edf'.split()
+if palace: palette='ed724d 699342 186363 2d6948 405662 a2afa4 2f7470 d7a351 cb4261 9b5531 c58f48 172632 d3af70 56bcc4 70ffe5 ef8edf'.split()
 n=1024
 def noise(k):return zoom(rng.standard_normal((k,k)).astype('f'),n/k,order=1)
 def clip(a):return np.clip(a,0,1)
@@ -21,7 +29,22 @@ for i,key in enumerate(palette):
     patina=clip(-p*.7+f*.22+grain*.1-.48+clip(y*4-3)*.5)
     height=1.7*p+.45*f+.18*grain-6*lip**2
     shade=9*p+5*f+3*grain+lip*26+wear*14+(1-y)*12
-    if i<4:
+    if palace and i in (0,8):
+        # Coral corallites surrounded by fluted septa, over mineral pitting.
+        u=(x*12+.15*p)%1-.5
+        v=(y*9+.22*f)%1-.5
+        dist=np.hypot(u,v)
+        ribs=np.sin(11*np.arctan2(v,u))
+        ridge=clip(1-abs(dist-.21)*10)*(1+.22*ribs)
+        height+=ridge*3-clip(1-dist*6)*4
+        shade+=ridge*25-clip(1-dist*6)*55+x*35
+        patina*=.2
+    elif palace and i in (1,3):
+        veins=np.cos(43*x+abs(y-.5)*14+p)
+        keel=clip(1-abs(y-.5)*13)
+        height+=veins*.6+keel*4
+        shade+=veins*12+keel*20+(x-.5)*42
+    elif i<4:
         v= y+.022*np.sin(9*x+23*y)+.009*p+.002*f
         for a,b in [(.26,.54),(.82,.19)]:
             d=np.hypot((x-a)*.52,(y-b))
@@ -53,6 +76,16 @@ for i,key in enumerate(palette):
     else:
         shade+=16*np.sin(11*x+y*3)+np.cos(31*x-y*11)*6+np.maximum(0,.6-y)*65
         height+=.6*np.sin(31*x-y*11)
+    if court and i in (4,5,7,10,13,14,15):
+        a=x*6
+        vein=abs((y*10+.38*np.cos(6.283*a)+.04*p)%1-.5)
+        groove=clip(1-vein*11)
+        height-=groove*(1.7 if i==7 else 3)
+        shade-=groove*24
+        if i>=13:
+            veins=clip(1-abs(y-.5)*32)
+            height+=veins*4
+            shade+=veins*33
     # Orthographic high-to-low projection. Integrate occlusion at three scales.
     gy,gx=np.gradient(height)
     normal=np.stack((-gx,gy,np.ones_like(gx)),axis=-1)
@@ -66,6 +99,12 @@ for i,key in enumerate(palette):
     rgb*=1-.45*occlusion[...,None]
     light=rgb*([.04,.58,1,1][i-12] if i>=13 else 0)
     surf=np.stack([np.full_like(p,119 if 7<=i<=11 else 0),240-occlusion*158,85+8*f],axis=-1)
+    if court:
+        # Unity metallic R, AO G, roughness B and smoothness A.
+        gloss=clip((.69 if i in (7,10,14,15) else .4 if i in (2,6,8,13) else .23)+.055*f-.21*patina-.15*occlusion)
+        surf=np.concatenate([surf[:,:,:2],(255*(1-gloss))[:,:,None],(255*gloss)[:,:,None]],axis=2)
+        if palace and i==8:surf[:,:,0]=0
+        if i==0: maps['Surface']=Image.new('RGBA',(2048,2048))
     for name,data in zip(maps,[rgb,127.5*(normal+1),light,surf]):
         img=Image.fromarray(np.clip(data,0,255).astype('uint8')).resize((512,512),Image.Resampling.LANCZOS)
         maps[name].paste(img,(i%4*512,(3-i//4)*512))

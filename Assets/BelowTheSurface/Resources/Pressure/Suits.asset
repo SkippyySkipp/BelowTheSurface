@@ -15,7 +15,7 @@ MonoBehaviour:
   suits:
   - id: skiff
     displayName: Skiff
-    description: Oilskin canvas, twin tanks and a brass helmet with a glowing grille.
+    description: Two tanks and a shiny helmet that lights up.
     tier: 1
     requiredLevel: 1
     requiredBoatTier: 1
@@ -31,7 +31,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 5dd97b1ae20974c419fe1883facdfa75, type: 3}
   - id: breakwater
     displayName: Sovereign
-    description: Amber lamp, navy canvas and luminous twin tanks.
+    description: A yellow light and two glowing tanks.
     tier: 2
     requiredLevel: 4
     requiredBoatTier: 1
@@ -47,7 +47,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: a3db6459b6b84d2fbfeec30e87ac100d, type: 3}
   - id: hadal
     displayName: Eclipse
-    description: Sea-glass helm, twin reservoirs and reinforced joints.
+    description: A green glass helmet and two tanks.
     tier: 3
     requiredLevel: 9
     requiredBoatTier: 1
@@ -63,7 +63,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 78af398fa79842c3b89980791f46ef6d, type: 3}
   - id: hadal_prism
     displayName: Oracle
-    description: Azure lenses, a tide crest and a gold pressure compensator.
+    description: Blue goggles with a wave and gold trim.
     tier: 4
     requiredLevel: 16
     requiredBoatTier: 1
@@ -79,7 +79,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 3410789c479f4e3c9a585d718037f54f, type: 3}
   - id: hadal_caldera
     displayName: Furnace
-    description: Insulated violet mantle with gold-edged ceramic guards.
+    description: A warm purple suit with gold edges.
     tier: 5
     requiredLevel: 25
     requiredBoatTier: 2
@@ -95,7 +95,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: f8edc0837e91415b9ea85dc87277e827, type: 3}
   - id: hadal_temple
     displayName: Prism
-    description: Crystal crown, amethyst seals and powered ballast.
+    description: A crystal crown and purple gems.
     tier: 6
     requiredLevel: 36
     requiredBoatTier: 2
@@ -111,7 +111,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: d936c3fb130d4852a73d168826feb6a1, type: 3}
   - id: hadal_maw
     displayName: Hadal
-    description: Violet winged helm and a closed oxygen loop.
+    description: A purple helmet with wings. The suit reuses air.
     tier: 7
     requiredLevel: 47
     requiredBoatTier: 2
@@ -127,7 +127,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: sovereign
     displayName: Breakwater
-    description: Crimson fins, three luminous tanks and an efficient oxygen loop.
+    description: Red fins and three glowing tanks. Air lasts longer.
     tier: 8
     requiredLevel: 59
     requiredBoatTier: 2
@@ -143,7 +143,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_reefguard
     displayName: Reefguard
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 10.
+    description: Glowing air tanks. Opens path 10.
     tier: 9
     requiredLevel: 65
     requiredBoatTier: 3
@@ -159,7 +159,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_tempest
     displayName: Tempest
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 11.
+    description: Glowing air tanks. Opens path 11.
     tier: 10
     requiredLevel: 70
     requiredBoatTier: 3
@@ -175,7 +175,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_selkie
     displayName: Selkie
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 12.
+    description: Glowing air tanks. Opens path 12.
     tier: 11
     requiredLevel: 75
     requiredBoatTier: 4
@@ -191,7 +191,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_moonstone
     displayName: Moonstone
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 13.
+    description: Glowing air tanks. Opens path 13.
     tier: 12
     requiredLevel: 80
     requiredBoatTier: 4
@@ -207,7 +207,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_sundiver
     displayName: Sundiver
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 14.
+    description: Glowing air tanks. Opens path 14.
     tier: 13
     requiredLevel: 85
     requiredBoatTier: 5
@@ -223,7 +223,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_kestrel
     displayName: Kestrel
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 15.
+    description: Glowing air tanks. Opens path 15.
     tier: 14
     requiredLevel: 90
     requiredBoatTier: 5
@@ -239,7 +239,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_borealis
     displayName: Borealis
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 16.
+    description: Glowing air tanks. Opens path 16.
     tier: 15
     requiredLevel: 95
     requiredBoatTier: 6
@@ -255,7 +255,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_quicksilver
     displayName: Quicksilver
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 17.
+    description: Glowing air tanks. Opens path 17.
     tier: 16
     requiredLevel: 100
     requiredBoatTier: 6
@@ -271,7 +271,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_ghostlight
     displayName: Ghostlight
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 18.
+    description: Glowing air tanks. Opens path 18.
     tier: 17
     requiredLevel: 105
     requiredBoatTier: 7
@@ -287,7 +287,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_eclipsewing
     displayName: Eclipsewing
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 19.
+    description: Glowing air tanks. Opens path 19.
     tier: 18
     requiredLevel: 110
     requiredBoatTier: 7
@@ -303,7 +303,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_thunderhead
     displayName: Thunderhead
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 20.
+    description: Glowing air tanks. Opens path 20.
     tier: 19
     requiredLevel: 115
     requiredBoatTier: 8
@@ -319,7 +319,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_siren
     displayName: Siren
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 21.
+    description: Glowing air tanks. Opens path 21.
     tier: 20
     requiredLevel: 120
     requiredBoatTier: 8
@@ -335,7 +335,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_songbird
     displayName: Songbird
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 22.
+    description: Glowing air tanks. Opens path 22.
     tier: 21
     requiredLevel: 125
     requiredBoatTier: 9
@@ -351,7 +351,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_dreadnought
     displayName: Dreadnought
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 23.
+    description: Glowing air tanks. Opens path 23.
     tier: 22
     requiredLevel: 130
     requiredBoatTier: 9
@@ -367,7 +367,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_heatwave
     displayName: Heatwave
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 24.
+    description: Glowing air tanks. Opens path 24.
     tier: 23
     requiredLevel: 135
     requiredBoatTier: 10
@@ -383,7 +383,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_riptide
     displayName: Riptide
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 25.
+    description: Glowing air tanks. Opens path 25.
     tier: 24
     requiredLevel: 140
     requiredBoatTier: 10
@@ -399,7 +399,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_leviathan
     displayName: Leviathan
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 26.
+    description: Glowing air tanks. Opens path 26.
     tier: 25
     requiredLevel: 145
     requiredBoatTier: 11
@@ -415,7 +415,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_starforge
     displayName: Starforge
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 27.
+    description: Glowing air tanks. Opens path 27.
     tier: 26
     requiredLevel: 150
     requiredBoatTier: 11
@@ -431,7 +431,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_halcyon
     displayName: Halcyon
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 28.
+    description: Glowing air tanks. Opens path 28.
     tier: 27
     requiredLevel: 155
     requiredBoatTier: 12
@@ -447,7 +447,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_lightspear
     displayName: Lightspear
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 29.
+    description: Glowing air tanks. Opens path 29.
     tier: 28
     requiredLevel: 160
     requiredBoatTier: 12
@@ -463,7 +463,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_aftershock
     displayName: Aftershock
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 30.
+    description: Glowing air tanks. Opens path 30.
     tier: 29
     requiredLevel: 165
     requiredBoatTier: 13
@@ -479,7 +479,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_blackout
     displayName: Blackout
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 31.
+    description: Glowing air tanks. Opens path 31.
     tier: 30
     requiredLevel: 170
     requiredBoatTier: 13
@@ -495,7 +495,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_hellfire
     displayName: Hellfire
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 32.
+    description: Glowing air tanks. Opens path 32.
     tier: 31
     requiredLevel: 175
     requiredBoatTier: 14
@@ -511,7 +511,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_frostbite
     displayName: Frostbite
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 33.
+    description: Glowing air tanks. Opens path 33.
     tier: 32
     requiredLevel: 180
     requiredBoatTier: 14
@@ -527,7 +527,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_darkstar
     displayName: Darkstar
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 34.
+    description: Glowing air tanks. Opens path 34.
     tier: 33
     requiredLevel: 185
     requiredBoatTier: 15
@@ -543,7 +543,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_redshift
     displayName: Redshift
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 35.
+    description: Glowing air tanks. Opens path 35.
     tier: 34
     requiredLevel: 190
     requiredBoatTier: 15
@@ -559,7 +559,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_supernova
     displayName: Supernova
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 36.
+    description: Glowing air tanks. Opens path 36.
     tier: 35
     requiredLevel: 195
     requiredBoatTier: 16
@@ -575,7 +575,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_singularity
     displayName: Singularity
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 37.
+    description: Glowing air tanks. Opens path 37.
     tier: 36
     requiredLevel: 200
     requiredBoatTier: 16
@@ -591,7 +591,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 889a70e5ea7ccf84f9d78466da286619, type: 3}
   - id: voyage_nightfall
     displayName: Nightfall
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 38.
+    description: Glowing air tanks. Opens path 38.
     tier: 37
     requiredLevel: 205
     requiredBoatTier: 17
@@ -607,7 +607,7 @@ MonoBehaviour:
     icon: {fileID: 2800000, guid: 176c5e048edbb8b4682a2aa1f850b723, type: 3}
   - id: voyage_stormlord
     displayName: Stormlord
-    description: Pressure-balanced mantle with illuminated reserves. Opens passage 39.
+    description: Glowing air tanks. Opens path 39.
     tier: 38
     requiredLevel: 210
     requiredBoatTier: 17

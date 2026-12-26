@@ -444,6 +444,13 @@ namespace BelowTheSurface.Ocean
             Shader.SetGlobalVector(DiverLightColor, new Vector4(.55f, .8f, 1f, 0) * (diverLightStrength * fade));
         }
 
+        // Scale by existing brightness so the abyss stays dark and visibility stays unchanged.
+        static Color WinterLight(Color color, float frost)
+        {
+            float peak = color.maxColorComponent;
+            return Color.Lerp(color, new Color(.33f * peak, .69f * peak, 1.42f * peak, color.a), frost * .94f);
+        }
+
         private void LateUpdate()
         {
             if (viewer == null && Camera.main != null)
@@ -477,6 +484,7 @@ namespace BelowTheSurface.Ocean
 
                 RenderSettings.ambientMode = AmbientMode.Flat;
                 RenderSettings.ambientLight = Color.Lerp(settings.underwaterAmbient, settings.deepFogColor, depth01);
+                float frost = ocean && !cabinAir ? ocean.Climate.winter : 0;
                 if (ocean && ocean.HasFloor)
                 {
                     float t = ocean.Biomes.Blend(settings.waterLevel-viewer.position.y,out var a,out var b);
@@ -484,13 +492,19 @@ namespace BelowTheSurface.Ocean
                     RenderSettings.fogDensity = Mathf.Min(maximumFog,Mathf.Lerp(a.density,b.density,t));
                     RenderSettings.ambientLight = Color.Lerp(a.ambient,b.ambient,t);
                     biomeParticles = Mathf.Lerp(a.particles,b.particles,t);
-                    Shader.SetGlobalColor("_BTS_Spores",Color.Lerp(a.plankton,b.plankton,t).linear);
-                    Shader.SetGlobalColor("_BTS_WaterTint",Color.Lerp(a.water,b.water,t).linear);
+                    Shader.SetGlobalColor("_BTS_Spores",Color.Lerp(Color.Lerp(a.plankton,b.plankton,t), new Color(.72f,.91f,1f), frost * .74f).linear);
+                    Shader.SetGlobalColor("_BTS_WaterTint",WinterLight(Color.Lerp(a.water,b.water,t), frost).linear);
                 }
                 if (sun != null)
                 {
                     sun.color = Color.Lerp(new Color(0.45f, 0.82f, 0.88f), new Color(0.08f, 0.24f, 0.33f), depth01);
                     sun.intensity = Mathf.Lerp(initialSunIntensity * 0.65f, initialSunIntensity * 0.08f, depth01);
+                }
+                if (frost > 0)
+                {
+                    RenderSettings.fogColor = WinterLight(RenderSettings.fogColor, frost);
+                    RenderSettings.ambientLight = WinterLight(RenderSettings.ambientLight, frost * .85f);
+                    if (sun) sun.color = Color.Lerp(sun.color, new Color(.69f,.86f,1f) * sun.color.maxColorComponent, frost * .85f);
                 }
             }
             else if (wasUnderwater)

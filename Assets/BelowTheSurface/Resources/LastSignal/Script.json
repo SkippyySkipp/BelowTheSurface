@@ -5,624 +5,681 @@
       "tier": 1,
       "cues": [
         {
-          "at": 25,
-          "until": 34.705882352941174,
+          "at": 2,
+          "until": 8,
           "speaker": "Father",
-          "text": "The ocean has a way of making our problems feel small."
+          "text": "Remember the first knot I taught you?"
         },
         {
-          "at": 34.705882352941174,
-          "until": 46.705882352941174,
+          "at": 8,
+          "until": 15,
           "speaker": "Father",
-          "text": "Every time you think you understand it, it shows you something new."
+          "text": "You tied it backwards. I still use it."
         },
         {
-          "at": 46.705882352941174,
-          "until": 55.0,
+          "at": 15,
+          "until": 21.5,
           "speaker": "Father",
-          "text": "Promise me you\u2019ll never stop asking questions."
+          "text": "See that red light out there?"
         },
         {
-          "at": 55,
-          "until": 60.609756097560975,
+          "at": 22,
+          "until": 29,
           "speaker": "Father",
-          "text": "If you\u2019re reading this, I never made it home."
+          "text": "If I ever get lost, that's how you'll find me."
         },
         {
-          "at": 60.609756097560975,
-          "until": 68.41463414634146,
+          "at": 29,
+          "until": 35,
           "speaker": "Father",
-          "text": "I found something beneath these waters that I couldn\u2019t explain."
+          "text": "You can always ask me to turn back."
         },
         {
-          "at": 68.41463414634146,
-          "until": 75.73170731707316,
+          "at": 37,
+          "until": 45,
           "speaker": "Father",
-          "text": "I thought I would be back before you ever had to read this."
+          "text": "If you're reading this, I never made it home."
         },
         {
-          "at": 75.73170731707316,
-          "until": 77.07317073170731,
+          "at": 46,
+          "until": 53,
           "speaker": "Father",
-          "text": "I\u2019m sorry."
+          "text": "I followed a light below the seabed."
         },
         {
-          "at": 77.07317073170731,
-          "until": 84.99999999999999,
+          "at": 54,
+          "until": 61,
           "speaker": "Father",
-          "text": "Whatever you choose to do, don\u2019t let fear decide how far you go."
+          "text": "I thought I'd be back before you woke up."
         },
         {
-          "at": 85,
-          "until": 91.96428571428571,
+          "at": 61,
+          "until": 68,
           "speaker": "Father",
-          "text": "Start with what you have."
+          "text": "Now it's calling me on our old frequency."
         },
         {
-          "at": 91.96428571428571,
-          "until": 95.98214285714285,
+          "at": 69,
+          "until": 78,
           "speaker": "Father",
-          "text": "Learn the sea."
+          "text": "Whatever you find out there, promise me you'll come home, kiddo."
         },
         {
-          "at": 95.98214285714285,
-          "until": 99.19642857142856,
-          "speaker": "Father",
-          "text": "Respect it."
-        },
-        {
-          "at": 99.19642857142856,
-          "until": 114.99999999999999,
-          "speaker": "Father",
-          "text": "And remember, coming home matters more than any discovery."
-        },
-        {
-          "at": 135,
-          "until": 143.90625,
+          "at": 80,
+          "until": 87,
           "speaker": "Expedition",
-          "text": "Collect fish and sell your catch to fund the expedition."
-        },
-        {
-          "at": 143.90625,
-          "until": 150.0,
-          "speaker": "Expedition",
-          "text": "Discover what happened to your father."
+          "text": "Find the red distress beacon."
         }
       ],
-      "duration": 150
+      "duration": 87,
+      "shots": [
+        {
+          "at": 0,
+          "source": 6
+        },
+        {
+          "at": 7,
+          "source": 25
+        },
+        {
+          "at": 36,
+          "source": 55
+        },
+        {
+          "at": 46,
+          "source": 67
+        },
+        {
+          "at": 54,
+          "source": 78
+        },
+        {
+          "at": 61,
+          "source": 85
+        },
+        {
+          "at": 68,
+          "source": 115
+        },
+        {
+          "at": 80,
+          "source": 135
+        }
+      ]
     },
     {
       "id": "signal",
       "tier": 4,
       "cues": [
         {
-          "at": 20,
-          "until": 24.528301886792452,
+          "at": 2,
+          "until": 8,
           "speaker": "Meridian",
-          "text": "This is expedition vessel Meridian."
+          "text": "Mayday. This is the Meridian."
         },
         {
-          "at": 24.528301886792452,
-          "until": 27.169811320754715,
-          "speaker": "Meridian",
-          "text": "Is anyone receiving?"
-        },
-        {
-          "at": 27.169811320754715,
-          "until": 31.698113207547166,
-          "speaker": "Meridian",
-          "text": "I\u2019ve lost contact with the surface."
-        },
-        {
-          "at": 31.698113207547166,
-          "until": 40.0,
-          "speaker": "Meridian",
-          "text": "My instruments are giving me readings that shouldn\u2019t be possible."
-        },
-        {
-          "at": 40,
-          "until": 42.622950819672134,
+          "at": 8,
+          "until": 14,
           "speaker": "Father",
-          "text": "If this reaches home..."
+          "text": "Can anyone hear me?"
         },
         {
-          "at": 42.622950819672134,
-          "until": 47.54098360655738,
+          "at": 15,
+          "until": 22,
           "speaker": "Father",
-          "text": "tell my family I\u2019m still trying to get back."
+          "text": "The depth gauge says we're on the bottom."
         },
         {
-          "at": 47.54098360655738,
-          "until": 56.39344262295083,
+          "at": 22,
+          "until": 30,
           "speaker": "Father",
-          "text": "I found a way through the lower layers, but the water changes the deeper you go."
+          "text": "I can see the ship's shadow falling away below us."
         },
         {
-          "at": 56.39344262295083,
-          "until": 60.00000000000001,
+          "at": 30.5,
+          "until": 38,
           "speaker": "Father",
-          "text": "My equipment can barely hold up."
+          "text": "I'm sealing the recorder in the bow. Look for the amber lamp."
         },
         {
-          "at": 60,
-          "until": 68.0,
-          "speaker": "Father",
-          "text": "I\u2019m leaving a record aboard the Meridian."
-        },
-        {
-          "at": 68.0,
-          "until": 73.71428571428571,
-          "speaker": "Father",
-          "text": "Follow the expedition beacon."
-        },
-        {
-          "at": 73.71428571428571,
-          "until": 80.0,
-          "speaker": "Father",
-          "text": "Please, if anyone can hear me..."
-        },
-        {
-          "at": 80,
-          "until": 90.0,
+          "at": 39,
+          "until": 46,
           "speaker": "Expedition",
-          "text": "Reach the next depth region and locate the Meridian\u2019s signal."
+          "text": "Find the recorder in the broken bow."
         }
       ],
-      "duration": 90
+      "duration": 46,
+      "site": "Red beacon",
+      "action": "Recover beacon",
+      "transmission": "Meridian calling. Does anybody hear me? My little red beacon's still out there. Find it.",
+      "clues": [
+        {
+          "name": "Hull tag",
+          "text": "MERIDIAN, port side. The torn eyelet still holds a strip of red cable."
+        },
+        {
+          "name": "Distress log",
+          "text": "Dad cut the beacon loose before the ship went down. Follow the red flash."
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "source": 12
+        },
+        {
+          "at": 6,
+          "source": 18
+        },
+        {
+          "at": 13,
+          "source": 31
+        },
+        {
+          "at": 20,
+          "source": 43
+        },
+        {
+          "at": 27,
+          "source": 60
+        },
+        {
+          "at": 35,
+          "source": 74
+        },
+        {
+          "at": 39,
+          "source": 80
+        }
+      ]
     },
     {
       "id": "wreckage",
-      "tier": 8,
+      "tier": 19,
       "cues": [
         {
-          "at": 50,
-          "until": 53.10344827586207,
+          "at": 2,
+          "until": 9,
           "speaker": "Father",
-          "text": "Expedition log, day nineteen."
+          "text": "Day nineteen. I played the spare tape."
         },
         {
-          "at": 53.10344827586207,
-          "until": 59.724137931034484,
+          "at": 9,
+          "until": 16,
           "speaker": "Father",
-          "text": "We passed the depth where our instruments predicted the seabed."
+          "text": "There's a recording on it dated tomorrow."
         },
         {
-          "at": 59.724137931034484,
-          "until": 61.689655172413794,
+          "at": 17,
+          "until": 22,
           "speaker": "Father",
-          "text": "There was nothing."
+          "text": "It's my voice. Listen."
         },
         {
-          "at": 61.689655172413794,
-          "until": 63.758620689655174,
-          "speaker": "Father",
-          "text": "Just another layer."
+          "at": 23,
+          "until": 30,
+          "speaker": "Recorder",
+          "text": "Leave the ship. Take the suit. Follow the light."
         },
         {
-          "at": 63.758620689655174,
-          "until": 74.51724137931035,
+          "at": 31,
+          "until": 36.5,
           "speaker": "Father",
-          "text": "The water is behaving differently, and the pressure readings no longer agree with the density readings."
+          "text": "I haven't recorded that yet."
         },
         {
-          "at": 74.51724137931035,
-          "until": 80.0,
+          "at": 37,
+          "until": 43,
           "speaker": "Father",
-          "text": "We found a material that seems to resist the effect."
+          "text": "There it is. Right under the hull."
         },
         {
-          "at": 80,
-          "until": 84.06976744186046,
-          "speaker": "Father",
-          "text": "The Meridian can\u2019t go any farther."
-        },
-        {
-          "at": 84.06976744186046,
-          "until": 91.3953488372093,
-          "speaker": "Father",
-          "text": "I\u2019m leaving the ship behind and continuing in a modified suit."
-        },
-        {
-          "at": 91.3953488372093,
-          "until": 98.95348837209302,
-          "speaker": "Father",
-          "text": "If someone finds this, don\u2019t follow without the right equipment."
-        },
-        {
-          "at": 98.95348837209302,
-          "until": 101.9767441860465,
-          "speaker": "Father",
-          "text": "There\u2019s a light below us."
-        },
-        {
-          "at": 101.9767441860465,
-          "until": 104.99999999999999,
-          "speaker": "Father",
-          "text": "I think it\u2019s a structure."
-        },
-        {
-          "at": 105,
-          "until": 120.0,
+          "at": 43,
+          "until": 50,
           "speaker": "Expedition",
-          "text": "Upgrade your equipment and investigate the source of the light."
+          "text": "Dive to the light and scan its source."
         }
       ],
-      "duration": 120
+      "duration": 50,
+      "site": "Meridian wreck",
+      "action": "Salvage recorder",
+      "transmission": "I left the recorder in the wreck. Look for the broken bow. The light's still on.",
+      "clues": [
+        {
+          "name": "Cargo manifest",
+          "text": "One sealed voice recorder. Dad crossed out the bridge and wrote BOW."
+        },
+        {
+          "name": "Deck log",
+          "text": "The bow broke away first. Look for the amber lamp on the rail."
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "source": 6
+        },
+        {
+          "at": 8,
+          "source": 17
+        },
+        {
+          "at": 16,
+          "source": 37
+        },
+        {
+          "at": 23,
+          "source": 52
+        },
+        {
+          "at": 31,
+          "source": 68
+        },
+        {
+          "at": 37,
+          "source": 83
+        },
+        {
+          "at": 43,
+          "source": 105
+        }
+      ]
     },
     {
       "id": "beyond_science",
-      "tier": 12,
+      "tier": 28,
       "cues": [
         {
-          "at": 50,
-          "until": 53.099173553719005,
+          "at": 2,
+          "until": 8,
           "speaker": "Father",
-          "text": "It isn\u2019t a natural formation."
+          "text": "Someone built this ring."
         },
         {
-          "at": 53.099173553719005,
-          "until": 59.607438016528924,
+          "at": 9,
+          "until": 15,
           "speaker": "Father",
-          "text": "Whoever built this understood the ocean in ways we never have."
+          "text": "I tapped the glass. Two short, one long."
         },
         {
-          "at": 59.607438016528924,
-          "until": 65.59917355371901,
+          "at": 15,
+          "until": 22,
           "speaker": "Father",
-          "text": "The material changes the behavior of the water around it."
+          "text": "The same way I used to knock on your door."
         },
         {
-          "at": 65.59917355371901,
-          "until": 70.0413223140496,
+          "at": 23,
+          "until": 30,
           "speaker": "Father",
-          "text": "I\u2019ve adapted some of it into my equipment."
+          "text": "A second heartbeat came through my glove."
         },
         {
-          "at": 70.0413223140496,
-          "until": 75.00000000000001,
+          "at": 31,
+          "until": 38,
           "speaker": "Father",
-          "text": "It\u2019s the only reason I\u2019m still able to descend."
+          "text": "Try our knock at the relay. I'll know it's you."
         },
         {
-          "at": 75,
-          "until": 78.2512315270936,
-          "speaker": "Father",
-          "text": "There are more structures below."
-        },
-        {
-          "at": 78.2512315270936,
-          "until": 80.1231527093596,
-          "speaker": "Father",
-          "text": "They\u2019re connected."
-        },
-        {
-          "at": 80.1231527093596,
-          "until": 84.16256157635468,
-          "speaker": "Father",
-          "text": "I think I\u2019ve found a route through them."
-        },
-        {
-          "at": 84.16256157635468,
-          "until": 88.39901477832512,
-          "speaker": "Father",
-          "text": "If you\u2019re following my signal, keep going."
-        },
-        {
-          "at": 88.39901477832512,
-          "until": 89.97536945812809,
-          "speaker": "Father",
-          "text": "But be careful."
-        },
-        {
-          "at": 89.97536945812809,
-          "until": 95.0,
-          "speaker": "Father",
-          "text": "Nothing down here behaves quite the way it should."
-        },
-        {
-          "at": 95,
-          "until": 105.0,
+          "at": 39,
+          "until": 46,
           "speaker": "Expedition",
-          "text": "Reach the deeper layers using advanced diving equipment."
+          "text": "Find the relay and call your father."
         }
       ],
-      "duration": 105
+      "duration": 46,
+      "site": "The light below",
+      "action": "Scan the light",
+      "transmission": "Something just lit up beneath me. When I shut off my lamp... it kept my shadow.",
+      "clues": [
+        {
+          "name": "Lamp cell",
+          "text": "The cell is empty. Whatever made that light, it wasn't Dad's torch."
+        },
+        {
+          "name": "Survey trace",
+          "text": "The light pulses in time with a heartbeat. Scan the ring at its center."
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "source": 5
+        },
+        {
+          "at": 7,
+          "source": 18
+        },
+        {
+          "at": 14,
+          "source": 25
+        },
+        {
+          "at": 21,
+          "source": 50
+        },
+        {
+          "at": 29,
+          "source": 65
+        },
+        {
+          "at": 35,
+          "source": 83
+        },
+        {
+          "at": 39,
+          "source": 95
+        }
+      ]
     },
     {
       "id": "truth",
-      "tier": 16,
+      "tier": 34,
       "cues": [
         {
-          "at": 25,
-          "until": 25.95022624434389,
+          "at": 2,
+          "until": 9,
           "speaker": "Father",
-          "text": "Hello?"
+          "text": "Hello? I heard our knock through the wall."
         },
         {
-          "at": 25.95022624434389,
-          "until": 28.393665158371043,
+          "at": 9,
+          "until": 17,
           "speaker": "Father",
-          "text": "Is someone there?"
+          "text": "There's air in here. I've been living in the chamber."
         },
         {
-          "at": 28.393665158371043,
-          "until": 34.90950226244344,
+          "at": 18,
+          "until": 25,
           "speaker": "Father",
-          "text": "I\u2019ve been trying to reach the surface for days."
+          "text": "Wait. That's our old transmitter. Kiddo?"
         },
         {
-          "at": 34.90950226244344,
-          "until": 40.203619909502265,
+          "at": 26,
+          "until": 33,
           "speaker": "Father",
-          "text": "I found a chamber with breathable air."
+          "text": "I've been listening for you every night."
         },
         {
-          "at": 40.203619909502265,
-          "until": 45.09049773755656,
+          "at": 33,
+          "until": 40,
           "speaker": "Father",
-          "text": "The systems here are still running."
+          "text": "I can't get the hatch open from this side."
         },
         {
-          "at": 45.09049773755656,
-          "until": 55.0,
-          "speaker": "Father",
-          "text": "I can survive, but I can\u2019t get my suit through the upper layers anymore."
-        },
-        {
-          "at": 55,
-          "until": 56.20967741935484,
-          "speaker": "Father",
-          "text": "Wait."
-        },
-        {
-          "at": 56.20967741935484,
-          "until": 59.233870967741936,
-          "speaker": "Father",
-          "text": "That signal..."
-        },
-        {
-          "at": 59.233870967741936,
-          "until": 66.08870967741936,
-          "speaker": "Father",
-          "text": "that\u2019s my old boat\u2019s transmitter."
-        },
-        {
-          "at": 66.08870967741936,
-          "until": 69.31451612903226,
-          "speaker": "Father",
-          "text": "Who\u2019s using it?"
-        },
-        {
-          "at": 69.31451612903226,
-          "until": 71.93548387096774,
-          "speaker": "Father",
-          "text": "Is that you?"
-        },
-        {
-          "at": 71.93548387096774,
-          "until": 74.55645161290323,
-          "speaker": "Father",
-          "text": "It can\u2019t be."
-        },
-        {
-          "at": 74.55645161290323,
-          "until": 80.0,
-          "speaker": "Father",
-          "text": "How long have I been gone?"
-        },
-        {
-          "at": 80,
-          "until": 80.6140350877193,
-          "speaker": "Father",
-          "text": "Years?"
-        },
-        {
-          "at": 80.6140350877193,
-          "until": 80.96491228070175,
-          "speaker": "Father",
-          "text": "No."
-        },
-        {
-          "at": 80.96491228070175,
-          "until": 82.63157894736842,
-          "speaker": "Father",
-          "text": "That\u2019s impossible."
-        },
-        {
-          "at": 82.63157894736842,
-          "until": 85.08771929824562,
-          "speaker": "Father",
-          "text": "It\u2019s only been days for me."
-        },
-        {
-          "at": 85.08771929824562,
-          "until": 90.26315789473685,
-          "speaker": "Father",
-          "text": "Something down here is changing time as well as the water."
-        },
-        {
-          "at": 90.26315789473685,
-          "until": 94.82456140350878,
-          "speaker": "Father",
-          "text": "Listen, I\u2019m sending the chamber\u2019s beacon frequency."
-        },
-        {
-          "at": 94.82456140350878,
-          "until": 99.9122807017544,
-          "speaker": "Father",
-          "text": "You\u2019ve already come farther than I ever thought possible."
-        },
-        {
-          "at": 99.9122807017544,
-          "until": 105.00000000000001,
-          "speaker": "Father",
-          "text": "Just make sure your equipment can handle the final layer."
-        },
-        {
-          "at": 105,
-          "until": 107.65625,
-          "speaker": "Father",
-          "text": "I\u2019ll be waiting."
-        },
-        {
-          "at": 107.65625,
-          "until": 114.375,
-          "speaker": "Father",
-          "text": "And this time, we\u2019re coming home together."
-        },
-        {
-          "at": 114.375,
-          "until": 120.0,
+          "at": 41,
+          "until": 48,
           "speaker": "Expedition",
-          "text": "Reach the final expedition chamber."
+          "text": "Find the chamber and open the hatch."
         }
       ],
-      "duration": 120
+      "duration": 48,
+      "site": "Deep relay",
+      "action": "Send a pulse",
+      "transmission": "If you can hear this, send a pulse through the relay. I'll be listening.",
+      "clues": [
+        {
+          "name": "Sonar strip",
+          "text": "Two short echoes and one long. The same knock Dad used on my door."
+        },
+        {
+          "name": "Return signal",
+          "text": "The echoes came back before they were sent. Send our knock through the relay."
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "source": 6
+        },
+        {
+          "at": 6,
+          "source": 18
+        },
+        {
+          "at": 13,
+          "source": 42
+        },
+        {
+          "at": 20,
+          "source": 56
+        },
+        {
+          "at": 28,
+          "source": 70
+        },
+        {
+          "at": 35,
+          "source": 82
+        },
+        {
+          "at": 41,
+          "source": 105
+        }
+      ]
     },
     {
       "id": "finale",
-      "tier": 20,
+      "tier": 38,
       "cues": [
         {
-          "at": 35,
-          "until": 53.421052631578945,
+          "at": 2,
+          "until": 8,
           "speaker": "Father",
-          "text": "Someone actually made it..."
+          "text": "I heard the lock turn."
         },
         {
-          "at": 53.421052631578945,
-          "until": 60.0,
+          "at": 9,
+          "until": 15,
           "speaker": "Father",
-          "text": "It\u2019s you."
+          "text": "Please let it be you."
         },
         {
-          "at": 60,
-          "until": 70.9375,
+          "at": 16,
+          "until": 22,
           "speaker": "Father",
-          "text": "I thought I\u2019d never see you again."
+          "text": "I can see your light."
         },
         {
-          "at": 70.9375,
-          "until": 81.25,
+          "at": 23,
+          "until": 28,
           "speaker": "Father",
-          "text": "I\u2019m so sorry I left you waiting."
+          "text": "It's you."
         },
         {
-          "at": 81.25,
-          "until": 89.375,
+          "at": 30,
+          "until": 40,
           "speaker": "Father",
-          "text": "Look how far you\u2019ve come."
+          "text": "You still tie that knot backwards? Good. That's how I knew it was you."
         },
         {
-          "at": 89.375,
-          "until": 95.0,
+          "at": 41,
+          "until": 49,
           "speaker": "Father",
-          "text": "I\u2019m proud of you."
+          "text": "I thought I'd never see you again."
         },
         {
-          "at": 95,
-          "until": 101.54545454545455,
+          "at": 50,
+          "until": 57,
           "speaker": "Father",
-          "text": "I tried to understand why the ocean kept going."
+          "text": "I'm sorry I kept you waiting."
         },
         {
-          "at": 101.54545454545455,
-          "until": 108.22727272727273,
+          "at": 58,
+          "until": 66,
           "speaker": "Father",
-          "text": "These structures aren\u2019t just changing the water."
+          "text": "Look how far you've come. I'm proud of you."
         },
         {
-          "at": 108.22727272727273,
-          "until": 115.72727272727273,
+          "at": 68,
+          "until": 75,
           "speaker": "Father",
-          "text": "They\u2019re connecting places that shouldn\u2019t be connected."
+          "text": "I was looking for the bottom of our ocean."
         },
         {
-          "at": 115.72727272727273,
-          "until": 123.22727272727273,
+          "at": 76,
+          "until": 84,
           "speaker": "Father",
-          "text": "I thought I was searching for the bottom of our ocean."
+          "text": "Look through the ring. See that reef?"
         },
         {
-          "at": 123.22727272727273,
-          "until": 125.0,
+          "at": 86,
+          "until": 94,
           "speaker": "Father",
-          "text": "I was wrong."
+          "text": "Every passage opens into another sea."
         },
         {
-          "at": 125,
-          "until": 132.00934579439252,
+          "at": 96,
+          "until": 101,
           "speaker": "Father",
-          "text": "There is no final depth."
+          "text": "The rest can wait."
         },
         {
-          "at": 132.00934579439252,
-          "until": 134.8130841121495,
+          "at": 101,
+          "until": 107,
           "speaker": "Father",
-          "text": "Not here."
+          "text": "Let's go home together."
         },
         {
-          "at": 134.8130841121495,
-          "until": 144.62616822429905,
+          "at": 107,
+          "until": 112,
           "speaker": "Father",
-          "text": "Every passage leads somewhere new."
+          "text": "Then... one more dive?"
         },
         {
-          "at": 144.62616822429905,
-          "until": 154.99999999999997,
-          "speaker": "Father",
-          "text": "We\u2019ve barely begun to understand it."
-        },
-        {
-          "at": 155,
-          "until": 160.0420168067227,
-          "speaker": "Father",
-          "text": "But the discoveries can wait."
-        },
-        {
-          "at": 160.0420168067227,
-          "until": 166.09243697478993,
-          "speaker": "Father",
-          "text": "I promised we\u2019d come home together."
-        },
-        {
-          "at": 166.09243697478993,
-          "until": 169.62184873949582,
-          "speaker": "Father",
-          "text": "When you\u2019re ready..."
-        },
-        {
-          "at": 169.62184873949582,
-          "until": 172.47899159663868,
-          "speaker": "Father",
-          "text": "what do you say?"
-        },
-        {
-          "at": 172.47899159663868,
-          "until": 175.00000000000003,
-          "speaker": "Father",
-          "text": "One more dive?"
-        },
-        {
-          "at": 175,
-          "until": 180.78313253012047,
+          "at": 113,
+          "until": 118,
           "speaker": "",
           "text": "The end of one journey."
         },
         {
-          "at": 180.78313253012047,
-          "until": 187.04819277108433,
-          "speaker": "",
-          "text": "The beginning of another."
-        },
-        {
-          "at": 187.04819277108433,
-          "until": 195.0,
+          "at": 118,
+          "until": 123,
           "speaker": "Expedition",
           "text": "Continue the endless expedition."
         }
       ],
-      "duration": 195
+      "duration": 123,
+      "site": "Last chamber",
+      "action": "Open the hatch",
+      "transmission": "Kiddo? That's your light, isn't it? I'm right here. Open the hatch.",
+      "clues": [
+        {
+          "name": "Pressure seal",
+          "text": "Breathable air on the other side. Someone replaced this seal yesterday."
+        },
+        {
+          "name": "Hatch code",
+          "text": "The code is the date we launched our first boat. The lock is still listening."
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "source": 11
+        },
+        {
+          "at": 7,
+          "source": 28
+        },
+        {
+          "at": 14,
+          "source": 35
+        },
+        {
+          "at": 40,
+          "source": 67
+        },
+        {
+          "at": 68,
+          "source": 96
+        },
+        {
+          "at": 76,
+          "source": 115
+        },
+        {
+          "at": 86,
+          "source": 125
+        },
+        {
+          "at": 96,
+          "source": 158
+        },
+        {
+          "at": 113,
+          "source": 175
+        },
+        {
+          "at": 118,
+          "source": 185
+        }
+      ]
+    }
+  ],
+  "fragments": [
+    {
+      "tier": 3,
+      "text": "Test, one, two. Still got that practice rope, kiddo? Keep it close."
+    },
+    {
+      "tier": 5,
+      "text": "If the red beacon reaches the surface, leave it there. It's my way back."
+    },
+    {
+      "tier": 7,
+      "text": "Port engine gone. The bow is pointing down. I tied the recorder to the rail."
+    },
+    {
+      "tier": 9,
+      "text": "The engine's dead. Something below us is still turning the propeller."
+    },
+    {
+      "tier": 11,
+      "text": "I can hear the bell from the harbor. We're too far out for that."
+    },
+    {
+      "tier": 13,
+      "text": "I counted the chimes. It struck thirteen. Our bell only rings twice."
+    },
+    {
+      "tier": 15,
+      "text": "I tapped our old code on the hull. Two short, one long. Something tapped back."
+    },
+    {
+      "tier": 17,
+      "text": "The hull split. Follow the amber lamp. The tape should still be dry."
+    },
+    {
+      "tier": 20,
+      "text": "I erased tomorrow's message. It's back on the tape."
+    },
+    {
+      "tier": 22,
+      "text": "My lamp died an hour ago. I can still see my hands."
+    },
+    {
+      "tier": 25,
+      "text": "A ring of light. It follows my breathing. When I hold my breath, it stops."
+    },
+    {
+      "tier": 27,
+      "text": "There's a handprint on the other side of the light. It fits my glove."
+    },
+    {
+      "tier": 29,
+      "text": "The ring carried the sound of a door closing. Our kitchen door."
+    },
+    {
+      "tier": 31,
+      "text": "The relay takes sound. Try our old knock. Two short, one long."
+    },
+    {
+      "tier": 33,
+      "text": "I can hear footsteps on the stairs. I'm going to try the knock again."
+    },
+    {
+      "tier": 36,
+      "text": "I've tied your practice knot to the inside handle. I wish I could see you again."
     }
   ]
 }

@@ -3,6 +3,7 @@ using BelowTheSurface.Ocean;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using ReefRun = BelowTheSurface.Inventory.FishingProfile.ReefRun;
 using Lesson = BelowTheSurface.Inventory.FishingProfile.Lesson;
 using Station = BelowTheSurface.Inventory.FishingProfile.Station;
 
@@ -10,7 +11,7 @@ namespace BelowTheSurface.Player
 {
     // Only the local interaction controller owns drawing state. No world materials are modified.
     [System.Serializable]
-    internal sealed class FirstDive
+    internal sealed partial class FirstDive
     {
         [SerializeField] private Vector2 inset = new(25, 72);
         [SerializeField, Range(.7f,1.4f)] private float scale = 1;
@@ -19,13 +20,13 @@ namespace BelowTheSurface.Player
         [SerializeField, Range(.08f,.6f)] private float fadeSeconds = .2f;
         [SerializeField] private Color ink = Color.white, gold = new(1,.76f,.4f);
         [SerializeField] private Color ocean = new(.018f,.094f,.16f,.91f);
-        private static readonly string[] Titles = { "Explore the Boat", "Secure the Boat", "Attach Your Rescue Rope",
+        private static readonly string[] Titles = { "Find the reef", "Stop the Boat", "Attach Your Rescue Rope",
             "Enter the Ocean", "Take Your First Dive", "Catch Your First Fish", "Return to the Boat",
             "Sell Your Catch", "Explore the Upgrade Shop", "Open Your Journal" };
         private static readonly string[] Tips = {
-            "Storm catches are worth more. Allow extra time to swim back through rough water.",
-            "Predators can grab divers. Stay close and use your net to free a teammate.",
-            "Your suit is near its limit. Ascend now, then upgrade your suit for deeper dives.",
+            "Storm fish sell for more. Leave extra time to swim back.",
+            "If a monster grabs a friend, use your net to help.",
+            "Too deep! Swim up until the warning goes away.",
             "Collect your vacuum from the equipment mount and connect it before diving.",
             "Explore the Crownfin’s larger hold and new equipment at the upgrade shop.",
             "Drop the anchor before deploying your underwater habitat."
@@ -38,6 +39,8 @@ namespace BelowTheSurface.Player
         private Transform fish;
         private PassageBuoys buoys;
         private int soundedFor;
+        private string markerLabel;
+        private bool kelpMarker;
         private Vector3? mark;
         private Vector3 localMark;
         private Transform markerParent;
@@ -60,15 +63,15 @@ namespace BelowTheSurface.Player
             var options = new VisualElement();
             options.AddToClassList("hidden");
             display.parent.parent.Add(options);
-            var tips = new Toggle("Contextual Tips") { value = owner.TipsEnabled };
+            var tips = new Toggle("Show tips") { value = owner.TipsEnabled };
             var status = new Label();
             void Action(string text, Lesson command, string confirmation)
             {
                 options.Add(new Button(() => { owner.GuideRequest(command); status.text = confirmation; })
                     { text = text });
             }
-            Action("Restart Tutorial", Lesson.Restart, "First Dive restarted");
-            Action("Disable Tutorial", Lesson.Skip, "First Dive disabled");
+            Action("Restart First Dive", Lesson.Restart, "First Dive restarted");
+            Action("Skip First Dive", Lesson.Skip, "First Dive skipped");
             tips.RegisterValueChangedCallback(e => owner.GuideRequest(e.newValue ? Lesson.TipsOn : Lesson.TipsOff));
             options.Add(tips);
             var steady=new Toggle("Reduced motion · Horror effects"){value=PlayerPrefs.GetInt("BTS.Steady")==1};
@@ -93,6 +96,7 @@ namespace BelowTheSurface.Player
 
         private static string Net(PlayerInventory inventory)
         {
+            if (inventory.NetEquipped) return "Net ready";
             for (int i=0;i<inventory.Slots.Count;i++)
                 if (inventory.Slots[i].Item?.ItemId == "fishing_net")
                     return i<9 ? $"Equip your net [{i+1}]" : $"Select the net in your pack [{inventory.ToggleKey}]";
@@ -117,10 +121,66 @@ namespace BelowTheSurface.Player
             return before < 2 && hold >= 2;
         }
 
+        // Rewards and one-off tips share the card with the next playable objective.
+        private (int voyage, int contract, bool step, int band, int count, int marks, int storm, int moon, int ice, int order, int weather, ReefRun run) lastCard;
+        private string questHeader, questCopy, banner, weatherCopy;
+        private bool showingOrders;
+        private void ReefCard(FishingProfile p, float dt)
+        {
+            if (p.CelebrateDive)
+            {
+                p.CelebrateDive = false;
+                banner = "First Dive complete!";
+                notice = 4;
+                DiveAudio.Play("Bell",.65f);
+            }
+            if (p.ReefPayout > 0 || p.MarksEarned > 0)
+            {
+                banner = p.ReefPayout > 0 ? $"You earned ${p.ReefPayout} and +{p.MarksEarned} marks" :
+                    $"+{p.MarksEarned} {(p.MarksEarned == 1 ? "mark" : "marks")} earned";
+                if (p.HarnessPrice > 0) banner += $"  |  Lift Harness {p.Expedition.marks}/{p.HarnessPrice}";
+                p.ReefPayout = p.MarksEarned = 0;
+                DiveAudio.Play("Bell",.56f);
+                notice = 4;
+            }
+            if (notice <= 0 && delay <= 0 && p.TipsEnabled && Tip(p) is Lesson tip)
+            {
+                p.GuideRequest(tip);
+                banner = Tips[(int)tip-14];
+                notice = 6;
+            }
+            int weather = (OceanRenderer.Gale ? 1 : 0) | (OceanRenderer.BloodMoon ? 2 : 0) |
+                (OceanRenderer.Snowing ? 4 : 0);
+            var e = p.Expedition;
+            var key = (e.voyages,p.Contract,p.NextStep,p.RunBand,p.RunCount,e.marks,e.stormSales,e.moonSales,e.iceFish,e.weatherOrder,weather,p.Run);
+            if (key != lastCard || questCopy == null)
+            {
+                lastCard = key;
+                questHeader = $"{p.RunTitle}   {p.RunProgress}";
+                string task = p.OrderStep;
+                if (p.LookingForBigFish) task += ". Look for BIG above the fish";
+                questCopy = $"{task}.\nReward: ${p.RunCash} and {p.RunMarks} marks.";
+                weatherCopy = p.WeatherUnlocked ? p.WeatherOrder : null;
+            }
+            showingOrders = true;
+            header = questHeader;
+            copy = questCopy;
+            if (notice > 0) { notice -= dt; delay = 2; }
+            else delay -= dt;
+            displayed = -1;
+            hold = 0;
+            opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
+        }
+
         internal void Tick(bool active, FishingProfile p, PlayerInventory bag, PlayerVitals vitals,
             FishSchool school, Transform eye, Key interact, Key journal)
         {
+            showingOrders = false;
             mark = null;
+            markerLabel = null;
+            kelpMarker = false;
+            bool showingHunt = specimen != null;
+            specimen = null;
             visible = active && p && p.GuideReady && p.Boat;
             var sea=OceanRenderer.Active;
             if (active && p && p.Boat && sea && sea.HasFloor)
@@ -141,7 +201,9 @@ namespace BelowTheSurface.Player
                 if (SkipHeld(Keyboard.current?.f10Key.isPressed == true,dt)) p.GuideRequest(Lesson.Skip);
             }
             if (p.Destination == 0) soundedFor = 0;
-            if (p.OnDeck && !p.PredatorNearby)
+            if (sea && GuardianLesson(p,sea,eye,dt)) return;
+            if (showingHunt) opacity = 0;
+            if ((!p.Learning || p.HuntHints && p.NeedsRelics) && p.DeckDisplay && !p.PredatorNearby && !p.CelebrateDive)
             {
                 var boat = p.Boat;
                 bool route = p.TryPassage(out _, out int distance);
@@ -156,7 +218,7 @@ namespace BelowTheSurface.Player
                     soundedFor = p.Destination;
                     DiveAudio.Play("Bell",.55f);
                 }
-                if (route || (p.TipsEnabled && boat.AnchorDown < 1 && !p.CelebrateDive))
+                if (route || (!p.ShowOrders && p.TipsEnabled && boat.AnchorDown < 1 && !p.CelebrateDive))
                 {
                     header = boat.Bell.Out ? "RETRIEVE THE BELL" : lowering ? "LOWERING ANCHOR" :
                         waiting ? "WAITING FOR CREW" :
@@ -164,11 +226,11 @@ namespace BelowTheSurface.Player
                         ready ? "APPROACHING BUOY" : "UNDER WAY";
                     copy = boat.Bell.Out ? "Bring the diving bell back up before raising the anchor." :
                         waiting ? "Anchor up. The boat will move when everyone is back aboard." :
-                        lowering ? "Wait for the anchor to settle before diving." :
+                        lowering ? "Wait for the anchor to stop. Then dive." :
                         raising ? boat.WinchLock ?? "Hold [E] to sail to the deepest stop the whole crew can reach." :
-                        arriving ? "The anchor will drop automatically." :
-                        ready ? $"Automatic stop in about {remaining} m." :
-                        route ? "Watch for the gold buoy. The boat anchors at the crew’s suit limit." :
+                        arriving ? "The anchor drops by itself." :
+                        ready ? $"The boat stops in about {remaining} m." :
+                        route ? "Watch for the red buoy. The boat anchors at the crew’s suit limit." :
                         "Hold [E] at the winch to drop anchor before diving. The boat waits for everyone to board.";
                     if (!boat.Bell.Out && (raising || lowering || arriving || ready))
                     {
@@ -183,32 +245,13 @@ namespace BelowTheSurface.Player
             }
             if (!p.Learning)
             {
-                if (p.CelebrateDive)
+                if (p.ShowOrders) ReefCard(p,dt);
+                else
                 {
-                    p.CelebrateDive = false;
-                    notice = 3;
-                    header = "FIRST DIVE COMPLETE";
-                    copy = "The ocean is yours to explore.";
-                    DiveAudio.Play("Bell",.65f);
-                    opacity = 0;
-                }
-                else if (notice<=0 && opacity<=0 && delay<=0 && p.TipsEnabled && Tip(p) is Lesson tip)
-                {
-                    p.GuideRequest(tip);
-                    notice = 6;
-                    header = "DIVER TIP";
-                    copy = Tips[(int)tip-14];
-                }
-                if (!p.TipsEnabled && header=="DIVER TIP") notice = 0;
-                delay -= dt;
-                if (notice>0)
-                {
-                    notice -= dt;
-                    delay = 2;
+                    // A tracked hunt owns the slot even between guidance steps.
+                    opacity = notice = 0;
                     displayed = -1;
-                    hold = 0;
                 }
-                opacity = Mathf.MoveTowards(opacity,notice>0 ? 1 : 0,dt/fadeSeconds);
                 return;
             }
 
@@ -224,19 +267,26 @@ namespace BelowTheSurface.Player
             }
             opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
             bool lost = step == Lesson.Sell && bag.FishCount+p.CargoCount == 0;
-            if (lost || step == Lesson.Fish)
+            bool returning = step == Lesson.Sell && !lost && !p.DeckDisplay && !p.InCabin;
+            if (lost || step == Lesson.Fish || step == Lesson.Depth || step == Lesson.Swim)
             {
                 if (school && Time.unscaledTime >= scan)
                 {
                     fish = school.GuideFish(eye,p);
                     scan = Time.unscaledTime + .25f;
                 }
-                if (fish && fish.gameObject.activeInHierarchy) Pin(fish, fish.position);
+                if (fish && fish.gameObject.activeInHierarchy)
+                {
+                    Pin(fish, fish.position);
+                    markerLabel = "Net target";
+                }
             }
             else switch (step)
             {
+                case Lesson.Walk:
                 case Lesson.Anchor: Pin(p.Boat.transform, p.StationPoint(Station.Anchor)); break;
                 case Lesson.Rope: Pin(p.Boat.transform, p.StationPoint(Station.Rope)); break;
+                case Lesson.Sell when returning:
                 case Lesson.Board:
                     float side = Mathf.Sign(p.Boat.transform.InverseTransformPoint(eye.position).x);
                     Pin(p.Boat.transform, p.Boat.transform.TransformPoint(new Vector3(side * (p.Boat.HasWorkDeck ? p.Boat.HalfBeam : 1.08f),.1f,0)));
@@ -252,17 +302,20 @@ namespace BelowTheSurface.Player
                 _ => "0 / 1"
             };
             copy = step switch {
-                Lesson.Walk => "Your boat starts anchored. Use [WASD] to explore the deck.",
-                Lesson.Anchor => "Hold [E] at the bow to lower the anchor before diving.",
-                Lesson.Rope => "Press [T] at the rope station to attach your safety rope.",
-                Lesson.Swim => "Jump off the boat and enter the water.",
-                Lesson.Depth => "Swim down to 5 meters. Keep an eye on your oxygen.",
-                Lesson.Fish => $"{Net(bag)} and press [{interact}] near a fish to catch it.",
-                Lesson.Board => $"Swim to the side of the boat and tap [{interact}] to climb aboard.",
-                Lesson.Sell when lost => $"Your pack is empty. {Net(bag)} and catch another fish [{interact}].",
+                Lesson.Walk => "Use [WASD] to walk to the marker.",
+                Lesson.Anchor => "Hold [E] at the marker to lower the anchor.",
+                Lesson.Rope => "Press [T] at the marker to put on your rope.",
+                Lesson.Swim => "Jump into the water. Hold [Space] to swim up.",
+                Lesson.Depth => $"{Net(bag)}. Hold [Shift] to dive to 5 m or deeper.",
+                Lesson.Fish when !vitals.HeadUnderwater => "Dive below the surface with [Shift]. Look around for a fish.",
+                Lesson.Fish when !fish => $"{Net(bag)}. Look for a fish nearby.",
+                Lesson.Fish => $"{Net(bag)}. Swim close, aim at the fish and tap [{interact}].",
+                Lesson.Sell when returning => $"Return to your own boat to sell fish. Tap [{interact}] at the marked side.",
+                Lesson.Board => $"Hold [Space] to swim up. Face your boat and tap [{interact}] to climb in.",
+                Lesson.Sell when lost => $"No fish to sell yet. Dive back in. {Net(bag)}. Aim and tap [{interact}].",
                 Lesson.Sell => $"Open the fish market [{interact}] and sell your catch.",
-                Lesson.Gear => $"Visit the upgrade shop [{interact}] to improve your diving equipment.",
-                _ => $"Press [{journal}] to see your discoveries and exploration progress."
+                Lesson.Gear => $"Browse the shop [{interact}]. A bigger pack lets you bring more fish back.",
+                _ => $"Press [{journal}] to see your fish and goals."
             };
         }
 
@@ -329,6 +382,7 @@ namespace BelowTheSurface.Player
                 // Keep the pointer on the station even when the boat moves under the card.
                 if (new Rect(x-40,y-50,436,height+78).Contains(center))
                     y = center.y+56+height < h ? center.y+56 : Mathf.Max(0,center.y-32-height);
+                var markerInk = kelpMarker ? new Color(.38f,1,.95f) : gold;
                 float radius = 17 + 1.4f*Mathf.Sin(Time.unscaledTime*4);
                 var shadow = new Color(.025f,.06f,.08f,.85f);
                 for (int pass = 0; pass < 2; pass++)
@@ -336,7 +390,7 @@ namespace BelowTheSurface.Player
                     {
                         Rect bar = MarkerBar(center,radius,i/2,(i&1)!=0);
                         if (pass==0) Box(new Rect(bar.x-1,bar.y-1,bar.width+2,bar.height+2), shadow);
-                        else Box(bar,gold);
+                        else Box(bar,markerInk);
                     }
                 if (edge)
                 {
@@ -347,16 +401,25 @@ namespace BelowTheSurface.Player
                     {
                         GUI.matrix = facing * Matrix4x4.TRS(new Vector3(6,0),Quaternion.Euler(0,0,side*40),Vector3.one);
                         Box(new(-14,-2.5f,16,5),shadow);
-                        Box(new(-13,-1.5f,14,3),gold);
+                        Box(new(-13,-1.5f,14,3),markerInk);
                     }
                     GUI.matrix = basis;
                 }
                 int m = Mathf.RoundToInt(Vector3.Distance(camera.transform.position,point));
-                var distance = new Rect(center.x-36,center.y+22,72,24);
+                float width = markerLabel == null ? 72 : 174;
+                var distance = new Rect(Mathf.Clamp(center.x-width*.5f,8,w-width-8),center.y+22,width,24);
                 VoyageOverlay.Glass(distance,.45f,8);
-                panel.Text(distance,$"{m} m",15,ink);
+                panel.Text(distance,markerLabel == null ? $"{m} m" : $"{markerLabel} · {m} m away",15,kelpMarker ? markerInk : ink);
             }
             DrawCard(new Rect(x,y,356,height));
+            if (showingOrders)
+            {
+                float bottom = y + height;
+                if (weatherCopy != null)
+                    bottom = DrawExtra(x,bottom+12,"Weather bonus",weatherCopy,bodySize,new Color(.45f,.9f,1));
+                if (notice > 0 && !string.IsNullOrEmpty(banner))
+                    DrawExtra(x,bottom+12,null,banner,16,ink);
+            }
             GUI.color = tint;
             GUI.matrix = old;
         }
@@ -366,20 +429,49 @@ namespace BelowTheSurface.Player
         private float CardHeight()
         {
             panel ??= new VoyageOverlay();
+            if (specimen != null) return 108 + panel.Height(copy,bodySize,CardInner);
             float textHeight = panel.Height(copy,bodySize,CardInner);
             return 60 + textHeight + (displayed >= 0 ? panel.Height(title,headingSize,CardInner)+46 : 0);
+        }
+
+        private float DrawExtra(float x,float y,string label,string message,int size,Color border)
+        {
+            float top = label == null ? 12 : 46;
+            float lines = panel.Height(message,size,CardInner);
+            var card = new Rect(x,y,356,top+lines+14);
+            DrawFrame(card,border);
+            if (label != null)
+            {
+                panel.Text(new Rect(x+18,y+8,CardInner,24),label,17,border,TextAnchor.MiddleLeft);
+                VoyageOverlay.Fill(new Rect(x+18,y+35,CardInner,2),border,1);
+            }
+            panel.Text(new Rect(x+18,y+top,CardInner,lines),message,size,ink,TextAnchor.MiddleLeft,true);
+            return card.yMax;
+        }
+
+        private void DrawFrame(Rect card, Color border)
+        {
+            var glass = Color.Lerp(new Color(.08f,.068f,.06f),ocean,.24f);
+            glass.a = ocean.a*.5f;
+            VoyageOverlay.Fill(card,glass,14);
+            VoyageOverlay.Fill(card,border,14,2);
         }
 
         private void DrawCard(Rect card)
         {
             bool lesson = displayed >= 0;
             float x = card.x+18, y = card.y;
-            var glass = Color.Lerp(new Color(.08f,.068f,.06f),ocean,.24f);
-            glass.a = ocean.a*.5f;
-            VoyageOverlay.Fill(card,glass,14);
-            VoyageOverlay.Fill(card,VoyageOverlay.Rim,14,2);
+            DrawFrame(card,VoyageOverlay.Rim);
             panel.Text(new Rect(x,y+8,CardInner,24),header,17,gold,TextAnchor.MiddleLeft);
-            if (lesson)
+            if (specimen != null)
+            {
+                GUI.DrawTexture(new Rect(x,y+31,56,56),specimen.Specimen.texture,ScaleMode.ScaleToFit,true);
+                panel.Text(new Rect(x+66,y+33,CardInner-66,25),title,18,ink,TextAnchor.MiddleLeft);
+                panel.Text(new Rect(x+66,y+58,CardInner-66,23),progress,16,gold,TextAnchor.MiddleLeft);
+                VoyageOverlay.Fill(new Rect(x,y+86,CardInner,2),VoyageOverlay.Rim,1);
+                y+=50;
+            }
+            else if (lesson)
             {
                 panel.Text(new Rect(x,y+8,CardInner,24),counter,16,ink,TextAnchor.MiddleRight);
                 float span = (CardInner+4)/Titles.Length;

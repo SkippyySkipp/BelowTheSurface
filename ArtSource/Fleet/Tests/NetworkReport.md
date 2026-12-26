@@ -44,6 +44,6 @@ Use two physical machines with distinct Steam accounts to test real relay routin
 
 ## Expedition tuning
 
-The fourth player launches a second vessel. Each takes three players. A vacant vessel stays parked for reuse. Player-hosted saves keep separate holds. Every additional diver increases shared prices by 15% of base, rounded up. Personal food, suits, tools, storage and other personal upgrades keep their prices. Shared prices cover hulls, winch and rescue gear, refrigeration, habitat, lights, propellers and hull repair stock.
+Cooperative now seats up to six divers on one vessel. A successful suit purchase shares the unlocked tier with the crew at no extra charge. Competitive keeps one boat per diver and individual suits. Visitors return home as the anchor lifts. Every additional diver increases shared prices by 15% of base, rounded up. Suits retain their listed prices, as do personal food, tools, storage and other personal upgrades. Shared prices cover hulls, winch and rescue gear, refrigeration, habitat, lights, propellers and hull repair stock.
 
 Each extra diver adds a quarter of the configured roaming slots per zone, rounded up. Predator cooldowns divide by 1 + 0.2 per extra diver. At six players eligible sharks, eels and anglers recover in half the solo interval. The existing single active hunt limit, protection windows and biome rules remain in place.

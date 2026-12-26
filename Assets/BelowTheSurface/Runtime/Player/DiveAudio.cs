@@ -101,6 +101,13 @@ namespace BelowTheSurface.Player
         internal static void Play(string name, float gain, Vector3? point = null)
         {
             if (!active || Effects <= 0 || !active.clips.TryGetValue(name, out var clip)) return;
+            Play(clip,gain,point);
+        }
+
+        internal static void Play(AudioClip clip,float gain,Vector3? point=null)
+        {
+            if (!active || !clip || Effects<=0)return;
+            string name=clip.name;
             if (point.HasValue && (!active.diver || (point.Value - active.diver.transform.position).sqrMagnitude > 256)) return;
             if (name == "Flop")
             {
@@ -109,7 +116,7 @@ namespace BelowTheSurface.Player
             }
             foreach (var source in active.effects)
             {
-                if (source.isPlaying) continue;
+                if (!source || source.isPlaying) continue;
                 source.spatialBlend = point.HasValue ? 1 : 0;
                 if (point.HasValue) source.transform.position = point.Value;
                 source.pitch = Random.Range(.88f, 1.12f);
@@ -132,7 +139,7 @@ namespace BelowTheSurface.Player
                 var source = habitats[i];
                 var band = i == 0 ? a : b;
                 // Retain the current clip when the blend crosses a boundary.
-                if (a != null && a != b && (habitats[1].clip == a.sound || habitats[0].clip == b.sound))
+                if (a != null && b != null && a != b && (habitats[1].clip == a.sound || habitats[0].clip == b.sound))
                     band = i == 0 ? b : a;
                 if (a == b && a != null && i != (habitats[1].clip == a.sound ? 1 : 0)) band = null;
                 float target = 0;

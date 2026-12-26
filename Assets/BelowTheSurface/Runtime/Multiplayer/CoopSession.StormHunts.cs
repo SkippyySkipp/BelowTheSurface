@@ -77,7 +77,24 @@ namespace BelowTheSurface.Multiplayer
             atGlass=mimic && DivingBell.Dry(eye.position);
             var point=atGlass ? GlassPoint(target) : eye.position+heading*(mimic?7.2f:14f);
             point.y=Mathf.Max(point.y,Seafloor.Height(point)+1.4f);
-            if(!atGlass && (point.y>eye.position.y+2.8f || school.Obstructed(eye,point-eye.position))) return;
+            if(!atGlass && (point.y>eye.position.y+2.8f || school.Obstructed(eye,point-eye.position)))
+            {
+                if(!mimic)return;
+                // A scheduled mimic may face a new reef or a steep shelf.
+                // Try visible shoulders once before deferring to the next search.
+                bool found=false;
+                for(int i=0;i<4;i++)
+                {
+                    float turn=(i%2==0?-1:1)*(i<2?22:48);
+                    point=eye.position+Quaternion.Euler(0,eye.eulerAngles.y+turn,0)*Vector3.forward*7.2f;
+                    point.y=Mathf.Max(point.y,Seafloor.Height(point)+1.4f);
+                    if(point.y>eye.position.y+2.8f || school.Obstructed(eye,point-eye.position) ||
+                        DivingBell.Intersects(point,1))continue;
+                    found=true;
+                    break;
+                }
+                if(!found)return;
+            }
             dive.target=candidate;
             dive.mimicId=candidate;
             if(mimic)

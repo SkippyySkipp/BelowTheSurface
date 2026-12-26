@@ -151,7 +151,7 @@ namespace BelowTheSurface.Ocean
                     var rarity = score >= 36 ? FishRarity.Exceptional : score >= 24 ? FishRarity.Rare :
                         score >= 12 ? FishRarity.Uncommon : FishRarity.Common;
                     item.Configure("sea" + i.ToString("D4"), name,
-                        f.Horror ? "Startles divers at close range. Catch with a net." : "Sell your catch at the boat market.",
+                        f.Horror ? "It can scare you. Catch it with a net." : "Sell this fish on your boat.",
                         8, ItemUseEffect.None, 0, false);
                     item.SetSpecies(i+1, rarity, 8 + score*2);
                     registry[i] = item;

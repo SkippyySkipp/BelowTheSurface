@@ -115,7 +115,15 @@ namespace BelowTheSurface.Player
                 Quaternion.Euler(lean,0,-turn*stride*4 + swim*Sin(swimPhase)*6*strokePower);
             if (movement.Carried && ThirdPerson)
                 body.localRotation = Quaternion.Euler(75+9*swim,swim*18,67*(1-swim));
-            if (movement.Struggling)
+            if (movement.InGuardianAttack)
+            {
+                var pose=movement.BitePose;
+                float roll=GuardianLean(out float flail,out float weight);
+                float cast=pose.phase==Ocean.GuardianAttack.Throw ? Sin(PI*pose.progress) : 0;
+                body.localRotation=Quaternion.Slerp(body.localRotation,
+                    Quaternion.Euler(15+9*Cos(flail)-cast*39,roll*.45f,-roll+cast*24),weight);
+            }
+            else if (movement.Struggling)
                 body.localRotation *= Quaternion.Euler(6*Sin(Time.time*8), 16*Sin(Time.time*4), 13*Cos(Time.time*5));
             Vector3 pivot = Vector3.up * ((ThirdPerson ? .98f : 1.36f)*bodyScale);
             Vector3 bob = new Vector3(.022f*Sin(phase)*gait+.009f*sway*(1-stride),
@@ -132,6 +140,12 @@ namespace BelowTheSurface.Player
             hood.localRotation = Quaternion.Euler(Clamp(pitch*.55f - torso*.6f - swim*27,-42,44),
                 -twist*.76f + turn*8, sway*1.2f);
 
+            if(movement.InGuardianAttack)
+            {
+                float roll=GuardianLean(out float a,out float weight);
+                harness.localRotation*=Quaternion.Euler((9+8*Cos(a-.3f))*weight,-roll*.64f,roll*.4f);
+                hood.localRotation*=Quaternion.Euler(7*Sin(a-.7f)*weight,roll*.54f,-roll*.31f);
+            }
             float stroke = (ThirdPerson ? 1 : 0)*swim;
             PoseLeg(left,-1,gait,fall,brace,knee,stroke);
             PoseLeg(right,1,gait,fall,brace,knee,stroke);
@@ -141,7 +155,21 @@ namespace BelowTheSurface.Player
             if (!ThirdPerson)
             {
                 float amplitude = movement.SuitStress*profile.Catalog.vibrationMillimeters*.001f;
-                if (movement.Struggling && !movement.MenuOpen) amplitude += .008f;
+                if(movement.InGuardianAttack)
+                {
+                    if(movement.MenuOpen || PlayerPrefs.GetInt("BTS.Steady")!=0)
+                        movement.SnareRoll(0);
+                    else
+                    {
+                        float roll=GuardianLean(out float a,out float w);
+                        eyeOffset+=movement.BiteRig.shake*new Vector3(-roll*.002f,.021f*w*Cos(a),.024f*w*Sin(2*a));
+                        float cast=movement.BitePose.phase==Ocean.GuardianAttack.Throw ?
+                            Sin(PI*movement.BitePose.progress) : 0;
+                        movement.SnareRoll(movement.BiteRig.shake*(roll*.24f+cast*11));
+                        amplitude+=w*.006f;
+                    }
+                }
+                else if (movement.Struggling && !movement.MenuOpen) amplitude += .008f;
                 Vector3 shake = new Vector3(Sin(Time.time*43),Sin(Time.time*57),0);
                 if(!movement.MenuOpen && profile.guardianShock>0 && PlayerPrefs.GetInt("BTS.Steady")==0)
                 {
@@ -164,6 +192,17 @@ namespace BelowTheSurface.Player
                 view.localPosition = cameraRest + eyeOffset + shake*amplitude;
             }
             AnimateHands(dt,pitch,task,crank);
+        }
+
+        float GuardianLean(out float angle,out float weight)
+        {
+            var pose=movement.BitePose;
+            var rig=movement.BiteRig;
+            bool grab=pose.phase==Ocean.GuardianAttack.Grab;
+            bool cast=pose.phase==Ocean.GuardianAttack.Throw;
+            angle=grab ? pose.progress-1 : cast ? rig.Beat(1)+pose.progress*4 : rig.Beat(pose.progress);
+            weight=grab ? Ocean.GuardianAttack.Ease(pose.progress) : cast ? 1-Ocean.GuardianAttack.Ease(pose.progress) : 1;
+            return rig.roll*Sin(angle-.6f)*weight;
         }
 
         private void PoseLeg(Side limb, float side, float gait, float fall, float brace, float knee, float remoteSwim)
@@ -198,6 +237,14 @@ namespace BelowTheSurface.Player
             limb.thigh.localRotation=Quaternion.Slerp(limb.thigh.localRotation,Quaternion.Euler(thigh,0,side*4),blend);
             limb.shin.localRotation=Quaternion.Slerp(limb.shin.localRotation,Quaternion.Euler(shin,0,0),blend);
             limb.boot.localRotation=Quaternion.Slerp(limb.boot.localRotation,Quaternion.Euler(28*swim+18*air,side*7,0),blend);
+            if(movement.InGuardianAttack)
+            {
+                float roll=GuardianLean(out float a,out float w);
+                a+=side*1.4f;
+                limb.thigh.localRotation=Quaternion.Slerp(limb.thigh.localRotation,Quaternion.Euler(-31+28*Sin(a),0,side*14+roll),w);
+                limb.shin.localRotation=Quaternion.Slerp(limb.shin.localRotation,Quaternion.Euler(49-30*Sin(a-.65f),0,0),w);
+                limb.boot.localRotation*=Quaternion.Euler(18*w*Sin(a-1.27f),0,0);
+            }
         }
 
         private void PoseArm(Side arm, float side, float gait, float breath, float fall, float pitch)

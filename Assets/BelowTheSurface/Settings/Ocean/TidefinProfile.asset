@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: TidefinProfile
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Boats.BoatProfile
   displayName: Tidefin
-  description: A clinker-built fishing skiff with a lantern at the bow, a sheltered bait barrel and a fish market crate on the starboard rail.
+  description: A small fishing boat. Find the light up front and sell fish on the right.
   playerCapacity: 4
   mass: 735
   centerOfMass: {x: 0, y: -0.3, z: 0}

@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4cb5fec5d2e4cd080cad4593a640151, type: 3}
+  m_Name: Megalodon
+  m_EditorClassIdentifier:
+  reach: 9
+  facing: 0.78
+  contact: 1.2
+  tracking: 0.98
+  maxLead: 3.9
+  missCooldown: 2.6
+  warning: 1.5
+  lunge: 0.38
+  clasp: 0.23
+  thrash: 3
+  tumble: 0.94
+  recovery: 2.4
+  socket: {x: 0, y: -1.39, z: 1.72}
+  holdGape: 0.71
+  bodyFollow: 0.66
+  cycles: 2.42
+  sweep: {x: 1.04, y: 0.4, z: 0.58}
+  roll: 17
+  impulse: 11
+  lift: 2
+  drag: 2.25
+  swimBlend: 0.64
+  damage: 0.5
+  protection: 8
+  cooldown: 15
+  call: {fileID: 8300000, guid: d8a80d2774974029a7578fa69870d3cf, type: 3}
+  catchSound: {fileID: 8300000, guid: 0c376fa04f5742c9a5798b6bbd5be4ef, type: 3}
+  stress: {fileID: 8300000, guid: 1427f7db727ff4c4bbe5f3aa1c78b804, type: 3}
+  impact: {fileID: 8300000, guid: 9ab69113664547688e9d482851a873a8, type: 3}
+  volume: 0.76
+  shake: 0.82

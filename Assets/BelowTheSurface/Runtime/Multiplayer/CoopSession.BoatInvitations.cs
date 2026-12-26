@@ -72,7 +72,7 @@ namespace BelowTheSurface.Multiplayer
             if (Time.unscaledTime >= pending.expires ||
                 !peers.TryGetValue(pending.sender, out var captain) || captain.Seat / Seats != pending.crew)
             {
-                BoatNotice(id, "That invitation expired. Ask for a new one.");
+                BoatNotice(id, "Too late! Ask for a new invite.");
                 return;
             }
             if (order.type == "boatDecline")
@@ -87,16 +87,17 @@ namespace BelowTheSurface.Multiplayer
             if (!CanBoardFromInvitation(participant, origin, destination) ||
                 !CanBoardFromInvitation(captain, destination, destination))
             {
-                BoatNotice(id, "Both divers must be nearby and at the surface with their boats anchored. Ask for a new invite.");
-                BoatNotice(pending.sender, "The boats must be nearby and anchored before boarding.");
+                BoatNotice(id, "Both players must swim up and stay close. Anchor both boats. Then ask for a new invite.");
+                BoatNotice(pending.sender, "Bring the boats close and drop both anchors first.");
                 return;
             }
 
             // Competitive invitations are visits. Keep both home boats and their upgrades assigned.
             MoveDiver(participant, CrewSpawn(destination.boat, 1), false);
+            participant.Diver.Motor.RestoreMotion(participant.Diver.Body.position,Vector3.zero,0,0,1,destination.hull);
             participant.OwnerDistance = 3;
             participant.LastMoveAt = Time.unscaledTime;
-            BoatNotice(id, $"Aboard Boat {pending.crew + 1}. You are visiting. Your home boat stays assigned.");
+            BoatNotice(id, $"Aboard Boat {pending.crew + 1}. Visiting until the anchor lifts.");
             BoatNotice(pending.sender, $"{participant.Diver.Nickname} is aboard your boat.");
         }
 

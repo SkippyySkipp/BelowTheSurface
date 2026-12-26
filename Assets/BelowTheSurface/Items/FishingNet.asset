@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Inventory.ItemDefinition
   itemId: fishing_net
   displayName: Driftwood Net
-  description: Equip and press E near a swimming fish.
+  description: Hold your net. Swim near a fish and press E.
   icon: {fileID: 21300000, guid: a445f5689c664b079cb1f375d6207dea, type: 3}
   heldModel: {fileID: 919132149155446097, guid: fcd8f664b9db4a12b4e79e7ca5d2c28c, type: 3}
   gripOffset: {x: 0, y: 0, z: 0}

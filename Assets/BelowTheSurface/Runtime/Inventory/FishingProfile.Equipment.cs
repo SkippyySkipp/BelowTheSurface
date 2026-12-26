@@ -7,9 +7,17 @@ namespace BelowTheSurface.Inventory
     [Serializable]
     internal struct ExpeditionProgress
     {
+        public int weatherOrder;
+        public int[] regularDeck, weatherDeck;
+        public int regularIndex, weatherIndex;
+        public int voyages, lastAward, marks, harness, ordinaryFish, stormSales, moonSales, iceFish;
         public int knife, spear, cast, recall, costume, storms;
         public int basic, improved, advanced, elite;
         public bool mimicSeen;
+        public int airLeaf, shadeBud, chartSeed, chartValue, hoards;
+        public bool airDose, inkDose, thornKnife, leafSpear;
+        public byte ForgeMask => (byte)((thornKnife ? 1 : 0) | (leafSpear ? 2 : 0));
+        public Vector3 chartPoint;
         public int sonar, drive, recovery;
         public int sonarMastery, driveMastery, recoveryMastery;
     }
@@ -25,6 +33,9 @@ namespace BelowTheSurface.Inventory
             progress.sonarMastery = Mathf.Max(0, progress.sonarMastery);
             progress.driveMastery = Mathf.Max(0, progress.driveMastery);
             progress.recoveryMastery = Mathf.Max(0, progress.recoveryMastery);
+            progress.airLeaf=Mathf.Max(0,progress.airLeaf);
+            progress.shadeBud=Mathf.Max(0,progress.shadeBud);
+            progress.hoards=Mathf.Max(0,progress.hoards);
             progress.knife=Mathf.Clamp(progress.knife,0,3);
             progress.spear=Mathf.Clamp(progress.spear,0,4);
             progress.cast=Mathf.Clamp(progress.cast,0,3);
@@ -33,7 +44,21 @@ namespace BelowTheSurface.Inventory
             progress.improved=Mathf.Clamp(progress.improved,0,2-progress.basic);
             progress.advanced=Mathf.Clamp(progress.advanced,0,2-progress.basic-progress.improved);
             progress.elite=Mathf.Clamp(progress.elite,0,2-progress.basic-progress.improved-progress.advanced);
+            bool brewed=progress.inkDose!=data.expedition.inkDose || progress.airDose!=data.expedition.airDose;
+            bool changedFinish=progress.ForgeMask!=data.expedition.ForgeMask;
+            progress.weatherOrder = Mathf.Clamp(progress.weatherOrder,0,2);
+            progress.harness = Mathf.Clamp(progress.harness,0,3);
+            progress.marks = Mathf.Max(0,progress.marks);
+            if (OnlineCargo != null && receivedQuestLedger)
+            {
+                if (progress.voyages > Expedition.voyages) ReefPayout = progress.lastAward;
+                MarksEarned += Mathf.Max(0,progress.marks - Expedition.marks);
+            }
+            if (OnlineCargo != null) receivedQuestLedger = true;
             data.expedition = progress;
+            SetPackLevel(PackLevel);
+            if(changedFinish) NetChanged?.Invoke();
+            if (brewed && OnlineCargo!=null) Sold?.Invoke();
             motor.DriveBonus = Stat(Gear.Drive);
         }
 
@@ -67,7 +92,7 @@ namespace BelowTheSurface.Inventory
             if (!Boat || Boat.HullTier < next.hull) Add(Boats.BoatPrefab.HullName(next.hull));
             if (Suit.tier < required) Add(Catalog.suits[Mathf.Clamp(required-1,0,Catalog.suits.Length-1)].displayName);
             if (Level < next.level) Add($"Level {next.level}");
-            if(needs.Length>0) return "Requires "+needs;
+            if(needs.Length>0) return "You need "+needs;
             return null;
         }
 

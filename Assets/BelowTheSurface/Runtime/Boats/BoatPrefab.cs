@@ -30,6 +30,8 @@ namespace BelowTheSurface.Boats
         {
             public List<Cargo> contents = new();
             public bool crownfin, divingBell;
+            // Travel is along +Z. Lanes, sea height and wave tilt belong to this session.
+            public float routeZ;
             public PressureHull pressureHull;
             public int bellPressure, bellLowering, bellRetrieval, bellGlow, propellers;
             public bool windward, undertow; // Read pre-flotilla saves.
@@ -291,8 +293,8 @@ namespace BelowTheSurface.Boats
             return local;
         }
         internal bool Underway, AllAboard, AutoDrop;
-        internal const string SuitLock="Upgrade the crew’s lowest suit to sail deeper";
-        internal const string CrewLock="Everyone needs to board this boat";
+        internal const string SuitLock="The player with the weakest suit needs a better one";
+        internal const string CrewLock="Everyone get on this boat";
         internal string WinchLock;
         internal bool Uncrewed;
         internal int WinchDirection;
@@ -319,7 +321,7 @@ namespace BelowTheSurface.Boats
         internal float ExtraLength(Hold hold) => HoseMetres(hold.lengthLevel);
         internal float Speed(Hold hold) => 1 + speedBonus * hold.speedLevel;
         internal static int HoldCount(Hold hold) => hold.legacyCount + hold.contents.Count;
-        internal static int HoldValue(Hold hold) => hold.legacyValue + hold.contents.Sum(c => c.fish.price);
+        internal static int HoldValue(Hold hold) => hold.legacyValue + hold.contents.Sum(c => c.fish.SalePrice);
         internal int VacuumCount(Hold hold) => HasCrownfin ? HoldCount(hold) : hold.legacyCount + hold.contents.Count(c => c.vacuum);
         internal int Level(int row, Hold personal = null)
         {
@@ -350,13 +352,24 @@ namespace BelowTheSurface.Boats
         }
 
         private string holdKey;
-        internal void LoadHold(string key)
+        internal bool ResumedRoute { get; private set; }
+        static bool ValidRoute(float z) => z > 0 && z < 100000;
+
+        internal void LoadHold(string key, float? launchZ=null)
         {
             holdKey = key + ".cargo";
             // Older saves have sale totals but no species or specimen records.
             Storage = PlayerPrefs.HasKey(holdKey) ? JsonUtility.FromJson<Hold>(PlayerPrefs.GetString(holdKey)) :
                 new Hold { legacyCount = PlayerPrefs.GetInt(key + ".count"), legacyValue = PlayerPrefs.GetInt(key + ".value") };
             Storage.contents.RemoveAll(c => c.item is "fishing_net" or ItemDefinition.KnifeId or ItemDefinition.SpearId);
+            ResumedRoute = ValidRoute(Storage.routeZ);
+            if (ResumedRoute || launchZ.HasValue)
+            {
+                var p = transform.position;
+                p.z = ResumedRoute ? Storage.routeZ : launchZ.Value;
+                transform.position = p;
+                GetComponent<Rigidbody>().position = p;
+            }
             ApplyHull();
             Bell.Resume(this);
         }
@@ -364,6 +377,7 @@ namespace BelowTheSurface.Boats
         internal void ReceiveHold(Hold state)
         {
             holdKey = null;
+            ResumedRoute = false;
             Storage = state;
             ApplyHull();
         }
@@ -372,6 +386,19 @@ namespace BelowTheSurface.Boats
         {
             Storage.revision++;
             if (holdKey == null) return;
+            WriteHold(GetComponent<Rigidbody>().position.z);
+        }
+
+        // A passage checkpoint is local persistence, not a cargo revision.
+        internal void CheckpointRoute(float z)
+        {
+            if (holdKey == null || !ValidRoute(z) || Mathf.Abs(Storage.routeZ - z) < .01f) return;
+            WriteHold(z);
+        }
+
+        void WriteHold(float z)
+        {
+            if (ValidRoute(z)) Storage.routeZ = z;
             PlayerPrefs.SetString(holdKey, JsonUtility.ToJson(Storage));
             PlayerPrefs.Save();
         }
@@ -392,7 +419,7 @@ namespace BelowTheSurface.Boats
                 var slot = pack.Slots[index];
                 if (slot.IsEmpty || slot.Item.Permanent || !Resolve(slot.Item.ItemId)) return false;
                 hold.contents.Add(new Cargo { item = slot.Item.ItemId,
-                    fish = slot.Item.IsFish ? slot.Catches[slot.Catches.Count - 1] : default });
+                    fish = slot.HeldCatch });
                 pack.RemoveOne(slot);
             }
             else
@@ -410,7 +437,7 @@ namespace BelowTheSurface.Boats
         {
             int value = HoldValue(hold);
             if (value <= 0) return 0;
-            hold.contents.RemoveAll(c => c.fish.price > 0);
+            hold.contents.RemoveAll(c => c.fish.SalePrice > 0);
             hold.legacyCount = hold.legacyValue = 0;
             return value;
         }

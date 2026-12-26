@@ -121,3 +121,31 @@
 .rank-copy { white-space: normal; color: #fff1d9; font-size: 20px; margin-bottom: 18px; }
 #rank-next { align-self: flex-end; width: 232px; }
 .outfitter .item-copy .detail { white-space: normal; font-size: 16px; }
+
+/* Keep the requirement and its action distinct from the purchase button. */
+#purchase-actions { flex-direction: row; align-items: center; justify-content: center; }
+#preview.with-relic #product { margin-top: 4px; }
+#preview.with-relic #description { font-size: 17px; height: 108px; margin: 3px 0; }
+#suit-relic {
+    width: 496px; height: 86px; flex-shrink: 0;
+    flex-direction: row; align-items: center;
+    padding: 6px 12px 6px 5px; margin: 5px 0;
+    background-color: rgba(9,26,35,.93);
+    border-width: 2px; border-color: var(--menu-accent); border-radius: 12px;
+}
+#relic-image { width: 68px; height: 68px; margin-right: 6px; flex-shrink: 0; }
+#relic-copy { flex-grow: 1; flex-basis: 0; }
+#relic-copy Label { -unity-text-align: middle-left; white-space: nowrap; margin: 0; padding: 0; }
+#relic-reason { font-size: 13px; color: var(--menu-accent); -unity-font-style: bold; letter-spacing: .6px; }
+#relic-count { font-size: 20px; -unity-font-style: bold; color: var(--paper); }
+#relic-site { font-size: 15px; color: var(--quiet); }
+#hunt-hints {
+    width: 142px; height: 46px; margin: 0; flex-shrink: 0;
+    background-color: var(--menu-accent); color: #122332;
+    border-width: 0; border-radius: 8px; -unity-font-style: bold; font-size: 19px;
+}
+#hunt-hints:hover, #hunt-hints:focus { background-color: #ffe0ac; }
+#suit-relic.tracking { border-color: #66e1d7; }
+#suit-relic.tracking #relic-reason { color: #84f7e5; }
+#suit-relic.tracking #hunt-hints { background-color: #66e1d7; }
+#suit-relic.tracking #hunt-hints:hover { background-color: #b8ffef; }

@@ -36,7 +36,7 @@ namespace BelowTheSurface.Multiplayer
         void UpdateVoyage()
         {
             if(!steam || !steam.Hosting)return;
-            if(steam.Mode==SteamDiveLobby.Voyage.Story)StoryTick();
+            if(ExpeditionMode) { StoryTick(); PublishSignal(); }
             // Only the local client has its own verified PlayFab response. Never use
             // a peer's self-reported unlock or a host's account for another player.
             bool bonuses=steam.Mode==SteamDiveLobby.Voyage.Cooperative || Race && steam.Rules.rewards;

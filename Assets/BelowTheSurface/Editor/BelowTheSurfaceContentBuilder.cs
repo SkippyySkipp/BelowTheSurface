@@ -71,7 +71,7 @@ namespace BelowTheSurface.Editor
             Material oceanMaterial = CreateOceanMaterial();
             Texture2D causticCookie = CreateCausticCookie();
             ItemDefinition firstAidKit = CreateInventoryItem("FirstAidKit", "first_aid_kit", "First-Aid Kit",
-                "Restores 35 health.", 3, ItemUseEffect.RestoreHealth, 35f);
+                "Get 35 health back.", 3, ItemUseEffect.RestoreHealth, 35f);
 
             if (!AssetDatabase.LoadAssetAtPath<GameObject>($"{BoatPrefabRoot}/Tidefin.prefab"))
                 throw new FileNotFoundException("The Tidefin prefab is required to build OceanTest.");

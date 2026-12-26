@@ -210,7 +210,7 @@ namespace BelowTheSurface.Boats
                 if (ocean && ocean.HasFloor && Seafloor.Reserved(ocean,sample.x,sample.z,0,1.25f))
                 {
                     var site=Seafloor.At(ocean,sample.x,sample.z,0);
-                    bed=Mathf.Max(bed,site.position.y+site.entry.radius*2);
+                    bed=Mathf.Max(bed,site.position.y+(MermaidCourt.IsCastle(site) ? MermaidCourt.Roof : site.Radius*2));
                 }
                 if (float.IsFinite(bed)) safe = Mathf.Min(safe, Sea - bed - 5.45f);
             }

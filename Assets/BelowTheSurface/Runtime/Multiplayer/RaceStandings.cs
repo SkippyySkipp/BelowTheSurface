@@ -51,7 +51,7 @@ namespace BelowTheSurface.Multiplayer
             var header = lines[0].Split(new[] { "    /    " }, StringSplitOptions.None);
             int win = Array.IndexOf(RaceRules.Titles,header[0]);
             bool record = win == 3 || win == 4;
-            title.text = header.Length > 2 ? header[2] : win == 2 ? header[0] : "Standings";
+            title.text = header.Length > 2 ? header[2] : win == 2 ? header[0] : "Scores";
             clock.text = header.Length > 1 ? header[1] : "";
             goal.text = win switch { 1 or 2 => "WEALTH", 3 => "BEST CATCH", 4 => "DEPTH", _ => "EARNINGS" };
             other.text = record ? "WALLET" : "RECORDS";

@@ -54,7 +54,9 @@ namespace BelowTheSurface.Multiplayer
             motor.Replica = !placed || !player || !player.IsOwner || scriptedMotion || local.Health.IsDead;
             if (motor.Replica) return;
 
-            bool aboard = motor.DeckFrame == hull.transform;
+            byte visitSlot=motor.VisitSlot;
+            var deck=visitSlot!=0 ? CrewFor(visitSlot-1).hull : hull;
+            bool aboard = motor.DeckFrame == deck.transform;
             var flags = (byte)((aboard ? Riding : 0) | (motor.IsSwimming ? Swimming : 0) |
                 (motor.IsGrounded ? Grounded : 0) | (motor.Climbing ? Climbing : 0));
             if (input)
@@ -66,9 +68,9 @@ namespace BelowTheSurface.Multiplayer
             }
             var point = motor.PhysicsPoint;
             if (aboard || motor.Climbing)
-                point = Quaternion.Inverse(hull.rotation) * (point - hull.position);
+                point = Quaternion.Inverse(deck.rotation) * (point - deck.position);
             player.SendPose(new PoseFrame {
-                revision = boardingRevision, flags = flags, rescue = rescueTarget,
+                revision = boardingRevision, flags = flags, visitSlot = visitSlot, rescue = rescueTarget,
                 point = point, velocity = motor.Velocity, fall = motor.FallSpeed,
                 yaw = local.Body.eulerAngles.y, pitch = motor.Pitch, move = motor.MovementAmount,
                 grip = motor.GripLocal, phase = motor.ClimbPhase
@@ -78,21 +80,22 @@ namespace BelowTheSurface.Multiplayer
         void ReceiveOwnerState(DiverPose pose, CoopState state)
         {
             var motor = local.Motor;
-            bool forced = pose.carried || pose.health <= 0;
+            bool forced = pose.carried || pose.health <= 0 || CapturedBy(state,pose.id);
             // Only an explicit warp, spawn, death or assisted carry displaces the
             // local controller. Ordinary echoes never replay an owner's input.
             if (!placed || boardingRevision != pose.boardingRevision || forced || scriptedMotion)
             {
                 if (motor.Climbing) motor.SetReplicaClimb(null, default, 1);
                 motor.RestoreMotion(RenderPoint(pose, state), pose.velocity, pose.fallSpeed,
-                    pose.groundedAge, pose.jumpAge, pose.onDeck ? hull : null);
+                    pose.groundedAge, pose.jumpAge, pose.onDeck ? CrewFor(pose.Deck).hull : null);
                 if (!placed || boardingRevision != pose.boardingRevision)
                     motor.RestoreLook(Quaternion.Euler(0, pose.yaw, 0), pose.pitch);
                 motor.SetNetworkState(pose.swimming, pose.grounded, pose.movement);
             }
             scriptedMotion = forced;
             boardingRevision = pose.boardingRevision;
-            local.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake), pose.grip);
+            local.Visuals.ObserveAction(pose.actionSequence, (DiveInteraction.Motion)pose.motion, Resolve(pose.intake),
+                pose.grip, pose.intakeLength, pose.intakeAppearance);
             local.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
             local.Health.ApplyNetworkState(pose.health);
             placed = true;
@@ -104,8 +107,16 @@ namespace BelowTheSurface.Multiplayer
                 frame.sequence <= peer.Acknowledged || peer.Diver.Health.IsDead) return;
             var diver = peer.Diver;
             var motor = diver.Motor;
-            if (!motor.Replica || motor.Carried || frame.revision != motor.BoardingRevision) return;
-            var crew = CrewFor(peer.Seat / Seats);
+            if (!motor.Replica || motor.InGuardianAttack || motor.Carried || frame.revision != motor.BoardingRevision) return;
+            int home=peer.Seat/Seats;
+            int slot=frame.visitSlot==0 ? home : frame.visitSlot-1;
+            if(frame.visitSlot!=0 && (!Race || slot==home || slot>LastBoat ||
+                !BoatTestPlayer.AcceptsVisitors(CrewFor(slot).boat)))
+            {
+                if(!motor.VisitingDeck)motor.CorrectOwner();
+                return;
+            }
+            var crew=CrewFor(slot);
             var vessel = crew.boat;
             bool riding = frame.Has(Riding), climbing = frame.Has(Climbing);
             Vector3 prior = motor.PhysicsPoint;
@@ -140,13 +151,13 @@ namespace BelowTheSurface.Multiplayer
             peer.ZipUntil = frame.Has(Airlock) ? now + .22f : 0;
             peer.WinchUntil = frame.Has(Winch) ? now + .45f : 0;
 
-            if (motor.Climbing && riding) diver.Profile.LessonDone(Inventory.FishingProfile.Lesson.Board);
             if (climbing || motor.Climbing)
                 motor.SetReplicaClimb(climbing ? crew.hull.transform : null, frame.grip, frame.phase);
             if (riding && motor.OnDeck && frame.move > 0)
                 diver.Profile.WalkDeck(Mathf.Min(distance, dt * 5));
             motor.SetNetworkState(frame.Has(Swimming), frame.Has(Grounded), frame.move);
             motor.AcceptReplicaPose(point, frame.velocity, frame.fall, riding ? crew.hull : null);
+            if (riding) diver.Profile.CheckBoarding();
             motor.RestoreLook(Quaternion.Euler(0, frame.yaw, 0), frame.pitch);
         }
     }

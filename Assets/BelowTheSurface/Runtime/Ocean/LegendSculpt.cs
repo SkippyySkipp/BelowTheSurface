@@ -178,35 +178,6 @@ namespace BelowTheSurface.Ocean
             Lens(0xd0f8f7,p+r*(f*1.01f+Vector3.up*.31f-right*.29f),Vector3.one*(r*.107f),.62f,10);
             Tag(Hide);
         }
-        void Relic()
-        {
-            Vector4[] ring=new Vector4[49];
-            for(int i=0;i<49;i++)
-            {
-                float t=i*PI/24;
-                ring[i]=P(.42f*Cos(t),.42f*Sin(t),0,.036f+.004f*Cos(t*8));
-            }
-            Sweep(Brass,1,7,0,.13f,ring);
-            foreach(int s in sides)
-            {
-                Sweep(Brass,1,12,0,.25f,P(0,.355f*s,0,.105f),P(0,.389f*s,0,.082f),P(0,.47f*s,0,.087f),P(0,.515f*s,0,0));
-                Lens(0xffcf50,V(.42f*s,0,0),Vector3.one*.068f,1,8);
-            }
-            for(int j=0;j<8;j++)
-            {
-                float a=j*PI/4;
-                Lens(0x794023,V(.42f*Cos(a),.42f*Sin(a),.019f),V(.04f,.04f,.037f),.06f,8);
-                Lens(Pearl,V(.42f*Cos(a),.42f*Sin(a),.043f),Vector3.one*.019f,.85f,7);
-            }
-            float[] radii={0,.168f,.22f,.168f,0};
-            for(int j=0;j<5;j++)
-            {
-                float r=Max(.001f,radii[j]);
-                Ring(Vector3.up*((j-2)*.195f),Vector3.right*r,-Vector3.forward*r,
-                    Paint(j%2==0?0xff8524:0xffcc56,.63f),8,Vector2.zero,j>0,Vector3.up*((j-2)*.09f));
-            }
-        }
-
         internal const int Whirlpool=7, Grove=8, Jewel=9;
         internal static Mesh Make(int id)
         {
@@ -222,11 +193,14 @@ namespace BelowTheSurface.Ocean
                 case (int)Legend.Dreamer:m.Dreamer();break;
                 case Whirlpool:m.Charybdis();break;
                 case Grove:m.Refuge();break;
-                case Jewel:m.Relic();break;
+                case Jewel:
+                    var specimen=GuardianRelic.LoadMesh(LegendHunt.All[0]);
+                    specimen.uv2=specimen.uv;
+                    return specimen;
                 default:throw new System.ArgumentOutOfRangeException(nameof(id));
             }
-            var mesh=m.Finish(id switch {Whirlpool=>"Charybdis",Grove=>"Veil kelp",Jewel=>"Tideheart",
-                _=>LegendHunt.All[id].name},id==Jewel?.2f:7f);
+            var mesh=m.Finish(id switch {Whirlpool=>"Charybdis",Grove=>"Veil kelp",
+                _=>LegendHunt.All[id].name},7f);
             // Unity culls on the resting mesh. Include the full animated reach
             // so a bent tail or wing stays visible after the head leaves view.
             if(id<Whirlpool)

@@ -5,7 +5,7 @@
 1. Open the project with Unity 6000.7.0f1. Allow Package Manager to resolve the checked-in manifest and lockfile. Under **Window → Package Management → Package Manager → In Project**, verify **Netcode for GameObjects 2.14.0** and **Steamworks.NET 2025.165.0**. Multiplayer Play Mode is an editor tool.
 2. If restoring a missing package, use **Install package by name** with `com.unity.netcode.gameobjects` version `2.14.0` or `com.rlabrecque.steamworks.net` version `2025.165.0`. Keep the existing OpenUPM registry scope and the embedded Steamworks.NET package. Unity resolves NGO's transport dependency automatically.
 3. The Steam adapter is part of this project in `Runtime/Multiplayer/SteamRelayTransport.cs`. It implements Unity's [NetworkTransport](https://docs.unity3d.com/Packages/com.unity.netcode.gameobjects@2.14/api/Unity.Netcode.NetworkTransport.html) using [SteamNetworkingSockets](https://partner.steamgames.com/doc/api/ISteamNetworkingSockets). The existing lobby initializes [Steam Datagram Relay](https://partner.steamgames.com/doc/features/multiplayer/steamdatagramrelay), disables ICE, and requires a relayed connection. Leave router ports closed.
-4. Check the Steam App ID below and start both copies from the same revision. The Steam protocol is 47. When changing it, keep SteamDiveLobby, CoopSession and SteamLobbyManager in sync.
+4. Check the Steam App ID below and start both copies from the same revision. SteamDiveLobby checks lobby protocol 58. CoopSession and SteamLobbyManager use version 52 for the Steam connection.
 
 ## Inspector
 
@@ -34,13 +34,21 @@ The App ID is in `Assets/BelowTheSurface/Resources/SteamMultiplayer.json`. Both 
 
 **Dedicated Multiplayer** connects all players directly to the existing Render service. The dedicated server runs cooperative crews and compressed world snapshots. It administers its own world and saves. Story and competitive saves remain player-hosted. The Steam host uses separate local progress keys for the host and each authenticated guest. Render progress stays on the existing backend.
 
+## Crews and visits
+
+- Cooperative supports six diver berths on one vessel. The crew shares its highest suit tier in this world. The buyer must meet the normal level, hull and Guardian requirements and pays once. Returning players and new guests catch up when they join. Equipment, money and cosmetics stay personal.
+- Competitive assigns one vessel and independent suit progression per player. Swim to an anchored boat and climb aboard or accept an invitation. The host returns visitors home when the captain starts lifting the anchor. Crew membership and winch control stay with the original owner.
+- Only in Story Mode does the host save a shared story journal for the world. Every crew member can tune the deck radio and recover evidence. The host checks the current chapter, clue order, diver, water, visibility, depth and range. Each accepted action refreshes everyone’s Clues tab. Rejoining restores the host’s route and discoveries.
+- With the scene recovered, anchor and bring everyone onto the deck. Each diver presses V, D-pad up or taps the radio card. Press again to cancel. Local loading precedes readiness. The host controls pause and skip, and the guest clock follows the host. A disconnected diver no longer counts toward readiness. Cooperative, Competitive and Legacy worlds have no story prompts, clues or cutscenes.
+- Steam lobby protocol 58 includes the length and weather markings of held, lifted and dropped fish. Catch two of the same species on opposite sides of a storm and switch slots to check both sizes and markings from a guest's view. Mixed versions cannot join. The visitor boat slot is one-based. Zero indicates no visit. Check the sixth boat in both directions, including a boarding attempt while the anchor is going up.
+
 ## Ownership and bandwidth
 
 - Each guest sends its own sequenced movement to the host over Steam virtual port 21367. Local movement, jumping, swimming, climbing, looking, camera, character collision and target picking run on that player's PC. The guest ignores echoes of ordinary movement. Spawn, death, assisted carry and authoritative corrections can reset position.
 - Guests use a second Steam relay connection on virtual port 21368 for nearby visual poses and proximity voice. The later arrival calls the earlier one. Steam identity must match the host-supplied roster and lobby membership. A stale or implausible visual sample falls back to the buffered world. Voice falls back through the host when a direct send is unavailable. F4 on a guest reports the connection to the host, excluding the additional guest links.
 - The winch is the transfer point for a shared boat. The host checks focus, crew and anchor locks, assigns ownership and sends the initial pose. Only the active owner advances the hull. The host checks the sender, generation, sequence and motion limits. Another operator, a completed stop, loss of the driver or a timeout returns or transfers control. NPC ships are rendered locally from shared time and seed.
 - Global AI, world events, winch rules, health, catch validation, purchases, inventory, rewards and saves stay with the host. The host rechecks the targeted pool index and species or the stable loose item ID before granting a pickup. This prevents a second pickup from using a stale slot. Loose item collection is an atomic inventory change, with no physics lease.
-- The host compresses a shared snapshot once and transmits a copy to each guest. Each snapshot decodes independently. Every participant uses their own Internet connection. A player host still has upload and CPU costs. Offloading those entirely requires separate server hosting. LAN keeps its existing protocol. The dedicated server uses protocol 36 with independent compressed snapshots.
+- The host compresses a shared snapshot once and transmits a copy to each guest. Each snapshot decodes independently. Every participant uses their own Internet connection. A player host still has upload and CPU costs. Offloading those entirely requires separate server hosting. LAN uses protocol 46 for individual fish slots. The dedicated server uses protocol 40 with independent compressed snapshots.
 
 ## Two-computer verification
 

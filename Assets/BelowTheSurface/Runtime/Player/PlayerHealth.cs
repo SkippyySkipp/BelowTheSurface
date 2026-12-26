@@ -54,6 +54,14 @@ namespace BelowTheSurface.Player
         public float HealthNormalized => maximumHealth > 0f ? CurrentHealth / maximumHealth : 0f;
         public bool IsDead { get; private set; }
         internal bool GodMode { get; set; }
+        internal float GuardianShieldUntil { get; private set; }
+        internal bool GuardianShield => Time.time < GuardianShieldUntil;
+        internal void GuardianHit(float fraction,float seconds)
+        {
+            if (IsDead || GodMode || GuardianShield) return;
+            GuardianShieldUntil = Time.time + Mathf.Max(0,seconds);
+            Damage(maximumHealth * Mathf.Clamp01(fraction));
+        }
 
         public void ApplyNetworkState(float health)
         {
@@ -95,13 +103,18 @@ namespace BelowTheSurface.Player
         // No impact impulses, wounds, death callbacks or knockback on crew hits.
         internal void PlayfulHit(float amount)
         {
-            if(IsDead || GodMode || CurrentHealth<=1 || amount<=0) return;
+            if(IsDead || GodMode || GuardianShield || CurrentHealth<=1 || amount<=0) return;
             // Don't push a healthy teammate across the movement-penalty threshold.
             CurrentHealth=Mathf.Max(Critical?1:criticalThreshold,CurrentHealth-amount);
             HealthChanged?.Invoke(CurrentHealth);
         }
 
         public void ApplyDamage(float amount)
+        {
+            if (!GuardianShield) Damage(amount);
+        }
+
+        void Damage(float amount)
         {
             if (GodMode || IsDead || amount <= 0f || (vitals && vitals.GodMode))
                 return;
@@ -129,6 +142,7 @@ namespace BelowTheSurface.Player
 
         public void Revive()
         {
+            GuardianShieldUntil = 0;
             CurrentHealth = maximumHealth;
             IsDead = false;
             revived?.Invoke();

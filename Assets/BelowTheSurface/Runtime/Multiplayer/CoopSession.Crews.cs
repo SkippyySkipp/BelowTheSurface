@@ -6,6 +6,21 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
+        float nextRouteSave;
+        void CheckpointFleet()
+        {
+            // Only host-owned boats have a bound hold key. A guest must never
+            // save replicated positions into their own world.
+            if (primary == null) return;
+            for (int n=0; n<=LastBoat; n++)
+            {
+                var crew=CrewFor(n);
+                if (crew?.boat && crew.hull) crew.boat.CheckpointRoute(crew.hull.position.z);
+            }
+        }
+
+        void OnApplicationQuit() => CheckpointFleet();
+
         private Crew third,fourth,fifth,sixth;
         private BoatPrefab extraTemplate;
         // Manta spans 18.7 m with its wings. Leave space for two fully upgraded
@@ -17,9 +32,9 @@ namespace BelowTheSurface.Multiplayer
         private Crew CrewFor(int index) => index switch {1=>secondary,2=>third,3=>fourth,4=>fifth,5=>sixth,_=>primary};
         private void EnsureFleet(int index,bool replica)
         {
-            if(index<1)return;
+            if(!Race || index<1 || index>=Capacity)return;
             LaunchSecond(replica);
-            if(!Race || index>=Capacity)return;
+
             while(LastBoat<index)
             {
                 int n=LastBoat+1;
@@ -34,6 +49,7 @@ namespace BelowTheSurface.Multiplayer
                 extra.GetComponent<BoatController>().EnableDrift(extra);
                 if(replica)ReplicaHull(crew);else crew.Moor();
                 if(!server)extra.gameObject.AddComponent<BoatLighting>().Setup(extra,local.Motor.View);
+                raceBoats[n]=extra;
                 RegisterViews();
             }
         }
@@ -69,31 +85,34 @@ namespace BelowTheSurface.Multiplayer
         private void LaunchSecond(bool replica)
         {
             if (secondary != null) return;
-            if(Race)extraTemplate=Instantiate(reserve,inactiveRoot,true);
+            extraTemplate=Instantiate(reserve,inactiveRoot,true);
             reserve.transform.SetPositionAndRotation(reserve.transform.position + LaunchOffset(1), Quaternion.identity);
             reserve.transform.SetParent(null, true);
             secondary = new Crew(reserve);
+            raceBoats[0]=primary.boat;
+            raceBoats[1]=reserve;
+            BindOtherDeck(local);
+            foreach (var peer in peers.Values) BindOtherDeck(peer.Diver);
             if (OceanRenderer.Active) OceanRenderer.Active.OtherVessel = reserve;
             reserve.Resolve = Resolve;
             reserve.Divers = primary.boat.Divers;
             reserve.GetComponent<BoatController>().EnableDrift(reserve);
             if (replica) ReplicaHull(secondary);
-            else
-            {
-                if (PlayerHost && !Race) reserve.LoadHold(InventoryKey + ".second");
-                secondary.Moor();
-            }
+            else secondary.Moor();
             if (!server) reserve.gameObject.AddComponent<BoatLighting>().Setup(reserve,local.Motor.View);
         }
 
         private static Transform CrewSpawn(BoatPrefab vessel,int seat)
         {
             if(seat<vessel.PlayerSpawns.Length)return vessel.PlayerSpawns[seat];
-            var spare=vessel.transform.Find("Fourth diver");
+            string label="Crew berth "+(seat+1);
+            var spare=vessel.transform.Find(label);
             if(spare)return spare;
-            spare=new GameObject("Fourth diver").transform;
+            spare=new GameObject(label).transform;
             spare.SetParent(vessel.transform,false);
-            spare.localPosition=new Vector3(.54f,.16f,-.63f);
+            var opposite=vessel.PlayerSpawns[seat%3];
+            spare.position=opposite.position+vessel.transform.right*.72f;
+            spare.rotation=opposite.rotation;
             return spare;
         }
 
@@ -106,7 +125,53 @@ namespace BelowTheSurface.Multiplayer
             var spawn = CrewSpawn(boat,seat%Seats);
             local.Profile.AssignVessel(boat);
             local.Interaction.SetBoardingPoint(spawn);
+            BindOtherDeck(local);
             local.Root.GetComponent<Player.PlayerDeathController>().SetSpawn(spawn);
+        }
+
+        readonly BoatPrefab[] raceBoats=new BoatPrefab[Capacity];
+
+        void BindOtherDeck(Diver diver)
+        {
+            if(diver!=null)diver.Motor.VisitableBoats=Race ? raceBoats : null;
+        }
+
+        int OpenSeat()
+        {
+            int occupied=0;
+            foreach(var peer in peers.Values)occupied|=1<<peer.Seat;
+            for(int seat=0;seat<SessionLimit;seat++)
+                if((occupied & (1<<seat))==0)return seat;
+            throw new System.InvalidOperationException("No open crew seat");
+        }
+
+        // The highest unlocked suit in this world follows the crew, including late joins.
+        // Ordinary equipment, money, relics and appearance still belong to the individual.
+        void ShareSuit()
+        {
+            if(Race || peers.Count<2 || (steam && !steam.Hosting))return;
+            int tier=1;
+            foreach(var peer in peers.Values)tier=Mathf.Max(tier,peer.Diver.Profile.Suit.tier);
+            foreach(var peer in peers.Values)peer.Diver.Profile.ReceiveCrewSuit(tier);
+            if(steam && steam.Archive)steam.Archive.Soon();
+        }
+
+        void ReturnVisitors()
+        {
+            if(!Race)return;
+            foreach(var pair in peers)
+            {
+                var peer=pair.Value;
+                var d=peer.Diver;
+                int visit=d.Motor.VisitSlot;
+                if(visit==0 || d.Health.IsDead || d.Motor.InGuardianAttack)continue;
+                var vessel=raceBoats[visit-1];
+                if(Player.BoatTestPlayer.AcceptsVisitors(vessel))continue;
+                MoveDiver(peer,CrewSpawn(d.Profile.Boat,0),false);
+                peer.OwnerDistance=3;
+                peer.LastMoveAt=Time.unscaledTime;
+                BoatNotice(pair.Key,"Visit ended. You're back on your own boat.");
+            }
         }
 
         private void PopulationChanged(int count)
@@ -131,6 +196,7 @@ namespace BelowTheSurface.Multiplayer
                 for(int n=0;n<=LastBoat;n++){current=CrewFor(n);UpdateRescue();}
             }
             finally { current = primary; }
+            ReturnVisitors();
         }
 
         private static void CaptureVessel(Crew crew, VesselState state)

@@ -73,7 +73,7 @@
             <ui:Label text="Inventory" class="shortcut"/>
         </ui:VisualElement>
         <ui:VisualElement name="quick" class="glass"/>
-        <ui:Label name="race-hint" text="[Tab] Standings" class="hidden"/>
+        <ui:Label name="race-hint" text="[Tab] Scores" class="hidden"/>
         <ui:VisualElement name="standings" class="glass hidden">
             <ui:VisualElement name="race-header">
                 <ui:Label name="race-title" enable-rich-text="false"/>
@@ -100,7 +100,7 @@
                 <ui:Label text="DIVE &lt;color=#FFC375&gt;INVENTORY&lt;/color&gt;" class="title"/>
                 <ui:VisualElement class="rule"/>
                 <ui:VisualElement class="stat right-stat">
-                    <ui:Label text="BALANCE" class="key"/>
+                    <ui:Label text="MONEY" class="key"/>
                     <ui:Label name="money" class="number"/>
                 </ui:VisualElement>
             </ui:VisualElement>
