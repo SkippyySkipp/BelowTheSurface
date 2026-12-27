@@ -148,7 +148,7 @@ namespace BelowTheSurface.Multiplayer
             }
             var catalog=ColossusCatalog.Load();
             if(catalog)foreach(var s in catalog.Journal)entries.Add((s.title,"colossus",0,s.id));
-            foreach(var e in OceanEvents.Load().entries)entries.Add((e.title,"event",0,e.id));
+            foreach(var e in OceanEvents.Load().All)entries.Add((e.title,"event",0,e.id));
             foreach(var item in items.Values)
             {
                 if(!item || !item.HasModel || (!item.IsFish && !item.Consumable))continue;

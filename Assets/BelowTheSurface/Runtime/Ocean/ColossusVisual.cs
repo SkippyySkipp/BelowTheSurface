@@ -132,9 +132,17 @@ namespace BelowTheSurface.Ocean
 
         internal void Sample(Migration route,float clock,Vector3 viewer,bool wet)
         {
+            ApplyMotion(route,clock,viewer,wet,null,Quaternion.identity);
+        }
+        internal void Visit(Vector3 point,Quaternion facing,float clock,Vector3 viewer)
+        {
+            ApplyMotion(new Migration{start=clock-species.duration*.43f},clock,viewer,true,point,facing);
+        }
+        void ApplyMotion(Migration route,float clock,Vector3 viewer,bool wet,Vector3? visit,Quaternion rotation)
+        {
             float elapsed=clock-route.start;
             float t=Mathf.Clamp01(elapsed/species.duration);
-            var p=route.Point(species,t);
+            var p=visit??route.Point(species,t);
             float distance=Vector3.Distance(viewer,p);
             if (distance>75 || elapsed<0 || t>=1)
             {
@@ -142,14 +150,14 @@ namespace BelowTheSurface.Ocean
                 arrival=0;
                 return;
             }
-            float theta=elapsed*(species.motion switch { Motion.Row=>.91f,Motion.Pulse=>1.28f,_=>.56f });
+            float theta=(visit.HasValue?clock:elapsed)*(species.motion switch { Motion.Row=>.91f,Motion.Pulse=>1.28f,_=>.56f });
             float beat=Mathf.Sin(theta);
             float drift=Mathf.SmoothStep(0,1,Mathf.Clamp01(1-Mathf.Abs(t-.5f)*9));
             float bank=route.curl*Mathf.Sin(t*Mathf.PI)*5;
-            Quaternion facing=route.Facing(species,t);
+            Quaternion facing=visit.HasValue?rotation:route.Facing(species,t);
             if(species.motion==Motion.Pulse) p.y+=.27f*beat;
             root.SetPositionAndRotation(p,facing*Quaternion.Euler(1.4f*beat,0,bank+1.6f*Mathf.Sin(theta*.58f)));
-            arrival=Mathf.Min(1,arrival+Time.deltaTime*.55f);
+            arrival=visit.HasValue?1:Mathf.Min(1,arrival+Time.deltaTime*.55f);
             float life=Mathf.Min(arrival,Mathf.Clamp01(Mathf.Min(elapsed,species.duration-elapsed)/8f))*
                 Mathf.InverseLerp(75,53,distance);
             if(!root.gameObject.activeSelf) root.gameObject.SetActive(true);

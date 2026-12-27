@@ -109,7 +109,7 @@ namespace BelowTheSurface.Inventory
                     default:AddKit(slot,1);break;
                 }
                 if(slot<4) inventory.ReconcileKits(this,slot);
-                if (slot is 4 or 5) inventory.ReconcileWeapons(Expedition.knife,Expedition.spear);
+                if (slot is 4 or 5) inventory.ReconcileWeapons(Expedition.knife,Expedition.spear,Expedition.scooter);
             }
             Save();
             Sold?.Invoke();

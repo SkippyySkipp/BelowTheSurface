@@ -223,7 +223,9 @@ namespace BelowTheSurface.Multiplayer
                     Phase(w,A.Throw,now,a.tumble);
                     w.ready=now+a.cooldown;
                     w.velocity=axes*Vector3.forward*a.impulse+Vector3.up*a.lift;
-                    d.Health.GuardianHit(a.damage,a.protection);
+                    // GuardianHit accepts a fraction of maximum health. Rounding .5 here
+                    // would grant the shield while discarding the entire bite.
+                    d.Health.GuardianHit(a.damage*(1-.04f*d.Profile.Research(5)),a.protection);
                     if(d.Health.IsDead){ RecoverAttack(w,now);return; }
                     break;
                 case A.Throw:

@@ -188,7 +188,10 @@ namespace BelowTheSurface.Boats
             if (expedition)
             {
                 UpdatePassageSpeed(Time.fixedDeltaTime);
-                next += Vector3.forward * (forwardSpeed * Time.fixedDeltaTime);
+                float current=OceanRenderer.Active && !expedition.Uncrewed && expedition.AllAboard &&
+                    !expedition.Bell.Out && expedition.Underway && expedition.AnchorDown==0 ?
+                    OceanRenderer.Active.HullFactor(next,Vector3.forward,Time.time):1;
+                next += Vector3.forward * (forwardSpeed * current * Time.fixedDeltaTime);
             }
             body.MovePosition(next);
             body.MoveRotation(rotation);

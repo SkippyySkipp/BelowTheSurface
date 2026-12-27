@@ -139,6 +139,7 @@
     font-size: 15px;
 }
 .settings-card .unity-base-field__label { min-width: 128px; }
+.settings-card #audio-options .unity-base-field { height: 29px; margin-top: 1px; margin-bottom: 1px; }
 .settings-card .unity-base-popup-field__input, .settings-card .unity-text-field__input {
     background-color: #21465b;
     color: #fff1d9;

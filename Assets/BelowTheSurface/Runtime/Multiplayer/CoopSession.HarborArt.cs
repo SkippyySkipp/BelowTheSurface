@@ -10,7 +10,8 @@ namespace BelowTheSurface.Multiplayer
     {
         sealed class Island
         {
-            public Transform root,landing,props,ship,wharf;
+            public Transform root,landing,props,ship,wharf,museum;
+            public readonly Transform[] glassRim=new Transform[3];
             public Vector2 pierSize;
             public bool pierLit;
             public int layout=int.MinValue;
@@ -19,6 +20,11 @@ namespace BelowTheSurface.Multiplayer
             public HousePlan plan;
             public Transform exhibits;
             public Transform desk;
+            public KeepsakeTray box;
+            public GalleySet kitchen;
+            public Locker wardrobe;
+            public Windwatch weather;
+            public Drifter shelter;
             public RectTransform deskSign,collection,ownerSign;
             public UnityEngine.UI.Text ownerName;
             public Transform leftGate,rightGate,bridge;
@@ -97,7 +103,7 @@ namespace BelowTheSurface.Multiplayer
             t.localRotation=Quaternion.Euler(0,180,0);
             t.localPosition=pos;t.localScale=Vector3.one*scale;
             bool offshore=name is "TideKey" or "SeaPalm" or "OldLight" or "Breakwater";
-            bool lodge=offshore || name is "Cove" or "Gallery" or "Outcrop" or "Windrose" or "Seaward" or "HarborDesk" or "FishLectern" or "Pavilion" or "Manor" or "Estate";
+            bool lodge=offshore || name.StartsWith("Marine",System.StringComparison.Ordinal) || name is "Cove" or "Gallery" or "Outcrop" or "Windrose" or "Seaward" or "HarborDesk" or "FishLectern" or "Pavilion" or "Manor" or "Estate";
             var skin=Resources.Load<Material>(lodge ? "Haven/Saltglass" : "Haven/Harbor");
             foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true))
             {
@@ -361,10 +367,33 @@ namespace BelowTheSurface.Multiplayer
             FitWharf(a,b);
             var h=b.book;
             int key=System.HashCode.Combine(h.decor,h.vessel,h.crowns,h.events,h.cups,h.tank.Count,h.openings,b.tankRevision);
+            key=System.HashCode.Combine(key,h.Lab.artVersion,h.Cabinet.installed,h.Cabinet.pattern,h.museumRevision,h.petrelChart,h.returnPlan);
+            key=System.HashCode.Combine(key,h.poolStage,h.stationStage,h.museum==0?0:h.Service.Honors);
+            if(!Race && !server && (a.shelter==null || a.shelter.kind!=h.pet))
+            {
+                if(a.shelter!=null){a.shelter.bed.gameObject.SetActive(false);Destroy(a.shelter.bed.gameObject);}
+                a.shelter=new Drifter(a.root,a.plan,h.pet);
+            }
             if(a.layout==key)return;
             a.layout=key;
             if(a.props){a.props.gameObject.SetActive(false);Destroy(a.props.gameObject);}
             a.props=NewPart("Collection",a.root,Vector3.zero);
+            if(!Race && a.wardrobe==null)a.wardrobe=new Locker(a.root,a.plan,server);
+            if(!Race && a.kitchen==null)a.kitchen=new GalleySet(a.root,a.plan,server);
+            if(!Race)
+            {
+                Tidepool(a,h.poolStage);
+                a.weather=new Windwatch(a.props,a.plan,h.stationStage,server);
+            }
+            a.museum=null;
+            if(h.museum is 1 or 2)a.museum=MuseumAt(a.props,h,h.museum,false);
+            else PlaceCabinet(a,h);
+            if(!server && h.Tier>=2)
+            {
+                foreach(var basin in a.plan.tanks)
+                    Garden(a.props,basin.Centre,basin.Size,h.Lab.habitat,basin.Size.z>basin.Size.x);
+                PaintHabitat(a.root,h.Lab.habitat);
+            }
             bool original=a.plan.tier==1;
             var watch=original?new Vector3(-9.18f,0,3):new Vector3(-plan.width-2.44f,0,plan.back-3);
             var garden=original?new Vector3(9.32f,0,2.6f):new Vector3(plan.width+2.32f,0,plan.back-3);
@@ -398,6 +427,12 @@ namespace BelowTheSurface.Multiplayer
                 }
             }
             if(h.Owns(4))Haven("Survey",a.props,table+Vector3.up*.577f,.092f);
+            if(h.Lab.honor is >=1 and <=3)
+            {
+                var prize=Haven("MarineHonor"+(h.Lab.honor-1),a.props,
+                    a.desk.localPosition+DeskRotation*new Vector3(h.Tier>=2?0:-.48f,h.Tier>=2?1.80f:.95f,-.369f),.84f);
+                prize.localRotation=DeskRotation*prize.localRotation;
+            }
             if(h.cups>0 || h.openings>0)
             {
                 var award=Haven("Cup",a.props,a.desk.localPosition+DeskRotation*new Vector3(.094f,.946f,-.303f),.32f);
@@ -412,9 +447,11 @@ namespace BelowTheSurface.Multiplayer
             a.fish.Clear();
             h.Arrange();
             var unused=new HashSet<int>(a.models.Keys);
+            int outdoors=0;
             int[] lanes=new int[a.plan.tanks.Length];
             foreach(var jar in h.tank)
             {
+                if(h.Lab.Nursing(jar.fish.exhibitId))continue;
                 var kind=Resolve(jar.species);
                 int tank=jar.aquarium-1;
                 if(!kind || !kind.HasModel || (uint)tank>=lanes.Length)continue;
@@ -435,7 +472,9 @@ namespace BelowTheSurface.Multiplayer
                 model.localScale=Vector3.one*FishSchool.ModelScale(shown);
                 var label=jar.replica?$"{kind.DisplayName}   ·   Journal display   ·   {jar.fish.length*100:0} cm":
                     $"{kind.DisplayName}   ·   {jar.fish.Grade(kind)}   ·   {jar.fish.length*100:0} cm";
-                a.fish.Add((model,model.Find("Tail"),shown,label,tank,lanes[tank]++));
+                if(!Race && jar.outdoors && outdoors<HarborLog.PoolLimit && h.PondCandidate(jar,kind))
+                    a.fish.Add((model,model.Find("Tail"),shown,label+"   ·   Tidepool",-1,outdoors++));
+                else a.fish.Add((model,model.Find("Tail"),shown,label,tank,lanes[tank]++));
             }
             foreach(var id in unused)
             {
@@ -450,6 +489,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 var f=a.fish[i];
                 int j=f.lane;
+                if(f.tank<0){GardenSwim(a.plan,f.model,f.tail,t,j);continue;}
                 var tank=a.plan.tanks[f.tank];
                 // Fish in the same horizontal lane keep their spacing through the
                 // turns. Adjacent lanes swim at different rates and offsets.
@@ -458,6 +498,12 @@ namespace BelowTheSurface.Multiplayer
                 int count=(tank.slots+rows-1-row)/rows;
                 float phase=t*(.173f+.025f*row+.004f*f.tank)+
                     (2*Mathf.PI/count)*(j/rows)+row*2.39996f+f.tank;
+                // A shared pulse keeps the school together. Individual coasting and
+                // tail beats vary with size without resetting the orbit on retrieval.
+                float breath=t*.71f+row*2.4f;
+                phase+=.129f*Mathf.Sin(breath)+.046f*Mathf.Sin(.81f*t+j);
+                float beat=t*Mathf.Lerp(7.4f,3.25f,Mathf.Clamp01(f.length*.68f))+i*2.12f;
+                float effort=Mathf.Clamp01(.58f+.34f*Mathf.Cos(breath)+.14f*Mathf.Cos(.81f*t+j));
                 var margin=tank.Size*.5f-Vector3.one*(f.length*.54f+.031f);
                 bool side=tank.Size.z>tank.Size.x;
                 float span=(side?margin.z:margin.x)*(.917f+.026f*(j%3));
@@ -468,8 +514,8 @@ namespace BelowTheSurface.Multiplayer
                 var forward=new Vector3(span*Mathf.Cos(phase),margin.y*.117f*Mathf.Cos(phase*1.74f+j),-depth*Mathf.Sin(phase));
                 f.model.localPosition=tank.Centre+(side?new Vector3(dz,y,dx):new Vector3(dx,y,dz));
                 if(side)forward=new Vector3(forward.z,forward.y,forward.x);
-                f.model.localRotation=Quaternion.LookRotation(forward)*Quaternion.Euler(0,5*Mathf.Sin(t*5+i),0);
-                if(f.tail)f.tail.localRotation=Quaternion.Euler(0,23*Mathf.Sin(t*5+i-.84f),0);
+                f.model.localRotation=Quaternion.LookRotation(forward)*Quaternion.Euler(0,(2+4*effort)*Mathf.Sin(beat),0);
+                if(f.tail)f.tail.localRotation=Quaternion.Euler(0,(8+21*effort)*Mathf.Sin(beat-.84f),0);
             }
         }
         string FocusedExhibit(Transform eye)
@@ -515,9 +561,18 @@ namespace BelowTheSurface.Multiplayer
                     var a=homesArt[b.id];
                     if(visible && (b.pilot || Vector3.SqrMagnitude(local.Body.position-b.coast)<10000))
                     {
+                        if(!Race && a.kitchen!=null)
+                        {
+                            a.box?.Sort(b.book.Keepsakes);
+                            a.wardrobe?.Show(this,b,Time.deltaTime);
+                            a.kitchen.Pose(b,time,Time.deltaTime);
+                            a.kitchen.Stock(b,this);
+                        }
                         if(a.nextSwim<=time || a.nextSwim>time+.3f)
                         {
                             SwimTank(a,time);
+                            a.weather?.Read(time);
+                            a.shelter?.Act(OceanRenderer.Active.WaveTime,local.Body.position,b.greetUntil);
                             a.nextSwim=time+((local.Body.position-b.coast).sqrMagnitude>45*45?.16f:0);
                         }
                         if(legendArt!=null)

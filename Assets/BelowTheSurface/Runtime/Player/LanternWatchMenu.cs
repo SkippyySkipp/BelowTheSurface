@@ -17,6 +17,7 @@ namespace BelowTheSurface.Player
         private Label steamStatus;
         private Button hostButton, joinButton, acknowledge;
         private SteamDiveLobby steam;
+        private ExpansionCabin cabin;
         private VisualElement modes,freeMenu,credits;
         private Label slotStatus;
         private bool launching, restoring;
@@ -49,7 +50,9 @@ namespace BelowTheSurface.Player
             controller.panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("LanternWatchTheme");
             controller.panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             controller.panel.referenceResolution = new Vector2Int(1280, 720);
-            controller.panel.screenMatchMode = PanelScreenMatchMode.Shrink;
+            // Title, accessibility settings and standalone voyages share a
+            // 1280 x 720 minimum layout, including on ultrawide screens.
+            controller.panel.screenMatchMode = resource=="LanternWatch" ? PanelScreenMatchMode.Expand : PanelScreenMatchMode.Shrink;
             controller.panel.sortingOrder = order;
             var document = menu.AddComponent<UIDocument>();
             document.panelSettings = controller.panel;
@@ -203,6 +206,17 @@ namespace BelowTheSurface.Player
             credits=root.Q("credits");
             freeMenu=root.Q("free-menu");
             hostButton.clicked += () => Show(modes);
+            root.Q<Button>("expansions").clicked+=()=>
+            {
+                if(steam.Busy || launching || restoring || cabin!=null)return;
+                var column=root.Q("column");
+                column.style.display=DisplayStyle.None;
+                cabin=new ExpansionCabin(root,transform,steam,()=>
+                {
+                    cabin?.Dispose();cabin=null;
+                    column.style.display=DisplayStyle.Flex;Show(home);
+                });
+            };
             root.Q<Button>("credits-button").clicked+=()=>Show(credits);
             root.Q<Button>("credits-back").clicked+=()=>Show(home);
             root.Q<Button>("mode-back").clicked+=()=>Show(home);
@@ -331,6 +345,16 @@ namespace BelowTheSurface.Player
             var voice = root.Q<Slider>("voice");
             var chat = root.Q<Toggle>("chat");
             var mic = root.Q<DropdownField>("mic");
+            var audioOptions=root.Q("audio-options");
+            var dialogue=new Slider("Story dialogue",0,1){name="dialogue",value=MeridianDialogue.Volume};
+            var subtitles=new Toggle("Story subtitles"){name="subtitles",value=MeridianDialogue.Subtitles};
+            var instant=new Toggle("Instant captions"){name="instant",value=MeridianDialogue.Instant};
+            audioOptions.Insert(2,dialogue);
+            audioOptions.Insert(3,subtitles);
+            audioOptions.Insert(4,instant);
+            dialogue.RegisterValueChangedCallback(e=>PlayerPrefs.SetFloat(MeridianDialogue.VolumeKey,e.newValue));
+            subtitles.RegisterValueChangedCallback(e=>PlayerPrefs.SetInt(MeridianDialogue.TextKey,e.newValue?1:0));
+            instant.RegisterValueChangedCallback(e=>PlayerPrefs.SetInt(MeridianDialogue.InstantKey,e.newValue?1:0));
             master.value = AudioListener.volume;
             effects.value = DiveAudio.Effects;
             voice.value = DiveAudio.Voice;
@@ -383,6 +407,7 @@ namespace BelowTheSurface.Player
         private void Update()
         {
             if (!steam || steamStatus == null) return;
+            cabin?.Tick();
             if(launching)
             {
                 slotStatus.text=steam.Hosting?"Loading ocean…":steam.AdmissionPending?steam.Archive.Status:steam.Status;
@@ -430,6 +455,7 @@ namespace BelowTheSurface.Player
 
         private void OnDestroy()
         {
+            cabin?.Dispose();cabin=null;
             Destroy(panel);
             Destroy(shade);
         }

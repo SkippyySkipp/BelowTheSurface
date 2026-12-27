@@ -1,0 +1,241 @@
+# Local validation on 27 December 2026
+
+Unity 6000.7.0f1 and Direct3D 11 in graphics-enabled batch mode. The starting checkout at d492e91 already had local Marine Lab work. These results include that work. Test setups run on copies. A pass is an assertion count for that particular fixture. Many repeated runs cover the same behavior.
+
+## How to repeat
+
+From the repository root, run the following in PowerShell. Set the editor path to the version in ProjectSettings/ProjectVersion.txt.
+
+~~~powershell
+$editor='C:/Program Files/Unity/Hub/Editor/6000.7.0f1/Editor/Unity.exe'
+& .\ArtSource\Haven\Run-UnchartedChecks.ps1 -Unity $editor -Suite Gameplay
+~~~
+
+Use **Preview** for the title at four sizes, **Gameplay** for dialogue, art, network, voyage and restart, **Pair** for two local editors, **Standalone** for the strict Windows client and Linux server builds or **All** to include the older Reef, Fleet and Harbor checks. **-PrepareOnly** copies the inputs without launching Unity. The script creates new sibling directories, uses isolated QA company names and writes logs and a timing sheet there. Run one suite at a time. Review the first failure before continuing. The setup path and parser have been exercised. The end-to-end wrapper still needs a full run. The individual commands below are also available for focused checks.
+
+Use a new disposable copy of Assets, Packages and ProjectSettings. Close the copy's editor. Set its company name to **UnchartedIsolatedQA** before first launch. Do this only on the copy. The fixtures generate their own slot IDs. Keep the same Library and preferences when running a cold restore. Use the matching runtime and art from the same revision for every peer.
+
+Place the following test sources in the root of the scratch Assets folder.
+
+- From ArtSource/Haven use HousingCheck.cs, HarborCheck.cs, CompetitiveCheck.cs, HarborGalleryCheck.cs, MarineCheck.cs, TideVaultCheck.cs, OwnershipCheck.cs, WildCrewCheck.cs, KeeperCrewCheck.cs, FilmCrewCheck.cs, CityCrewCheck.cs, ParkCrewCheck.cs, RailCrewCheck.cs, TownCrewCheck.cs, LakeCrewCheck.cs, HatchCrewCheck.cs, WreckCrewCheck.cs, OffingCrewCheck.cs, RewildingCrewCheck.cs, CradleCrewCheck.cs, ChapelCrewCheck.cs, BasinCrewCheck.cs, SpratCrewCheck.cs, ReefCrewCheck.cs, ReceiptCrewCheck.cs, CastawayCrewCheck.cs, GuidanceCrewCheck.cs, TransferCrewCheck.cs, ArchiveCrewCheck.cs, LockerCrewCheck.cs, PhotoCrewCheck.cs, TitleCheck.cs, PassageBench.cs, PassagePair.cs and FoundryCheck.cs. Place a copy of ArtSource/Haven/PETREL.md at Library/PetrelManifest.md in the scratch project for the model audit.
+- From ArtSource/LastSignal use DialogueCheck.cs.
+- From ArtSource/Fleet/Tests use FleetCheck.cs, ReefCheck.cs and NetworkCheck.cs.
+
+NetworkCheck also needs an earlier codec for its size comparison. Run this in the repository root with `$scratch` set to the disposable project. This writes one comparison class in the copy.
+
+```powershell
+$compare = (git show c702a53:Assets/BelowTheSurface/Runtime/Multiplayer/SteamWorld.cs | Out-String).Replace('class SteamWorld','class JimmyWorld').Replace('Encode(CoopState s)','Encode(WorldState s)')
+if ($compare -notmatch 'class JimmyWorld') { throw 'Missing codec fixture' }
+Set-Content -LiteralPath "$scratch/Assets/JimmyWorld.cs" -Value $compare -Encoding UTF8
+```
+
+The invocation for each row uses the installed Unity editor. Substitute the method, flags and log name. Launch one editor process per row and wait for its exit. Leave off the flags for an empty cell. A batch fixture ending in Play Mode exits itself.
+
+```text
+Unity.exe -projectPath <scratch> -batchmode -force-d3d11 -screen-width 1600 -screen-height 900 -logFile <log> -diveStudy -executeMethod <method> <flags>
+```
+
+| Log | Method | Flags | Observed |
+|---|---|---|---|
+| wire129 | NetworkCheck.Run | -quit | Seven payload sizes and simulated delay and loss. WIRE OK |
+| reef127 | ReefCheck.Run | | 232 passed |
+| fleet127 | FleetCheck.Run | | 6,279 passed |
+| fleetcrews127 | FleetCheck.RunCrews | | 3,427 passed |
+| fleetrejoin126 | FleetCheck.RunRejoin | | 10 passed, including 542.75 m route restored on departure |
+| harbor126 | HarborCheck.Run | | 390 passed |
+| voice127 | DialogueCheck.Run | -quit | 276 passed, no approved voice clips |
+| marine127 | HousingCheck.Run | -marine | 90 passed |
+| restoreMarine127 | HousingCheck.Run | -restoreMarine | 6 passed |
+| housing128 | HousingCheck.Run | | 262 passed |
+| collection128 | HousingCheck.Run | -collection | 73 passed |
+| neighbors128 | HousingCheck.Run | -neighbors | 73 passed, six local actors on independent islands |
+| menus129 | HousingCheck.Run | -menus | 168 passed |
+| title130 | TitleCheck.Run | | 58 passed, 12 visits at four sizes, offline |
+| tideQA129 | HousingCheck.Run | -vault -blockedShelf | 1,142 passed |
+| tideRestore129 | HousingCheck.Run | -restoreVault | 61 passed |
+| tideQA130 | HousingCheck.Run | -vault | 1,153 passed |
+| tideRestore130 | HousingCheck.Run | -restoreVault | 61 passed |
+| foundry141 | FoundryCheck.Run | -quit | 347 models, 694 meshes, 3,252,164 vertices, 3,725,000 triangles, no reported issues |
+| tideQA141 | HousingCheck.Run | -vault -blockedShelf | 1,225 passed |
+| tideRestore141 | HousingCheck.Run | -restoreVault | 61 passed |
+| tideQA144 | HousingCheck.Run | -vault -blockedShelf | 1,226 passed |
+| tideRestore144 | HousingCheck.Run | -restoreVault | 61 passed |
+| tideQA146 | HousingCheck.Run | -vault -blockedShelf | 1,233 passed, including a controlled descent to 48 m |
+| tideRestore146 | HousingCheck.Run | -restoreVault | 61 passed |
+| tideQA148 | HousingCheck.Run | -vault -blockedShelf | 1,271 passed, including town refits and six crossings |
+| tideRestore148 | HousingCheck.Run | -restoreVault | 61 passed |
+| title149 | TitleCheck.Run | | 62 passed, includes station controls |
+| menus149 | HousingCheck.Run | -menus | 168 passed |
+| foundry149 | FoundryCheck.Run | -quit | 351 models, 702 meshes, 3,323,355 vertices, 3,806,260 triangles |
+| tideQA150 | HousingCheck.Run | -vault -blockedShelf | 1,280 passed, includes real shelf, six foot contacts, stride and anchor recovery |
+| tideRestore150 | HousingCheck.Run | -restoreVault | 61 passed |
+| tideQA155 | HousingCheck.Run | -vault -blockedShelf | 1,312 passed |
+| tideRestore155 | HousingCheck.Run | -restoreVault | 61 passed |
+| title157 | TitleCheck.Run | | 66 passed, including three wildlife stages and independent page turns |
+| tideQA157 | HousingCheck.Run | -vault | 1,312 passed |
+| tideRestore157 | HousingCheck.Run | -restoreVault | 61 passed |
+| foundry157 | FoundryCheck.Run | -quit | 356 models, 712 meshes, 3,391,209 vertices, 3,880,600 triangles. Zero reported issues. |
+| deck157 | PassageBench.Run | -nearPetrel -glide -deck | Completed on the fixed shelf |
+| deck165 | PassageBench.Run | -nearPetrel -glide -deck | Fixed shelf. Camera alignment 0.999, sighting earned. Partial canopy obstruction. |
+| title165 | TitleCheck.Run | | 66 passed |
+| tideQA165 | HousingCheck.Run | -vault -blockedShelf | 1,341 passed |
+| tideRestore165 | HousingCheck.Run | -restoreVault | 61 passed |
+| deck167 | PassageBench.Run | -nearPetrel -glide -deck -rail | Attached at rail. Exclude detached bow and level market shot. |
+| tideQA167 | HousingCheck.Run | -vault | 1,345 passed |
+| tideRestore167 | HousingCheck.Run | -restoreVault | 61 passed |
+| tideQA171 and tideRestore171 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,361 passed then 61 after restart |
+| title171 | TitleCheck.Run | | 70 checks |
+| voice171 | DialogueCheck.Run | -quit | 276 passed, no approved recordings |
+| wire171 | NetworkCheck.Run | -quit | WIRE OK |
+| deck172 | PassageBench.Run | -nearPetrel -glide -deck -rail -firstLight | Measured separate light, camera, swim and sighting intervals |
+| foundry173 | FoundryCheck.Run | -quit | 361 models, 722 meshes, 3,504,827 vertices, 4,015,852 triangles. Zero reported issues. |
+| tideQA174 and tideRestore174 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,389 passed then 62 after restart |
+| title174 | TitleCheck.Run | | 70 passed |
+| tideQA175 and tideQA177 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,397 passed and 62 cold in each run |
+| foundry177 | FoundryCheck.Run | -quit | 366 models, 732 meshes, 3,568,076 vertices, 4,084,154 triangles, zero issues |
+| deck176 and deck177 | PassageBench.Run | -nearPetrel -glide -deck -rail -firstLight -slices | Traced the turn delay to the UI canvas |
+| deck178 | PassageBench.Run | Same plus -deferPrompt | 101.89 ms when enabling the prompt with a stationary camera |
+| deck179 | PassageBench.Run | Same as deck177 with temporary glyph timing | 101.43 ms at font load. 1.55 ms between canvas callbacks. Turn peak 9.9 ms |
+| tideQA180 and tideRestore180 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,459 passed then 62 after restart |
+| deck180 | PassageBench.Run | -nearPetrel -glide -deck -rail -firstLight -slices | 1.38 ms between canvas callbacks. First turn peak 8.0 ms. Repeat turn peak 8.9 ms. |
+| foundry180 | FoundryCheck.Run | -quit | 372 models, 744 meshes, 3,625,533 vertices, 4,151,918 triangles. No issues. |
+| tideQA181 and tideRestore181 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,465 passed then 62 after restart |
+| title181 | TitleCheck.Run | | 70 passed |
+| tideQA182 and tideRestore182 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,502 passed and 63 after restart |
+| foundry182 | FoundryCheck.Run | -quit | 377 models, 754 meshes, 3,701,558 vertices and 4,265,290 triangles. No issues. |
+| tideQA183 and tideRestore183 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,565 passed and 64 after restart |
+| foundry183 | FoundryCheck.Run | -quit | 381 models, 762 meshes, 3,764,086 vertices and 4,339,376 triangles. No issues. |
+| tideQA184 | HousingCheck.Run | -vault -blockedShelf | One incorrect price assertion. Changed the comparison to check both the original price and the recorded depth. |
+| tideQA185 | HousingCheck.Run | -vault -blockedShelf | CS0136 on a local in the pump gallery. Renamed it. |
+| tideQA186 and tideRestore186 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,583 passed and 65 after restart |
+| foundry186 and title186 | FoundryCheck.Run and TitleCheck.Run | -quit for Foundry only | 389 exports and 778 meshes. 70 title checks passed. |
+| tideQA187 and tideRestore187 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,587 passed and 65 after restart. Includes edited films. |
+| foundry187 | FoundryCheck.Run | -quit | 393 exports, 786 meshes, 4,507,452 triangles. No issues. |
+| tideQA188 and tideRestore188 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,594 passed and 65 after restart. Includes all ten trials, 270 six-leg simulations, a late cinema clock and saved rail cases. |
+| foundry188 | FoundryCheck.Run | -quit | 398 exports, 796 meshes, 3,962,674 vertices and 4,582,642 triangles. No issues. |
+| title188 | TitleCheck.Run | no extra options | Failed on two Rotate buttons at 2560. Renamed the car-order control Lead car. |
+| wire193 | NetworkCheck.Run | -quit | Seven payloads, delay, loss and 256 split UTF-8 messages over TCP. |
+| title193 | TitleCheck.Run | no extra options | All 70 passed including the car-order control. |
+| foundry193 | FoundryCheck.Run | -quit | 398 models, 796 meshes and 4,582,642 triangles. |
+| tideQA193 and tideRestore193 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,600 and 65 passed. Includes filtered visitor packets and ice navigation. |
+| fleet193 | FleetCheck.Run | no extra options | 6,283 checks passed. Includes draining airlocks, sealed hatches and rising water. |
+| tideQA197 and tideRestore197 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,655 and 65 passed. Includes all 5,040 bottle reroutes, six favorites, setting permutations and walking the three cars. |
+| foundry197 | FoundryCheck.Run | -quit | 402 models, 804 meshes, 3,986,149 vertices and 4,609,624 triangles. |
+| title197 | TitleCheck.Run | no extra options | 70 passed. |
+| tideQA198 and tideRestore198 | HousingCheck.Run | -vault -blockedShelf then -restoreVault | 1,659 and 65 passed. Mine junction, two exits and no-route warning. |
+| tideQA200 | HousingCheck.Run | -vault -blockedShelf | 1,669 passed. Direct carriage hit a tower. Increased the run-in to clear both capsules. Both gallery crossings passed. |
+| tideQA202 and tideRestore202 | HousingCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault | Four failed on the low broken rim and one dependent restore check. Lowered the solid collider to match the unrepaired wall. Both rail grades within 2 mm. |
+| foundry202 | FoundryCheck.Run | -quit | 408 models, 816 meshes, 4,087,103 vertices and 4,712,036 triangles. Blender verified 77 sources and 537 image references. |
+| title202 | TitleCheck.Run | no extra options | 70 passed. |
+| tideQA203 and tideRestore203 | HousingCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault | 1,680 and 67 passed. Includes the rim fix, spring receipt, sealed bulkhead, medal views, full cable paths and both gallery crossings. |
+| tideQA205 and tideRestore205 | HousingCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault | 1,703 and 67 passed. Inspected a flight refit, cancelled, saved at camp and restored all three designs. Visual review caught a reversed propeller mount. |
+| foundry205 | FoundryCheck.Run | -quit | 412 models, 824 meshes, 4,149,062 vertices and 4,771,658 triangles. Blender checked 78 source files with 544 image references. |
+| title205 | TitleCheck.Run | no extra options | 70 passed. |
+| tideQA207 and tideRestore207 | HousingCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault | 1,716 and 67 passed. Exclusive helm, expiry, disconnect, real crossing, overview guard, and 1,097 vertices within the alignment tolerance on each propeller guard. |
+| tideQA210, tideRestore210 and title210 | HousingCheck.Run and TitleCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault. Run title separately | 1,723, 68 and 70 passed. |
+| tideQA211 and tideRestore211 | HousingCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault | 1,725 and 68 passed. Swam both ways, checked the desk, thirty ordered vessel pairs, all eight seams and persistence. |
+| foundry211 | FoundryCheck.Run | -quit | 416 models, 832 objects, 4,214,200 imported vertices and 4,837,428 triangles. Separate Blender inspection covered 79 sources and 551 image references. |
+| tideQA213 and tideRestore213 | HousingCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault | 1,725 and 68 passed again. |
+| tideQA216 and tideRestore216 | HousingCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault | 1,843 and 68 passed. Chamber routes, twelve atlas entries, six patients, bad input and in-progress saves. Run 217 subsequently caught a skipped final chamber on fast runs. |
+| tideQA219, tideRestore219 and title219 | HousingCheck.Run and TitleCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault. Run title separately | 1,886, 68 and 70 passed. Hidden hall creation, cancellation and reuse, full calf routes, three hulls, deck reach, interlocks and gear restore. |
+| foundry219 | FoundryCheck.Run | -quit | 424 models, 848 imported meshes, 4,407,334 vertices and 5,083,874 triangles. Blender source audit checked 81 files and 565 image references. No reported issues. |
+| tideQA221, tideRestore221 and title221 | HousingCheck.Run and TitleCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault. Run title separately | 3,032, 68 and 70 passed on the earlier revision. |
+| WindowsClient220 | BelowTheSurface.Editor.CoopBuild.WindowsClient | -quit -nographics | Build input predates the shader repair. Lost Fleet failed at line 15 on DX11 and DX12. |
+| pair222 | PassagePair.Run | Run-PassagePair.ps1 | Visits 1–3 passed. The fourth visitor disconnected during nursery inspection. Replaced a misleading follow-on flight failure with a connection check. |
+| foundry223, tideQA223 and tideRestore223 | FoundryCheck.Run and HousingCheck.Run | As above | Unity data store still in use after the paired run. Import and new save did not run. Restore on the earlier receipt passed 66 and missed two expedition checks. Repeat in a clean sequence. |
+| title223 | TitleCheck.Run | no extra options | Unity could not open its data store. The next title check was on 225. |
+| foundry224 | FoundryCheck.Run | -quit | 424 models, 848 meshes, 4,407,334 vertices and 5,083,874 triangles. Fourteen shaders with 47 requested passes on Direct3D 11. Zero reported issues. |
+| tideQA224 and tideRestore224 | HousingCheck.Run | -settleEditor -vault -blockedShelf then -settleEditor -restoreVault | 3,374 and 68 passed. The earlier two restart misses cleared after a fresh voyage. Adjusted the overhead camera in the two-tide city. |
+| tideQA225, tideRestore225 and title225 | HousingCheck.Run and TitleCheck.Run | As above, then title separately | 3,478, 68 and 70 passed. Includes the new spillway room, loaded refit logic, wreck copy, reconstruction, rewilding and alternate oxygen replay. |
+| pair226 | PassagePair.Run | Run-PassagePair.ps1 | Host 177, then 12, 10, 19, 39 and 34 on separate guest launches. A visitor observed both parents and failed to collect a ready fry. The host collected the same fish once. The fixture advanced the brood timer. The reason for the earlier disconnect remains unconfirmed. |
+| WindowsClient220 and LinuxServer220 | BelowTheSurface.Editor.CoopBuild | WindowsClient or LinuxServer with -batchmode -nographics -quit | Windows failed on both shader backends. Linux server succeeded. |
+| WindowsClient225 and LinuxServer225 | Same strict builds in the player copy | No test scripts in Assets. Same runtime and assets as 225. | Both exited zero and reported success. Verified executables, engine libraries and credits. No Steam session or deployment. |
+| tideQA227, tideRestore227 and title227 | HousingCheck.Run and TitleCheck.Run | -settleEditor for play mode | 3,608 gameplay passes and two misses with low oxygen in the test. 69 restore and 70 title checks passed. |
+| housing227, marine227 and restoreMarine227 | HousingCheck.Run | -settleEditor, with -marine or -restoreMarine for the last two | 262 housing, 90 Marine Lab and six lab restart checks passed. |
+| wire227 and voice227 | NetworkCheck.Run and DialogueCheck.Run | -quit | WIRE OK and 276 dialogue checks passed. |
+| foundry228 and tideQA228 | FoundryCheck.Run and HousingCheck.Run | -quit for assets, -settleEditor -vault -blockedShelf for gameplay | 424 models and 47 D3D11 shader passes clean. One gameplay assertion expected the first page bit even on later pages. Corrected the test to use the selected page. |
+| tideQA229, tideRestore229 and title229 | HousingCheck.Run and TitleCheck.Run | -settleEditor -vault -blockedShelf, then -settleEditor -restoreVault and separate title run | 3,646 gameplay, 69 cold restore and 70 title checks passed. |
+| WindowsClient229 and LinuxServer229 | CoopBuild.WindowsClient and CoopBuild.LinuxServer | Strict builds in a clean player copy without test scripts | Both builds reported success and exited zero. No deployment or live Steam session. |
+| pair230 | PassagePair.Run | Run-PassagePair.ps1 with two isolated editors on loopback | 297 checks passed. Host 180, then 12, 10, 19, 42 and 34 on five guest launches. Checked guest optic selection and isolation, nursery permissions and separate ring courses. |
+
+For the recording session, run `python -B ArtSource/LastSignal/dialogue.py --check` from the game root. Follow the [recording handoff](../../ArtSource/LastSignal/Session/README.md). Keep private masters, permissions and performer details outside Git.
+
+## Two local players
+
+Copy PassagePair.cs from ArtSource/Haven into the root of Assets in two separate, already imported and closed test projects. Set the host company to **UnchartedIsolatedQA** and the guest company to **UnchartedGuestQA** before the initial imports. Use matching project code. With the Unity executable and both paths assigned, run from the repository root.
+
+```powershell
+& .\ArtSource\Haven\Run-PassagePair.ps1 -Unity $editor -HostProject $hostCopy -GuestProject $guestCopy
+```
+
+The runner checks project identities and temporarily restricts the test listener to loopback. It bypasses network discovery, keeps a stable standalone identity across guest launches and restores those two source files in the test copies in a finally block. The game exchanges real framed LAN messages. The fixture supplies some player positions, dial settings and certification. The fixture explicitly initializes the display controller after the initial guest return failed to load in batch mode.
+
+Runs 189 and 190 stopped around a slow arrival and rescue. The client now allows time after the actual join request. The reader rechecks available data after polling a socket. The fourth guest now signals receipt of the late craft snapshot. Run 194 stalled at the winch on visit three. The harness can retry the original unacknowledged request up to three times without advancing its revision. Run 196 passed on its first winch request. It had 127 host and 12, 10, 19, 22 and 11 guest checks. Attempted a forbidden installation, repeated an authorized packet, operated the crane, tried a forbidden sale, synced a timed premiere, resolved the first train case and rejoined with the detector. This exercises the LAN path over loopback. Hardware, Steam and sustained play remain open.
+
+Run 199 stalled at a guest checkpoint with a misaligned movement heading. In 201 both copies point the motor as well as the camera at the next mark. The host completed a sealed route while the guest carried a different floating letter. The guest also walked and stamped a rear ticket independently of the conductor. Run 201 passed 138 host and 12, 10, 19, 23 and 20 guest checks.
+
+Run 204 stopped while the guest waited for the increased oxygen after its draw. In 206 the empty receipt arrived with an older diver pose still showing 53.66, while the host had already credited the guest to 73.65. Test the revision immediately and wait up to 2.5 seconds for the independently transmitted air reading. No gameplay timing was changed. Run 206 passed 148 host and 12, 10, 19, 23 and 28 guest checks including the hot spring, both competing draws, a vest pull and a vent.
+
+Run 212 passed 168 host and 12, 10, 19, 31 and 34 guest checks. A guest completed the board, collected a rank and the personal grant in the lodge and chose Conservator. The host refused stale requests and a second payout. The next guest launch recovered the selection and the receipt.
+
+Run 208 passed 162 host and 12, 10, 19, 26 and 33 guest checks. The independent guest steered a shared airship across the lodge chart. The host refused an early mooring and could not take the helm mid-flight. The guest reached the correct lake and relinquished control. In the water, the guest saw a single hose and rising air, cancelled, offered a tether, rejected a stale release and detached it. No Editor Search startup exception appeared in these six logs.
+
+Run 143 passed 61 checks in the host and 11, 9, 14 and 10 on four guest launches. The guest sent stale and duplicate turns, disconnected while the hatch opened, returned to copy a personal plan and saw it after restarting. The host still had to claim a separate copy. The guest boarded the Pelican in navigation, took the helm and descended over 268 frames. The largest measured single frame displacement was 0.029 m. After the guest disconnected underwater the host took over. The returning guest saw an occupied boat without automatically regaining a seat. The host depleted the battery in the fixture. Both processes observed recovery. Still pending are two computers, Steam transport, noisy links and ordinary manual input.
+
+Run 153 passed 65 host checks and 11, 9, 18 and 10 on the guest. Run 151 had stalled waiting for the Walking Harbor to disappear. JsonUtility deserialized an empty pack with version zero. The guest now removes that record. The repeated winch command only changed the canvas once. The guest saw the town cross the shelf over 432 frames with a largest step of 0.00989 m, then saw the town removed. The trip continued to the sub. The guest piloted it over 290 frames with a peak step of 0.032 m.
+
+The five-launch test first failed at the handoff in run 158. Elapsed host time was a poor check that the guest had received its seat. Run 162 used a mark from the navigator before handing off. This passed 84 host checks, then 12, 10, 19, 14 and 11 guest checks. The pilot moved over 272 frames, peak step 0.027 m. Guest four witnessed the battery recovery, returned to the shared pier, failed to fit outside, fitted inside and retried. The fifth launch retained the guest's own computer and equipped its detector. Only the visitor got a gauge. The fixture provides the positions for the critical approach and the lodge interior. This does not exclude every possible cause of the earlier timing failure.
+
+Run 217 stopped during the fourth guest launch. A fast lane could skip the final sighting when two chambers remained. The route now stops at the mouth. In 218 the host passed 173 checks and the five guest launches passed 12, 10, 19, 35 and 34. The fourth guest used the receiver and a sheltered fold, replayed the crossing packet without duplicating a note, guided the calf into open water and read the atlas. The captain remained the only player able to sign off on the case.
+
+## Approach and memory
+
+Run PassageBench.Run with the batch invocation above on a copy of d492e91 and a copy of the current project. Install the identical PassageBench.cs in both. Use -nearPetrel on the current copy to add dive sites. Add -glide to sample a 237-frame path starting 128 m from Stillwater and closing 0.5 m per frame. This deliberately accelerated camera path measures streaming. The control has no local Marine Lab changes. The candidate includes that pre-existing work. Do not assign the whole difference to any one update.
+
+The camera renders to a 1600 by 900 target on quality level 0 with the same seed and initial position. The command line size alone was unreliable. Each stop has 70 warm-up frames followed by 128 timed frames. Values below are median and 95th percentile elapsed frame time in milliseconds, followed by Unity total allocated MiB. Draw and managed allocation counters were unavailable. These measurements include editor overhead and do not establish standalone frame rates or VRAM use.
+
+| Stop | Control 138 | Candidate 144 |
+|---|---|---|
+| Shore | 6.44 / 8.18 / 1213 | 6.15 / 7.57 / 1266 |
+| Open ledger | 6.12 / 7.53 / 1218 | 7.64 / 10.52 / 1276 |
+| Anchored | 6.01 / 7.94 / 1232 | 6.04 / 7.49 / 1324 |
+| Cold gale | 5.86 / 7.45 / 1233 | 6.17 / 8.19 / 1324 |
+| Late night | 6.02 / 7.36 / 1233 | 5.87 / 7.18 / 1325 |
+| Petrel | — | 5.07 / 6.56 / 1327 |
+| Cavern | — | 4.91 / 6.87 / 1340 |
+| Reef | — | 6.26 / 8.26 / 1365 |
+| Stillwater | — | 6.63 / 8.83 / 1388 |
+| Rotunda | — | 7.01 / 9.52 / 1392 |
+
+Runs 131 and 132 reversed the order of testing. The earlier candidate 132 had 391 active renderers, 143 visible and 1,348 MiB allocated while anchored. With separate distant hulls, run 138 had 258 active, 107 visible and 1,324 MiB. A temporary trace in the test copy showed the wreck, mine, survey, reef and chart loading together. Run 144 spaced out distant work, read models in advance and generated blank chart paper in rows. No player marks enter the blank cache. The sample peak during departure fell from 220.1 to 123.6 ms, versus 56.8 ms on the control. Direct arrival at Stillwater fell from 155.5 to 109.8 ms. The two near returns went from 31.4 and 29.3 ms to 13.9 and 14.8 ms. Run glide144 peaked at 60.70 ms near 26 m. The initial shore load still spiked to 673.7 ms in candidate144. Recheck these hitches, crowded menus, the sub interior, migration, remote views and long-term memory on target hardware.
+
+Run 157 added the night school, the market at anchor, a staffed station and the Pelican helm on the fixed shelf. Median / 95th percentile ms were 6.41 / 8.69, 6.65 / 7.94, 10.95 / 12.76 and 6.00 / 7.16 respectively. The initial night school frame took 111.4 ms. Before drawing conclusions from the seat views, check the actual camera direction and separate the first render from the sighting save. A full approach peaked at 27.35 ms, and initial harbor load still had a 629.4 ms frame.
+
+Run 165 logged 1.74 ms in the sighting check, 3.86 ms to submit the first migration render and 114.08 ms until the next frame. It also compiled a changed ocean shader. The first shore render took 2,074.70 ms. Run 167 confirmed the one-frame migration delay at 112.8 ms, of which 108.4 ms was after submission. The later view from the rail had a median of 5.19 ms and a 95th percentile of 6.52 ms. The [rail capture](Review/HouseSeatrail.png) shows the glow. The control spawn looks across a canopy and needs a step to the rail. The second test warp lost platform contact. Test a physical walk to the bow and profile the cold path before making performance claims.
+
+Run 172 verified the [rail](Review/HouseSeatrail.png) and [bow](Review/HouseSeatbow.png) with the capsule still attached. The measured peak while switching light was 7.3 ms. The turn toward the stern reached 111.2 ms. The surface and migration intervals were 7.8 ms and 9.2 ms. A sighting took 2.04 ms. This separates the operations without identifying the cause of the long frame.
+
+Runs 176–180 isolated the first turn by timing individual player-loop stages. The 102 ms interval appeared during the canvas rebuild for the first Upgrade shop prompt. With the text component disabled, the stall moved to the moment the component was enabled again. Requesting the bold LegacyRuntime characters during loading moved about 101 ms of work out of the first interaction in this editor. Run 180 measured 6.18 ms median and 7.46 ms at the 95th percentile over 128 later frames looking toward the station. At migration the same figures were 6.76 ms and 8.40 ms. These include the manual camera render. Recheck in a player build and test other HUD scales. The first load still pays the font cost.
+
+Runs 213–216 tracked a recurring delay 16.5 m south of the quay. With the phase timer active, 21.18 ms of the 26.07 ms frame was in script updates. A temporary trace in the isolated test copy found 18.19 ms in OuterBanks. The submerged Brine End railway was 95.64 m away and entered its full 96 m range. Run 216 read a single railway asset at a time starting 144 m away. The same frame took 14.49 ms. The peak moved to 73.5 m where the detailed quay arrived in a 24.50 ms frame. These are manual camera timings in the Editor, with no frame rate guarantee.
+
+Run 219 built the chart room separately on the way into port and kept it hidden until the first diver reached 74 m. On the same 237-frame approach with the timer active, the maximum was 13.00 ms at 16.5 m. The staffed station median was 10.45 ms and 95th percentile 13.02 ms. Petrel was 5.93 / 8.22 ms and the port 6.42 / 8.55 ms. Check other seeds and simultaneous approaches before generalizing.
+
+## What the checks cover
+
+- The actual LoadingScreen and OceanTest scenes are used separately. TitleCheck binds an inactive Steam component before the menu loads. It clicks registered UI callbacks, checks controls fit the panel, opens trials and checks camera and target release at 1280×720, 1024×768, 1920×1080 and 2560×1080. It never hosts a lobby or opens the friends list.
+- The first title test counted pooled targets by dimensions. The test now checks the named camera target. The wide display exposed a real problem with Restore access and then Settings. The title uses a minimum reference area of 1280×720.
+- The reef and fleet suites exposed the missing weather premium, a half-health strike rounded to zero and several expectations from before the harbor and caption updates. Fleet checks the attack timing, actual hit, single damage event, cooldown, shield and recovery. The reef fixture uses ordinary prices to isolate the weather premium. Housing checks the changing buyer, stale receipts and quota separately.
+- The challenge shelf is seed -1499002291. The Petrel checks include collision and movement through the arch, opposite diver states, two simultaneous open attempts, tracing a spare from a valid chart, independent plans and safe returns. Other cases supply positions, events and gear directly. These runs cannot establish every natural progression path.
+- The shelf tests use a test-only license reader. They exercise all 27 presets per expansion, three-stop trials, six-stop rules, plan codes, a disposable world erase, owner change, lost license, temporary outage, reactivation and retained local films. No Steam license was issued. Access to the release campaigns stays disabled until configured.
+- NetworkCheck simulates 50, 100, 150 and 200 ms with 1%, 3% and 5% loss. In the six-diver 3,900-fish stress case it measured 84,740 encoded bytes, 110,694 with the comparison codec and 654,603 as JSON. This covers the tested world message only. It excludes harbor updates and the cost of full save synchronization.
+- The Unity Search indexing exception also appeared in the starting Marine Lab check before this update. Review the individual logs for new runtime errors independently of editor startup diagnostics. The optional -settleEditor flag lets two startup callback passes complete before the scene is opened. The exception did not appear in the vault or restart logs of runs 202 and 203. Inspect other launches separately.
+
+## Before release
+
+1. Use matching builds and disposable slots on two separate accounts. Run the [first dive](PLAYTEST.md) with one diver in the air bell and another outside. Change the dial together. Disconnect when the door moves, rejoin and compare the chart, hatch and both personal plans. Fit each plan and try the return route at low air.
+2. In Story, test subtitle speed, audio level, missing take, pause, skip, clue replay and scene exit. Switch modes and check all Story speech is silent. Record and approve both parts before claiming performances.
+3. With a guest, move catches between pack, icebox, collection, nursery and pond. Race the last eligible market sale, repeat a stale receipt and reload. Verify the saved IDs and cash. Check both the shared lodge and separate Competitive islands.
+4. Return to a cave while linked. Interrupt rescue and leave during an encounter. Check normal visibility, air, movement, camera and HUD. Repeat on a vehicle handoff, pilot loss, rejoin, depleted battery and dock. Reconnect during a changed route and repeat the same claim.
+5. Check full-size pack worlds, licensed host loss, reinstallation and offline Steam verification when those features and services are available. Use assigned test entitlements when available. No real charge is needed.
+6. Review each pending item in the [progress table](../../UNCHARTED_DEPTHS_PROGRESS.md). Verify independent guests, hardware and platform behavior before considering release. LaunchCheck is a separate live Steam launcher and was intentionally left out of this isolated test matrix.

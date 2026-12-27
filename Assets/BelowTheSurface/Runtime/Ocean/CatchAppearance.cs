@@ -21,6 +21,14 @@ namespace BelowTheSurface.Ocean
         internal static void Apply(Transform model, ushort appearance, bool firstPerson, ref GameObject ice)
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            var caudal=model.Find("Tail");
+            if(caudal)
+            {
+                int injury=appearance>>12;
+                int morph=(appearance>>8)&7;
+                Vector3 shape=morph switch {3=>new Vector3(1,1.14f,1.07f),4=>new Vector3(.93f,1.2f,.96f),5=>new Vector3(1.09f,1.06f,1.14f),_=>Vector3.one};
+                caudal.localScale=injury is 1 or 2 ? Vector3.Scale(shape,new Vector3(1,1-injury*.14f,1-injury*.09f)) : shape;
+            }
             bool frozen = (appearance & FishCatch.IceFlag) != 0;
             bool lunar = (appearance & FishCatch.MoonFlag) != 0;
             int tint = (appearance >> 4) & 15;

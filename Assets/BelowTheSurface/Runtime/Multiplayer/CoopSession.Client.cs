@@ -113,6 +113,9 @@ namespace BelowTheSurface.Multiplayer
             if (!helloSent && socket.Connected)
             {
                 helloSent = true;
+                // A LAN socket is already open during scene setup. Slow loading
+                // must not consume the host's response window before join is sent.
+                if (lanGuest) connectDeadline = Mathf.Max(connectDeadline, Time.unscaledTime + 10);
                 if (steam)
                     Send(new CoopInput { type = "join", version = Version, nickname = steam.DisplayName, joinCode = steam.LobbyId });
                 else
@@ -406,7 +409,10 @@ namespace BelowTheSurface.Multiplayer
             switch (state.type)
             {
                 case "tender": ReceiveLaunch(state.feedback); break;
+                case "pelican": AcceptPressure(state.feedback); break;
+                case "wren": ReceiveWren(state.feedback); break;
                 case "harbor": ReadHarbor(state.feedback); break;
+                case "skyCourse": ReadAirship(state.feedback); break;
                 case "harborNote": HarborNotice(state.feedback); break;
                 case "link" when authority && steam && !steam.Hosting:
                     steam.PeerChanged(state.peer, state.seat, state.feedback);
@@ -489,8 +495,8 @@ namespace BelowTheSurface.Multiplayer
                 { type = vacuum ? "vacuum" : "tank", revision = inventoryRevision });
             local.Profile.OnlineKeep = (slot, specimen) => Send(new CoopInput
                 { type = "keep", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = local.Profile.Cargo.revision });
-            local.Profile.OnlineSell = (slot, specimen) => Send(new CoopInput
-                { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = local.Profile.Cargo.revision });
+            local.Profile.OnlineSell = (slot, specimen, quote) => Send(new CoopInput
+                { type = "sell", slot = slot, specimen = specimen, identity=quote, revision = inventoryRevision, cargoRevision = local.Profile.Cargo.revision });
             local.Interaction.OnlineBoard = () =>
             {
                 if (Time.unscaledTime < nextBoardRequest) return;
@@ -601,6 +607,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 OceanRenderer.Active.Front = state.front;
                 OceanRenderer.Active.ClimateOverrides = state.climate;
+                OceanRenderer.Active.packIce=state.packIce;
                 OceanRenderer.Active.Breaches = state.breaches;
                 OceanRenderer.Active.WeatherStart = state.weatherStart;
                 OceanRenderer.Active.SolarFrozen = state.solarFrozen;
@@ -770,7 +777,7 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.EquipSuit(state.suitId);
             local.Profile.SetGear(state.tankLevel, state.hasVacuum);
             local.Inventory.ApplyNetworkSlots(slots, state.selected);
-            local.Inventory.ReconcileWeapons(local.Profile.Expedition.knife,local.Profile.Expedition.spear);
+            local.Inventory.ReconcileWeapons(local.Profile.Expedition.knife,local.Profile.Expedition.spear,local.Profile.Expedition.scooter);
             local.Inventory.ReconcileKits(local.Profile);
             local.Profile.CatchPoint = state.catchPoint;
             local.Profile.ApplyNetworkState(state.balance, journal, Resolve, initialInventory, state.catchPoints);
@@ -917,7 +924,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void DrawName(Camera view, Diver diver)
         {
-            if (diver == impersonated || diver == local || !diver.Root.activeInHierarchy || diver.Health.IsDead) return;
+            if (HideOpponent(diver) || diver == impersonated || diver == local || !diver.Root.activeInHierarchy || diver.Health.IsDead) return;
             Vector3 head = diver.Body.position + Vector3.up * (diver.Motor.IsSwimming ? 1.6f : 2.15f);
             Vector3 screen = view.WorldToScreenPoint(head);
             if (screen.z <= 0 || (head - view.transform.position).sqrMagnitude > 625) return;
@@ -987,6 +994,8 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             DrawHarbor();
+            DrawFinder();
+            DrawTracing();
             DrawPassage();
             DrawCrew();
             if(ExpeditionMode)ShowStory();

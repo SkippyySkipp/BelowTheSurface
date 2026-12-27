@@ -99,8 +99,10 @@ namespace BelowTheSurface.Multiplayer
                     if(f.tier>journal.lastFragment && f.tier<=d.Profile.Suit.tier && f.tier>screenplay.scenes[chapterIndex-1].tier)log=f;
                 if(log==null)return;
                 journal.lastFragment=log.tier;
+                journal.recordings??=new();
+                if(!journal.recordings.Contains(log.tier))journal.recordings.Add(log.tier);
                 SaveSignal();
-                ReceiveRadio("Squelch","Dad  /  "+log.text,8);
+                ReceiveRadio($"MER_log_T{log.tier:00}","Dad  /  "+log.text,8);
                 return;
             }
             if(d.Profile.Suit.tier<scene.tier)return;
@@ -116,7 +118,7 @@ namespace BelowTheSurface.Multiplayer
                 if(!OnSafeDeck(d) || journal.tuned==scene.id)return;
                 journal.Tune(scene);
                 SaveSignal();
-                ReceiveRadio("Call"+chapterIndex,"Dad  /  "+scene.transmission,9.6f);
+                ReceiveRadio("MER_radio_"+scene.id,"Dad  /  "+scene.transmission,9.6f);
                 return;
             }
             int n=journal.Found(scene);
@@ -255,6 +257,7 @@ namespace BelowTheSurface.Multiplayer
                 SetMark(scene,state.mark);
             }
             if(before==null)return;
+            if(next==RegattaChapter)return;
             if(journal.recovered==scene.id && before.recovered!=scene.id)SiteRecovered();
             else if(journal.Found(scene)>before.Found(scene))
             {
@@ -262,9 +265,9 @@ namespace BelowTheSurface.Multiplayer
                 ReceiveRadio("Squelch",clue.name+"  /  "+clue.text,8);
             }
             else if(journal.tuned==scene.id && before.tuned!=scene.id)
-                ReceiveRadio("Call"+next,"Dad  /  "+scene.transmission,9.6f);
+                ReceiveRadio("MER_radio_"+scene.id,"Dad  /  "+scene.transmission,9.6f);
             else if(journal.lastFragment>before.lastFragment)
-                foreach(var f in screenplay.fragments)if(f.tier==journal.lastFragment)ReceiveRadio("Squelch","Dad  /  "+f.text,8);
+                foreach(var f in screenplay.fragments)if(f.tier==journal.lastFragment)ReceiveRadio($"MER_log_T{f.tier:00}","Dad  /  "+f.text,8);
         }
     }
 }

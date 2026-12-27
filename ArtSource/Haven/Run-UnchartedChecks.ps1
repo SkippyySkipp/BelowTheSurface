@@ -1,0 +1,139 @@
+# Windows PowerShell 5.1 or PowerShell 7 on the Unity workstation.
+# All writes go to a new folder next to the checkout, never back into the game.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Unity,
+    [ValidateSet('Preview','Gameplay','Pair','Standalone','All')]
+    [string]$Suite='Gameplay',
+    [string]$Parent,
+    [switch]$PrepareOnly
+)
+
+$ErrorActionPreference='Stop'
+$editor=(Get-Item -LiteralPath $Unity).FullName
+if ((Split-Path -Leaf $editor) -ne 'Unity.exe') { throw 'Specify the installed Unity editor.' }
+$source=(Get-Item -LiteralPath "$PSScriptRoot/../..").FullName
+if (!$Parent) { $Parent=Split-Path -Parent $source }
+$base=(Get-Item -LiteralPath $Parent).FullName
+if ($base -eq $source -or $base.StartsWith("$source\",[StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Select a parent directory outside the checkout.'
+}
+$stamp=[Guid]::NewGuid().ToString('N').Substring(0,10)
+$out=Join-Path $base "UnchartedTest-$stamp"
+New-Item -ItemType Directory -Path $out | Out-Null
+Write-Host "Results in $out"
+$results=Join-Path $out 'runs.tsv'
+"Start UTC`tDuration seconds`tRun`tExit`tResult" | Set-Content -LiteralPath $results -Encoding UTF8
+$fixtureNames=@('OwnershipCheck','HousingCheck','MarineCheck','HarborCheck','HarborGalleryCheck',
+    'CompetitiveCheck','TitleCheck','TideVaultCheck','PassageBench','PassagePair','FoundryCheck')
+$fixtureNames+=@(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*CrewCheck.cs' | Select-Object -ExpandProperty BaseName)
+function New-UnchartedCopy([string]$Name,[string]$Company,[bool]$Tests) {
+    $target=Join-Path $out $Name
+    New-Item -ItemType Directory -Path $target | Out-Null
+    foreach ($folder in 'Assets','Packages','ProjectSettings') {
+        $from=Join-Path $source $folder
+        $to=Join-Path $target $folder
+        & robocopy.exe $from $to /E /XJ /MT:6 /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+        if ($LASTEXITCODE -ge 8) { throw "Copy failed at $folder ($LASTEXITCODE)." }
+    }
+    $path=Join-Path $target 'ProjectSettings/ProjectSettings.asset'
+    $text=[IO.File]::ReadAllText($path)
+    $pattern='(?m)^  companyName: [^\r\n]*'
+    if ([regex]::Matches($text,$pattern).Count -ne 1) { throw 'Unable to isolate the preferences.' }
+    [IO.File]::WriteAllText($path,($text -replace $pattern,"  companyName: $Company"),[Text.UTF8Encoding]::new($false))
+    if (!$Tests) { return $target }
+    $assets=Join-Path $target 'Assets'
+    foreach ($name in $fixtureNames) {
+        Copy-Item -LiteralPath "$PSScriptRoot/$name.cs" -Destination $assets
+    }
+    Copy-Item -LiteralPath "$source/ArtSource/LastSignal/DialogueCheck.cs" -Destination $assets
+    foreach ($name in 'NetworkCheck','ReefCheck','FleetCheck') {
+        Copy-Item -LiteralPath "$source/ArtSource/Fleet/Tests/$name.cs" -Destination $assets
+    }
+    $compare=(& git -C $source show c702a53:Assets/BelowTheSurface/Runtime/Multiplayer/SteamWorld.cs | Out-String)
+    if ($LASTEXITCODE -ne 0 -or $compare -notmatch 'class SteamWorld') { throw 'Missing c702a53 codec fixture.' }
+    $compare=$compare.Replace('class SteamWorld','class JimmyWorld').Replace('Encode(CoopState s)','Encode(WorldState s)')
+    Set-Content -LiteralPath "$assets/JimmyWorld.cs" -Value $compare -Encoding UTF8
+    return $target
+}
+
+. "$PSScriptRoot/Wait-UnchartedClose.ps1"
+
+function Invoke-UnchartedCheck([string]$Project,[string]$Name,[string]$Method,[string]$Flags,[string]$Success) {
+    $log=Join-Path $out "$Name.log"
+    if (!(Select-String -LiteralPath "$Project/ProjectSettings/ProjectSettings.asset" -Quiet -Pattern '^  companyName: Uncharted(Isolated|Guest|Player)QA$')) {
+        throw 'Expected an isolated test project.'
+    }
+    $arguments='-projectPath "{0}" -batchmode -logFile "{1}" -executeMethod {2} {3}' -f $Project,$log,$Method,$Flags
+    if ($Method -like '*CoopBuild*') {
+        $arguments+=' -nographics'
+    } else {
+        $arguments+=' -force-d3d11 -screen-width 1600 -screen-height 900 -diveStudy'
+    }
+    $start=[DateTime]::UtcNow
+    Write-Host "Running $Name"
+    $task=Start-Process -WindowStyle Hidden -PassThru -FilePath $editor -ArgumentList $arguments
+    $task.WaitForExit()
+    $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
+    $ok=$task.ExitCode -eq 0 -and (Test-Path -LiteralPath $log) -and
+        (Select-String -LiteralPath $log -Pattern $Success -Quiet) -and
+        !(Select-String -LiteralPath $log -Pattern 'error CS\d+|^Shader error|^HOME MISS|^FOUNDRY FAIL|^TITLE MISS|^(\w+\.)*\w+Exception:' -Quiet)
+    $result=if($ok){'PASS'}else{'REVIEW'}
+    "$($start.ToString('o'))`t$seconds`t$Name`t$($task.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
+    if (!$ok) { throw "Review $log" }
+    Wait-UnchartedClose $Project $log
+    Write-Host "$Name passed in $seconds seconds"
+}
+
+$preview=$Suite -in 'Preview','All'
+$gameplay=$Suite -in 'Gameplay','All'
+$pair=$Suite -in 'Pair','All'
+$standalone=$Suite -in 'Standalone','All'
+if ($gameplay -or $pair -or $preview) { $work=New-UnchartedCopy 'Captain' 'UnchartedIsolatedQA' $true }
+if ($pair) { $guest=New-UnchartedCopy 'Visitor' 'UnchartedGuestQA' $true }
+if ($standalone) { $player=New-UnchartedCopy 'Build' 'UnchartedPlayerQA' $false }
+if ($PrepareOnly) {
+    Write-Host 'Projects prepared. Unity has not run.'
+    return
+}
+if ($preview) { Invoke-UnchartedCheck $work 'Title' 'TitleCheck.Run' '' '^TITLE DONE \d+ checks, 0 failed\.' }
+if ($gameplay) {
+    Invoke-UnchartedCheck $work 'Dialogue' 'DialogueCheck.Run' '-quit' '^MERIDIAN PASS \d+'
+    Copy-Item -LiteralPath "$PSScriptRoot/PETREL.md" -Destination "$work/Library/PetrelManifest.md"
+    Invoke-UnchartedCheck $work 'Art' 'FoundryCheck.Run' '-quit' '^FOUNDRY DONE .*issues=0$'
+    Invoke-UnchartedCheck $work 'Network' 'NetworkCheck.Run' '-quit' '^WIRE OK'
+    Invoke-UnchartedCheck $work 'Voyage' 'HousingCheck.Run' '-settleEditor -vault -blockedShelf' '^PETREL PASS issues 0'
+    if (!(Test-Path -LiteralPath "$work/Library/Vault.receipt")) { throw 'No voyage receipt for the cold restore.' }
+    Invoke-UnchartedCheck $work 'Restore' 'HousingCheck.Run' '-settleEditor -restoreVault' '^PETREL PASS issues 0'
+}
+if ($Suite -eq 'All') {
+    Invoke-UnchartedCheck $work 'Reef' 'ReefCheck.Run' '' '^REEF PASS'
+    Invoke-UnchartedCheck $work 'Harbor' 'HarborCheck.Run' '' '^HARBOR PASS'
+    foreach ($test in 'Run','RunCrews','RunRejoin') {
+        Invoke-UnchartedCheck $work "Fleet$test" "FleetCheck.$test" '' '^FLEET DONE \d+ checks, 0 failed\.'
+    }
+}
+if ($pair) {
+    if (!$gameplay) { Invoke-UnchartedCheck $work 'HostImport' 'DialogueCheck.Run' '-quit' '^MERIDIAN PASS \d+' }
+    Invoke-UnchartedCheck $guest 'GuestImport' 'DialogueCheck.Run' '-quit' '^MERIDIAN PASS \d+'
+    $start=[DateTime]::UtcNow
+    $ok=$false
+    try {
+        & "$PSScriptRoot/Run-PassagePair.ps1" -Unity $editor -HostProject $work -GuestProject $guest
+        $ok=$true
+    } finally {
+        $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
+        $result=if($ok){"0`tPASS"}else{"1`tREVIEW"}
+        "$($start.ToString('o'))`t$seconds`tCrew`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
+    }
+}
+if ($standalone) {
+    foreach ($job in 'WindowsClient','LinuxServer') {
+        Invoke-UnchartedCheck $player $job "BelowTheSurface.Editor.CoopBuild.$job" '-quit' 'Build completed with a result of .Succeeded.|Build succeeded|Exiting batchmode successfully'
+        $output=if($job -eq 'WindowsClient'){'Builds/CoopClient/BelowTheSurface.exe'}else{'CoopHost/Build/BelowTheSurfaceServer'}
+        if (!(Test-Path -LiteralPath "$player/$output") -or !(Test-Path -LiteralPath (Join-Path (Split-Path "$player/$output") 'Credits.txt'))) {
+            throw "Missing artifact or credits for $job."
+        }
+    }
+}
+Write-Host "Complete. Review $results"

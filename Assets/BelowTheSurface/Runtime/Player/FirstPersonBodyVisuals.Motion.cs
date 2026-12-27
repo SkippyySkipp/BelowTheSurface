@@ -234,6 +234,7 @@ namespace BelowTheSurface.Player
                 thigh = side<0 ? -106*knee-14*brace : -55*brace;
                 shin = side<0 ? 103*knee+14*brace : 77*brace;
             }
+            if(movement.RaftSeat){blend=1;thigh=-83;shin=88;}
             limb.thigh.localRotation=Quaternion.Slerp(limb.thigh.localRotation,Quaternion.Euler(thigh,0,side*4),blend);
             limb.shin.localRotation=Quaternion.Slerp(limb.shin.localRotation,Quaternion.Euler(shin,0,0),blend);
             limb.boot.localRotation=Quaternion.Slerp(limb.boot.localRotation,Quaternion.Euler(28*swim+18*air,side*7,0),blend);

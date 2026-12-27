@@ -9,6 +9,7 @@
             <ui:Button name="host" text="Play" class="action"/>
             <ui:Button name="join" text="Join Steam Game" class="action"/>
             <ui:Button name="settings" text="Settings" class="action"/>
+            <ui:Button name="expansions" text="Expansions" class="action"/>
             <ui:Button name="credits-button" text="Credits" class="action"/>
             <ui:Button name="quit" text="Quit" class="action"/>
             <ui:Label name="steam-status" class="error"/>
@@ -48,7 +49,7 @@
         </ui:VisualElement>
         <ui:VisualElement name="delete-save" class="page hidden">
             <ui:Label name="delete-title" class="heading"/>
-            <ui:Label text="This deletes the world for everyone on your crew. You cannot undo this." class="error"/>
+            <ui:Label text="This erases the world, local plates, earned gear and placed items for this crew. Account licenses and saved account plans remain. This cannot be undone." class="error"/>
             <ui:Button name="cancel-delete" text="Cancel" class="action"/>
             <ui:Button name="confirm-delete" text="Delete" class="action"/>
         </ui:VisualElement>

@@ -144,8 +144,50 @@ public static class NetworkCheck
         }
         return stalls*100f/(fps*58);
     }
+    static void FramedStream()
+    {
+        var listener=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
+        listener.Start(1);
+        try
+        {
+            using var sender=new System.Net.Sockets.TcpClient{NoDelay=true};
+            sender.Connect(System.Net.IPAddress.Loopback,((System.Net.IPEndPoint)listener.LocalEndpoint).Port);
+            using var receiver=new DiveStream(listener.AcceptTcpClient());
+            using var writer=sender.GetStream();
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            string Next()
+            {
+                while(!receiver.Finished && timer.ElapsedMilliseconds<10000)
+                {
+                    if(receiver.Read(out var row))return row;
+                    System.Threading.Thread.Yield();
+                }
+                return null;
+            }
+            // A split length field, an incomplete multi-byte character,
+            // consecutive writes, then an orderly close after the last frame.
+            for(int i=0;i<256;i++)
+            {
+                string label="Skiff "+i+" · 海";
+                var data=System.Text.Encoding.UTF8.GetBytes(label);
+                var header=BitConverter.GetBytes(System.Net.IPAddress.HostToNetworkOrder(data.Length));
+                writer.Write(header,0,2);
+                Require(!receiver.Read(out _) && !receiver.Finished,"short header");
+                writer.Write(header,2,2);
+                writer.Write(data,0,data.Length-1);
+                Require(!receiver.Read(out _) && !receiver.Finished,"partial payload");
+                writer.Write(data,data.Length-1,1);
+                if(i==255)sender.Client.Shutdown(System.Net.Sockets.SocketShutdown.Send);
+                Require(Next()==label,"exact framed delivery "+i);
+            }
+            Require(Next()==null && receiver.Finished && string.IsNullOrEmpty(receiver.Error),"clean EOF");
+            Debug.Log("WIRE signed off after 256 split LAN frames");
+        }
+        finally{listener.Stop();}
+    }
     public static void Run()
     {
+        FramedStream();
         Sample(2,45,false);Sample(4,90,false);Sample(4,90,true);Sample(4,380,true);Sample(4,650,true);Sample(6,150,true);Sample(6,3900,true);
         var input=new CoopInput{type="move",sequence=1678,jump=true,x=.735f,z=-.55f,yaw=223.233f,pitch=-4.672f,airlock=true,winch=true,weights=true};
         var packed=SteamWorld.Movement(input);

@@ -9,10 +9,10 @@ namespace BelowTheSurface.Inventory
     public partial struct FishCatch
     {
         public int exhibitId;
-        public byte mutation;
+        public byte mutation,passage,fishingSeason;
         public bool scarred;
         internal static readonly string[] Morphs={"","Albino","Melanistic","Golden","Bioluminescent","Crystal","Spectral","Celestial"};
-        internal string Prefix => (scarred?"Scarred ":"")+(mutation>0 && mutation<Morphs.Length?Morphs[mutation]+" ":"");
+        internal string Prefix => (passage==2?"Rust ":passage==3?"Halo ":"")+(condition!=0?State+" ":"")+(origin==2?"Bred ":"")+(scarred?"Scarred ":"")+(mutation>0 && mutation<Morphs.Length?Morphs[mutation]+" ":"");
         // Disjoint intervals out of 10,000. Only newly landed wild specimens roll.
         internal void RollMutation(int roll)
         {
@@ -26,6 +26,7 @@ namespace BelowTheSurface.Inventory
         public string species;
         public int aquarium; // One-based, zero in saves from before housing.
         public FishCatch fish;
+        public bool outdoors;
         public bool replica; // Journal displays have no inventory or sale value.
         internal Exhibit(string key,FishCatch specimen){species=key;fish=specimen;}
     }
@@ -47,8 +48,62 @@ namespace BelowTheSurface.Inventory
         }
     }
 
-    [Serializable] internal sealed class HarborLog
+    [Serializable] internal sealed class RecoveredPart
     {
+        public int ticket,part,grade;
+        internal string Name=>PetrelSurvey.Names[part];
+        internal int Price=>PetrelSurvey.Value(grade,part);
+    }
+
+    [Serializable] internal sealed partial class HarborLog
+    {
+        public int tideStamps,safeReturns,crewXp,crewDay,crewToday;
+        public TideVault petrel;
+        public int petrelSeed;
+        public int spratBest,bellBest,swimBest;
+        public bool sawMidnight,trackMine,trackReef,reefRead;
+        public int reefSeed,morrowRecords,watches;
+        public bool trackMorrow;
+        public bool coil,longCoil,fineCoil;
+        public const int FullBattery=90;
+        public int battery;
+        public bool jacket,cartridge;
+        // Start of the last 45-second spring visit, in UTC milliseconds.
+        // Only the original connection can draw its unused pulses.
+        public long springVisit;
+        public int haulSerial;
+        public GalleyLog galley;
+        public GalleyLog Kitchen=>galley??=new GalleyLog();
+        public int museum,museumRevision;
+        public string showFish;
+        public PetrelCabinet cabinet=new();
+        public PetrelCabinet Cabinet=>cabinet??=new PetrelCabinet();
+        public List<RecoveredPart> recovered=new();
+        public List<RecoveredPart> haul=>recovered??=new();
+        public bool petrelChart,trackPetrel,returnPlan,returnComputer;
+        // Return a projection for immediate serialization. Never edit lists
+        // through this copy. Local campaigns stay on the host and only the
+        // active PackRun on the berth is used by a visitor.
+        internal HarborLog ForNetwork(bool own)
+        {
+            var view=(HarborLog)MemberwiseClone();
+            view.campaigns=null;
+            view.loft=loft?.Project(own);
+            if(own)return view;
+            // Visitors see solved badges. The host alone replays saved proofs to answer hints.
+            view.stageBook=stageBook==null?null:new Playbill{clear=stageBook.clear};
+            view.springVisit=0;
+            view.kept=null;
+            view.bottle=null;
+            view.recovered=null;
+            view.offing=null;
+            view.galley=galley?.ForDisplay();
+            return view;
+        }
+        public bool Charted(TideVault v)=>v!=null && petrelChart && petrelSeed==v.seed;
+        internal bool HasTracing(TideVault v)=>v is {open:true} && Charted(v) && !returnComputer && !returnPlan;
+        public MarineLog marine=new();
+        public MarineLog Lab=>marine??=new MarineLog();
         public List<Exhibit> tank=new(),kept=new();
         // A second Estate-sized collection can wait ashore even when every tank is full.
         public const int KeepLimit=100;
@@ -82,6 +137,7 @@ namespace BelowTheSurface.Inventory
             foreach(var e in tank.Concat(kept))serial=Math.Max(serial,e.fish.exhibitId);
             foreach(var e in tank.Concat(kept))
             {
+                if(!e.replica)e.fish.Identify();
                 if(e.fish.exhibitId>0 && ids.Add(e.fish.exhibitId))continue;
                 e.fish.exhibitId=++serial;
             }
@@ -122,9 +178,53 @@ namespace BelowTheSurface.Inventory
                 var h=data.harbor??=new HarborLog();
                 h.tank??=new List<Exhibit>();
                 h.kept??=new List<Exhibit>();
+                if(h.returnComputer)h.returnPlan=true;
                 return h;
             }
         }
+        internal string UsePart(int action,int ticket)
+        {
+            var h=Harbor;
+            if(h.haul.Count==0 || h.haul[0].ticket!=ticket)return "The rack changed. Review the next part.";
+            if(h.Bound(ticket))return "This part is sealed for your expedition.";
+            var item=h.haul[0];
+            string result;
+            if(action==43)
+            {
+                if(OnlineGearPurchase!=null)return "Sales are unavailable in this session.";
+                Credit(item.Price);
+                result=$"Sold {item.Name} for ${item.Price}.";
+            }
+            else if(action==44 && !h.longCoil)
+            {
+                h.longCoil=true;
+                result="Coil range now 16 m.";
+            }
+            else if(action==45 && !h.fineCoil)
+            {
+                h.fineCoil=true;
+                result="Wider signal response and material identification fitted.";
+            }
+            else if(action==50 && !Expedition.scooter && h.returnComputer)
+            {
+                data.expedition.scooter=true;
+                h.battery=HarborLog.FullBattery;
+                result="Scooter in pack. Drag it to slots 1–3 and swim forward.";
+            }
+            else if(action==51 && h.returnComputer && !h.cartridge)
+            {
+                h.jacket=h.cartridge=true;
+                result="One charge fitted. Hold L to inflate, tap L to vent.";
+            }
+            else return "Already fitted.";
+            h.haul.RemoveAt(0);
+            if(action==50 && !inventory.ReconcileWeapons(Expedition.knife,Expedition.spear,true))NetChanged?.Invoke();
+            Save();
+            if(action==43)Sold?.Invoke();
+            return result;
+        }
+        internal Func<string> VaultBearing, IceBearing;
+        internal Func<Vector3?> PetrelTarget;
         internal void SaveHarbor()=>Save();
         internal int cupMode=-1, cupScore, eventGoal=-1, eventProgress;
         internal bool trial;
@@ -134,6 +234,9 @@ namespace BelowTheSurface.Inventory
         internal void NoteSpecimen(FishCatch fish)
         {
             var h=Harbor;
+            if(fish.fishingSeason is >0 and <=4)h.tideStamps|=1<<(fish.fishingSeason-1);
+            if(fish.passage==3)h.tideStamps|=16;
+            if(fish.passage==2)h.tideStamps|=32;
             if(fish.electrified||fish.gale)h.electric++;
             if(fish.mutation>0)h.morphs|=1<<(fish.mutation-1);
             int points=cupMode switch
@@ -158,10 +261,13 @@ namespace BelowTheSurface.Inventory
         // Keep both PlayerPrefs entries in memory until the inventory event has staged
         // its half of the transfer. Save flushes the pack and the profile together.
         internal bool StagingExhibit {get;private set;}
-        bool CommitExhibit(Func<bool> change,bool fromHold=false)
+        bool CommitExhibit(Func<bool> change,bool fromHold=false,bool galley=false,Action onRevert=null)
         {
             if(StagingExhibit || OnlineCargo!=null)return false;
             var h=Harbor;
+            var oldKitchen=galley?h.Kitchen.Copy():null;
+            var wallet=data.balance;
+            var earnings=data.earned;
             var before=h.tank.ToList();
             var kept=h.kept.ToList();
             int serial=h.serial;
@@ -178,6 +284,8 @@ namespace BelowTheSurface.Inventory
             }
             catch(Exception e)
             {
+                onRevert?.Invoke();
+                if(galley){h.galley=oldKitchen;data.balance=wallet;data.earned=earnings;}
                 h.tank=before;
                 h.kept=kept;
                 h.serial=serial;
@@ -209,7 +317,7 @@ namespace BelowTheSurface.Inventory
         internal bool Retrieve(int index,ItemDefinition species)
         {
             var h=Harbor;
-            if(!species || (uint)index>=h.tank.Count || h.tank[index].species!=species.ItemId)return false;
+            if(!species || (uint)index>=h.tank.Count || h.tank[index].species!=species.ItemId || h.Lab.Nursing(h.tank[index].fish.exhibitId))return false;
             return CommitExhibit(()=>{
                 if(!h.tank[index].replica && !inventory.RecoverFish(species,h.tank[index].fish))return false;
                 h.tank.RemoveAt(index);

@@ -221,17 +221,8 @@ namespace BelowTheSurface.Multiplayer
             float blink=Repeat(t+.51f*Sin(t*.71f),3.8f);
             float shut=Max(Window(blink,0,.075f,.096f,.21f),Window(t,72,72.48f,78,79));
             eyes.localScale=V(1,1-.96f*shut,1);
-            float speech=Clamp01(.44f+.32f*Sin(t*16)+.23f*Sin(t*23.1f))*
-                (memory?Window(t,25,26,44,45):home?Window(t,165,166,173,174):
-                Window(t,41,42,51,52)+Window(t,55,56,65,66)+Window(t,75,76,83,84)+Window(t,93,94,123,124));
-            // Leave the jaw at rest through the two audible pauses in the reunion call.
-            if(reunion && t>=51 && t<61)
-            {
-                float voice=t-51;
-                float words=Window(voice,.72f,.86f,3.2f,3.45f)+Window(voice,4.31f,4.42f,4.68f,4.86f)
-                    +Window(voice,6.43f,6.58f,7.18f,7.29f)+Window(voice,7.35f,7.43f,7.92f,8.16f);
-                speech=words*Clamp01(.48f+.29f*Sin(voice*18)+.2f*Sin(voice*27));
-            }
+            // Drive only the approved Father's take. Silent cards and memories leave the lips at rest.
+            float speech=Speech;
             mouth.localScale=V(1,.35f+1.34f*speech,1);
             lip.localPosition=V(0,.12f-.018f*speech,-.189f);
 

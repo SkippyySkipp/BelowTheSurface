@@ -10,6 +10,7 @@ namespace BelowTheSurface.Ocean
     [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
     internal sealed partial class PelagicBody : MonoBehaviour
     {
+        internal static float MainHue(int number)=>builder.Hue(number-1);
         private static Material paint;
         private Mesh mesh;
         internal static GameObject Create(int number, Transform parent)
@@ -70,6 +71,11 @@ namespace BelowTheSurface.Ocean
                 .055f,.60f,.55f,.49f,.88f,.52f,.69f,.04f,.02f,.12f,.66f,.135f,.39f };
             private readonly float[] midnight = { .56f,.73f,.79f,.095f,.61f,.98f,.59f,.68f,.41f,.78f,.01f,.70f,
                 .09f,.51f,.27f,.19f,.045f,.53f,.74f,.24f,.62f,.065f,.82f,.997f,.88f };
+            internal float Hue(int index)
+            {
+                bool deep=PelagicCatalog.Families[index/PelagicCatalog.Variants].Horror;
+                return MarineHue((deep?midnight:daylight)[index%PelagicCatalog.Variants]+.025f*Sin(index*4.7f));
+            }
             private const float Tau = 2*PI;
             private static readonly Color shadow = new(.024f,.028f,.065f);
             private static readonly Color ivory = new(.98f,.89f,.67f);
@@ -367,7 +373,7 @@ namespace BelowTheSurface.Ocean
                 bool horror=kind.Horror;
                 // Variant names describe the main pigments. Family shifts keep
                 // siblings recognisable across a reef without identical palettes.
-                float hue = MarineHue((horror ? midnight[v] : daylight[v]) + .025f*Sin(index*4.7f));
+                float hue = Hue(index);
                 Color Dye(float shift,float sat,float value) => Color.HSVToRGB(MarineHue(hue+shift),sat,value);
                 side=Dye(0,.79f,horror ? .4f : .94f);
                 back=Color.Lerp(shadow,side,horror ? .16f : .41f);

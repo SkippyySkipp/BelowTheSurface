@@ -1,5 +1,7 @@
 # Harbor homes
 
+Visit the [Marine lab](Marine.md) for sponsorships, habitats, the nursery and predator care. **Upgrade boat** opens the hull shop inside the lodge when your boat is docked. Solo and Cooperative sessions have one physical house. Competitive players each have their own house.
+
 As you enter, turn left and approach the [Harbor desk](Review/House1UpgradeSpot.png). Press **E** and choose **Add fish** or **Upgrade house**. The [house upgrade screen](Review/House2Plans.png) shows the next house, cost, tank space and balance together. Review the purchase before you **Confirm**. Use **Previous** and **Next** to compare plans. You can also press **K** anywhere inside your own house. Only the owner can buy upgrades, including in [Competitive](README.md#competitive-houses).
 
 | House | Purchase | Aquariums | Display capacity | Main tank width × height × depth | Main tank at full scale |

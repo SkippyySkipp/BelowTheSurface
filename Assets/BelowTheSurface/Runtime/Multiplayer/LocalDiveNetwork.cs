@@ -33,7 +33,11 @@ namespace BelowTheSurface.Multiplayer
         {
             if (Finished) return;
             var body = Encoding.UTF8.GetBytes(message);
-            if (writes.Count >= 128 || body.Length > buffer.Length-4) { Dispose(); return; }
+            if (writes.Count >= 128 || body.Length > buffer.Length-4)
+            {
+                Error=writes.Count>=128?"The LAN connection stalled.":"A LAN update exceeded the message limit.";
+                Dispose();return;
+            }
             var packet = new byte[4+body.Length];
             BitConverter.GetBytes(IPAddress.HostToNetworkOrder(body.Length)).CopyTo(packet,0);
             body.CopyTo(packet,4);
@@ -69,7 +73,10 @@ namespace BelowTheSurface.Multiplayer
                         return true;
                     }
                 }
-                if(available==0 && client.Client.Poll(0,SelectMode.SelectRead)) Dispose();
+                // Readable can mean either EOF or the next packet. Bytes can
+                // arrive after the first Available sample, even on loopback.
+                if(available==0 && client.Client.Poll(0,SelectMode.SelectRead) && client.Available==0)
+                    Dispose();
             } catch(Exception e) { Error=e.Message; Dispose(); }
             return false;
         }

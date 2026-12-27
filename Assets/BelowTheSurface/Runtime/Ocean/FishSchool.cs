@@ -82,7 +82,8 @@ namespace BelowTheSurface.Ocean
         private sealed class Fish
         {
             public int minPlayers, tideSlot;
-            public float dazed;
+            public float dazed,surprised;
+            public FishingProfile wary;
             public Transform body, tail;
             public GameObject ice;
             public ItemDefinition species;
@@ -690,6 +691,7 @@ namespace BelowTheSurface.Ocean
                     position = Vector3.MoveTowards(f.body.position, position, step);
                 }
                 else f.returning = false;
+                if(f.wary && f.body.gameObject.activeSelf)Remember(f,time,ref position,ref tangent);
                 if(f.dazed>time && f.body.gameObject.activeSelf)
                 {
                     position=f.body.position;
@@ -718,6 +720,8 @@ namespace BelowTheSurface.Ocean
                     else position.y=Mathf.Clamp(position.y,floor,ceiling);
                 }
                 SwimTo(f,position,tangent+Vector3.up*(.15f*Mathf.Cos(time*.8f+a*3)),f.returning ? feedingSpeed : 2);
+                if(netTrials && Wild(f) && Temper(f.shoalSlot)>0)
+                    f.body.rotation*=Quaternion.Euler(0,0,(f.speed<0?-1:1)*Mathf.Sin(f.angle*3+.27f)*10.1f);
                 if (animate && f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + a), 0);
                 if (!f.body.gameObject.activeSelf) f.body.gameObject.SetActive(true);
             }
@@ -1039,10 +1043,10 @@ namespace BelowTheSurface.Ocean
         // A downward ray from the camera can clip the top of the player's own capsule.
         // Ignore that capsule while keeping the hull and other obstacles solid.
         private readonly RaycastHit[] blockers = new RaycastHit[8];
-        internal bool Obstructed(Transform eye, Vector3 delta)
+        internal bool Obstructed(Transform eye, Vector3 delta)=>ObstructedFrom(eye,eye.position,delta);
+        internal bool ObstructedFrom(Transform eye,Vector3 origin,Vector3 delta)
         {
             var sea=OceanRenderer.Active;
-            var origin=eye.position;
             float length=delta.magnitude;
             var direction=delta.normalized;
             for (float d = 1; d < length; d += 1)
@@ -1193,11 +1197,12 @@ namespace BelowTheSurface.Ocean
 
         private readonly List<Fish> escorts = new();
 
-        internal void ReefSchool(Vector3 point, Quaternion heading, int count, float until)
+        internal void ReefSchool(Vector3 point, Quaternion heading, int count, float until,bool midnight=false)
         {
             escorts.Clear();
             var levels = BiomeCatalog.Current;
             int band = System.Array.IndexOf(levels.levels, levels.At(OceanRenderer.Active.Settings.waterLevel-point.y));
+            if(midnight)band=Mathf.Min(1,levels.levels.Length-1);
             foreach (var fish in school)
             {
                 if (escorts.Count>=count) break;
@@ -1210,7 +1215,7 @@ namespace BelowTheSurface.Ocean
                 fish.retryAt=0;
                 escorts.Add(fish);
             }
-            FollowReef(point,heading);
+            FollowReef(point,heading,midnight);
             foreach (var fish in escorts)
             {
                 fish.body.position=ClearWater(fish.summonPoint,fish.length);
@@ -1218,13 +1223,19 @@ namespace BelowTheSurface.Ocean
             }
         }
 
-        internal void FollowReef(Vector3 point, Quaternion heading)
+        internal void FollowReef(Vector3 point, Quaternion heading,bool midnight=false)
         {
             for(int i=0;i<escorts.Count;i++)
             {
                 var fish=escorts[i];
                 if(fish.summonedUntil<=Time.time) continue;
-                fish.summonPoint=point+heading*new Vector3((i%2==0 ? 1:-1)*3.62f,1.44f,1.62f-i*1.67f);
+                if(midnight)
+                {
+                    var target=point+heading*new Vector3((i-1)*1.38f,.34f,.59f-i*.88f);
+                    target.y=Mathf.Max(target.y,Seafloor.Height(target)+1.06f);
+                    fish.summonPoint=Boats.DivingBell.Outside(target,1.4f);
+                }
+                else fish.summonPoint=point+heading*new Vector3((i%2==0 ? 1:-1)*3.62f,1.44f,1.62f-i*1.67f);
             }
         }
 
@@ -1391,15 +1402,16 @@ namespace BelowTheSurface.Ocean
             if(fish.tideSlot>0)
             {
                 if(Replica || !regional.Active(Time.time) || !diver || diver.Level<modifiers.level) return false;
-                specimen.price=Mathf.RoundToInt(specimen.price*modifiers.reward);
+                if(!Passages.Stamp(ref specimen,regional,modifiers,Time.time,fish.body.position,fish.tideSlot))return false;
             }
             specimen.RollMutation(UnityEngine.Random.Range(0,10000));
             bool caught=vacuum ? vacuum.StoreCatch(fish.species,specimen) : inventory.AddSpecimen(fish.species,specimen);
             if (!caught) return false;
-            fish.dazed=0;
+            fish.dazed=0;fish.wary=null;
             fish.summonedUntil = 0;
             fish.body.gameObject.SetActive(false);
             fish.returning = false;
+            if(diver)Landing?.Invoke(diver,fish.species,specimen);
             if (diver && !diver.Learning && specimen.Heavy(fish.species)) Distress?.Invoke(diver,fish.body.position);
             fish.returnAt = fish.prize ? Time.time+prizeRespawn : fish.tideSlot>0 ? regional.start+regional.seconds : Time.time + fish.zone.respawnSeconds;
             return true;

@@ -54,6 +54,9 @@ public partial class HousingCheck
         p.GuideRequest(FishingProfile.Lesson.Skip);
         p.SetAdminBalance(185000);
         var panel=ApproachDesk();
+        // Let the normal screen panel populate its font atlas before switching
+        // the graphics target to a texture for the gallery captures.
+        for(int j=0;j<6;j++)yield return null;
         BeginUI(panel);
         var sheet=panel.Q("house-shop");
         var tabs=panel.Q("house-tabs");
@@ -63,7 +66,10 @@ public partial class HousingCheck
         var next=panel.Q<Button>("next");
         Button Tool(string prefix)=>controls.Query<Button>().ToList().First(x=>x.text.StartsWith(prefix));
         Button RowButton(string text)=>entries.Query<Button>().ToList().First(x=>x.text==text);
-        Check(panel.Q<ScrollView>()==null && panel.Q("ledger")==null && extras.childCount==5,"no secondary sheet or scroll view");
+        Check(panel.Q<ScrollView>()==null && panel.Q("ledger")==null && extras.childCount==6 &&
+            extras.Children().OfType<Button>().Select(button=>button.text).SequenceEqual(
+                new[]{"Uncharted Waters","Guardian trials","Ocean events","Harbor Cup","Titles","Crew"}),
+            "single sheet with six harbor tabs and no scroll view");
         for(int j=0;j<7;j++)yield return null;
         var anchor=tabs.worldBound;
         var foot=panel.Q<Button>("close").worldBound;
@@ -72,7 +78,7 @@ public partial class HousingCheck
             Check(panel.Q("house-shop")==sheet && sheet.resolvedStyle.display==DisplayStyle.Flex &&
                 tabs.worldBound==anchor && panel.Q<Button>("close").worldBound==foot,label+" fixed header and footer");
             var nav=tabs.Children().Concat(extras.Children()).Cast<Button>();
-            Check(nav.All(x=>panel.panel.Pick(x.worldBound.center)==x && !x.isElided),label+" nine working section buttons");
+            Check(nav.All(x=>panel.panel.Pick(x.worldBound.center)==x && !x.isElided),label+" working section buttons");
             var visible=controls.Children().Concat(entries.Children()).ToArray();
             Check(visible.All(x=>x.worldBound.yMin>=extras.worldBound.yMax-1 && x.worldBound.yMax<=foot.yMin+1) &&
                 !entries.Query<Label>().ToList().Any(x=>x.isElided),label+" fits between navigation and controls");
@@ -81,7 +87,20 @@ public partial class HousingCheck
             EndUI("Menu"+label);
         }
         Inspect("Desk");
+        Submit(panel.Q<Button>("marine"));
+        foreach(string key in new[]{"Earnings","Research","Study","Predators","Habitat","Nursery","Surveys","Requests","Trophies"})
+        {
+            Submit(Tool(key));
+            for(int j=0;j<5;j++)yield return null;
+            Inspect("Marine"+key);
+            var refit=panel.Q<Button>("travel");
+            Check(refit.enabledInHierarchy && panel.panel.Pick(refit.worldBound.center)==refit &&
+                refit.text=="Upgrade boat" && !refit.worldBound.Overlaps(panel.Q<Button>("house-back").worldBound),key+" refit visible");
+        }
+        Submit(panel.Q<Button>("house-back"));
         Submit(panel.Q<Button>("desk-plans"));
+        for(int j=0;j<6;j++)yield return null;
+        EndUI("DeskPlan");
         Submit(next);
         Check((int)Get(session,"houseTier")==3,"preview manor");
         Submit(panel.Q<Button>("house-fish"));
@@ -123,10 +142,7 @@ public partial class HousingCheck
         for(int j=0;j<6;j++)yield return null;
         Inspect("Decor");
         Check(entries.childCount==5 && entries.Query<Image>().ToList().All(x=>x.image),"five illustrated decor items");
-        Submit(Tool("Visit homes"));
-        for(int j=0;j<5;j++)yield return null;
-        Inspect("Visits");
-        Submit(Tool("Decor"));
+        Check(!panel.Query<Button>().ToList().Any(btn=>btn.text?.StartsWith("Visit homes")==true),"one co-op home");
         for(int j=0;j<4;j++)yield return null;
         long beforeBuy=p.Balance;
         Set(m,"orderAt",0f);
@@ -174,12 +190,23 @@ public partial class HousingCheck
         Submit(Tool("Add all"));
         Check(book.Count(2)==10 && book.Count(1)==0,"fill only selected tank "+book.Count(2)+" "+book.Count(1)+" "+Get(session,"telegram"));
         Submit(panel.Q<Button>("close"));
+        var refitDesk=ApproachDesk();
+        Submit(refitDesk.Q<Button>("travel"));
+        var hull=(VisualElement)Get(p.GetComponent<FishingHUD>(),"view");
+        for(int j=0;j<6;j++)yield return null;
+        BeginUI(hull);
+        for(int j=0;j<8;j++)yield return null;
+        EndUI("Refit");
+        p.GetComponent<FishingHUD>().Close();
     }
 
     void Catalog()
     {
         const int width=256,height=192;
-        var names=new[]{"Beacon","Grove","WharfLight","Annex","Table","Cup",
+        bool marine=Environment.GetCommandLineArgs().Contains("-labIcons");
+        var names=marine?new[]{"MarineStudy","MarineScope","MarineVials","MarineHarness",
+            "MarineGarden0","MarineGarden1","MarineGarden2","MarineGarden3",
+            "MarineHonor0","MarineHonor1","MarineHonor2","MarineRoll"}:new[]{"Beacon","Grove","WharfLight","Annex","Table","Cup",
             "Clipper","Corsair","Survey","Icebow","Nautilus","HarborDesk"};
         var camera=new GameObject("Harbor item camera").AddComponent<Camera>();
         camera.enabled=false;
@@ -203,10 +230,18 @@ public partial class HousingCheck
             void Part(string name,Vector3 at,float scale)=>
                 method.Invoke(null,new object[]{name,subject,at,scale,false});
             Part(names[j],Vector3.zero,1);
-            if(j==4)Part("Survey",Vector3.up*.947f,.151f);
+            if(!marine && j==4)Part("Survey",Vector3.up*.947f,.151f);
             foreach(var child in subject.GetComponentsInChildren<Transform>())child.gameObject.layer=30;
             var from=j is >=6 and <=10?new Vector3(.95f,.41f,.53f):new Vector3(.43f,.29f,1);
             if(j==0)from=new Vector3(.53f,.16f,1);
+            if(marine)from=j switch
+            {
+                0 or 8 or 9 or 10=>new Vector3(.21f,.15f,1),
+                1=>new Vector3(-.38f,.43f,-1),
+                3=>new Vector3(.75f,.49f,-1),
+                4 or 5 or 6 or 7=>new Vector3(.48f,.38f,-1),
+                _=>new Vector3(.23f,.19f,-1)
+            };
             camera.transform.rotation=Quaternion.LookRotation(-from,Vector3.up);
             var inv=Quaternion.Inverse(camera.transform.rotation);
             bool first=true;
@@ -218,7 +253,7 @@ public partial class HousingCheck
                 {
                     var pt=part.transform.TransformPoint(new Vector3((k&1)==0?box.min.x:box.max.x,
                         (k&2)==0?box.min.y:box.max.y,(k&4)==0?box.min.z:box.max.z));
-                    if(j==2)pt.y=Mathf.Max(.14f,pt.y);
+                    if(!marine && j==2)pt.y=Mathf.Max(.14f,pt.y);
                     if(first){bounds=new Bounds(inv*pt,Vector3.zero);first=false;}
                     else bounds.Encapsulate(inv*pt);
                 }
@@ -233,7 +268,7 @@ public partial class HousingCheck
             Destroy(subject.gameObject);
         }
         sheet.Apply();
-        System.IO.File.WriteAllBytes("Catalog.png",sheet.EncodeToPNG());
+        System.IO.File.WriteAllBytes(marine?"MarineCatalog.png":"Catalog.png",sheet.EncodeToPNG());
         RenderTexture.active=old;
         camera.targetTexture=null;
         Destroy(camera.gameObject);Destroy(target);Destroy(sheet);

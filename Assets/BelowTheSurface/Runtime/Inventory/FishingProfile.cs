@@ -220,7 +220,8 @@ namespace BelowTheSurface.Inventory
         }
         public float SeaLevel => Ocean.OceanRenderer.Active && Ocean.OceanRenderer.Active.Settings
             ? Ocean.OceanRenderer.Active.Settings.waterLevel : 0;
-        public float PressureDepth => Boats.DivingBell.Dry(transform.position + .8f * Vector3.up) ? 0 : Mathf.Max(0, SeaLevel - transform.position.y);
+        internal bool InPelican=>motor && motor.Pressurized;
+        public float PressureDepth => InPelican || Boats.DivingBell.Dry(transform.position + .8f * Vector3.up) ? 0 : Mathf.Max(0, SeaLevel - transform.position.y);
         internal bool GodMode => vitals && vitals.GodMode;
         public float Stress => GodMode || float.IsPositiveInfinity(DepthLimit) ? 0 : Mathf.SmoothStep(0, 1, Mathf.InverseLerp(Suit.safeDepth, DepthLimit, PressureDepth));
         public bool OverLimit => !GodMode && PressureDepth > DepthLimit;
@@ -375,7 +376,7 @@ namespace BelowTheSurface.Inventory
             if (action == "pump" || action == "hull")
             {
                 bool hull = action == "hull";
-                if (!Near(Station.Gear) || (!hull && (index < 3 && !HasVacuum || index == 0 && Boat.HasCrownfin))) return false;
+                if ((!Near(Station.Gear) && !(hull && CanRefit)) || (!hull && (index < 3 && !HasVacuum || index == 0 && Boat.HasCrownfin))) return false;
                 int price = hull ? Boat.HullCost(index) : Boat.Cost(index, Cargo);
                 if (price <= 0 || Balance < price) return false;
                 if (hull)
@@ -534,12 +535,25 @@ namespace BelowTheSurface.Inventory
         internal const int XpPerLevel = 10;
         internal event Action<int> XpEarned;
         internal Vector3 CatchPoint { get; set; }
-        public int Level => Mathf.Max(1, 1 + TotalCaught / XpPerLevel + data.levelOffset);
-        internal int CatchesToLevel(int level) => Mathf.Max(0,(level-1-data.levelOffset)*XpPerLevel-TotalCaught);
+        // Bonus experience never contributes to catch counts, standings or story goals.
+        internal int FishingExperience=>TotalCaught+Mathf.Clamp(marketReplica?.crewXp??data.harbor?.crewXp??0,0,50000);
+        internal bool CrewPoint()
+        {
+            var h=Harbor;
+            int day=(int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds()/86400);
+            if(h.crewDay<day){h.crewDay=day;h.crewToday=0;}
+            if(h.crewToday>=5 || h.crewXp>=50000)return false;
+            h.crewToday++;h.crewXp++;
+            XpEarned?.Invoke(1);
+            Save();
+            return true;
+        }
+        public int Level => Mathf.Max(1, 1 + FishingExperience / XpPerLevel + data.levelOffset);
+        internal int CatchesToLevel(int level) => Mathf.Max(0,(level-1-data.levelOffset)*XpPerLevel-FishingExperience);
         internal void SetDevLevel(int level)
         {
             // Keep real catches, discovery records and partial progress intact.
-            data.levelOffset = level - 1 - TotalCaught / XpPerLevel;
+            data.levelOffset = level - 1 - FishingExperience / XpPerLevel;
             Save();
             Sold?.Invoke();
         }
@@ -642,11 +656,13 @@ namespace BelowTheSurface.Inventory
             Sold?.Invoke();
         }
 #endif
-        public Action<int, int> OnlineSell { get; set; }
+        public Action<int, int, string> OnlineSell { get; set; }
         internal Action<int,int> OnlineKeep;
         internal const int HoldSlot=-2;
         public event Action<ItemDefinition> Discovered;
         public event Action Sold;
+        internal Func<bool> AtShipyard;
+        internal bool CanRefit => Boat && AtShipyard?.Invoke()==true;
         public bool AtStation => Near(Station.Market) || Near(Station.Gear) || Near(Station.Storage);
         internal bool Near(Station station) => Boat && sellingStation && sellingStation.gameObject.activeInHierarchy &&
             motor.enabled && !motor.IsSwimming && motor.IsGrounded &&
@@ -678,6 +694,13 @@ namespace BelowTheSurface.Inventory
             // Direct solo play shares the original slot number with Steam Save 1.
             string prefix = id == "solo" ? DiveDisplay.SlotRoot(DiveDisplay.SaveSlot) : DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
             saveKey = string.IsNullOrWhiteSpace(id) ? null : prefix + ".profile." + id;
+            string world = DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
+            if(saveKey!=null && !HarborReceipt.Recover(world))
+            {
+                Debug.LogWarning("A harbor receipt could not be applied. Kept the previous saves for inspection.",this);
+                if(PlayerPrefs.HasKey(HarborReceipt.Key(world)))
+                    throw new InvalidOperationException("Unable to recover both divers. Check storage before reopening this voyage.");
+            }
             string previousHost=PlayerPrefs.GetString(prefix+".profile.owner","");
             legacySites=previousHost.Length>0 && id=="coop.steam."+previousHost ? prefix+".profile.steam.host.site." : null;
             data = new SaveData();
@@ -691,7 +714,6 @@ namespace BelowTheSurface.Inventory
                 data.surveys ??= new List<Survey>();
                 data.giants ??= new List<string>();
             }
-            string world = DiveDisplay.SlotKey(DiveDisplay.SaveSlot);
             if (data.guideWorld != world) data.guide = 0;
             data.guideWorld = world;
             // Skipping First Dive also starts the regular rotation, even without a sale.
@@ -722,7 +744,7 @@ namespace BelowTheSurface.Inventory
             SetTools(data.netLevel, data.weightLevel, loading: true);
             SetAttractor(data.attractorLevel);
             SetGear(data.tankLevel, data.vacuum);
-            inventory.ReconcileWeapons(Expedition.knife,Expedition.spear);
+            inventory.ReconcileWeapons(Expedition.knife,Expedition.spear,Expedition.scooter);
             kitReadyAt=0;
             inventory.ReconcileKits(this);
         }
@@ -849,6 +871,7 @@ namespace BelowTheSurface.Inventory
             {
                 entry = new Discovery { speciesId = species.ItemId, firstDepth = fish.depth };
                 data.journal.Add(entry);
+                Harbor.Lab.Earn(3);
             }
             entry.caught++;
             NoteSpecimen(fish);
@@ -871,33 +894,8 @@ namespace BelowTheSurface.Inventory
             Sold?.Invoke();
         }
 
-        public int Sell(InventorySlot slot = null, int index = -1)
+        private void BookSale(int proceeds,int count)
         {
-            if (!Near(Station.Market)) return 0;
-            int before = inventory.FishCount + CargoCount;
-            int proceeds = inventory.RemoveCatch(slot, index);
-            if (slot == null && Boat)
-            {
-                int stored = Boat.Unload(Cargo);
-                if (stored > 0) Cargo.revision++;
-                proceeds += Boat.ChilledValue(stored);
-            }
-            return FinishSale(proceeds,before - inventory.FishCount - CargoCount);
-        }
-        internal int SellStored(int index)
-        {
-            if(OnlineCargo!=null || !Near(Station.Market) || (uint)index>=Cargo.contents.Count)return 0;
-            var stored=Cargo.contents[index];
-            var item=Boat.Resolve(stored.item);
-            if(!item || !item.IsFish || stored.fish.SalePrice<=0)return 0;
-            int value=Boat.ChilledValue(stored.fish.SalePrice);
-            Cargo.contents.RemoveAt(index);
-            Cargo.revision++;
-            return FinishSale(value,1);
-        }
-        private int FinishSale(int proceeds,int count)
-        {
-            if (proceeds <= 0) return 0;
             CountSales(count, Ocean.OceanRenderer.Gale, Ocean.OceanRenderer.BloodMoon);
             Credit(proceeds);
             data.sales++;
@@ -908,9 +906,6 @@ namespace BelowTheSurface.Inventory
             }
             StudyEvent("sale");
             LessonDone(Lesson.Sell);
-            Save();
-            Sold?.Invoke();
-            return proceeds;
         }
 
         internal static string RecoveredProfile(string json,string worldKey)
@@ -931,7 +926,7 @@ namespace BelowTheSurface.Inventory
 
         private void Save()
         {
-            if (saveKey == null) return;
+            if (saveKey == null || writingSale) return;
             PlayerPrefs.SetString(saveKey, JsonUtility.ToJson(data));
             PlayerPrefs.Save();
         }

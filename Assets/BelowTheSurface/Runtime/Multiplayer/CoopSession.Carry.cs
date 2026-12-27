@@ -88,6 +88,7 @@ namespace BelowTheSurface.Multiplayer
                     }
                     Vector3 offset = m.IsSwimming ? new(.41f,.19f,-.43f) : new(.34f,.46f,-.17f);
                     injured.Motor.AssistedStep(diver.Body.TransformPoint(offset),6);
+                    CreditEffort(h,patient,Time.deltaTime);
                     if (!hold || h.MustRelease) continue;
                     if (AtHandoff(diver) || diver.Profile.AtBerth)
                     {

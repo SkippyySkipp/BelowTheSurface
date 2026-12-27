@@ -54,6 +54,23 @@ Shader "BelowTheSurface/StylizedOcean"
             float3 _BTS_SkyTint;
             float _BTS_SnowCloud;
             float4 _PelagicWeather, _IceHulls[6], _IceTiming;
+            float4 _BTS_Passage, _BTS_Tide, _BTS_Lead, _BTS_Phantom;
+            float4 _BTS_LanternWake, _BTS_LanternTail;
+            // Same three breathing holes and permanently open slot as WinterLead.Edge.
+            float iceDistance(float2 p)
+            {
+                float2 v=p-_BTS_Lead.xy;
+                float r=length(v);
+                float x=v.x,z=v.y;
+                float side=length(float2((abs(x)-8)*.89,(x<0?z-3:z-1.36)*1.1));
+                float tooth=sin(3.8*x+2.7*z)*cos(4.3*z-x)+.42*sin(7*x-9.2*z);
+                float bend=.76*sin(.76*z)+.39*cos(1.48*z);
+                float slit=min(1.65+.24*sin(1.81*z)-abs(x+bend),-z);
+                float rim=r-_BTS_Lead.z+.74*sin(.62*x+.31*z)+.58*sin(1.16*z-.47*x)+.25*tooth;
+                float holes=max(3.17-r+.36*sin(1.4*x-.91*z),2.28-side+.32*cos(2.4*z+.64*x));
+                return max(rim,max(holes,slit)+tooth*.18);
+            }
+            float3 _BTS_MoonDirection;
             TEXTURE2D(_IceCrossings);
 
             float brokenIce(float2 p, float ragged, float clock, int last)
@@ -329,6 +346,37 @@ Shader "BelowTheSurface/StylizedOcean"
                 half3 N = normalize(input.normalWS + half3(slope.x, 0, slope.y) * _DetailParams.x * (1+.36*_FoamParams.w));
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
 
+                float iceLip=1e3;
+                [branch] if(_BTS_Lead.z>0 && distance(xz,_BTS_Lead.xy)<19)iceLip=iceDistance(xz);
+                half plate=1-smoothstep(-.055,.055,iceLip);
+                half rime=exp2(-abs(iceLip)*1.87);
+                half4 streak = 0;
+                [branch] if (_BTS_Passage.x > .5)
+                {
+                    float2 rel = xz - _BTS_Tide.xz;
+                    float age = _BTS_Passage.y;
+                    float2 polar = (rel + .87*broad.xy + .22*fine.xy)*_BTS_Tide.w;
+                    float radius = length(polar);
+                    float fade = _BTS_Passage.w*(1-smoothstep(.77,1.05,radius));
+                    float grain = .42*broad.b+.31*chop.b+.27*fine.b;
+                    if (_BTS_Passage.x < 1.5)
+                    {
+                        float veins = .31*sin(1.39*rel.x+sin(rel.y*.73-age*.22)*1.7+grain*6);
+                        streak = half4(.52+.28*grain,.054+.09*grain,.018,.83*fade*smoothstep(.02,.69,grain+veins+.22));
+                    }
+                    else if (_BTS_Passage.x < 2.5)
+                    {
+                        float wave = atan2(polar.y,polar.x+1e-6)*4 + 32*radius - age*.98 + 3*grain;
+                        float foam = smoothstep(.21,.96,sin(wave))*smoothstep(.17,.64,grain);
+                        foam += .71*smoothstep(.8,.99,cos(55*radius-1.44*age+grain*4));
+                        streak = half4(half3(.57,.91,1.04)*(.16+.84*foam), fade*(.21+.73*saturate(foam)));
+                    }
+                    else
+                    {
+                        float lace = smoothstep(.85,.996,cos(44*radius - .93*age + 3.4*grain));
+                        streak = half4(.74,.88,1.16,fade*(.13+.63*lace)*smoothstep(.12,.68,grain));
+                    }
+                }
                 // Seen from below, the bright patch of sky narrows to a refracted window.
                 if (_BTS_Underwater > 0.5)
                 {
@@ -343,6 +391,16 @@ Shader "BelowTheSurface/StylizedOcean"
                     sky += half3(.74h,1,.94h) * _DiveSun.w * (.3h+sunSpot*2.4h) * (.72h+.56h*ripple);
                     half3 underside = lerp(_DeepColor.rgb * _BTS_DiveLight, sky, 0.15h + 0.85h * skyWindow);
                     underside = lerp(underside, _BTS_WaterTint.rgb * _BTS_DiveLight * (.32 + .54*skyWindow), .47*_BTS_WaterTint.a);
+                    underside = lerp(underside,streak.rgb,.75*streak.a);
+                    [branch] if(iceLip<3)
+                    {
+                        float2 cell=floe(xz*.37+.063*broad.xy);
+                        half fissure=exp2(-cell.x*38);
+                        half salt=.16+.27*broad.b+.13*fine.b+.26*cell.y;
+                        half3 blue=lerp(half3(.012,.069,.124),half3(.13,.47,.53),salt);
+                        underside=lerp(underside,blue*(.33+.67*_BTS_DiveLight)+half3(.19,.49,.56)*fissure,plate);
+                        underside+=rime*half3(.18,.45,.51)*(.48+.52*chop.b);
+                    }
                     underside = lerp(unity_FogColor.rgb, underside, transmission);
                     // Fade distant surface fragments into the underwater light gradient.
                     half visibility = 0.96h * exp2(-eyeDistance * 0.042);
@@ -428,6 +486,8 @@ Shader "BelowTheSurface/StylizedOcean"
                     water *= lerp(half3(.72,1.09,1.29),half3(.76,1.36,1.21),crestLight)*illumination;
                     water += half3(.016,.16,.13)*crestLight*illumination;
                 }
+                float moonGlint=saturate(dot(ray,_BTS_MoonDirection));
+                skyReflection+=half3(2.3,.13,.063)*_PelagicWeather.w*(pow(moonGlint,128)+.28*pow(moonGlint,16));
                 half3 color = lerp(water, skyReflection, saturate((0.055h + fresnel * 0.86h) * _SurfaceParams.z));
                 half3 H = SafeNormalize(sun.direction + viewDir);
                 half glint = pow(saturate(dot(N, H)), lerp(48.0h, 620.0h, _SurfaceParams.y));
@@ -472,6 +532,7 @@ Shader "BelowTheSurface/StylizedOcean"
                     foam = max(foam,saturate(wake*_DepartureWake.x*smoothstep(.2,.71,grain)));
                 }
                 foam *= 1 - smoothstep(27, 78 + 36 * _DetailParams.w, eyeDistance);
+                color = lerp(color, streak.rgb*(.39+.61*sqrt(illumination)), streak.a);
                 color = lerp(color, _FoamColor.rgb * sqrt(illumination), foam * _FoamColor.a);
                 half3 haze = lerp(half3(0.38h, 0.61h, 0.72h), unity_FogColor.rgb, 0.28h);
                 haze = lerp(haze,_BTS_SkyTint,cycle);
@@ -490,7 +551,52 @@ Shader "BelowTheSurface/StylizedOcean"
                     float crystal=saturate(.31+.39*grain+.24*fracture.y+.21*scuff+.28*exp2(-fissure*15));
                     float3 ice=lerp(float3(.125,.36,.47),float3(.93,1,1.07),crystal);
                     ice*=sqrt(illumination)*(.91+.19*cells.r);
+                    // Displace slush from the entire thick plate, including its openings.
+                    if(_BTS_Lead.z>0)frost*=smoothstep(_BTS_Lead.z-.32,_BTS_Lead.z+2.7,length(xz-_BTS_Lead.xy)+.87*sin(xz.x*1.44+xz.y*.37)+.74*sin(xz.y*1.51));
                     color=lerp(color,ice,frost);
+                }
+                [branch] if (iceLip<2)
+                {
+                    float2 cell=floe(xz*.37+.063*broad.xy);
+                    half fissure=exp2(-cell.x*38);
+                    half crystal=saturate(.13+.34*cell.y+.34*grain-.35*fissure);
+                    half3 cap=lerp(half3(.036,.21,.39),half3(.79,.95,1.08),crystal);
+                    cap+=rime*(.21+.33*fine.b)+half3(.16,.18,.23)*smoothstep(.39,.79,grain)*smoothstep(.1,.88,cell.y);
+                    color=lerp(color,cap*sqrt(illumination),plate);
+                    frost=max(frost,plate);
+                }
+                // A short path of plankton backlit by the ascending shoal.
+                // Break highlights along actual wave slopes and ice openings.
+                [branch] if (_BTS_LanternWake.w>.001 && eyeDistance<58)
+                {
+                    float2 course=_BTS_LanternTail.xy-_BTS_LanternWake.xy;
+                    float2 pos=xz-_BTS_LanternWake.xy;
+                    float span=max(dot(course,course),.001);
+                    float trail=saturate(dot(course,pos)/span);
+                    float2 offset=pos-course*trail+.46*broad.xy+.21*chop.xy;
+                    float radius=dot(offset,offset);
+                    [branch] if (radius<13)
+                    {
+                        float flow=dot(course,pos)*rsqrt(span)+_BTS_LanternWake.z*.69;
+                        half light=saturate(.51+.33*sin(flow*3.76+4*chop.x)+.23*sin(flow*7.91+5*fine.y));
+                        half mote=smoothstep(.55,.83,grain+.24*light+.18*fine.b);
+                        half energy=exp2(-radius*(.63+.74*trail))*(1-.51*trail);
+                        half3 plankton=lerp(half3(.06,1.21,1.49),half3(.93,.39,1.64),.5+.48*sin(2.24*flow+broad.x));
+                        color+=plankton*energy*(.13+.29*light+.83*mote*mote)*_BTS_LanternWake.w*
+                            (1-frost)*(1-.72*foam)*(1-smoothstep(34,58,eyeDistance));
+                    }
+                }
+                // The reflection disagrees with the lantern. Break it up along the wave normals.
+                [branch] if(_BTS_Phantom.w>0 && distance(xz,_BTS_Phantom.xy)<21)
+                {
+                    float2 reach=GetCameraPositionWS().xz-_BTS_Phantom.xy;
+                    float2 along=reach/max(.01,length(reach));
+                    float2 delta=xz-_BTS_Phantom.xy;
+                    float advance=dot(delta,along);
+                    float across=dot(delta,float2(-along.y,along.x))+.66*broad.r;
+                    half ripple=saturate(.52+sin(advance*7+fine.r*6+_OceanTime*3)*.65);
+                    half gleam=exp2(-across*across*1.16-.19*max(0,advance))*smoothstep(.56,2,advance);
+                    color+=half3(3.06,1.77,.38)*ripple*gleam*(1-_BTS_Phantom.z)*_BTS_Phantom.w;
                 }
                 color = MixFog(color, input.fogFactor);
                 color=lerp(color,haze,1-exp2(-eyeDistance*eyeDistance*.00145*_PelagicWeather.z*_PelagicWeather.z));

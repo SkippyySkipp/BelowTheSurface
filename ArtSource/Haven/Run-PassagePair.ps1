@@ -1,0 +1,91 @@
+# Run only on two disposable copies of the project, after their initial import.
+# The two projects must use distinct QA company names. See VALIDATION.md.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$Unity,
+    [Parameter(Mandatory)][string]$HostProject,
+    [Parameter(Mandatory)][string]$GuestProject
+)
+$ErrorActionPreference = 'Stop'
+. "$PSScriptRoot/Wait-UnchartedClose.ps1"
+$editor = (Get-Item -LiteralPath $Unity).FullName
+$work = (Get-Item -LiteralPath $HostProject).FullName
+$other = (Get-Item -LiteralPath $GuestProject).FullName
+$repository = (Get-Item -LiteralPath "$PSScriptRoot/../..").FullName
+$stamp = [Guid]::NewGuid().ToString('N')
+$beacon = Join-Path $work "Library/PassagePair-$stamp.ready"
+$runtime = 'Assets/BelowTheSurface/Runtime/Multiplayer'
+$changes = @()
+foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA'))) {
+    $project = $row[0]
+    $company = $row[1]
+    $configuration = Join-Path $project 'ProjectSettings/ProjectSettings.asset'
+    if ($project -eq $repository -or $project.StartsWith("$repository\",[StringComparison]::OrdinalIgnoreCase) -or
+        !(Test-Path -LiteralPath "$project/Library/ScriptAssemblies") -or
+        (Test-Path -LiteralPath "$project/Temp/UnityLockfile") -or
+        !(Select-String -Path $configuration -Quiet -Pattern "^  companyName: $company$")) {
+        throw 'Both projects must be imported, closed, disposable copies outside the game repository.'
+    }
+    if ((Get-FileHash -LiteralPath "$project/Assets/PassagePair.cs").Hash -ne
+        (Get-FileHash -LiteralPath "$PSScriptRoot/PassagePair.cs").Hash) {
+        throw 'Install the current PassagePair.cs at the root of both scratch Assets folders.'
+    }
+    foreach ($name in @('LocalDiveNetwork.cs','CoopSession.Client.cs')) {
+        $file = (Get-Item -LiteralPath "$project/$runtime/$name").FullName
+        if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath "$repository/$runtime/$name").Hash) {
+            throw "The source of the disposable copy has changed at $name"
+        }
+        $source = [IO.File]::ReadAllText($file)
+        # Listen on localhost only, bypass UDP discovery, retain the normal
+        # framed stream, server and join protocol. Keep a stable guest identity
+        # between launches using the regular standalone branch of this method.
+        $copy = $source.Replace('listener=new(IPAddress.Any,0)','listener=new(IPAddress.Loopback,0)')
+        $copy = $copy.Replace('discovery=new UdpClient(Port)','discovery=new UdpClient(new IPEndPoint(IPAddress.Loopback,0))')
+        $copy = $copy -replace '(?<=#if )UNITY_EDITOR(?=\s+// Editor Players may share PlayerPrefs\.)','false'
+        if ($copy -eq $source) { throw "Expected setup unavailable in $name" }
+        $changes += [pscustomobject]@{ File=$file; Original=[IO.File]::ReadAllBytes($file); TestCopy=$copy }
+    }
+}
+function Start-PassageEditor([string]$Directory,[int]$Step) {
+    $log = Join-Path $Directory "pair$stamp-$Step.log"
+    Write-Host "Passage $Step   $log"
+    $arguments = '-projectPath "{0}" -batchmode -force-d3d11 -logFile "{1}" -diveStudy -executeMethod PassagePair.Run -pairPass {2} -pairBeacon "{3}"' -f $Directory,$log,$Step,$beacon
+    Start-Process -WindowStyle Hidden -PassThru -FilePath $editor -ArgumentList $arguments
+}
+function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Process) {
+    $log = Join-Path $Directory "pair$stamp-$Step.log"
+    if (!$Process.WaitForExit(250000)) { throw "Passage $Step timed out" }
+    if ($Process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR PASS $Step ") -or
+        (Select-String -LiteralPath $log -Quiet -Pattern '^PAIR (FAIL|TIMEOUT|DISCONNECTED|SETUP)|^NullReferenceException:|^MissingReferenceException:|error CS\d+')) {
+        throw "Passage $Step failed. Check $log"
+    }
+    (Select-String -LiteralPath $log -Pattern '^PAIR PASS').Line
+    Wait-UnchartedClose $Directory $log
+}
+$captain=$null
+$diver=$null
+try {
+    foreach ($change in $changes) { [IO.File]::WriteAllText($change.File,$change.TestCopy) }
+    $captain = Start-PassageEditor $work 0
+    $until = (Get-Date).AddMinutes(4)
+    while (!(Test-Path -LiteralPath $beacon) -and !$captain.HasExited -and (Get-Date) -lt $until) {
+        Start-Sleep -Seconds 1
+    }
+    if (!(Test-Path -LiteralPath $beacon)) { throw 'The isolated host did not open.' }
+    foreach ($step in 1,2,3,4,5) {
+        if ($captain.HasExited) { throw "The host exited before visit $step" }
+        $diver = Start-PassageEditor $other $step
+        Confirm-Passage $other $step $diver
+    }
+    Confirm-Passage $work 0 $captain
+}
+finally {
+    foreach ($process in @($diver,$captain)) {
+        if ($process -and !$process.HasExited) { [void]$process.WaitForExit(250000) }
+    }
+    foreach ($change in $changes) {
+        if ([IO.File]::ReadAllText($change.File) -ceq $change.TestCopy) {
+            [IO.File]::WriteAllBytes($change.File,$change.Original)
+        }
+    }
+}

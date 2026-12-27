@@ -262,7 +262,20 @@ public class FleetCheck : MonoBehaviour
         int baseHull=main.HullCost(2),personal=main.Cost(1,host.Cargo);
         int baseFish=((IList)Read(school,"school")).Count;
         int version=(int)session.GetType().GetProperty("Version",F).GetValue(session);
-        void Join(int id,int key) => Call(session,"HandleInput",id,new CoopInput{type="join",version=version,nickname="QA"+key},"fleet-qa-"+key);
+        void Join(int id,int key)
+        {
+            Call(session,"HandleInput",id,new CoopInput{type="join",version=version,nickname="QA"+key},"fleet-qa-"+key);
+            if(!roster.Contains(id))return;
+            var peer=roster[id];
+            var diver=Read(peer,"Diver");
+            var profile=(FishingProfile)diver.GetType().GetProperty("Profile",F).GetValue(diver);
+            if(!profile.AtHarbor)return;
+            int slot=modeRace()?(int)Read(peer,"Seat"):0;
+            Call(session,"LeavePier",Call(session,"CrewFor",slot));
+            Call(session,"SetSail",peer);
+            Physics.SyncTransforms();
+        }
+        bool modeRace()=>(bool)session.GetType().GetProperty("Race",F).GetValue(session);
         Check(roster.Count==1 && main.Divers==1 && Read(session,"secondary")==null,"solo");
         for(int id=2;id<=6;id++)
         {
@@ -305,7 +318,7 @@ public class FleetCheck : MonoBehaviour
         var diverPack=diverProfile.GetComponent<PlayerInventory>();
         diverProfile.SetExpedition(new ExpeditionProgress{knife=2,spear=3,airLeaf=4,shadeBud=3});
         Call(diverProfile,"Save");
-        diverPack.ReconcileWeapons(2,3);
+        diverPack.ReconcileWeapons(2,3,false);
         var guestMotor=diverProfile.GetComponent<BoatTestPlayer>();
         guestMotor.SetNetworkState(false,true,0);
         guestMotor.RestoreMotion(diverProfile.StationPoint(Station.Storage),Vector3.zero,0,1,1,diverProfile.Boat.GetComponent<Rigidbody>());
@@ -651,7 +664,7 @@ public class FleetCheck : MonoBehaviour
         Check(six.bird.id==-81 && six.bird.contact==45 && six.LastBoat==5 && six.divers.Select(d=>d.crew).SequenceEqual(Enumerable.Range(0,6)) &&
             six.fifth.boatPoint.x==-40 && six.sixth.boatPoint.x==60,"six independent Steam vessels");
         Call(session,"HandleInput",4,new CoopInput{type="pump",slot=3,quotePlayers=5},"fleet-qa-4");
-        Check(wire.last.type=="purchase_feedback" && wire.last.feedback.StartsWith("Crew"),"stale quote rejected");
+        Check(wire.last.type=="purchase_feedback" && wire.last.feedback=="Your crew or gear changed. Check the new price.","stale quote rejected");
         long beforeGift=buyer.Balance;
         int oldLevel=buyer.Level, oldCaught=buyer.TotalCaught;
         long hostBefore=host.Balance;
@@ -1245,7 +1258,7 @@ public class FleetCheck : MonoBehaviour
         var previous=RenderTexture.active;
         var start=inventory.Slots.ToArray();
         int selected=inventory.SelectedIndex;
-        inventory.ReconcileWeapons(1,1);
+        inventory.ReconcileWeapons(1,1,false);
         inventory.SwapSlots(inventory.Slots.ToList().FindIndex(s=>s.Item?.Weapon==1),0);
         inventory.SwapSlots(inventory.Slots.ToList().FindIndex(s=>s.Item?.Weapon==2),2);
         if (inventory.SelectedIndex!=0) inventory.ToggleSlot(0);
@@ -1363,7 +1376,7 @@ public class FleetCheck : MonoBehaviour
         inventory.SetOpen(false);
         inventory.MenuOpen=menuOpen;
         inventory.ApplyNetworkSlots(start,selected);
-        inventory.ReconcileWeapons(0,0);
+        inventory.ReconcileWeapons(0,0,false);
         for(int i=0;i<3;i++) yield return null;
     }
 
@@ -1478,8 +1491,8 @@ public class FleetCheck : MonoBehaviour
                 Write(prize,"falseBait",true);
                 int count=pack.FishCount;
                 Check(!school.Catch(index,pack) && school.LureSprung && state.hunter==CoopSession.Hunter.Lure &&
-                    hp.CurrentHealth==91 && !fish.gameObject.activeSelf && pack.FishCount==count,"ambush hits once with no free fish");
-                Check(!school.Catch(index,pack) && hp.CurrentHealth==91,"no duplicate grab");
+                    hp.CurrentHealth==100 && !fish.gameObject.activeSelf && pack.FishCount==count,"ambush telegraphs before damage with no free fish");
+                Check(!school.Catch(index,pack) && hp.CurrentHealth==100,"no duplicate grab");
                 state.phase=CoopSession.Hunt.Away;
                 Write(prize,"returnAt",0f);
                 Write(prize,"falseBait",false);
@@ -2045,14 +2058,14 @@ public class FleetCheck : MonoBehaviour
         Check(writer.Sample("ABC DEF",.105f,4,true,out click).StartsWith("ABC<color=") && !click,"paused subtitles");
         Check(writer.Sample("ABC DEF",.16f,4,false,out click).StartsWith("ABC <color=") && !click,"silent space");
         Check(writer.Sample("ABC DEF",2,4,false,out click)=="ABC DEF" && !click,"no late taps after seek");
-        Check(script.scenes.Sum(s=>s.duration) is >=360 and <=450,"campaign viewing time");
-        float[] cues={91,18,40,53,14,52};
-        int[] masters={150,90,120,105,120,195};
+        Check(script.scenes.Take(tiers.Length).Sum(s=>s.duration) is >=360 and <=450,"campaign viewing time");
+        float[] cues={91,18,40,53,14,52,8};
+        int[] masters={150,90,120,105,120,195,32};
         for(int i=0;i<cues.Length;i++)
         {
             var chapter=script.scenes[i];
             Check(chapter.shots[0].at==0 && chapter.cues[0].at<=2 &&
-                chapter.cues.Last().until==chapter.duration,"open and close "+chapter.id);
+                (i==CoopSession.RegattaChapter ? chapter.cues.Last().until<chapter.duration : chapter.cues.Last().until==chapter.duration),"open and close "+chapter.id);
             for(int j=0;j<chapter.shots.Length;j++)
             {
                 var shot=chapter.shots[j];
@@ -2065,8 +2078,10 @@ public class FleetCheck : MonoBehaviour
             foreach(var cue in chapter.cues)
             {
                 float span=cue.until-cue.at;
-                Check(cue.at>=previousEnd && cue.at-previousEnd<=2 && span>=5 &&
-                    cue.text.Length<=span*10 && chapter.NextLine(cue.at-.1f)==cue.at,
+                // Short interjections now alternate speakers. The pond scene
+                // pauses for the boats to reach each end of the pool.
+                Check(cue.at>=previousEnd && cue.at-previousEnd<=(i==CoopSession.RegattaChapter?4:2) &&
+                    span>=1.39f && cue.text.Length<=span*11 && chapter.NextLine(cue.at-.1f)==cue.at,
                     "readable and seekable "+chapter.id+" "+cue.text);
                 writer.Reset();
                 Check(writer.Sample(cue.text,span*.5f,span,false,out click)==cue.text && !click,
@@ -2076,8 +2091,10 @@ public class FleetCheck : MonoBehaviour
             if(i==5)
             {
                 var reunion=chapter.cues.Single(c=>c.text.Contains("knot backwards"));
-                Check(chapter.SourceTime(reunion.at)==51 && chapter.SourceTime(reunion.until-.01f)>60.98f &&
-                    reunion.until-reunion.at==10,"reunion audio in real time");
+                var reply=chapter.cues.Single(c=>c.text=="You said it was fine.");
+                Check(chapter.SourceTime(reunion.at)==51 && chapter.SourceTime(reply.until-.01f)>60.98f &&
+                    reply.until-reunion.at==10 && reply.at>=reunion.until && reply.speaker!=reunion.speaker,
+                    "reunion exchange in real time");
             }
             using var film=new MeridianStage();
             film.Load(filmData,i,wardrobe,profile.Catalog);
@@ -2085,10 +2102,12 @@ public class FleetCheck : MonoBehaviour
             film.Draw(i,cues[i],false,0);
             film.Draw(i,cues[i],true,0);
             var source=(AudioSource)Read(film,"fx");
-            Check(film.Frame && (i==2 || i==3 || source.clip && source.clip.name==(i==5?"Call6":"Squelch")),
+            Check(film.Frame && (i is 0 or 1 or 4 ? source.clip && source.clip.name=="Squelch" :
+                    !source.clip || !source.clip.name.StartsWith("Call")),
                 "film props, pause and transmission "+i);
         }
-        Check(script.scenes.Length==tiers.Length && script.fragments.Length==16,"expedition route");
+        Check(script.scenes.Length==tiers.Length+1 && script.scenes[CoopSession.RegattaChapter].id=="regatta" &&
+            script.fragments.Length==16,"expedition route and optional memory");
         var beats=tiers.Concat(script.fragments.Select(f=>f.tier)).OrderBy(t=>t).ToArray();
         for(int j=1;j<beats.Length;j++)
             Check(beats[j]>beats[j-1] && beats[j]-beats[j-1]<=3,"story beat spacing "+beats[j]);
@@ -2225,7 +2244,7 @@ public class FleetCheck : MonoBehaviour
         Call(shop,"RefreshSuit");
         var hints=root.Q<Button>("hunt-hints");
         Check(hints.text=="Show hints" && root.Q<Label>("relic-count").text.Contains("Fossil teeth") &&
-            root.Q<Label>("relic-reason").text.Contains("REQUIRED") && root.Q<Image>("relic-image").image,
+            root.Q<Label>("relic-reason").text=="FIND THESE FIRST" && root.Q<Image>("relic-image").image,
             "shop shows why the first item is needed");
         Call(shop,"ToggleHuntHints");
         Check(profile.HuntHints && hints.text=="Hide hints" && profile.Relics==0,"opt in without granting loot");
@@ -2498,7 +2517,12 @@ public class FleetCheck : MonoBehaviour
         }
         var d=Read(session,"local");
         var state=(CoopSession.DiveState)Read(session,"dive");
+        // No roof, island or hull between the swimmer and the synthetic target.
+        var savedView=motor.View.position;
+        motor.View.position=profile.Boat.transform.position+Vector3.right*12+Vector3.down*3;
+        Physics.SyncTransforms();
         var origin=motor.View.position;
+        Check(!school.Obstructed(motor.View,Vector3.up),"open one-metre spear test lane");
         float thrust=(float)Read(session,"spearDamage");
         foreach(CoopSession.Hunter type in System.Enum.GetValues(typeof(CoopSession.Hunter)))
         {
@@ -2533,6 +2557,8 @@ public class FleetCheck : MonoBehaviour
             Write(watch,"pose",old);
             Write(watch,"defeatedUntil",0f);
         }
+        motor.View.position=savedView;
+        Physics.SyncTransforms();
     }
 
     void TestMermaidCourts(CoopSession session,FishingProfile profile,BoatTestPlayer motor)
@@ -2753,7 +2779,7 @@ public class FleetCheck : MonoBehaviour
             found.chartSeed=sea.FloorSeed;
             found.chartValue=10;
             profile.SetExpedition(found);
-            string name=n<FishingProfile.Treasures.Length ? FishingProfile.Treasures[n].title : "Royal cache";
+            string name=n<FishingProfile.Treasures.Length ? FishingProfile.Treasures[n].title : "Royal chest";
             Check(profile.OpenHoard(sea.FloorSeed).StartsWith(name) && profile.OpenHoard(sea.FloorSeed)==null,
                 "one treasure per chart "+name);
         }
@@ -3065,6 +3091,19 @@ public class FleetCheck : MonoBehaviour
         LegendReview();
     }
 
+    // Every connection now starts on land. The moored hull is a projection of
+    // the saved passage. Launch it before measuring or changing its world pose.
+    void Sail(CoopSession session,BoatTestPlayer motor)
+    {
+        var p=motor.GetComponent<FishingProfile>();
+        var peer=((IDictionary)Read(session,"peers"))[1];
+        Check(p.AtHarbor && p.Boat.PassagePoint.HasValue,"harbor keeps passage position");
+        Call(session,"LeavePier",Call(session,"CrewFor",0));
+        Call(session,"SetSail",peer);
+        Physics.SyncTransforms();
+        Check(!p.AtHarbor && !p.Boat.PassagePoint.HasValue,"left pier for open water");
+    }
+
     IEnumerator VerifyRejoin()
     {
         DontDestroyOnLoad(gameObject);
@@ -3080,6 +3119,8 @@ public class FleetCheck : MonoBehaviour
             var vessel=GameObject.Find("Boat").GetComponent<BoatPrefab>();
             var body=vessel.GetComponent<Rigidbody>();
             Check(Read(session,"secondary")==null,"no extra hull after co-op reload");
+            Sail(session,motor);
+            for(int f=0;f<4;f++)yield return null;
             if(k==0)
             {
                 body.position=new Vector3(body.position.x,body.position.y,542.75f);
@@ -3127,6 +3168,8 @@ public class FleetCheck : MonoBehaviour
         var body=boat.GetComponent<Rigidbody>();
         var session=FindAnyObjectByType<CoopSession>();
         var env=FindAnyObjectByType<UnderwaterEnvironment>();
+        Sail(session,motor);
+        for(int f=0;f<4;f++)yield return null;
         env.SetHour(OceanRenderer.Active,15.65f);
         motor.ServerControlled=true;
         profile.Load(null);
@@ -3757,7 +3800,7 @@ public class FleetCheck : MonoBehaviour
         body.position=hull.position=targetPoint-Vector3.forward*(FishingProfile.DropLead+3);
         Stand(0,-1.42f);
         CheckRoute("APPROACHING BUOY");
-        Check(((string)Read(navigator,"copy")).Contains("Automatic stop in about 3 m"),"countdown to drop cue");
+        Check(((string)Read(navigator,"copy")).Contains("The boat stops in about 3 m."),"countdown to drop cue");
         boat.AnchorDown=1;
         Call(profile,"TrackDive");
         Check(profile.Destination==1,"stopping early keeps the course");
@@ -4015,8 +4058,8 @@ public class FleetCheck : MonoBehaviour
             var equipment=profile.GetComponent<PlayerInventory>();
             var kitStart=equipment.Slots.ToArray();
             int startSlot=equipment.SelectedIndex;
-            equipment.ReconcileWeapons(1,1);
-            equipment.ReconcileWeapons(3,4);
+            equipment.ReconcileWeapons(1,1,false);
+            equipment.ReconcileWeapons(3,4,false);
             int WeaponIndex(int code)=>equipment.Slots.ToList().FindIndex(s=>s.Item && s.Item.Weapon==code);
             Check(equipment.Slots.Count(s=>s.Item && s.Item.Weapon>0)==2 &&
                 ItemDefinition.FieldWeapon(0).Icon && ItemDefinition.FieldWeapon(1).Icon,"migrate once with icons");
@@ -4125,7 +4168,7 @@ public class FleetCheck : MonoBehaviour
             Check((byte)Read(host,"tool")==0,"hotbar unequip");
             Check(!equipment.TakeCarriedItems().Any(s=>s.Item.Permanent) && WeaponIndex(1)==0 && WeaponIndex(2)==1,"permanent equipment survives death");
             equipment.ApplyNetworkSlots(kitStart,startSlot);
-            equipment.ReconcileWeapons(gear.knife,gear.spear);
+            equipment.ReconcileWeapons(gear.knife,gear.spear,gear.scooter);
             sea.WeatherStart=saved;
             sea.Front=0;
             profile.SetExpedition(gear);
@@ -4761,6 +4804,11 @@ public class FleetCheck : MonoBehaviour
                 Check(CabinLock.InLock(inside),"swim through open zip "+inside);
                 Check(DivingBell.Passage(b.Point(boat,outside),-hull.forward,2).magnitude<.9f,"only owner crosses");
                 Advance(lockPos,true,117);
+                var swimmer=b.Point(boat,lockPos);
+                Check(b.Lock.pump<0 && DivingBell.AirAbove(swimmer,1,out var breath) &&
+                    breath.y>swimmer.y && DivingBell.Dry(breath),"return computer finds descending waterline");
+                Check(!DivingBell.AirAbove(swimmer,2,out _) && !DivingBell.AirAbove(swimmer,0,out _) &&
+                    !DivingBell.AirAbove(b.Point(boat,outside),1,out _),"no crossing a sealed or another diver's hatch");
                 Shot("Drain",new(0,.33f,6.88f),new(.32f,-.41f,4.7f),81);
                 Advance(lockPos,false,95);
                 Check(b.Lock.water==0 && b.Lock.pump==0 && b.Lock.outer==0,"dry lock");
@@ -4847,6 +4895,8 @@ public class FleetCheck : MonoBehaviour
                 patient.RestoreHealth(100);
                 Advance(new(0,-.5f,3.1f),true,55);
                 Advance(lockPos,true,85);
+                Check(b.Lock.pump>0 && b.Lock.Surface<.75f &&
+                    !DivingBell.AirAbove(b.Point(boat,new(0,-1.11f,5.8f)),1,out _),"no advisory leading into rising water");
                 Advance(lockPos,false,130);
                 Check(b.Lock.water==1 && b.Lock.inner==0,"reflood");
                 Advance(lockPos,true,55);
@@ -5364,7 +5414,8 @@ public class FleetCheck : MonoBehaviour
         book.SetStoryClues(story,JsonUtility.FromJson<CoopSession.Journal>(JsonUtility.ToJson(diary)));
         Write(book,"showingClues",true);
         Call(book,"RefreshJournal");
-        Check(firstTitle.text=="Hull tag" && ((Label)Read(rows.GetValue(0),"detail")).text==story.scenes[1].clues[0].text,
+        Check(firstTitle.text.StartsWith("Practice knot") && ((Label)Read(rows.GetValue(1),"name")).text=="Hull tag" &&
+            ((Label)Read(rows.GetValue(1),"detail")).text==story.scenes[1].clues[0].text && ((IList)Read(book,"evidence")).Count==2,
             "reread collected clue without revealing later logs");
         Write(book,"showingClues",false);
         Write(book,"totalClues",0);

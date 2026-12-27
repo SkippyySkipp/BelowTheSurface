@@ -32,7 +32,22 @@ namespace BelowTheSurface.Inventory
 
         internal const string KnifeId="diving_knife", SpearId="hunting_spear";
         internal byte Weapon => itemId switch { KnifeId=>1, SpearId=>2, _=>0 };
-        internal bool Permanent => IsNet || Weapon!=0;
+        internal bool IsScooter => itemId=="breakwater_scooter";
+        internal bool Permanent => IsNet || Weapon!=0 || IsScooter;
+        static ItemDefinition scooter;
+        internal static ItemDefinition Scooter
+        {
+            get
+            {
+                if(scooter)return scooter;
+                var item=CreateInstance<ItemDefinition>();
+                item.Configure("breakwater_scooter","Breakwater scooter",
+                    "Drag to slots 1–3. Swim forward for thrust. Noise scatters fish. Recharge at home in K.",1,ItemUseEffect.None,0,false);
+                var art=Resources.Load<Texture2D>("Haven/BreakwaterIcon");
+                if(art)item.icon=Sprite.Create(art,new Rect(0,0,art.width,art.height),Vector2.one*.5f);
+                return scooter=item;
+            }
+        }
         internal int KitTier => itemId switch
         {
             "field_basic"=>0,"field_improved"=>1,"field_advanced"=>2,"field_elite"=>3,_=>-1

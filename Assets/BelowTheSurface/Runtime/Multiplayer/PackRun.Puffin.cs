@@ -1,0 +1,328 @@
+using BelowTheSurface.Inventory;
+
+namespace BelowTheSurface.Multiplayer
+{
+    internal sealed partial class PackRun
+    {
+        // Nine services. The departure board records open and resolved cases
+        // separately. Returning to the line never rerolls the solution.
+        public int branch,hour,carPaint,repairs,unanswered,solved,docket,extra;
+        public bool reversed;
+        static readonly string[] Lines={"Ash pier","Glass works","Ferry end"};
+        static readonly string[] Hours={"22:40","00:05","01:30"};
+        static readonly string[] Seats={"Guide","Cook","Diver"};
+        static readonly string[] Fabrics={"Blue","Coral","Pearl"};
+        static readonly string[] Faults={"Air seal","Galley tap","Bed lamp"};
+        static readonly string[] Statements={
+            "The case is damp inside. A chipped mask lies under the scarf.",
+            "There’s fresh flour on a ticket punched at a flooded platform.",
+            "The empty coat has chalk dust on both map pockets.",
+            "A folding chart has a new stop inked in just past the glass works.",
+            "I saw a pair of fins walk out across the flooded tracks.",
+            "The last cup was still warm when they rolled away the tea cart.",
+            "There were four places set for three. One held a knife and a lemon.",
+            "Someone marked the new stop with a compass drawn in chalk.",
+            "A trail of bubbles leads away from a pair of heavy boots."
+        };
+        static readonly int[] Departed={2,1,0,0,2,1,1,0,2};
+        static readonly string[] Companions={"Mara","Oren","Tess"};
+        static readonly string[] Seals={"Chart","Bell","Wheel"};
+        static readonly string[] Extras={"Map room","Relief car","Dive ward"};
+        static readonly string[] Aid={
+            "Archivists put the lead pair in order at boarding.",
+            "The relief cook punches the dining ticket at boarding.",
+            "The dive team sets the points when the bell rings."
+        };
+        static readonly string[] RailLetters={
+            "A maintenance bell rings below the pier. Tess left to find the crew.",
+            "A flooded bakery still has a dry upper floor. Oren took the spare bread.",
+            "Mara saw her old school on a chart of the seabed.",
+            "The glass works sent a map with one window lit. Mara marked a way in.",
+            "Tess found her sister's fin in the furnace intake.",
+            "The last glassblower needs a hot meal. Oren left his own supper behind.",
+            "A ferry steward booked a fourth supper. Oren followed the empty boat.",
+            "Mara recognised a signal flag from her father's ferry.",
+            "Tess heard a trapped pilot tapping on the flooded hull."
+        };
+        static readonly string[] FollowUps={
+            "The crew is alive. Three helmets are waiting for new seals.",
+            "The bakers are feeding an entire block from the upstairs oven.",
+            "The old school bell now marks the entrance to a shelter.",
+            "Behind the lit pane, a family keeps an air pump turning by hand.",
+            "The matching fin marks a dry room above the kilns.",
+            "The glassblower made a new lens for the platform lantern.",
+            "A night crew has returned to the ferry. The fourth place is taken.",
+            "The missing ferry has been carrying survivors through the fog.",
+            "The pilot is safe. The tapping came from a second hull."
+        };
+        static readonly string[] WitnessCards={
+            "Mara drew a shortcut to the dry stairs.","Oren wrapped a meal for the repair crew.","Tess packed a spare pressure gauge.",
+            "Mara marked a window in grease pencil.","Oren saved the last flask of tea.","Tess checked the furnace air line.",
+            "Mara drew a flag beside the gangway.","Oren counted one more passenger.","Tess knotted a line to the landing."
+        };
+        static readonly string[] ReturnCards={
+            "Mara traced the return path on a ticket.","Oren counted empty tins on the sill.","Tess found a cylinder full of clean air.",
+            "Mara copied a name etched into the pane.","Oren left a note on the serving tray.","Tess tested a fresh seal from the kiln.",
+            "Mara marked the wake of a second boat.","Oren packed a basket for the pilot.","Tess found a rescue line under the pier."
+        };
+        // The film frame counter is otherwise unused by the train. It clears
+        // on a new passage. Values 1..3 are the current carriage and 4..6
+        // reserve a newly coupled carriage until this incident is filed.
+        internal int FourthCar=>frames==0?-1:(frames-1)%3;
+        internal bool Coupled=>frames>=4;
+        internal bool Investigating=>phase is 6 or 7;
+        internal bool SealOpen=>phase==7 && choice<3;
+        internal int ArchiveStage=>(journal&(1<<(18+Service)))!=0?2:(journal&(1<<(9+Service)))!=0?1:0;
+        internal int TicketSeal(int car)=>(car+branch+hour+ArchiveStage)%3;
+        internal int LockSeal=>TicketSeal(Missing);
+        internal string EvidenceNote(int car)
+        {
+            string line=car==Missing?(ArchiveStage==0?RailLetters:FollowUps)[Service]:
+                (ArchiveStage==0?WitnessCards:ReturnCards)[3*branch+car];
+            return Seals[TicketSeal(car)]+"   ·   "+line;
+        }
+        internal string RailLead=>ArchiveStage==0?RailLetters[Service]:FollowUps[Service];
+        internal string ClueHint(int car)=>CheckedSeat(car)?EvidenceNote(car):"Inspect "+Companions[car]+"'s place for a seal.";
+        internal string FourthHint=>SealOpen?Aid[choice]:
+            "Match the absent passenger's seal. "+Companions[third]+" the "+Seats[third]+"   ·   "+Seals[TicketSeal(third)];
+        internal string FourthLabel=>SealOpen?Extras[choice]:"Locked carriage";
+        bool CrossingSane=>frames is >=0 and <=6 && (!Coupled || phase==3) &&
+            (!Investigating || !done && leg<Span && repairs==7 && InOrder &&
+                (phase==6 || choice==7 || choice<=2)) &&
+            (((journal>>18)&511)&~(journal>>9))==0;
+        internal bool TrainSane=>game!=9?branch==0 && hour==0 && carPaint==0 && repairs==0 && unanswered==0 && solved==0 && docket==0 && extra==0 && !reversed:
+            branch is >=0 and <=2 && hour is >=0 and <=2 && carPaint is >=0 and <=26 && repairs is >=0 and <=7 &&
+            unanswered is >=0 and <512 && solved is >=0 and <512 && (unanswered&solved)==0 &&
+            docket is >=0 and <9 && extra is >=0 and <=6 && phase<=7 && choice<=7 && CrossingSane;
+        internal bool RailPermit(int n,bool owner)=>game!=9 || owner || phase switch
+        {
+            0=>n==3 || n==4,
+            1=>n!=4,
+            2=>true,
+            3=>n!=4,
+            5=>true,
+            6=>true,
+            7=>!SealOpen || n<3,
+            _=>false
+        };
+        internal int Service=>3*branch+hour;
+        internal int Missing=>Departed[phase==5?docket:Service];
+        internal int RailPlatform=>(Signal+branch+hour)%3;
+        internal int HeadCar=>(Channel+branch)%3;
+        internal int MeetCar=>(HeadCar+1+(Service+Layout+leg)%2)%3;
+        internal int CarAt(int i)=>(first+i*(reversed?2:1))%3;
+        internal bool InOrder=>CarAt(0)==HeadCar && CarAt(1)==MeetCar;
+        internal int Fabric(int car)=>carPaint/(car==0?1:car==1?3:9)%3;
+        internal bool Fitted(int car)=>(repairs&(1<<car))!=0;
+        internal bool CheckedSeat(int car)=>(choice&(1<<car))!=0;
+        internal int Cabin=>phase==4?third:CarAt(third);
+        string Pair=>Seats[HeadCar]+" then "+Seats[MeetCar];
+        static string Timetable(int route)=>Lines[route/3]+"   ·   "+Hours[route%3];
+        string RailStatus()=>phase switch
+        {
+            0=>Timetable(Service)+"   ·   "+Cargo[CarAt(0)]+" / "+Cargo[CarAt(1)]+" / "+Cargo[CarAt(2)]+(frames>0?"   ·   "+Extras[FourthCar]:""),
+            1=>"Car "+(third+1)+"   ·   "+Cargo[Cabin]+"   ·   "+Seats[Cabin]+"   ·   "+HarborLog.Bits(choice)+" / 3 tickets",
+            2=>Timetable(Service)+"   ·   Platform "+(second+1),
+            3=>Lines[branch]+"   ·   "+(Coupled?Extras[FourthCar]+" coupled":"The flooded stop"),
+            4=>Timetable(Service)+"   ·   "+Cargo[Cabin]+"   ·   "+Fabrics[Fabric(Cabin)],
+            6=>Cargo[Cabin]+"   ·   "+Companions[Cabin]+"   ·   "+HarborLog.Bits(choice)+" / 3 seals",
+            7=>FourthLabel+"   ·   "+(SealOpen?"Conductor chooses the car":"Review the three seals"),
+            _=>"Open   ·   "+HarborLog.Bits(unanswered)+"   /   Solved   ·   "+HarborLog.Bits(solved)
+        };
+        string RailGuide()=>phase switch
+        {
+            0=>repairs!=7?"Visit the works and repair all three cars.":FourthCar==0?Aid[0]:"Arrange the front two cars. "+Pair+".",
+            1=>!CheckedSeat(Cabin)?"Punch the ticket for the "+Seats[Cabin]+".":choice!=7?"Visit the next passenger.":"All aboard. Ring the departure bell.",
+            2=>"The "+Seats[MeetCar]+" found a stamp for platform "+(RailPlatform+1)+". Set the points and depart.",
+            3=>Statements[Service],
+            4=>!Fitted(Cabin)?"Restore the "+Faults[Cabin]+".":"Set the route and departure. Change the trim or visit another car.",
+            6=>ClueHint(Cabin),
+            7=>FourthHint,
+            _=>unanswered==0?"The board is clear. Return to the platform.":Statements[docket]
+        };
+        string RailDetail=>done?frames>0?"Fourth carriage   ·   "+Extras[FourthCar]:"One more carriage. No one remembers coupling it.":
+            phase==5?unanswered==0?"All reports filed.":Timetable(docket)+"   ·   Who stepped off?":
+            phase==3?Coupled?Aid[FourthCar]:"Identify the passenger, investigate the fourth car or file for later.":
+            phase==6?choice==7?"All three seals recorded. Enter the fourth car.":"Recover all three seals to open the gangway.":
+            phase==7?SealOpen?"Pick a carriage to help on the next service. Only the conductor can couple it.":RailLead:
+            phase==1?Seats[CarAt(0)]+" meets "+Seats[CarAt(1)]+" before the last stop.":HarborLog.Bits(repairs)+" / 3 cars restored";
+        string[] RailControls()=>phase switch
+        {
+            0=>new[]{"Lead car","Swap rear","Works","Board","Cases"},
+            1=>new[]{"Next car","Punch","","Bell","Return"},
+            2=>new[]{"Platform","","","Depart",""},
+            3=>new[]{"Guide","Cook","Diver",Coupled?"":"Investigate","File later"},
+            4=>new[]{"Line","Time","Car",Fitted(Cabin)?"Trim":"Repair","Platform"},
+            6=>new[]{"Next car","Inspect","Fourth car","Return",""},
+            7=>SealOpen?new[]{Extras[0],Extras[1],Extras[2],"Couple","Return"}:
+                new[]{Seals[0],Seals[1],Seals[2],"Return","Next clue"},
+            _=>unanswered==0?new[]{"","","","Return",""}:new[]{"Guide","Cook","Diver","Return","Next case"}
+        };
+        void FindCase(int after)
+        {
+            for(int j=1;j<=9;j++)
+            {
+                int i=(after+j)%9;
+                if((unanswered&(1<<i))!=0){docket=i;return;}
+            }
+            docket=0;
+        }
+        // Walkers address the car in the consist directly. The shared
+        // inspection camera remains on its current page for the other crew.
+        internal string SeatName(int car)=>Seats[car];
+        internal string CarName(int car)=>Cargo[car];
+        internal string ServiceNote(int car)=>car switch
+        {
+            0=>branch==0?"Keep the map dry. The ink is still wet.":branch==1?
+                "The panes show a siding that’s missing from the map.":"The last ferry leaves with the lights off.",
+            1=>hour==0?"Tea for three. Who asked for a fourth cup?":hour==1?
+                "I can smell salt in the bread again.":"Someone’s left a wet coat in the pantry.",
+            _=>hour==0?"Three taps on the glass. Did you hear them too?":hour==1?
+                "My gauge reads deeper every mile.":"Leave the platform lamp on for me."
+        };
+        bool AtCar(int key,bool owner)
+        {
+            if(game!=9 || done)return false;
+            int car=CarAt((key-10)%3);
+            if(key<13)
+            {
+                if(phase!=1 || CheckedSeat(car) || !Fitted(car) || !RailPermit(1,owner))return false;
+                PunchFor(car);
+            }
+            else if(phase==6)
+            {
+                if(!Fitted(car) || CheckedSeat(car))return false;
+                InspectSeat(car);
+            }
+            else
+            {
+                if(phase!=4 || !owner || !RailPermit(3,owner))return false;
+                WorkOn(car);
+            }
+            version++;
+            return true;
+        }
+        void PunchFor(int car)
+        {
+            choice|=1<<car;
+            Report=Companions[car]+"   ·   "+Seats[car]+" aboard.";
+        }
+        void InspectSeat(int car)
+        {
+            choice|=1<<car;
+            Report=EvidenceNote(car);
+        }
+        void LeaveInquiry()
+        {
+            phase=3;choice=7;third=0;
+        }
+        bool InvestigateTrain(int key)
+        {
+            if(phase==6)
+            {
+                if(key==0)third=Cycle(third);
+                else if(key==1)InspectSeat(Cabin);
+                else if(key==2)
+                {
+                    if(choice!=7)return Retry("Check a seal in every carriage before opening the gangway.");
+                    phase=7;third=0;Report=RailLead;
+                }
+                else LeaveInquiry();
+                return true;
+            }
+            if(!SealOpen)
+            {
+                if(key==3)LeaveInquiry();
+                else if(key==4){third=Cycle(third);Report=EvidenceNote(third);}
+                else if(key!=LockSeal)return Retry("The seal does not fit. Match the missing passenger to a place.");
+                else {choice=Missing;Report=RailLead;}
+                return true;
+            }
+            if(key<3)choice=key;
+            else if(key==4)LeaveInquiry();
+            else
+            {
+                int selected=choice;
+                // The normal journey stamps use the bottom nine journal bits.
+                // The next two rows record a rescue and a return visit.
+                journal|=1<<((ArchiveStage==0?9:18)+Service);
+                frames=4+selected;
+                LeaveInquiry();
+                Report=Extras[selected]+" coupled. "+Aid[selected];
+            }
+            return true;
+        }
+        void WorkOn(int car)
+        {
+            if(!Fitted(car)){repairs|=1<<car;Report=Faults[car]+" restored.";return;}
+            carPaint+=(car==0?1:car==1?3:9)*(Fabric(car)==2?-2:1);
+            Report=Cargo[car]+"   ·   "+Fabrics[Fabric(car)];
+        }
+        bool RailAction(int n)
+        {
+            if(Investigating)return InvestigateTrain(n);
+            switch(phase)
+            {
+                case 0:
+                    if(n==0)first=Cycle(first);
+                    else if(n==1)reversed=!reversed;
+                    else if(n==2){phase=4;third=0;}
+                    else if(n==4){FindCase(-1);phase=5;}
+                    else
+                    {
+                        if(repairs!=7)return Retry("Visit the works before admitting passengers.");
+                        if(FourthCar==0){first=HeadCar;reversed=(HeadCar+1)%3!=MeetCar;}
+                        if(!InOrder)return Retry("The notices disagree. "+Pair+".");
+                        third=0;choice=FourthCar==1?2:0;phase=1;
+                    }
+                    break;
+                case 4:
+                    if(n==0)branch=Cycle(branch);
+                    else if(n==1)hour=Cycle(hour);
+                    else if(n==2)third=Cycle(third);
+                    else if(n==4)phase=third=0;
+                    else WorkOn(Cabin);
+                    break;
+                case 1:
+                    if(n==0)third=Cycle(third);
+                    else if(n==1)
+                    {
+                        if(CheckedSeat(Cabin))return Retry("That ticket is already punched.");
+                        PunchFor(Cabin);
+                    }
+                    else if(n==4)phase=choice=third=0;
+                    else
+                    {
+                        if(choice!=7)return Retry("Check all three tickets before ringing the bell.");
+                        second=FourthCar==2?RailPlatform:0;phase=2;
+                    }
+                    break;
+                case 2:
+                    if(n==0)second=Cycle(second);
+                    else if(second!=RailPlatform)return Retry("The points are set for the wrong platform.");
+                    else {phase=3;Report="The door opened underwater. Who stepped off?";}
+                    break;
+                case 3:
+                    if(n==3){phase=6;third=choice=0;Report="A gangway has appeared beyond the last seat.";break;}
+                    if(n<3 && n!=Missing)return Retry("The passenger is still here. Check the clue again.");
+                    int bit=1<<Service;
+                    if(n==4)unanswered|=bit&~solved;
+                    else {unanswered&=~bit;solved|=bit;}
+                    extra=leg+1;
+                    if(Coupled)frames-=3;
+                    hour=Cycle(hour);
+                    if(hour==0)branch=Cycle(branch);
+                    return Complete(leg+1==Span?(frames>0?Extras[FourthCar]+" aboard. The night crew brought everyone home.":"One more carriage. No one remembers coupling it."):
+                        n==4?"Departure logged. Check the board at the platform.":"Passenger identified. Next service ready.");
+                case 5:
+                    if(n==3){phase=0;break;}
+                    if(n==4){FindCase(docket);break;}
+                    if(n!=Missing)return Retry("Check the incident report again.");
+                    solved|=1<<docket;unanswered&=~(1<<docket);FindCase(docket);
+                    Report="Case closed. The board has been updated.";
+                    break;
+            }
+            return true;
+        }
+    }
+}

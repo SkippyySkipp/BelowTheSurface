@@ -16,11 +16,73 @@ namespace BelowTheSurface.Multiplayer
         private float checkMigration=32, observeAt, restAfterMigration;
         private int migrationSeat;
 
+        readonly MidnightShoal lanternRun=new();
+        int lastPass=int.MinValue;
+        float nextPass,lookAtRun;
+        Migration Passage=>school.Replica?world?.migration??default:migration;
+        string MidnightForecast()
+        {
+            if(Passage.id==MidnightShoal.Id)return "Under way   /   Watch for a trail of lights off the deck.";
+            float day=MidnightShoal.Day(OceanRenderer.Active);
+            if(MidnightShoal.Window(day) && lastPass!=Mathf.RoundToInt(day))return "Midnight tide   /   Set sail and watch the water.";
+            return "Near midnight, lantern jellies rise behind a school of rare fish.";
+        }
+
+        bool NightPass(float now)
+        {
+            if(migration.id==MidnightShoal.Id)
+            {
+                float t=(now-migration.start)/MidnightShoal.Duration;
+                if(t>=1)
+                {
+                    migration=default;
+                    restAfterMigration=checkMigration=now+migrations.rest;
+                    return true;
+                }
+                var at=MidnightShoal.Water(migration,t);
+                school.FollowReef(at,MidnightShoal.Heading(migration,t),true);
+                if(now<lookAtRun)return true;
+                lookAtRun=now+.3f;
+                foreach(var pair in peers)
+                {
+                    var d=pair.Value.Diver;
+                    if(d.Health.IsDead || d.Profile.AtHarbor || d.Profile.Harbor.sawMidnight)continue;
+                    var eye=d.Motor.View;
+                    bool Sight(Vector3 target)=>Aimed(eye,target,22,.72f) && !school.Obstructed(eye,target-eye.position);
+                    if(!Sight(at))
+                    {
+                        if(d.Vitals.HeadUnderwater || MidnightShoal.LightAt(at,t)<.37f)continue;
+                        var glint=at;
+                        glint.y=WaterHeightSampler.Sample(at).height;
+                        if(!Sight(glint))continue;
+                    }
+                    d.Profile.Harbor.sawMidnight=true;
+                    d.Profile.SaveHarbor();
+                    nextHarbor=0;
+                    Tell(pair.Key,"Midnight Migration logged   ·   Watch for rare fish among the lanterns.",null);
+                }
+                return true;
+            }
+            if(Race || !string.IsNullOrEmpty(migration.id) || tide.serial!=0 || now<nextPass || OceanRenderer.Gale)return false;
+            nextPass=now+3;
+            var sea=OceanRenderer.Active;
+            float day=MidnightShoal.Day(sea);
+            if(!MidnightShoal.Window(day) || lastPass==Mathf.RoundToInt(day) || Wreck==null ||
+                !peers.TryGetValue(1,out var host) || host.Diver.Profile.AtHarbor)return false;
+            var boat=host.Diver.Profile.Boat;
+            if(!boat || !MidnightShoal.Plot(boat.transform.position,Wreck,now,out var route))return false;
+            migration=route;
+            lastPass=Mathf.RoundToInt(day);
+            school.ReefSchool(MidnightShoal.Water(route,0),MidnightShoal.Heading(route,0),3,now+MidnightShoal.Duration,true);
+            return true;
+        }
+
         private void SimulateMigration()
         {
             if (!migrations) migrations=ColossusCatalog.Load();
             if (!migrations || !BiomeCatalog.Current || !OceanRenderer.Active) return;
             float now=Time.time;
+            if(AtWatch || NightPass(now))return;
             if (!string.IsNullOrEmpty(migration.id))
             {
                 var s=migrations.Find(migration.id);
@@ -121,8 +183,14 @@ namespace BelowTheSurface.Multiplayer
         private void DisplayMigration()
         {
             var route=school.Replica ? world?.migration ?? default : migration;
+            if(route.id!=MidnightShoal.Id)lanternRun.Dim();
             if (giant!=null && giant.species.id!=route.id) { giant.Dispose(); giant=null; }
             if (string.IsNullOrEmpty(route.id)) return;
+            if(route.id==MidnightShoal.Id)
+            {
+                lanternRun.Draw(route,TideClock,local.Motor.View.position);
+                return;
+            }
             if (!migrations) migrations=ColossusCatalog.Load();
             var s=migrations.Find(route.id);
             if (s==null) return;

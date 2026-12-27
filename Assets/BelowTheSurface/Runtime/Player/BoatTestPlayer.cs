@@ -62,8 +62,49 @@ namespace BelowTheSurface.Player
         [Header("Swimming")]
         [SerializeField, Min(0f)] private float swimSpeed = 3.2f;
         internal float DriveBonus { get; set; }
+        internal bool RaftSeat,Pressurized;
+        internal void RideRaft(Vector3 feet)
+        {
+            RaftSeat=true;
+            AcceptReplicaPose(feet,Vector3.zero,0,null);
+            SetNetworkState(false,true,0);
+        }
+        internal void ReleaseRaft()
+        {
+            RaftSeat=false;
+            movementVelocity=Vector3.zero;
+            verticalVelocity=0;
+            UpdateSwimmingState();
+        }
+        internal bool PoolPace;
+        internal bool PoweredGrip,LifeVest,HaulingRam,BracedRam,Roast;
+        // Measured in simulation seconds. Prediction replays cannot bill the owner's tank.
+        internal float PoweredStroke;
+        internal bool ClearAbove(float distance)
+        {
+            if(!controller || !view || WinterLead.Overhead(view.position))return false;
+            float r=Mathf.Max(.3f,controller.radius-.015f);
+            var centre=transform.TransformPoint(controller.center)+Vector3.up*(controller.height*.5f-r-.025f);
+            return !Physics.CheckSphere(centre,r,EnvironmentMask,QueryTriggerInteraction.Ignore) &&
+                !Physics.SphereCast(centre,r,Vector3.up,out _,distance,EnvironmentMask,QueryTriggerInteraction.Ignore);
+        }
+        internal Vector3 AuxiliaryStroke(Vector3 forward,float throttle,float seconds)
+        {
+            if(!IsSwimming || menuOpen || Climbing || Hooked || Pulling || Seating || Struggling ||
+                Carrying || Carried || InGuardianAttack)return Vector3.zero;
+            float drag=pressure?1-Mathf.Clamp01(pressure.CatchDrag):1;
+            if(LifeVest && !HaulingRam)
+                return ClearAbove(.46f+seconds*2.85f)?Vector3.up*(2.85f*seconds*drag*SwimControl):Vector3.zero;
+            if(HaulingRam || !PoweredGrip || throttle<=.08f)return Vector3.zero;
+            float impulse=seconds*Mathf.Clamp01(throttle);
+            if(!Replica)PoweredStroke+=impulse;
+            if(forward.y>0)forward.y*=drag;
+            return forward*(2.45f*impulse*SwimControl);
+        }
         internal float FinMultiplier { get; set; } = 1f;
-        internal Vector3 Current, LegendFlow;
+        internal float ReturnSpeed=>Mathf.Min(swimSpeed,verticalSwimSpeed)*FinMultiplier*SwimControl*
+            (1-(pressure?pressure.CatchDrag:0))*(Injured?injury.injuredSpeed:1);
+        internal Vector3 Current, LegendFlow, BuddyOut;
         internal int DevSwimStep { get; set; }
         [SerializeField, Min(0f)] private float swimAcceleration = 8f;
         [SerializeField, Min(0f)] private float verticalSwimSpeed = 2.5f;
@@ -262,7 +303,7 @@ namespace BelowTheSurface.Player
                 HandleCursor();
                 HandleLook();
             }
-            if (Replica || ServerControlled || InGuardianAttack) return;
+            if (Replica || ServerControlled || InGuardianAttack || RaftSeat) return;
             simulationTime = Time.time;
             stepSeconds = Time.deltaTime;
             PrepareMovement();
@@ -393,6 +434,7 @@ namespace BelowTheSurface.Player
         // Boarding should not carry underwater momentum or the old ground contact onto the deck.
         public void Board(Transform entry)
         {
+            RaftSeat=Pressurized=false;
             climbBoat = null;
             BoardingRevision++;
             controller.enabled = false;
@@ -421,7 +463,7 @@ namespace BelowTheSurface.Player
 
         public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds, bool weights = false)
         {
-            if (Climbing || InGuardianAttack) return;
+            if (Climbing || InGuardianAttack || RaftSeat) return;
             stepSeconds = seconds;
             simulationTime += seconds;
             transform.rotation = Quaternion.Euler(0, yaw, 0);
@@ -509,7 +551,7 @@ namespace BelowTheSurface.Player
 
         private void UpdateSwimmingState()
         {
-            if (Boats.DivingBell.Dry(transform.position + Vector3.up * .82f) || !WaterHeightSampler.TrySample(transform.position, out WaterSample water))
+            if (FulmarLine.Walk(transform.position + Vector3.up * .82f) || Boats.DivingBell.Dry(transform.position + Vector3.up * .82f) || !WaterHeightSampler.TrySample(transform.position, out WaterSample water))
             {
                 IsSwimming = false;
                 return;
@@ -562,7 +604,19 @@ namespace BelowTheSurface.Player
             if (Carried) { MovementAmount = 0; return; }
             if (HasPanel) { input *= .79f; vertical *= .79f; }
             if (Carrying) { input *= .61f; vertical *= .61f; }
+
             MovementAmount = input.magnitude;
+            if(!HasPanel && !Carrying && !Pulling && !Struggling && !InGuardianAttack && controller.enabled &&
+                (FarSound.Climb(transform.position,transform.forward*input.y+transform.right*input.x,stepSeconds,out var step) ||
+                IsSwimming && vertical==0 && FulmarLine.Follow(transform.position,transform.forward*input.y+transform.right*input.x,stepSeconds,out step)))
+            {
+                groundPlatform=null;
+                lastJumpPressedTime=float.NegativeInfinity;
+                verticalVelocity=0;
+                movementVelocity=Vector3.zero;
+                controller.Move(step);
+                return;
+            }
             if (IsSwimming)
             {
                 lastJumpPressedTime = float.NegativeInfinity;
@@ -765,8 +819,25 @@ namespace BelowTheSurface.Player
             desiredVelocity += forward * (swimSpeed * assist);
             if (pressure && desiredVelocity.y>0 && !Pulling && !Carried)
                 desiredVelocity.y *= 1-pressure.CatchDrag;
-            float swimFactor = FinMultiplier * (1 + DevSwimStep * .25f) * (Injured ? injury.injuredSpeed : 1);
-            desiredVelocity *= SwimControl;
+            float swimFactor = FinMultiplier * (1+.03f*(pressure?pressure.Research(2):0)) * (1 + DevSwimStep * .25f) * (Injured ? injury.injuredSpeed : 1);
+            if(PoolPace && pressure && pressure.AtHarbor)
+            {
+                // Practice pace excludes purchased fins, gear, research, food and loadout drag.
+                desiredVelocity=desiredDirection*swimSpeed;
+                desiredVelocity.y+=verticalInput*Mathf.Max(0f,verticalSwimSpeed-swimSpeed);
+                swimFactor=thrust=1;
+            }
+            if(Soaring)
+            {
+                desiredVelocity=FoilMotion(forward,input,stepSeconds);
+                swimFactor=1;
+                thrust=1;
+            }
+            else Incidence=0;
+            // A slack line has no effect. Resistance affects outward input only, never current, rescue or inertia.
+            if(BuddyOut.sqrMagnitude>.0001f && !Pulling && !Hooked && !Carried)
+                desiredVelocity-=BuddyOut*Mathf.Max(0,Vector3.Dot(desiredVelocity,BuddyOut.normalized));
+            if(!PoolPace || !pressure || !pressure.AtHarbor)desiredVelocity *= SwimControl*(HaulingRam?(BracedRam?.946f:.73f):1)*(Roast?1.08f:1);
             movementVelocity = Vector3.MoveTowards(movementVelocity, desiredVelocity * swimFactor,
                 swimAcceleration * swimFactor * thrust * stepSeconds);
             movementVelocity = Vector3.MoveTowards(movementVelocity, Vector3.zero, waterDrag * 0.15f * stepSeconds);
@@ -801,6 +872,7 @@ namespace BelowTheSurface.Player
                     Vector3.ProjectOnPlane(delta, Vector3.up).sqrMagnitude > 1f))
                     delta.y = Mathf.Max(0, delta.y - 1.5f);
                 movementVelocity = Vector3.zero;
+                delta=FarSound.Tow(transform.position,transform.position+delta)-transform.position;
                 SwimStep(Vector3.ClampMagnitude(delta, RetrievalSpeed(rescueBoat, Helpers) * stepSeconds));
                 return;
             }
@@ -818,6 +890,11 @@ namespace BelowTheSurface.Player
             if (flow.sqrMagnitude>0 && desiredVelocity.sqrMagnitude>.01f &&
                 !Boats.DivingBell.Sheltered(transform.position+Vector3.up*.8f))
                 motion+=flow*stepSeconds;
+            // Both assists share the ordinary pressure, capsule, hull and surface constraints.
+            // They add displacement only during the stroke, never stored velocity.
+            motion+=AuxiliaryStroke(forward,input.y,stepSeconds);
+            if(verticalInput>.48f && !Carried && !Hooked && FarSound.Shaft(transform.position,2.65f,out _))
+                motion.y+=5.6f*stepSeconds;
             if (motion.y > surfaceRise)
             {
                 motion.y = surfaceRise;
@@ -839,7 +916,14 @@ namespace BelowTheSurface.Player
             int steps = Mathf.Max(1,Mathf.CeilToInt(motion.magnitude / .5f));
             Vector3 step = motion / steps;
             for (int i = 0; i < steps; i++)
-                MoveThroughPassage(Seafloor.SwimMotion(transform.position,step,controller.height));
+            {
+                var legal=Seafloor.SwimMotion(transform.position,step,controller.height);
+                var water=OceanRenderer.Active;
+                if(water && water.packIce.y>0 && view && !Pulling && !Hooked && !Carried && !Carrying &&
+                    !InGuardianAttack && !ChamberLine && !Struggling && !LifeVest)
+                    legal=WinterLead.Limit(water.packIce,view.position,legal,WaterHeightSampler.Sample(view.position+legal).height);
+                MoveThroughPassage(legal);
+            }
         }
 
         CollisionFlags MoveThroughPassage(Vector3 motion)

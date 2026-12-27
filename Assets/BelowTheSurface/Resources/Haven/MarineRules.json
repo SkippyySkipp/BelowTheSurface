@@ -1,0 +1,26 @@
+{
+  "storage":[125,420,1100,2400],
+  "offlineHours":[1,2,3,4],
+  "hourlyLimit":[75,190,400,740],
+  "dollars":4.5, "passiveMinutes":12,
+  "research":[
+    {"name":"Marine biology","tier":1,"cost":8,"max":3,"requires":-1,"benefit":"Net reach +4% per rank"},
+    {"name":"Oxygen efficiency","tier":1,"cost":12,"max":3,"requires":0,"benefit":"Swimming air use -3% per rank"},
+    {"name":"Marine navigation","tier":1,"cost":12,"max":3,"requires":0,"benefit":"Swim speed +3% per rank"},
+    {"name":"Deep-sea biology","tier":2,"cost":18,"max":2,"requires":2,"benefit":"Rare fish detection range +25% per rank"},
+    {"name":"Predator research","tier":3,"cost":22,"max":3,"requires":3,"benefit":"Restraint window +1 s per rank"},
+    {"name":"Guardian research","tier":3,"cost":28,"max":2,"requires":1,"benefit":"Guardian impact -4% per rank"},
+    {"name":"Specimen analysis","tier":2,"cost":15,"max":3,"requires":0,"benefit":"+1 RP per aquarium study per rank"}
+  ],
+  "recoveryMinutes":12,"meshUses":[15,10,5],"meshBoost":[1.5,2,3],
+  "siteWait":[95,155], "meshDepth":[20,55], "salvageChance":0.3,
+  "wreckChance":0.25, "dangerChance":0.15, "stormChance":0.12,
+  "linePrice":110, "window":7, "restraint":2.6,
+  "predators":[
+    {"name":"Reef blacktip","price":445,"research":14,"size":3.4},
+    {"name":"Ribbon eel","price":575,"research":18,"size":2.7},
+    {"name":"Deep angler","price":820,"research":23,"size":3.1}
+  ],
+  "goals":[5,5,5,5,3,2,5], "awardRP":18, "requestRP":6,
+  "broodMinutes":20,"restMinutes":35,"mutate":0.18
+}

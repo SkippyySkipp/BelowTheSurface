@@ -228,14 +228,15 @@ namespace BelowTheSurface.Player
             DisplayHeld(slot is { IsEmpty: false } ? slot.Item : null, netLevel,
                 slot?.HeldLength ?? 0, slot?.HeldCatch.Appearance ?? 0);
 
-        private int heldNetLevel;
+        private int heldNetLevel,netSleeve;
         private GameObject heldIce;
         private ushort heldAppearance;
 
         public void DisplayHeld(ItemDefinition next, int netLevel = 0, float length = 0, ushort appearance = 0)
         {
             int level = next && next.IsNet ? netLevel : 0;
-            if (equipped == next && heldNetLevel == level)
+            int sleeve=next && next.IsNet && profile && profile.Study.uses>0 ? (profile.Study.uses<=2?2:1) : 0;
+            if (equipped == next && heldNetLevel == level && netSleeve==sleeve)
             {
                 // Switching between two fish of the same species reuses the mesh.
                 if (held && next.IsFish)
@@ -250,6 +251,7 @@ namespace BelowTheSurface.Player
                 return;
             }
             heldNetLevel = level;
+            netSleeve=sleeve;
             if (held != null)
             {
                 held.gameObject.SetActive(false);
@@ -263,6 +265,25 @@ namespace BelowTheSurface.Player
             draw = 0;
             if (equipped == null || !equipped.HasModel) return;
             held = equipped.SpawnModel(right.glove, heldNetLevel).transform;
+            if(sleeve!=0)
+            {
+                var braid=Resources.Load<GameObject>("Haven/MarineBraid"+Mathf.Clamp(level,0,3));
+                var mesh=held.GetComponentInChildren<MeshRenderer>();
+                if(braid && mesh)
+                {
+                    var trim=Instantiate(braid,held,false);
+                    foreach(var part in trim.GetComponentsInChildren<MeshRenderer>())
+                    {
+                        part.sharedMaterial=mesh.sharedMaterial;
+                        if(sleeve==2)
+                        {
+                            var fade=new MaterialPropertyBlock();
+                            fade.SetColor("_BaseColor",new Color(.55f,.43f,.27f));
+                            part.SetPropertyBlock(fade);
+                        }
+                    }
+                }
+            }
             if (!ThirdPerson) ShadeGear(held);
             if (equipped.IsFish)
             {
@@ -514,6 +535,8 @@ namespace BelowTheSurface.Player
 
         private void OnDestroy()
         {
+            if(hydroplane)Destroy(hydroplane.gameObject);
+            if(wakeMaterial)Destroy(wakeMaterial);
             if (overlapFinish) Destroy(overlapFinish);
             if (hoseMesh) Destroy(hoseMesh);
             if(arcs) Destroy(arcs.GetComponent<ParticleSystemRenderer>().sharedMaterial);

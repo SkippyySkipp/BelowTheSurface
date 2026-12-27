@@ -23,6 +23,7 @@ Shader "BelowTheSurface/Pelagic"
                 float _EchoGrade;
             CBUFFER_END
             float _PelagicPortrait;
+            float4 _NacreView,_Silver;
             float4 _BTS_Tide,_BTS_Eddy;
             struct V
             {
@@ -105,6 +106,7 @@ Shader "BelowTheSurface/Pelagic"
                     light+=lamp.color*lamp.distanceAttenuation*(.12+.88*saturate(dot(n,lamp.direction)));
                 LIGHT_LOOP_END
                 light/=1+.68*max(light.x,max(light.y,light.z));
+                if(_NacreView.x>0)light=lerp(light,half3(1.02,.919,.784)*(.43+.761*shape),.86);
                 float pulse=1+.19*sin(_Time.y*3+i.world.z);
                 // Retain the pigment at the edge of a light organ, with a hot centre.
                 float emission=i.detail.z*pulse*(1.18+.92*saturate(dot(n,eye)));
@@ -116,7 +118,33 @@ Shader "BelowTheSurface/Pelagic"
                 half cover = pattern==0 ? 1-smoothstep(.108,.128,i.local.z)*smoothstep(.001,.016,i.local.y) : 1;
                 color=SpecimenColor(color,i.local);
                 color=lerp(color,color*half3(.31,.095,.22),_PelagicWeather.w)+StormVeins(i.local,cover);
+                float field=saturate((1-distance(i.world,_BTS_Tide.xyz)*_BTS_Tide.w)*5);
+                color+=field*(.24+.64*rim)*(max(0,_BTS_Eddy.w)*half3(.71,.083,.01)
+                    +max(0,-_BTS_Eddy.w)*half3(.49,.73,.94)*smoothstep(_BTS_Tide.y+.51,_BTS_Tide.y+1.8,i.world.y));
                 color=WinterScales(i.local,color);
+                if(_Silver.x>0)
+                {
+                    float grain=.5+.5*sin(i.local.z*344+sin(i.local.y*116));
+                    float glint=pow(saturate(dot(reflect(-eye,n),normalize(half3(.42,.75,.33)))),23);
+                    if(_Silver.x==1)
+                    {
+                        half3 argent=lerp(half3(.128,.419,.481),half3(.679,.819,.836),grain*.41+shape*.57);
+                        color=lerp(color,argent+glint*.77,pattern>0?.79:.16);
+                        if(_Silver.y==1 && i.local.z<-.072)color+=half3(.83,.116,.016);
+                    }
+                    else
+                    {
+                        float fleck=sin(i.local.z*(57+_Silver.y*8)+1.36*sin(i.local.y*70));
+                        color+=half3(.726,.43,.06)*smoothstep(.831,.97,fleck)*step(.5,pattern);
+                    }
+                }
+                if(_NacreView.x>0)
+                {
+                    half3 aqua=lerp(half3(.019,.043,.073),half3(.071,.224,.253),shape*.55+rim);
+                    color=lerp(color,aqua,_NacreView.y);
+                    color=lerp(color,color*half3(.27,.493,.766)+.041*rim+paint*emission*.48,_NacreView.z);
+                    color+=half3(.217,.173,.088)*rim*_NacreView.w;
+                }
                 return half4(MixFog(color,i.fog)+FishEcho(i.world,rim,_EchoGrade),1);
             }
             ENDHLSL

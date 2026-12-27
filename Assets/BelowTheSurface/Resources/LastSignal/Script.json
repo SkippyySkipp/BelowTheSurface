@@ -6,63 +6,94 @@
       "cues": [
         {
           "at": 2,
-          "until": 8,
+          "until": 5.9,
           "speaker": "Father",
-          "text": "Remember the first knot I taught you?"
+          "text": "Remember the first knot I taught you?",
+          "voice": "MER_intro_DAD_knot"
+        },
+        {
+          "at": 6,
+          "until": 8,
+          "speaker": "Son",
+          "text": "I did it wrong.",
+          "voice": "MER_intro_SON_wrong"
         },
         {
           "at": 8,
-          "until": 15,
+          "until": 12.7,
           "speaker": "Father",
-          "text": "You tied it backwards. I still use it."
+          "text": "You tied it backwards. I still use it.",
+          "voice": "MER_intro_DAD_backwards"
+        },
+        {
+          "at": 13,
+          "until": 15,
+          "speaker": "Son",
+          "text": "You do?",
+          "voice": "MER_intro_SON_really"
         },
         {
           "at": 15,
-          "until": 21.5,
+          "until": 18.5,
           "speaker": "Father",
-          "text": "See that red light out there?"
+          "text": "See that red light out there?",
+          "voice": "MER_intro_DAD_beacon"
+        },
+        {
+          "at": 19,
+          "until": 21.5,
+          "speaker": "Son",
+          "text": "What if I get lost?",
+          "voice": "MER_intro_SON_lost"
         },
         {
           "at": 22,
           "until": 29,
           "speaker": "Father",
-          "text": "If I ever get lost, that's how you'll find me."
+          "text": "If I ever get lost, that's how you'll find me.",
+          "voice": "MER_intro_DAD_lost"
         },
         {
           "at": 29,
           "until": 35,
           "speaker": "Father",
-          "text": "You can always ask me to turn back."
+          "text": "You can always ask me to turn back.",
+          "voice": "MER_intro_DAD_turn"
         },
         {
           "at": 37,
           "until": 45,
           "speaker": "Father",
-          "text": "If you're reading this, I never made it home."
+          "text": "If you're reading this, I never made it home.",
+          "voice": "MER_intro_DAD_letter"
         },
         {
           "at": 46,
           "until": 53,
           "speaker": "Father",
-          "text": "I followed a light below the seabed."
+          "text": "I followed a light below the seabed.",
+          "voice": "MER_intro_DAD_light"
         },
         {
           "at": 54,
           "until": 61,
           "speaker": "Father",
-          "text": "I thought I'd be back before you woke up."
+          "text": "I thought I'd be back before you woke up.",
+          "voice": "MER_intro_DAD_dawn"
         },
         {
           "at": 61,
           "until": 68,
           "speaker": "Father",
-          "text": "Now it's calling me on our old frequency."
+          "text": "Now it's calling me on our old frequency.",
+          "voice": "MER_intro_DAD_frequency"
         },
         {
           "at": 69,
           "until": 78,
           "speaker": "Father",
-          "text": "Whatever you find out there, promise me you'll come home, kiddo."
+          "text": "Whatever you find out there, promise me you'll come home, kiddo.",
+          "voice": "MER_intro_DAD_promise"
         },
         {
           "at": 80,
@@ -115,31 +146,36 @@
           "at": 2,
           "until": 8,
           "speaker": "Meridian",
-          "text": "Mayday. This is the Meridian."
+          "text": "Mayday. This is the Meridian.",
+          "voice": "MER_signal_DAD_mayday"
         },
         {
           "at": 8,
           "until": 14,
           "speaker": "Father",
-          "text": "Can anyone hear me?"
+          "text": "Can anyone hear me?",
+          "voice": "MER_signal_DAD_hear"
         },
         {
           "at": 15,
           "until": 22,
           "speaker": "Father",
-          "text": "The depth gauge says we're on the bottom."
+          "text": "The depth gauge says we're on the bottom.",
+          "voice": "MER_signal_DAD_gauge"
         },
         {
           "at": 22,
           "until": 30,
           "speaker": "Father",
-          "text": "I can see the ship's shadow falling away below us."
+          "text": "I can see the ship's shadow falling away below us.",
+          "voice": "MER_signal_DAD_shadow"
         },
         {
           "at": 30.5,
           "until": 38,
           "speaker": "Father",
-          "text": "I'm sealing the recorder in the bow. Look for the amber lamp."
+          "text": "I'm sealing the recorder in the bow. Look for the amber lamp.",
+          "voice": "MER_signal_DAD_seal"
         },
         {
           "at": 39,
@@ -201,37 +237,43 @@
           "at": 2,
           "until": 9,
           "speaker": "Father",
-          "text": "Day nineteen. I played the spare tape."
+          "text": "Day nineteen. I played the spare tape.",
+          "voice": "MER_wreckage_DAD_tape"
         },
         {
           "at": 9,
           "until": 16,
           "speaker": "Father",
-          "text": "There's a recording on it dated tomorrow."
+          "text": "There's a recording on it dated tomorrow.",
+          "voice": "MER_wreckage_DAD_tomorrow"
         },
         {
           "at": 17,
           "until": 22,
           "speaker": "Father",
-          "text": "It's my voice. Listen."
+          "text": "It's my voice. Listen.",
+          "voice": "MER_wreckage_DAD_listen"
         },
         {
           "at": 23,
           "until": 30,
           "speaker": "Recorder",
-          "text": "Leave the ship. Take the suit. Follow the light."
+          "text": "Leave the ship. Take the suit. Follow the light.",
+          "voice": "MER_wreckage_DAD_order"
         },
         {
           "at": 31,
           "until": 36.5,
           "speaker": "Father",
-          "text": "I haven't recorded that yet."
+          "text": "I haven't recorded that yet.",
+          "voice": "MER_wreckage_DAD_impossible"
         },
         {
           "at": 37,
           "until": 43,
           "speaker": "Father",
-          "text": "There it is. Right under the hull."
+          "text": "There it is. Right under the hull.",
+          "voice": "MER_wreckage_DAD_hull"
         },
         {
           "at": 43,
@@ -293,31 +335,43 @@
           "at": 2,
           "until": 8,
           "speaker": "Father",
-          "text": "Someone built this ring."
+          "text": "Someone built this ring.",
+          "voice": "MER_beyond_science_DAD_ring"
         },
         {
           "at": 9,
           "until": 15,
           "speaker": "Father",
-          "text": "I tapped the glass. Two short, one long."
+          "text": "I tapped the glass. Two short, one long.",
+          "voice": "MER_beyond_science_DAD_glass"
         },
         {
           "at": 15,
-          "until": 22,
+          "until": 20,
           "speaker": "Father",
-          "text": "The same way I used to knock on your door."
+          "text": "The same way I used to knock on your door.",
+          "voice": "MER_beyond_science_DAD_door"
+        },
+        {
+          "at": 20.3,
+          "until": 22,
+          "speaker": "Son",
+          "text": "That's Dad.",
+          "voice": "MER_beyond_science_SON_knock"
         },
         {
           "at": 23,
           "until": 30,
           "speaker": "Father",
-          "text": "A second heartbeat came through my glove."
+          "text": "A second heartbeat came through my glove.",
+          "voice": "MER_beyond_science_DAD_heartbeat"
         },
         {
           "at": 31,
           "until": 38,
           "speaker": "Father",
-          "text": "Try our knock at the relay. I'll know it's you."
+          "text": "Try our knock at the relay. I'll know it's you.",
+          "voice": "MER_beyond_science_DAD_relay"
         },
         {
           "at": 39,
@@ -379,31 +433,43 @@
           "at": 2,
           "until": 9,
           "speaker": "Father",
-          "text": "Hello? I heard our knock through the wall."
+          "text": "Hello? I heard our knock through the wall.",
+          "voice": "MER_truth_DAD_knock"
         },
         {
           "at": 9,
           "until": 17,
           "speaker": "Father",
-          "text": "There's air in here. I've been living in the chamber."
+          "text": "There's air in here. I've been living in the chamber.",
+          "voice": "MER_truth_DAD_air"
         },
         {
           "at": 18,
-          "until": 25,
+          "until": 22.3,
           "speaker": "Father",
-          "text": "Wait. That's our old transmitter. Kiddo?"
+          "text": "Wait. That's our old transmitter. Kiddo?",
+          "voice": "MER_truth_DAD_transmitter"
+        },
+        {
+          "at": 22.7,
+          "until": 25,
+          "speaker": "Son",
+          "text": "Dad? Can you hear me?",
+          "voice": "MER_truth_SON_radio"
         },
         {
           "at": 26,
           "until": 33,
           "speaker": "Father",
-          "text": "I've been listening for you every night."
+          "text": "I've been listening for you every night.",
+          "voice": "MER_truth_DAD_nights"
         },
         {
           "at": 33,
           "until": 40,
           "speaker": "Father",
-          "text": "I can't get the hatch open from this side."
+          "text": "I can't get the hatch open from this side.",
+          "voice": "MER_truth_DAD_hatch"
         },
         {
           "at": 41,
@@ -465,85 +531,113 @@
           "at": 2,
           "until": 8,
           "speaker": "Father",
-          "text": "I heard the lock turn."
+          "text": "I heard the lock turn.",
+          "voice": "MER_finale_DAD_lock"
         },
         {
           "at": 9,
           "until": 15,
           "speaker": "Father",
-          "text": "Please let it be you."
+          "text": "Please let it be you.",
+          "voice": "MER_finale_DAD_please"
         },
         {
           "at": 16,
           "until": 22,
           "speaker": "Father",
-          "text": "I can see your light."
+          "text": "I can see your light.",
+          "voice": "MER_finale_DAD_light"
         },
         {
           "at": 23,
           "until": 28,
           "speaker": "Father",
-          "text": "It's you."
+          "text": "It's you.",
+          "voice": "MER_finale_DAD_found"
         },
         {
           "at": 30,
-          "until": 40,
+          "until": 37.1,
           "speaker": "Father",
-          "text": "You still tie that knot backwards? Good. That's how I knew it was you."
+          "text": "You still tie that knot backwards? Good. That's how I knew it was you.",
+          "voice": "MER_finale_DAD_knot"
+        },
+        {
+          "at": 37.4,
+          "until": 40,
+          "speaker": "Son",
+          "text": "You said it was fine.",
+          "voice": "MER_finale_SON_knot"
         },
         {
           "at": 41,
           "until": 49,
           "speaker": "Father",
-          "text": "I thought I'd never see you again."
+          "text": "I thought I'd never see you again.",
+          "voice": "MER_finale_DAD_again"
         },
         {
           "at": 50,
           "until": 57,
           "speaker": "Father",
-          "text": "I'm sorry I kept you waiting."
+          "text": "I'm sorry I kept you waiting.",
+          "voice": "MER_finale_DAD_sorry"
         },
         {
           "at": 58,
           "until": 66,
           "speaker": "Father",
-          "text": "Look how far you've come. I'm proud of you."
+          "text": "Look how far you've come. I'm proud of you.",
+          "voice": "MER_finale_DAD_proud"
         },
         {
           "at": 68,
           "until": 75,
           "speaker": "Father",
-          "text": "I was looking for the bottom of our ocean."
+          "text": "I was looking for the bottom of our ocean.",
+          "voice": "MER_finale_DAD_bottom"
         },
         {
           "at": 76,
           "until": 84,
           "speaker": "Father",
-          "text": "Look through the ring. See that reef?"
+          "text": "Look through the ring. See that reef?",
+          "voice": "MER_finale_DAD_reef"
         },
         {
           "at": 86,
           "until": 94,
           "speaker": "Father",
-          "text": "Every passage opens into another sea."
+          "text": "Every passage opens into another sea.",
+          "voice": "MER_finale_DAD_passage"
         },
         {
           "at": 96,
           "until": 101,
           "speaker": "Father",
-          "text": "The rest can wait."
+          "text": "The rest can wait.",
+          "voice": "MER_finale_DAD_wait"
         },
         {
           "at": 101,
           "until": 107,
           "speaker": "Father",
-          "text": "Let's go home together."
+          "text": "Let's go home together.",
+          "voice": "MER_finale_DAD_home"
         },
         {
           "at": 107,
-          "until": 112,
+          "until": 110.4,
           "speaker": "Father",
-          "text": "Then... one more dive?"
+          "text": "Then... one more dive?",
+          "voice": "MER_finale_DAD_dive"
+        },
+        {
+          "at": 110.6,
+          "until": 112,
+          "speaker": "Son",
+          "text": "Just one.",
+          "voice": "MER_finale_SON_one"
         },
         {
           "at": 113,
@@ -612,6 +706,62 @@
         {
           "at": 118,
           "source": 185
+        }
+      ]
+    },
+    {
+      "id": "regatta",
+      "tier": 1,
+      "site": "The far edge",
+      "duration": 32,
+      "shots": [
+        {
+          "at": 0,
+          "source": 0
+        }
+      ],
+      "cues": [
+        {
+          "at": 1.6,
+          "until": 4.3,
+          "speaker": "Son",
+          "text": "The red one's yours.",
+          "voice": "MER_regatta_SON_red"
+        },
+        {
+          "at": 5.0,
+          "until": 8.2,
+          "speaker": "Father",
+          "text": "Hang on. You gave me the slow one.",
+          "voice": "MER_regatta_DAD_race"
+        },
+        {
+          "at": 8.6,
+          "until": 12.2,
+          "speaker": "Son",
+          "text": "It stops when it gets to the edge.",
+          "voice": "MER_regatta_SON_stops"
+        },
+        {
+          "at": 13.2,
+          "until": 15.7,
+          "speaker": "Father",
+          "text": "What's it waiting for?",
+          "voice": "MER_regatta_DAD_wait"
+        },
+        {
+          "at": 17.1,
+          "until": 19.4,
+          "speaker": "Son",
+          "text": "Me.",
+          "voice": "MER_regatta_SON_me"
+        },
+        {
+          "at": 23.1,
+          "until": 27.7,
+          "speaker": "Father",
+          "text": "All right. Both of us, then.",
+          "voice": "MER_regatta_DAD_both"
         }
       ]
     }

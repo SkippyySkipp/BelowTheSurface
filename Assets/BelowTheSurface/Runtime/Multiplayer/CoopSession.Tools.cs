@@ -69,6 +69,7 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             bool blade=selected==Knife;
+            if(blade && CutRescue(d))return;
             Hit(d,view.position,view.forward,blade?1.94f:3.1f,blade?knifeDamage+edgeBonus*(kit.knife-1):
                 spearDamage+edgeBonus*(kit.spear-1),false);
         }
@@ -90,7 +91,7 @@ namespace BelowTheSurface.Multiplayer
                 return (delta-along*direction).sqrMagnitude<=radius*radius &&
                     !school.Obstructed(d.Motor.View,point-d.Motor.View.position);
             }
-            if(dive.phase is not (Hunt.Away or Hunt.Retreat) &&
+            if(dive.phase is not (Hunt.Away or Hunt.Retreat or Hunt.Exhausted or Hunt.Restraining) &&
                 (InReach(dive.shark,cast?.84f:1.12f) ||
                  InReach(dive.shark-dive.direction*(PredatorReach(dive.hunter)*.36f),Mathf.Clamp(PredatorReach(dive.hunter)*.28f,.5f,2)) ||
                  !cast && dive.phase==Hunt.Hold &&

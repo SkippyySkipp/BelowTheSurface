@@ -20,17 +20,28 @@ namespace BelowTheSurface.Ocean
         }
 
         public float first, interval, rest;
-        public Definition[] entries;
+        public Definition[] entries, passages;
+        internal System.Collections.Generic.IEnumerable<Definition> All
+        {
+            get
+            {
+                foreach(var d in entries)yield return d;
+                foreach(var d in passages)yield return d;
+            }
+        }
         internal Definition Find(string id)
         {
             if (!string.IsNullOrEmpty(id))
+                {
                 foreach(var d in entries) if(d.id==id) return d;
+                foreach(var d in passages) if(d.id==id) return d;
+            }
             return null;
         }
         internal static OceanEvents Load()
         {
             var catalog=JsonUtility.FromJson<OceanEvents>(Resources.Load<TextAsset>("Tides/Events").text);
-            foreach(var d in catalog.entries)
+            foreach(var d in catalog.All)
                 if(string.IsNullOrEmpty(d.id) || catalog.Find(d.id)!=d || d.nodes<0 || d.nodes>12 ||
                    d.nodes>0 && (d.models==null || d.models.Length==0) || d.fish<0 || d.fish>24 ||
                    d.radius<5 || d.duration<=0 || d.cooldown<0 || d.reward<=0 || d.biomes.Length==0 ||
@@ -45,7 +56,7 @@ namespace BelowTheSurface.Ocean
     internal struct OceanEvent
     {
         public string id;
-        public int serial,band,taken;
+        public int serial,band,taken,season;
         public float start,seconds,yaw;
         public Vector3 center;
         public Vector3[] sites;

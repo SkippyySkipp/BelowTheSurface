@@ -28,7 +28,7 @@ namespace BelowTheSurface.Inventory
             generateVisualContent+=Draw;
         }
 
-        internal void Plot(Transform diver,Vector3 target)
+        internal void Plot(Transform diver,Vector3 target,string destination="Royal chest")
         {
             var delta=target-diver.position;
             stride=Mathf.Max(1,Mathf.Abs(delta.x)/38,Mathf.Abs(delta.z)/16);
@@ -48,7 +48,7 @@ namespace BelowTheSurface.Inventory
                 }
             interval=Mathf.Max(.45f,(max-min)/11);
             legend.text=$"NORTH ↑     ·     Diver and heading     ·     Grid {stride*4:0.#} m";
-            caption.text=$"×   Royal chest     ·     {sea-target.y:0} m deep";
+            caption.text=$"×   {destination}     ·     {sea-target.y:0} m deep";
             MarkDirtyRepaint();
         }
 

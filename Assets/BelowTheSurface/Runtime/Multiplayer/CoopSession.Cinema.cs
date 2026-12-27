@@ -8,6 +8,8 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
+        internal const int RegattaChapter=6;
+        internal const string RegattaId="regatta";
         [Serializable] internal sealed class SignalScript
         {
             public Chapter[] scenes=Array.Empty<Chapter>();
@@ -49,7 +51,7 @@ namespace BelowTheSurface.Multiplayer
         }
         [Serializable] internal sealed class Caption
         {
-            public string text="",speaker="";
+            public string text="",speaker="",voice="";
             public float at=0,until=0;
         }
         [Serializable] internal sealed class Journal
@@ -57,6 +59,7 @@ namespace BelowTheSurface.Multiplayer
             public List<string> completed=new();
             public string tuned="",recovered="";
             public int lastFragment;
+            public List<int> recordings=new();
             public List<string> evidence=new();
 
             internal void Tune(Chapter scene)
@@ -88,17 +91,43 @@ namespace BelowTheSurface.Multiplayer
             // Older saves can contain a whole queue of unvisited scenes from suit purchases.
             // Only a completed film or an actual dive receipt advances the story.
             internal int Next(SignalScript script) =>
-                Array.FindIndex(script.scenes,c=>!completed.Contains(c.id));
+                Array.FindIndex(script.scenes,c=>c.id==RegattaId?
+                    storyComplete && regatta==7 && recovered==RegattaId:!completed.Contains(c.id));
             internal bool CanScreen(Chapter chapter,int tier) =>
                 tier>=chapter.tier && (chapter.id=="intro" || recovered==chapter.id) &&
-                !completed.Contains(chapter.id);
+                (chapter.id==RegattaId?storyComplete && regatta==7:!completed.Contains(chapter.id));
             public bool storyComplete;
+            public int regatta;
+            internal bool Finished=>completed.Contains(RegattaId);
+            internal bool Windable=>regatta==7 && storyComplete && completed.Contains("finale") && string.IsNullOrEmpty(recovered);
+            internal bool Remember(Inventory.HarborLog h)
+            {
+                if(h==null)return false;
+                int old=regatta;
+                if(h.returnPlan)regatta|=1;
+                if(h.morrowRecords==7)regatta|=2;
+                if(h.litany==3)regatta|=4;
+                return old!=regatta;
+            }
+            internal string Hint=>(regatta&1)==0?"A red thread on the Petrel safe. Dad taught me that knot.":
+                (regatta&2)==0?"In Morrow’s photographs, look for the same red loop.":
+                (regatta&4)==0?"Two small boats beneath the three lights at Oriel.":
+                !storyComplete?"The knot is mine. I need to find Dad first.":
+                recovered==RegattaId?"Both lights are on. Drop anchor to watch the film.":
+                "Stillwater, north hall. Two little boats by the rail.";
+            internal bool Wind()
+            {
+                if(!Windable)return false;
+                recovered=RegattaId;
+                return true;
+            }
         }
         SignalScript screenplay;
         Journal journal;
         MeridianStage stage;
         MeridianOverlay cinemaUI;
         readonly MeridianTypewriter typewriter=new();
+        readonly MeridianDialogue dialogue=new();
         bool CanStepFilm=>steam.Hosting && peers.Count==1 && !cinemaPaused;
         MeridianOverlay.Input hintDevice;
         float hintLife;
@@ -130,8 +159,18 @@ namespace BelowTheSurface.Multiplayer
                 signalDirty=true;
                 journal=JsonUtility.FromJson<Journal>(PlayerPrefs.GetString(SignalKey,"{}"))??new Journal();
                 journal.completed??=new List<string>();
+                journal.recordings??=new();
+                if(journal.lastFragment>0 && !journal.recordings.Contains(journal.lastFragment))
+                    journal.recordings.Add(journal.lastFragment);
                 IndexClues();
                 readyAt=Time.unscaledTime+2;
+            }
+            if(ExpeditionMode && steam.Hosting)
+            {
+                bool discovered=false;
+                foreach(var pair in peers)
+                    if(pair.Value.Harbor.arrived)discovered|=journal.Remember(pair.Value.Diver.Profile.Harbor);
+                if(discovered)SaveSignal();
             }
             chapterIndex=journal.Next(screenplay);
             if(chapterIndex==0 && peers.Count==1 && steam.Mode==SteamDiveLobby.Voyage.Story && Time.unscaledTime>=readyAt && SafeDeck() && RadioAvailable())
@@ -143,6 +182,7 @@ namespace BelowTheSurface.Multiplayer
             if(!SafeDeck() || chapterIndex<0 ||
                 !journal.CanScreen(screenplay.scenes[chapterIndex],local.Profile.Suit.tier))return;
             ClearTransmission();
+            foreach(var cue in screenplay.scenes[chapterIndex].cues)dialogue.Warm(cue.voice);
             signalLoad=preload??Resources.LoadAsync<TextAsset>("LastSignal/Meridian");
             preload=null;
         }
@@ -150,7 +190,7 @@ namespace BelowTheSurface.Multiplayer
         void IndexClues()
         {
             var hud=local.Profile.GetComponent<Inventory.FishingHUD>();
-            if(hud)hud.SetStoryClues(screenplay,journal);
+            if(hud)hud.SetStoryClues(screenplay,journal,ReplayLog);
         }
 
         void SaveSignal()
@@ -164,6 +204,13 @@ namespace BelowTheSurface.Multiplayer
 
         void AdvanceSignal()
         {
+            if(airing!=null)
+            {
+                if(!ExpeditionMode || Time.unscaledTime>=captionUntil || leaving || panel ||
+                    local==null || local.Health.IsDead || (replaying && !replaying.Open))
+                    StopAiring();
+                else dialogue.Tick(transform,airing,radioWords,Time.unscaledTime-captionStart,false);
+            }
             if(signalLoad==null && stage==null)
             {
                 if(chapterIndex>=0 && Time.unscaledTime>=readyAt && ExpeditionMode)
@@ -251,13 +298,19 @@ namespace BelowTheSurface.Multiplayer
                 }
                 // Network time and subtitles use the short edit. The stage still
                 // samples the full performance at real speed between camera cuts.
-                stage.Draw(chapterIndex,chapter.SourceTime(filmTime),cinemaPaused,DiveAudio.Effects);
+                Caption current=null;
+                foreach(var cue in chapter.cues)
+                    if(filmTime>=cue.at && filmTime<cue.until){current=cue;break;}
+                dialogue.Tick(transform,current?.voice,current?.text,filmTime-(current?.at??0),cinemaPaused);
+                stage.Speech=dialogue.Jaw;
+                stage.Draw(chapterIndex,chapter.SourceTime(filmTime),cinemaPaused,DiveAudio.Effects*DiveAudio.DialogueBed);
             }
             catch(Exception e){EndSignal(false);Debug.LogException(e);}
         }
 
         void EndSignal(bool complete)
         {
+            dialogue.Silence();
             preload=null;
             screening.Clear();
             signalDirty=true;
@@ -299,10 +352,17 @@ namespace BelowTheSurface.Multiplayer
             safe.y=Screen.height-safe.yMax;
             float brightness=stage.Exposure*Mathf.Clamp01(Mathf.Min(filmTime,scene.duration-filmTime));
             float source=scene.SourceTime(filmTime);
-            string line=cue==null ? null : typewriter.Reveal(cue.text,filmTime-cue.at,cue.until-cue.at,
-                cinemaPaused,chapterIndex==5 && source>=51 && source<61);
+            if(cue!=null && dialogue.Speaking && !MeridianDialogue.Subtitles)cue=null;
+            string speaker=cue?.speaker switch
+            {
+                "Father" when chapterIndex==RegattaChapter=>"Dad  /  Memory",
+                "Son" when chapterIndex!=0=>"Son  /  Memory",
+                "Father"=>"Dad", _=>cue?.speaker
+            };
+            string line=cue==null ? null : MeridianDialogue.Instant || dialogue.Speaking ? cue.text :
+                typewriter.Reveal(cue.text,filmTime-cue.at,cue.until-cue.at,cinemaPaused,false);
             cinemaUI.Draw(new Rect(0,0,Screen.width,Screen.height),safe,stage.Frame,brightness,
-                chapterIndex,source,cinemaPaused,skipHeld,Mathf.Clamp01(hintLife*2),hintDevice,cue?.speaker,cue?.text,steam.Hosting,line,CanStepFilm);
+                chapterIndex,source,cinemaPaused,skipHeld,Mathf.Clamp01(hintLife*2),hintDevice,speaker,cue?.text,steam.Hosting,line,CanStepFilm);
         }
     }
 }

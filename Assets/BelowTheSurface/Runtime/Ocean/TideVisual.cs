@@ -13,6 +13,7 @@ namespace BelowTheSurface.Ocean
         readonly Mesh motes=new(){name="Tidal plankton"};
         readonly MaterialPropertyBlock brush=new();
         static readonly int Region=Shader.PropertyToID("_BTS_Tide");
+        static readonly int Passage=Shader.PropertyToID("_BTS_Passage");
         static readonly int Water=Shader.PropertyToID("_BTS_Eddy");
         int serial;
 
@@ -57,7 +58,10 @@ namespace BelowTheSurface.Ocean
             var p=e.center;
             var dir=e.Course*d.flow;
             Shader.SetGlobalVector(Region,new Vector4(p.x,p.y,p.z,1/d.radius));
-            Shader.SetGlobalVector(Water,new Vector4(dir.x*fade,dir.z*fade,d.glow*fade,0));
+            int kind=e.id switch{Passages.Bloom=>1,Passages.Spiral=>2,Passages.Eclipse=>3,_=>0};
+            float strength=Passages.Strength(e,clock);
+            Shader.SetGlobalVector(Passage,new Vector4(kind,age,strength,fade));
+            Shader.SetGlobalVector(Water,new Vector4(dir.x*fade,dir.z*fade,d.glow*fade,kind==1?strength:kind==3?-strength:0));
             if((p-eye).sqrMagnitude>(d.radius+56)*(d.radius+56)) return;
             if(serial!=e.serial)
             {
@@ -69,7 +73,27 @@ namespace BelowTheSurface.Ocean
             dust.SetVector("_Flow",new Vector4(dir.x,dir.z,age,fade));
             var field=new RenderParams(dust){shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false};
             Graphics.RenderMesh(field,motes,0,Matrix4x4.TRS(p,Quaternion.identity,Vector3.one*d.radius));
+            if(kind==1)
+                for(int i=1;i<=3;i++)
+                    Graphics.RenderMesh(field,motes,0,Matrix4x4.TRS(p+Vector3.up*(i-2)*2,
+                        Quaternion.Euler(0,112*i+age*(i-1),0),new Vector3(.88f,.21f,.93f)*d.radius));
             var draw=new RenderParams(paint){shadowCastingMode=ShadowCastingMode.Off,receiveShadows=false,matProps=brush};
+            if(kind==2)
+            {
+                // Broken fragments, deliberately smaller than interactable cargo.
+                for(int k=0;k<6;k++)
+                {
+                    var model=finds[k%3==0?"Cask":"Wreckage"];
+                    float r=d.radius*(.31f+.101f*k);
+                    float turn=k*137.5f-age*68/r;
+                    var orbit=Quaternion.Euler(0,turn,0)*Vector3.forward;
+                    var pos=p+orbit*r;
+                    pos.y=WaterHeightSampler.Sample(pos).height-.19f;
+                    brush.SetVector("_Find",new Vector4(0,0,fade,0));
+                    var pivot=Quaternion.Euler(15*Mathf.Sin(k+age),turn+86,14*Mathf.Cos(age*2+k));
+                    Graphics.RenderMesh(draw,model.sharedMesh,0,Matrix4x4.TRS(pos,pivot,Vector3.one*.41f)*model.transform.localToWorldMatrix);
+                }
+            }
             for(int i=0;i<e.sites.Length;i++)
             {
                 if(!e.Available(i)) continue;
@@ -89,6 +113,7 @@ namespace BelowTheSurface.Ocean
         public void Dispose()
         {
             Shader.SetGlobalVector(Region,Vector4.zero);
+            Shader.SetGlobalVector(Passage,Vector4.zero);
             Shader.SetGlobalVector(Water,Vector4.zero);
             Object.Destroy(motes);
             Object.Destroy(paint);

@@ -184,6 +184,7 @@ namespace BelowTheSurface.Inventory
                 for(int i=0;i<4;i++)yield return KitDefinition(i);
                 yield return ItemDefinition.FieldWeapon(0);
                 yield return ItemDefinition.FieldWeapon(1);
+                yield return ItemDefinition.Scooter;
             }
         }
 
@@ -234,17 +235,17 @@ namespace BelowTheSurface.Inventory
 
         // Ranks are authoritative. Restore only missing items, keeping slot holes
         // and selection stable across death, reconnects, old saves and upgrades.
-        internal bool ReconcileWeapons(int knife,int spear)
+        internal bool ReconcileWeapons(int knife,int spear,bool scooter)
         {
-            int mask=(knife>0?1:0)|(spear>0?2:0);
-            int count=(knife>0?1:0)+(spear>0?1:0);
+            int mask=(knife>0?1:0)|(spear>0?2:0)|(scooter?4:0);
+            int count=(knife>0?1:0)+(spear>0?1:0)+(scooter?1:0);
             bool dirty=ownedWeaponSlots!=count;
             ownedWeaponSlots=count;
             for(int i=0;i<slots.Count;i++)
             {
                 var stack=slots[i];
-                if(stack.IsEmpty || stack.Item.Weapon==0) continue;
-                int bit=1<<(stack.Item.Weapon-1);
+                if(stack.IsEmpty || stack.Item.Weapon==0 && !stack.Item.IsScooter) continue;
+                int bit=stack.Item.IsScooter?4:1<<(stack.Item.Weapon-1);
                 if ((mask&bit)==0)
                 {
                     slots[i]=new InventorySlot(null,0,Array.Empty<FishCatch>());
@@ -259,11 +260,11 @@ namespace BelowTheSurface.Inventory
                     dirty=true;
                 }
             }
-            for(int i=0;i<2;i++)
+            for(int i=0;i<3;i++)
             {
                 if((mask&(1<<i))==0) continue;
                 int empty=slots.FindIndex(s=>s.IsEmpty);
-                var item=new InventorySlot(ItemDefinition.FieldWeapon(i),1,Array.Empty<FishCatch>());
+                var item=new InventorySlot(i==2?ItemDefinition.Scooter:ItemDefinition.FieldWeapon(i),1,Array.Empty<FishCatch>());
                 if(empty>=0) slots[empty]=item;
                 else slots.Add(item);
                 dirty=true;
@@ -462,7 +463,7 @@ namespace BelowTheSurface.Inventory
 
         private int Add(ItemDefinition item, int amount, FishCatch? specimen)
         {
-            if (item == null || item.Weapon!=0 || item.KitTier>=0 || IsOxygenItem(item) || amount <= 0) return amount;
+            if (item == null || item.Weapon!=0 || item.IsScooter || item.KitTier>=0 || IsOxygenItem(item) || amount <= 0) return amount;
             int overflow = item.IsFish ? Mathf.Clamp(amount - Mathf.Max(0, FishCapacity - FishCount), 0, amount) : 0;
             if (item.IsFood) overflow = Mathf.Clamp(amount - Mathf.Max(0, FoodLimit - FoodCount), 0, amount);
             int remaining = amount - overflow;

@@ -10,6 +10,7 @@ namespace BelowTheSurface.Ocean
         [SerializeField,Min(15)] float prizeRespawn=54;
         internal System.Func<FishingProfile,Vector3,bool> BiteLure;
         internal System.Action<FishingProfile,Vector3> Distress;
+        internal System.Action<FishingProfile,ItemDefinition,FishCatch> Landing;
         internal bool LureSprung { get; private set; }
         Fish[] prizes;
 

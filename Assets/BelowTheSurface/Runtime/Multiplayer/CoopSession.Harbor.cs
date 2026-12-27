@@ -15,6 +15,57 @@ namespace BelowTheSurface.Multiplayer
         {
             public int shoreSeed,dock,shipDock,tankRevision,id,seat,known,catalog,revision,trial=-1,trialTime,points,cup=-1,remaining,front=-1,progress,active,routeSeed,node;
             public string name;
+            public int wingRevision;
+            public bool flying;
+            public bool staging,lifting,spinning,carryingPump,supportsPump,icebox;
+            public int orderWindow,marketWindow,litter;
+            public bool locker;
+            public int nookInvites,nookSlot;
+            public SignalTable theatre;
+            public PackRun pack;
+            [NonSerialized] internal PackVista.Airship airship;
+            public int packSerial;
+            public bool offshoreMarket;
+            public Vector3 marketPoint;
+            public float marketYaw,stepUntil;
+            internal string Snapshot(bool own)
+            {
+                var view=(Berth)MemberwiseClone();
+                view.book=book?.ForNetwork(own);
+                if(!own)
+                {
+                    view.nookSlot=0;
+                    view.theatre=theatre?.ForVisitor();
+                }
+                return JsonUtility.ToJson(view);
+            }
+            internal void NormalizeExpedition()
+            {
+                if(pack is {Sane:true} && (offshoreMarket ?
+                    id==1 && dock==0 && pack.game==0 && float.IsFinite(marketPoint.sqrMagnitude+marketYaw+stepUntil) :
+                    dock==id))return;
+                pack=null;offshoreMarket=false;stepUntil=0;
+                marketPoint=default;marketYaw=0;
+            }
+            public int dressIndex,dressLens;
+            public bool simmering,fed;
+            public int jacketRevision;
+            public float reserve,greetUntil;
+            public Vector3 container;
+            public int canRevision;
+            public Pairing link;
+            public SpratCourse meet;
+            public CastSprat shot;
+            public int swimId,lap,split,swimScore;
+            public bool back;
+            public int duty,runCount;
+            public int vote,pollSerial,course,nominated,waiting,shipmates;
+            public float closing,reopen;
+            public bool readyToSail,portrait;
+            public Vector3 routeFrom;
+            public float runUntil;
+            public NightWatch watch;
+            public int heads;
             public HarborLog book;
             public Vector3 coast,origin,goal,contact;
             public long seals;
@@ -29,6 +80,15 @@ namespace BelowTheSurface.Multiplayer
         {
             internal readonly Berth card=new();
             internal readonly Dictionary<int,string> sent=new();
+            public List<Vector3> safeLine;
+            public bool reported;
+            internal ulong packOwner;
+            internal int guess;
+            internal float offerAfter,dutyAfter,airGiven;
+            internal int dig=-1,surveyPass,restTicks;
+            internal float started;
+            internal long restVisit;
+            internal float chargeTime,wakeAt,pullingTab=-1,ventAt;
             internal float orderAt,deadline,health,tagCheck;
             internal int weather=-1;
             internal bool damaged,arrived;
@@ -72,12 +132,39 @@ namespace BelowTheSurface.Multiplayer
             b.id=id;b.seat=peer.Seat;b.name=peer.Diver.Nickname;b.book=peer.Diver.Profile.Harbor;
             berths[id]=b;
             m.arrived=true;
+            peer.Diver.Profile.AtShipyard=()=>CanRefit(b,peer.Diver);
             if(!DockAt(peer,peer))
                 Tell(id,"No clear harbor nearby. Try returning from your deck in open water.");
             nextHarbor=0;
         }
+        // Keep individual character saves, but only plant one plot for a shared boat.
+        // A dedicated host can have a vacant seat zero, so prefer the existing plot.
+        Peer LodgeOwner(Peer member)
+        {
+            if(Race)return member;
+            Peer first=member;
+            foreach(var other in peers.Values)
+            {
+                if(!other.Harbor.arrived)continue;
+                if(other.Harbor.card.planted)return other;
+                if(other.Seat<first.Seat)first=other;
+            }
+            return first;
+        }
+        bool AtHomePier(Berth b,Vector3 position)=>b.dock!=0 && (!Race || b.id==b.dock) &&
+            berths.TryGetValue(b.dock,out var plot) && OnShore(plot,position);
+        bool CanStudy(Berth b,Vector3 pos)=>b!=null && b.dock!=0 && (!Race || b.dock==b.id) &&
+            berths.TryGetValue(b.dock,out var lodge) && lodge.planted && InLodge(lodge,pos);
+        // Shared-boat crews only plant the captain's house. A visiting sailor
+        // uses the indoor desk for personal field rewards and equipment only.
+        bool PersonalDesk(Berth b,Vector3 position)=>!Race && b!=null && AtHomePier(b,position) &&
+            (b.dock==b.id || CanStudy(b,position));
+        bool CanRefit(Berth b,Diver d)=>b!=null && d.Profile.AtHarbor && !d.Health.IsDead && !d.Motor.IsSwimming &&
+            (!Race || b.dock==b.id) && berths.TryGetValue(b.dock,out var plot) && plot.planted &&
+            CrewFor(b.seat/Seats)?.mooredAt==plot.id && InLodge(plot,d.Body.position);
         bool DockAt(Peer peer,Peer host)
         {
+            host=LodgeOwner(host);
             var shore=host.Harbor.card;
             if(!shore.planted)
             {
@@ -107,6 +194,7 @@ namespace BelowTheSurface.Multiplayer
             var sea=OceanRenderer.Active;
             if(!sea || !sea.HasFloor || !school || school.Replica)return;
             TickLaunches();
+            SwimMeet(Time.time);
             for(int slot=0;slot<=LastBoat;slot++)
             {
                 var crew=CrewFor(slot);
@@ -116,7 +204,16 @@ namespace BelowTheSurface.Multiplayer
             {
                 var visitor=pair.Value;
                 if(!visitor.Harbor.arrived)ArriveAtHarbor(pair.Key,visitor);
+                if(visitor.Harbor.card?.airship!=null)FlyTogether(visitor,visitor.Harbor.card);
+                SecureCatch(visitor.Diver);
                 if(Race)TrackVisit(visitor);
+                else if(visitor.Diver.Profile.Harbor.charter is {ticket:>0} activeContract &&
+                    (visitor.Diver.Health.IsDead || Now>=activeContract.deadline ||
+                     Wreck?.sound is {revision:>0} site && site.seed!=activeContract.world))
+                {
+                    string note=visitor.Diver.Profile.ReviewCharter(Wreck?.sound,Now,visitor.Diver.Health.IsDead);
+                    if(note!=null){Tell(pair.Key,note);nextHarbor=0;}
+                }
                 var dock=visitor.Harbor.card.dock;
                 if(dock==0 || visitor.Diver.Health.IsDead)continue;
                 // A visiting diver returns to their own lodge when the owner leaves.
@@ -125,17 +222,19 @@ namespace BelowTheSurface.Multiplayer
                     if(!DockAt(visitor,visitor))SetSail(visitor);
                     nextHarbor=0;
                 }
+                else if(WithinLane(visitor))continue;
                 else if(visitor.Diver.Motor.IsSwimming || visitor.Diver.Motor.Aboard)
                 {
                     DockAt(visitor,host);
                     Tell(pair.Key,"Set Sail from the pier before diving.");
                 }
-                else if(CrewFor(visitor.Seat/Seats).mooredAt==0 && visitor.Diver.Profile.Boat.Uncrewed)
+                else if(CrewFor(visitor.Seat/Seats).mooredAt==0)
                     MoorFishingBoat(visitor);
             }
             if(Time.time<nextHarbor)return;
             nextHarbor=Time.time+.65f;
             front=WeatherTask(sea);
+            SurveyPetrel(sea);
             RadioWatch(sea);
             if(catalogSize<=0)catalogSize=items.Values.Count(v=>v && v.IsFish);
             if(raceKind>=0 && Time.time>=finishCup)SettleCup();
@@ -148,6 +247,24 @@ namespace BelowTheSurface.Multiplayer
                 var d=peer.Diver;
                 var p=d.Profile;
                 var h=p.Harbor;
+                if(h.Lab.Settle(h,Now,Resolve))
+                {
+                    if(h.tank.Count>0 || h.Lab.sanctuary?.Count>0 || h.Lab.cooldown>0)p.SaveHarbor();
+                }
+                p.FixedMarket=Race;
+                b.marketWindow=p.FixedMarket?0:Buyer.Rotation(Now);
+                if(!Race)
+                {
+                    AdvanceGalley(d,b,h,Now);
+                    if(b.dock!=0 && h.loft?.Mail(p.Expedition.voyages)==true)p.SaveHarbor();
+                    RefreshNooks(b);
+                    RefreshTable(b);
+                    CheckPack(peer,b);
+                    SampleApproach(peer,b);
+                    b.dressIndex=p.SuitIndex;
+                    b.dressLens=p.Optic;
+                    if(b.locker && !CanUseLocker(b,d.Body.position))b.locker=false;
+                }
                 b.name=d.Nickname;b.book=h;b.catalog=catalogSize;b.known=p.Journal.Count;
                 if(b.planted)SizePier(b,p.Boat);
                 b.eligible=p.StoryRewards || journal?.storyComplete==true || p.NextSuit==null || h.beyond;
@@ -174,6 +291,7 @@ namespace BelowTheSurface.Multiplayer
                 b.cup=raceKind;b.points=p.cupScore;b.entered=p.cupMode>=0;
                 b.remaining=Mathf.Max(0,Mathf.CeilToInt(finishCup-Time.time));
                 b.atSea=d.Motor.IsSwimming;
+                if(id==1 && p.Boat)WatchRoster(p.Boat,peers,out b.heads);
                 if(b.active>0)AdvanceSounding(peer);
                 if(!Race)FollowTag(id,peer);
                 berths[id]=b;
@@ -191,6 +309,7 @@ namespace BelowTheSurface.Multiplayer
                 foreach(var p in peers.Values)p.Harbor.sent.Remove(id);
                 BroadcastCard(id,new Berth{id=id,name=null});
             }
+            if(!Race)for(int slot=0;slot<=LastBoat;slot++)CountCourses(CrewFor(slot),Time.time);
             foreach(var card in berths.Values)BroadcastCard(card.id,card);
             if(server){HarborArt();WatchScenery(berths.Values.FirstOrDefault());}
         }
@@ -198,14 +317,17 @@ namespace BelowTheSurface.Multiplayer
         void BroadcastCard(int id,Berth card)
         {
             if(!server && peers.Count<2)return;
-            string packet=JsonUtility.ToJson(card);
-            string wire=null;
+            string self=null,shared=null,selfWire=null,sharedWire=null;
             foreach(var pair in peers)
             {
                 if(!server && pair.Value.Diver==local)continue;
+                bool own=pair.Key==id;
+                ref string packet=ref (own?ref self:ref shared);
+                packet??=card.Snapshot(own);
                 var sent=pair.Value.Harbor.sent;
                 if(sent.TryGetValue(id,out var previous) && packet==previous)continue;
                 sent[id]=packet;
+                ref string wire=ref (own?ref selfWire:ref sharedWire);
                 wire??=packet.Length>4500?"!"+ExpeditionArchive.Pack(packet):packet;
                 SendTo(pair.Key,new CoopState{type="harbor",feedback=wire});
             }
@@ -215,6 +337,11 @@ namespace BelowTheSurface.Multiplayer
             if(json.StartsWith("!",StringComparison.Ordinal))json=ExpeditionArchive.Decode(json.Substring(1),256*1024);
             var b=JsonUtility.FromJson<Berth>(json);
             if(string.IsNullOrEmpty(b.name)){berths.Remove(b.id);launches.Remove(b.id);return;}
+            // Inline serialization may give an empty class for a null reference.
+            // A closed expedition must clear both the model and its control state.
+            b.NormalizeExpedition();
+            if(berths.TryGetValue(b.id,out var priorCard) && priorCard.airship is { } route &&
+                route.Matches(b.pack) && priorCard.dock==b.dock)b.airship=route;
             b.book.Arrange();
             berths[b.id]=b;
             var crew=CrewFor(b.seat/Seats);
@@ -223,6 +350,10 @@ namespace BelowTheSurface.Multiplayer
             {
                 var p=local.Profile;
                 p.AtHarbor=b.dock!=0;
+                p.SyncLab(b.book.Lab);
+                p.marketReplica=b.book;
+                p.replicaWindow=b.marketWindow;
+                p.AtShipyard=()=>CanRefit(OwnBerth,local);
                 p.trial=(uint)b.trial<LegendHunt.All.Length;
                 p.trialHunt=p.trial?LegendHunt.All[b.trial]:null;
                 p.trialBits=b.seals;
@@ -234,25 +365,304 @@ namespace BelowTheSurface.Multiplayer
             else if(peers.ContainsKey(id))SendTo(id,new CoopState{type="harborNote",feedback=text});
         }
 
+        // Called only after the host has consumed the unique salvage, specimen or survey key.
+        bool RecordService(Diver d,int guild,string work)
+        {
+            if(Race || school.Replica || d.Profile.FixedMarket)return false;
+            d.Profile.Harbor.Service.Record(guild,work,Wreck?.sound);
+            return true;
+        }
+        string ServiceCredit(Diver d,int guild,string work)
+        {
+            if(!RecordService(d,guild,work))return "";
+            var crew=Wreck?.sound;
+            d.Profile.SaveHarbor();
+            if(crew!=null && peers.TryGetValue(1,out var owner) && owner.Diver!=d)SaveCut();
+            nextHarbor=0;
+            return "   ·   "+FieldService.Clubs[guild]+" +1";
+        }
+
         void HarborOrder(int id,Peer peer,CoopInput input)
         {
             var m=peer.Harbor;
             var b=m.card;
+            if(Training(b,AtMeet(b)) || peer.Diver.Motor.RaftSeat || input.slot==0 && (rescueBoat!=null || capsule!=null && capsule.Count>0))return;
             if(input.slot==15){DriveLaunch(id,b,input);return;}
             if(b.pilot && input.slot!=14)return;
             var d=peer.Diver;
             var p=d.Profile;
             var h=p.Harbor;
             int n=input.specimen;
-            bool atHome=b.dock==id && OnShore(b,d.Body.position);
+            bool atHome=AtHomePier(b,d.Body.position);
             bool safe=atHome || d.Motor.Aboard && !d.Motor.VisitingDeck;
-            if(Time.unscaledTime<m.orderAt || b.book!=h || d.Health.IsDead || d.Motor.Carried ||
+            // An escape room exit can immediately follow a switch. StageCommand
+            // still checks the peer, seat, room and revision on the host.
+            bool hatchExit=input.slot==119 && input.aquarium==7 && n==-2 && b.id==id && !Race;
+            if(!hatchExit && Time.unscaledTime<m.orderAt || b.book!=h || d.Health.IsDead || d.Motor.Carried ||
                 d.Motor.Carrying || d.Motor.Struggling || d.Motor.InGuardianAttack)return;
-            m.orderAt=Time.unscaledTime+.18f;
+            if(!hatchExit)m.orderAt=Time.unscaledTime+.18f;
             string result="Return to your deck or island first.";
+            if(input.slot is 2 or 3 or 16 or 17 or 18 or 19 or 20 || input.slot is >=21 and <=34)
+                h.Lab.Settle(h,Now,Resolve,true);
+            if(ReservedForMason(ActiveWatch,id) && input.slot is 43 or 44 or 45 or 50 or 51 or 63)
+            {Tell(id,"The rack line is still out.");return;}
             switch(input.slot)
             {
-                case 0 when !Race || n==id:
+                case 122 when !Race && atHome && b.id==id && input.aquarium==b.dock && n is >=0 and <3:
+                    if(WashFocus(b,d)!=n || !h.Cabinet.Beachcomb(n,berths[b.dock].book.poolStage,input.revision))return;
+                    p.SaveHarbor();
+                    result=PetrelCabinet.Names[n+3]+" found. Inspect the glass in Uncharted Waters.";
+                    break;
+                case 121 when !Race && (atHome || b.dock==0 && AtChartDesk(d)) && b.id==id:
+                    if(!StartPack(peer,b,input))return;
+                    result="Expedition deck updated.";break;
+                case 120 when !Race && atHome && b.id==id && input.revision==h.Offing.revision:
+                    if(!h.Offing.Save(h,n,b.routeSeed,input.identity))return;
+                    p.SaveHarbor();
+                    result="Side voyage logged. Personal best   ·   "+h.Offing.Best(n);break;
+                case 119 when !Race && b.id==id:
+                    if(!StageCommand(peer,b,input))return;
+                    result="Signal room   ·   "+(n==-2?"Left the table.":"Board changed.");
+                    break;
+                case 117 when !Race && b.id==id && atHome && input.aquarium is >=0 and <9 && n is >=0 and <162:
+                    if(input.aquarium==7)
+                    {
+                        if(!ArrangeNook(peer,b,n/27,n%27,input.revision,false))return;
+                        result="Nook arranged. The welcome lights are ready.";
+                    }
+                    else
+                    {
+                        if(h.Loft.revision!=input.revision)return;
+                        result=h.Loft.Dispatch(h,p.Expedition.voyages,input.aquarium,n%27,n/27);
+                        if(result==null){Tell(id,"Check your supplies and notes in the loft.");return;}
+                        p.SaveHarbor();
+                    }
+                    break;
+                case 118 when !Race && b.id==id && atHome && n is >=0 and <6:
+                    if(input.aquarium==0)
+                    {
+                        if(!InviteNook(b,n,input.revision))return;
+                        result=(b.nookInvites&(1<<n))!=0?"Nook opened to this guest.":"Invitation withdrawn.";
+                    }
+                    else if(input.aquarium==1 && ArrangeNook(peer,b,n,0,input.revision,true))result="Design archived.";
+                    else return;
+                    break;
+                case 116 when !Race && b.id==id && n is 0 or 1 && h.Crane.revision==input.revision:
+                    if((n==0?!safe:!AtBellControls(d)) || !h.Crane.File(n==1,input.identity,n==0?0:p.Boat.Bell.Depth))return;
+                    p.SaveHarbor();result=n==0?"Trial recorded. Lower the bell for a loaded run.":"Instrument basket secured.";break;
+                case >=110 and <=114 when !Race && b.id==id && atHome && h.Pilot.revision==input.revision:
+                    if(!h.Pilot.Alter(h,input.slot,n))return;
+                    p.SaveHarbor();result="Course plan saved.";break;
+                case 115 when !Race && b.id==id && atHome && h.Pilot.revision==input.revision && !d.Motor.IsSwimming:
+                    if(!ChannelStart(b,n)){Tell(id,"Check the fleet and channel clearance.");return;}
+                    result=PilotBook.Titles[n]+"   ·   Radio connected.";
+                    break;
+                case >=98 and <=102 when !Race && b.id==id && b.seat==0 && safe && p.Boat && input.aquarium==p.Boat.HullTier &&
+                    h.Rails.revision==input.revision && (atHome || p.Boat.AnchorDown>=1):
+                    if(!h.Rails.Fit(p.Boat.HullTier,input.slot,n))return;
+                    p.SaveHarbor();
+                    result=input.slot==100?"Favorite layout recorded.":"Rail fittings changed.";
+                    break;
+                case >=103 and <=109 when !Race && b.id==id && h.Rails.revision==input.revision:
+                    if(!SurveyTask(d,h.Rails,input.slot,n))
+                    {
+                        if(input.slot==103)Tell(id,"Anchor in open water at least eighteen metres deep.");
+                        return;
+                    }
+                    p.SaveHarbor();
+                    result=input.slot switch
+                    {
+                        103=>"Three probes deployed off the port side.",
+                        104=>$"Fix recorded   ·   {h.Rails.Survey.error:0.0} m off target.",
+                        105=>"Probe read. The chart now shows its drift.",
+                        106=>"Instrument recovered. Take it to the start buoy.",
+                        107=>"Capsule released.",
+                        108=>"Instrument returned. Your chart is ready.",
+                        _=>"Survey ended."
+                    };
+                    break;
+                case >=92 and <=97 when !Race && b.id==id && atHome && InsideHome(b,d.Body.position):
+                    var stock=h.Lab.sanctuary;
+                    if(stock==null || (uint)input.aquarium>=stock.Count ||
+                        !h.Lab.Rehearsal.Conduct(stock[input.aquarium],input.identity,input.slot-92,n,input.revision,FulmarLine.Clock))return;
+                    h.Lab.revision++;
+                    p.SaveHarbor();
+                    result=input.slot==96?"Site chosen. Use Release in Predators when ready.":"Rehearsal updated.";
+                    break;
+                case 90 or 91 when !Race && safe && b.id==id && h.Tackle.revision==input.revision:
+                    if(input.slot==90?!h.Tackle.Tie(n,input.aquarium):!h.Tackle.File(n,input.aquarium,input.identity))return;
+                    p.SaveHarbor();
+                    result=input.slot==90?"Rig stored and tied to your launch.":"Kelp run recorded.";
+                    break;
+                case 89 when !Race && b.id==id && h.Nacre.revision==input.revision:
+                    if(!h.Nacre.Apply(p,Resolve,n,input.aquarium,input.identity))return;
+                    p.SaveHarbor();
+                    result=n==3?"Shelter saved.":n==4?"Gallery lining updated.":"Five catches framed.";
+                    break;
+                case 88 when !Race && b.id==id && h.Passenger.revision==input.revision:
+                    if(!h.Passenger.Accept(n,input.aquarium))return;
+                    p.SaveHarbor();
+                    result=input.aquarium==0?"Shell study recorded.":"Back among the anemones.";
+                    break;
+                case >=82 and <=87 when !Race && atHome && b.id==id && input.aquarium is 0 or 1 && h.Yard.revision==input.revision:
+                    if(!h.Yard.At(input.aquarium).Act(input.aquarium,input.slot-82,n,FulmarLine.Clock))return;
+                    h.Yard.revision++;
+                    p.SaveHarbor();
+                    result=input.slot==84?"Cradle layout saved.":input.slot==86?"Fitting sealed.":"Dry dock updated.";
+                    break;
+                case >=79 and <=81 when !Race:
+                    result=ChangeTrip(b,d,input);
+                    if(result==null)return;
+                    break;
+                case 77 or 78 when !Race && h.Course.revision==input.revision:
+                    if(input.slot==77 && h.Course.Leave())result="Course left. The sealed bottle is safe.";
+                    else if(input.slot==78 && n==0 && h.Course.Keep())result="Favorite stored.";
+                    else if(input.slot==78 && n is >0 and <=BottleRoute.Limit && h.Course.Forget(n-1,input.aquarium))
+                        result="Removed from favorites. The recipe still works.";
+                    else return;
+                    p.SaveHarbor();
+                    break;
+                case 76 when !Race && b.id==id && (PersonalDesk(b,d.Body.position) ||
+                    (Wreck?.sound!=null && QuayFocus(d,Wreck.sound) is 31 or 32)):
+                    result=p.FitMeter(input.revision,false)??"Check the instrument rack.";
+                    break;
+                case 73 or 74 or 75 when b.id==id && PersonalDesk(b,d.Body.position):
+                    result=p.InstituteOrder(Wreck?.sound,input.slot,n,input.revision)??"The board changed. Review your service record.";
+                    break;
+                case 72 when !Race:
+                    result=LeavePart(id,d,input.revision);
+                    break;
+                case 40 when !Race:
+                    h.Pin(0);h.trackPetrel=!h.trackPetrel;
+                    if(h.trackPetrel)h.trackMorrow=h.trackReef=h.trackMine=false;
+                    result=h.trackPetrel?"Follow the Petrel bearing on your dive display.":"Petrel bearing hidden.";
+                    p.SaveHarbor();
+                    break;
+                // Tracing and fitting change only the caller's own gear. A shared crew has one lodge.
+                case 41 when !Race && atHome && CanStudy(b,d.Body.position):
+                    if(h.returnComputer)result="Return-air computer already fitted.";
+                    else if(n==1)
+                    {
+                        var opened=Wreck;
+                        if(!h.HasTracing(opened) || input.revision!=opened.revision || Time.time<openingUntil)return;
+                        h.returnPlan=true;
+                        p.SaveHarbor();
+                        result="Chart traced. Fit your return-air computer here for free.";
+                    }
+                    else if(n!=0)return;
+                    else if(!h.returnPlan)result="Recover the plan from the Petrel.";
+                    else
+                    {
+                        h.returnComputer=true;
+                        p.SaveHarbor();
+                        result="Fitted. Air estimates include a reserve. Check the route yourself.";
+                    }
+                    break;
+                case 42 when !Race && h.returnComputer:
+                    h.coil=!h.coil;
+                    p.SaveHarbor();
+                    result=h.coil?"Detector on. Dive near the Petrel with an empty hand.":"Detector stowed.";
+                    break;
+                case 68 when b.id==id && n is 0 or 1 && CanUseLocker(b,d.Body.position):
+                    b.locker=n==1;
+                    b.dressIndex=p.SuitIndex;
+                    b.dressLens=p.Optic;
+                    result=b.locker?"Locker open. Only one optic fits at a time.":"Locker shut.";
+                    break;
+                case 69 when b.id==id && b.locker && CanUseLocker(b,d.Body.position):
+                    result=input.revision==p.Optic && p.FitOwnedOptic(n)?(n==0?"Mount cleared.":OpticLabel(n)+" fitted."):"Check the current mount and your owned gear.";
+                    b.dressLens=p.Optic;
+                    break;
+                case 65 or 66 or 67 when !Race && atHome && InsideHome(b,d.Body.position):
+                    result=DrifterOrder(b,p,input);
+                    break;
+                case 63 when !Race && atHome && InsideHome(b,d.Body.position) && n is 1 or 2:
+                    result=p.RestoreHarbor(n,input.aquarium,input.revision);
+                    break;
+                case 64 when !Race && atHome && input.revision==b.tankRevision:
+                    result=p.MoveToGarden(n,input.identity,input.aquarium,Resolve);
+                    break;
+                case 62 when !Race && atHome && InsideHome(b,d.Body.position):
+                    b.icebox=n!=0;
+                    result=b.icebox?"Icebox open. Four chilled slots.":"Icebox closed.";
+                    break;
+                case >=56 and <=60 when !Race && atHome && InsideHome(b,d.Body.position):
+                    result=p.GalleyAction(input.slot,n,input.aquarium,input.identity,input.revision,Now,Resolve);
+                    if(input.slot is 56 or 57 or 58 or 60)b.icebox=true;
+                    AdvanceGalley(d,b,h,Now);
+                    break;
+                case 54 or 55 when !Race && atHome:
+                    result=ArrangeMuseum(id,d,b,input);
+                    break;
+                case 71 when !Race && Wreck?.morrow is {revision:>0}:
+                    h.Pin(0);h.trackMorrow=!h.trackMorrow;
+                    if(h.trackMorrow)h.trackPetrel=h.trackMine=h.trackReef=false;
+                    p.SaveHarbor();
+                    result=h.trackMorrow?"Morrow Cut   ·   Keep to the middle. Both ends are open.":"Morrow bearing hidden.";
+                    break;
+                case 70 when !Race && Wreck?.reef is {revision:>0}:
+                    h.Pin(0);h.trackReef=!h.trackReef;
+                    if(h.trackReef)h.trackMorrow=h.trackPetrel=h.trackMine=false;
+                    p.SaveHarbor();
+                    result=h.trackReef?"Look for a blue lamp at Harp Reef.":"Reef bearing hidden.";
+                    break;
+                case 53 when !Race && Wreck?.gannet is {revision:>0}:
+                    h.Pin(0);h.trackMine=!h.trackMine;
+                    if(h.trackMine)h.trackMorrow=h.trackReef=h.trackPetrel=false;
+                    p.SaveHarbor();
+                    result=h.trackMine?"Gannet Cut   ·   Enter at the twin lights.":"Mine bearing hidden.";
+                    break;
+                case 52 when !Race && atHome && CanStudy(b,d.Body.position) && p.Expedition.scooter:
+                    h.battery=HarborLog.FullBattery;
+                    m.chargeTime=0;
+                    p.SaveHarbor();
+                    result="Dock charger   /   90 seconds of thrust.";
+                    break;
+                case 50 or 51 when !Race && atHome && CanStudy(b,d.Body.position) && !b.lifting:
+                case >=43 and <=45 when !Race && atHome && CanStudy(b,d.Body.position):
+                    result=p.UsePart(input.slot,input.revision);
+                    break;
+                case 46 when !Race && atHome && id==1 && Wreck?.survey is PetrelSurvey area:
+                    if(courier!=0){result="Bring the cylinder outside before charting a new pass.";break;}
+                    if(area.depleted!=PetrelSurvey.Full || input.revision!=area.pass)result="Finish the current survey first.";
+                    else if(PetrelSurvey.Plot(Wreck,area.pass+1) is PetrelSurvey plots)
+                    {
+                        plots.heater=area.heater;
+                        plots.spring=area.spring;
+                        Wreck.survey=plots;
+                        if(Wreck.gannet is {revision:>0} mine)
+                        {
+                            mine.pass=plots.pass;
+                            mine.stage=0;
+                            mine.revision++;
+                        }
+                        p.SaveHarbor();
+                        result="Six fresh returns mapped around the wreck.";
+                    }
+                    else result="No clear ground in this pass.";
+                    break;
+                case 47 when !Race && atHome && CanStudy(b,d.Body.position):
+                    result="Only pieces in your collection fit this mount.";
+                    if(h.Cabinet.Mount(n,input.revision))
+                    {
+                        result=h.Cabinet.installed==7?"Lantern pike complete. Open your case to inspect it.":"Seated "+PetrelCabinet.Names[n]+" in the cradle.";
+                        p.SaveHarbor();
+                    }
+                    break;
+                case 48 when !Race && atHome && CanStudy(b,d.Body.position):
+                    result="Check the glass and review the arrangement again.";
+                    if(h.Cabinet.Arrange(n,input.revision))
+                    {
+                        result=n==0?"Glass returned to your collection.":"Set "+PetrelCabinet.Patterns[n-1]+" on display.";
+                        p.SaveHarbor();
+                    }
+                    break;
+                case 49 when !Race && h.returnComputer && b.reserve<=0 && input.revision==b.canRevision:
+                    b.staging=!b.staging;
+                    b.canRevision++;
+                    result=b.staging?"Aim at clear sand with 70 air. Placing a cache shares 40 units.":"Cache stowed.";
+                    break;
+                case 0 when n==id:
                     if(!peers.TryGetValue(n,out var host) || !host.Harbor.arrived)break;
                     if(d.Motor.IsSwimming || d.Motor.Climbing || (!safe && b.dock==0))
                     {result="Board your boat before returning to harbor.";break;}
@@ -264,7 +674,27 @@ namespace BelowTheSurface.Multiplayer
                 case 1 when b.dock!=0 && !d.Motor.IsSwimming && !d.Motor.Climbing:
                     result=BoardAtPier(peer);
                     break;
-                case 16 when atHome:
+                case 25:result=ClipPredator(d,id,n);break;
+                case 24:result=RecoverRescue(d,n);break;
+                case 26 when safe && (n!=2 || InsideHome(b,d.Body.position)):
+                case >=28 and <=34 when atHome && InsideHome(b,d.Body.position):
+                case 27 when atHome && CanStudy(b,d.Body.position):
+                case >=21 and <=23 when atHome && CanStudy(b,d.Body.position):
+                    if(input.revision!=h.Lab.revision){result="The lab changed. Check the latest figures.";break;}
+                    int studiesBefore=h.Lab.studies,releasedBefore=h.Lab.conservation;
+                    result=p.ResearchOrder(input.slot,n,Resolve,input.aquarium);
+                    if(!Race && h.Lab.studies>studiesBefore)
+                    {
+                        if(h.Service.Specialty(b.duty)==3){h.Lab.Earn(1);result+="   ·   Naturalist +1 RP";}
+                        result+=ServiceCredit(d,2,"Recorded live specimen");
+                    }
+                    else if(!Race && h.Lab.conservation>releasedBefore)
+                        result+=ServiceCredit(d,2,"Released giant");
+                    if(input.slot is 30 or 31)b.tankRevision++;
+                    h.Lab.revision++;
+                    p.SaveHarbor();
+                    break;
+                case 16 when atHome && b.planted:
                     result=UpgradeHouse(b,peer,n);
                     break;
                 case 2 when safe:
@@ -282,6 +712,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     int index=h.tank.FindIndex(e=>e.fish.exhibitId==n);
                     if(index<0 || input.revision!=b.tankRevision){result="That exhibit has changed.";break;}
+                    if(h.Lab.Nursing(n)){result="Finish the nursery cycle before retrieval.";break;}
                     bool replica=h.tank[index].replica;
                     var species=Resolve(h.tank[index].species);
                     result=!species?"Species unavailable. Your catch is still saved.":
@@ -356,7 +787,7 @@ namespace BelowTheSurface.Multiplayer
             if(input.slot is 4 or 5 or 6 or 7)p.SaveHarbor();
             b.revision++;
             // A lease on a selected inventory slot expires after any exhibit command.
-            if(input.slot is 2 or 3 or 17 or 18 or 19 or 20)b.tankRevision++;
+            if(input.slot is 2 or 3 or 17 or 18 or 19 or 20 or 64)b.tankRevision++;
             nextHarbor=0;
             Tell(id,result);
         }
@@ -386,6 +817,7 @@ namespace BelowTheSurface.Multiplayer
         {
             if(Seafloor.Height(q)>q.y-5 || sea.ReefAt(q,14,out _))return false;
             if(sea.ReefAt(q+rotation*Vector3.forward*9,29,out _))return false;
+            if(Wreck?.sound is {revision:>0} region && SeaRange(q,region.quay)<54)return false;
             if(berths.Values.Any(x=>x.planted && Vector3.Distance(x.coast,q)<74) ||
                 peers.Values.Any(x=>Vector3.Distance(x.Diver.Profile.Boat.transform.position,q)<28))return false;
             bool bad=false;

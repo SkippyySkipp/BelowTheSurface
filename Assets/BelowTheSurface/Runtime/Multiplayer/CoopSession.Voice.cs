@@ -222,6 +222,14 @@ namespace BelowTheSurface.Multiplayer
             ClearAttacks();
             EndSignal(false);
             ClearTransmission();
+            dialogue.Release();
+            ResetPartners();
+            ScuttleMarket();
+            ReleaseTideVault();
+            lanternRun.Release();
+            EndTrials();
+            ClearGuillemot();
+            RetireReserves();
             StopCapture();
             foreach (var peer in peers.Values) peer.Diver.Speech?.Release();
             foreach (var diver in avatars.Values) diver.Speech?.Release();

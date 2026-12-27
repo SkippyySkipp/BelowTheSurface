@@ -94,6 +94,25 @@ namespace BelowTheSurface.Boats
             return false;
         }
 
+        internal static bool AirAbove(Vector3 world,int seat,out Vector3 point)
+        {
+            point=default;
+            foreach(var bell in cabins)
+            {
+                if(!bell.Ready || !bell.model || seat<=0 || bell.Lock.owner!=seat)continue;
+                var t=bell.model.transform;
+                var p=t.InverseTransformPoint(world);
+                // A refilling chamber may still contain a thin layer of
+                // air. It can vanish before the diver reaches that height.
+                if(!CabinLock.InLock(p) || bell.Lock.Surface>.75f || bell.Lock.pump>0 ||
+                    bell.Lock.outer>0 || bell.Lock.closing || p.y>bell.Lock.Surface)continue;
+                p.y=bell.Lock.Surface+.16f;
+                point=t.TransformPoint(p);
+                return IsDry(bell,point);
+            }
+            return false;
+        }
+
         internal static bool Dry(Vector3 world)
         {
             foreach (var cabin in cabins)

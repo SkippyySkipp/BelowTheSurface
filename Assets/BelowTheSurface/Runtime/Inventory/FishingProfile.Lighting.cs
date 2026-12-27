@@ -72,6 +72,15 @@ namespace BelowTheSurface.Inventory
             else EquipmentAction(action, slot);
         }
 
+        // The boat shop and the home stand share one mutually exclusive mount.
+        internal bool FitOwnedOptic(int slot)
+        {
+            if(OnlineCargo!=null || health.IsDead || !motor.enabled || Optic==slot || slot!=0 && !OwnsOptic(slot))return false;
+            ReceiveOptic(slot,false);
+            Save();
+            Sold?.Invoke();
+            return true;
+        }
         private bool EquipmentAction(string action, int slot)
         {
             if (OnlineCargo != null || health.IsDead || !motor.enabled) return false;
@@ -204,9 +213,7 @@ namespace BelowTheSurface.Inventory
                     SetOptics(LampLevel, -slot, slot, false);
                     break;
                 case "equipOptic":
-                    if (Optic == slot || slot != 0 && !OwnsOptic(slot)) return false;
-                    ReceiveOptic(slot, false);
-                    break;
+                    return FitOwnedOptic(slot);
                 default: return false;
             }
             Save();

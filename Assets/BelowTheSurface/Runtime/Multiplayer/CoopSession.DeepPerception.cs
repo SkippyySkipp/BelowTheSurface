@@ -115,9 +115,11 @@ namespace BelowTheSurface.Multiplayer
             var wave=scanning ? new Vector4(scanRange*Clamp01(age/1.43f),scanRange,
                 1-SmoothStep(0,1,InverseLerp(1.68f,3.25f,age)),1) : Vector4.zero;
             Shader.SetGlobalVector(EchoWave,wave);
+            float ghost=Peripheral(local,quiet && wet && !Race,steady,now,dt);
             if(anglerScare) anglerScare.Perception=new Vector4(panic,steady?0:1,
-                p.Jammed?InverseLerp(0,disruptionSeconds,p.empUntil-now):0,0);
-            if(!wet || !quiet || p.Jammed || p.OverLimit || p.PredatorNearby || moonListening || local.alarm!=0) return;
+                p.Jammed?InverseLerp(0,disruptionSeconds,p.empUntil-now):0,ghost);
+            if(AtWatch || rimAt>=0 || Interrupted || InCut || local.Vitals.OxygenNormalized<.29f || LocalTide.Active(TideClock) ||
+                !wet || !quiet || p.Jammed || p.OverLimit || p.PredatorNearby || moonListening || local.alarm!=0) return;
             if(panic>.32f && now>=whisperAt)
             {
                 DiveAudio.Play("Whisper",Lerp(.12f,.31f,panic),eye.position-eye.forward+eye.right*(impressions.Next(2)==1?1:-1));

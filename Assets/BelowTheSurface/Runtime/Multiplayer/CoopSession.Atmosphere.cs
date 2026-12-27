@@ -23,6 +23,8 @@ namespace BelowTheSurface.Multiplayer
 
         void ClearAtmosphere()
         {
+            EndRim();
+            EndWatchView(true);
             if (moonListening) EndMoon();
             if (afterimage) Destroy(afterimage.gameObject);
             apparition?.Dispose();
@@ -42,6 +44,7 @@ namespace BelowTheSurface.Multiplayer
             if(local==null || !local.Profile || !local.Profile.Boat || !ocean || !ocean.HasFloor)
             {
                 if(moonListening) EndMoon();
+                EndRim();
                 return;
             }
             var p=local.Profile;
@@ -50,19 +53,20 @@ namespace BelowTheSurface.Multiplayer
             float now=Time.time;
             float dt=Min(.15f,Time.deltaTime);
             var route=school.Replica ? world?.migration ?? default : migration;
-            bool busy=p.PredatorNearby || !string.IsNullOrEmpty(route.id) || local.Health.IsDead ||
+            bool busy=Interrupted || AtWatch || InCut || LocalTide.Active(TideClock) || p.PredatorNearby || !string.IsNullOrEmpty(route.id) || local.Health.IsDead ||
                 local.Health.Critical || local.Motor.Pulling || local.Motor.Carrying || local.Motor.Carried;
             p.DepthEcho=false;
             p.StrangeEcho=null;
             p.VoidWeight=0;
-            if(busy || p.Learning || !p.GuideReady)
+            if(busy || p.Learning || !p.GuideReady || wet && local.Vitals.OxygenNormalized<.29f)
             {
-                quietUntil=now+6;
+                if(busy || p.Learning || !p.GuideReady)quietUntil=now+6;
                 if(apparition!=null) EndSign();
             }
             if(!local.Motor.enabled || local.Health.IsDead)
             {
                 if(moonListening) EndMoon();
+                EndRim();
                 return;
             }
             if(wet && !wasDiving)
@@ -81,7 +85,12 @@ namespace BelowTheSurface.Multiplayer
             bool available=calm && !local.Motor.MenuOpen && !local.Inventory.IsOpen && !panel;
             ListenForMoon(eye,available && wet && depth>=3 && awakeFor>=4 && apparition==null &&
                 p.PressureDepth<=p.DepthLimit,dt);
-            if(!available || moonListening)return;
+            bool quietDive=available && !Race && wet && !moonListening && !OceanRenderer.BloodMoon &&
+                !OceanRenderer.Gale && !local.Motor.Struggling && !local.Motor.Hooked && local.alarm==0 &&
+                !p.OverLimit && !p.Jammed && !p.AtHarbor && !Boats.DivingBell.Sheltered(eye.position) &&
+                apparition==null && landmark==null && OceanRenderer.Pocket(eye.position)==0;
+            if(rimAt>=0 && ListenAtRim(eye,quietDive,now))return;
+            if(!available || moonListening || now<quietUntil || wet && local.Vitals.OxygenNormalized<.29f)return;
 
             if(apparition!=null)
             {
@@ -89,6 +98,15 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             if(now<nextSign || now<soundAfter) return;
+            if(quietDive && now>=nextKnock && depth>5 && awakeFor>16 && local.Vitals.OxygenNormalized>.5f)
+            {
+                nextKnock=now+Between(57,94);
+                if(Alone(eye) && impressions.NextDouble()<.32)
+                {
+                    StartRim(eye,now);
+                    return;
+                }
+            }
             if(local.Motor.OnDeck && stage>=1 && !answered && now>nextKnock && p.Boat.AnchorDown>=1)
             {
                 DiveAudio.Play("KeelKnock",.62f,p.Boat.transform.position-Vector3.up);
@@ -140,7 +158,6 @@ namespace BelowTheSurface.Multiplayer
         OceanSign ChooseSign(int stage,float depth)
         {
             var p=local.Profile;
-            if(stage>=1 && depth<25 && impressions.NextDouble()<.22)return OceanSign.Keel;
             if(stage>=4 && depth>=290 && impressions.NextDouble()<.029)return OceanSign.Unnamed;
             if(stage>=1 && depth>35 && impressions.NextDouble()<.29)return OceanSign.Brood;
             if(stage>=3 && (school.Replica ? avatars.Count : peers.Count-1)>0 && impressions.NextDouble()<.24)

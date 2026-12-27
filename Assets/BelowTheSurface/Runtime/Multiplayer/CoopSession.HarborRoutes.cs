@@ -147,7 +147,9 @@ namespace BelowTheSurface.Multiplayer
             if(b.node==4)
             {
                 h.openings++;
+                h.fourthStop=b.goal;
                 message="The drowned city answers. Keeper of the Signal is yours.";
+                if(Wreck!=null && ChartCove(b,p,Wreck,b.goal))message+="   ·   New cove in K.";
             }
             p.PearlReward(b.node==4?25000:750+b.active*175);
             if(b.node<3 || b.node==3 && h.pages==127)

@@ -77,7 +77,7 @@ namespace BelowTheSurface.Ocean
                 impact = Mathf.MoveTowards(impact,0,Time.deltaTime*speed);
             }
             if (darkness <= 0 && impact <= 0 && blackout <= 0 && LunarDread<=0 &&
-                Perception.x<=0 && Perception.z<=0) return;
+                Perception.x<=0 && Perception.z<=0 && Perception.w<=0) return;
             veil.SetVector("_Perception",Perception);
             veil.SetFloat("_Dread",LunarDread);
             veil.SetFloat("_Blackout",Mathf.SmoothStep(0,1,blackout/1.1f));

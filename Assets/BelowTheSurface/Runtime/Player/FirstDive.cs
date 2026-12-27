@@ -192,7 +192,7 @@ namespace BelowTheSurface.Player
             counter = boarding ? "2 / 2" : "1 / 2";
             copy = !boarding ? "Use [WASD] to follow the marker to the end of the pier." :
                 action == "Set Sail" || action == "Join Crew" ?
-                    $"Press [{interact}] to {action.ToLowerInvariant()}. Once aboard, hold [K] to return home." :
+                    $"Press [{interact}] to {action.ToLowerInvariant()}. Tap [K] for Go to House or hold [K] to return." :
                     $"Press [{interact}] to reach your boat’s pier. Follow the marker there to set sail.";
             if (!camera) camera = Camera.main;
             Pin(pier,boardingPoint);
@@ -345,7 +345,7 @@ namespace BelowTheSurface.Player
             copy = step switch {
                 Lesson.Walk => "Use [WASD] to walk to the marker.",
                 Lesson.Anchor => "Hold [E] at the marker to lower the anchor.",
-                Lesson.Rope => "Press [T] at the marker to put on your rope. Hold [K] on your boat to return home.",
+                Lesson.Rope => "Press [T] at the marker to put on your rope. On deck, tap [K] and choose Go to House.",
                 Lesson.Swim => "Jump into the water. Hold [Space] to swim up.",
                 Lesson.Depth => $"{Net(bag)}. Hold [Shift] to dive to 5 m or deeper.",
                 Lesson.Fish when !vitals.HeadUnderwater => "Dive below the surface with [Shift]. Look around for a fish.",
@@ -356,7 +356,7 @@ namespace BelowTheSurface.Player
                 Lesson.Sell when lost => $"No fish to sell yet. Dive back in. {Net(bag)}. Aim and tap [{interact}].",
                 Lesson.Sell => $"Press [{interact}] at the market and sell a fish. Choose Keep for catches you want in your aquarium.",
                 Lesson.Gear => $"Browse the shop [{interact}]. A bigger pack lets you bring more fish back.",
-                _ => $"Press [{journal}] to see your fish and goals. Hold [K] on your boat to visit your house."
+                _ => $"Press [{journal}] to see your fish and goals. Back home, use the desk for boat upgrades and research."
             };
         }
 

@@ -31,7 +31,17 @@ namespace BelowTheSurface.Inventory
         private readonly List<ItemDefinition> species = new();
         private readonly List<(int slot, int index, ItemDefinition item, FishCatch fish)> catches = new();
         private float marketNoticeUntil;
-        private string marketNotice;
+        private string marketNotice,bulkQuote;
+        readonly Dictionary<int,string> visibleQuotes=new();
+        private Buyer displayedBuyer;
+        bool DemandChanged
+        {
+            get
+            {
+                var bid=profile.Bid;
+                return displayedBuyer.revision!=bid.revision || displayedBuyer.window!=bid.window || displayedBuyer.remaining!=bid.remaining;
+            }
+        }
         private enum Section { DiveGear, Suits, Vacuum, BoatGear, Hull, Food, Field, Deposit, Withdraw, Brew, Craft, Treasures }
         private Section section;
         private FishingProfile.Station station;
@@ -54,16 +64,42 @@ namespace BelowTheSurface.Inventory
         public bool Open { get; private set; }
         public bool CanTrade => profile.AtStation;
         private TreasureChart chart;
-        private bool showingMap;
-        private bool HasMap=>OceanRenderer.Active && OceanRenderer.Active.HasFloor && profile.ChartActive(OceanRenderer.Active.FloorSeed);
+        private bool showingMap,petrelFirst;
+        private bool BothCharts=>ChestChart && profile.PetrelTarget?.Invoke()!=null;
+        private void CycleCharts()
+        {
+            if(!showingMap || !BothCharts)return;
+            petrelFirst=!petrelFirst;
+            Refresh();
+        }
+        private bool ChestChart=>OceanRenderer.Active && OceanRenderer.Active.HasFloor && profile.ChartActive(OceanRenderer.Active.FloorSeed);
+        private bool HasMap=>ChestChart || profile.PetrelTarget?.Invoke()!=null;
         private bool showingSites, showingGiants, showingHunts, showingClues;
         private readonly List<(string site, string name, string text)> evidence=new();
         private int totalClues;
+        private UI.Image frame17;
+        private bool darkroom;
+        int CutEvidence=>(profile.marketReplica??profile.Harbor).morrowRecords&7;
+        HarborLog ArchiveBook=>profile.marketReplica??profile.Harbor;
+        bool HasRelief=>ArchiveBook.rubbings!=0;
+        int CutCount=>HarborLog.Bits(CutEvidence)+(HasRelief?1:0)+(ArchiveBook.sounding==127?1:0);
+        int PlateAt(int index)
+        {
+            if(index<0)return -1;
+            if(ArchiveBook.sounding==127 && index--==0)return 4;
+            if(HasRelief && index--==0)return 3;
+            for(int n=2;n>=0;n--)if((CutEvidence&(1<<n))!=0 && index--==0)return n;
+            return -1;
+        }
+        private System.Action<int> replayStory;
+        private readonly List<int> storyTiers=new();
 
-        internal void SetStoryClues(Multiplayer.CoopSession.SignalScript story, Multiplayer.CoopSession.Journal journal)
+        internal void SetStoryClues(Multiplayer.CoopSession.SignalScript story, Multiplayer.CoopSession.Journal journal,System.Action<int> replay=null)
         {
             totalClues=0;
+            replayStory=replay;
             evidence.Clear();
+            storyTiers.Clear();
             foreach(var scene in story.scenes)
             {
                 if(scene.clues==null)continue;
@@ -72,6 +108,14 @@ namespace BelowTheSurface.Inventory
                 for(int i=0;i<found;i++)
                     evidence.Add((scene.site,scene.clues[i].name,scene.clues[i].text));
             }
+            totalClues++;
+            evidence.Add(("Meridian","Practice knot   ·   "+HarborLog.Bits(journal.regatta&7)+"/3",journal.Hint));
+            if(journal.recordings!=null)
+                foreach(var f in story.fragments)if(journal.recordings.Contains(f.tier))
+                {
+                    storyTiers.Add(f.tier);
+                    evidence.Add(("Tier "+f.tier,"Dad   /   Log",f.text));
+                }
             if(Open && !market && showingClues)RefreshJournal();
         }
         private ColossusCatalog giants;
@@ -235,9 +279,11 @@ namespace BelowTheSurface.Inventory
                 int index = journalTabs.Count;
                 var tab = new UI.Button(() =>
                 {
+                    if(index==6 && showingMap && BothCharts){CycleCharts();return;}
                     showingSites = index == 2;
                     showingGiants = index == 3;
                     showingHunts = index == 4;
+                    darkroom=false;
                     showingClues = index == 5;
                     showingMap = index == 6;
                     caughtOnly = index == 1;
@@ -251,6 +297,14 @@ namespace BelowTheSurface.Inventory
             var items = Find<UI.VisualElement>("items");
             chart=new TreasureChart();
             items.parent.Add(chart);
+            chart.RegisterCallback<UI.ClickEvent>(_=>CycleCharts());
+            frame17=new UI.Image{scaleMode=ScaleMode.ScaleToFit};
+            frame17.style.height=340;
+            frame17.style.marginLeft=12;
+            frame17.style.marginRight=12;
+            frame17.RegisterCallback<UI.ClickEvent>(_=>{darkroom=false;Refresh();});
+            items.parent.Add(frame17);
+            Visible(frame17,false);
             Visible(chart,false);
             listings = new StationRow[rows.Length];
             for (int i = 0; i < listings.Length; i++)
@@ -258,7 +312,14 @@ namespace BelowTheSurface.Inventory
                 int row = i;
                 listings[i] = new StationRow(items, () =>
                 {
-                    if (!market) return;
+                    if (!market)
+                    {
+                        int entry=page*listings.Length+row;
+                        if(showingClues && PlateAt(entry)==2){darkroom=true;Refresh();return;}
+                        int log=storyTiers.Count-1-entry+CutCount;
+                        if(showingClues && (uint)log<storyTiers.Count)replayStory?.Invoke(storyTiers[log]);
+                        return;
+                    }
                     if (StorageOpen && section == Section.Brew) CargoAction("brew",row);
                     else if (StorageOpen && section == Section.Craft) CargoAction("craft",page*listings.Length+row);
                     else if (StorageOpen && section != Section.Treasures) Transfer(row);
@@ -1049,7 +1110,7 @@ namespace BelowTheSurface.Inventory
                 if (t >= 1) xp.gameObject.SetActive(false);
             }
             UpdateSigns();
-            if (Open && (!motor.enabled || (market && !profile.Near(station)))) Close();
+            if (Open && (!motor.enabled || (shipyard ? !profile.CanRefit : market && !profile.Near(station)))) Close();
             if (Open && ShopOpen && deck && page == 1 && Time.unscaledTime >= nextBellReadout)
             {
                 nextBellReadout = Time.unscaledTime + .2f;
@@ -1060,7 +1121,7 @@ namespace BelowTheSurface.Inventory
                 RefreshSuitRequirement();
             if (Open && market && (shownRevision != StorageRevision ||
                 !ShopOpen && !StorageOpen && marketNotice!=null && Time.unscaledTime>=marketNoticeUntil ||
-                !ShopOpen && !StorageOpen && marketWeather != WeatherFlags))
+                !ShopOpen && !StorageOpen && (marketWeather != WeatherFlags || DemandChanged)))
                 Refresh();
             if (Open && !market && marketWeather != WeatherFlags)
             {
@@ -1150,9 +1211,16 @@ namespace BelowTheSurface.Inventory
         private float nextRegion;
         private string DiveRegion()
         {
+            if (motor.IsSwimming && WinterLead.Guide(motor.View) is string ice)
+            {
+                if(!profile.Jammed && vitals.HeadUnderwater && WinterLead.Overhead(motor.View.position) &&
+                    profile.IceBearing?.Invoke() is string path)return path;
+                return ice;
+            }
             if (profile.Jammed) return "Gear restarting";
             if (profile.StrangeEcho!=null) return profile.StrangeEcho;
             if (profile.TideReading!=null) return profile.TideReading;
+            if(profile.VaultBearing?.Invoke() is string reading)return reading;
             if (motor.Aboard && profile.TryPassage(out var site, out int distance) && distance<=FishingProfile.DropLead)
             {
                 float floor = site.y - Seafloor.Height(site);
@@ -1166,12 +1234,17 @@ namespace BelowTheSurface.Inventory
             return OceanRenderer.Gale ? OceanRenderer.Active.StormTitle + "   ·   " + heading : heading;
         }
 
-        public void Show(bool sell)
+        private bool shipyard;
+        public void Show(bool sell) => ShowStation(sell,false);
+        internal void ShowShipyard() => ShowStation(true,true);
+        private void ShowStation(bool sell,bool refit)
         {
-            if ((sell && !CanTrade) || (!stationMenu && !CreateStationMenu())) return;
+            if ((refit ? !profile.CanRefit : sell && !CanTrade) || (!stationMenu && !CreateStationMenu())) return;
+            shipyard=refit;
             if (inventory.IsOpen) inventory.SetOpen(false);
             Open = true;
             market = sell;
+            darkroom=false;
             if (!sell) profile.GuideRequest(FishingProfile.Lesson.Journal);
             else if (profile.Focus == FishingProfile.Station.Gear) profile.GuideRequest(FishingProfile.Lesson.Gear);
             inventory.MenuOpen = true;
@@ -1189,13 +1262,13 @@ namespace BelowTheSurface.Inventory
             if(ranks) profile.GuideRequest(FishingProfile.Lesson.Ranks);
             view.EnableInClassList("journal", !sell);
             marketNotice=null;
-            if(sell)station=profile.Focus;
+            if(sell)station=refit?FishingProfile.Station.Gear:profile.Focus;
             bool selling=sell && station==FishingProfile.Station.Market;
             view.EnableInClassList("fish-market",selling);
             Visible(Find<UI.Button>("keep-all"),selling);
-            view.EnableInClassList("outfitter", sell && profile.Focus == FishingProfile.Station.Gear);
+            view.EnableInClassList("outfitter", ShopOpen);
             if(!HasMap)showingMap=false;
-            for(int i=0;i<journalTabs.Count;i++) Visible(journalTabs[i],!sell && (i!=5 || totalClues>0) && (i!=6 || HasMap));
+            for(int i=0;i<journalTabs.Count;i++) Visible(journalTabs[i],!sell && (i!=5 || totalClues>0 || CutCount>0) && (i!=6 || HasMap));
             foreach (var row in listings)
             {
                 Visible(row.action, sell);
@@ -1204,7 +1277,8 @@ namespace BelowTheSurface.Inventory
             }
             if (sell)
             {
-                section = StorageOpen ? Section.Withdraw : Section.DiveGear;
+                section = refit ? Section.Hull : StorageOpen ? Section.Withdraw : Section.DiveGear;
+                if(refit)page=Mathf.Min(Boats.BoatPrefab.HullCount-1,profile.Boat.HullTier);
                 Caption("heading").text = ShopOpen ? "UPGRADE <color=#FFC375>SHOP</color>" :
                     StorageOpen ? "BOAT <color=#FFC375>STORAGE</color>" : "FISH <color=#FFC375>MARKET</color>";
                 Caption("left-key").text = ShopOpen ? "DIVER LEVEL" : StorageOpen ? "VACUUM" : "FISH IN PACK";
@@ -1213,7 +1287,7 @@ namespace BelowTheSurface.Inventory
                 Visible(Find<UI.VisualElement>("totals"), !ShopOpen && !StorageOpen);
                 Visible(Find<UI.Button>("sell-all"), !ShopOpen && !StorageOpen);
                 for (int i = 0; i < tabs.Count; i++)
-                    Visible(tabs[i], StorageOpen ? i >= (int)Section.Deposit : i < (int)Section.Deposit);
+                    Visible(tabs[i], refit ? i==(int)Section.Hull : StorageOpen ? i >= (int)Section.Deposit : i < (int)Section.Deposit);
             }
             else
             {
@@ -1275,16 +1349,24 @@ namespace BelowTheSurface.Inventory
 
         private void Sell(int row)
         {
-            if(!market || ShopOpen || StorageOpen || shownRevision!=StorageRevision)return;
+            if(!market || ShopOpen || StorageOpen)return;
             int n=page*listings.Length+row;
-            if(row>=0 && !CurrentCatch(n))return;
-            int slot=row<0?-1:catches[n].slot;
-            int index=row<0?-1:catches[n].index;
-            marketNotice=null;
-            if(profile.OnlineSell!=null){profile.OnlineSell(slot,index);return;}
-            if(slot==FishingProfile.HoldSlot)profile.SellStored(index);
-            else if(slot<0)profile.Sell();
-            else profile.Sell(inventory.Slots[slot],index);
+            string expected=row<0?bulkQuote:visibleQuotes.TryGetValue(n,out string one)?one:null;
+            bool valid=!DemandChanged && !string.IsNullOrEmpty(expected) && shownRevision==StorageRevision;
+            if(row<0)
+            {
+                for(int j=0;valid && j<catches.Count;j++)valid=CurrentCatch(j);
+            }
+            else valid&=CurrentCatch(n);
+            if(valid)
+            {
+                int slot=row<0?-1:catches[n].slot;
+                int index=row<0?-1:catches[n].index;
+                marketNotice=null;
+                if(profile.OnlineSell!=null){profile.OnlineSell(slot,index,expected);return;}
+                valid=profile.SettleQuote(slot,index,expected)>0;
+            }
+            if(!valid)ShowPurchaseFeedback("Quote refreshed. Review the catch and price before selling.");
             Refresh();
         }
 
@@ -1313,6 +1395,7 @@ namespace BelowTheSurface.Inventory
         private void Refresh()
         {
             Visible(chart,false);
+            Visible(frame17,false);
             Visible(Find<UI.Button>("drives"),ShopOpen && deck && page!=DrivePage);
             if (!market) { if (Open) RefreshJournal(); return; }
             shownRevision = StorageRevision;
@@ -1384,7 +1467,7 @@ namespace BelowTheSurface.Inventory
             var finds=FishingProfile.Treasures;
             ShowPage(finds.Length,"");
             note.text = e.hoards>=finds.Length ? "You found all the treasures! Chests still give money and plants." :
-                HasMap ? "Open the map in your journal [J] and follow it to the next treasure." :
+                ChestChart ? "Open the map in your journal [J] and follow it to the next treasure." :
                 "Beat the guards. Find the map upstairs. Each chest gives a prize.";
             for(int i=0;i<listings.Length;i++)
             {
@@ -1453,7 +1536,11 @@ namespace BelowTheSurface.Inventory
         private void RefreshMarket()
         {
             catches.Clear();
-            int total = 0;
+            visibleQuotes.Clear();
+            displayedBuyer=profile.Bid;
+            var quote=profile.Quote(-1,-1);
+            bulkQuote=quote.ticket;
+            int chill=profile.Boat.ChillLevel;
             for(int k=0;k<inventory.Slots.Count;k++)
             {
                 var slot=inventory.Slots[k];
@@ -1461,7 +1548,7 @@ namespace BelowTheSurface.Inventory
                 {
                     var fish=slot.Catches[j];
                     catches.Add((k,j,slot.Item,fish));
-                    total+=fish.SalePrice;
+
                 }
             }
             int packCount=catches.Count;
@@ -1472,20 +1559,21 @@ namespace BelowTheSurface.Inventory
                 if(item && item.IsFish && hold[j].fish.SalePrice>0)
                     catches.Add((FishingProfile.HoldSlot,j,item,hold[j].fish));
             }
-            int stored=profile.Boat.ChilledValue(profile.CargoValue);
+            long stored=quote.Chilled(chill);
             Caption("left-value").text = $"{packCount} / {inventory.FishCapacity}";
-            Caption("pack-value").text = $"Backpack   <b>${total:N0}</b>";
+            Caption("pack-value").text = $"Backpack   <b>${quote.packValue:N0}</b>";
             Caption("hold-value").text = $"Boat storage   <b>${stored:N0}</b>";
             Find<UI.Button>("keep-all").SetEnabled(catches.Count>0);
             var all = Find<UI.Button>("sell-all");
-            all.SetEnabled(catches.Count > 0 || stored > 0);
-            all.text = $"Sell All    ${total + stored:N0}";
+            all.SetEnabled(bulkQuote!=null);
+            all.text = $"Sell All    ${quote.Total(chill):N0}";
             ShowPage(catches.Count, stored > 0 ? "Use Sell All to sell older, unlisted catches." :
                 "No fish for sale. Kept fish are safe in your collection.");
             marketWeather = WeatherFlags;
             if(Time.unscaledTime>=marketNoticeUntil)marketNotice=null;
-            note.text = marketNotice ?? ("Keep All sends every catch home. Sell All only sells fish in your pack and boat." +
-                (profile.ShowOrders ? "\n"+profile.OrderNote : ""));
+            string extras=quote.bonus>0?$"   /   Bulk bonus +${quote.bonus:N0}":"";
+            note.text=marketNotice??(quote.invalid?"Repeated specimen ID. Sale paused to protect your collection.":
+                displayedBuyer.Notice+extras+(profile.ShowOrders?"\n"+profile.OrderNote:""));
             note.EnableInClassList("feedback",marketNotice!=null);
             for(int j=0;j<listings.Length;j++)
             {
@@ -1493,11 +1581,16 @@ namespace BelowTheSurface.Inventory
                 if(n>=catches.Count)break;
                 var (slot,index,item,fish)=catches[n];
                 bool cargo=slot==FishingProfile.HoldSlot;
-                int value=cargo?profile.Boat.ChilledValue(fish.SalePrice):fish.SalePrice;
-                var source=cargo?(profile.Boat.ChillLevel>0?$"Boat +{profile.Boat.ChillLevel*5}%":"Boat"):"Pack";
-                listings[j].Set(fish.Portrait(item),item.DisplayName,
-                    $"{source}   ·   {fish.length*100:F0} cm   ·   {fish.depth:F1} m deep   ·   {fish.MarketGrade(item)}",
-                    $"${value:N0}","Sell",true);
+                var one=profile.Quote(slot,index);
+                visibleQuotes[n]=one.ticket;
+                string source=cargo?(chill>0?$"Boat +{chill*5}%":"Boat"):"Pack";
+                int ordinary=item.Price(fish.length,fish.depth);
+                long effect=fish.SalePrice-(long)ordinary;
+                string change=effect==0?"":effect>0?$" +${effect:N0}":$" −${-effect:N0}";
+                string demand=one.bonus>0?$"   ·   Bid +{displayedBuyer.Bonus}%":"";
+                listings[j].Set(fish.Portrait(item),item.DisplayName+$"   ·   {fish.length*100:0} cm   ·   {fish.depth:0.#} m",
+                    $"{source}   ·   ${ordinary:N0}{change}   ·   {fish.MarketGrade(item)}{demand}",
+                    $"${one.Total(chill):N0}","Sell",one.ticket!=null);
             }
         }
 
@@ -1508,6 +1601,7 @@ namespace BelowTheSurface.Inventory
         private void RefreshJournal()
         {
             note.RemoveFromClassList("feedback");
+            foreach(var item in listings)Visible(item.action,false);
             int tab = showingMap && HasMap ? 6 : showingClues ? 5 : showingHunts ? 4 : showingGiants ? 3 : showingSites ? 2 : caughtOnly ? 1 : 0;
             for (int i = 0; i < journalTabs.Count; i++) journalTabs[i].EnableInClassList("active", i == tab);
             Caption("right-value").text = balance.text;
@@ -1517,26 +1611,62 @@ namespace BelowTheSurface.Inventory
                 ShowPage(0,"");
                 Visible(Caption("nothing"),false);
                 Visible(chart,true);
-                chart.Plot(profile.transform,profile.Expedition.chartPoint);
+                Vector3? entry=profile.PetrelTarget?.Invoke();
+                bool chest=ChestChart && !(petrelFirst && entry.HasValue);
+                var target=chest?profile.Expedition.chartPoint:entry.Value;
+                chart.Plot(profile.transform,target,chest?"Royal chest":"Petrel entrance");
                 Caption("left-key").text="RANGE";
-                Caption("left-value").text=$"{Vector3.Distance(profile.transform.position,profile.Expedition.chartPoint):0} m";
-                note.text="Follow the gold arrow. Press [E] to open the chest.";
+                Caption("left-value").text=$"{Vector3.Distance(profile.transform.position,target):0} m";
+                note.text=(chest?"Follow the gold arrow. Press [E] to open the chest.":"Swim north under the arch. Turn back south to leave.")+
+                    (BothCharts?(chest?"\nSelect Map again for the Petrel.":"\nSelect Map again for the royal chest."):"");
                 return;
             }
             if (showingClues)
             {
-                ShowPage(evidence.Count,"Drop the anchor. Use the radio. Dive to the signal.");
+                int cut=CutCount;
                 Caption("left-key").text="CLUES FOUND";
-                Caption("left-value").text=$"{evidence.Count} / {totalClues}";
-                note.text="Follow the signal. Find both clues.";
+                Caption("left-value").text=$"{evidence.Count-storyTiers.Count+cut} / {totalClues+(cut>0?3:0)}";
+                if(darkroom && (CutEvidence&4)!=0)
+                {
+                    ShowPage(0,"");
+                    Visible(Caption("nothing"),false);
+                    frame17.image=Resources.Load<Texture2D>("Haven/Morrow17");
+                    Visible(frame17,true);
+                    note.text="Morrow   /   Frame 17   ·   Count the eyes inside the first arch. Press the image to return.";
+                    return;
+                }
+                ShowPage(evidence.Count+cut,"Drop the anchor. Use the radio. Dive to the signal.");
+                note.text=HasRelief?"Oriel   ·   Read in rising pearl order.":cut>0?"Morrow Cut   ·   "+HarborLog.Bits(CutEvidence)+" of 3 recovered":"Follow the signal. Find both clues.";
                 for(int i=0;i<listings.Length;i++)
                 {
-                    int index=evidence.Count-1-page*listings.Length-i;
+                    int index=evidence.Count-1-page*listings.Length-i+cut;
                     if(index<0)break;
-                    var clue=evidence[index];
                     var row=listings[i];
+                    if(index>=evidence.Count)
+                    {
+                        int plate=PlateAt(page*listings.Length+i);
+                        if(plate is 3 or 4)
+                        {
+                            if(plate==4)row.Set(null,"Sun glass","A star set in the seabed. Six valves still hum.","Pit","",false);
+                            else row.Set(null,"Tide rubbings",ArchiveBook.OrielPage,"Oriel","",false);
+                            Visible(row.action,false);
+                            row.icon.tintColor=Color.white;
+                            row.icon.image=Resources.Load<Texture2D>("LastSignal/LetterColor");
+                            continue;
+                        }
+                        string title=plate switch {2=>"Frame 17",1=>"Shared pulse",_=>"Cuff label"};
+                        string text=plate switch {2=>"A final exposure from inside the cut.",1=>"Three eyes closed at once. A flash came from the far rib.",_=>"Inspection complete. No air line fitted."};
+                        row.Set(null,title,text,"Morrow",plate==2?"Inspect":"",plate==2);
+                        Visible(row.action,plate==2);
+                        row.icon.tintColor=Color.white;
+                        row.icon.image=Resources.Load<Texture2D>(plate==2?"Haven/Morrow17":"LastSignal/LetterColor");
+                        continue;
+                    }
+                    var clue=evidence[index];
                     row.icon.tintColor=Color.white;
-                    row.Set(null,clue.name,clue.text,clue.site,"",false);
+                    bool canPlay=index>=evidence.Count-storyTiers.Count;
+                    row.Set(null,clue.name,clue.text,clue.site,canPlay?"Replay":"",canPlay);
+                    Visible(row.action,canPlay);
                     row.icon.image=Resources.Load<Texture2D>("LastSignal/"+(index%2==0?"ChartColor":"LetterColor"));
                 }
                 return;

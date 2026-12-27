@@ -2,7 +2,7 @@
 
 Open **Dedicated Multiplayer** from the main menu or the Multiplayer submenu. Everyone enters the same private server code and connects directly to Jimmy's Render server. Up to six divers can join, split into two crews of three. Players can invite nearby divers aboard from the Escape menu.
 
-The cloud process owns the shared ocean. Each player maintains their own Internet connection and predicted movement. The gateway discards outdated world frames for a congested client so healthy connections continue. Reliable inventory and action responses are delivered individually. Dedicated clients must use protocol 42 and the matching server build.
+The cloud process owns the shared ocean. Each player maintains their own Internet connection and predicted movement. The gateway discards outdated world frames for a congested client so healthy connections continue. Reliable inventory and action responses are delivered individually. Dedicated clients on the Uncharted Depths branch use protocol 43 and require the matching server build. The previous build uses protocol 42.
 
 Server operators can update the configured host URL in `Assets/BelowTheSurface/Resources/PrivateServers.json` and rotate the private code via the Render service's `COOP_JOIN_CODE` environment variable. Keep the code private and share it only with invited crew members.
 

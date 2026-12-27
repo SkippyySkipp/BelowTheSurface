@@ -36,8 +36,8 @@ namespace BelowTheSurface.Ocean
                 f.zone=zones[Mathf.Min(band,zones.Length-1)];
                 f.pelagicBand=band;
                 // Bloom includes a guaranteed top variant. The rest use normal band odds.
-                int family=(region.serial+i/7)%5;
-                bool rare=def.glow>0 && i==0 || random.NextDouble()<def.rare;
+                int family=(region.serial+region.season+i/7)%5;
+                bool rare=(def.glow>0 || def.id is Passages.Bloom or Passages.Eclipse) && i==0 || random.NextDouble()<def.rare;
                 int variant=rare ? PelagicCatalog.Variants-1 : random.Next(0,10);
                 BindSpecies(f,PelagicCatalog.All[band*PelagicCatalog.PerBand+family*PelagicCatalog.Variants+variant]);
                 Resize(f);
@@ -47,7 +47,7 @@ namespace BelowTheSurface.Ocean
         void SwimTide(Fish f,float time,float sea)
         {
             if(modifiers==null || f.tideSlot>modifiers.fish || f.returnAt>time) return;
-            if(!regional.Active(time))
+            if(!Passages.Swimming(regional,time))
             {
                 if(f.body.gameObject.activeSelf) f.body.gameObject.SetActive(false);
                 return;
@@ -56,11 +56,16 @@ namespace BelowTheSurface.Ocean
             float a=f.angle, width=modifiers.radius*.46f;
             // A travelling, staggered shoal bends around the centre of the patch.
             Vector3 forward=regional.Course, side=Vector3.Cross(Vector3.up,forward);
-            Vector3 point=regional.center+forward*(width*Mathf.Sin(t)+2*Mathf.Sin(a))+
-                side*(width*.53f*Mathf.Cos(t)+2.5f*Mathf.Cos(a));
-            point.y+=Mathf.Sin(a+t*2)*1.12f+Mathf.Sin(t*.75f);
-            var course=forward*Mathf.Cos(t)-side*(.53f*Mathf.Sin(t));
-            LunarPass(f,time,Time.deltaTime,ref point,ref course);
+            var path=Passages.Trail(regional.season,t,a,width);
+            var tangent=Passages.Trail(regional.season,t+.06f,a,width)-path;
+            Vector3 point=regional.center+forward*path.z+side*path.x+Vector3.up*path.y;
+            var course=(forward*tangent.z+side*tangent.x+Vector3.up*tangent.y).normalized;
+            if(regional.id==Passages.Eclipse)
+            {
+                if(f.tideSlot==1)point.y=sea-1.26f+.23f*Mathf.Sin(3*t);
+                else point.y-=.76f;
+            }
+            else LunarPass(f,time,Time.deltaTime,ref point,ref course);
             float bottom=Seafloor.Height(point)+f.length*.55f+.23f;
             if(bottom>sea-1 || !float.IsFinite(bottom))
             {

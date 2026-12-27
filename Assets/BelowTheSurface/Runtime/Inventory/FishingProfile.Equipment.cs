@@ -13,7 +13,7 @@ namespace BelowTheSurface.Inventory
         public int voyages, lastAward, marks, harness, ordinaryFish, stormSales, moonSales, iceFish;
         public int knife, spear, cast, recall, costume, storms;
         public int basic, improved, advanced, elite;
-        public bool mimicSeen;
+        public bool mimicSeen,scooter;
         public int airLeaf, shadeBud, chartSeed, chartValue, hoards;
         public bool airDose, inkDose, thornKnife, leafSpear;
         public byte ForgeMask => (byte)((thornKnife ? 1 : 0) | (leafSpear ? 2 : 0));
@@ -79,7 +79,8 @@ namespace BelowTheSurface.Inventory
 
         internal float Stat(Gear kind) => EquipmentCatalog.Get(kind).Value(Owned(kind), Mastery(kind));
         internal int Cost(Gear kind) => EquipmentCatalog.Current.Cost(kind, Owned(kind), Mastery(kind));
-        internal int NetCatchLimit => Mathf.RoundToInt(Stat(Gear.Net));
+        internal int NetCatchLimit => Mathf.CeilToInt(Mathf.RoundToInt(Stat(Gear.Net))*
+            (Study.uses>0 && Study.mesh is >=1 and <=3?MarineRules.Current.meshBoost[Study.mesh-1]:1));
 
         internal string Requirement(Gear kind)
         {
@@ -99,7 +100,7 @@ namespace BelowTheSurface.Inventory
         // Also used by the host for legacy tank, backpack and optic purchase messages.
         internal bool BuyEquipment(Gear kind, int expected)
         {
-            if (OnlineCargo != null || OnlineGearPurchase != null || health.IsDead || !Near(Station.Gear) ||
+            if (OnlineCargo != null || OnlineGearPurchase != null || health.IsDead || (!Near(Station.Gear) && !(kind==Gear.Hold && CanRefit)) ||
                 kind < Gear.Pack || kind > Gear.Hold || (kind == Gear.Hold && !Boat.HasCrownfin)) return false;
             int rank = Owned(kind);
             int cost = Cost(kind);

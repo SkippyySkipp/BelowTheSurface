@@ -56,6 +56,7 @@ namespace BelowTheSurface.Player
         internal static void DeleteExpedition(int slot)
         {
             string key = SlotKey(slot);
+            FieldAlbum.Clear(slot);
             foreach (string suffix in new[] { ".inventory.used", ".profile.steam.host", ".inventory.steam.host",
                          ".inventory", ".inventory.cargo", ".inventory.count", ".inventory.value" })
                 PlayerPrefs.DeleteKey(key + suffix);

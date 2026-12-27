@@ -40,7 +40,7 @@ namespace BelowTheSurface.Multiplayer
                 moonWait=Max(7,moonWait);
             }
             biteHeard=bitten;
-            if (!available || bitten || !OceanRenderer.BloodMoon || local.alarm!=0 ||
+            if (!available || bitten || LocalTide.id==Passages.Eclipse || !OceanRenderer.BloodMoon || local.alarm!=0 ||
                 Protected(local) || Boats.DivingBell.Sheltered(eye.position))
             {
                 if (moonListening) EndMoon();

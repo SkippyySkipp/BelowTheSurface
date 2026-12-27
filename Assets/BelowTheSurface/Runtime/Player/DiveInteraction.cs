@@ -6,13 +6,14 @@ using UnityEngine.UI;
 
 namespace BelowTheSurface.Player
 {
-    public sealed class DiveInteraction : MonoBehaviour
+    public sealed partial class DiveInteraction : MonoBehaviour
     {
         [SerializeField] private Transform eye;
         [SerializeField] private Transform entry;
         [SerializeField] private FishSchool school;
         [SerializeField] private Text prompt;
         [SerializeField] private Key interact = Key.E;
+        internal Key InteractKey=>interact;
         [SerializeField] private Key journal = Key.J;
         internal Key JournalKey => journal;
         [SerializeField, Min(.5f)] private float reach = 2.7f;
@@ -38,6 +39,8 @@ namespace BelowTheSurface.Player
         internal FontStyle GuidanceStyle => prompt ? prompt.fontStyle : FontStyle.Normal;
         internal System.Action SoundPing;
         internal System.Action SetSail;
+        internal string MarineHint;
+        internal System.Action MarineAction;
         internal string PierAction;
         internal Transform DeparturePier;
         internal Vector3 BoardingPoint;
@@ -94,7 +97,7 @@ namespace BelowTheSurface.Player
         [SerializeField, Min(1)] private float foodCooldown = 20f;
         internal System.Action OnlineFood;
         internal bool RescuePickerOpen { get; set; }
-        internal System.Func<bool, string> DiveAction;
+        internal System.Func<bool, string> DiveAction,PortAction;
         private void StartMotion(Motion motion, ItemDefinition item = null, FishCatch specimen = default)
         {
             LastMotion = motion;
@@ -129,6 +132,7 @@ namespace BelowTheSurface.Player
         {
             if (!inventory.NetEquipped || profile.UsingVacuum || Time.time < nextSwing) return;
             nextSwing = Time.time + .63f;
+            if(vitals.HeadUnderwater && school)school.NearMiss(eye,profile,CatchReach,Mathf.Cos(aimAngle*Mathf.Deg2Rad));
             PlayDiveAction(true);
         }
 
@@ -137,7 +141,7 @@ namespace BelowTheSurface.Player
         internal float IntakeLength { get; private set; }
         internal ushort IntakeAppearance { get; private set; }
         public Motion LastMotion { get; private set; }
-        private float CatchReach => profile.UsingVacuum ? suctionReach : reach;
+        private float CatchReach => profile.UsingVacuum ? suctionReach : reach*(1+.04f*profile.Research(0));
         private float feedbackUntil;
         private FishingHUD hud;
         private ItemDefinition targetItem;
@@ -150,6 +154,18 @@ namespace BelowTheSurface.Player
         private Color aimInk;
         private string feedback, boardHint, stepHint, catchHint, marketHint, pickupHint;
         public System.Action<bool> OnlineAction { get; set; }
+
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+        static Font readyPrompt;
+        // LegacyRuntime creates its dynamic atlas on the first bold glyph.
+        // Prepare it while loading the scene, before moving past a deck station.
+        static void PreparePrompt(Text label)
+        {
+            Font face=label.font;
+            if(!face || !face.dynamic || readyPrompt==face)return;
+            face.RequestCharactersInTexture("[ ] 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",label.fontSize,label.fontStyle);
+            readyPrompt=face;
+        }
 
         private void Awake()
         {
@@ -165,6 +181,7 @@ namespace BelowTheSurface.Player
             prompt.fontStyle = FontStyle.Bold;
             prompt.horizontalOverflow = HorizontalWrapMode.Wrap;
             prompt.resizeTextMinSize = 14;
+            PreparePrompt(prompt);
             boardHint = $"[{interact}] Board boat";
             stepHint = $"[{interact}] Climb aboard";
             hud = GetComponent<FishingHUD>();
@@ -173,7 +190,7 @@ namespace BelowTheSurface.Player
         }
 
         [SerializeField] private FirstDive firstDive = new();
-        private void OnDestroy() => firstDive.Dispose();
+        private void OnDestroy(){if(thread)Destroy(thread);firstDive.Dispose();}
 
         private void OnGUI()
         {
@@ -212,6 +229,7 @@ namespace BelowTheSurface.Player
 
         private void LateUpdate()
         {
+            if(motor && motor.Pressurized){Show(null);return;}
             firstDive.Tick(motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
                 !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal,DeparturePier,BoardingPoint,DepartureAction);
             aimingAtFish = false;
@@ -288,6 +306,18 @@ namespace BelowTheSurface.Player
                 Show(active && !pressed ? $"[{interact}] {PierAction}" : null);
                 return;
             }
+            if(!profile.AtHarbor && !(motor.IsSwimming && vitals.HeadUnderwater) &&
+                PortAction?.Invoke(active && pressed) is string portHint)
+            {
+                Show(active && !pressed?portHint:null);
+                return;
+            }
+            if(active && MarineHint!=null)
+            {
+                if(pressed)MarineAction?.Invoke();
+                Show(MarineHint);
+                return;
+            }
             if (AssistHint != null) { Show(AssistHint); return; }
             // One fresh interact press at a grip owns this frame. Space remains swim-up/jump.
             if (motor.IsSwimming && BoardingTarget() is Transform targetDeck)
@@ -353,7 +383,7 @@ namespace BelowTheSurface.Player
                 var prompt = bell.Lock.Hint(motor.CabinSeat, bell.Local(profile.Boat, motor.transform.position));
                 if (prompt != null) { Show(prompt); return; }
             }
-            string special = motor.IsSwimming && vitals.HeadUnderwater ? DiveAction?.Invoke(pressed) : null;
+            string special = motor.IsSwimming && vitals.HeadUnderwater ? DiveAction?.Invoke(active && pressed) : null;
             if (special != null)
             {
                 Show(special);
@@ -447,9 +477,20 @@ namespace BelowTheSurface.Player
             }
             int target = school && vitals.HeadUnderwater
                 ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
+            if(target<0 && vitals.HeadUnderwater && school && profile.Research(3)>0)
+            {
+                int rare=school.FindTarget(eye,6f*(1+.25f*profile.Research(3)),.95f,profile);
+                if(rare>=0 && (int)school.SpeciesAt(rare).Rarity>=(int)FishRarity.Rare)
+                {
+                    fishCrown=school.TargetCrown(rare);
+                    rankTag="RARE";
+                    aimInk=new Color(1,.82f,.25f);
+                    aimingAtFish=true;
+                }
+            }
             AimedTarget = target + 1;
             AimedSpecies = target >= 0 ? school.TargetSpecies(target) : 0;
-            aimingAtFish = target >= 0;
+            aimingAtFish |= target >= 0;
             if (target >= 0 && targetItem != school.SpeciesAt(target))
             {
                 targetItem = school.SpeciesAt(target);
@@ -503,6 +544,15 @@ namespace BelowTheSurface.Player
                     hint=stunHint;
                 }
                 else if (pump) hint=vacuumHint;
+                else if(school.Fold(target,eye,profile))
+                {
+                    NoteFlank(target);
+                    if(!bigTarget)
+                    {
+                        fishCrown=school.TargetCrown(target);rankTag="CLEAN FOLD";aimInk=new Color(.27f,1,.84f);
+                    }
+                    hint=catchHint;
+                }
                 else if (school.BroadbackAt(target))
                 {
                     fishCrown = school.TargetCrown(target);
@@ -510,6 +560,10 @@ namespace BelowTheSurface.Player
                     aimInk = new Color(1,.78f,.35f);
                     hint = $"[{interact}] Catch {targetItem.DisplayName} · You swim up slower";
                 }
+            }
+            if(target>=0 && !profile.UsingVacuum && rankTag==null && school.Habit(target,profile) is string mood)
+            {
+                fishCrown=school.TargetCrown(target);aimInk=new Color(1,.761f,.384f);rankTag=mood;
             }
             if (active && profile.UsingVacuum && vitals.HeadUnderwater && (pressed || repeatVacuum))
             {
@@ -555,6 +609,7 @@ namespace BelowTheSurface.Player
 
         public void ReceiveFeedback(string message)
         {
+            if(message!=null && message.StartsWith(Precise,System.StringComparison.Ordinal))Stitch();
             feedback = message;
             feedbackUntil = Time.time + 1.15f;
         }
@@ -622,19 +677,34 @@ namespace BelowTheSurface.Player
             int cm = Mathf.RoundToInt(length*100);
             bool best = record != null && cm > Mathf.RoundToInt(record.longest*100);
             bool heavy = !vacuum && school.BroadbackAt(index);
+            bool exact=!vacuum && school.Fold(index,eye,profile);
+            if(exact)NoteFlank(index);
             if (!school.Catch(index, inventory, vacuum ? profile : null, out var specimen))
                 return school.LureSprung ? "False lure!   Dodge sideways!" : !vacuum ? "Inventory full" : VacuumStatus ?? "Vacuum full";
             nextCatch = Time.time + catchInterval / (vacuum ? profile.VacuumSpeed : 1);
             // Capture the primary fish before a sweep can add other specimens.
             PickUpLocal = transform.InverseTransformPoint(origin);
             StartMotion(vacuum ? Motion.Vacuum : Motion.Scoop, species, specimen);
-            if (!vacuum && profile.NetLevel > 0)
+            string visitor="";
+            if(!vacuum && school.netTrials && !profile.Learning && !profile.AtHarbor &&
+                profile.Harbor.Passenger.Find(profile.NetLevel,exact,Random.Range(0,840)))
+            {
+                visitor="   ·   Passenger [K]";
+                profile.SaveHarbor();
+            }
+            if(exact)
+            {
+                if(profile.Study.uses>0)profile.WearMesh();
+                return $"{Precise}   ·   {species.DisplayName}   ·   {cm} cm"+(heavy?"   ·   Heavy":"")+visitor;
+            }
+            if (!vacuum && (profile.NetLevel > 0 || profile.Study.uses>0))
             {
                 int extra = school.SweepNet(eye, inventory, profile);
-                if (extra > 0) return $"+{extra + 1} fish   ·   Net sweep";
+                profile.WearMesh();
+                if (extra > 0) return $"+{extra + 1} fish   ·   Net sweep"+visitor;
             }
             string tag = best ? "Longest yet" : vacuum ? "Boat hold +1" : "+1";
-            return $"{tag}   ·   {species.DisplayName}   ·   {cm} cm long" + (heavy ? "   ·   Heavy" : "");
+            return $"{tag}   ·   {species.DisplayName}   ·   {cm} cm long" + (heavy ? "   ·   Heavy" : "")+visitor;
         }
 
         internal System.Action OnlineBoard, OnlineVacuum;

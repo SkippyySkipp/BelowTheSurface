@@ -5,6 +5,7 @@ Shader "BelowTheSurface/Cetaceans"
         _Finish("Scars Roughness Occlusion",2D)="white"{}
         _Normal("Tangent normal",2D)="bump"{}
         _Pose("Length Beat Jaw Stroke",Vector)=(14,0,0,1)
+        _Flukes("Fluke chips",Float)=0
         _Bend("Bank Arch Scars Visibility",Vector)=(0,0,0,1)
     }
     SubShader {
@@ -22,6 +23,7 @@ Shader "BelowTheSurface/Cetaceans"
             TEXTURE2D(_Normal); TEXTURE2D(_Finish);
             CBUFFER_START(UnityPerMaterial)
                 float4 _Pose, _Bend;
+                float _Flukes;
             CBUFFER_END
             struct Out {
                 float4 pos:SV_POSITION;
@@ -30,6 +32,7 @@ Shader "BelowTheSurface/Cetaceans"
                 half4 tangent:TEXCOORD2;
                 float2 uv:TEXCOORD3;
                 half fog:TEXCOORD4;
+                float2 fluke:TEXCOORD5;
             };
             // Dorso-ventral travelling stroke with a stiff skull and flexible peduncle.
             float2 spine(float u)
@@ -41,6 +44,7 @@ Shader "BelowTheSurface/Cetaceans"
             }
             Out Vert(float3 p:POSITION,float3 n:NORMAL,float4 t:TANGENT,float2 uv:TEXCOORD0,float2 weights:TEXCOORD1)
             {
+                float2 flank=p.xz;
                 float s=.5-p.z/_Pose.x;
                 float2 delta=spine(s);
                 float2 slope=(delta-spine(s+.01))*100;
@@ -50,6 +54,7 @@ Shader "BelowTheSurface/Cetaceans"
                 n.z-=dot(slope,n.xy);
                 t.z-=dot(slope,t.xy);
                 Out o;
+                o.fluke=flank;
                 o.world=TransformObjectToWorld(p);
                 o.pos=TransformWorldToHClip(o.world);
                 o.normal=TransformObjectToWorldNormal(n);
@@ -66,6 +71,16 @@ Shader "BelowTheSurface/Cetaceans"
                 half3 bump=SAMPLE_TEXTURE2D(_Normal,sampler_Skin,i.uv).xyz*2-1;
                 half3 n=SafeNormalize(i.normal*bump.z+i.tangent.xyz*bump.x+cross(i.normal,i.tangent.xyz)*i.tangent.w*bump.y);
                 skin=lerp(skin,half3(.57,.66,.7),finish.r*_Bend.z)*finish.b;
+                if(_Flukes>0 && i.fluke.y < -5.9)
+                {
+                    float2 st=i.fluke;
+                    float d=_Flukes!=2 ? length((st-float2(-1.24,-6.91))*float2(1.24,1))-.27 : 8;
+                    if(_Flukes==1)d=min(d,length((st-float2(-1.93,-7.05))*float2(1.35,1))-.196);
+                    if(_Flukes>=2)d=min(d,length((st-float2(1.73,-7.025))*float2(1.21,1))-.32);
+                    d+=.009*sin(91*st.y+st.x*43)+.012*cos(st.x*56);
+                    clip(d);
+                    skin=lerp(skin,half3(.795,.847,.792),1-smoothstep(.012,.093,d));
+                }
                 Light sun=GetMainLight();
                 float3 l=sun.direction;
                 // Broad painted values and a second, tighter reflection on wet skin.

@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 54 : lanGuest || lan != null ? 48 : 42;
+        private int Version => steam ? 55 : lanGuest || lan != null ? 49 : 43;
         private bool Race => steam && steam.Mode==SteamDiveLobby.Voyage.Competitive;
         private int Seats => Race ? 1 : Capacity;
         internal const int Capacity = 6;
@@ -274,7 +274,7 @@ namespace BelowTheSurface.Multiplayer
             diver.Inventory.RestoreNet();
             diver.Inventory.Changed += () => SaveInventory(diver,key);
             var kit=diver.Profile.Expedition;
-            diver.Inventory.ReconcileWeapons(kit.knife,kit.spear);
+            diver.Inventory.ReconcileWeapons(kit.knife,kit.spear,kit.scooter);
             diver.Inventory.ReconcileKits(diver.Profile);
         }
 
@@ -296,7 +296,7 @@ namespace BelowTheSurface.Multiplayer
             fourth?.Display(local,server,current==fourth);
             fifth?.Display(local,server,current==fifth);
             sixth?.Display(local,server,current==sixth);
-            if(!server) { ObserveOcean(); ObserveSoundings(); }
+            if(!server) { ObserveOcean(); ObserveSoundings(); CheckShutter(); }
         }
 
         private void Update()
@@ -332,10 +332,20 @@ namespace BelowTheSurface.Multiplayer
                 SimulateLegends();
                 SimulateReef();
                 SimulateDive();
+                StepWren(Time.deltaTime);
+                StepPressure(Time.deltaTime);
+                ResolveRescues(Time.time);
+                AdvancePartners(Time.deltaTime);
+                RunWatch();
                 SimulateTides();
+                SimulatePackIce();
                 SimulateMigration();
                 SimulateHarbor();
             }
+            UpdateTideVault();
+            RenderMarket();
+            ShowReserves();
+            UpdatePropulsion();
             if (!server)
             {
                 local.Interaction.AssistHint = CarryPrompt(local);
@@ -349,6 +359,10 @@ namespace BelowTheSurface.Multiplayer
                 DisplayLegends();
                 DisplayReef();
                 DisplayTide();
+                SeeWatch();
+                ViewPartners();
+                RenderWren();
+                RenderPressure();
                 if (Race) UpdateStandings();
             }
             if (enabled && steam)
@@ -402,8 +416,15 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDestroy()
         {
+            ClearTows();
+            CloseSprat();
+            PackCamera();
+            HideWren();
+            HidePressure();
+            StopViewing();
             ReleaseHelm();
             if(ghost)Destroy(ghost);
+            if(poolWater)Destroy(poolWater);
             if(glass)Destroy(glass);
             foreach(var glow in housingGlow)if(glow)Destroy(glow);
             if(cascadeMaterial)Destroy(cascadeMaterial);

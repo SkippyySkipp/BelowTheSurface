@@ -10,13 +10,22 @@ namespace BelowTheSurface.Inventory
     {
         public float length, depth;
         public int price;
+        // The exhibit number is local to a lodge. This ID follows the same fish
+        // through the pack, cargo, market, release, tagging and tank transfers.
+        public string specimenId;
+        public byte condition,origin;
+        public bool studied,parent;
+        public void Identify()
+        {
+            if(string.IsNullOrEmpty(specimenId))specimenId=Guid.NewGuid().ToString("N");
+        }
         // Keep the serialized capture price intact, including for pre-premium saves.
-        public int SalePrice => iced ? (int)Math.Min(int.MaxValue, (price * 3L + 1) / 2) : price;
+        public int SalePrice => (int)Math.Min(int.MaxValue,Math.Round((iced?(price*3L+1)/2:price)*(double)ConditionValue));
         // Zero is an older save with no recorded storm colour. The five fronts use 1–5.
         public byte stormTint;
         internal const byte IceFlag = 1, StormFlag = 2, MoonFlag = 4, ElectricFlag = 8;
         internal int WeatherKey => (iced ? IceFlag : 0) | (gale ? StormFlag : 0) | (bloodMoon ? MoonFlag : 0);
-        internal ushort Appearance => (ushort)(mutation << 8 | (scarred ? 2048 : 0) | WeatherKey | (electrified ? ElectricFlag : 0) | (gale ? stormTint << 4 : 0));
+        internal ushort Appearance => (ushort)(mutation << 8 | (scarred ? 2048 : 0) | (condition<<12) | WeatherKey | (electrified ? ElectricFlag : 0) | (gale ? stormTint << 4 : 0));
         internal int EventRate => bloodMoon ? (gale ? 240 : 185) : gale ? 175 : 100;
         internal float WeatherBonus => EventRate * (iced ? 1.5f : 1f) - 100;
         internal string WeatherName => WeatherKey switch
@@ -54,7 +63,8 @@ namespace BelowTheSurface.Inventory
 
         public FishCatch(ItemDefinition species, float length, float depth)
         {
-            exhibitId=0; mutation=0; scarred=false; reefTag=0;
+            specimenId=Guid.NewGuid().ToString("N");parent=false;healing=0;condition=origin=0;studied=false;
+            exhibitId=0; passage=fishingSeason=0; mutation=0; scarred=false; reefTag=0;
             this.length = length;
             this.depth = depth;
             iced=Ocean.OceanRenderer.Snowing;
@@ -105,7 +115,12 @@ namespace BelowTheSurface.Inventory
             int accepted = Mathf.Clamp(amount, 0, Mathf.Max(0, item.MaximumStack - quantity));
             if (item.IsFish)
                 for (int i = 0; i < accepted; i++)
-                    catches.Add(specimen ?? new FishCatch(item, .45f, 0));
+                    {
+                        var entry=specimen ?? new FishCatch(item,.45f,0);
+                        if(i>0)entry.specimenId=null;
+                        entry.Identify();
+                        catches.Add(entry);
+                    }
             quantity += accepted;
             return amount - accepted;
         }

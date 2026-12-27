@@ -208,6 +208,7 @@ namespace BelowTheSurface.Ocean
                 cycleSky.SetVector("_Horizon", horizon);
                 cycleSky.SetVector("_Zenith", zenith);
             }
+            Shader.SetGlobalVector("_BTS_MoonDirection",-toSun);
             Shader.SetGlobalVector(SurfaceLight, new Vector4(day, dusk, gale, 1));
             Shader.SetGlobalVector(SkyTint, horizon);
             Shader.SetGlobalFloat(SnowCloud,overcast);
@@ -485,7 +486,8 @@ namespace BelowTheSurface.Ocean
             WaterSample sample = OceanWaveMath.Sample(settings, viewer.position, waveTime);
             float depth = sample.height - viewer.position.y;
             bool underwater = depth > 0.05f;
-            cabinAir = Boats.DivingBell.PublishAir(viewer.position);
+            float pocket=OceanRenderer.Pocket(viewer.position);
+            cabinAir = Boats.DivingBell.PublishAir(viewer.position) || pocket>0 || observer && observer.InPelican;
 
             waterExposure = 1;
             if (underwater)
@@ -580,6 +582,21 @@ namespace BelowTheSurface.Ocean
                 if(underwater && !cabinAir && ocean && ocean.HasFloor)
                 {
                     var eye=viewer.position;
+                    if(ocean.vault?.morrow is {revision:>0} throat)
+                    {
+                        var q=eye-throat.center;
+                        float inside=Mathf.SmoothStep(1,0,Mathf.Max((Mathf.Abs(q.x)-1.16f)/1.62f,
+                            Mathf.Max((Mathf.Abs(q.z)-2.25f)/3.67f,(q.y-2.21f)/1.36f)));
+                        if(inside>0)
+                        {
+                            RenderSettings.fogColor=Color.Lerp(RenderSettings.fogColor,new Color(.037f,.061f,.103f),inside);
+                            RenderSettings.fogDensity=Mathf.Lerp(RenderSettings.fogDensity,.128f,inside);
+                            RenderSettings.ambientLight*=Color.Lerp(Color.white,new Color(.34f,.31f,.49f),inside);
+                            waterExposure*=1-.41f*inside;
+                            if(sun)sun.intensity*=1-.73f*inside;
+                            if(causticLight)causticLight.intensity*=1-.94f*inside;
+                        }
+                    }
                     var site=Seafloor.At(ocean,eye.x,eye.z,0);
                     if(MermaidCourt.IsCastle(site))
                     {
@@ -637,6 +654,11 @@ namespace BelowTheSurface.Ocean
                         opticalColor.postExposure.Override(Mathf.Min(opticalColor.postExposure.value,
                             (vision>0?.25f:0)-fear*1.35f-shock*.4f));
                     }
+                }
+                if(pocket>0)
+                {
+                    RenderSettings.fogDensity*=1-.81f*pocket;
+                    RenderSettings.ambientLight=Color.Lerp(RenderSettings.ambientLight,new Color(.26f,.32f,.32f),pocket*.55f);
                 }
                 UpdateGale(underwater || cabinAir || Boats.DivingBell.Sheltered(viewer.position));
                 ShelterPrecipitation();

@@ -364,6 +364,13 @@ namespace BelowTheSurface.Boats
             // Older saves have sale totals but no species or specimen records.
             Storage = PlayerPrefs.HasKey(holdKey) ? JsonUtility.FromJson<Hold>(PlayerPrefs.GetString(holdKey)) :
                 new Hold { legacyCount = PlayerPrefs.GetInt(key + ".count"), legacyValue = PlayerPrefs.GetInt(key + ".value") };
+            for(int index=0;index<Storage.contents.Count;index++)
+            {
+                var old=Storage.contents[index];
+                if(old.fish.length<=0)continue;
+                old.fish.Identify();
+                Storage.contents[index]=old;
+            }
             Storage.contents.RemoveAll(c => c.item is "fishing_net" or ItemDefinition.KnifeId or ItemDefinition.SpearId);
             ResumedRoute = ValidRoute(Storage.routeZ);
             if (ResumedRoute || launchZ.HasValue)

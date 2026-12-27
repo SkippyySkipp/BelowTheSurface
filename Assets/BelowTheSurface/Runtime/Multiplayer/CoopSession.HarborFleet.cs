@@ -13,7 +13,12 @@ namespace BelowTheSurface.Multiplayer
         [Serializable] sealed class Launch
         {
             public int id;
-            public float yaw,depth;
+            public float yaw,depth,edge,hook,bite,hold;
+            public bool line;
+            public Channel test;
+            [NonSerialized] internal bool brake;
+            [NonSerialized] internal float nudge,bias,rolling,course,angle;
+            [NonSerialized] internal int keys;
             public Vector3 point;
             [NonSerialized] internal float throttle,rudder,dive,heartbeat,speed,send;
         }
@@ -53,9 +58,25 @@ namespace BelowTheSurface.Multiplayer
             if(!b.pilot || !launches.TryGetValue(id,out var l) ||
                 !float.IsFinite(input.x+input.z+input.vertical))return;
             if(input.releaseCarry){ToggleLaunch(b,false);return;}
+            l.brake=(input.specimen&32)!=0 && !Race;
+            int keys=Race?0:l.test!=null?input.specimen&28:b.book.Tackle.saved==0?0:(input.specimen&3);
+            int down=keys&~l.keys;l.keys=keys;
+            if(l.test!=null)l.test.Control(l,down);
+            if((down&1)!=0)
+            {
+                l.line=!l.line;l.bite=l.rolling=l.hook=l.bias=0;
+                if(!l.line)l.hold=0;
+            }
+            l.nudge=Mathf.Clamp(input.aquarium,-1,1);
+            if(l.line && (down&2)!=0)
+            {
+                l.hold=3.5f;l.course=l.throttle;l.angle=l.rudder;
+            }
+            if(!l.line || input.z<0 || Mathf.Abs(input.x)>.1f && (down&2)==0)l.hold=0;
             l.rudder=Mathf.Clamp(input.x,-1,1);
             l.throttle=Mathf.Clamp(input.z,-1,1);
             l.dive=b.book.vessel==5?Mathf.Clamp(input.vertical,-1,1):0;
+            if(l.hold>0){l.throttle=l.course;l.rudder=l.angle;}
             l.heartbeat=Time.unscaledTime;
         }
         void TickLaunches()
@@ -71,10 +92,21 @@ namespace BelowTheSurface.Multiplayer
                 {ToggleLaunch(b,false);continue;}
                 float dt=Mathf.Min(Time.deltaTime,.1f);
                 l.yaw=Mathf.Repeat(l.yaw+(quiet>.5f?0:l.rudder)*47*dt,360);
-                float top=b.book.vessel switch{1=>8.8f,2=>6.2f,3=>7,4=>5.7f,_=>5.2f};
-                l.speed=Mathf.MoveTowards(l.speed,quiet>.5f?0:top*Mathf.Max(-.5f,l.throttle),3.5f*dt);
+                int effective=l.test?.Boat(b.book.Pilot)??b.book.vessel;
+                float top=effective switch{1=>8.8f,2=>6.2f,3=>7,4=>5.7f,_=>5.2f};
+                if(l.test?.course==3)top=2.62f;
+                if(l.test?.course==2 && l.test.drogue)top=Mathf.Min(3.77f,top);
+                if(quiet>.5f)l.brake=false;
+                l.speed=Mathf.MoveTowards(l.speed,quiet>.5f || l.brake?0:top*Mathf.Max(-.5f,l.throttle),3.5f*dt);
                 var heading=Quaternion.Euler(0,l.yaw,0)*Vector3.forward;
                 var q=l.point+heading*(l.speed*dt);
+                if(quiet<=.5f && l.test!=null)q+=l.test.Boost(l,heading,dt);
+                if(tide.id==Passages.Spiral && quiet<.5f && Mathf.Abs(l.speed)>.05f)
+                {
+                    var turn=Passages.Stream(tide,tides.Find(tide.id),Time.time,l.point)*(.61f*dt);
+                    if(!Physics.SphereCast(l.point,1.3f,turn.normalized,out _,turn.magnitude,
+                        Player.BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))q+=turn;
+                }
                 var sea=OceanRenderer.Active;
                 float floor=Seafloor.Height(q);
                 float limit=Mathf.Clamp(sea.Settings.waterLevel-floor-2.3f,0,36);
@@ -86,6 +118,10 @@ namespace BelowTheSurface.Multiplayer
                     l.speed=0;
                 else l.point=q;
                 if((l.point-b.coast).sqrMagnitude>107*107)l.point=Vector3.MoveTowards(l.point,b.coast,.2f);
+                l.hold=Mathf.Max(0,l.hold-dt);
+                if(quiet>.5f){l.hold=0;l.line=false;}
+                if(!Race && l.test!=null)ChannelStep(p,l,dt);
+                if(!Race)TendFly(p,l,dt);
                 if(Time.time<l.send || !server && peers.Count<2)continue;
                 l.send=Time.time+.125f;
                 var msg=new CoopState{type="tender",feedback=JsonUtility.ToJson(l)};
@@ -108,14 +144,20 @@ namespace BelowTheSurface.Multiplayer
             var turn=Quaternion.Euler(afloat*1.45f*Mathf.Sin(t),(l?.yaw??b.heading+110)+180,afloat*2.1f*Mathf.Sin(t*.63f));
             float blend=b.pilot?1-Mathf.Exp(-14*Time.deltaTime):1;
             ship.SetPositionAndRotation(Vector3.Lerp(ship.position,pos,blend),Quaternion.Slerp(ship.rotation,turn,blend));
+            DrawTrial(b,l,ship);
         }
         void PilotKeys(Keyboard kb,bool end)
         {
-            if(!end && controlTime>Time.unscaledTime)return;
+            bool pressed=kb!=null && (kb.eKey.wasPressedThisFrame || kb.qKey.wasPressedThisFrame || kb.rKey.wasPressedThisFrame ||
+                kb.gKey.wasPressedThisFrame || kb.hKey.wasPressedThisFrame);
+            if(!pressed && !end && controlTime>Time.unscaledTime)return;
             controlTime=Time.unscaledTime+.1f;
             var input=new CoopInput{type="harbor",slot=15,releaseCarry=end};
             if(kb!=null && Application.isFocused && !end)
             {
+                input.specimen=(kb.gKey.isPressed?1:0)+(kb.hKey.isPressed?2:0);
+                input.specimen+=(kb.eKey.isPressed?4:0)+(kb.qKey.isPressed?8:0)+(kb.rKey.isPressed?16:0)+(kb.bKey.isPressed?32:0);
+                input.aquarium=(kb.eKey.isPressed?1:0)-(kb.qKey.isPressed?1:0);
                 input.x=kb.dKey.ReadValue()-kb.aKey.ReadValue();
                 input.z=kb.wKey.ReadValue()-kb.sKey.ReadValue();
                 input.vertical=kb.leftCtrlKey.ReadValue()-kb.spaceKey.ReadValue();
@@ -169,15 +211,35 @@ namespace BelowTheSurface.Multiplayer
                     desired=ship.position+Vector3.up*11+ship.forward*2.2f;
             }
             helmCamera.transform.position=desired;
+            if(launches.TryGetValue(b.id,out var launch) && launch.line)
+            {
+                var aft=ship.position+ship.forward*2.81f-ship.right*1.33f;
+                var above=aft+ship.forward*7.41f+Vector3.up*7.97f;
+                if(!Physics.Linecast(aft,above,Player.BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))
+                {helmCamera.transform.position=above;focus=aft;}
+            }
+            if(launch?.test is {course:3})
+            {
+                focus=ship.position-ship.forward*3;
+                helmCamera.transform.position=ship.position-ship.forward*.974f+Vector3.up*.19f;
+            }
+            if(launch?.test is {course:2 or 4})
+            {
+                focus=ship.position+ship.forward*2;
+                helmCamera.transform.position=ship.position+ship.forward*11.2f+ship.right*3.3f+Vector3.up*14.2f;
+            }
             helmCamera.transform.LookAt(focus);
             float depth=Mathf.Max(0,local.Profile.SeaLevel-ship.position.y);
             helmCamera.backgroundColor=Color.Lerp(Camera.main.backgroundColor,new Color(.015f,.12f,.2f),Mathf.Clamp01(depth*.15f));
             int distance=Mathf.RoundToInt(Vector3.Distance(ship.position,b.coast));
             instruments.text=$"WASD   Steer      {(b.book.vessel==5?"Ctrl / Space   Dive / rise      ":"")}{distance} / 108 m     {depth:0} m deep      K   Recall";
+            if(launch?.test is {course:>=1 and <=5} test)instruments.text=Instructions(test);
+            DisplayWake(b,ship);
         }
         void ReleaseHelm()
         {
             if(!piloting)return;
+            FinishWake();
             piloting=false;
             if(helmCamera)Destroy(helmCamera.gameObject);
             if(monitor){monitor.Release();Destroy(monitor);}

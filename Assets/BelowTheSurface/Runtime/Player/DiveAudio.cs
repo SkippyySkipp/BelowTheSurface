@@ -19,11 +19,21 @@ namespace BelowTheSurface.Player
         private float nextStep, nextCreak, nextCall, nextBreath, nextPulse, nextFlop, lastHealth;
         private bool swimming;
         private float nextStrain, lunarDread, nextAlarm, openSea;
+        float hushUntil,waterCut;
+        // The caller renews the request each frame. Losing a session cannot leave the beds attenuated.
+        internal static void StillWater(float amount)
+        {
+            if(!active)return;
+            active.hushUntil=Time.unscaledTime+.19f;
+            active.waterCut=Mathf.Clamp01(amount);
+        }
+        internal float SeaGain=>Time.unscaledTime<hushUntil?1-.967f*waterCut:1;
         internal static void DampenWater(float amount)
         {
             if (active) active.lunarDread=Mathf.Clamp01(amount);
         }
         internal static float Effects { get; private set; }
+        internal static float DialogueBed=1;
         internal static float Voice { get; private set; }
         internal static bool Chat { get; private set; }
         internal static string InputDevice { get; private set; }
@@ -150,17 +160,21 @@ namespace BelowTheSurface.Player
                         source.clip = band.sound;
                         source.Play();
                     }
-                    if (source.clip == band.sound) target = Effects * openSea * band.volume * (band == a ? 1-t : t) * (1-.88f*lunarDread);
+                    if (source.clip == band.sound) target = SeaGain * DialogueBed * Effects * openSea * band.volume * (band == a ? 1-t : t) * (1-.88f*lunarDread);
                 }
                 source.volume = Mathf.MoveTowards(source.volume,target,Time.deltaTime*.36f);
                 if (source.volume == 0 && band == null) { source.Stop(); source.clip = null; }
             }
         }
 
+        bool inPocket;
         private void Update()
         {
             bool submerged = diver && vitals.HeadUnderwater;
-            bool sheltered=diver && Boats.DivingBell.Sheltered(diver.View.position);
+            bool pocket=diver && BelowTheSurface.Ocean.OceanRenderer.Pocket(diver.View.position)>0;
+            if(diver && inPocket!=pocket)Play(pocket?"Splash":"Bubbles",.28f);
+            inPocket=pocket;
+            bool sheltered=pocket || diver && Boats.DivingBell.Sheltered(diver.View.position);
             float shadow=listener ? listener.Blackout ? .93f : listener.VoidWeight : 0;
             if(hush.enabled!=(shadow>.005f))hush.enabled=shadow>.005f;
             if(hush.enabled)hush.cutoffFrequency=Mathf.Lerp(8000,390,Mathf.Sqrt(shadow));
@@ -169,9 +183,9 @@ namespace BelowTheSurface.Player
             openSea=submerged ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(11,27,vitals.DepthMeters)) : 1;
             MixHabitat(submerged);
             float blend = Time.unscaledDeltaTime * 2;
-            surface.volume = Mathf.MoveTowards(surface.volume, Effects * (sheltered ? .012f : submerged ? .018f*openSea : .34f), blend);
+            surface.volume = Mathf.MoveTowards(surface.volume, SeaGain * Effects * DialogueBed * (sheltered ? .012f : submerged ? .018f*openSea : .34f), blend);
             float quiet=(listener ? Mathf.Lerp(.4f,.067f,listener.guardianFear) : .4f)*(1-.88f*lunarDread);
-            deep.volume = Mathf.MoveTowards(deep.volume, submerged ? Effects * quiet * openSea : 0, blend);
+            deep.volume = Mathf.MoveTowards(deep.volume, submerged ? SeaGain * DialogueBed * Effects * quiet * openSea : 0, blend);
             if (!diver || !diver.enabled) return;
             float now = Time.time;
             if (swimming != diver.IsSwimming)
@@ -195,6 +209,20 @@ namespace BelowTheSurface.Player
                 Play("CrushAlarm",.37f);
                 nextAlarm=now+Mathf.Lerp(1.82f,.98f,listener.Fracture);
             }
+            if(!submerged && Ocean.OceanRenderer.Active && Ocean.OceanRenderer.Active.vault?.sound is {revision:>0} bank &&
+                bank.derrick!=default && (diver.transform.position-bank.derrick).sqrMagnitude<170)
+            {
+                if(now>=nextCreak)
+                {
+                    Play("HullStress",.32f);
+                    nextCreak=now+Random.Range(6,15);
+                }
+                if(now>=nextStep && diver.MovementAmount>.27f)
+                {
+                    Play("ReelSteel",.081f);
+                    nextStep=now+.46f;
+                }
+            }
             if (diver.OnDeck && now >= nextCreak)
             {
                 Play("Timber", .15f);
@@ -211,7 +239,7 @@ namespace BelowTheSurface.Player
             }
             if (vitals.DepthMeters>14 && vitals.DepthMeters<27 && now>=nextCall)
             {
-                Play("Distant", .09f*openSea);
+                Play("Distant", SeaGain*.09f*openSea);
                 nextCall=now+Random.Range(17,38);
             }
             if ((health.Critical || health.CurrentHealth < lastHealth || submerged && (vitals.OxygenNormalized < .2f || pressure > .8f)) && now >= nextPulse)

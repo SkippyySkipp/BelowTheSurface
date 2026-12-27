@@ -226,6 +226,20 @@ def build(tier):
     ferrule(end,U,.014,.025,trim,8)
     jewel(end-U*.016,X,U,.011,.018,.01,gem)
     name = 'FishingNet'+(str(tier+1) if tier else '')
+    if '--salvage' in sys.argv:
+        # A separately equippable sleeve follows each of the four rim profiles.
+        verts.clear();faces.clear();uv.clear()
+        name='MarineBraid'+str(tier)
+        for j in (-1,1):
+            pipe([rim(tau*k/64)+U*.018*j for k in range(64)],.0056,gold,7,U,True)
+            pipe([Y*(length-.031),rim(.38*j)-U*.019,rim(.79*j)-U*.019],.008,steel,8)
+            pipe([Y*(.14+.115*k/46)+.024*(X*sin(k*.64+j*pi/2)+Z*cos(k*.64+j*pi/2)) for k in range(47)],.004,hemp,5)
+        for j in range(0,knots,2):
+            a=tau*j/knots
+            pipe([rim(a)+U*.021,knot(a,1),knot(a,3),knot(a,rows),end],.0045,jade,6,X)
+            jewel(rim(a)+U*.018,X,F,.011,.013,.006,gilt,6)
+        ferrule(Y*.141,Y,.027,.017,bronze,12)
+        ferrule(Y*.255,Y,.028,.014,gold,12)
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(verts, [], faces)
     mesh.materials.append(mat)
@@ -277,6 +291,10 @@ def light(pos, power, size, color):
     look(obj,pos,(0,.35,0))
 
 
+if '--salvage' in sys.argv:
+    gear=assets/'Resources/Haven'
+    for i in range(4):export(build(i))
+    sys.exit(0)
 nets = [build(i) for i in range(4)]
 for net in nets:
     export(net)

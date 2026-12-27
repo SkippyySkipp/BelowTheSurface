@@ -41,14 +41,23 @@ public class ReefCheck : MonoBehaviour
         for(int n=0;n<12;n++)yield return null;
         var rig=FindAnyObjectByType<BoatTestPlayer>().GetComponent<DiveInteraction>();
         var motor=rig.GetComponent<BoatTestPlayer>();
-        for(int n=0;n<160 && rig.PierAction==null;n++)
+        var session=FindAnyObjectByType<CoopSession>();
+        // The shore faces the particular route. Other interactions along the
+        // way (including the desk) no longer mean the diver can board.
+        var berth=(CoopSession.Berth)((IDictionary)Read(session,"berths"))[1];
+        for(int n=0;n<210 && rig.DepartureAction==null;n++)
         {
-            motor.StepNetworkInput(Vector2.up,0,180,7,false,1f/30);
-            Call(FindAnyObjectByType<CoopSession>(),"DisplayHarbor");
+            motor.StepNetworkInput(Vector2.up,0,180+berth.heading,7,false,1f/30);
+            Call(session,"DisplayHarbor");
         }
-        rig.SetSail?.Invoke();
+        if(rig.DepartureAction!="Set Sail" || rig.SetSail==null)
+        {
+            Debug.LogError("REEF FAIL cannot reach pier "+berth.Local(motor.transform.position));
+            EditorApplication.Exit(1);yield break;
+        }
+        rig.SetSail.Invoke();
         for(int n=0;n<15;n++)yield return null;
-        try { Exercise(); Debug.Log("REEF PASS"); EditorApplication.Exit(0); }
+        try { Check(!motor.GetComponent<FishingProfile>().AtHarbor,"departed from pier"); Exercise(); Debug.Log("REEF PASS"); EditorApplication.Exit(0); }
         catch(System.Exception ex) { Debug.LogError("REEF FAIL "+ex); EditorApplication.Exit(1); }
     }
     static void Check(bool ok,string label)
@@ -288,6 +297,8 @@ public class ReefCheck : MonoBehaviour
         void FirstSale(FishingProfile p)
         {
             Fixture(p);
+            // Isolate base and weather payouts from the ten-minute buyer rotation.
+            p.FixedMarket=true;
             var bag=p.GetComponent<PlayerInventory>();
             Move(p,true);
             Check(bag.AddFish(fish,.4f,3),"first catch");

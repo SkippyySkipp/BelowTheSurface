@@ -21,7 +21,9 @@ namespace BelowTheSurface.Player
         private Inventory.FishingProfile pressure;
         [SerializeField, Min(0)] float crushTankFraction=.072f;
         internal float OxygenEfficiency = 1;
+        internal bool PoolAir;
         internal bool UnlimitedOxygen { get; set; }
+        internal bool InStep;
         internal float DrainRate => underwaterDrainPerSecond / Mathf.Max(.1f, OxygenEfficiency);
         private float submergedTime;
         private bool depletionInvoked;
@@ -51,7 +53,8 @@ namespace BelowTheSurface.Player
         {
             Oxygen = oxygen;
             DepthMeters = depth;
-            HeadUnderwater = depth > .05f && !Boats.DivingBell.Dry(breathingPoint ? breathingPoint.position : transform.position + Vector3.up * 1.6f);
+            Vector3 sample=breathingPoint ? breathingPoint.position : transform.position + Vector3.up * 1.6f;
+            HeadUnderwater = depth > .05f && !(pressure && pressure.InPelican) && !Boats.DivingBell.Dry(sample) && OceanRenderer.Pocket(sample)<=0;
         }
 
         private void Awake()
@@ -76,21 +79,22 @@ namespace BelowTheSurface.Player
                 return;
 
             DepthMeters = Mathf.Max(0f, water.height - samplePosition.y);
-            HeadUnderwater = DepthMeters > 0.05f && !Boats.DivingBell.Dry(samplePosition);
+            HeadUnderwater = DepthMeters > 0.05f && !(pressure && pressure.InPelican) && !Boats.DivingBell.Dry(samplePosition) && OceanRenderer.Pocket(samplePosition)<=0;
             // Depth and submersion still drive the ocean, HUD and swimming controls.
+            if(PoolAir && pressure && pressure.AtHarbor && DepthMeters<5f){submergedTime=0;return;}
             if (GodMode)
             {
                 RefillOxygen();
                 return;
             }
-            if (HeadUnderwater)
+            if (HeadUnderwater || pressure && pressure.OverLimit && OceanRenderer.Pocket(samplePosition)>0)
             {
                 submergedTime += Time.deltaTime;
                 if (UnlimitedOxygen) Oxygen = MaximumOxygen;
                 else if (pressure && pressure.OverLimit)
                     Oxygen=Mathf.Max(0,Oxygen-CrushLoss(pressure.Fracture)*Time.deltaTime);
                 else if (submergedTime > underwaterGraceSeconds && DepthMeters < ClosedCircuitDepth)
-                    Oxygen = Mathf.Max(0f, Oxygen - DrainRate * Time.deltaTime);
+                    Oxygen = Mathf.Max(0f, Oxygen - DrainRate * (InStep?.92f:1) * (1-.03f*(pressure?pressure.Research(1):0)) * Time.deltaTime);
             }
             else
             {
@@ -115,6 +119,14 @@ namespace BelowTheSurface.Player
 
         internal float CrushLoss(float fracture) => Mathf.Max(DrainRate*2.5f,
             MaximumOxygen*crushTankFraction*(1+Mathf.Clamp01(fracture)));
+
+        internal bool Decant(float amount,float reserve)
+        {
+            if(!float.IsFinite(amount+reserve+Oxygen) || amount<=0 || reserve<=0 ||
+                !HeadUnderwater || GodMode || UnlimitedOxygen || Oxygen<amount+reserve)return false;
+            Oxygen-=amount;
+            return true;
+        }
 
         public void RefillOxygen()
         {

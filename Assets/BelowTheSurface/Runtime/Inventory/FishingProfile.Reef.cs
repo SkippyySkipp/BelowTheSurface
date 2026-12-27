@@ -43,7 +43,7 @@ namespace BelowTheSurface.Inventory
                 e.spear=Mathf.Max(1,e.spear);
                 e.leafSpear=true;
             }
-            if (!inventory.ReconcileWeapons(e.knife,e.spear)) NetChanged?.Invoke();
+            if (!inventory.ReconcileWeapons(e.knife,e.spear,e.scooter)) NetChanged?.Invoke();
             Save();
             Sold?.Invoke();
             return true;
@@ -152,6 +152,7 @@ namespace BelowTheSurface.Inventory
         private string CastleSpoils(Seafloor.Site site, Vector3? target)
         {
             ref var e = ref data.expedition;
+            Harbor.royalCourt=true;
             bool map=target.HasValue && WantsChart(site);
             if (map)
             {

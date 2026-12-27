@@ -35,13 +35,14 @@ namespace BelowTheSurface.Player
             private Vector3[] rest, positions, normals, baseNormals;
             private Vector4[] tangents, baseTangents;
             private float previous = -1;
+            private bool split;
             public void Dispose()
             {
                 if (mesh) Object.Destroy(mesh);
                 mesh = null;
             }
 
-            public void Set(Transform glove, float side, float amount)
+            public void Set(Transform glove, float side, float amount,bool scissors=false)
             {
                 if (!filter) filter=glove.GetComponent<MeshFilter>();
                 if (filter.sharedMesh!=mesh)
@@ -60,7 +61,8 @@ namespace BelowTheSurface.Player
                     tangents=mesh.tangents;
                     previous=-1;
                 }
-                if (!mesh || Abs(previous-amount)<.002f) return;
+                if (!mesh || split==scissors && Abs(previous-amount)<.002f) return;
+                split=scissors;
                 previous=amount;
                 for(int i=0;i<rest.Length;i++)
                 {
@@ -69,6 +71,8 @@ namespace BelowTheSurface.Player
                     bool thumb=side*p.x<-.041f && p.z>.013f;
                     float roll=thumb ? 26*Ease(.065f,.116f,-p.y) : 88*Ease(.085f,.153f,-p.y);
                     Quaternion curl=Quaternion.AngleAxis((thumb?side:-side)*roll*amount,Vector3.forward);
+                    if(scissors && !thumb && p.z>=-.002f)
+                        curl=Quaternion.AngleAxis((p.z>.022f?-1:1)*11*Ease(.073f,.137f,-p.y),Vector3.right);
                     var pivot=thumb ? new Vector3(-.048f*side,-.072f,0) : new Vector3(.017f*side,-.109f,0);
                     positions[i]=pivot+curl*(p-pivot);
                     normals[i]=curl*baseNormals[i];
@@ -382,8 +386,15 @@ namespace BelowTheSurface.Player
                 }
             }
             if(field!=0) FieldPose(eye,sight,occluded || busy);
+            RaftPose();
+            TossPose(occluded || busy || HandsBusy || equipped);
+            PumpPose(view.position,view.rotation,occluded || busy || HandsBusy || equipped);
+            ScooterPose(eye,sight,occluded || busy || HandsBusy || vacuum || field!=0 || otherAction);
+            CoilPose(eye,sight,occluded || busy || HandsBusy || vacuum || field!=0 || otherAction);
+            BrushPose(eye,sight,occluded || busy || HandsBusy || vacuum || field!=0 || otherAction);
             left.fingers.Set(left.glove,-1,leftGrip);
-            right.fingers.Set(right.glove,1,rightGrip);
+            bool scissors=ShowThrow(eye,sight,occluded || busy || HandsBusy || vacuum || field!=0 || otherAction);
+            right.fingers.Set(right.glove,1,rightGrip,scissors);
         }
 
         private void BeginLift(ItemDefinition item, Vector3 localPoint, float length, ushort appearance)

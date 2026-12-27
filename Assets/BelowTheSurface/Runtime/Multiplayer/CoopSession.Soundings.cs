@@ -53,7 +53,12 @@ namespace BelowTheSurface.Multiplayer
             p.nextPing=Time.time+pingInterval;
             p.FieldPing();
             Cue(id,"ping");
-            if(InOpenWater(d)) BroadcastNoise(id,d);
+            if(CanReadPearl(d,ActiveWatch,14))
+            {
+                RevealPearl(ActiveWatch,id,d,true);
+                return;
+            }
+            if(!AtWatch && InOpenWater(d)) BroadcastNoise(id,d);
         }
 
         // Reliable one-off cues, never client claims of damage or world positions.
@@ -65,17 +70,17 @@ namespace BelowTheSurface.Multiplayer
 
         bool SpringLure(FishingProfile profile,Vector3 point)
         {
-            if(school.Replica || dive.phase!=Hunt.Away || Time.time<listenAfter) return false;
+            if(AtWatch || school.Replica || dive.phase!=Hunt.Away || Time.time<listenAfter) return false;
             foreach(var pair in peers)
             {
                 var d=pair.Value.Diver;
-                if(d.Profile!=profile || !InOpenWater(d) || d.alarm!=0) continue;
+                if(d.Profile!=profile || !InOpenWater(d) || !SafeWatch(d) || d.alarm!=0) continue;
                 var eye=d.Motor.View;
                 if(school.Obstructed(eye,point-eye.position)) return false;
                 // The fish is the moving tip of a buried jaw. It splits apart
                 // on capture. Back up the jaw before the committed follow-up.
                 StartSoundHunter(pair.Key,d,Hunter.Lure,point);
-                d.Health.ApplyDamage(9);
+                // The first split is a warning. Only the telegraphed rush can land a bite.
                 Cue(pair.Key,"lure");
                 return true;
             }
@@ -181,6 +186,7 @@ namespace BelowTheSurface.Multiplayer
             var eye=d.Motor.View;
             Vector3 delta=eye.position-dive.shark;
             float range=delta.magnitude;
+            if(dive.hunter==Hunter.Lure && !SafeWatch(d)){Retreat(-dive.direction);return;}
             if(range>29 || school.Obstructed(eye,-delta)) { Retreat(-dive.direction); return; }
             bool beam=Shining(d) && range<18 && Vector3.Dot(eye.forward,-delta.normalized)>.91f;
             Vector3 goal=eye.position;
@@ -221,7 +227,7 @@ namespace BelowTheSurface.Multiplayer
                     if(range>5) goal-=eye.forward*2.6f;
                     break;
                 case Hunter.Lure:
-                    if(age<.68f) { dive.shark-=dive.direction*(3.7f*dt); return; }
+                    if(age<.96f) { dive.shark-=dive.direction*(3.7f*dt); return; }
                     break;
             }
             Vector3 travel=goal-dive.shark;
@@ -232,7 +238,7 @@ namespace BelowTheSurface.Multiplayer
                 { dive.shark=Vector3.MoveTowards(dive.shark,goal,speed*dt); return; }
                 if(dive.hunter==Hunter.Listener && silence>0) return;
                 dive.phase=Hunt.Warn;
-                phaseUntil=Time.time+.84f;
+                phaseUntil=Time.time+(dive.hunter==Hunter.Lure?1.41f:.84f);
             }
             if(dive.phase==Hunt.Warn)
             {

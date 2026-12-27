@@ -5,7 +5,7 @@ namespace BelowTheSurface.Ocean
 {
     internal readonly struct PelagicClimate
     {
-        internal readonly float winter, autumn, spring, mist, moon, snowCloud;
+        internal readonly float winter, autumn, spring, mist, moon, snowCloud, remaining;
         internal readonly int season;
         internal bool Red => moon>.28f;
         internal Vector4 Atmosphere=>new(winter,autumn,mist,moon);
@@ -30,6 +30,7 @@ namespace BelowTheSurface.Ocean
             float cycle=firstSummer+Max(0,seconds)/Max(60,duration);
             season=FloorToInt(cycle)&3;
             float u=Repeat(cycle,1);
+            remaining=(1-u)*Max(60,duration);
             spring=Weight(0,season,u);
             autumn=Weight(2,season,u);
             winter=Weight(3,season,u);

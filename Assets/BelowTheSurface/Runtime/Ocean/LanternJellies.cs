@@ -93,7 +93,7 @@ namespace BelowTheSurface.Ocean
             }
         }
 
-        private static Mesh MakeJelly()
+        internal static Mesh MakeJelly()
         {
             var points = new List<Vector3>();
             var uv = new List<Vector3>();

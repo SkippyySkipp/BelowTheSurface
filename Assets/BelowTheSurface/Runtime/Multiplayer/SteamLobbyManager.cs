@@ -39,7 +39,7 @@ namespace BelowTheSurface.Multiplayer
             var net=manager.Net=root.AddComponent<NetworkManager>();
             net.NetworkConfig=new NetworkConfig {
                 NetworkTransport=manager.Relay, PlayerPrefab=player,
-                ProtocolVersion=54, TickRate=30, EnableSceneManagement=false,
+                ProtocolVersion=55, TickRate=30, EnableSceneManagement=false,
                 ConnectionApproval=false, ForceSamePrefabs=true,
                 EnableTimeResync=true
             };

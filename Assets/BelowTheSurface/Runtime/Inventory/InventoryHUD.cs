@@ -400,7 +400,8 @@ namespace BelowTheSurface.Inventory
                     pack.Q<Label>("item-title").text=recipe.name;
                     info=recipe.effect+"   ·   "+info;
                 }
-                if (item.IsNet) action = $"Up to {(profile ? profile.NetCatchLimit : 1)} fish per scoop";
+                if (item.IsNet) action = $"Up to {(profile ? profile.NetCatchLimit : 1)} fish per scoop"+
+                    (profile && profile.Study.uses>0?$"  ·  Reinforced mesh ×{profile.Study.uses}":"");
                 else if (item.Weapon==1) action="[Left click] Swing";
                 else if (item.Weapon==2) action="[Left click] Stab  [Right click] Throw";
                 else if (item.IsFood) action = $"[{inventory.DropFishKey}] Scatter underwater";

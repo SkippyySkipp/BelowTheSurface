@@ -18,7 +18,14 @@ half3 SpecimenColor(half3 color, float3 p)
     if(kind==5)tint=lerp(half3(.25,.39,.94),half3(.65,.98,1),step(.45,wave))*(.27+1.4*l)+star;
     if(kind==6)tint=lerp(half3(.25,.6,.9),half3(.71,1,.79),wave)*(.35+1.21*l);
     if(kind==7)tint=lerp(half3(.08,.055,.38),half3(.76,.19,.62),wave)*(.33+l)+star*half3(1.9,1.61,.75);
-    if(_Specimen>=8)
+    half injury=floor(_Specimen/16);
+    if(injury==1 || injury==2)
+    {
+        half flecks=smoothstep(.63,.95,.5+.5*cos(u.x*116+u.y*93+sin(u.y*64)));
+        half patch=1-smoothstep(.017,.064,length((u-float2(-.04,.015))*float2(.74,1.3)));
+        tint=lerp(tint,half3(.71,.69,.55),patch*(.23+.16*injury)+star*.33+flecks*.08);
+    }
+    if(fmod(_Specimen,16)>=8)
     {
         float ridge=abs(u.x+u.y*.52-.023);
         tint=lerp(tint,half3(.83,.52,.4),step(abs(ridge-.009),.002)*step(abs(u.y-.015),.035));

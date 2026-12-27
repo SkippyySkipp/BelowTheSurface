@@ -4,6 +4,11 @@ from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Discoveries'))
 sys.argv.insert(1,'--haven')
 sys.dont_write_bytecode=True
+if '--horizon' in sys.argv:
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from horizon import build_horizon
+    build_horizon()
+    sys.exit(0)
 from nacre import *
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from lodge import lodge
@@ -284,7 +289,7 @@ def dress(objects):
         layer=m.uv_layers.active.data
         model=ob.name.removesuffix('Solid').removesuffix('Trim')
         residence=model in ('Pavilion','Manor','Estate')
-        architecture=residence or model in ('Cove','Gallery','Seaward','Windrose','Outcrop','HarborDesk','FishLectern','TideKey','SeaPalm','OldLight','Breakwater')
+        architecture=residence or model.startswith('Marine') or model in ('Cove','Gallery','Seaward','Windrose','Outcrop','HarborDesk','FishLectern','TideKey','SeaPalm','OldLight','Breakwater')
         if architecture:
             fabrics=getattr(kit.detail,'fabrics',{}) if ob.name.endswith('Trim') else {}
             # Additional two channels identify a surface and a per-piece tonal
@@ -357,6 +362,355 @@ if '--housing' in sys.argv:
     build(dress)
     sys.exit(0)
 Part.make=audit
+if '--tidepool' in sys.argv:
+    from tidepool import build_tidepool
+    build_tidepool()
+    sys.exit(0)
+if '--windwatch' in sys.argv:
+    from windwatch import build_windwatch
+    build_windwatch()
+    sys.exit(0)
+if '--drifter' in sys.argv:
+    from drifter import build_drifter
+    build_drifter()
+    sys.exit(0)
+if '--wardrobe' in sys.argv:
+    from wardrobe import build_wardrobe
+    build_wardrobe()
+    sys.exit(0)
+if '--harp' in sys.argv:
+    from harp import build_harp
+    build_harp()
+    sys.exit(0)
+if '--morrow' in sys.argv:
+    from morrow import build_morrow
+    build_morrow()
+    sys.exit(0)
+if '--nightwatch' in sys.argv:
+    from nightwatch import build_nightwatch
+    build_nightwatch()
+    sys.exit(0)
+if '--moult' in sys.argv:
+    from moult import build_moult
+    build_moult()
+    sys.exit(0)
+if '--lifeline' in sys.argv:
+    from lifeline import build_lifeline
+    build_lifeline()
+    sys.exit(0)
+if '--davit' in sys.argv:
+    from davit import build_davit
+    build_davit()
+    sys.exit(0)
+if '--sprat' in sys.argv:
+    from sprat import build_sprat
+    build_sprat()
+    sys.exit(0)
+if '--folio' in sys.argv:
+    from folio import build_folio
+    build_folio()
+    sys.exit(0)
+if '--wren' in sys.argv:
+    from wren import build_wren
+    build_wren()
+    sys.exit(0)
+if '--stillwater' in sys.argv:
+    from stillwater import build_stillwater
+    build_stillwater()
+    sys.exit(0)
+if '--foxglove' in sys.argv:
+    from foxglove import build_foxglove
+    build_foxglove()
+    sys.exit(0)
+if '--kestrel' in sys.argv:
+    from kestrel import build_kestrel
+    build_kestrel()
+    sys.exit(0)
+if '--brine' in sys.argv:
+    from brine import build_brine
+    build_brine()
+    sys.exit(0)
+if '--pelican' in sys.argv:
+    from pelican import build_pelican
+    build_pelican()
+    sys.exit(0)
+if '--halcyon' in sys.argv:
+    from halcyon import build_halcyon
+    build_halcyon()
+    sys.exit(0)
+if '--oriel' in sys.argv:
+    from oriel import build_oriel
+    build_oriel()
+    sys.exit(0)
+if '--chime' in sys.argv:
+    from chime import build_chime
+    build_chime()
+    sys.exit(0)
+if '--service' in sys.argv:
+    from service import build_service
+    build_service()
+    sys.exit(0)
+if '--chartroom' in sys.argv:
+    from chartroom import build_chartroom
+    build_chartroom()
+    sys.exit(0)
+if '--starling' in sys.argv:
+    from starling import build_starling
+    build_starling()
+    sys.exit(0)
+if '--regatta' in sys.argv:
+    from regatta import build_regatta
+    build_regatta()
+    sys.exit(0)
+if '--plover' in sys.argv:
+    from plover import build_plover
+    build_plover()
+    sys.exit(0)
+if '--skate' in sys.argv:
+    from skate import build_skate
+    build_skate()
+    sys.exit(0)
+if '--flask' in sys.argv:
+    from flask import build_flask
+    build_flask()
+    sys.exit(0)
+if '--cutwater' in sys.argv:
+    from cutwater import build_cutwater
+    build_cutwater()
+    sys.exit(0)
+if '--demitasse' in sys.argv:
+    from demitasse import build_demitasse
+    build_demitasse()
+    sys.exit(0)
+if '--vellum' in sys.argv:
+    from vellum import build_vellum
+    build_vellum()
+    sys.exit(0)
+if '--parallax' in sys.argv:
+    from parallax import build_parallax
+    build_parallax()
+    sys.exit(0)
+if '--oystercatcher' in sys.argv:
+    from oystercatcher import build_oystercatcher
+    build_oystercatcher()
+    sys.exit(0)
+if '--matchbook' in sys.argv:
+    from matchbook import build_matchbook
+    build_matchbook()
+    sys.exit(0)
+if '--inkwash' in sys.argv:
+    from inkwash import build_inkwash
+    build_inkwash()
+    sys.exit(0)
+if '--sluice' in sys.argv:
+    from sluice import build_sluice
+    build_sluice()
+    sys.exit(0)
+if '--semaphore' in sys.argv:
+    from semaphore import build_semaphore
+    build_semaphore()
+    sys.exit(0)
+if '--lacewing' in sys.argv:
+    from lacewing import build_lacewing
+    build_lacewing()
+    sys.exit(0)
+if '--fulmar' in sys.argv:
+    from fulmar import build_fulmar
+    build_fulmar()
+    sys.exit(0)
+if '--kingfisher' in sys.argv:
+    from kingfisher import build_kingfisher
+    build_kingfisher()
+    sys.exit(0)
+if '--tern' in sys.argv:
+    from tern import build_tern
+    build_tern()
+    sys.exit(0)
+if '--saffron' in sys.argv:
+    from saffron import build_saffron
+    build_saffron()
+    sys.exit(0)
+if '--nacre' in sys.argv:
+    from nacre_reef import build_nacre
+    build_nacre()
+    sys.exit(0)
+if '--bunting' in sys.argv:
+    from bunting import build_bunting
+    build_bunting()
+    sys.exit(0)
+if '--sepia' in sys.argv:
+    from sepia import build_sepia
+    build_sepia()
+    sys.exit(0)
+if '--thimble' in sys.argv:
+    from thimble import build_thimble
+    build_thimble()
+    sys.exit(0)
+if '--cormorant' in sys.argv:
+    from cormorant import build_cormorant
+    build_cormorant()
+    sys.exit(0)
+if '--pipit' in sys.argv:
+    from pipit import build_pipit
+    build_pipit()
+    sys.exit(0)
+if '--stormbird' in sys.argv:
+    from stormbird import build_stormbird
+    build_stormbird()
+    sys.exit(0)
+if '--guillemot' in sys.argv:
+    from guillemot import build_guillemot
+    build_guillemot()
+    sys.exit(0)
+if '--osprey' in sys.argv:
+    from osprey import build_osprey
+    build_osprey()
+    sys.exit(0)
+if '--cinch' in sys.argv:
+    from cinch import build_cinch
+    build_cinch()
+    sys.exit(0)
+if '--vesper' in sys.argv:
+    from vesper import build_vesper
+    build_vesper()
+    sys.exit(0)
+if '--swallow' in sys.argv:
+    from swallow import build_swallow
+    build_swallow()
+    sys.exit(0)
+if '--redstart' in sys.argv:
+    from redstart import build_redstart
+    build_redstart()
+    sys.exit(0)
+if '--wayfarer' in sys.argv:
+    from wayfarer import build_wayfarer
+    build_wayfarer()
+    sys.exit(0)
+if '--auk' in sys.argv:
+    from auk import build_auk
+    build_auk()
+    sys.exit(0)
+if '--dunlin' in sys.argv:
+    from dunlin import build_dunlin
+    build_dunlin()
+    sys.exit(0)
+if '--smew' in sys.argv:
+    from smew import build_smew
+    build_smew()
+    sys.exit(0)
+if '--lark' in sys.argv:
+    from lark import build_lark
+    build_lark()
+    sys.exit(0)
+if '--linnet' in sys.argv:
+    from linnet import build_linnet
+    build_linnet()
+    sys.exit(0)
+if '--siskin' in sys.argv:
+    from siskin import build_siskin
+    build_siskin()
+    sys.exit(0)
+if '--whimbrel' in sys.argv:
+    from whimbrel import build_whimbrel
+    build_whimbrel()
+    sys.exit(0)
+if '--puffin' in sys.argv:
+    from puffin import build_puffin
+    build_puffin()
+    sys.exit(0)
+if '--shear' in sys.argv:
+    from shear import build_shear
+    build_shear()
+    sys.exit(0)
+if '--curlew' in sys.argv:
+    from curlew import build_curlew
+    build_curlew()
+    sys.exit(0)
+if '--volute' in sys.argv:
+    from volute import build_volute
+    build_volute()
+    sys.exit(0)
+if '--shrike' in sys.argv:
+    from shrike import build_shrike
+    build_shrike()
+    sys.exit(0)
+if '--whorl' in sys.argv:
+    from whorl import build_whorl
+    build_whorl()
+    sys.exit(0)
+if '--dovecote' in sys.argv:
+    from dovecote import build_dovecote
+    build_dovecote()
+    sys.exit(0)
+if '--caldera' in sys.argv:
+    from caldera import build_caldera
+    build_caldera()
+    sys.exit(0)
+if '--chorus' in sys.argv:
+    from chorus import build_chorus
+    build_chorus()
+    sys.exit(0)
+if '--trestle' in sys.argv:
+    from trestle import build_trestle
+    build_trestle()
+    sys.exit(0)
+if '--cirrus' in sys.argv:
+    from cirrus import build_cirrus
+    build_cirrus()
+    sys.exit(0)
+if '--marten' in sys.argv:
+    from marten import build_marten
+    build_marten()
+    sys.exit(0)
+if '--galley' in sys.argv:
+    from galley import build_galley
+    build_galley()
+    sys.exit(0)
+if '--gannet' in sys.argv:
+    from gannet import build_gannet
+    build_gannet()
+    sys.exit(0)
+if '--curios' in sys.argv:
+    from curios import build_curios
+    build_curios()
+    sys.exit(0)
+if '--soundings' in sys.argv:
+    from soundings import build_soundings
+    build_soundings()
+    sys.exit(0)
+if '--vault' in sys.argv:
+    from tidevault import build_vault
+    build_vault()
+    sys.exit(0)
+if '--optics' in sys.argv:
+    from marine import optics,specimens
+    export('MarineScope',optics,0)
+    export('MarineVials',specimens,0)
+    sys.exit(0)
+if '--honors' in sys.argv:
+    from marine import distinction
+    for i in range(3):export('MarineHonor'+str(i),lambda:distinction(i),0)
+    sys.exit(0)
+if '--habitats' in sys.argv:
+    from marine import sanctuary,garden_kit
+    export('MarineSanctuary',sanctuary,0)
+    for i in range(4):
+        export('MarineGarden'+str(i),lambda:garden_kit(i),0)
+    sys.exit(0)
+if '--capture' in sys.argv:
+    from marine import harness
+    export('MarineHarness',harness,0)
+    sys.exit(0)
+if '--rescue' in sys.argv:
+    from marine import ghost_lobe,salvage
+    export('MarinePort',lambda:ghost_lobe(-1),0)
+    export('MarineStarboard',lambda:ghost_lobe(1),0)
+    export('MarineRoll',salvage,0)
+    sys.exit(0)
+if '--marine' in sys.argv:
+    from marine import wall_chart
+    export('MarineStudy',wall_chart,0)
+    sys.exit(0)
 if '--crossing' in sys.argv:
     from headlands import key, palm, light, wreck
     for j,(name,build_prop) in enumerate([('TideKey',key),('SeaPalm',palm),('OldLight',light),('Breakwater',wreck)]):

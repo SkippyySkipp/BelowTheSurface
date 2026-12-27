@@ -77,7 +77,7 @@ namespace BelowTheSurface.Multiplayer
             int slot=owner.Seat/Seats;
             var crew=CrewFor(slot);
             var boat=crew.boat;
-            var shore=owner.Harbor.card;
+            var shore=LodgeOwner(owner).Harbor.card;
             if(!shore.planted || crew.mooredAt!=0)return;
             SizePier(shore,boat);
             foreach(var other in peers.Values)

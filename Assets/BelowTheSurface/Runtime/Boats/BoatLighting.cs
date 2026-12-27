@@ -261,8 +261,9 @@ namespace BelowTheSurface.Boats
         {
             var ocean = OceanRenderer.Active;
             if (!ocean) return;
-            float remaining = ocean.GaleCountdown;
-            bool warning = remaining > 0 && remaining <= 30;
+            var report = ocean.Report;
+            float remaining = report.underWay ? ocean.GaleCountdown : report.untilFront;
+            bool warning = report.incoming;
             if (!warning && (remaining < -1 || remaining > 32)) warned = false;
             if (warning && !warned && (viewer.position-radio.transform.position).sqrMagnitude < 16*16)
             {

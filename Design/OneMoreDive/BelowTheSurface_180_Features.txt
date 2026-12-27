@@ -1,0 +1,1888 @@
+# BelowTheSurface | Uncharted Depths and One More Dive
+## Implementation scope
+179 active entries. ID 61 retired. No player trading, offers, escrow, gifts of inventory or player exchanges. Keep shops, NPC orders and self-owned storage.
+
+Follow phases A through H first. The attached implementation requirements below govern conflicting details. Preserve compatible requirements from the original feature notes. Continue into the 100 additions, starting with 83, 91, 95, 151 and 170. Build expansions for local testing, never set up payments or grant production ownership. No service, public release or spending authorization. The Git completion gate applies to the combined scope.
+
+Inspect actual game output against the best current art. Favor rounded functional shapes, clean shading, scaled texture grain and convincing material separation. Rework any asset with visible faceting, generic square corners, plastic gloss, stale flat light, weak relief, clipping or unreadable detail. Verify high-to-low normals, AO and moving light at actual player distance. Use original reference work when existing art cannot answer a design question.
+
+# BelowTheSurface | The Uncharted Depths Update
+## Master implementation prompt for Austin's Codex | 79 original features plus 100 additions | Unity, Blender, multiplayer, testing and automatic Git push
+
+You are working in Austin's actual BelowTheSurface Unity repository alongside Jimmy. Implement this update end to end. The original numbering is preserved for existing saves and tests. If an earlier pass is underway, continue it. Audit what works, keep it, fill gaps, and avoid duplicate content. Read this entire brief, including the last section on publishing, before editing. Treat this as an implementation request. Deliver the playable systems, authored assets, animations, interfaces, inputs, persistence and tests. A design document, concept render, menu entry or collection of unconnected scripts is insufficient.
+
+The team authorizes a normal automatic Git commit and push of this update to the existing shared origin/main after the completion checks below. This applies to your implementation in Austin's checkout. No Steam release, packaged distributable, GitHub release, service deployment, paid tools, new accounts, changing billing, or live PlayFab/Steam/Render settings. Do not send anyone messages. Preserve Jimmy's and Austin's other work.
+
+Use $below-the-surface-design-review and $below-the-surface-modeling where installed. Read applicable AGENTS.md, both skill files and the modeling art-direction guide. If a skill is missing on Austin's machine, use the detailed requirements here and the repository's own guidance. Do not depend on Jimmy's local paths. Use original work, project-owned assets and properly licensed resources with provenance.
+
+## 1. First steps and working method
+
+1. Locate the repo from the open workspace with git rev-parse --show-toplevel. Confirm it contains Assets/BelowTheSurface, ArtSource, Packages and ProjectSettings. Inspect the branch, working tree, index, ongoing operations, recent commits, remotes and tracking configuration without printing credentials. Record starting HEAD and preexisting edits. Check LFS availability, file patterns, unresolved pointer files, disk space and usable Blender/Unity versions before making large assets. Avoid consuming metered services. Never overwrite a teammate's uncommitted work.
+2. Fetch origin. Verify the destination is the team's BelowTheSurface repository and the branch is main. If clean and simply behind, fast-forward to origin/main. If already ahead, distinguish existing local-only commits from this work. Never publish someone else's pending commits by accident. Safely continue independent work if synchronization is blocked. Do not reset, clean, discard, auto-stash, rewrite history or force-push. Do not switch away from someone else's active branch or start a second implementation on a new branch.
+3. Read ProjectSettings/ProjectVersion.txt, the actual package manifest/lock, relevant platform and input settings, DEVELOPMENT_GUIDE.md, Assets/BelowTheSurface/Documentation/SteamMultiplayer.md, TESTING.md, the relevant economy, gear, storm and voyage guides, and ArtSource/Fleet/README.md. Determine which tests exist in this checkout. Run a focused baseline check before edits. Record existing failures separately. Avoid closing or saving someone's open play session, using their real save as a test fixture, or opening two editors on the same project.
+4. Inspect the real paths under Assets/BelowTheSurface/Runtime, Resources, Scenes and relevant Editor folders. Trace one complete example of each affected interaction from key press to prompt, authority, inventory change, animation, replication, save and reload. Start with DiveInteraction, InteractionText, FishingHUD, FishingProfile partials, CoopSession partials, Meridian, Ocean, boats, player vitals and the actual scene and prefab references. Read only relevant portions. The runtime wins over old prototype notes.
+5. Check the revision you're on. Jimmy's reference checkout was d492e91 following d6bca79, with Unity 6000.7.0f1. These are orientation points, never a request to reset. It already had Saltglass Harbor, homes, aquariums, protected individual catches, weather, reef encounters, Uncharted Waters, Harbor Cup, guardians, Meridian progression and co-op. Verify newer changes first. Map each item below as existing and validated, partial, new, or blocked. If it exists, extend it only where the requested player experience is missing.
+6. Create or update UNCHARTED_DEPTHS_PROGRESS.md in the repo. Keep all original IDs including retired 61, dependency order, work status, save/network impact, player entry point, art paths, controls, test evidence and remaining gaps. Include a resume section with the last verified slice, next concrete action and any blockers. Maintain a compact asset manifest covering every visible addition and which IDs share it. No secrets, machine-specific private paths, huge logs or duplicate binaries.
+7. Before each phase give a short plan, affected systems and observable acceptance checks. Then implement immediately. Resolve routine design choices using the existing game. Avoid stopping at a plan or repeatedly asking for approval. Keep going through all phases when possible. If a tool is blocked, record exactly what failed and complete independent work. If the session ends, leave a precise checkpoint. Never pretend a single session is guaranteed to finish this scope or that another session will automatically start.
+
+## 2. Player experience and build order
+
+Build a loop people can describe to a friend. At the harbor they hear a weather warning and choose a job. Below the surface they spot something unusual, decide how far to push their air, and make a discovery together. Returning alive changes their home, their options or the world. A fully upgraded crew should still have reasons to dive. Protect the fun of an uneventful fishing trip and the ability to play solo.
+
+Use this dependency order. The numbered catalog later in this prompt defines the actual scope. Each number belongs to one delivery phase.
+
+- A. First complete dive. 1, 5, 8, 37, 38, 45. Start with a migration visible from the boat, a clue leading through an air pocket to a safe, and a blueprint the player can use after returning. Finish the assets, sound, controls, saving and guest path for this loop first.
+- B. Tools and discoveries. 2, 3, 4, 6, 7, 33, 34, 35, 36. Make the first blueprint useful here.
+- C. The harbor and economy. 25, 26, 27, 28, 29, 30, 31, 32, 73, 74. Test specimen identity and money transfers before adding more rewards.
+- D. A changing ocean. 14, 41, 42, 43, 44, 46, 47, 48. Establish encounter scheduling, protected areas and alternative routes.
+- E. Suspense. 9, 10, 11, 12, 13, 15, 16, 49, 50, 51, 52, 53, 54, 55, 56. Build a single encounter scheduler around current systems. Start with Empty Suit and Breathing Cave.
+- F. Teamwork and activities. 17 through 24 and 57 through 60 and 62 through 64. Prioritize air sharing, heavy recovery and the rescue loop.
+- G. Expeditions. 65 through 72. Build the submarine controls and a short playable route before expanding all destinations.
+- H. Long-term goals. 39, 40 and 75 through 80. Connect every earlier phase to an optional endgame, then finish full regression and publication.
+
+For each phase follow this sequence. Define the player's first clue and reward. Check the existing content. Define data and ownership. Implement host rules and save migration. Build the model, materials, animations, collisions and world placement. Hook up actions, UI, sound and guest presentation. Play it from a real save entry point. Test success, cancellation, loss and reload. Inspect captures, fix flaws and repeat. Update the checklist. A temporary graybox is allowed during development only. Replace it before calling the item complete.
+
+## 3. Mandatory art production for every feature
+
+Every new visible object must have a finished in-game representation. This includes small pickups, handles, machinery, attachments, interiors, tools, fossils, animals, clothing, wrecks, signs, vessels, doors, mechanisms, housing furnishings and distant silhouettes. Reuse fitting existing assets for familiar items. Make custom art for distinct new objects. For mechanics like sudden silence, economies or rules, create whatever world presentation, icons, feedback or animation the feature needs. Do not invent a physical prop for an invisible rule.
+
+### A. Design and sculpt
+- Compare the closest approved asset and its player-view reference. Inspect ArtSource/Fleet, Haven, DiveBell, Cetaceans, Discoveries, Equipment, Legends, Seafloor, Abyss and other relevant families. Follow the newest art. Match stylized maritime adventure with rounded contours, strong proportions, deep navy, petrol teal, brass, warm wood, cream panels, cyan glass and warm deck lighting. Use restrained accents and weathering. Vary biomes through shape and material, not a global color swap.
+- Sketch the silhouette, player scale and functional clearances first. Plan where hands land, hatches swing, propellers rotate, creatures bend and players enter. Give each major object one visual landmark visible under fog. Use recognizable stairs, doors, rails, portholes and handles for scale. Check first-person framing, side view, close-up, underwater distance and inventory silhouette.
+- Author editable Blender sources. Sculpt organic high-detail forms with anatomical volumes, folds, skin, shell layers, erosion, chipped strata and believable transitions. For hard surfaces build detailed high-poly forms with real thickness, panel breaks, bevels, seams, seals and functional moving pieces. Model silhouette-changing shapes. Bake detail too small to justify geometry. Deliberately shape each hero asset. A stretched primitive, flat card, noise-only mesh or reskinned stock fish cannot stand in for a creature or hero prop.
+- Make clean, efficient runtime meshes through retopology or controlled low-poly modeling. Follow joint deformation, preserve silhouette, remove internal clutter, validate manifold surfaces where required, face orientation, hard edges, custom normals, topology and transforms. Keep intentional openings. Build sensible LODs and far silhouettes following each family. Share modular kits, trim and materials across architecture while giving each location a distinct entrance and interior.
+- Preserve editing history where practical. Keep the editable sculpt/high mesh, runtime mesh, rigs, actions, bake settings and reproducible source generator or Blender file under the appropriate ArtSource folder. Avoid duplicating heavy identical files. Document any required version, exporter and exact relative commands. Use the established Blender background process with --python-exit-code 1 where appropriate. Treat exporter failure as a failure.
+
+### B. UVs, baking and textures
+- Unwrap deliberately. Put seams in sensible places, use comparable texel density, avoid unintended overlap and distortion, pad islands for mips, and check with a grid. Provide separate non-overlapping lightmap UVs where used. Keep reusable tiles and trim sheets intentional. Match export triangulation and tangent basis to baking.
+- Bake high-to-low tangent-space normals and ambient occlusion with matched mesh pairs, appropriate cage/ray distances, separated parts where needed and adequate dilation. Use curvature, thickness or material masks when helpful. Check for ray misses, gradients on flat panels, seam errors, dark halos, projection through thin pieces, inverted green channels and mirrored shading. Correct errors in the mesh or bake and rebake.
+- Author base color, roughness, metallic, normal and AO information appropriate to each surface. Bake procedural materials to runtime textures where required. Keep directional highlights out of albedo. Distinguish wet rubber, painted metal, bare brass, aged timber, cloth, flesh, coral and glass under moving light. Make roughness purposeful. Use emission, transparency, thickness and detail masks only where justified. Use shared material sets or atlases for smaller objects. Do not create blank redundant maps for every prop.
+- Inspect the actual Unity shader contract. Use sRGB for color textures as intended, linear data for masks, proper normal import for tangent normals, and correct map compression. Convert roughness to smoothness with 1 minus roughness only when the target expects it. Pack channels exactly as that shader reads them. Respect existing vertex AO, Marine Lacquer, family-specific normal packing and relief atlases. Avoid applying AO twice. Confirm normals respond correctly to rotating lights and that roughness survives import.
+- Size textures for actual screen coverage. Start near 512 for small props, 1K for medium assets and 2K for major close-ups if consistent with the project. Prefer atlases, reuse, mips, sensible anisotropy and platform compression. Justify expensive exceptions with a visual comparison. Keep intermediate bakes and cache files outside the Unity import tree. Include the sources and outputs needed to reproduce the result.
+
+### C. Rigging, animation and Unity
+- Rig, skin and weight-paint creatures with appropriate breathing, swimming, turning, approach, reaction and exit actions. Animate mechanisms around correct pivots. Make first-person hands meet grips, levers, latches and hose ends. Represent actions on remote divers too. Match movement to speed and mass. Include cancel, interrupted, occupied, depleted and idle states where relevant. Keep gameplay effects tied to validated action state, so replaying an animation cannot grant items.
+- Verify Blender units, Unity axes, origin, pivots, socket names, bounds, clips, LOD transitions, material slots and prefab paths against the consuming code. Preserve GUIDs. Use simple fitted collision shapes where possible, correct trigger layers, usable interaction volumes, sensible occlusion and collision meshes. Check interiors, water masks, headroom, anti-clipping and camera movement throughout the full motion. Avoid runtime reads of non-readable mesh data. Do not enable Read/Write on the entire art library.
+- Author localized water effects, bubbles, moving sediment, contact splashes, cabin transitions and sound where appropriate. Add spatial attenuation, interior occlusion, distance culling, pooling and reduced effects settings. Use existing audio buses and original or authorized sounds. Check lights and materials in daylight, darkness, storm fog, ordinary suit lamps and both night vision tiers where supported.
+- For each distinct asset family capture representative three-quarter and side/front views, the actual player view, moving clearance and a shop thumbnail when relevant. Inspect results and fix issues. Give hero locations an exterior approach and an interior walkthrough. Check low and high graphics. A successful export proves only export. Record Blender checks separately from Unity import, actual gameplay, guest views and any missing tests.
+
+## 4. Controls, menus and accessibility for the active features
+
+- Make a real input inventory from the running Unity Input System, controller support, existing key settings and active scene contexts before assigning keys. Check fishing, net, vacuum, food, lights, anchor, rope selection, boarding, vehicle controls, voice chat, radio, journal, inventory, tutorial, cinematic skip and all modal menus. Write a final action table with feature, location, prerequisites, button, hold time, cancel, gamepad equivalent where supported and result. Display the actual binding in the game. Preserve remapping.
+- Preferred scheme after checking conflicts. Use the current Interact action, normally E, on the focused object. Tap to inspect, open, talk to a station or board. Hold on clearly labeled physical tasks like attaching a load. Use existing equipped-item Use for scanners, camera shutters, the vest and consumables. Use existing movement, ascent and descent controls underwater and in the sub. Use existing Next/Previous actions or visible arrows for multiple targets only in that context. Keep Story tune-in and skip inputs intact. No new letter shortcuts while a matching action exists. When a genuinely new action is needed, assign an unoccupied binding in its own context and make it discoverable. Give menus actual clickable buttons.
+- One interaction resolver chooses the valid target by range, visibility, angle and context. If entering a vehicle or menu, releasing a hold, losing focus, dying, changing seats or leaving range, clear stale holds. Require fresh input before the next action can fire. Never fire catch/drop/chat while confirming a purchase, skip a film when surfacing, or consume something while clicking a UI button. Show why something is blocked and what the player can do. Keep survival actions available when an optional activity ends.
+- Use the established station, book, journal, market and Lantern Watch patterns. Match current fonts, weights, accent settings, line treatment, soft edge fades, controller focus and audio cues. Preserve the existing start and pause layouts. Extend existing tabs before adding another permanent HUD element. Add complete, editable menus and appropriate models, portraits and icons for new functions. Never leave Unity default placeholder controls. Keep world prompts stable above inventory, beyond safe-area margins. Show a single useful prompt and a second line only when needed. No opaque hint boxes obscuring the game.
+- Include a harbor expedition board for routes, votes, roles and events. Add tabs or panels for museum collections, fossil assembly, restaurant orders, home care, breeding, demand, reputation, projects and blueprints. Provide companion consent, storage, loadout comparisons, vehicle seats, route conditions and extraction summaries. Show prerequisites, owned amount, price, available capacity, action result and reason for denial. Purchases and consequential transfers require explicit confirmation with the exact items and total.
+- Escape or Back closes the topmost layer first, restores the previous focus and returns mouse capture to gameplay after the final layer. Keep input focus and cursor correct on alt-tab, host disconnect, gamepad changes, scene loads and overlays. Validate keyboard-only navigation where supported and avoid hover-only actions. Do not imply controller support is complete unless exercised.
+- Test 1280x720, 1920x1080, ultrawide and narrow aspect ratios, larger UI, long usernames, long item names, six-player lists, big numbers, empty lists and full storage. Use scroll and safe layout. Pair color and audio cues with symbols, motion or optional captions. Provide reduced camera movement, flashing and horror intensity options. Keep oxygen, rescue status and real interaction prompts trustworthy. No tutorial narrator or spoken gameplay guidance.
+
+## 5. Multiplayer, saves, performance and fairness
+
+1. Respect existing Steam lobbies, relay-only Steam Networking Sockets setup, authority, interpolation and admission. No second NetworkManager, competing diver controller, duplicate ocean, alternate inventory, replacement save identity or new backend. Confirm actual current limits. Test solo Story, crew Story, shared-boat Cooperative and individual-boat Competitive. Keep Legacy saves functional. Story-only events and voices must stay in Story.
+2. Define ownership per entry. Players own personal gear, specimens and private homes as the current save rules dictate. The host owns session facts, validation and shared results. Tie shared objects to a stable world, voyage, vessel, player and entity ID as needed. Derive identity from the authenticated connection. Never trust a provided owner ID, price, reward, transform, score, purchase state or completion flag.
+3. Send intent. Validate mode, distance, visibility, item ownership, capacity, occupancy, phase, cooldown, funds, permissions, allowed ranges and request sequence on authority. Reject invalid or replayed inputs. Make transfers, insurance, purchases, grants, rescue credits, race finishes, safe contents and extraction payouts atomic and idempotent. Test simultaneous requests for the last seat, object, fish or sale. Use the game's existing trusted persistence boundaries. A player-hosted session is not a secure global economy.
+4. For each shared system define start, active, cancel, success, failure, cleanup and late-join snapshot behavior. Include join during action, disconnect, reconnect, death, vehicle removal, change of scene and host exit. Resolve temporary control leases back to the correct owner. Preserve current host-loss behavior. Never leave a tether, locked screen, occupied seat, frozen cutscene, duplicate item or ghost collider behind.
+5. Send compact event IDs, seeds, positions, state transitions and relevant changes. Reconstruct VFX, local voice playback, animation and ambient motion locally. Keep actual damaging collisions, fish captures and rewards authoritative. Bound rates, payload sizes, streaming radius and entity counts. Prioritize player movement and real interaction state. No per-frame reliable messages, raw photos, voice-asset downloads through gameplay packets or repeated full world snapshots. Update protocol checks together only where required and give mismatched peers a clear update message.
+6. Preserve existing save slots, account mapping, item IDs and mode boundaries. Use additive versioned migration, safe defaults and test copies of old saves. Preserve identity, origin, rarity, specimen markings, weather premiums, current fish value rules, Keep flags, journal replicas, equipped gear and all prior rewards. Persist durable state rather than live Unity references. Use existing atomic saves and rollback paths. Verify interruption, legacy reload, reconnect and a second migration pass. No cross-save currency or accidental competitive sharing.
+7. Keep normal dives enjoyable. Introduce new mechanics gradually through environmental cues, a short text hint or existing journal. Prices and payouts should fit the current income curve. Make ordinary fish useful early, specialized gear desirable later, and optional milestones worthwhile after max upgrades. Record actual chosen prices, cooldowns, limits, unlocks and odds in a tunable catalog. Use current economy samples to tune. Avoid AFK income, timer resets on reconnect, infinite multiplication or payout loops, forced daily attendance and paid services.
+8. Profile against the starting revision under comparable conditions. Watch guest movement, frame time spikes, main-thread and rendering costs, GC, memory, network traffic, peak stalls, loading and save size. Stream nearby spaces with safe transitions. Pool repeated effects and props, batch static geometry appropriately, limit active AI and dynamic shadows, use LODs and culling. Avoid runtime rebakes of entire scenes. Keep remote divers smooth when events start. Do not claim an improvement percentage without comparable measurements.
+
+## 6. Complete feature catalog
+
+Implement every active ID. The suggested interactions below describe player outcomes. Map them to the real bindings. Apply the art, controls, accessibility, authority, save and verification requirements above to each. Where existing content meets a requirement, demonstrate it with a test and avoid redundant implementations.
+
+### Exploration
+
+01. Natural air pockets. Build rock overhangs with visible trapped air, waterlines, bubbles, droplets and a way out. Let a diver surface and breathe only while their head is inside the dry volume. Blend sound, fog, oxygen and camera cleanly at the boundary. Test two divers on opposite sides and leaving under low air. Mark discovered sites for route planning. Keep suit pressure rules meaningful.
+
+02. Metal detector. Sell or unlock a waterproof handheld scanner with a meter, coil, grip and readable pulse. Sweep nearby buried finds using directional audio and an accessible visual indicator. Give range and sensitivity distinct upgrades. Let players recover a localized find with a short hold. Verify no signals from already-claimed items and no double recovery.
+
+03. Flooded mines. Build a modular entrance, braced shafts, rails, ore carts, recognizable junctions, blocked shortcuts, salvage and a deeper reward chamber. Teach the return route with marker colors and silhouettes. Place alternate exits or a dependable turnaround. Test swimming, air use, lighting, camera clearance and two divers passing each other.
+
+04. Sea glass. Scatter original worn shapes and color families along appropriate shorelines and wrecks. Identify, collect and arrange them as house decorations using the existing decor system. Show the finished arrangement before consuming pieces. Make duplicates useful and validate owner-only placement, removal and reload.
+
+05. Shipwreck safes. Build an anchored safe with moving handle, wheel, locking pins and opening door. Put the combination in discoverable environmental clues, including an accessible journal transcription. Let friends call numbers to the diver at the dial. Persist the combination and opened state per wreck. Never lock an essential route behind a one-shot clue. Test two players opening simultaneously.
+
+06. Geothermal springs. Shape mineral chimneys, bubbles, wavering water and a calm warm outer zone. Give modest timed recovery using current vitals. Show a readable boundary before the dangerously hot core. Keep oxygen and pressure risks intact. Limit repeated healing, verify host and guest agreement and avoid damage through sealed interiors.
+
+07. Fossil reconstruction. Add at least one complete multi-piece skeleton with identifiable parts from separate sites. Connect suitable existing fossil finds without taking away owned trophies. Let players rotate or inspect recovered pieces, snap them into a museum mount and reveal a finished display. Test out-of-order collection, duplicate fragments and one-time completion.
+
+08. Hidden passages. Use currents, light leaking through cracks, moving kelp or bubbles to hint at concealed openings. Provide a discoverable action or traversal route and a reliable way back. Register discovered entrances on the right player's map. Check passage clearance, late joins and visibility from both directions.
+
+### Suspense at depth
+
+09. Deep Knock. Occasionally place a subtle patterned knock just outside the helmet when a diver is isolated. Give an optional directional caption. Vary delay, avoid piling onto story lines and reserve Meridian's family knock for authored story beats. Leave a quiet interval so the player can wonder what caused it.
+
+10. Following Shadow. Send a huge recognizable silhouette under a moving hull. Let a crewmate spot it from the rail while another sees its underside. Coordinate route and timing across observers. Have it slip away naturally before it intersects the hull, seabed or diving bell. Keep it a sighting with no invisible collision.
+
+11. The Lure. Sculpt a creature whose folded posture resembles valuable salvage. Give it a subtle breathing tell, an unfolding reveal, a readable retreat opportunity and an escape animation. Reward recognizing it or recording the encounter. Keep genuine quest pickups safe and prevent unavoidable hits during menus or loading.
+
+12. Empty Suit. Place a lifeless weighted suit with slumped gloves, drifting hoses and dark faceplate. Advance it between plausible positions when no relevant diver can see it. Validate visibility conservatively when network data is stale. Freeze it under observation and end with a clue or disappearance. Test two players watching opposite angles, entrances and occluders.
+
+13. Suit parasites. Show a small animated hitchhiker on a valid attachment point. Warn before applying a capped air drain. Offer a short solo removal action and a faster buddy removal with visible hand contact. Prevent stacking and clear effects on appropriate recovery, death and disconnect. Test when a helper releases midway.
+
+14. Red Tide. Add an identifiable localized bloom with suspended red particles, changed wildlife and unusual catches. Give advance warning and a route around it. Capture the bonus at catch time, preserve it after the bloom and prevent premiums on unrelated stored catches. Distinguish it visually from the Blood Moon.
+
+15. Sudden Silence. Fade out selected wildlife and water ambience before a rare event. Keep voice chat, breathing, safety alarms, accessibility cues and Story dialogue audible. Restore the prior mix on completion or interruption. Ensure the effect cannot leave the player muted after returning to harbor.
+
+16. False Lighthouse. Present an impossible distant beacon whose interval or reflection gives it away. Let curious crews follow it to a short eerie discovery with a reliable route home. Never replace the true harbor, objective or rescue marker. Validate sightlines from multiple boats and avoid spawning inside existing islands.
+
+### Crew activities
+
+17. Fish basketball. Add a dockside basket, throw arc, catch tray and score display. Use loaned practice fish or deliberately selected eligible items. Protect real valuable fish. Give timed rounds, visible splash feedback and a reset. Validate scores on the host and prevent duplicated inventory or repeated points from the same throw.
+
+18. Buddy swimming. Let a nearby teammate accept a paired swim. Reward maintaining formation with a modest efficiency benefit and a simple visual cue. Permit immediate separation. Avoid forced steering, stacking bonuses across a group, teleporting to friends or frame-by-frame positional correction.
+
+19. Rock paper scissors. Add a short challenge from the nearby player interaction menu with accept, decline and timeout. Animate matching hand gestures. Lock both choices before simultaneous reveal, handle ties and return input cleanly. No forced gameplay interruption or currency stakes.
+
+20. Underwater races. Lay out a short course with visible ring order, direction cues, countdown, splits, finish and personal best. Offer solo time trials and crew races. Validate checkpoint order and travel plausibility. Handle late spectators, abandonment and course reset without disturbing other divers.
+
+21. Shared oxygen. Model a short hose between compatible suit ports. Require donor consent and show both air levels, transfer and distance. Conserve oxygen, retain a safe donor reserve and detach on separation, cancellation or loss of either player. Simulate turns, airlock entry and rescues. Keep readable from first and third person.
+
+22. Crew photographs. Offer framing, timer, shutter, retake and a house display. Use in-game renders or bounded local recreation from approved poses and scene IDs. Capture memorable animal behavior where possible. Let friends opt out and keep external photos or microphone data out. Persist a small album safely. Avoid sending unrestricted image bytes or bloating saves.
+
+23. Harbor diving competitions. Extend Harbor Cup with a distinct event such as precision entry and a timed underwater retrieval. Use a visible starting platform, marked goal and fair common rules. Show personal practice, event scores, ties and results. Preserve existing Cup standings and prevent reconnect reward farming.
+
+24. Crew catch streaks. Show a quiet team combo after consecutive qualifying catches with a short grace period. Reward coordinated variety, cap bonus XP and provide a solo alternative. Count a real catch once, excluding drops, re-catches of the same specimen, replicas and inventory transfers. Keep Competitive scores separate.
+
+### Home and harbor
+
+25. Personal museum. Add physical stands, cases, labels, a placement preview and inspection cards for discoveries, fossils and trophies. Integrate existing housing and journal display rights. Guests can inspect. Owners control changes. Show which objects are real and which are display copies. Test all house upgrades and moving a full display.
+
+26. Refrigerators and meals. Model a working refrigerator with shelves and an opening door. Extend recipes and chilled storage with an ingredient picker, preview, cooking animation and limited-duration effects. Exclude protected fish by default. Prevent indefinite stacking, transfer exploits or accidental loss when inventory is full.
+
+27. Outdoor ponds. Create a water garden with suitable edges, small plants and correctly scaled swimming paths. Move eligible specimens through the established aquarium transfer system. Show capacity, ownership and retrieval. Preserve identity and weather history. Keep representations and colliders clear of paths and decks.
+
+28. House pets. Build original companions with resting, exploring, greeting and interaction states. Provide a home station for selection, naming within current text rules and gentle interactions. Avoid blocking players, taxing distant clients or penalizing absence. Test unloading the island and returning after moving house.
+
+29. Restaurant orders. Extend existing contracts with a harbor kitchen, visible order board and mixed deliveries with quantity and condition requirements. Preview qualifying catches, payout and expiry. Reserve nothing without permission. Fulfill once, recheck eligibility at hand-in and provide a clear reason for rejected fish or changed availability.
+
+30. Harbor restoration. Give one neglected location several visible construction stages leading to an actual service, then apply the pattern to other meaningful harbor improvements. Show progress and resource contributions. Confirm before spending. Persist the correct crew or island ownership. Avoid blocking existing spawn points, gangways, shoreline and legacy homes.
+
+31. Diving locker. Build a physical rack with hooks, suit stands, gear slots, animated doors and a mirror or preview. Equip owned gear through existing equipment rules. Show stat differences and mutually exclusive choices. Changes must appear on the player and remote avatar without granting duplicate items.
+
+32. Weather station. Add working instruments, a forecast display, time horizon and confidence. Let boat and harbor stations read the same scheduled weather. Give useful clues for migrations, storm preparation and jobs while leaving rare scares uncertain. Avoid constant polling, misleading guarantees and duplicate alarms.
+
+### Gear and progression
+
+33. Diver scooter. Build a shaped propulsion unit with hand grips, guarded moving impeller, battery gauge, lights, exhaust bubbles and handle animations. Equip and use it through the normal item flow. Give responsive steering, a battery cost, rechargeable dock and tradeoff such as noise. Test collision, release, depletion, stairs, boarding, rescue, remote pose and restoration of normal swim speed.
+
+34. Oxygen caches. Let a diver place a finite supply on valid seabed. Show placement preview, remaining air and a discovered marker. Allow permitted crewmates to take partial refills. Enforce source conservation, capacity and limited active caches. Prevent clipping into boats or interiors. Test simultaneous refills and empty cache removal.
+
+35. Emergency flotation vest. Model folded and inflated states with straps, pull tab, hiss and visible ascent. Require deliberate activation and allow venting. Respect overhead rocks, hulls, ice, tethers, pressure rules and held cargo. Restore control under a ceiling. Give a clear recharge or refill cost and never launch a player through geometry.
+
+36. Metal salvage. Scatter plausible recoverable components in wrecks and mines with mass, condition and distinct materials. Support hand recovery, heavy lifting where appropriate and a sale or crafting choice. Reuse existing salvage gear. Reconcile spawn depletion, duplicate requests, physical drop, recovery and late join.
+
+37. Return-air dive computer. Extend current DiveInstruments. Estimate time and air to reach a valid refuge using known routes, ascent speed, consumption, cargo and safety margin. Consider discovered pockets, open water and accessible cabins. Never direct someone through a ceiling or locked airlock. Show an uncertainty state when route information is unreliable. Keep it advisory and distinct from automatic rescue.
+
+38. Blueprint discoveries. Place physical rolled plans, etched plates or recovered schematics at authored finds. Show what a plan unlocks, missing materials and where to craft it. Let the first safe lead to a useful early tool. Separate learning from owning. Provide duplicate handling and backup routes for critical plans. Test old saves with already-owned gear.
+
+39. Specializations. Create optional persistent personal paths focused on exploration, marine study and recovery with small distinct tradeoffs. Display prerequisites, preview and a fair change path. Keep all core tools attainable and avoid permanent mistakes. Prevent unlimited stacking with suits or crew roles. Respect Competitive balance and clearly show active bonuses.
+
+40. Deep Current Headquarters. Make an endgame research property with recognizable architecture, accessible interior, charts, specimen displays and expedition planning. Unlock through demonstrated discoveries and the established economy. Connect collection sets and high-tier voyages. Keep houses relevant and provide solo access. Verify visitors cannot spend the owner's resources.
+
+### The living ocean
+
+41. Lasting earthquakes. Use authored before-and-after terrain sections, rockfalls, sediment and a warning to expose routes or change a landmark. Save a compact variant and seed. Apply when the area is clear or move affected actors to verified safe positions. Never bury a diver, dock, bell, quest clue or home. Validate physics and visuals match after reload.
+
+42. Seasons. Extend PelagicClimate's existing cycle after inspecting current behavior. Give each season noticeable changes to wildlife, routes, harbor activity and collectibles. Keep essentials accessible year-round. Show upcoming changes at the station. Test guests joining during a transition, loading an old season and returning home in bad weather.
+
+43. Living coral. Make several recognizable growth stages on authored reef patches. Let species, cleanup and player care influence recovery over active voyage time. Use instanced variants and a compact saved state. Reward a restored reef with wildlife, discoveries or visual change. Prevent growth through paths, air pockets or mission landmarks.
+
+44. Cleanup dives. Add tangled debris, drifting litter and damaged reef sections with readable interaction points. Recover debris, deliver it and see the local habitat improve. Preserve existing net and salvage behavior. Mark unique sites once, limit repetitive rewards and avoid respawning litter instantly over a cleaned reef.
+
+45. Midnight Migration. Extend existing migration logic. Let a rare group of deep creatures rise toward the shallows at night with a visual trail, a subtle forecast and a route a crew can follow. Make surface viewing rewarding early and deeper investigation useful later. Synchronize routes and valuable fish, reconstruct distant schools locally and prevent repeat sighting payouts.
+
+46. Whirlpools. Choose clear open water. Telegraph with foam, sound and circling debris, then build tangential flow with a capped pull and a readable escape direction. Respect anchor, bell, ownership and existing boat motion. Never fling a boat, drag through terrain or destabilize a guest. Test steering out, tether release and end-of-event handoff.
+
+47. Frozen ocean. Build temporary or seasonal ice regions with visible holes, cracks, under-ice light and a reliable exit route. Use matched visual and collision state. Clear all important anchors, surface spawn areas and safety routes. Prevent a hole closing over a returning player. Test the vest, emergency hoist and vessel transitions.
+
+48. Blood Moon. Extend the existing event. Use an identifiable moon, water reflections, behavior changes, an optional rare sighting and a unique discovery opportunity. Give a forecast clue and staged ending. Prevent simultaneous incompatible sky effects or overlapping high-intensity hunts. Confirm the normal sky, sounds and climate resume.
+
+### Advanced horror
+
+49. Extra Diver. Add an in-world crew counter that very rarely ticks up by one with a wet footprint, deck noise or similar clue. Synchronize the illusion. Keep the actual roster, lobby size, readiness, rescue selection and progression accurate. End the encounter cleanly when real crew members join or leave.
+
+50. Boat Clinger. Build an articulated creature that attaches at a valid underwater point on the current hull with visual grip, scrape sounds and surface disturbance. Let someone investigate and drive it away through a readable non-combat action. Include a solo resolution. Avoid colliders interfering with boarding, propellers, winches, steering or buoyancy.
+
+51. Breathing Cave. Sculpt an entrance that reads as rock at a distance and reveals organic ribs and slow pulsing tissue inside. Animate the breathing cycle, environmental audio and soft movement of debris. Offer a risky discovery further in, telegraphed contractions and a dependable escape. Keep traversable collision predictable. Test every occupancy state, low oxygen, evacuation and late join.
+
+52. Low-air hallucinations. Use short local visual and audio anomalies that scale with genuinely low air. Preserve actual instruments, teammates, route cues and control. Respect reduced effects. Never manufacture a real pickup, emergency or penalty. Fade out on recovery, menu transition, death and departure.
+
+53. Doppelgänger Boat. Build a distant imperfect visual copy of the correct crew vessel with one recognizable difference. Synchronize appearance and retreat for relevant observers. Give curious players a brief reveal on approach. Exclude real inventory, navigation markers, boarding, winches, collisions and player seats. Keep clear of legitimate Competitive boats.
+
+54. The Collector. Build an original scavenger with a carry pose and a discoverable nest. It may retrieve only eligible abandoned items after a clear grace period. Exclude protected, unique, insured, mission and permanent equipment. Preserve one item identity through drop, theft, nest and recovery. Provide a bounded return policy if a nest unloads or a route disappears.
+
+55. Watching Reef. Hide original blinking eye shapes in appropriate reef structures. Track nearby divers subtly, close under inspection and occasionally reveal a small secret. Keep placement anatomical and clustered, cap active animators and make discovery possible without sound. Never cover a quest object.
+
+56. Last Photograph. Place damaged underwater cameras with a visible lens and retrieval animation. Let the player inspect original, authored in-world photographs showing what happened nearby. Include an environmental clue visible in both the picture and current location. Save recovered evidence in the journal and keep these photos separate from players' personal albums.
+
+### Advanced co-op
+
+57. Buddy tethers. Let two divers offer, accept and release a physical connection. Show line slack, tension and a safe separation warning. Use a soft limit and immediate emergency release. Avoid permanent links, loops, violent pulls, griefing, tether chains and unstable physics. Resolve conflicts with boat rescue lines, airlocks and transport. Clear both endpoints on disconnect.
+
+58. Heavy cargo. Build awkward objects with real grab points, coordinated carry poses and a deposit cradle. Allow a second helper to improve control and an appropriate solo winch or gear alternative. Use one authority for the item. If someone leaves, set it down safely. Award once on valid delivery and test two boats contesting one load.
+
+59. Crew roles. Add Captain, Medic, Mechanic and Explorer as optional voyage assignments with useful station-specific abilities or small bonuses. Show role and effect on the crew panel. Keep core actions available to everyone. Handle solo, duplicate roles where allowed, reassignment, disconnect and late join without accumulating bonuses.
+
+60. Rescue rewards. Detect genuine danger and a successful return to safety through existing rescue systems. Attribute helpers fairly and display a small acknowledgment or bounded reward. Limit reward frequency per risk episode and pair. Block repeated attach-detach farming, intentional loops and self-rescue exploits. Never charge the rescued player automatically.
+
+61. Retired. Player trading removed by Austin. Never reuse this ID.
+
+62. Underwater hide-and-seek. Offer opt-in bounded rounds with a seeker, a countdown, safe return, tag validation, spectator flow and result. Hide only activity-relevant indicators between participating players. Protect nonparticipants and restore ordinary nameplates, controls, collision, oxygen rules and equipment when it ends. Never risk a normal save to play a minigame.
+
+63. Destination voting. Offer discovered or eligible destinations at the planning board with condition, distance, hazards and crew readiness. Let players propose, vote, change their vote and abstain. Resolve timeout, ties and disconnects deterministically. Confirm departure through the normal vessel flow. A vote must not teleport an unready diver or another crew's boat.
+
+64. Rescue lifeboat. Model a compact craft, cradle, release, seats and return point. Deploy in valid open water for genuine recoveries. Support pickup, boarding, retrieval and cleanup. Apply one active allowance per eligible vessel with clear reset rules. Resolve helm ownership on disconnect. Do not grant a second permanent progression boat or duplicate cargo.
+
+### New destinations and vehicles
+
+65. Floating civilization. Author a readable skyline, pontoons, moorings, joined platforms, shops, characters and a local job chain. Provide an approach landmark, safe docking, traversable ramps and underwater access. Keep NPC interactions text-based. Validate navigation, changing water level, crowd costs, unloading, ownership and returning later.
+
+66. Black market submarine. Create a distinct visiting merchant vessel with a surfaced hatch, transaction station, arrival clue and limited rotating game-item stock. Use legitimate in-game currency only. Show stock, price, requirements and time remaining. Resolve competing buyers fairly and never despawn during a committed exchange. Distinguish this visitor from the crew submarine.
+
+67. Abandoned oil rig. Build recognizable legs, service ladders, flooded machinery, a walkable deck, upper control room and two routes through one salvage mystery. Use believable scale, structural wear, wind and metal creaks. Provide shortcuts and safe fall recovery. Validate underwater collisions, route lighting, streaming and simultaneous climbs.
+
+68. Submerged railway. Build an accessible flooded station, train cars, recognizable platforms and a dark tunnel leading to a maintenance route. Use carriage numbers or transit boards to solve a navigation puzzle. Keep opened doors and passages visible from both sides. Include a return route and check low-spec visibility and diver clearance.
+
+69. Personal submarine. Make a genuinely pilotable late-game craft with detailed pressure hull, fins, moving control surfaces, glass, lit interior, helm, usable hatches and multiple seats. Add pilot, observation and navigation functions with a solo control path. Show heading, depth limit, battery, occupancy and safe exit state. Use deliberate acceleration and collision response. Validate authority transfer, streaming, breathable interior, underwater exits, docking, damaged/depleted recovery and late join. Keep the stationary diving bell useful. Let the existing boat remain recoverable.
+
+70. Sunken airport. Build a recognizable tower, broken terminal, runway markers and a traversable original aircraft wreck. Give explorers a luggage or flight-log trail with a meaningful reward. Keep scale readable in fog. Optimize repeated seats and windows. Test both interior and exterior approaches and avoid long dead ends without warning.
+
+71. Ancient civilization. Extend the existing ruin language with a distinct district, monumental gateway, original carved motifs and a solvable clue sequence. Let a crew divide observation tasks while a solo diver can record clues and return. Integrate discovery and journal state with the current guardians and Siren progression. Never bypass established progression or required story gates.
+
+72. Bottomless Pit. Create a striking descent landmark that appears immeasurably deep through lighting, fog, distant motion and staged chambers. Use real finite technical bounds, readable depth/pressure warnings, meaningful milestones, safe turnaround shelves and a final optional discovery. Do not generate infinite geometry. Test descent, ascent, rescue, fog and precision at the maximum reachable depth.
+
+### Endgame
+
+73. Aquarium breeding. Accept only real, owned, compatible, distinct live specimens. Show the pair, inherited traits, care, limits, expected timing and remaining space. Use host-controlled progress and a single recorded result per cycle. Reserve or safely defer space. Prevent rerolls, rapid transfer farming, breeding journal replicas and exponential money creation. Preserve parent identity. Test full tanks, removal, home upgrade and save interruption.
+
+74. Dynamic fish prices. Add rotating demand and limited buyer quantities to the real market. Preview ordinary value, existing specimen effects, demand modifier and final payout separately. Keep base capture data unchanged. Let demand stabilize rather than collapsing normal sales. Apply quotes atomically on sale, refresh stale totals before acceptance and never silently sell protected specimens. Verify sell-one, bulk, vacuum catches, orders and competing transactions.
+
+75. Faction reputation. Introduce a small set of distinctive groups tied to existing activities such as survey, salvage and conservation. Give each recognizable insignia, a representative location, jobs, rank milestones and useful rewards. Show why reputation changed. Prevent duplicated claims or locking a normal crew out of essentials. Respect the appropriate personal or shared save scope.
+
+76. Expedition insurance. Offer clear opt-in coverage before eligible trips with cost, named items, exclusions and payout limit. Record the covered identities and exact failure conditions. Resolve return, loss, successful recovery and abandonment once. Prevent a recovered item and its replacement from both being usable. Never erase permanent gear or force payment.
+
+77. Legendary equipment. Create original recognizable endgame gear with bespoke pickup, inspection, equipped visual, icon and animation. Give meaningful situational effects with tradeoffs. Connect unlocks to specific journeys and discoveries. Show a route to obtaining each piece without spoiling the whole mystery. Keep existing upgrades relevant and test interactions with other stat modifiers.
+
+78. Extraction expeditions. Make an opt-in high-risk voyage with a preview of what is at stake, return point, clear deadline, accumulating evidence or cargo and a final decision to leave early or go deeper. Support individual outcomes and abandonment rules. Protect ordinary progress. Reconcile death, timeout, reconnect and simultaneous departure fairly. Roll back an invalid start and prevent payout twice.
+
+79. Community objectives. Implement a complete crew-local version first with a shared target, progress board, meaningful contribution and one-time reward. Use a global version only if the project already has a trusted, configured service capable of validating contributions and deduplicating claims. Use bounded batches, cached progress, honest offline labels and fallback. No client-side secrets, fabricated global counts, live setup or paid operations. Document precisely what remains for global activation.
+
+80. Secret Meridian ending. Make an optional Story-only epilogue earned through coherent evidence across distinct sites. Reuse the existing family motifs, clues, journal and screenings. Seed clues early, give partial progress hints, persist discoveries and allow a return after the standard ending. Preserve the existing finale, ordinary rewards, campaign saves and endless play. Give the final choice a memorable physical payoff. Provide skip, captions, replay and a spoiler-free public summary. Include any added Father or Son lines in the human recording plan below.
+
+## 7. Story Mode only | Human voices for Dad and his son
+
+This is an additional production requirement covering the whole existing Meridian story and its optional epilogue. Make the relationship feel like two people who know each other really well. The listener should hear a father trying to keep his child calm even when he is scared, and a boy who knows exactly when his dad is pretending everything is fine. The quieter moments need room to breathe.
+
+### 7.1 Scope and authenticity
+
+- HUMAN ACTORS ONLY. Use newly recorded, authorized human performances or existing verified human takes licensed for this game. Do not synthesize speech, clone voices, use AI dubbing, voice conversion, stock text-to-speech, pitch-shift an adult into a child, imitate a public figure or borrow voices from another game. Do not route players' microphones, Steam voice chat or friends' recordings into the story. Do not use generative voice tools even for a placeholder. Ordinary editing, cuts, fades, EQ, de-essing and non-generative noise cleanup are fine. Keep natural breaths, cadence and expression.
+- Two principal performers only. Dad should sound like a believable father. The son should sound like a real kid speaking to his dad. An adult performer capable of an authentic youthful performance is fine. If a minor performs, the developers handle appropriate consent, guardian supervision and recording arrangements. No outreach, casting purchases, sharing private recordings or uploading signed documents. Keep proof of permission and original private files outside the public game repo. Only ship approved, cleared material.
+- Restrict character VO to authored Story Mode scenes, memories, narrative radio exchanges, story log playback and the optional epilogue. No spoken tutorials, gameplay hints, narrator, menu prompts, objective cards, generic shopkeepers, automatic spoken journal entries, instructional directions or Free Seas chatter. Hints On stays visual. Hints Off must never silence Dad or the son. Preserve actual player voice chat separately. Only story dialogue already part of a scene may mention a clue.
+- Inspect the current script before assuming who speaks. Jimmy's reference has 43 Father cues, one Meridian call, one Recorder cue, six Expedition cards and one unlabelled closing card. Meridian identifies the ship in a mayday. The preceding dialogue identifies the recorder as Dad's own voice. Use Dad for those two dramatic readings unless the current script contradicts this. Neither label establishes a third actor. Keep all six Expedition cards and the closing card unvoiced. No Son cues were present in the reference. Author the short child responses below with matching subtitles. Do not describe new writing as recovered original dialogue.
+- If the actual human recordings aren't available, build the entire import, playback, caption, mixing, testing and recording workflow now. Keep the story playable with the correct text, ambience and any cleared performances. Do not invent recorded voices, add empty audio files, claim a recording session happened, or stop the other features. List every missing take as Awaiting human performance. Separate implementation readiness from recorded content and quality approval in the final report.
+
+### 7.2 Audit and prepare the recording session
+
+1. Inspect Assets/BelowTheSurface/Resources/LastSignal/Script.json, LastSignal/Frequency, ArtSource/LastSignal/README.md, route.py and surfaces.py. Check CoopSession.Story, CoopSession.Transmissions, CoopSession.Expedition, MeridianStage, MeridianStage.Actors, MeridianStage.Shots, MeridianOverlay, MeridianTypewriter and the actual timeline owner. Trace the displayed cut time versus the original source-animation time. Verify all edited script sources so a regeneration cannot erase the new lines. Do not run a destructive full scene or script regeneration to change a few cues.
+2. Inventory Call1.wav through Call6.wav, Squelch, KeyTap, any newer clips and their provenance. The reference has five nonempty chapter transmissions and 16 optional fragments. Call6 is also referenced at source time 51–61 in the reunion. Audition and match contents first. A filename does not establish who recorded it, which lines match or whether it is human. Preserve original files and GUIDs. Keep unrelated existing audio working. Do not route synthetic or unverified dialogue into the new human track. Use clean text fallback for any affected cue. Avoid playing a legacy voice together with a replacement.
+3. Generate an actor-friendly script and a recording manifest from the current content. Include chapter, stable cue ID, speaker, exact text, previous line for context, intended listener and location, emotion, delivery note, target in/out, file stem, dry/radio processing, take selection, import, clearance and QA state. Give actors separate sheets in narrative order and a combined rehearsal version. Include story calls and all optional story logs. Leave explicit instructions for where a developer drops each file and how to refresh imports. Include missing, stale text, duplicate IDs and wrong-speaker checks. No actor PII in shipped resources.
+4. Assign stable IDs independent of row index or caption text once authored. Example MER_intro_DAD_knot, MER_intro_SON_backwards, MER_log_T03 and MER_radio_signal. Use predictable localized filenames such as MER_intro_DAD_knot_en_take02.wav for private takes and MER_intro_DAD_knot_en.wav for selected runtime audio. Define an unambiguous mapping for all languages and missing cues. Store text hashes or an equivalent revision marker so changed dialogue is flagged for re-recording instead of silently playing an old line.
+5. Prepare a preview of each scene with visual timecode, the other performer's cue, optional lead-in and a replay button in the editor. Let the team audition dry and in-game mixes without progressing a real save. Enable chapter, cue and missing-recording filters. If the project has no takes, test synchronization using a non-speech test tick in editor-only fixtures, never in live playback.
+
+### 7.3 Direct the performances
+
+Dad. Cast a mature, everyday working parent with an unforced speaking register and a trace of weathering. He is familiar with the deck and the sea, comfortable teaching a child, and occasionally amused by his own bad jokes. Keep his natural accent consistent. He talks to one person. Avoid trailer delivery, exaggerated gravel, fake pirate mannerisms and whispering every line. Let his smile alter the knot joke. When danger rises he gets practical, shortens phrases and sometimes takes an extra beat before saying what he knows. His fear leaks through when a familiar household detail appears in an impossible place. On the reunion, relief interrupts the sentence. His composure returns when he teases his kid again.
+
+Son. Aim for a believable school-age boy in the childhood moments. Give him small opinions, curiosity, embarrassment, tiny interruptions and moments when he tries to be braver than he feels. Let him swallow a word, hesitate or laugh quietly if it fits. Avoid baby talk, shouting, a constant high register, exaggerated cuteness or reading punctuation aloud. He recognizes his dad immediately by their shared habits. Keep his vocabulary short. Use the established point of view. If the current timeline places an older protagonist at sea, preserve that age and make the child voice a clearly staged memory. Do not silently turn an adult player into a speaking child or make all six co-op avatars talk at once.
+
+Record together when possible, or play the other actor's actual guide read through headphones. Start with the happiest knot lesson so both find their rhythm. Run entire scenes once without interruption, then record at least a restrained take, a more vulnerable take and targeted pickups for each important beat. Record separate clean reactions, breaths before a difficult answer, a small laugh and quiet listening where needed. The director should give one concrete intention per take, such as “keep him from noticing your hand is shaking.” Do not demand that the actor stretch six words to fill nine seconds. Keep meaningful silence.
+
+Chapter direction and proposed Son dialogue. These short lines are an approved writing direction for implementation, subject to continuity with Austin's current script. Place them after hearing the actual performances. Preserve the story order, clues, gates, current opening and standard ending. Use short caption sub-cues inside existing slack or adjust the shared edit map coherently. Never talk over a critical word. If an overlapping performance is intended, leave both lines understandable and caption each speaker.
+
+- Intro. Keep camera attention on the rope, the child's hands and the father's reaction. Dad asks about the first knot. Son answers “I did it wrong.” Dad reveals he still uses it. Son, almost laughing, “You do?” At the red light, let him ask “What if I get lost?” Place the question where Dad's next line makes sense, or use “I see it.” if the cut is tight. The reply should sound directed at a nearby parent. When the later letter begins, the warmth of the memory fades. Allow a gap before the sentence about not coming home.
+- Signal. Treat the mayday as Dad speaking professionally into equipment, then gradually speaking to himself. Leave the son silent during the first disorienting call. A listener hearing “the ship's shadow” needs time to picture it. Use distance and room sound to make the empty space unnerving.
+- Wreckage. Dad hears his own future recording. Use the same actor for the recorder, with tighter posture, firmer rhythm and a different acoustic perspective. Keep the first line after playback almost conversational. Do not bring in an evil narrator, pitch effect or unrelated scare.
+- Beyond Science. “Two short, one long” recalls home. In a brief clearly identified memory, let the son whisper “That's Dad.” Let the knock precede the recognition. Use the actual family knock pattern and a distinctive room tone. Preserve the hand, ring and heartbeat reveal. No instruction voice.
+- Truth. Play Dad's recognition before he says “Kiddo?” Give the acknowledgment a breath. If the story allows a real two-way exchange, the son can quietly say “Dad? Can you hear me?” Otherwise use that as a private response at his end of the radio or a recollection. Don't add a reply from Dad that falsely changes one-way transmission rules.
+- Finale. Protect the silence at the unlocking hatch. After the knot callback, Son says “You said it was fine.” Dad barely laughs. Let the apology stand without an immediate answer. After “one more dive?” give the son a small smile and “Just one.” Use the childhood utterance as a memory echo if the protagonist is older, not a supernatural plot twist. Keep the end card silent.
+- Secret ending. Bring the knot or the knock back exactly once as recognition. Prefer a simple, personal exchange over a long explanation. Draft alternate takes in the actor sheet. Keep new lines behind the real unlock and preserve the existing ending for everyone else.
+
+### 7.4 Session, editing and delivery
+
+- Provide the team a short setup sheet. Record in a quiet, soft room, keep mic position consistent, use a pop filter, monitor through headphones and capture a short room-tone sample. Prefer lossless mono 48 kHz, 24-bit WAV masters. Leave usable headroom and a little silence before and after lines. Avoid clipping, automatic gating, baked-in static, music or reverb. Retain private dry masters and alternate takes externally. Never make upsampled audio seem like a new recording.
+- Edit softly. Check mouth noise, clicks, hard cuts, distracting breaths and mismatched room tone. Use tiny fades, conservative filtering and gentle dynamics when needed. Do not erase breaths and humanity. Match perceived loudness between actors while preserving whispers, relief and changes in distance. Review through headphones, small speakers, mono and at low master volume. Leave headroom in the final mix.
+- Keep dry speech separate from radio, room, suit and recorder coloration. Make close cabin speech intimate with a short natural reflection. Use mild radio bandwidth restriction, a short squelch and low noise behind transmissions. Retain consonant clarity. Use no constant crackle over important words. Keep voice centered or clearly anchored to the frame, intelligible when the camera turns. Keep room, radio and surface perspectives consistent across edits.
+- Add a Story Dialogue volume control and mute option under the existing Audio settings. Route story speech through the game's master mix and a dedicated controllable path. Preserve player voice and microphone settings. Support clear subtitles even at zero dialogue volume. Slightly duck competing atmosphere, typewriter clicks and music only during spoken beats using short smooth ramps. Restore prior values on every stop. Avoid changing actual saved volume sliders to achieve ducking.
+- Keep player-facing controls minimal. Use existing subtitle and accessibility settings when available. Add Story subtitles and speaker labels if missing. Default to readable subtitles. Use the established typeface, accent and safe area. Label Dad and Son naturally, preserve the Recorder and Meridian context, and keep clues readable. Aim for two lines at a time with natural breaks. Provide an instant-text option or appropriately timed reveal. Don't let a typewriter finish after the character has spoken or cover gameplay HUD and important hands or faces.
+
+### 7.5 Timing, facial animation and tests
+
+- Treat the synchronized story clock as authoritative. Use local audio scheduling aligned to that clock. Store authored cue-in, cue-out, clip offset and duration. Preload the next small set asynchronously. On a mid-line seek, begin at the correct source sample or skip an elapsed clip. Never restart from zero on each frame. Pause, resume, skip line, hold-to-skip, scene exit, reconnect, menu return and replay must clear pending playback and restore ducking. Maintain existing readiness gates and host skip authority. A guest's missing file or volume must never change shared timeline length.
+- Preserve the reunion mapping between original animation time and the edited timeline. Address the existing Call6 use explicitly. One voice playback owner per cue, one caption source. Resolve the original 9.6-second radio and 8-second log windows against real speech lengths. Do not truncate endings or extend gameplay locks unexpectedly. Rate-limit repeat tuning, remove queued audio on unload and give resumed story logs a clean start.
+- Match visible speech to actual takes using authored mouth-open, lip-closure and pause curves, subtle jaw movement, gaze, blinks, slight posture and hand gestures. Use the present Father rig and artist pivots. Replace rhythmic placeholder mouth motion for voiced moments. Keep reactions asymmetrical. If the son is first-person or off-camera, use believable hands, posture and camera framing. No new visible speaking avatar solely for the recording. Do not animate mouths for unvoiced captions.
+- Test all six existing chapters and new epilogue, normal voice, low volume, mute, subtitles, hints toggled, partial imports, no files, missing locale, rapid pause/skip, journal replay, radio during rough weather, disconnect and rejoin. Check Story solo, crew Story with separate viewer settings and non-Story saves. Verify no cross-mode or tutorial voice, double speech, buried dialogue, stuck ducking or audio after skipping. Send only cue identifiers and timing when networking requires it. Never transmit the audio through gameplay or proximity chat.
+- Deliver editor import/validation instructions, recording manifest, per-actor script, missing-take report and a concise sign-off list. Distinguish tested timing with fixtures, imported cleared recordings, and listening approval from actual human playback. If human material is missing, provide the precise next steps for Jimmy and Austin to record and drop files in without modifying code.
+
+## 8. Director's reference sheet for the existing cut
+
+This is a recording reference from Jimmy's checkout, not a replacement screenplay. Check it against Austin's current text. Preserve newer authored revisions. Time ranges are edited seconds in each chapter, not a required speaking length. The short Son replies in section 7 are new. Give them their own sub-cues and labels. Adjust to the real take durations. Keep the same shared timing for all clients regardless of which clips are installed.
+
+### 1. intro
+
+- 2–8s | Father | “Remember the first knot I taught you?” — You're leaning down so you're at his eye level. Make him remember, don't quiz him.
+- 8–15s | Father | “You tied it backwards. I still use it.” — Confess that his mistake became your favorite knot. Let him hear the smile on ‘still.’
+- 15–21.5s | Father | “See that red light out there?” — Look at the distance first. Wait for his eyes to follow.
+- 22–29s | Father | “If I ever get lost, that's how you'll find me.” — It starts like another lesson. The thought of being lost catches you just a little.
+- 29–35s | Father | “You can always ask me to turn back.” — Reassure him that turning back is allowed. Mean it.
+- 37–45s | Father | “If you're reading this, I never made it home.” — A private letter. Start only once you have decided to tell him the truth.
+- 46–53s | Father | “I followed a light below the seabed.” — Saying this out loud makes it sound less possible.
+- 54–61s | Father | “I thought I'd be back before you woke up.” — Admit how badly you misjudged the journey. Keep it small.
+- 61–68s | Father | “Now it's calling me on our old frequency.” — That frequency belonged to the two of you. Listen between phrases.
+- 69–78s | Father | “Whatever you find out there, promise me you'll come home, kiddo.” — Father first, captain second. Ask for something you cannot guarantee yourself.
+
+### 2. signal
+
+- 2–8s | Meridian | “Mayday. This is the Meridian.” — Calling any ship that can hear you. Say the vessel name clearly.
+- 8–14s | Father | “Can anyone hear me?” — Try again with less certainty that the set works.
+- 15–22s | Father | “The depth gauge says we're on the bottom.” — Read the instrument twice before saying the number is impossible.
+- 22–30s | Father | “I can see the ship's shadow falling away below us.” — Slow slightly on ‘below us’ as you track the shadow.
+- 30.5–38s | Father | “I'm sealing the recorder in the bow. Look for the amber lamp.” — Give a useful location quickly. You have a job you can still do.
+
+### 3. wreckage
+
+- 2–9s | Father | “Day nineteen. I played the spare tape.” — Begin like a log entry. The routine helps.
+- 9–16s | Father | “There's a recording on it dated tomorrow.” — Check the label again. ‘Tomorrow’ needs no special effect.
+- 17–22s | Father | “It's my voice. Listen.” — You want someone else to confirm it.
+- 23–30s | Recorder | “Leave the ship. Take the suit. Follow the light.” — A deliberate message to yourself. Each thought gets its own breath. Same man, future certainty.
+- 31–36.5s | Father | “I haven't recorded that yet.” — Speak to yourself. The contradiction only just lands.
+- 37–43s | Father | “There it is. Right under the hull.” — Catch movement. Your attention leaves the recorder.
+
+### 4. beyond_science
+
+- 2–8s | Father | “Someone built this ring.” — You've been staring at it for a while before you admit this.
+- 9–15s | Father | “I tapped the glass. Two short, one long.” — Repeat the rhythm accurately. Leave real space for the knocks.
+- 15–22s | Father | “The same way I used to knock on your door.” — A familiar hallway briefly replaces the ocean in your head.
+- 23–30s | Father | “A second heartbeat came through my glove.” — Feel it through your fingertips. Go still.
+- 31–38s | Father | “Try our knock at the relay. I'll know it's you.” — Give him a private way to reach you. Quiet hope, clear clue.
+
+### 5. truth
+
+- 2–9s | Father | “Hello? I heard our knock through the wall.” — You almost missed it. Wait for the wall to answer.
+- 9–17s | Father | “There's air in here. I've been living in the chamber.” — Show wonder at the ordinary fact that you can breathe.
+- 18–25s | Father | “Wait. That's our old transmitter. Kiddo?” — The transmitter, then a moment of recognition. ‘Kiddo?’ is fragile.
+- 26–33s | Father | “I've been listening for you every night.” — An admission of how long the nights have been.
+- 33–40s | Father | “I can't get the hatch open from this side.” — Describe the physical obstacle. You're trying not to panic him.
+
+### 6. finale
+
+- 2–8s | Father | “I heard the lock turn.” — Stop working. Your head turns toward the latch.
+- 9–15s | Father | “Please let it be you.” — Keep it private, almost under your breath.
+- 16–22s | Father | “I can see your light.” — Relief held back until you know who's holding it.
+- 23–28s | Father | “It's you.” — No performance flourish. Let the breath come out.
+- 30–40s | Father | “You still tie that knot backwards? Good. That's how I knew it was you.” — Use the old joke to help both of you stay composed. Leave a listening beat.
+- 41–49s | Father | “I thought I'd never see you again.” — Let the fear finally escape, then catch yourself.
+- 50–57s | Father | “I'm sorry I kept you waiting.” — A direct apology. No excuses. Leave room for an answer that never comes.
+- 58–66s | Father | “Look how far you've come. I'm proud of you.” — Look at your child and say it to him specifically. No grand speech.
+- 68–75s | Father | “I was looking for the bottom of our ocean.” — The voice of a man who remembers how this began.
+- 76–84s | Father | “Look through the ring. See that reef?” — Point to something beautiful you can share without needing to explain it.
+- 86–94s | Father | “Every passage opens into another sea.” — Use genuine curiosity. The discovery has made you feel smaller.
+- 96–101s | Father | “The rest can wait.” — Choose the child over another discovery.
+- 101–107s | Father | “Let's go home together.” — Simple and settled, with no sales pitch for another adventure.
+- 107–112s | Father | “Then... one more dive?” — Let the question slip out as an old habit. A tiny smile, then wait.
+
+### Story radio pickups | Dad
+
+Read as a familiar voice reaching one listener. Say the clue clearly, let the words settle and keep the transmitted version intelligible. Match the source text by content before choosing a clip.
+
+- signal | “Meridian calling. Does anybody hear me? My little red beacon's still out there. Find it.”
+- wreckage | “I left the recorder in the wreck. Look for the broken bow. The light's still on.”
+- beyond_science | “Something just lit up beneath me. When I shut off my lamp... it kept my shadow.”
+- truth | “If you can hear this, send a pulse through the relay. I'll be listening.”
+- finale | “Kiddo? That's your light, isn't it? I'm right here. Open the hatch.”
+
+### Optional log pickups | Dad
+
+Keep the earliest logs casual. Let the ship's failure force short, focused updates. Strange events gradually take over. The last two are personal admissions, almost spoken to the missing child. Check every line against the latest script before recording.
+
+- Tier 3 | “Test, one, two. Still got that practice rope, kiddo? Keep it close.”
+- Tier 5 | “If the red beacon reaches the surface, leave it there. It's my way back.”
+- Tier 7 | “Port engine gone. The bow is pointing down. I tied the recorder to the rail.”
+- Tier 9 | “The engine's dead. Something below us is still turning the propeller.”
+- Tier 11 | “I can hear the bell from the harbor. We're too far out for that.”
+- Tier 13 | “I counted the chimes. It struck thirteen. Our bell only rings twice.”
+- Tier 15 | “I tapped our old code on the hull. Two short, one long. Something tapped back.”
+- Tier 17 | “The hull split. Follow the amber lamp. The tape should still be dry.”
+- Tier 20 | “I erased tomorrow's message. It's back on the tape.”
+- Tier 22 | “My lamp died an hour ago. I can still see my hands.”
+- Tier 25 | “A ring of light. It follows my breathing. When I hold my breath, it stops.”
+- Tier 27 | “There's a handprint on the other side of the light. It fits my glove.”
+- Tier 29 | “The ring carried the sound of a door closing. Our kitchen door.”
+- Tier 31 | “The relay takes sound. Try our old knock. Two short, one long.”
+- Tier 33 | “I can hear footsteps on the stairs. I'm going to try the knock again.”
+- Tier 36 | “I've tied your practice knot to the inside handle. I wish I could see you again.”
+
+## Original design notes and One More Dive
+
+PHASE 1 — UNDERWATER EXPLORATION
+==================================================
+
+1. UNDERWATER AIR POCKETS
+
+Create naturally occurring underwater caves containing breathable air.
+
+Allow divers to surface inside them, replenish oxygen and recover before continuing exploration.
+
+Include appropriate water transitions, dripping sounds and atmospheric lighting.
+
+2. METAL DETECTOR
+
+Add a purchasable underwater metal detector.
+
+Include increasing audio frequency when approaching buried discoveries.
+
+Allow players to uncover coins, jewelry, artifacts and rare collectibles.
+
+Add range and sensitivity upgrades.
+
+3. ABANDONED UNDERWATER MINES
+
+Create explorable mining facilities containing abandoned equipment, tunnels, elevators, valuable minerals and environmental storytelling.
+
+Include dangerous sections and hidden discovery rooms.
+
+4. SEA GLASS COLLECTION
+
+Add collectible sea glass with different colors, sizes and rarities.
+
+Allow players to assemble collected pieces into decorative objects for their houses.
+
+5. SHIPWRECK SAFES
+
+Add locked safes inside appropriate wrecks.
+
+Players must discover combinations through environmental clues, abandoned documents and nearby rooms.
+
+Randomize combinations between worlds.
+
+Include valuable rewards and rare collectibles.
+
+6. UNDERWATER HOT SPRINGS
+
+Add geothermal areas with visible heat distortion, bubbles and unique creatures.
+
+Provide temporary recovery benefits and introduce dangerous excessively hot areas.
+
+7. ANCIENT FOSSILS
+
+Scatter individual fossil pieces throughout the ocean.
+
+Allow players to reconstruct complete prehistoric creatures and display them at home.
+
+Track collection progress through the journal.
+
+8. SECRET CAVE ENTRANCES
+
+Create concealed exploration entrances behind kelp, rock formations and narrow passages.
+
+Include environmental hints so observant players can discover them naturally.
+
+==================================================
+PHASE 2 — PSYCHOLOGICAL HORROR
+==================================================
+
+9. THE DEEP KNOCK
+
+Occasionally play subtle knocking sounds against the outside of a player's diving helmet.
+
+Make the event rare and spatially convincing.
+
+10. THE FOLLOWING SHADOW
+
+An enormous unidentified shadow occasionally follows underneath the boat.
+
+Allow players to investigate before it disappears into deeper water.
+
+11. THE LURE
+
+Create a deep-sea creature that imitates collectible treasure.
+
+When approached, reveal its true appearance through a polished animation.
+
+Include recognizable clues and opportunities to escape.
+
+12. THE EMPTY SUIT
+
+Add abandoned diving suits floating underwater.
+
+Occasionally change their position when players look away.
+
+Make some completely harmless to preserve uncertainty.
+
+13. PARASITIC CREATURES
+
+Add small underwater parasites that attach to diving suits and gradually increase oxygen consumption.
+
+Friends can identify and remove them.
+
+Provide a fair solo removal mechanic.
+
+14. THE RED TIDE
+
+Create a rare environmental event with dark red water, reduced visibility, aggressive predators and exclusive discoveries.
+
+Integrate with existing weather systems.
+
+15. SUDDEN SILENCE
+
+Before certain large creature encounters, gradually suppress ambient noises and alter nearby fish behavior.
+
+Create suspense through environmental reactions.
+
+16. FALSE LIGHTHOUSE
+
+Occasionally generate a mysterious distant lighthouse during heavy fog.
+
+Players who follow it discover an abandoned location containing clues, treasures and unusual environmental events.
+
+==================================================
+PHASE 3 — MULTIPLAYER ACTIVITIES
+==================================================
+
+17. DIVER BASKETBALL
+
+Allow players to toss unwanted fish toward physical collection buckets aboard the boat.
+
+Track consecutive successful throws and friendly scores.
+
+Prevent item duplication.
+
+18. BUDDY SWIMMING
+
+Allow exhausted divers to hold onto consenting teammates while swimming.
+
+Apply appropriate movement penalties and synchronized animations.
+
+19. ROCK PAPER SCISSORS
+
+Add synchronized rock, paper and scissors hand gestures.
+
+Allow players to challenge nearby friends.
+
+20. UNDERWATER RACING
+
+Add optional races through reef checkpoints.
+
+Include personal bests, crew competitions and configurable routes.
+
+21. SHARED OXYGEN
+
+Allow nearby divers to temporarily share oxygen through a visible connecting hose.
+
+Transfer oxygen without generating additional oxygen.
+
+Provide consent, disconnect controls and clear feedback.
+
+22. CREW PORTRAITS
+
+Add a group photograph station at the harbor.
+
+Allow players to pose together and display selected pictures inside houses.
+
+23. DIVING COMPETITIONS
+
+Create optional harbor diving competitions.
+
+Score jumps using height, rotation, entry quality and successful landing.
+
+24. TEAM FISHING STREAKS
+
+Reward coordinated fishing with temporary XP bonuses when multiple teammates capture fish within a short time.
+
+Apply sensible limits to prevent farming exploits.
+
+==================================================
+PHASE 4 — HOUSES AND SALTGLASS HARBOR
+==================================================
+
+25. PERSONAL MUSEUM
+
+Create an expandable museum section inside upgraded houses.
+
+Display fossils, recovered artifacts, unusual discoveries and creature trophies.
+
+26. FUNCTIONAL REFRIGERATOR
+
+Allow players to store ingredients and prepare meals before departure.
+
+Meals provide temporary gameplay benefits.
+
+27. OUTDOOR FISHING POND
+
+Add an optional outdoor pond to appropriate island properties.
+
+Support compatible shallow-water fish, decorations and observation.
+
+28. HOUSE PETS
+
+Add purchasable dogs, cats and parrots.
+
+Pets should wander, rest, react to owners and greet returning crews.
+
+Use optimized animations.
+
+29. HARBOR RESTAURANT
+
+Create a restaurant with rotating fish requests.
+
+Players deliver specific species and quantities for money, reputation and exclusive rewards.
+
+30. HARBOR RESTORATION
+
+Allow players to restore abandoned buildings around Saltglass Harbor.
+
+Restoration permanently improves the environment and unlocks useful businesses and activities.
+
+Create meaningful late-game money sinks.
+
+31. PERSONAL DIVING LOCKER
+
+Add physical equipment displays inside houses.
+
+Show owned suits, diving equipment and previously unlocked gear.
+
+Allow appropriate equipment selection.
+
+32. WEATHER STATION
+
+Add an upgradeable weather instrument.
+
+Provide increasingly accurate forecasts, storm intensity information and approximate arrival times.
+
+Integrate with existing storm detection systems.
+
+==================================================
+PHASE 5 — EQUIPMENT AND PROGRESSION
+==================================================
+
+33. UNDERWATER PROPULSION SCOOTER
+
+Add a purchasable handheld underwater propulsion device.
+
+Include:
+- Original high-quality model.
+- First-person and third-person animations.
+- Rechargeable batteries.
+- Charging station.
+- Speed upgrades.
+- Battery capacity upgrades.
+- Underwater motor sounds.
+- Bubbles and visual movement effects.
+- Predator attention from excessive noise.
+
+Preserve normal swimming and existing movement upgrades.
+
+34. PORTABLE OXYGEN CACHE
+
+Allow players to deploy temporary underwater oxygen refill stations.
+
+Include limited stored oxygen, retrieval and placement restrictions.
+
+35. EMERGENCY FLOTATION VEST
+
+Add a consumable emergency flotation device.
+
+Activating it rapidly brings the diver toward open water above.
+
+Handle overhead obstacles, caves and collision safely.
+
+36. UNDERWATER MATERIAL SALVAGE
+
+Allow players to recover materials from wrecks and abandoned structures.
+
+Use these materials in crafting, repairs and house upgrades.
+
+37. DIVING COMPUTER
+
+Add an upgradeable diving computer.
+
+Estimate:
+- Remaining oxygen time.
+- Distance from safety.
+- Estimated return time.
+- Safe departure threshold.
+- Nearest accessible oxygen source.
+
+Integrate with the existing rescue prediction system.
+
+38. BLUEPRINT DISCOVERIES
+
+Require certain advanced equipment blueprints to be discovered through exploration before purchase.
+
+Add blueprints to appropriate wrecks, research facilities and hidden chambers.
+
+Preserve previously purchased equipment.
+
+39. EQUIPMENT SPECIALIZATIONS
+
+Introduce optional specialization paths.
+
+Examples:
+- Maximum swimming speed.
+- Reduced underwater noise.
+- Improved fishing efficiency.
+- Longer exploration endurance.
+- Increased carrying capacity.
+
+Provide meaningful tradeoffs and allow players to change specializations at home.
+
+40. DEEP CURRENT HEADQUARTERS
+
+Create an expensive endgame property upgrade.
+
+Allow players to establish their own underwater research headquarters.
+
+Include physical research rooms, equipment displays, specimen observation and advanced expedition opportunities.
+
+Integrate with the existing housing and research systems.
+
+==================================================
+PHASE 6 — LIVING OCEAN
+==================================================
+
+41. PERMANENT OCEAN CHANGES
+
+Introduce occasional underwater earthquakes that reveal new exploration locations, trenches and buried ruins.
+
+Save changes to the individual world.
+
+Prevent destruction of existing important locations or player progress.
+
+42. SEASONAL ECOSYSTEMS
+
+Add configurable ocean seasons.
+
+Change appropriate weather patterns, species availability, environmental appearance and discovery opportunities.
+
+Include natural transitions.
+
+43. LIVING CORAL REEFS
+
+Allow selected reefs to recover and develop over time.
+
+Healthier reefs attract different species and become more visually vibrant.
+
+44. OCEAN CLEANUP
+
+Add abandoned debris and polluted areas.
+
+Allow players to recover debris and gradually restore local marine life.
+
+Reward cleanup through discoveries, research and improved fishing opportunities.
+
+45. MIDNIGHT MIGRATION
+
+At midnight, certain deep-sea creatures temporarily migrate toward the surface.
+
+Create exclusive fishing opportunities and encounters.
+
+Include visible schools rising from the darkness.
+
+Allow predators to follow these migrations.
+
+Use existing day/night and migration systems.
+
+46. UNDERWATER WHIRLPOOLS
+
+Add rare underwater whirlpools that move divers, fish and loose objects.
+
+Include visible warning cues and escape opportunities.
+
+Prevent unavoidable deaths and multiplayer physics instability.
+
+47. FROZEN OCEAN REGIONS
+
+Expand existing winter systems with frozen surface regions.
+
+Players must locate suitable openings to enter and exit the water.
+
+Include visible ice formations, unique wildlife and appropriate underwater lighting.
+
+Prevent players from becoming permanently trapped.
+
+48. BLOOD MOON
+
+Create an extremely rare nighttime event.
+
+Include:
+- Red moon.
+- Atmospheric lighting.
+- Exclusive creatures.
+- Rare catches.
+- Increased predator activity.
+- Unique underwater ambience.
+
+Display natural environmental warnings before the event.
+
+==================================================
+PHASE 7 — ADVANCED HORROR ENCOUNTERS
+==================================================
+
+49. THE EXTRA DIVER
+
+During rare supernatural encounters, an in-world crew instrument temporarily detects one additional diver.
+
+Adapt to the current number of connected players.
+
+Keep actual networking information and lobby membership accurate.
+
+50. SOMETHING ATTACHED
+
+Occasionally allow a mysterious creature to attach underneath the boat.
+
+Create unusual sounds, movement disturbances and visible clues.
+
+Allow players to investigate and resolve the encounter.
+
+51. THE BREATHING CAVE
+
+Create a rare explorable organic cave.
+
+Players gradually discover that the environment is alive.
+
+Include:
+- Subtle breathing sounds.
+- Moving walls.
+- Organic textures.
+- Pulsating lighting.
+- Strange collectible discoveries.
+- A fair escape sequence.
+
+Make this a memorable exploration encounter.
+
+52. HELMET HALLUCINATIONS
+
+At critically low oxygen, introduce subtle visual hallucinations and distorted environmental audio.
+
+Include configurable intensity and accessibility options.
+
+Never hide essential oxygen or survival information.
+
+53. THE DOPPELGÄNGER BOAT
+
+During heavy fog, a mysterious duplicate of the crew's boat occasionally appears.
+
+Include distorted copies of the current crew performing strange movements.
+
+Allow the vessel to gradually disappear.
+
+Do not interfere with actual network identities or duplicate inventories.
+
+54. THE COLLECTOR
+
+Create a creature that occasionally retrieves eligible abandoned objects and stores them inside a hidden nest.
+
+Allow players to follow it and recover items.
+
+Never permanently remove essential equipment or duplicate existing items.
+
+55. THE WATCHING REEF
+
+Create rare rock formations with concealed organic eyes.
+
+Certain formations slowly awaken when illuminated.
+
+Use subtle animations instead of constant attacks.
+
+56. THE LAST PHOTOGRAPH
+
+Add abandoned underwater cameras containing mysterious photographs.
+
+Occasionally generate eerie images of the current game characters using in-game rendering.
+
+Do not capture real-world cameras, microphones or desktop content.
+
+==================================================
+PHASE 8 — ADVANCED COOPERATIVE GAMEPLAY
+==================================================
+
+57. DIVING BUDDIES
+
+Allow two consenting divers to connect using an underwater safety tether.
+
+Include:
+- Visible rope.
+- Configurable length.
+- Quick release.
+- Distance warnings.
+- Shared rescue opportunities.
+
+Avoid pulling players through terrain or creating unstable physics.
+
+58. SHARED CARGO RECOVERY
+
+Add oversized treasure containers that require coordinated recovery.
+
+Allow multiple divers to attach lifting equipment while another player operates the surface recovery system.
+
+Provide a slower solo alternative.
+
+59. CREW ROLES
+
+Introduce optional crew roles.
+
+Captain:
+Improved navigation and vessel management.
+
+Medic:
+Improved healing and rescue support.
+
+Mechanic:
+Improved equipment efficiency and repairs.
+
+Explorer:
+Improved discovery and navigation abilities.
+
+Allow players to change roles at the harbor.
+
+Every essential gameplay mechanic must remain accessible in solo mode.
+
+60. RESCUE COMPENSATION
+
+Reward legitimate rescues with modest XP, money or reputation.
+
+Prevent repeated intentional damage and rescue farming.
+
+61. RETIRED BY AUSTIN
+
+62. UNDERWATER HIDE-AND-SEEK
+
+Create an optional harbor activity.
+
+Include limited sonar charges, hiding areas, countdowns and results.
+
+Support existing multiplayer capacity.
+
+63. CREW EXPEDITION VOTING
+
+Allow players to vote on upcoming expedition destinations and optional events.
+
+Display destination difficulty, potential discoveries and estimated risks.
+
+Handle ties and disconnected players.
+
+64. EMERGENCY LIFEBOAT
+
+Add a deployable rescue craft for recovering stranded teammates.
+
+Include limited range, suitable interactions and multiplayer synchronization.
+
+Prevent it from replacing normal boat progression.
+
+==================================================
+PHASE 9 — WORLD EXPANSION
+==================================================
+
+65. FLOATING CIVILIZATION
+
+Create a large floating settlement that players can discover.
+
+Include:
+- Merchants.
+- Exploration opportunities.
+- Side missions.
+- Unique architecture.
+- Equipment discoveries.
+- Environmental storytelling.
+
+66. BLACK MARKET SUBMARINE
+
+Add a mysterious traveling merchant submarine.
+
+It occasionally surfaces or appears underwater.
+
+Offer rotating rare items, unusual collectibles and expensive equipment.
+
+Integrate with existing merchant systems.
+
+67. ABANDONED OIL RIG
+
+Create a large explorable offshore oil rig.
+
+Include:
+- Above-water platforms.
+- Underwater support structures.
+- Abandoned rooms.
+- Flooded sections.
+- Industrial equipment.
+- Hidden collectibles.
+- Horror encounters.
+
+68. UNDERWATER TRAIN SYSTEM
+
+Create abandoned underwater railway tunnels connecting selected submerged locations.
+
+Include flooded train carriages, stations, environmental puzzles and hidden discoveries.
+
+69. PERSONAL SUBMARINE
+
+Create a premium endgame submarine.
+
+Include:
+- Original Blender model.
+- Accessible interior.
+- Multiple seats.
+- Multiplayer passengers.
+- Pressure resistance.
+- Battery management.
+- Recharge station.
+- Interior and exterior lighting.
+- Navigation controls.
+- Upgradeable depth capabilities.
+- Storage.
+- Docking.
+- Emergency exit.
+- Multiplayer movement synchronization.
+
+Maintain existing diving cabin usefulness.
+
+Make the submarine expensive and meaningful to unlock.
+
+70. SUNKEN AIRPORT
+
+Create an underwater airport discovery location.
+
+Include submerged aircraft, passenger terminals, luggage, control towers and environmental storytelling.
+
+Use original fictional branding.
+
+71. ANCIENT UNDERWATER CIVILIZATION
+
+Introduce a mysterious underwater civilization.
+
+Include environmental clues, discoveries, unique architecture and a reputation system.
+
+Allow player decisions to influence future encounters.
+
+Integrate carefully with existing Meridian story content.
+
+72. THE BOTTOMLESS PIT
+
+Create an extremely deep endgame trench.
+
+Include:
+- Increasingly difficult exploration stages.
+- Depth checkpoints.
+- Exclusive creatures.
+- Unique environmental lighting.
+- Valuable discoveries.
+- Hidden structures.
+- Advanced equipment requirements.
+
+Ensure players have meaningful reasons to return after reaching the deepest accessible section.
+
+==================================================
+PHASE 10 — ENDGAME AND REPLAYABILITY
+==================================================
+
+73. AQUARIUM FISH BREEDING
+
+Allow eligible aquarium fish to produce offspring.
+
+Include:
+- Compatible species.
+- Growth stages.
+- Inherited markings.
+- Rare colors.
+- Special mutations.
+- Breeding cooldowns.
+- Capacity restrictions.
+
+Prevent unlimited passive money generation.
+
+Integrate with the existing aquarium collection system.
+
+74. DYNAMIC FISH ECONOMY
+
+Introduce changing fish demand.
+
+- Oversold species gradually decrease in value.
+- Undersupplied species increase in value.
+- Market prices recover over time.
+- Display current demand.
+- Introduce temporary special requests.
+
+Keep the economy isolated per world.
+
+Protect new players from excessive price reductions.
+
+75. PLAYER REPUTATION
+
+Create reputation progression with different organizations.
+
+Examples:
+- Harbor merchants.
+- Marine researchers.
+- Salvage crews.
+- Deep-sea explorers.
+
+Unlock exclusive missions, equipment, decorations and discounts.
+
+76. EXPEDITION INSURANCE
+
+Allow players to purchase optional insurance before departure.
+
+Protect a configurable portion of eligible cargo after death.
+
+Prevent duplication, fraudulent claims and repeated exploitation.
+
+77. LEGENDARY EQUIPMENT
+
+Add extremely rare equipment obtained through difficult discoveries and special encounters.
+
+Include unique appearances and meaningful abilities.
+
+Make legendary equipment discoverable through gameplay.
+
+Avoid excessive power creep and preserve existing equipment progression.
+
+78. EXTRACTION EXPEDITIONS
+
+Create optional high-risk expeditions.
+
+Players enter designated dangerous regions and attempt to escape with valuable discoveries.
+
+Include:
+- Limited extraction opportunities.
+- Rare rewards.
+- Environmental dangers.
+- Increasing risk.
+- Cooperative objectives.
+- Optional early departure.
+
+Protect permanent equipment and existing progression.
+
+79. COMMUNITY EXPEDITIONS
+
+Prepare infrastructure for community-wide goals.
+
+Examples:
+- Recover a certain number of artifacts.
+- Discover rare species.
+- Restore damaged reefs.
+- Complete collective research objectives.
+
+Unlock shared rewards after reaching milestones.
+
+Use trusted backend validation when available.
+
+Provide local crew objectives while global services remain unavailable.
+
+Never fabricate global player activity.
+
+80. THE OCEAN HAS A SECRET
+
+Create an overarching hidden mystery.
+
+Connect:
+- Ancient civilizations.
+- Abandoned research facilities.
+- Strange photographs.
+- Unusual creatures.
+- Mysterious transmissions.
+- Hidden underwater structures.
+- Rare weather events.
+
+Create discoverable clues across multiple regions.
+
+Save discovered clues permanently within the world.
+
+Allow players to investigate together.
+
+Create an optional secret ending that rewards thorough exploration.
+
+Preserve existing story continuity and avoid revealing the entire mystery through ordinary tutorial messages.
+
+ONE MORE DIVE
+BelowTheSurface  /  Deep Current Studios  /  Design proposals 81–180
+Companion to The Uncharted Depths  •  90 base-game ideas and 10 optional expansions
+Internal design brief. Contains Meridian ending spoilers.
+
+“Then... one more dive?”
+
+Picture the same wreck on four nights. On Monday you sink it sideways so sunlight reaches the engine room. On Tuesday a fish you raised leads a school through the shattered windows. On Friday you build a mystery around that fish and hand your friend three photographs. They solve it in a way you never thought of. On Saturday you go back to see how they did it.
+
+That is the test for Endless. Once every suit is owned and every reward is claimed, would you still want to go back there?
+
+HOW THIS FITS THE CURRENT GAME
+
+Use the existing invitation to continue the endless expedition. Keep the Meridian ending intact and preserve access to Uncharted Waters after the story or final suit. Give non-story captains the same sandbox without revealing story moments. Keep the existing chart payouts, optional fourth stop, Guardian trials and Harbor Cup.
+
+Keep instant activities available alongside long projects. At the lodge, offer one short outing, one expedition and one unfinished personal project. Let the player ignore all three and just go fishing. A favorite site should remain exactly where they left it. New ground opens beyond it.
+
+The game already has named formations, shared and individual harbors, a Marine Lab, tagged fish, breeding, special markings, radio-controlled boats and rotating assignments. Extend those systems when building the proposals below.
+
+Let players try the idea early. Give a first-time visitor to Saltglass a small practice wreck beside the pier. They can turn one mirror to reveal a mark beneath a hatch. When they later claim a site of their own, they already know how to hide a secret for someone else.
+
+==================================================
+PHASE 11 — ONE MORE DIVE
+==================================================
+
+The first question after the credits is where you want to go together.
+
+81. DAD’S HALF OF THE MAP
+
+After the Meridian finale, Dad sketches one landmark from a place you actually visited. You draw the route and choose what to show him. On the next trip he adds something you missed, like a second set of tracks under the keel. Other modes use a shipmate’s notebook without story spoilers.
+
+82. THROUGH THE RING
+
+Sight a distant reef through a salvaged brass ring. Changing your angle lines up different silhouettes and reveals different passages on the chart. Sail through one to chart a new pocket of ocean. Revisit the original lookout with a better eye and find the passage hiding inside the first.
+
+83. CLAIM THE FOURTH STOP
+
+Keep the existing Uncharted Waters rewards. At the drowned city, choose a nearby safe cove to mark as a permanent field station or a wild reserve. A station supports construction. A reserve reveals undisturbed animal routines. Let players survey both, change their minds and earn more sites.
+
+84. A MAP WITH TWO FUTURES
+
+At a fork, help a convoy cross a shoal or follow the animal it startled. The convoy might establish a ferry. The animal might show you a feeding ground. Return later to see what happened to the other party and get a different way to help.
+
+85. FIND THE PLACE FROM MEMORY
+
+A sailor remembers a blue arch under a split mast, but the drawing was made at low tide. Rotate a transparent sketch against the actual skyline and triangulate the lookout. Let players draw the next sketch from a viewpoint they discovered themselves.
+
+86. A VOYAGE IN A MATCHBOX
+
+At the lodge table, arrange three physical keepsakes to plan a short outing. A tooth, a lens and a bell mean photographing a hunter near a wreck. Put the bell first and the job becomes moving it quietly through hunting grounds. Preview the trip before sailing.
+
+87. THE THING WE LEFT BEHIND
+
+Let a crew deliberately leave a valueless object at a finished site. A brass cup might become an octopus den, a buoy might collect messages, or a broken mast might catch drifting seeds. Come back to investigate its fate and decide whether to move it again.
+
+88. SURVEY THE BLANK BETWEEN DIVES
+
+Plot two places you know well. Instead of heading straight to either, take depth readings along the empty stretch between them. Complete a cross section to expose a buried river, ridge or cold seep. Connect different landmarks to extend a hand-built geological map.
+
+89. FOLLOW THE SAME STORM HOME
+
+Track one named storm across several local waters. Ride ahead to secure loose structures, slip into its eye to sample the calm, or follow its wake to trace displaced wildlife. Moving first changes what you find afterward. The storm can finish without costing anyone a home.
+
+90. A SEA WORTH NAMING
+
+When a crew discovers an unusual combination, like lanternfish sheltering in a wreck they sank, let them chart and name the phenomenon. The name appears on approach and in future local requests. Build a place with a reputation other crews can experience when invited aboard.
+
+==================================================
+PHASE 12 — BUILD A SEA OF YOUR OWN
+==================================================
+
+Give materials uses that players can invent for themselves.
+
+91. SINK YOUR OWN SHIPWRECK
+
+Take a stripped derelict to a permitted seabed plot. Cut swim-throughs, shift ballast and flood compartments in the order you choose. Its final angle becomes a permanent dive site. An upright hull makes a maze. A ship on its side makes a cathedral with sunlight pouring through the ribs.
+
+92. THE CURRENT WORKSHOP
+
+Snap gates, scoops and baffles into a small channel. Drop a ribbon of harmless dye to watch the flow. Split the stream to feed a turbine while keeping the nursery calm, then reverse the test tide to see which part of your design fails.
+
+93. THE UNDERWATER CABLE RAILWAY
+
+Survey anchors on opposing cliffs and string a suspended cargo line between them. Ride beside your first shipment to spot snags. A steep route is quick downhill. A slower switchback can carry fragile exhibits home intact. Extend the line one gorge at a time.
+
+94. MACHINES THAT WORK BOTH WAYS
+
+Link a water wheel, clutches, counterweights and a drum winch. Make a lift rise on the incoming tide and reset on the ebb. Then try powering two mechanisms from one wheel. Moving platforms and gates are the payoff, with no automated fish sales.
+
+95. BUILD WITH LIGHT
+
+Bolt mirrors and colored glass to a wreck. Aim a shaft of sunlight through three decks to illuminate a mural or wake a garden. Save a second setting for dusk. Let friends discover a hidden room by following the beam you designed.
+
+96. A REEF YOU CAN WALK THROUGH
+
+Grow branching coral on removable frames bent into arches, stairways and tunnels. Current and shade affect how branches fill the gaps. Prune a window, cultivate a spiral or grow a canopy around a favorite view. Show a growth preview and keep marked exits clear.
+
+97. THE FLOATING DRY DOCK
+
+Build a pontoon workshop around a real hull. Shift flotation blocks until the work deck rides level, then raise the ship to reach fittings underneath. Try a narrow Tidefin cradle and a wide Solstice cradle. Save both layouts for future refits.
+
+98. A LIVING CIRCUIT BOARD
+
+Connect simple underwater sensors to shutters, lamps, bells and bubble jets. Make a gate that only opens when a large animal swims overhead, or a trail that lights up as people pass. A test switch lets a solo builder simulate every input.
+
+99. THE GLASS MILE
+
+Build a walkable observation tunnel across a ravine, choosing where to put supports and panoramic bays. Test spans under simulated pressure before committing materials. Route it through a migration for spectacle or along the rock face for an intimate look at tiny life.
+
+100. BOTTLE AN ENTIRE BUILD
+
+Save a wreck, garden or machine as a reusable construction plan. Project it at a different site and see what must change to fit the slope. Share the plan privately and let another player fork it. Materials, placed copies and rewards stay in their own worlds.
+
+==================================================
+PHASE 13 — MAKE THE HUNDREDTH CATCH FUN
+==================================================
+
+Keep the ordinary scoop quick. Give experts new ways to read water and outsmart a fish.
+
+101. THE PERFECT SCOOP
+
+Watch the lead fish lean into a turn. Sweep just ahead of it to fold the net around your target without scattering the rest. Let the mesh snap taut with a crisp sound and show the catch path briefly. A normal scoop still works when you just want dinner.
+
+102. HERD THE SILVER WALL
+
+A tight school parts around divers, rock faces and slow-moving shadows. Guide it into a natural bowl to photograph the whole school or split out a marked specimen. Solo divers can place a sail to cast a moving shadow. Learn a different approach for every cove.
+
+103. TIE A LURE FROM THE DIVE
+
+Combine a shell for sound, a fiber tail for motion and a weighted knot for depth. Test the action beside the boat before casting. A lure that works beautifully in still water may spin in a strong current. Keep successful recipes in a tackle book.
+
+104. THE FISH THAT REMEMBERS YOU
+
+Give a few recognizable wild fish habits shaped by recent near misses. One starts circling behind the net. Another waits for the lamp to go dark. Observe the tell, change tactics or leave it alone long enough to relax. Let ordinary fish stay predictable.
+
+105. THE UNDERWATER TRACKING HUNT
+
+Read bite marks, sand puffs and half-open shells to follow a buried hunter. Judge which signs are fresh and where it will surface next. Learn to tell a feeding trail from a false trail before committing to a stakeout.
+
+106. THREAD THE CAST
+
+Cast a floating bait above a kelp maze and use small pulls to guide it under an overhang. Slack lets the current carry it around corners. Tension pulls it past a snag. A trail in practice mode shows how to reproduce a brilliant cast.
+
+107. THE HITCHHIKER
+
+Sometimes the interesting catch is clinging to the outside of the net. Roll the frame to inspect it before emptying the bag. Coax the tiny passenger onto a shell or follow it back to its host. Different net materials attract different passengers.
+
+108. THE SHELL GAME
+
+A camouflaged cuttlefish copies the pattern of the nearest surface. Lay down two contrasting tiles, then watch for the split second when it crosses between them and shows both patterns. Use different tile arrangements to coax it out or photograph a new disguise.
+
+109. WAKE FISHING
+
+Trail a lure where the boat wake curls into open water. Alter speed and turning radius to keep it skimming at the edge of the foam. A solo helm can hold a short course. Each hull makes a different wave to learn.
+
+110. BRING HOME THE SET
+
+Choose a visual target such as a sunrise gradient, five different fin shapes or a pair of mirror-image markings. Compose the display from actual catches. The tank previews the missing shape so even a common orange fish can become the prize of the evening.
+
+==================================================
+PHASE 14 — ANIMALS WITH A HISTORY
+==================================================
+
+Give players a reason to care which individual fish is under the boat.
+
+111. THE FAMILY THAT CAME BACK
+
+Release a nursery fish at a suitable reef and recognize its pattern on wild descendants several voyages later. Trace the family across habitats through sightings and sketches. Keep these descendants observational so they cannot multiply nursery income or bypass the existing breeding limits.
+
+112. A GIANT WITH A NAME
+
+Identify an individual whale by the chips in its flukes. Learn its route, discover who travels with it and meet it at different points in its life. One day the calf you first saw beside its mother starts leading you toward a new feeding ground.
+
+113. BORROW A CLEANER’S JOB
+
+Watch cleaner fish work on a resting giant and use a soft brush on the spots they cannot reach. Read posture to know when to back away. A relaxed visitor rolls over and exposes passengers you could never see from above.
+
+114. BUILD A MIGRATION CORRIDOR
+
+Use shade sails, quiet lanes and patches of cover to lead a school around a predator crossing. Count how many choose each fork. As juveniles mature they begin using deeper routes, giving the crew a reason to revisit the same stretch and build a second path.
+
+115. THE OCTOPUS NEXT DOOR
+
+Offer a curious octopus safe objects with different shapes. Find the den rearranged on your next visit. Teach it to open a latch by demonstration, then build it a puzzle box. Different individuals favor stacking, hiding or trading objects back.
+
+116. THE TWO-REEF EXPERIMENT
+
+At the Marine Lab, predict whether shade or flow attracts a particular animal. Change one variable at two sites and compare observations. A repeatable result adds a field tip specific to the conditions you tested. Invite another diver to see whether it holds elsewhere.
+
+117. THE NIGHT SHIFT IN YOUR TANK
+
+Design hiding places and low lighting for nocturnal residents. Switch to a simulated moonlit viewing cycle to watch different animals take over familiar territory. Rearrange a cave and discover who shares it at night. No real-world waiting or missed feeding penalties.
+
+118. A FOOD CHAIN IN MOTION
+
+Track a plankton bloom from tiny grazers to bait fish to a spectacular surface feeding frenzy. Intercept any link to change the gathering downstream. The next trip might be about chasing the biggest predator or keeping a small sheltered bay peaceful.
+
+119. CARRY A GARDEN ON A SHELL
+
+Photograph the tiny ecosystem on a wandering giant’s shell. Attach an approved seed mat and watch which organisms arrive as it crosses warm and cold water. Compare two travelers that left together and returned with entirely different gardens.
+
+120. THE REWILDING REHEARSAL
+
+Before releasing a rescued predator, build a practice habitat in the sanctuary and set up moving decoys. Observe whether it hunts, hides or approaches boats. Match the animal to a release site, then check for signs of successful independent hunting.
+
+==================================================
+PHASE 15 — GETTING THERE IS THE GAME
+==================================================
+
+Make moving through open water a skill worth practicing.
+
+121. GLIDE THE THERMOCLINE
+
+Unfold a silent underwater wing and bank between layers of opposing flow. Trade height for speed and use rising water to climb again. Try gliding from the bell to a wreck without kicking, then repeat with a full pack that changes how you turn.
+
+122. A DIFFERENT DECK FOR EVERY JOB
+
+Within each hull’s existing limits, move a net rack, specimen cradle, workbench and winch between safe mounting points. Walk the route from water to storage. Refit to remove awkward crossings or give two divers separate landing lanes. Save favorite arrangements.
+
+123. DEAD RECKONING
+
+Use a compass, a measured length of line and the silhouette of an island to predict where a submerged target lies. Drop a marker before revealing your error on the chart. Repeat in unfamiliar waters. Survival instruments and the emergency route home remain available.
+
+124. RIDE THE BREAKER
+
+Read approaching swells and steer diagonally down a safe wave face. Time the turn to catch the next one. A perfect run carries the boat across a rough inlet on a single burst of throttle. Let players study a wake trace afterward.
+
+125. THE IMPOSSIBLE TOW
+
+Guide a damaged floating conservatory through narrow rock spires. Adjust tow points to control how its long stern swings. A second boat can brake it in a suitable mode. Solo crews use a drogue. Try again with a tall mast or an off-center load.
+
+126. POCKET PILOT
+
+Take the radio-controlled Nautilus through scale tunnels beneath the home pier. Use its camera to read valve symbols, release a jammed gate and recover a tiny survey capsule. Rearrange tunnel pieces at the lodge for new miniature adventures while friends are at sea.
+
+127. THE HARBOR PILOT’S BOOK
+
+Guide unfamiliar visiting ships into Saltglass. A tall ship needs clearance above, a deep keel needs it below, and a frightened crew needs a calm approach. Mark safe turns with buoys, watch the ship follow them and improve your channel for the next arrival.
+
+128. DIVE BELL PENDULUM
+
+In an optional rigging challenge, place temporary guide lines to settle the bell beside a narrow ledge in a crosscurrent. Balance winch length against drift and lock the basket gently into a cradle. Practice with a dummy load before attempting a real docking.
+
+129. FIND THE RIVER IN THE SEA
+
+Drop reusable drifters at different depths. Reconstruct a moving current on the chart from where they surface and intercept a drifting cargo raft. Later, deliberately send a sealed instrument along that route and see where the river has shifted.
+
+130. THE FLEET RELAY
+
+Plan a voyage with several legs and assign a different owned hull to each handoff. Take a small boat through a mangrove gap, meet a working deck offshore and finish in rough seas. Swap vessels at marked moorings, keeping one cargo manifest throughout.
+
+==================================================
+PHASE 16 — MYSTERIES THAT SURVIVE THE SOLUTION
+==================================================
+
+Use rare, optional scares. Give players evidence they can act on and a way to leave.
+
+131. THE WRECK IN THE WRONG ORDER
+
+Two damaged decks overlap in a way that seems impossible. Open portholes to match exterior landmarks and determine which room belongs to which ship. Correctly map the seams to reach a cabin trapped between them. Change the paired wrecks and the solution changes.
+
+132. THE TIDE POOL THAT SHOWS TOMORROW
+
+A pool reflects one possible future of a nearby site. Notice the snapped mast or the missing whale, then go looking for the cause. Intervene and check the reflection again. Sometimes the strangest outcome is exactly the one you want to preserve.
+
+133. THE LIGHT THAT LEARNS
+
+A distant glow copies your headlamp with a delay. Teach it a short signal, then use its delayed reply to light two distant locks at once. On a later visit the light initiates the exchange. Its mistakes suggest something has begun answering on its behalf.
+
+134. THE ANCHOR THAT WON’T TOUCH BOTTOM
+
+A spare sounding line comes back with barnacles from a depth the chart says cannot exist. Attach chalk, a lamp or a sketching plate and compare the traces. Reconstruct what is moving below before deciding where to send the next probe.
+
+135. A ROOM THAT LISTENS TO WEIGHT
+
+Every object removed from a chapel makes an unseen counterweight descend behind the wall. Read dust lines, feel the floor tilt and swap objects of equal mass. Find a safe balance that opens a different alcove. An emergency reset always reopens the entrance.
+
+136. WRECK INVESTIGATORS
+
+Study a stopped clock, twisted railings and the spread of debris. Recreate the accident on a miniature chart table and test your theory against the wreck. A shifted load, a collision and a deliberate scuttling can leave similar evidence. A wrong theory points to the next clue.
+
+137. THE VANISHING COLOR
+
+One color drains slowly from the water near a colony. Use patterned test tiles to follow the missing wavelength back to a nesting chamber. Choose what to illuminate to lure its residents into view. Shape and texture cues make the entire puzzle playable without color vision.
+
+138. SOMETHING BORROWED YOUR ROUTE
+
+Find a trail of old dive markers tracing a route you swam earlier in this world. At the point where you turned back, the trail continues. Compare the deviations against your log to locate the thing that copied you. Only use recorded in-game positions.
+
+139. THE CATHEDRAL OF SILT
+
+Disturb a layer of sand and a complete ghostly building hangs in the cloud for seconds. Direct several jets to reveal portions of the floor plan, then mark where the real buried foundation lies. A second survey from another angle can expose a hidden annex.
+
+140. CHOOSE WHAT STAYS UNEXPLAINED
+
+Build a case around one recurring phenomenon. Publish a convincing explanation to attract researchers with instruments, or keep the site quiet and follow it undisturbed. Both routes reveal different evidence. Reopen the case when something contradicts the conclusion.
+
+==================================================
+PHASE 17 — A LIFE IN SALTGLASS
+==================================================
+
+Let players come home for a whole evening of play.
+
+141. THE HARBOR NEWSPAPER
+
+Edit a front page from actual events in your world. Pick a photo, a verified record and a lead story. The next boat in port carries a response to what you printed. A whale sighting brings a naturalist, while a salvage story brings someone who recognizes the cargo.
+
+142. OPEN YOUR OWN CHANDLERY
+
+Lay out a little shop and demonstrate player-made gear to visiting captains. Listen to the job each one describes, assemble a fitting kit and hear how it performed when they return. A customer who struggled in kelp might bring you a fiber worth trying in the next prototype.
+
+143. THE GLASSBLOWER’S BENCH
+
+Heat and turn recovered glass, control the air bubble and pinch the rim to make lenses and bowls. Test the resulting distortion against a scale drawing. A warped first attempt can become a beautiful viewing dome for a tiny habitat or a clue in a funhouse.
+
+144. A DINNER WITH A STORY
+
+Host a supper where every place setting represents a dive. Pair a dish with a recovered object and a log entry. Guests who recognize a connection tell you where the trail continues. Try seating two former rivals together or invite a quiet expert to the head of the table.
+
+145. BUILD A WORKING SCALE HARBOR
+
+Recreate the local coast in a tabletop basin with controllable wind and tide. Move a breakwater and float model boats through the channel to test it. Save an especially chaotic scenario as a tabletop puzzle for a visitor or run it against your own designs.
+
+146. THE TRAVELING EXHIBITION
+
+Fit a small exhibit into a touring boat. Choose actual-size replicas, arrange sightlines and plan the order of reveals for a school group, salvagers or naturalists. Sail it to their pier and watch where visitors linger. Redesign the room around what they missed.
+
+147. PAINT WITH A LIVING PALETTE
+
+Sample patterns from fish you personally observed. Layer scales, stripes and spots into a custom sail, pennant or wallpaper repeat. A common fish can supply exactly the missing brushstroke. Share a pattern recipe using the game’s approved shapes and colors.
+
+148. THE ISLAND REGATTA OF LANTERNS
+
+Design a floating lantern whose fins make it drift and spin. Test it in a basin, then release it on a closed harbor course. Arrange several launches so the reflections form a picture from the lodge balcony. Retrieve every lantern at the end.
+
+149. A HOME FOR THE CREW
+
+Give each regular crewmate a permission-controlled cabin nook at the shared lodge. Let them assemble a tiny scene from replicas and leave a working puzzle or welcome gift made of light. Keep an absentee’s arrangement intact until they or the host archive it.
+
+150. THE CABINET OF IMPOSSIBLE REPAIRS
+
+Restore curious mechanical finds on a workbench. Trace the missing motion through cams and gears, then choose a replacement assembly. The same brass bird might point toward wind or tap when a wave hits. Keep the functional curiosity or exhibit your solution at the pier.
+
+==================================================
+PHASE 18 — GAMES YOUR CREW CAN INVENT
+==================================================
+
+Make each activity work with one player through recordings, test rigs or a simulated partner.
+
+151. A COURSE IN A BOTTLE
+
+Place an object in a safe plot and photograph three visual clues leading to it. Complete your own route before sealing it for a friend. Share a recipe that rebuilds the puzzle under matching conditions. Solo players can solve built-in bottles or revisit shuffled clue sets.
+
+152. BORROW MY WRECK
+
+Invite a friend to solve a copy of your sunken ship with one fragile object and a standardized kit. Inspect their opt-in path afterward. Did they swim through your carefully lit gallery or discover a gap under the boiler? Patch the shortcut or make it the new official route.
+
+153. THE TWO ENDS OF THE PERISCOPE
+
+One player sees a maze from above through a scope. Another sees symbols inside it. Use movable markers to turn those perspectives into a route neither view reveals alone. Swap jobs for the next layout. Solo players lock one view as a reference while exploring the other.
+
+154. PRACTICAL HAUNTINGS
+
+Rig mirrors, timed shutters and bells inside a consenting crew’s mystery plot. Investigators must explain each trick before the builder reveals the machinery. For groups that opt in, let one genuine anomaly occasionally slip into the performance. A solo creator can challenge a simulated inspector.
+
+155. THE LONG EXPOSURE
+
+Stage an underwater photograph over several seconds. Divers paint shapes with their lamps while one person frames a passing animal. A solo diver can replay recorded lamp paths as separate exposures. Try drawing the outline of a whale just as the real one swims through it.
+
+156. DECK UNDER PRESSURE
+
+Run a quick dry-dock drill with a leaking dummy hull. Route hoses, move ballast and patch the right compartments before the model tips. Each round starts with a different fault and enough time for the crew size. Score spare parts saved and elegance of the fix.
+
+157. THE SILENT SALVAGE AUCTION
+
+Give everyone the same tray of salvaged oddities and a small purse of practice tokens. Bid against friends or local captains, then build a working contraption from what you won. The strangest cheap part can decide the round. All parts reset after judging.
+
+158. PASS THE EXPEDITION
+
+Record a first leg, then hand the next player a sealed description of where you stopped and what you observed. They choose the second leg and pass it on. Reveal the full chart after docking. In solo play, take turns with a captain who follows a visible preference.
+
+159. ONE CAPTAIN, SIX PLANS
+
+Draw proposed paths on separate copies of the chart, then reveal them together. Simulate each plan against the same current and cargo, including one from a harbor pilot. Sail the favorite for real and see which assumptions survived contact with the water.
+
+160. THE GREAT ESCAPE HATCH
+
+Build a timed escape room from approved valves, movable weights, light sensors and clue tiles. Prove it has a solo solution and record a hint trail. Let groups compare the fewest interactions needed. An unconditional exit ends the attempt safely, even if the builder disconnects.
+
+==================================================
+PHASE 19 — REPLAY WITHOUT ERASING THE WORLD
+==================================================
+
+Make revisiting an old save and starting fresh equally appealing.
+
+161. THE DIVE YOU ALMOST MADE
+
+Save the setup of a close call, including equipment, conditions and the last safe position. Replay it as a consequence-free drill in the lodge. Try the other exit, carry less or call the bell sooner. A side-by-side route trace shows exactly where the outcome changed.
+
+162. SHIPWRECK START
+
+Begin an optional side voyage with a broken skiff on the shore of a shuffled island. Make a sail, build a signal or tame the local current to get home. The escape method determines the next opening scenario. Keep the original fleet and save untouched.
+
+163. THE CAPTAIN’S DRAFT
+
+Choose one of three loaner tools before each leg of a short expedition. After using it, decide whether to keep it or trade for the next choice. Guarantee every leg has a basic solution. Discover surprising combinations without disturbing the equipment you earned.
+
+164. A WORLD WITH ONE STRANGE LAW
+
+Preview one consistent rule for a side ocean. Maybe metal floats, shadows shelter fish, or currents reverse whenever a bell rings. Apply the rule to tools, creatures and puzzles together. Give players time to discover uses the designer never explicitly requested.
+
+165. RETIRE A BOAT INTO LEGEND
+
+At any milestone, turn a favorite vessel’s recorded travels into a miniature campaign. Let another captain borrow a training replica and relive three defining decisions under the original limits. A different outcome adds a second page to its history. The real boat stays available.
+
+166. THE SHALLOW-WATER ENDGAME
+
+Bring a veteran back to Sunlit Reef with a challenge based on precision. Find a tiny animal by the sand it moves or photograph an entire feeding sequence without breaking it up. Score observation and technique so a starter net remains viable beside a fully equipped crew.
+
+167. THE HAND YOU DEAL YOURSELF
+
+Negotiate terms with a charter captain before sailing. Promise a silent approach, a live return or no motor use in the final stretch. Each promise changes the route or tools offered in exchange. Test how many compatible commitments you can honor in one outing.
+
+168. A NEW WORLD FROM AN OLD PHOTOGRAPH
+
+Choose a favorite in-game image that you deliberately saved to your account album. Use its recorded conditions to seed a new starting bay with a familiar skyline and unfamiliar secrets. Offer a plain fresh start too. The photo carries no currency, inventory or unlocked territory.
+
+169. THE UNFINISHED ATLAS
+
+Stitch small surveys together into a large physical wall chart. When two sheets meet, inspect their seam for clues that neither survey could reveal alone. Follow a continuous fossil bed or trace a vanished shoreline. Bind a finished atlas and begin another without wiping its discoveries.
+
+170. A CHALLENGE THAT ANSWERS YOUR SOLUTION
+
+After finishing a job, keep one thing you loved and choose one thing to change. Keep the wreck but swap the cargo for something buoyant, or keep the animal and place it in kelp. Preview the new problem, skip freely and save the best combinations as repeatable favorites.
+
+==================================================
+PHASE 20 — TEN ONE-TIME EXPANSION CONCEPTS
+==================================================
+
+These are expansion designs for local implementation and testing. Each price is a proposed USD test point for a complete expansion. Every pack works on its own. Start with one.
+
+171. THE WALKING HARBOR · $19.99
+
+Pilot a six-legged town along the seabed. From the chart room, plot footfalls across a fault. Downstairs, fold shop awnings and shift ballast as the market tilts over the edge. Stop beside a reef, open the gates and welcome whoever lives there.
+A long-legged town crosses trenches. A low, broad one can shelter under an ice shelf. Every new settlement you visit changes which passengers, architectural pieces and civic dilemmas you bring aboard. Owners can found and redesign towns. Guests can run every station. A solo captain can pause between footfalls.
+
+172. WILD HEARTS OF THE DEEP · $14.99
+
+Play through a migration as the animals themselves. Match moving patterns as a cuttlefish, feel buried prey as a ray or navigate by returning echoes as a whale. See a wreck your crew built from the perspective of something small enough to live in its keyhole.
+Follow the same migration through different bodies and discover how one species’ shortcut becomes another’s danger. Owners can start a wildlife campaign in any compatible world. Guests take animal roles. Keep wildlife discoveries in a separate illustrated journal with no fishing advantages.
+
+173. ABOVE THE STORM · $17.99
+
+Launch a canvas airship from Saltglass, find waterspouts from above and lower a dive basket into isolated crater lakes on high volcanic islands. Manage lift and wind while a storm erases your return route. Moor to a ridge and turn the gondola into a camp.
+Rebuild the airship for tight canyons or long crossings. Each wind map changes which islands form a viable circuit. Owners chart and host sky voyages. Guests can pilot, dive and run the rigging. The airship operates within the expansion region.
+
+174. THE CITY AT TWO TIDES · $19.99
+
+Explore a vast coastal city on the day before it sank and as a ruin centuries later. Open a canal in the past, return to the future and swim down a street that used to be dry. Leave something in a bell tower and discover who found it.
+Preserve one district at a time, compare alternative futures and collect residents’ stories across different timelines. Owners keep a shelf of timeline branches. Guests can explore and propose changes. Only the owner commits a branch, and the city’s history stays separate from Meridian.
+
+175. THE LEVIATHAN WITHIN · $14.99
+
+Enter a mountain-sized living animal as a tiny research vessel. Ride the pulse through branching chambers, brace against a breath and guide a trapped calf toward a natural exit. Read the animal’s responses to find a gentle way through.
+A resting grazer, a frightened juvenile and a deep-diving adult each present a different moving landscape. Owners run a traveling veterinary expedition with a casebook and custom care vessel. Guests operate diagnostic equipment or pilot probes. Every case has a nonviolent solution.
+
+176. LANTERN KEEPERS · $12.99
+
+Take a posting at a lighthouse on an isolated black reef. By day, repair lenses and interview survivors. At night, identify real distress signals among impossible ones and steer ships through the rocks. Then descend to find out what has been answering from below.
+Each watch uses a hidden set of consistent rules. Learn whether an imitation gets its bearing, timing or reflection wrong before risking a rescue. Owners open new watch campaigns and customize the station. Guests work as lookouts and divers. Solo keepers can replay signals and freeze the chart.
+
+177. SALTGLASS GRAND OCEANARIUM · $19.99
+
+Run a walkable public aquarium from an empty waterfront lot to a destination built around your own dive stories. Design whole wings, a glass elevator through a kelp forest, backstage care routes and guided tours. Step into a child-height visitor view to discover what your layout hides.
+Different visitor groups, conservation goals and site shapes reward fresh floor plans. Owners can direct and save multiple parks. Guests can guide tours or co-design with permission. Use exhibit records and replicas without consuming home fish or multiplying sponsorship income.
+
+178. THE BREAKER’S YARD · $14.99
+
+Take over an industrial shipbreaking yard. Board a retired ocean liner, trace load-bearing beams, isolate flooded decks and decide where to cut. Lift a ballroom off intact or dismantle it piece by piece to recover a mechanism buried underneath.
+A different structure and a different buyer make the same ship a new engineering problem. Owners run yard careers and build monumental sculptures from retired sections. Guests can cut, crane and survey. A solo foreman can queue crane movements. Keep the yard economy separate.
+
+179. DEEP CURRENT PICTURES · $12.99
+
+Run a marine film studio. Pitch a documentary, scout a location, rig tracking cameras and direct a crew through a shot list. Reconstruct a real dive with in-game doubles, add captions and hold a premiere in a harbor cinema.
+Try filming one whale encounter as a nature short, a mystery and a comedy. Owners save productions, direct scenes and host screenings. Friends can act, operate cameras and watch. Everyday photography stays free. Record only consenting in-game characters and approved game assets.
+
+180. THE MIDNIGHT EXPRESS · $17.99
+
+Restore an enormous traveling sleeper train in its own pressurized ocean network. Design its carriages, plan stops and work a night crossing as conductor. A passenger gets off at a station that should be underwater. The train returns with one extra carriage.
+Reorder cars to change who meets whom, switch routes to expose different mysteries and keep a departure board of unresolved stories. Owners create lines and operate timetables. Guests play passengers or crew. The abandoned railway in feature 68 stays fully explorable in the base game.
+
+==================================================
+WHAT TO PROTOTYPE FIRST
+
+Build one excellent wreck at Glass Eel Run before building a continent. Let testers use a development entrance so they can judge repeat play immediately. Keep normal progression intact for release.
+
+• 83  Claim one safe plot. Start with a single shipyard boundary beside an existing formation.
+• 91  Use one stripped hull with three openings, two ballast controls and three stable resting poses. Save its precise placement and chosen pose. The first time the windows fill with fish should feel like a success.
+• 95  Give the player two mirrors and one target. Make sunlight reveal a symbol inside the hull and let someone else discover it without a waypoint.
+• 151  Let the builder create a three-photo trail and complete a test run. Have a second player solve it on a fresh copy. Include a built-in trail for a solo tester.
+• 170  Keep that exact wreck and offer a second problem. Bring a buoyant case out through the roof, or guide a fish through without disturbing the school.
+
+Then add the perfect scoop (101), the returning fish family (111) and reusable plans (100). A better catch, an animal the player recognizes and a structure they can redesign are three different reasons to revisit the same water.
+
+HOW TO KEEP REPETITION ENJOYABLE
+
+Aim for three satisfying stopping points. In five minutes, master a clean scoop. In twenty, run a new challenge at a familiar wreck. Across several evenings, convert the whole cove into a working refuge. Save progress at safe breaks. Avoid streak penalties and real-world deadlines for personal projects.
+
+Build variations from a place, a goal, a condition and a consequence. Keep recent combinations in the world save. If the last trip was a timed recovery, offer a quiet observation or construction job next. A player who asks for the same run gets it exactly. Change something that affects how they play when they request a remix.
+
+For example, at Salt Chapel a loose bell is a navigation clue in fog, a counterweight during a salvage job and a threat to a resting animal during a silent approach. Ring it, move it or muffle it. Each version asks for a different decision.
+
+Check every generated job against the available gear, return path, oxygen, team size, story state and installed content. Offer a free reroll. Skip a combination if the only difference is a larger number. Give free play a quiet setting that suppresses new scripted scares.
+
+WHAT TO SELL FIRST
+
+Prototype The Walking Harbor (171) as the flagship. A single playable crossing explains the purchase. The captain plants a foot, the floor tilts, everyone sees the market slide toward the glass, and the crew shifts the ballast in time. At the next ridge the view opens onto an entirely new place to settle.
+
+Let everyone try a short crossing at the dock and invite friends aboard a licensed host’s town. Give the owner the complete solo career, the right to host whenever they like, an editable town and a reusable library of their town plans. Make the starter plans and any saved layouts available immediately through a standalone expansion start. If the walking prototype proves too expensive, test Lantern Keepers (176) in one confined station.
+
+Use the proposed prices for playtests only. Ask players which experience they would buy after the trial and which part they want to do again. Test one complete expansion at a time. Every expansion remains independently available. Show its full price, included features and guest rules before purchase. No rental timers, paid revives, random paid outcomes, exclusive survival upgrades or forced purchases to finish a collection in the base game.
+
+ONE PURCHASE ACROSS SAVES
+
+Use this product rule for all ten concepts. One purchase on a Steam account unlocks that pack’s single-player and hosting rights across sessions, restarts, fresh worlds and reinstalls while the license remains valid. No repurchase after deleting a save. Include a permanent Expansions shelf on the title screen with Start, Continue, Install or Restore Access as appropriate.
+
+• Steam account — The license for each pack, included design sets, campaigns and host rights. Restore from Steam independently of any world. Never rely on a save flag, a host’s claim, a client-written cloud record or a copy of a friend’s save as proof of purchase.
+• Personal library — Separately save deliberately kept design recipes, postcards and optional album entries under their creator’s account. Offer export and import. Sync these only through a tested storage path. A license restores the expansion even if the user has no backup of their own creations.
+• World save — Local resources, fish, settlements, timelines, currency and all placed objects belong to that world. Show what will be erased before deletion. In a new save the same plan can be built again at that world’s cost. Never duplicate goods, story rewards or paid items on reload.
+• Crew — Design the packs so a licensed host can invite up to five other base-game players without splitting the crew. Supply the shared assets guests need. Guests can play assigned roles and retain eligible non-tradable memories. Starting a separate paid campaign requires a valid license. Keep paid mechanics and earnings outside Competitive standings.
+• Interruptions — Check the signed-in account on startup, account changes, purchase completion and Restore Access. Distinguish missing installation, temporary verification failure and confirmed loss of license. Let Steam’s valid offline access work where available. Preserve saves while uncertain. On refund or host loss, offer safe return to the base harbor and retain the expansion state for later valid access.
+
+Test on disposable worlds. Activate a test entitlement, play, quit, restart, delete that world, create a fresh one, reinstall on a second machine and restore without another charge. Switch to an unrelated account and check that no personal creations leak. Verify guest reconnect, owner disconnect, offline launch, refunded license, reactivation and repeated restore requests without duplicate rewards. Never erase a real player’s save to run this test.
+
+PROJECT NOTES FOR DEVELOPMENT
+
+At design review, the workspace uses Steam test App ID 480. Its PlayFab login and backup work do not establish a functioning purchase system. Plan for a real base-game App ID and separate DLC IDs. Use Steam’s ownership and installation checks for local access. Verify any privileged online grants on a trusted service. Keep publisher keys outside the Unity client. No paid service activation is part of this brief.
+
+Save player-authored sites separately from temporary charts. Store a versioned seed plus the player’s edits, stable object IDs, permissions and outcomes. Stream the nearby site only. Let the host validate placement and actions, then send late joiners the current state. Preserve private inventory, solo play, six-diver Cooperative and independent Competitive boats. Test old worlds with no site records.
+
+For the first playtest, hand a fully equipped player a completed wreck and disable bonus payouts. Watch whether they choose a second dive, invent a new use for the hull, show another person their work or improve a route. Ask what they want to try next. If their only answer is a bigger reward, revise the activity before building more locations.
+
+Project references
+• ArtSource/Haven/README.md — Uncharted Waters, harbor activities, tag and release, collectible boats.
+• ArtSource/Haven/Marine.md — Marine Lab, predator care, surveys and nursery limits.
+• Assets/BelowTheSurface/Resources/LastSignal/Script.json — Meridian finale.
+• Assets/BelowTheSurface/Runtime/Player/DiveDisplay.cs — per-slot keys and world deletion.
+• PLAYFAB_SETUP.md — development status and account integration limits.
+
+Steamworks references for the purchase design
+• [Downloadable content and testing](https://partner.steamgames.com/doc/store/application/dlc)
+• [Local installation checks](https://partner.steamgames.com/doc/api/ISteamApps#BIsDlcInstalled)
+• [Server-side ownership checks](https://partner.steamgames.com/doc/webapi/ISteamUser#CheckAppOwnership)
+
+==================================================
+ART AND MODELING REQUIREMENTS
+==================================================
+
+Use Blender scripting and the existing modeling workflow where appropriate.
+
+- Create original, editable 3D assets.
+- Match the current stylized underwater art direction.
+- Maintain realistic human scale.
+- Use consistent materials and colors.
+- Include appropriate details and animations.
+- Avoid excessive geometry.
+- Create accurate colliders.
+- Use optimized textures.
+- Organize models and materials into named folders.
+- Preserve editable Blender source files.
+- Export optimized Unity-compatible assets.
+- Include appropriate LODs for large structures.
+- Avoid obvious placeholder geometry.
+- Avoid copying protected game assets.
+- Document third-party assets and licenses.
+
+Match existing UI typography, animations and visual styling.
+
+==================================================
+MULTIPLAYER AND PERFORMANCE
+==================================================
+
+Preserve current multiplayer architecture.
+
+- Support solo gameplay.
+- Support the existing six-diver Cooperative capacity.
+- Preserve independent Competitive boats.
+- Maintain Steam Networking Sockets.
+- Preserve Steam invitations and relay networking.
+- Preserve host-authoritative gameplay.
+- Preserve private inventory updates.
+- Preserve prediction and reconciliation.
+- Preserve remote interpolation.
+- Support late joiners and reconnecting players.
+
+Optimize:
+- Creature AI.
+- Large underwater structures.
+- World generation.
+- Multiplayer bandwidth.
+- Physics simulation.
+- Dynamic lighting.
+- Animation updates.
+- Particle effects.
+- Memory allocations.
+- Cloud synchronization.
+
+Use distance-based simulation and rendering where appropriate.
+
+Do not simulate distant content unnecessarily.
+
+Do not synchronize individual cosmetic particles.
+
+Avoid excessive network traffic and unnecessary reliable messages.
+
+Maintain responsive local controls.
+
+Preserve existing F4 diagnostics.
+
+Measure performance where practical.
+
+==================================================
+GAMEPLAY BALANCING
+==================================================
+
+- Avoid overwhelming new players.
+- Introduce advanced mechanics gradually.
+- Preserve early-game progression.
+- Give experienced players meaningful long-term objectives.
+- Make horror encounters rare and unpredictable.
+- Use encounter cooldowns.
+- Avoid repeatedly interrupting relaxing gameplay.
+- Maintain solo accessibility.
+- Reward cooperation.
+- Prevent infinite money exploits.
+- Preserve the usefulness of existing upgrades.
+- Make important balancing settings Inspector-configurable.
+- Avoid forced excessive grinding.
+
+## 9. Acceptance checks and evidence
+
+1. Run the current repository's relevant automated checks. Locate tests in the actual checkout, including FleetCheck, ReefCheck, harbor, story or other harnesses if present. Use installed tools and approved project conventions. Record exact commands, dates, run counts, failures and skipped tests. Do not fabricate test names or pass counts. Keep the console clean of newly introduced exceptions, missing GUIDs, missing input actions, unreadable mesh errors, shader errors and broken bindings.
+2. For every ID record the player path to it, what must be owned, how it looks and sounds, what to press, how to exit, expected success and failure, solo/guest behavior, save result and actual observed result. Add a focused automated or reproducible manual regression for each distinct behavior. Consolidate related checks into meaningful game journeys. Provide editor-only deterministic event and fixture controls consistent with existing test practices. Never expose development shortcuts or test rewards in normal gameplay.
+3. Verify Unity script compilation, actual asset import and safe Play Mode from the real starting scene. Check normal navigation, purchases, locks, camera, UI scaling, sound, movement and exit. Where practical, capture representative images for every new environment, hero prop, creature and distinct menu, plus moving parts or short sequences where a still cannot demonstrate success. Review the rendered results yourself. Correct clipping, glaring repeats, unreadable prompts, unintended black or pink surfaces, shading defects and low-quality stand-ins.
+4. Exercise a fresh Story slot, a migrated advanced save copy, a Cooperative crew on one boat, Competitive individual islands and boats, and a supported older mode. Keep a permanent control copy of the input fixture outside the active save. Buy, equip, use, change owner, transfer, return, close and reload. Prove that existing equipment, home, journal, fish, fish values, campaign and slots survive. Exercise missing audio and no backend. Re-run baseline tests after each related repair.
+5. Verify host and actual guest where available. Cover supported maximum crew size in simulation if appropriate. Test reliable and delayed traffic, jitter, packet loss, late join during events, users leaving, seat handoffs, scene return and reconnect. Compare owner vs observer behavior. Use the project's safe testing mechanisms. Distinguish a local simulation from two independent Steam accounts on two computers. If live Steam is unavailable, give Jimmy and Austin a concise two-PC checklist and label it pending. Do not ask for credentials.
+6. Specific journeys to reproduce before release:
+   - Join, hear only Story dialogue, turn hints on and off, open settings, pause, skip, replay a radio log, quit and reload the story. Enter another mode and confirm no Story voices remain.
+   - Sight the migration, dive with a new player, use an air pocket, open a wreck safe, discover a plan, return to harbor and unlock a useful item. Repeat as the guest.
+   - Move a kept storm fish into a tank, breed with a compatible specimen, reload, move one to the pond, sell a different eligible fish into changing demand and check the receipt. Try a replica, a full tank and two simultaneous buyers.
+   - Start a rescue while tethered near an overhead obstruction. Disconnect a helper while sharing air, leave the cave and verify normal swim, oxygen, movement, camera and HUD.
+   - Have one diver observe the Empty Suit while a second looks away. Enter and exit the Breathing Cave. Check horror settings, authentic roster, cooldown, skipped sound cleanup and late arrivals.
+   - Carry heavy cargo, switch vehicles, disconnect the pilot, rejoin inside a destination, evacuate the sub and dock again. Verify no stranded passengers or duplicate rewards.
+   - Load a late-game world, resolve a changed terrain section, run a high-risk expedition, interrupt a claim, reload, complete a contribution and reach the optional ending. Repeat claims and confirm stable totals.
+7. Compare performance against the same baseline locations and settings. Include busy harbor, ice storm, migration, dense wreck, cave, sub interior, crowded menu and a remote observer. Investigate major frame spikes, memory growth and network bursts. Enter and leave a feature repeatedly to catch leaked audio, callbacks, textures, input capture and orphaned objects. Fix an observed regression and rerun the test before calling it resolved.
+8. Deliver a concise player controls guide, revised progression notes, asset manifest with source/export paths and reproduction steps, recording handoff and spoiler-safe release notes. Keep the ending, scares and exact hidden combination logic out of public release notes. Keep credentials, actor releases, unrelated captures, local paths, cache files and personal data out of version control.
+
+## 10. Automatic commit and push | Explicit authorization
+
+This is part of the task. Do it automatically after validation without asking again for ordinary Git approval. The desired destination is the team's existing origin/main, shared with Jimmy. The goal is one finished update with a descriptive subject and multiline body. Do not push the checklist alone, a half-written phase, missing source assets or a knowingly broken project.
+
+1. Inspect git status, the full intended diff, all new files and the starting state. Stage only your update's files and hunks, including required Unity .meta files, editable art sources, essential runtime assets, authorized final clips, tests and scoped documentation. Use path-specific staging. Never blanket-stage the whole workspace or include preexisting unrelated modifications. Verify no accidental mass reserialization, deleted user work, merge markers, credentials, private recordings, generated editor projects, Library, Logs, Temp, builds, local save data, personal identifiers or unrelated binaries.
+2. Check git diff --cached --stat, git diff --cached --check and the staged content. Check .gitattributes and Git LFS tracking and object availability for large binaries, verify Unity references and do not disable LFS hooks. Resolve any new missing asset or bad pointer. Keep enough source to reproduce the art. Do not change repository-wide LFS policy, incur new charges or erase history to solve a quota problem.
+3. Fetch origin again. Check upstream changes, ahead/behind and the exact commits that would be published. Incorporate compatible upstream work safely, preserving authorship and team edits. Fast-forward when possible. If histories diverge, use the team's ordinary non-destructive merge process only when the intended changes can be identified and verified. Never blindly choose one side for a conflicted file. Rerun impacted tests after integration. If there is an unresolved scene, binary, human-edit conflict, unapproved extra commit, missing permission, failed required compile, broken core path or LFS error, keep work intact and report the precise blocker rather than risking the shared branch.
+4. Once all active implementation items are accounted for and the update is working and validated, commit and push automatically. An unavailable real second Steam account, unconfigured optional global service or pending human recordings need not block a verified playable update with safe local/text fallbacks. In those cases clearly separate implemented work from external dependencies in the commit, checklist and handoff. Missing core mechanics, broken assets, failed compilation and unfinished code are not external dependencies. Do not label all features or all voice work finished when they aren't.
+5. Use this commit subject for the combined update unless a more accurate scope is required.
+
+Major Update — The Uncharted Depths
+
+Write a real multiline commit body from the staged work. Use this structure, rewriting each example to match actual results. Omit unsupported claims and never include the template instructions.
+
+- Exploration and world. Name the locations, discoveries, living ocean changes and story progression players can now experience.
+- Crew and survival. Summarize activities, rescues, vehicles, multiplayer changes and guest fixes.
+- Harbor and progression. Summarize specimen handling, collections, economy and endgame systems.
+- Art and interface. Identify new authored models, baked materials, animations, interaction prompts and player-facing controls.
+- Story audio. State the number of human recordings actually integrated, remaining pickups and fallback. If none, say “Added Story dialogue playback, captions and recording tools. Human performances pending.” only if those tools actually shipped.
+- Compatibility and tests. List verified tests, migration or protocol implications, performance measurements where meaningful, and outstanding live verification.
+
+6. Use a Git commit with the subject and body above. Confirm the current branch, remote and staged content again. On main use git push origin HEAD:main with normal checks. Never use --force, --force-with-lease, --no-verify or a secret-bearing remote URL. If rejected due to concurrent work, fetch, integrate safely, retest and retry the normal push. Do not loop blindly. Respect branch protection. Do not create a release, tag or deploy. Verify the remote main contains the pushed commit by fetching and comparing history, including if someone already added a later commit.
+7. Return a short reply containing the actual push status, branch, commit SHA, exact title and readable description, number of implemented versus verified feature IDs, asset and audio status, tests that ran, what still needs human recording or real Steam testing, and a short “try these first” route for Jimmy and Austin. Include the progress file path and controls guide. If blocked, distinguish work saved locally, committed and pushed. Never state that a change was pushed without remote confirmation.
+
+Begin with the working-tree check, then implement the first missing piece. Continue from existing work rather than restarting from scratch.

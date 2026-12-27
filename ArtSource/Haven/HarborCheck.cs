@@ -461,7 +461,7 @@ public class HarborCheck:MonoBehaviour
         Walk();
         Guide();
         Check((string)Get(tutor,"title")=="Set Sail" && ((string)Get(tutor,"copy")).Contains("[E]") &&
-            ((string)Get(tutor,"copy")).Contains("hold [K]"),"tutorial explains set sail and hold to return");
+            ((string)Get(tutor,"copy")).Contains("hold [K]") && ((string)Get(tutor,"copy")).Contains("Go to House"),"tutorial explains both return routes");
         rig.SetSail();
         Guide();
         Check(!(bool)Get(tutor,"atPierLesson") && rig.DeparturePier==null && p.Learning,"original lessons continue at sea");
@@ -475,7 +475,7 @@ public class HarborCheck:MonoBehaviour
         KeyAt(1,true);
         Check(!LogVisible(),"K down never opens the menu at sea");
         KeyAt(1.11f,up:true);
-        Check(LogVisible() && home.dock==0,"tap K still opens offshore activities");
+        Check(LogVisible() && home.dock==0 && (bool)Get(session,"passagePrompt"),"tap K offers Go to House");
         Call(session,"CloseLedger");
         KeyAt(2,true);KeyAt(2.6f,up:true);
         Check(!LogVisible() && home.dock==0,"cancel hold without opening a menu");
@@ -510,12 +510,19 @@ public class HarborCheck:MonoBehaviour
         var shipPos=p.Boat.transform.position;
         var firstCoast=home.coast;
         Set(m,"orderAt",0f);
-        Call(session,"ShowLedger");
-        var travel=((VisualElement)Get(session,"ledger")).Q<Button>("travel");
-        Check(travel.enabledSelf && travel.text=="Return to Harbor","deck menu shows return");
-        Call(session,"Travel");
+        KeyAt(11,true);KeyAt(11.12f,up:true);
+        var travel=((VisualElement)Get(session,"ledger")).Q<Button>("return-now");
+        Check(LogVisible() && travel.enabledSelf && travel.text=="Go to House","deck prompt shows return");
+        travel.Focus();
+        using(var submit=NavigationSubmitEvent.GetPooled())
+        {
+            submit.target=travel;
+            travel.SendEvent(submit);
+        }
+        Check(!LogVisible() && Get(session,"returningHome").ToString()=="Waiting","Go to House starts crossing");
         Check(home.dock==1 && home.coast==firstCoast && p.Boat==boat && boat.PassagePoint==shipPos && Vector3.Distance(slip,boat.transform.position)<.5f,"return re-docks same hull and retains passage");
         Call(session,"ShowLedger");
+        travel=((VisualElement)Get(session,"ledger")).Q<Button>("travel");
         Check(!travel.enabledSelf && travel.text=="Walk to the pier","no menu departure away from fishing boat");
         Call(session,"Travel");
         Check(p.AtHarbor,"menu cannot bypass walk");
@@ -535,17 +542,19 @@ public class HarborCheck:MonoBehaviour
         peers.Add(2,visitor);
         Call(session,"ArriveAtHarbor",2,visitor);
         var guestCard=(CoopSession.Berth)Get(Get(visitor,"Harbor"),"card");
-        Check(guestProfile.AtHarbor && guestCard.dock==2 && !p.AtHarbor &&
-            Vector3.Distance(home.coast,guestCard.coast)>=45,"late join starts at separate pier without moving host");
+        Check(guestProfile.AtHarbor && guestCard.dock==1 && !p.AtHarbor && !guestCard.planted && art.Count==1,"late join shares one co-op pier without moving host");
+        var sharedPoint=home.World(home.book.Plan.Desk-Vector3.up*.95f+Vector3.forward*.91f);
+        Check((int)Call(session,"HarborPoint",guestCard,sharedPoint)==-3 &&
+            (bool)Call(session,"CanStudy",guestCard,sharedPoint),"shared desk opens personal research");
         Call(session,"UpdateWinch");
         Check(p.Boat.AllAboard && !p.Boat.Uncrewed,"guest ashore does not hold crew winch");
         Call(session,"HarborArt");
-        Check(Plot(2).gameObject.activeInHierarchy && Plot(2).GetComponentsInChildren<Collider>().Length>0 &&
-            Plot(2).GetComponentsInChildren<Renderer>().All(x=>x.forceRenderingOff) &&
-            Plot(2).GetComponentsInChildren<Light>().All(x=>!x.enabled),"offshore host hides guest home but keeps guest floor");
+        Check(Plot(1).gameObject.activeInHierarchy && Plot(1).GetComponentsInChildren<Collider>().Length>0 &&
+            Plot(1).GetComponentsInChildren<Renderer>().All(x=>x.forceRenderingOff) &&
+            Plot(1).GetComponentsInChildren<Light>().All(x=>!x.enabled),"offshore host hides guest home but keeps guest floor");
         var guestMotor=guestProfile.GetComponent<BoatTestPlayer>();
         guestMotor.SetNetworkState(false,true,0);
-        guestMotor.AcceptReplicaPose(guestCard.World(new Vector3(0,.2f,-17)),Vector3.zero,0,null);
+        guestMotor.AcceptReplicaPose(home.World(new Vector3(0,.2f,-17)),Vector3.zero,0,null);
         Check(guestCard.shipDock==0 && !boat.PassagePoint.HasValue,"late join leaves active fishing boat at sea");
         Call(session,"BoardAtPier",visitor);
         Check(!guestProfile.AtHarbor && Vector3.Distance(guestProfile.transform.position,p.Boat.PlayerSpawns[1].position)<.2f,"guest sails into assigned seat");
@@ -554,7 +563,7 @@ public class HarborCheck:MonoBehaviour
         guestProfile.gameObject.SetActive(false);
         Destroy(guestProfile.gameObject);
         Sync();
-        Check(home.dock==1 && Vector3.Distance(motor.transform.position,pier)<1,"visitor returns home if island host leaves");
+        Check(home.dock==1 && Vector3.Distance(motor.transform.position,pier)<1,"shared pier remains and boat redocks when last sailor disconnects");
         Walk();Act(1);
         Deck();
         var species=new[]{"Goldfin","EmberPerch","LanternJaw","ReefRunner","Sailfin","TwilightRay"}
@@ -679,9 +688,11 @@ public class HarborCheck:MonoBehaviour
         Check(display.Count==18,"all three banks populated");
         var lodge=(Transform)Get(island,"root");
         var desk=lodge.Find("Harbor desk");
-        Check(desk && desk.localPosition.x< -3 && desk.localPosition.z< -3 &&
-            desk.GetComponent<BoxCollider>() && desk.GetComponentsInChildren<MeshRenderer>().Length==2 &&
-            desk.GetComponentsInChildren<MeshRenderer>().All(x=>x.sharedMaterials.All(y=>y==finish)),
+        // The keepsake tray and the service seal have their own materials.
+        var timber=desk?desk.Find("HarborDesk(Clone)"):null;
+        Check(timber && desk.localPosition.x< -3 && desk.localPosition.z< -3 &&
+            desk.GetComponent<BoxCollider>() && timber.GetComponentsInChildren<MeshRenderer>().Length==2 &&
+            timber.GetComponentsInChildren<MeshRenderer>().All(x=>x.sharedMaterials.All(y=>y==finish)),
             "solid harbor desk in left corner uses lodge timbers");
         var coral=lodge.Find("Coral vivarium");
         Check(coral && coral.localPosition.x< -5.5f && coral.localPosition.z< -3.5f,"blue aquarium against left window bay");

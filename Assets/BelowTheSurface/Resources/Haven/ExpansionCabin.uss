@@ -1,0 +1,27 @@
+.pass-shelf {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    background-color: #061721; flex-direction: row; color: #fff1d9;
+}
+.pass-list { width: 296px; background-color: #0b2633; padding: 24px 16px; }
+.pass-display { flex-grow: 1; padding: 24px 32px 22px 32px; flex-basis: 0; }
+.pass-eyebrow { font-size: 23px; color: #ffc375; -unity-font-style: bold; letter-spacing: 1.6px; }
+.pass-title { font-size: 30px; flex-grow: 1; color: #fff1d9; -unity-font-style: bold; }
+.pass-row { flex-direction: row; align-items: center; min-height: 45px; margin-top: 2px; }
+.pass-space { flex-grow: 1; }
+.pass-caption { font-size: 15px; color: #a8c8cd; margin: 8px 8px 11px 4px; }
+.pass-label { font-size: 17px; color: #ffcb7c; }
+.pass-copy { font-size: 17px; white-space: normal; color: #cae3e4; margin: 3px 0 6px 0; }
+.pass-choice, .pass-key, .pass-exit {
+    background-color: #153949; border-width: 0; color: #ffeed8; min-height: 38px; font-size: 17px;
+    border-radius: 6px; padding: 6px 13px; margin: 2px 7px 2px 0;
+}
+.pass-choice { background-color: transparent; -unity-text-align: middle-left; min-height: 39px; padding-left: 9px; }
+.pass-exit { color: #ffcb7c; }
+.pass-choice:hover, .pass-key:hover, .pass-exit:hover { background-color: #245162; }
+.pass-choice.pass-current, .pass-choice.pass-current:hover { background-color: #ffc375; color: #092235; -unity-font-style: bold; }
+.pass-key:disabled { opacity: 0.44; }
+.pass-screen { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-height: 216px; background-color: #071f29; margin: 7px 0 9px 0; }
+.pass-hint { font-size: 21px; color: #fff1d9; -unity-font-style: bold; }
+.pass-feedback { font-size: 17px; color: #ffcb7c; min-height: 26px; }
+.pass-recipe { width: 150px; font-size: 16px; margin-right: 10px; }
+.pass-recipe .unity-text-field__input { background-color: #102f42; color: #c0e3ec; padding: 8px; border-width: 0; }

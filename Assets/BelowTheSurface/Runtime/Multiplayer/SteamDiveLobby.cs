@@ -18,7 +18,7 @@ namespace BelowTheSurface.Multiplayer
         private const string GameMarker = "below-the-surface/2e8c1c49";
         private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
         // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
-        private const string Protocol = "61";
+        private const string Protocol = "62";
         private const int VirtualPort = 21367;
         private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
         {
@@ -247,7 +247,7 @@ namespace BelowTheSurface.Multiplayer
             if (SteamMatchmaking.GetLobbyData(lobby, GameKey) != GameMarker)
                 Status = "This invitation is for a different game.";
             else if (SteamMatchmaking.GetLobbyData(lobby, ProtocolKey) != Protocol)
-                Status = "This lobby uses a different BelowTheSurface multiplayer version.";
+                Status = "Update BelowTheSurface on every computer before joining this lobby.";
             else if(!Enum.TryParse<Voyage>(SteamMatchmaking.GetLobbyData(lobby,"bts_mode"),out var mode) ||
                 !Enum.IsDefined(typeof(Voyage),mode)) Status="Unrecognized game mode.";
             else if (!owner.IsValid() || owner == SteamUser.GetSteamID() ||

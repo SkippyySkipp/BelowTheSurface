@@ -10,21 +10,25 @@ Rain and snow stay outside the timber roof and side awnings. The exposed pier st
 
 The pier [faces the sailing route](Review/House1Sailing.png). The [back of the lodge](Review/House1Back.png) has arched windows, a compass and a planted shoreline. Each session starts outside the lodge facing the water. Walk to the last two metres of the pier next to the fishing boat. Press **E** to **Set Sail**, or use the travel button in the **K** menu at the same spot. The host checks your position. The voyage resumes on deck at the previous ocean position with the anchor down. Normal suit and anchor rules apply.
 
-The first two **First Dive** cards point to the boarding zone and explain **E** at the boat. Once you set sail, the harbor disappears from your view. Friends ashore can keep walking through their homes and across the bridges. Returning restores the same homes, fish, decor and piers.
+The first two **First Dive** cards point to the boarding zone and explain **E** at the boat. Once you set sail, the harbor disappears from your view. Friends ashore can still walk around the lodge. In Competitive, they can cross the bridges to other houses. Returning restores the same homes, fish, decor and piers.
 
 [At the pier](Review/HarborBeforeSail.png) · [At sea](Review/HarborAfterSail.png) · [Back at the pier](Review/HarborReturned.png)
 
-On your own boat, **hold K** until the progress bar fills to return home. The screen fades while the host docks you. A short tap opens the harbor menu for charts, events and other activities. Releasing partway through the hold cancels the return. If you are swimming, board first. Raise any deployed diving bell before returning. The actual fishing hull returns to the pier with its current upgrades and fittings. The radio-controlled collectible has a separate berth on the side of the island.
+On your own boat, **hold K** until the progress bar fills to return home. The screen fades while the host docks you. Tap **K** for [Go to House](Review/HousePassage.png), **Harbor menu** or **Stay at sea**. Releasing partway through the hold cancels the return. If you are swimming, board first. Raise any deployed diving bell before returning. The actual fishing hull returns to the pier with its current upgrades and fittings. The radio-controlled collectible has a separate berth on the side of the island.
 
 Tidefin and Crownfin use the original side berth. Work-deck boats add a T-shaped platform. Hull length determines its width, and beam determines how far it extends into the water. Walk between the two outer mooring lines to board. The platform remains while the boat is at sea and grows automatically with upgrades.
 
 [First work deck](Review/HarborWharf3.png) · [Icebreaker](Review/HarborWharf13.png) · [Largest berth](Review/HarborWharf18.png) · [View from shore](Review/HarborApproach18.png)
 
-A shared boat stays at sea until the last active crewmate returns. At the end of the pier, **Join Crew** boards a boat already at sea. If the boat is tied up at another crewmate’s lodge, **Go to Crew Pier** takes you to their harbor. Walk out to the boat there to depart. In Cooperative, choose **Visits & decor → Visit homes** to visit a friend. If the island owner disconnects, you return to your own lodge.
+A shared boat stays at sea until the last active crewmate returns. At the end of the pier, **Join Crew** boards a boat already at sea. Solo and Cooperative have one house. Only Competitive spawns individual lodges and bridges. In Cooperative, a remaining crewmate takes over hosting the shared pier when the owner leaves.
 
 [Starting view](Review/HarborSpawn.png) · [Moored boat](Review/HarborPier.png) · [Night mooring](Review/HarborPierNight.png) · [From the pier](Review/HarborWalk.png) · [Travel menu](Review/HarborLog.png) · [Daylight](Review/HarborRoom.png) · [After dark](Review/HarborRoomNight.png) · [From the water](Review/HarborCoast.png) · [Lounge](Review/HarborLounge.png) · [Pier](Review/HarborLanding.png) · [Radio helm](Review/HarborHelm.png)
 
 The starting view shows the first-person camera on a fresh save without the HUD overlay. The other Unity captures use a test save with upgrades, trophies and sample fish already unlocked. The detached gallery cameras hide the first-person arms.
+
+## Marine lab and boat upgrades
+
+Open the desk inside the house. Choose **Upgrade boat** while the boat is docked to open the hull and storage shop. The [Marine lab](Marine.md) manages exhibits, studies, requests, predator captures and rewards. Use **House upgrades** for more tanks.
 
 ## Upgrading the house
 

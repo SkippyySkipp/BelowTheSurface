@@ -100,7 +100,7 @@ namespace BelowTheSurface.Multiplayer
         public int floorSeed;
         public float time, weatherStart;
         public byte front, climate, visitor;
-        public Vector3 visitCenter;
+        public Vector3 visitCenter,packIce;
         public BreachOrder[] breaches;
         public int lightning;
         public Vector3 bolt;
@@ -141,11 +141,12 @@ namespace BelowTheSurface.Multiplayer
             foreach (var drop in drops)
                 if (!ValidPoint(drop.point) || !ValidRotation(drop.rotation) ||
                     (drop.length != 0 && !FishSchool.ValidLength(drop.length))) return false;
+            if (!WinterLead.Valid(packIce) || !ValidPoint(packIce))return false;
             if (visitor != 0 && !ValidPoint(visitCenter)) return false;
             if (bird.id != 0 && (!ValidPoint(bird.point) || !float.IsFinite(bird.contact))) return false;
             if (!string.IsNullOrEmpty(migration.id) && (!ValidPoint(migration.center) ||
                 !float.IsFinite(migration.start + migration.bearing + migration.curl))) return false;
-            if (tide.serial != 0 && (!ValidPoint(tide.center) || !float.IsFinite(tide.start + tide.seconds + tide.yaw))) return false;
+            if (tide.serial != 0 && ((uint)tide.season>3 || !ValidPoint(tide.center) || !float.IsFinite(tide.start + tide.seconds + tide.yaw))) return false;
             if (tide.sites != null)
                 foreach (var site in tide.sites) if (!ValidPoint(site)) return false;
             if (guardians != null)

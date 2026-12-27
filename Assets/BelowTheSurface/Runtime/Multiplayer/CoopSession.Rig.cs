@@ -16,6 +16,7 @@ namespace BelowTheSurface.Multiplayer
             internal readonly BoatController controller;
             internal readonly Dictionary<int,Peer> members = new(4);
             internal int target, reserved, mooredAt;
+            internal readonly Ballot poll=new();
             internal Quaternion passageHeading;
             internal RescueLine foreSpring,aftSpring;
             internal Crew(BoatPrefab vessel)

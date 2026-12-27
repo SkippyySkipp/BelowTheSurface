@@ -22,6 +22,17 @@ public partial class HousingCheck:MonoBehaviour
     static object Call(object o,string f,params object[] args)=>o.GetType().GetMethod(f,flags).Invoke(o,args);
     public static void Run()
     {
+        // Let startup callbacks finish enumerating the editor search indexes
+        // before the scene and script domain reload in batch mode.
+        if(Application.isBatchMode && Environment.GetCommandLineArgs().Contains("-settleEditor"))
+        {
+            EditorApplication.delayCall+=()=>EditorApplication.delayCall+=StartScene;
+            return;
+        }
+        StartScene();
+    }
+    static void StartScene()
+    {
         SessionState.SetBool("housingRun",true);
         EditorSceneManager.OpenScene("Assets/BelowTheSurface/Scenes/OceanTest.unity");
         EditorApplication.EnterPlaymode();
@@ -29,7 +40,20 @@ public partial class HousingCheck:MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     static void Isolate()
     {
-        if(SessionState.GetBool("housingRun",false))DiveDisplay.SaveSlot=-UnityEngine.Random.Range(1000000,1000000000);
+        if(!SessionState.GetBool("housingRun",false))return;
+        DiveDisplay.SaveSlot=-UnityEngine.Random.Range(1000000,1000000000);
+        if(Application.companyName=="UnchartedIsolatedQA" && Environment.GetCommandLineArgs().Contains("-blockedShelf"))
+            PlayerPrefs.SetInt(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".shelfSeed",-1499002291);
+        if(Environment.GetCommandLineArgs().Contains("-restoreVault") && System.IO.File.Exists("Library/Vault.receipt"))
+        {
+            var saved=System.IO.File.ReadAllLines("Library/Vault.receipt");
+            if(int.TryParse(saved[0],out int slot) && slot<=-1000000)DiveDisplay.SaveSlot=slot;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-restoreMarine") && System.IO.File.Exists(marineReceipt))
+        {
+            var lines=System.IO.File.ReadAllLines(marineReceipt);
+            if(int.TryParse(lines[0],out int sample) && sample<=-1000000)DiveDisplay.SaveSlot=sample;
+        }
     }
     [RuntimeInitializeOnLoadMethod]
     static void Begin()
@@ -122,6 +146,46 @@ public partial class HousingCheck:MonoBehaviour
     }
 
     // A separate test save starts with the same species in the pack and vacuum.
+    void MarketQuotes()
+    {
+        var bid=p.Bid;
+        var kind=species.First(t=>t.ItemId==bid.Species);
+        Check(bid.remaining==4 && new Buyer(book,bid.window+1).Species!=bid.Species,"rotating buyer and fresh allowance");
+        var sample=new FishCatch(kind,.71f,9){iced=true,stormTint=3,gale=true};
+        int capture=sample.price;
+        Check(p.Boat.Store(p.Cargo,kind,sample),"vacuum stores market specimen");
+        p.Cargo.revision++;
+        long balance=p.Balance;
+        var offer=p.Quote(FishingProfile.HoldSlot,0);
+        int basePay=p.Boat.ChilledValue(sample.SalePrice);
+        int bonus=(sample.SalePrice*bid.Bonus+99)/100;
+        Check(offer.bonus==bonus && offer.Total(p.Boat.ChillLevel)==basePay+bonus && p.Cargo.contents[0].fish.price==capture,"ice and demand preserve price");
+        Check(p.SettleQuote(FishingProfile.HoldSlot,0,offer.ticket+"x")==0 && p.Balance==balance && p.CargoCount==1,"tampered quote refused");
+        var input=new CoopInput{type="sell",specimen=0,slot=FishingProfile.HoldSlot,revision=(int)Get(peer,"Revision"),identity=offer.ticket,cargoRevision=p.Cargo.revision};
+        Call(session,"HandleInput",1,input,null);
+        Call(session,"HandleInput",1,input,null);
+        Check(p.CargoCount==0 && p.Balance==balance+basePay+bonus && p.Bid.remaining==3,"competing vacuum tickets pay once");
+        var school=Enumerable.Range(0,4).Select(i=>new FishCatch(kind,.39f,6)).ToArray();
+        bag.ApplyNetworkSlots(school.Select(f=>new InventorySlot(kind,1,f)).ToArray(),0);
+        VerifyBulkTransfer(kind,school);
+        var order=p.Quote(-1,-1);
+        var one=p.Quote(0,0);
+        int price=school[0].SalePrice;
+        int premium=(price*bid.Bonus+99)/100;
+        Check(order.allocated==3 && order.Total(p.Boat.ChillLevel)==4*price+3*premium,"bulk quote respects remaining demand");
+        Check(p.SettleQuote(0,0,one.ticket)==price+premium && p.Bid.remaining==2 && bag.FishCount==3,"sell one exact amount");
+        Check(p.SettleQuote(-1,-1,order.ticket)==0 && bag.FishCount==3,"pack quote invalidated after a different sale");
+        p.Cargo.legacyCount=2;p.Cargo.legacyValue=79;
+        int legacy=p.Boat.ChilledValue(79);
+        Check(p.Sell()==3*price+2*premium+legacy && p.Bid.remaining==0 && bag.FishCount==0 && p.CargoCount==0,"legacy cargo, exact quota, bulk sale");
+        var restored=JsonUtility.FromJson<HarborLog>(JsonUtility.ToJson(book));
+        Check(new Buyer(restored,bid.window).remaining==0 && new Buyer(restored,bid.window+1).remaining==4,"saved quota and rotation");
+        bag.ApplyNetworkSlots(new[]{new InventorySlot(kind,1,sample)},0);
+        book.kept.Add(new Exhibit(kind.ItemId,sample));
+        Check(p.Sell()==0 && bag.FishCount==1 && book.kept.Count==1,"duplicate of protected fish quarantined");
+        book.kept.Clear();
+        Check(p.Sell()==sample.SalePrice,"ordinary payout continues after limit");
+    }
     IEnumerator CollectionRun()
     {
         var hud=p.GetComponent<FishingHUD>();
@@ -148,6 +212,7 @@ public partial class HousingCheck:MonoBehaviour
             Move(new Vector3(0,.19f,-17.51f));Act(1);
             Market();
             Check(b.dock==0 && motor.Aboard && p.Near(FishingProfile.Station.Market) && p.Focus==FishingProfile.Station.Market,"sail to boat market");
+            MarketQuotes();
             bag.ApplyNetworkSlots(new[]{new InventorySlot(species[2],1,large),new InventorySlot(species[2],1,little)},0);
             p.Boat.Store(p.Cargo,species[1],behind);
             p.Boat.Store(p.Cargo,species[3],ice);
@@ -174,7 +239,7 @@ public partial class HousingCheck:MonoBehaviour
             var cargoIndex=p.Cargo.revision;
             Call(session,"HandleInput",1,new CoopInput{type="keep",slot=FishingProfile.HoldSlot,specimen=0,cargoRevision=cargoIndex-1,revision=(int)Get(peer,"Revision")},null);
             Check(book.kept.Count==2 && p.Cargo.contents.Count==1,"stale Keep cannot move the next specimen");
-            int expected=little.SalePrice+p.Boat.ChilledValue(behind.SalePrice);
+            int expected=little.SalePrice+p.Boat.ChilledValue(behind.SalePrice)+p.Bid.Value(species[1].ItemId,behind.SalePrice);
             Call(hud,"Sell",-1);
             Check(p.Balance==previous+expected && bag.FishCount+p.CargoCount==0 && book.kept.Count==2,"Sell All pays only for remaining fish");
             var saved=JsonUtility.FromJson(PlayerPrefs.GetString(Get(p,"saveKey").ToString()),Get(p,"data").GetType());
@@ -183,8 +248,9 @@ public partial class HousingCheck:MonoBehaviour
             Check(copy.kept.Count==2 && JsonUtility.ToJson(copy.kept[0])==JsonUtility.ToJson(kept[0]) &&
                 JsonUtility.ToJson(copy.kept[1])==JsonUtility.ToJson(kept[1]),"kept fish survive save and reload");
             p.Boat.Store(p.Cargo,species[1],behind);p.Cargo.revision++;
+            int singleBonus=p.Bid.Value(species[1].ItemId,behind.SalePrice);
             Call(hud,"Refresh");Call(hud,"Sell",0);
-            Check(p.CargoCount==0 && p.Balance==previous+expected+p.Boat.ChilledValue(behind.SalePrice),"sell a single fish from boat");
+            Check(p.CargoCount==0 && p.Balance==previous+expected+p.Boat.ChilledValue(behind.SalePrice)+singleBonus,"sell a single fish from boat");
             bag.ApplyNetworkSlots(Enumerable.Range(0,4).Select(k=>new InventorySlot(species[k],1,Catch(k))).ToArray(),0);
             p.Boat.Store(p.Cargo,species[2],large);
             p.Boat.Store(p.Cargo,species[2],little);p.Cargo.revision++;
@@ -403,9 +469,30 @@ public partial class HousingCheck:MonoBehaviour
             foreach(var mesh in motor.GetComponentsInChildren<Renderer>(true))mesh.forceRenderingOff=true;
             species=new[]{"Goldfin","EmberPerch","LanternJaw","ReefRunner","Sailfin","TwilightRay"}
                 .Select(x=>AssetDatabase.LoadAssetAtPath<ItemDefinition>("Assets/BelowTheSurface/Items/"+x+".asset")).ToArray();
+            if(Environment.GetCommandLineArgs().Contains("-restoreMarine"))
+            {
+                VerifyRestart();
+                Debug.Log("RESTORE "+(failures==0?"PASS":"FAIL")+" issues "+failures);
+                EditorApplication.Exit(failures>0?1:0);
+                yield break;
+            }
             Check(book.Tier==1 && book.capacity==6 && p.AtHarbor,"starter lodge");
         }
         catch(Exception ex){Fail(ex);yield break;}
+        bool vault=Environment.GetCommandLineArgs().Contains("-vault") || Environment.GetCommandLineArgs().Contains("-restoreVault");
+        if(vault || Environment.GetCommandLineArgs().Contains("-marine"))
+        {
+            var phases=vault?VaultRun():MarineRun();
+            while(true)
+            {
+                try{if(!phases.MoveNext())break;}
+                catch(Exception ex){Fail(ex);yield break;}
+                yield return phases.Current;
+            }
+            Debug.Log((vault?"PETREL ":"MARINE ")+(failures==0?"PASS":"FAIL")+" issues "+failures);
+            EditorApplication.Exit(failures>0?1:0);
+            yield break;
+        }
         if(Environment.GetCommandLineArgs().Contains("-menus"))
         {
             var sequence=Menus();
@@ -456,11 +543,13 @@ public partial class HousingCheck:MonoBehaviour
             draft.asset=asset;
             Check(p.Balance==175000 && book.Tier==1 && GameObject.Find("Gallery(Clone)"),"missing model keeps home and money");
             VisitorChecks();
+            book.pet=1;book.hermit="Coral";book.poolStage=book.stationStage=book.museum=2;
             book.decor=31;
             for(int j=0;j<18;j++)book.tank.Add(new Exhibit(species[j%6].ItemId,Catch(j)));
             book.Arrange();
             Check(book.capacity==18 && book.Count(3)==6 && book.tank.Select(e=>e.fish.exhibitId).Distinct().Count()==18,"legacy annex recovered");
             Call(session,"BuildHome",b);
+            HarborFit();
             Frame("Back",new Vector3(5,2.44f,23),new Vector3(0,2.31f,6.73f),54);
             Frame("Sailing",b.Local(p.Boat.PassagePoint.Value)+Vector3.up*2.8f,new Vector3(0,1.42f,0),32);
             Frame("Starter",new Vector3(0,1.84f,-5.54f),new Vector3(0,1.49f,.5f),70);
@@ -475,11 +564,13 @@ public partial class HousingCheck:MonoBehaviour
             // Render the upgrade station in the actual HUD with confirmation and the next preview.
             try{ShowPlans(tier);}
             catch(Exception ex){Fail(ex);yield break;}
+            for(int frame=0;frame<5;frame++)yield return null;
+            doc.panelSettings.targetTexture=ui;
             for(int frame=0;frame<7;frame++)yield return null;
             try{CaptureUI(tier);Upgrade(tier);}
             catch(Exception ex){Fail(ex);yield break;}
             for(int f=0;f<3;f++)yield return null;
-            try{Photos();Walk();Swimmers();if(Environment.GetCommandLineArgs().Contains("-houseTour"))Tour();}
+            try{HarborFit();Photos();Walk();Swimmers();if(Environment.GetCommandLineArgs().Contains("-houseTour"))Tour();}
             catch(Exception ex){Fail(ex);yield break;}
         }
         try
@@ -617,13 +708,13 @@ public partial class HousingCheck:MonoBehaviour
         doc=FindObjectsByType<UIDocument>().First(x=>x.rootVisualElement==ledger);
         int width=tier==2?1536:tier==3?1024:2560;
         ui=new RenderTexture(width,tier==2?864:tier==3?768:1080,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
-        ui.Create();doc.panelSettings.targetTexture=ui;
+        ui.Create();
     }
     void CaptureUI(int tier)
     {
         var root=doc.rootVisualElement;
         var shop=root.Q("house-shop");
-        foreach(var key in new[]{"prev","next","purchase","cancel-plan","page","portrait","product","description","note","close"})
+        foreach(var key in new[]{"prev","next","purchase","cancel-plan","page","portrait","product","description","note","close","house-back","travel"})
         {
             var element=shop.Q(key);
             var rect=element.worldBound;
@@ -776,6 +867,50 @@ public partial class HousingCheck:MonoBehaviour
             Frame("Balcony",new Vector3(9.66f,z+5.68f,-6.61f),new Vector3(21,z+4.97f,-8.46f),75);
             Frame("Stair",new Vector3(5.88f,z+1.71f,-3.21f),new Vector3(6.9f,z+3.68f,7.99f),73);
         }
+    }
+    void HarborFit()
+    {
+        Call(session,"BuildHome",b);
+        var plan=book.Plan;
+        var home=((IDictionary)Get(session,"homesArt"))[1];
+        var frame=(Transform)Get(home,"props");
+        var shelter=Get(home,"shelter");
+        Check((int)Get(shelter,"kind")==1 && book.hermit=="Coral" && ((Transform)Get(shelter,"pet")).gameObject,"pet survives move "+book.Tier);
+        var locker=(Transform)Get(Get(home,"wardrobe"),"root");
+        var kitchen=(Transform)Get(Get(home,"kitchen"),"root");
+        var basin=frame.Find("Breakwater tidepool");
+        var mast=frame.Find("Windwatch");
+        var display=(Transform)Get(home,"museum");
+        Physics.SyncTransforms();
+        var parts=new[]{locker,kitchen,basin,mast,display};
+        foreach(var part in parts)
+        {
+            bool fits=true;
+            foreach(var box in part.GetComponents<BoxCollider>())
+            {
+                var localCentre=b.Local(box.transform.TransformPoint(box.center));
+                var width=Vector3.Scale(box.size,box.transform.lossyScale);
+                if(Mathf.Abs(Vector3.Dot(part.forward,b.Rotation*Vector3.right))>.9f)width=new Vector3(width.z,width.y,width.x);
+                var bounds=new Bounds(localCentre,width-Vector3.one*.025f);
+                if(plan.blocks!=null)foreach(var block in plan.blocks)
+                {
+                    if(!bounds.Intersects(new Bounds(block.Centre,block.Size)))continue;
+                    Debug.Log("FIT "+part.name+" "+localCentre+" intersects "+block.Centre+" "+block.Size);fits=false;
+                }
+                foreach(var tank in plan.tanks)if(bounds.Intersects(tank.Bounds))fits=false;
+                foreach(var other in parts)
+                    if(other!=part && other.GetComponents<BoxCollider>().Any(c=>c.bounds.Intersects(box.bounds)))fits=false;
+            }
+            Check(fits,part.name+" clearance tier "+book.Tier);
+            if(book.Tier==1)
+            {
+                var ctr=new Vector3(0,plan.floor+.43f,-.58f);
+                var foot=part.GetComponent<BoxCollider>().ClosestPoint(b.World(ctr));
+                Check((b.Local(foot)-ctr).magnitude>2.42f,part.name+" outside curved starter seats");
+            }
+        }
+        Frame("Quarters",new Vector3(0,plan.floor+4.5f,-2.2f),new Vector3(0,plan.floor,-1.5f),81);
+        Frame("Pool",basin.localPosition+new Vector3(-1,2.9f,-1.32f),basin.localPosition+Vector3.up*.38f,51);
     }
     void Walk()
     {

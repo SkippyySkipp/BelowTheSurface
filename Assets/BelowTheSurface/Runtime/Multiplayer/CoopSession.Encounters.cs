@@ -6,13 +6,16 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        internal enum Hunt { Away, Circle, Warn, Rush, Retreat, Hold, Forage, Feed, Strike, Rise, Guard }
+        internal enum Hunt { Away, Circle, Warn, Rush, Retreat, Hold, Forage, Feed, Strike, Rise, Guard, Exhausted, Restraining }
         internal enum Hunter { Blacktip, Eel, Angler, Ray, Siren, Mimic, Listener, Dynamo, Sentry, Lure }
 
         // Only the host rolls encounters. Send positions in the existing world snapshot.
         [System.Serializable]
         internal sealed class DiveState
         {
+            public RescueSite rescue;
+            public int attempt,handler,helper;
+            public float windowEnd,tension;
             public Vector3[] pearls;
             public Vector3 shark, direction; // Shared predator position, retaining the original wire name.
             public Hunter hunter;
@@ -34,6 +37,8 @@ namespace BelowTheSurface.Multiplayer
         {
             school.BiteLure=SpringLure;
             school.Distress=FishCry;
+            school.Landing=LandedForCrew;
+            school.netTrials=!Race;
             if(!server) local.Interaction.SoundPing=PingPressed;
             tides=OceanEvents.Load();
             nextTide=Time.time+tides.first;
@@ -45,6 +50,11 @@ namespace BelowTheSurface.Multiplayer
             shells = new PearlVisual[count];
             diveCamera = local.Motor.View.GetComponent<Camera>();
             local.Interaction.DiveAction = DivePrompt;
+            local.Interaction.PortAction=PortPrompt;
+            local.Profile.VaultBearing=VaultReading;
+            local.Profile.IceBearing=IceReading;
+            local.Profile.PetrelTarget=()=>Wreck is TideVault v && OwnBerth?.book?.Charted(v)==true ?
+                v.origin+TideVault.Entry : null;
             gameObject.AddComponent<LanternJellies>();
         }
 
@@ -92,6 +102,7 @@ namespace BelowTheSurface.Multiplayer
         private void SimulateDive()
         {
             SeedPressureShelf();
+            DriftNets();
             RefreshLunarDivers();
             for (int i=0;i<dive.pearls.Length;i++)
                 if (dive.pearls[i]!=Vector3.zero) dive.pearls[i]=DeepWater.FreeWater(dive.pearls[i],.86f);
@@ -103,7 +114,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 nextSearch = Time.time + .5f;
                 PlacePearls();
-                if (dive.phase == Hunt.Away && Time.time >= nextHunt && !GuardShoal()) LookForPrey();
+                if (!AtWatch && dive.phase == Hunt.Away && Time.time >= nextHunt && !GuardShoal()) LookForPrey();
             }
             if (dive.phase == Hunt.Away) return;
             Vector3 previous=dive.shark;
@@ -231,6 +242,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void StartPredator(Hunter selected, Transform eye, Vector3 spot)
         {
+            dive.handler=dive.helper=0;dive.tension=0;
             pursuitStart = eye.position;
             escapeAxis = (eye.position - spot).normalized;
             dive.shark = spot;
@@ -280,6 +292,7 @@ namespace BelowTheSurface.Multiplayer
         private void SwimPredator()
         {
             float dt = Mathf.Min(Time.deltaTime, .1f);
+            if(dive.phase is Hunt.Exhausted or Hunt.Restraining){Restrain(dt);return;}
             if (dive.phase == Hunt.Rise) { FollowAscent(dt); return; }
             if (dive.phase == Hunt.Strike) { DriveStrike(dt); return; }
             if (dive.phase == Hunt.Retreat)
@@ -370,7 +383,7 @@ namespace BelowTheSurface.Multiplayer
                 prey.Diver.Health.ApplyDamage(bite * school.sharkDamageMultiplier);
                 Seize(prey.Diver);
             }
-            else if (Time.time >= phaseUntil) Retreat(dive.direction);
+            else if (Time.time >= phaseUntil) MissedRush(prey.Diver);
         }
 
         private void HuntDiver(Diver diver, Vector3 toEye, float dt)
@@ -443,7 +456,7 @@ namespace BelowTheSurface.Multiplayer
                     Retreat(side.normalized * passSide - dive.direction*.28f);
                 }
             }
-            else if (along <= step || Time.time >= phaseUntil) Retreat(dive.direction);
+            else if (along <= step || Time.time >= phaseUntil) MissedRush(diver);
         }
 
         private Vector3 predatorPoint;
@@ -459,6 +472,8 @@ namespace BelowTheSurface.Multiplayer
         {
             var state = SeenDive;
             if (state?.pearls == null || !local.Motor.View) return;
+            DisplayRescue(state.rescue);
+            PresentCapture(state);
             var eye = local.Motor.View.position;
             float clock = OceanRenderer.Active ? OceanRenderer.Active.WaveTime : Time.time;
             for (int i = 0; i < shells.Length && i < state.pearls.Length; i++)
@@ -543,14 +558,16 @@ namespace BelowTheSurface.Multiplayer
                 renderedWorld.dive.phase != Hunt.Away && (predatorPoint - state.shark).sqrMagnitude < 25
                 ? predatorPoint : Vector3.Lerp(body.position, state.shark, blend);
             point=DeepWater.FreeWater(point,PredatorReach(state.hunter));
-            body.SetPositionAndRotation(point,
-                Quaternion.Slerp(body.rotation, Quaternion.LookRotation(direction), rotationBlend));
+            bool winded=state.phase is Hunt.Exhausted or Hunt.Restraining;
+            var huntRotation=Quaternion.LookRotation(direction);
+            if(winded)huntRotation*=Quaternion.Euler(0,0,11+4*Mathf.Sin(clock*3));
+            body.SetPositionAndRotation(point,Quaternion.Slerp(body.rotation,huntRotation,rotationBlend));
             visibility = Mathf.MoveTowards(visibility, 1, Time.deltaTime * 1.6f);
             body.localScale = angler ? Vector3.one : Vector3.one * Mathf.SmoothStep(0, 1, visibility);
             bool chewing = state.phase == Hunt.Feed;
             float jaw = chewing ? .52f + .45f*Mathf.Sin(clock*13) :
                 state.phase == Hunt.Rush ? 1 : state.phase == Hunt.Hold ? .46f+.09f*Mathf.Sin(clock*9) : .05f;
-            if (shark) blacktip.Animate(clock, state.phase is Hunt.Circle or Hunt.Guard ? .25f : 1, jaw);
+            if (shark) blacktip.Animate(clock, winded?.12f:state.phase is Hunt.Circle or Hunt.Guard ? .25f : 1, winded?.28f+.2f*Mathf.Sin(clock*4):jaw);
             else predator.Pose(angler, state.phase is Hunt.Warn or Hunt.Rush or Hunt.Hold || chewing && jaw > .45f,
                 state.phase == Hunt.Rush, diveCamera);
             if (previousHunt != state.phase)
@@ -624,6 +641,17 @@ namespace BelowTheSurface.Multiplayer
                     return delta.x > 0 ? "Shark!  Turn right" : "Shark!  Turn left";
                 }
             }
+            if(prompt==null && HitchHint(pressed) is string snag)return snag;
+            if(prompt==null && PortPrompt(pressed) is string quayNote)return quayNote;
+            if(prompt==null && MinePrompt(pressed) is string minePrompt)return minePrompt;
+            if(prompt==null && FloatsHint(pressed) is string probeHint)return probeHint;
+            if(prompt==null && VaultPrompt(pressed) is string vaultPrompt)return vaultPrompt;
+            if(prompt==null && MorrowPrompt(pressed) is string throat)return throat;
+            if(prompt==null && ReefPrompt(pressed) is string reefPrompt)return reefPrompt;
+            if(prompt==null && FindPrompt(pressed) is string findPrompt)return findPrompt;
+            if(prompt==null && SweepPrompt(pressed) is string sweepPrompt)return sweepPrompt;
+            if(prompt==null && ReservePrompt(pressed) is string cachePrompt)return cachePrompt;
+            if(prompt==null && PearlHint(pressed) is string moving)return moving;
             if(prompt==null && PearlTarget(local,out var altar,out int jewel))
             {
                 choice=SirenAction;
@@ -732,7 +760,11 @@ namespace BelowTheSurface.Multiplayer
                 Vector3? chart=castle && !d.Profile.Surveyed(site.Key) && d.Profile.WantsChart(site)
                     ? ChartDestination(site,d.Profile.DepthLimit) : null;
                 string receipt = d.Profile.SurveySite(site,chart);
-                if (receipt != null) d.Interaction.PlayDiveAction(false);
+                if (receipt != null)
+                {
+                    d.Interaction.PlayDiveAction(false);
+                    receipt+=ServiceCredit(d,0,"Surveyed new site");
+                }
                 Tell(id, receipt ?? "Already surveyed   [J]", site.Key);
                 return;
             }

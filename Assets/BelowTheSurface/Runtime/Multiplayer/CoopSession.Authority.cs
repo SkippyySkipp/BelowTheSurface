@@ -107,7 +107,7 @@ namespace BelowTheSurface.Multiplayer
                 frame.sequence <= peer.Acknowledged || peer.Diver.Health.IsDead) return;
             var diver = peer.Diver;
             var motor = diver.Motor;
-            if (!motor.Replica || motor.InGuardianAttack || motor.Carried || frame.revision != motor.BoardingRevision) return;
+            if (!motor.Replica || motor.RaftSeat || motor.InGuardianAttack || motor.Carried || frame.revision != motor.BoardingRevision) return;
             int home=peer.Seat/Seats;
             int slot=frame.visitSlot==0 ? home : frame.visitSlot-1;
             if(frame.visitSlot!=0 && (!Race || slot==home || slot>LastBoat ||
@@ -127,6 +127,7 @@ namespace BelowTheSurface.Multiplayer
             // Deck-relative offsets cancel hull motion even during guarded jumps.
             float rate = Mathf.Max(10, 6 * motor.FinMultiplier * (1 + motor.DevSwimStep * .25f))
                 + motor.Current.magnitude + motor.LegendFlow.magnitude;
+            if(motor.PoweredGrip || motor.LifeVest)rate+=motor.LifeVest?2.85f:2.45f;
             if (motor.Pulling || motor.Struggling || motor.Seating) rate = Mathf.Max(rate, 32);
             float available = Mathf.Min(4 + rate * .6f, peer.OwnerDistance + rate * dt);
             float distance = Vector3.Distance(prior, point);
@@ -156,6 +157,9 @@ namespace BelowTheSurface.Multiplayer
             if (riding && motor.OnDeck && frame.move > 0)
                 diver.Profile.WalkDeck(Mathf.Min(distance, dt * 5));
             motor.SetNetworkState(frame.Has(Swimming), frame.Has(Grounded), frame.move);
+            if(motor.PoweredGrip && frame.Has(Swimming) && frame.move>.08f &&
+               Vector3.Dot(point-prior,motor.View.forward)>.001f)
+                motor.PoweredStroke+=dt*Mathf.Clamp01(frame.move);
             motor.AcceptReplicaPose(point, frame.velocity, frame.fall, riding ? crew.hull : null);
             if (riding) diver.Profile.CheckBoarding();
             motor.RestoreLook(Quaternion.Euler(0, frame.yaw, 0), frame.pitch);

@@ -80,6 +80,7 @@ namespace BelowTheSurface.Multiplayer
         // Blender exports one interleaved vertex stream per prop and surface.
         public void Load(byte[] data,int chapter,FirstPersonBodyVisuals wardrobe,SuitCatalog suits)
         {
+            if(chapter==CoopSession.RegattaChapter){BuildPond();return;}
             ReadProps(data,chapter,false);
             Rig();
             DressDiver(chapter,wardrobe,suits);
@@ -147,18 +148,30 @@ namespace BelowTheSurface.Multiplayer
 
         static readonly string[] Cues={"","GaleRadio","HullStress","Below","Regulator","Timber","Splash","EchoBlip","PressureVent"};
         int lastSound=-1;
+        internal float Speech;
         public void Draw(int chapter,float t,bool paused,float volume)
         {
-            bed.volume=volume*.32f;fx.volume=volume*(chapter==5 && t>=51 && t<61?.95f:.61f);
+            bed.volume=volume*.32f;fx.volume=volume*.61f;
             foreach(var source in sources ??= (engine?new[]{bed,fx,engine}:new[]{bed,fx}))
             {
                 if(paused)source.Pause();
                 else if(!source.isPlaying) { source.UnPause(); if(source!=fx && !source.isPlaying)source.Play(); }
             }
+            if(chapter==CoopSession.RegattaChapter)
+            {
+                Afterword(t);
+                int tap=t<9.78f?0:t<10.16f?1:t<10.61f?2:t<17.88f?3:4;
+                if(!paused && lastSound!=tap)
+                {
+                    lastSound=tap;
+                    if(tap>0){fx.clip=Resources.Load<AudioClip>("LastSignal/Frequency/KeyTap");if(fx.clip)fx.Play();}
+                }
+                return;
+            }
             int sound=chapter switch {
                 0 when t>=127=>6,0 when t>=115=>0,0 when t>=85=>1,0 when t<4=>5,
                 1 when t>=17=>1,2 when t>=105=>7,2 when t>=7=>2,3 when t>=25=>3,
-                4 when t>=3=>1,5 when t<35=>4,5 when t<38=>8,5 when t>=51 && t<61=>9,5 when t>=183=>6,
+                4 when t>=3=>1,5 when t<35=>4,5 when t<38=>8,5 when t>=183=>6,
                 5 when t>=125 && t<155=>3,_=>0};
             if(lastSound!=sound && !paused)
             {
@@ -167,14 +180,9 @@ namespace BelowTheSurface.Multiplayer
                 if(sound>0)
                 {
                     fx.clip=Resources.Load<AudioClip>(sound switch {
-                        1=>"LastSignal/Frequency/Squelch", 9=>"LastSignal/Frequency/Call6",
+                        1=>"LastSignal/Frequency/Squelch",
                         _=>"DiveSounds/"+Cues[sound] });
-                    // Joining partway through the reunion must not restart Dad's line.
-                    if(fx.clip && (sound!=9 || t-51<fx.clip.length))
-                    {
-                        fx.time=sound==9 ? t-51 : 0;
-                        fx.Play();
-                    }
+                    if(fx.clip){fx.time=0;fx.Play();}
                 }
             }
             Direct(chapter,t);

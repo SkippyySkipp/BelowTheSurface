@@ -30,6 +30,30 @@ Material:
         m_Texture: {fileID: 2800000, guid: 82b02072fed551d41a185e531d4139b7, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _PetrelRose:
+        m_Texture: {fileID: 2800000, guid: 3fff290fa03a4d33a8360af1157c3db3, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PetrelRoseWear:
+        m_Texture: {fileID: 2800000, guid: 6ce48b9ea456452795f4f9111046b4c5, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PetrelTwill:
+        m_Texture: {fileID: 2800000, guid: e9765890198744098355574374aecbf4, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PetrelYarn:
+        m_Texture: {fileID: 2800000, guid: bf708de88ea84296b9a6576f22d8bc54, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PetrelRelief:
+        m_Texture: {fileID: 2800000, guid: 218e0f9bdfd34bedb2bfb5455f673e3f, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _PetrelSurface:
+        m_Texture: {fileID: 2800000, guid: 9069d5e433734592b820b6ad40543274, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _Garden:
         m_Texture: {fileID: 2800000, guid: 2defba2562cc4fc4a137dc4c0c1759a7, type: 3}
         m_Scale: {x: 1, y: 1}

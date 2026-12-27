@@ -67,6 +67,16 @@ Shader "BelowTheSurface/Angler water"
                     float wave=abs(r-9*(1-_Perception.z));
                     tint+=float3(.043,.23,.32)*(1-smoothstep(.01,.14,wave));
                 }
+                // Edge-only luminous double refraction, behind the unmodified instruments.
+                if(_Perception.w>.001 && _Blackout<.01)
+                {
+                    float strength=_Perception.w*smoothstep(.57,1.09,r);
+                    float2 ghost=uv-.019*strength*float2(sin(uv.y*14+_Time.y*2.7),cos(uv.x*17-_Time.y*2));
+                    float flare=pow(saturate(.5+.5*sin(33*r-_Time.y*4.5+uv.y*7)),6);
+                    float wash=strength*.33*(1-alpha);
+                    tint+=wash*(SampleSceneColor(saturate(ghost))*float3(.39,.87,1.235)+float3(.03,.27,.29)*flare);
+                    alpha+=wash;
+                }
                 return half4(tint,alpha);
             }
             ENDHLSL

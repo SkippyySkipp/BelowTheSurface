@@ -4,6 +4,18 @@
     <Style src="Log.uss"/>
     <ui:VisualElement name="harbor" class="stations">
         <ui:VisualElement name="shade" class="shade"/>
+        <ui:VisualElement name="observatory">
+            <ui:Label name="inhabitant"/>
+            <ui:Image name="basin"/>
+            <ui:Button name="leave-pool" class="action" text="Back to habitats"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="return-sheet">
+            <ui:Label class="home-kicker" text="SALTGLASS HARBOR"/>
+            <ui:Label name="passage-info"/>
+            <ui:Button name="return-now" text="Go to House" class="action"/>
+            <ui:Button name="activities" text="Harbor menu" class="action"/>
+            <ui:Button name="stay" text="Stay at sea" class="action"/>
+        </ui:VisualElement>
         <!-- Same mast, preview, action rail and page controls as the boat outfitter. -->
         <ui:VisualElement name="house-shop" class="sheet">
             <ui:VisualElement class="mast">
@@ -22,6 +34,7 @@
                 <ui:Button name="house-start" text="House upgrades" class="action active"/>
                 <ui:Button name="house-fish" text="Fish collection" class="action"/>
                 <ui:Button name="house-decor" text="Visits &amp; decor" class="action"/>
+                <ui:Button name="marine" text="Marine lab" class="action"/>
                 <ui:Button name="house-ships" text="Shipwright" class="action"/>
             </ui:VisualElement>
             <ui:VisualElement name="harbor-tabs" class="strip"/>

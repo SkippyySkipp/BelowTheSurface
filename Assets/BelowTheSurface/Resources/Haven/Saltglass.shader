@@ -4,6 +4,12 @@ Shader "BelowTheSurface/Saltglass"
     {
         [MainTexture] _BaseMap ("Fleet timbers",2D)="white"{}
         [Normal] _BumpMap ("Fleet relief",2D)="bump"{}
+        [Normal] _PetrelRose ("Hatch chasing",2D)="bump"{}
+        _PetrelRoseWear ("Hatch AO, roughness, metal",2D)="white"{}
+        [Normal] _PetrelTwill ("Twill normal",2D)="bump"{}
+        _PetrelYarn ("Cloth AO, roughness, warp",2D)="white"{}
+        [Normal] _PetrelRelief ("Cast detail",2D)="bump"{}
+        _PetrelSurface ("Cast AO, roughness, metal",2D)="white"{}
         _Garden ("Island pigments",2D)="white"{}
         [Normal] _Relief ("Island relief",2D)="bump"{}
         [HideInInspector] _Cull ("Cull",Float)=2
@@ -27,11 +33,13 @@ Shader "BelowTheSurface/Saltglass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shaders/DiveBeams.hlsl"
+            #include "../../Shaders/Petrel.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
             TEXTURE2D(_Garden); SAMPLER(sampler_Garden);
             TEXTURE2D(_Relief); SAMPLER(sampler_Relief);
-            float4 _BTS_SurfaceLight, _CoralCentre, _Residence, _ShoreRight;
+            float _Habitat;
+            float4 _BTS_Phantom, _BTS_SurfaceLight, _CoralCentre, _Residence, _ShoreRight;
             float _Offshore; // 0 lodge, 1 islet, 2 stranded timber, 3 lighthouse
             float2 Shore(float2 v)
             {
@@ -54,8 +62,31 @@ Shader "BelowTheSurface/Saltglass"
             Varyings Vert(float3 p:POSITION,half3 n:NORMAL,half4 t:TANGENT,float2 uv:TEXCOORD0,
                 float2 finish:TEXCOORD1,float2 light:TEXCOORD2,half4 color:COLOR)
             {
+                if(_Petrel.w==56)
+                {
+                    // The two near and far shingle banks meet a level water
+                    // plane. Taper the wet margins around the playable cells.
+                    float coast=smoothstep(1.18,2.19,abs(p.z));
+                    float meander=.113*sin(p.x*2.73+p.z)+.063*sin(p.x*5.52-p.z*.73);
+                    p.y-=coast*(.318+meander);
+                    p.z+=coast*meander;
+                }
                 VertexPositionInputs pos=GetVertexPositionInputs(p);
                 Varyings o;
+                if(_Petrel.w==10 || _Petrel.w==11)
+                {
+                    float3 rel=pos.positionWS-TransformObjectToWorld(float3(0,0,0));
+                    float wet=saturate(rel.y*.72);
+                    pos.positionWS.z+=wet*wet*(.08*sin(_Time.y*1.04+rel.y+rel.x*2)+.038*sin(_Time.y*1.44-rel.y));
+                    pos.positionCS=TransformWorldToHClip(pos.positionWS);
+                }
+                if(_Petrel.w==1 && (finish.x==6 || finish.x==8))
+                {
+                    float3 frond=pos.positionWS-_Petrel.xyz;
+                    float flow=smoothstep(-.35,2.4,frond.y)*smoothstep(3,4.64,-frond.z);
+                    pos.positionWS.x+=flow*.129*sin(_Time.y*.71+frond.y+frond.z*1.23);
+                    pos.positionCS=TransformWorldToHClip(pos.positionWS);
+                }
                 o.clip=pos.positionCS;
                 o.world=pos.positionWS;
                 o.local=pos.positionWS-TransformObjectToWorld(float3(0,0,0));
@@ -107,7 +138,11 @@ Shader "BelowTheSurface/Saltglass"
                     float level=p.y-_Residence.y;
                     if(_Residence.w>0 && abs(p.x)>8 && level>_Residence.w)level-=_Residence.w;
                     half3 shade=p.x< -5.5?half3(.056,.198,.476):p.x>6.5?half3(.022,.426,.376):half3(.011,.336,.54);
+                    if(_Habitat>.5)shade=_Habitat<1.5?half3(.035,.62,.62):_Habitat<2.5?half3(.08,.19,.64):_Habitat<3.5?half3(.47,.165,.108):half3(.041,.055,.271);
                     half3 color=lerp(half3(.007,.046,.105),shade,saturate(level*.191));
+                    if(_Habitat>2.5 && _Habitat<3.5)
+                        color+=half3(.64,.135,.018)*pow(saturate(glow),12)*saturate(1-level*.24);
+                    if(_Habitat>3.5)color+=half3(.08,.6,.81)*pow(saturate(glow),26)*pow(saturate(sin(11*u-level*6)),6);
                     color+=half3(.036,.091,.101)*pow(saturate(.5+.5*glow),6);
                     return half4(MixFog(color,i.fog),1);
                 }
@@ -120,12 +155,19 @@ Shader "BelowTheSurface/Saltglass"
                     half burner=saturate(1-abs(y-.43)*2.29-abs(x-.5)*1.05);
                     half3 lens=lerp(half3(1.27,.226,.006),half3(3.94,1.38,.171),glow*glow);
                     lens+=half3(4.71,3.25,1.94)*burner*burner;
+                    if(_Petrel.w>8.5)
+                        lens=half3(.024,.68,1.28)+half3(.36,1.12,1.31)*(glow+.64*burner);
+                    // Frosted storm glass around the market telegraph.
+                    if(_Petrel.w==3 && _Petrel.y==-2)
+                        lens=half3(.18,.058,.012)+half3(.64,.361,.121)*glow+half3(.38,.274,.094)*burner;
                     if(_Offshore==3 && p.y>4)
                     {
                         // A rotating highlight crosses the panes once per turn.
                         float phase=_Time.y*.93+i.world.x*.003;
                         half flash=pow(saturate(dot(face.xz,float2(cos(phase),sin(phase)))),12);
                         lens=lens*.55+half3(3.4,2.21,.74)*flash;
+                        if(_BTS_Phantom.w>0 && distance(_BTS_Phantom.xy,i.world.xz)<2.25)
+                            lens=lerp(half3(.026,.049,.069),half3(5.1,3.7,1.04)+burner*2,_BTS_Phantom.z);
                     }
                     return half4(MixFog(lens,i.fog),1);
                 }
@@ -296,6 +338,7 @@ Shader "BelowTheSurface/Saltglass"
                     half path=saturate((-p.z-5)*.37)/(1+axis*axis*4.4);
                     lit+=half3(.67,.225,.048)*grainGloss*path*fresnel*ao;
                 }
+                if(_Petrel.w>0)lit=PetrelFinish(i.world,base,lit,n,view,ao,bounce,id);
                 return half4(MixFog(lit,i.fog),1);
             }
             ENDHLSL

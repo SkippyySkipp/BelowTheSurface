@@ -562,10 +562,13 @@ namespace BelowTheSurface.Ocean
             return true;
         }
 
-        void LateUpdate()
+        void LateUpdate()=>DrawFor(Camera.main);
+
+        // Terrain is submitted per camera. A field photograph renders through its
+        // own lens and needs the same draw list as the diver's view.
+        internal void DrawFor(Camera camera)
         {
-            var camera = Camera.main;
-            if (!camera || !ocean.HasFloor) return;
+            if (!camera || !ocean || !ocean.HasFloor) return;
             Vector3 eye = streamingEye = camera.transform.position;
             var center = new Vector2Int(Mathf.FloorToInt(eye.x/Width),Mathf.FloorToInt(eye.z/Width));
             GeometryUtility.CalculateFrustumPlanes(camera,frustum);
@@ -643,6 +646,14 @@ namespace BelowTheSurface.Ocean
                         float d = ((Vector3)pose.GetColumn(3)-eye).sqrMagnitude;
                         float range = DrawRange(kind);
                         if (d >= range*range) continue;
+                        // Clip only the rendered plants and loose rocks. Keep the random
+                        // stream and existing site coordinates intact on older voyages.
+                        if(ocean.vault?.sound?.gorge is {revision:>0} gorge && gorge.Overlap(pose.GetColumn(3),kind.radius))continue;
+                        if(ocean.studyBeds.Count!=0 && ocean.InsideStudy(pose.GetColumn(3),kind.radius+(kind.sways?.85f:0)))continue;
+                        if(ocean.workBeds.Count!=0 && ocean.InsideWorkshop(pose.GetColumn(3),kind.radius+(kind.sways?.85f:0)))continue;
+                        if(ocean.vault?.morrow is {revision:>0} mouth && mouth.Within(pose.GetColumn(3),kind.radius))continue;
+                        if(ocean.vault?.reef is {revision:>0} harp && harp.UnderReef(pose.GetColumn(3),kind.radius))continue;
+                        if(ocean.vault?.gannet is {revision:>0} mine && mine.UnderTrack(pose.GetColumn(3),kind.radius))continue;
                         if (liftOut)
                         {
                             var extent=kind.mesh.bounds;

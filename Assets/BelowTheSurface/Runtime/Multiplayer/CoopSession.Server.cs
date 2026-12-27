@@ -14,6 +14,9 @@ namespace BelowTheSurface.Multiplayer
             public int Id;
             public readonly Mooring Harbor=new();
             public float OwnerDistance = 3;
+            public readonly RescueRecord rescue=new();
+            internal LengthLog length;
+            public float nextThanks;
             public int heardSequence, pumpMemory;
             public float heardUntil, ascending, scatterAfter, nextRiseRoll;
             public Inventory.FishingProfile.ReefRun SentReef;
@@ -118,6 +121,7 @@ namespace BelowTheSurface.Multiplayer
                     peer.Diver.Motor.DeckWork == 0 && peer.Diver.Profile.Focus == Station.Rope)
                 {
                     peer.Diver.Motor.DeckWork = 2;
+                    CreditEffort(peer,target,Time.deltaTime);
                     helpers++;
                 }
             foreach (var pair in crewPeers)
@@ -408,7 +412,24 @@ namespace BelowTheSurface.Multiplayer
             if (diver.Health.IsDead || diver.Motor.InGuardianAttack) return;
             switch (input.type)
             {
+                case "cove": PlotOrder(id,peer,input);break;
+                case "port": PortOrder(id,peer,input); break;
+                case "pelican": PressureOrder(id,peer,input); break;
+                case "wren": WrenOrder(id,peer,input); break;
+                case "partner": PartnerOrder(id,peer,input); break;
                 case "harbor": HarborOrder(id,peer,input); break;
+                case "gannet": WorkMine(id,peer,input); break;
+                case "reserveAir": UseReserve(id,peer,input); break;
+                case "hydroplane": OpenFoil(id,peer,input); break;
+                case "ascentVest": PullTab(id,peer,input); break;
+                case "skyHelm": SteerAirship(id,peer,input); break;
+                case "hitch": HandleHitch(id,peer,input); break;
+                case "readPearl": ReadPearl(id,peer,input); break;
+                case "morrow": StudyMorrow(id,peer,input); break;
+                case "harp": WorkReef(id,peer,input); break;
+                case "curio": CollectCurio(id,peer,input); break;
+                case "salvageSweep": SurveyWork(id,peer,input); break;
+                case "tidevault": HandleVault(id,peer,input); break;
                 case "signal": HandleSignal(id,input); break;
                 case "sounding": RequestSounding(id,diver); break;
                 case "fieldUse": UseTool(id,diver,input.slot); break;
@@ -543,12 +564,15 @@ namespace BelowTheSurface.Multiplayer
                     nextHarbor=0;
                     break;
                 case "sell":
-                    if (input.revision != peer.Revision) break;
-                    if (input.slot == -1 && input.cargoRevision == diver.Profile.Cargo.revision) diver.Profile.Sell();
-                    else if (input.slot == Inventory.FishingProfile.HoldSlot && input.cargoRevision == diver.Profile.Cargo.revision)
-                        diver.Profile.SellStored(input.specimen);
-                    else if (input.slot >= 0 && input.slot < diver.Inventory.Slots.Count)
-                        diver.Profile.Sell(diver.Inventory.Slots[input.slot], input.specimen);
+                    diver.Profile.FixedMarket=Race;
+                    if(input.revision!=peer.Revision || input.slot<0 && input.cargoRevision!=diver.Profile.Cargo.revision ||
+                        diver.Profile.SettleQuote(input.slot,input.specimen,input.identity)<=0)
+                    {
+                        const string change="Quote expired or catch changed. Check the current market.";
+                        if(!server && diver==local)diver.Root.GetComponent<Inventory.FishingHUD>().ShowPurchaseFeedback(change);
+                        else SendTo(id,new CoopState{type="purchase_feedback",feedback=change});
+                    }
+                    nextHarbor=0;
                     break;
             }
         }
@@ -560,7 +584,7 @@ namespace BelowTheSurface.Multiplayer
                 key = identity.ToString("N");
             if (input.version != Version || key == null)
             {
-                SendTo(id, new CoopState { type = "rejected", feedback = "This client is incompatible with the server." });
+                SendTo(id, new CoopState { type = "rejected", feedback = "Update BelowTheSurface. Your game and the host need the same version." });
                 return;
             }
             if (peers.Count >= SessionLimit || peers.Values.Any(p => p.Identity == key))
@@ -647,6 +671,7 @@ namespace BelowTheSurface.Multiplayer
             var ocean = Ocean.OceanRenderer.Active;
             var state = new WorldState { type = "world", snapshotId = ++snapshotId, time = Time.time, twoBoats = secondary != null, additionalBoats = Mathf.Max(0,LastBoat-1),
                 solarFrozen = ocean && ocean.SolarFrozen, solarOffset = ocean ? ocean.SolarOffset : 0,
+                packIce=ocean?ocean.packIce:default,
                 climate=ocean ? ocean.ClimateOverrides : (byte)0, breaches=ocean ? ocean.ActiveBreaches() : null,
                 visitor=VisitingKind, visitCenter=VisitingKind>0 ? grounds[Visiting].center : default,
                 front=ocean ? ocean.Front : (byte)0, lightning=lightning, bolt=bolt, boltAt=boltAt,

@@ -1,0 +1,130 @@
+using BelowTheSurface.Ocean;
+using UnityEngine;
+
+namespace BelowTheSurface.Multiplayer
+{
+    public sealed partial class CoopSession
+    {
+        void AdvanceChapel(DivePlot p,int owner)
+        {
+            var c=p.chapel;
+            if(c.page is not (3 or 8) || !peers.TryGetValue(owner,out var peer))return;
+            var d=peer.Diver;
+            if(!CanVisit(d) || d.Profile.Harbor.coves?.Contains(p)!=true)return;
+            var at=d.Motor.View.position-LowChapel.Base(p);
+            if(at.sqrMagnitude>81)return;
+            if(c.page==8)
+            {
+                if(!c.recording)return;
+                int count=c.swim.Count;
+                c.Record(at);
+                if(count==c.swim.Count)return;
+            }
+            else if(!c.Listen(d.Profile.Optic>0 && d.Profile.OpticOn,FulmarLine.Clock))return;
+            p.revision++;nextHarbor=0;
+            if(c.flashes==3 || c.swim?.Count>=4)d.Profile.SaveHarbor();
+        }
+        bool StudyWindow(Transform eye,DivePlot site,int n)
+        {
+            if(n is <0 or >2 || site.chapel is not {page:>=1 and <=9} c || c.recording)return false;
+            Vector3 spot=LowChapel.Base(site)+c.Target(site.seed,n);
+            if(!Aimed(eye,spot,3.16f,.942f))return false;
+            Vector3 ray=spot-eye.position;
+            return !school.Obstructed(eye,ray*.844f);
+        }
+        bool ReadRegister(Transform eye,DivePlot site)
+        {
+            var c=site.chapel;
+            if(c?.Passage!=true)return false;
+            Vector3 here=eye.position-LowChapel.Base(site)-c.Gangway(site.seed);
+            if(Mathf.Abs(here.x)>1.154f || here.z is <2.04f or >4.82f || here.y is <.42f or >2.56f)return false;
+            var page=LowChapel.Base(site)+c.Desk(site.seed);
+            return Aimed(eye,page,1.95f,.9f) && !school.Obstructed(eye,(page-eye.position)*.85f);
+        }
+        void ChapelOrder(int id,Peer p,DivePlot site,CoopInput input)
+        {
+            var d=p.Diver;
+            if(id!=input.rescueTarget || d.Profile.Harbor.Cove(input.aquarium)!=site)return;
+            int op=input.slot,n=input.specimen;
+            if(op!=101 && (!CanVisit(d) || !site.Station || !site.Landed || !site.opened))return;
+            var c=site.Chapel;
+            var eye=d.Motor.View;
+            long ms=FulmarLine.Clock;
+            bool desk=FieldFocus(d,site)==0;
+            var delta=eye.position-LowChapel.Base(site);
+            if(op==100 && !desk || op is 103 or 104 && !desk && delta.sqrMagnitude>100)return;
+            if(op==106)
+            {
+                if(n!=0 || c.Copied(site.seed) || !ReadRegister(eye,site))return;
+                c.registers|=1<<c.RegisterKey(site.seed);
+            }
+            else if(op==102)
+            {
+                if(!StudyWindow(eye,site,n) ||
+                    !c.Observe(n,site.seed,ms,d.Profile.Optic>0 && d.Profile.OpticOn,delta.x))return;
+                if(d==local)d.Interaction.PlayDiveAction(false);
+            }
+            else if(!c.Control(op,n,site.seed,ms))
+            {
+                if(op==103 && c.page!=0)Tell(id,c.page==6?c.RejectTheory(site.seed,n):LowChapel.Instructions[c.page]);
+                return;
+            }
+            site.revision++;d.Profile.SaveHarbor();nextHarbor=0;
+            Tell(id,op switch
+            {
+                106=>c.Mail(site.seed),
+                103 when c.page==6=>c.wreckFiled?c.ModelReport(site.seed):"Cause filed. Turn a port to reconstruct the drift.",
+                102 when c.page==6 && c.wreckTurns>0=>c.ModelReport(site.seed),
+                103 when c.Passage=>"Cabin open   ·   "+c.PassageHint(site.seed)+"   ·   Follow the lamps",
+                101=>"Case closed. Evidence retained.",
+                100=>"West shelf   ·   Eight west, four north of the wreck centre.",
+                104=>"Backtrack the brass route. Follow the pale lights past the turn.",
+                105=>"Reset. Both exits are clear.",
+                102 when c.page==9 && c.jets==7=>"Foundation   ·   "+LowChapel.Marks[c.Address(site.seed)]+(c.annex==1?"   ·   Hidden annex":""),
+                102 when c.page==5=>c.Weight+" kg lifted. Return the mass in the casebook.",
+                102 when c.page is 3 or 8 && c.Complete=>"A second signal. Something is here.",
+                102=>c.EvidenceLine(site.seed,n),
+                103 when c.page==10=>c.decisions==1?"Survey lamps revealed an older threshold.":c.decisions==2?"The school shelters above the buried doorway.":"Theory withdrawn. A new pair of wrecks.",
+                _=>c.Complete?"Evidence filed   ·   "+LowChapel.Files[c.page]:"Ballast returned   ·   "+c.load+" kg"
+            });
+        }
+        string ChapelHint((int owner,int index) key,DivePlot site,bool pressed)
+        {
+            if(key.owner!=MyBerth || site.chapel is not {page:>0 and <10} c || !CanVisit(local))return null;
+            var eye=local.Motor.View;
+            if((eye.position-LowChapel.Base(site)).sqrMagnitude>169)return null;
+            if(c.Passage && ReadRegister(eye,site))
+            {
+                if(c.Copied(site.seed))return c.Mail(site.seed);
+                if(pressed)PlotCommand(key.index,site,106);
+                return "["+local.Interaction.InteractKey+"] Copy the last letter";
+            }
+            if(c.recording)return c.EvidenceLine(site.seed,0)+(c.swim.Count>=4?"   ·   Turn back in Cases":"   ·   Keep moving");
+            for(int i=0;i<3;i++)
+            {
+                if(!StudyWindow(eye,site,i))continue;
+                if(c.page==3 && (i!=2 || !c.Echoing(FulmarLine.Clock)))
+                    return c.heard?(FulmarLine.Clock>c.echo+3000?"Reset in Cases":"Watch the left light. Face the right lock."):"Flash headlamp   ·   "+c.flashes+" / 3";
+                if(c.page==7 && (!local.Profile.OpticOn || local.Profile.Optic<=0))return "Use your headlamp";
+                if(c.page==6 && c.clues==7)
+                {
+                    if(c.wreckFiled)return c.ModelReport(site.seed);
+                    if(pressed)PlotCommand(key.index,site,102,i);
+                    return "["+local.Interaction.InteractKey+"] "+c.ModelHint(site.seed,i);
+                }
+                if(c.page is 1 or 4 or 6 or 7 && c.Read(i))return c.EvidenceLine(site.seed,i);
+                if(c.page==8 && i!=c.copyIndex)return "Follow the pale lights in order";
+                var label=c.page switch
+                {
+                    1=>"Open port "+(i+1),2=>i==0?"Read reflection":i==1?"Divert current":"Restore flow",
+                    3=>"Light both locks",4=>"Lower "+LowChapel.Tests[i],5=>(c.Read(i)?"Return ":"Lift ")+LowChapel.Things[i],
+                    6=>i==0?"Read stopped clock":i==1?"Inspect rail":"Trace debris",
+                    7=>LowChapel.Patterns[i],8=>"Trace the copy",_=>"Clear silt"
+                };
+                if(pressed)PlotCommand(key.index,site,102,i);
+                return "["+local.Interaction.InteractKey+"] "+label;
+            }
+            return null;
+        }
+    }
+}

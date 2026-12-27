@@ -22,20 +22,21 @@ namespace BelowTheSurface.Multiplayer
             if(tide.serial!=0)
             {
                 var effect=tides.Find(tide.id);
-                bool flowing=tide.Active(now);
+                bool flowing=tide.Active(now) && !ShouldEnd(tide,OceanRenderer.Active);
                 if(effect.flow>0)
                     foreach(var peer in peers.Values)
                     {
                         var motor=peer.Diver.Motor;
-                        motor.Current=flowing ? tide.DiverCurrent(motor.transform.position,effect) : Vector3.zero;
+                        motor.Current=flowing ? TidePush(tide,effect,now,peer.Diver) : Vector3.zero;
                     }
                 if(flowing) return;
                 tideCooldown[tide.id]=now+tides.Find(tide.id).cooldown;
+                if(tide.id==Passages.Spiral && OceanRenderer.Active)OceanRenderer.Active.eddy=default;
                 tide=default;
                 school.SetTide(default,null);
                 nextTide=now+tides.rest;
             }
-            if(now<nextTide || !BiomeCatalog.Current || !OceanRenderer.Active || !OceanRenderer.Active.HasFloor) return;
+            if(AtWatch || now<nextTide || !BiomeCatalog.Current || !OceanRenderer.Active || !OceanRenderer.Active.HasFloor) return;
             nextTide=now+tides.interval;
             // One regional event at a time. Existing wildlife routes get right of way.
             if(!string.IsNullOrEmpty(migration.id) || OceanRenderer.Gale) return;
@@ -49,6 +50,13 @@ namespace BelowTheSurface.Multiplayer
                     lead=d;
             }
             if(lead==null) return;
+            int offset=Random.Range(0,tides.passages.Length);
+            for(int i=0;i<tides.passages.Length;i++)
+            {
+                var d=tides.passages[(offset+i)%tides.passages.Length];
+                if(Random.value>=d.probability || tideCooldown.TryGetValue(d.id,out float wait) && now<wait)continue;
+                if(BeginTide(d,lead,now))return;
+            }
             int first=Random.Range(0,tides.entries.Length);
             for(int i=0;i<tides.entries.Length;i++)
             {
@@ -62,15 +70,17 @@ namespace BelowTheSurface.Multiplayer
 
         bool PlaceTide(OceanEvents.Definition def,Diver lead,float now,bool manual)
         {
+            if(!NaturalPassage(def,lead))return false;
             var eye=lead.Motor.View;
             float sea=OceanRenderer.Active.Settings.waterLevel;
             var catalog=BiomeCatalog.Current;
             var biome=catalog.At(sea-eye.position.y);
             if(!manual && !def.Eligible(biome.title,lead.Profile.Level) || tide.serial!=0 || !string.IsNullOrEmpty(migration.id)) return false;
             float yaw=eye.eulerAngles.y+Random.Range(-45f,45f);
-            var state=new OceanEvent{id=def.id,start=now,seconds=def.duration,
+            var state=new OceanEvent{id=def.id,start=now,season=OceanRenderer.Active.Climate.season,seconds=def.duration,
                 band=System.Array.IndexOf(catalog.levels,biome),yaw=yaw,sites=new Vector3[def.nodes]};
             state.center=eye.position+state.Course*Random.Range(6f,11f);
+            if(Passages.Warned(def.id) && !OpenPatch(ref state,def,sea))return false;
             if(def.giant)
             {
                 if(!migrations) migrations=ColossusCatalog.Load();
@@ -122,6 +132,11 @@ namespace BelowTheSurface.Multiplayer
             }
             state.serial=serial=serial%100000000+1;
             tide=state;
+            if(state.id==Passages.Spiral)
+            {
+                OceanRenderer.Active.eddy=state;
+                OceanRenderer.Active.eddySize=def.radius;
+            }
             school.SetTide(tide,def);
             return true;
         }
@@ -171,7 +186,7 @@ namespace BelowTheSurface.Multiplayer
             var e=LocalTide;
             var def=tides.Find(e.id);
             if(school.Replica)
-                local.Motor.Current=e.Active(TideClock) ? e.DiverCurrent(local.Body.position,def) : Vector3.zero;
+                local.Motor.Current=e.Active(TideClock) ? TidePush(e,def,TideClock,local) : Vector3.zero;
             if(def==null || !e.Active(TideClock))
             {
                 if(tideArt!=null) { tideArt.Dispose(); tideArt=null; }
@@ -184,7 +199,7 @@ namespace BelowTheSurface.Multiplayer
             if(Time.time<nextReading) return;
             nextReading=Time.time+.33f;
             var delta=e.center-eye.position;
-            if(!def.notify || delta.magnitude>def.radius*2.7f || !Diving(local))
+            if(!def.notify || delta.magnitude>def.radius*2.7f || !Diving(local) && !(Passages.Warned(e.id) && local.Motor.Aboard))
             {
                 local.Profile.TideReading=null;
                 return;
@@ -194,6 +209,11 @@ namespace BelowTheSurface.Multiplayer
                 lastPing=e.serial;
                 DiveAudio.Play(def.audio,.32f);
                 local.Interaction.ReceiveFeedback(def.description);
+            }
+            if(Passages.Warned(e.id))
+            {
+                local.Profile.TideReading=PassageAdvice(e,def,TideClock,delta,eye.forward);
+                return;
             }
             float angle=Vector3.SignedAngle(Vector3.ProjectOnPlane(eye.forward,Vector3.up),
                 Vector3.ProjectOnPlane(delta,Vector3.up),Vector3.up);

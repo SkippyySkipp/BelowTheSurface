@@ -225,6 +225,7 @@ namespace BelowTheSurface.Ocean
 
             properties ??= new MaterialPropertyBlock();
             properties.Clear();
+            properties.SetVector("_BTS_Lead",LeadUniform);
             iceWake?.Bind(properties,iceRefreezeSeconds);
             if (foamTexture) properties.SetTexture("_BreakerFoam", foamTexture);
             if (Vessel) properties.SetMatrix("_CockpitWorldToLocal", Vessel.transform.worldToLocalMatrix);

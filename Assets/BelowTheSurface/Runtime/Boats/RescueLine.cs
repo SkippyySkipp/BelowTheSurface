@@ -85,6 +85,31 @@ namespace BelowTheSurface.Boats
             if (snap && snap.gameObject.activeSelf != clipped) snap.gameObject.SetActive(clipped);
         }
 
+        // Uses the rescue braid renderer, with its own mesh, endpoints and material.
+        internal void BetweenDivers(Vector3 start,Vector3 end,bool air,float extension,float phase)
+        {
+            if((start-end).sqrMagnitude<.0025f){Hide();return;}
+            if(grade<0)
+            {
+                grade=air?2:3;
+                radius=air?.0125f:.0095f;
+                braid.SetColor("_Core",Core[grade]);
+                braid.SetColor("_Trace",Trace[grade]);
+                braid.SetColor("_Edge",Edge[grade]);
+                braid.SetFloat("_Grade",grade);
+            }
+            path.Clear();
+            float bow=Mathf.Min((end-start).magnitude*.37f,air?.31f:.71f)*(1-.93f*extension);
+            Vector3 side=Vector3.Cross((end-start).normalized,Vector3.up);
+            for(int i=0;i<=32;i++)
+            {
+                float t=i/32f;
+                float weight=4*t*(1-t);
+                Add(Vector3.Lerp(start,end,t)+weight*bow*(Vector3.down+.11f*Mathf.Sin(phase+t*4.3f)*side));
+            }
+            Draw(Vector3.up);
+        }
+
         internal void Moor(BoatPrefab boat,Vector3 post,Vector3 cleat)
         {
             Begin(boat,false);
