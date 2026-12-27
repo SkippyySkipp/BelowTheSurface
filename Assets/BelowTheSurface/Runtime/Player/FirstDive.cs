@@ -172,8 +172,38 @@ namespace BelowTheSurface.Player
             opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
         }
 
+        // The two pier steps reflect where the player is standing. They do not
+        // change the ten saved First Dive bits or erase a returning diver’s progress.
+        private bool atPierLesson;
+        private void HarborLesson(FishingProfile p, Transform pier, Vector3 boardingPoint, string action, Key interact, float dt)
+        {
+            if (!p.Learning || !pier)
+            {
+                visible = false;
+                opacity = 0;
+                displayed = -1;
+                return;
+            }
+            bool boarding = action != null;
+            atPierLesson = true;
+            displayed = boarding ? 1 : 0;
+            header = "FIRST DIVE";
+            title = boarding ? action : "Walk to the pier";
+            counter = boarding ? "2 / 2" : "1 / 2";
+            copy = !boarding ? "Use [WASD] to follow the marker to the end of the pier." :
+                action == "Set Sail" || action == "Join Crew" ?
+                    $"Press [{interact}] to {action.ToLowerInvariant()}. Once aboard, hold [K] to return home." :
+                    $"Press [{interact}] to reach your boat’s pier. Follow the marker there to set sail.";
+            if (!camera) camera = Camera.main;
+            Pin(pier,boardingPoint);
+            markerLabel = "Board here";
+            progress = boarding ? $"[{interact}]" : $"{Mathf.CeilToInt(Vector3.Distance(p.transform.position,boardingPoint))} m";
+            opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
+        }
+
         internal void Tick(bool active, FishingProfile p, PlayerInventory bag, PlayerVitals vitals,
-            FishSchool school, Transform eye, Key interact, Key journal)
+            FishSchool school, Transform eye, Key interact, Key journal, Transform pier=null,
+            Vector3 boardingPoint=default, string departure=null)
         {
             showingOrders = false;
             mark = null;
@@ -183,7 +213,13 @@ namespace BelowTheSurface.Player
             specimen = null;
             visible = active && p && p.GuideReady && p.Boat;
             var sea=OceanRenderer.Active;
-            if (active && p && p.Boat && sea && sea.HasFloor)
+            if (atPierLesson && (!p || !p.AtHarbor))
+            {
+                atPierLesson = false;
+                displayed = -1;
+                opacity = 0;
+            }
+            if (active && p && !p.AtHarbor && p.Boat && sea && sea.HasFloor)
             {
                 if(!camera) camera=Camera.main;
                 if(camera)
@@ -199,6 +235,11 @@ namespace BelowTheSurface.Player
             {
                 notice = 0;
                 if (SkipHeld(Keyboard.current?.f10Key.isPressed == true,dt)) p.GuideRequest(Lesson.Skip);
+            }
+            if (p.AtHarbor)
+            {
+                HarborLesson(p,pier,boardingPoint,departure,interact,dt);
+                return;
             }
             if (p.Destination == 0) soundedFor = 0;
             if (sea && GuardianLesson(p,sea,eye,dt)) return;
@@ -304,7 +345,7 @@ namespace BelowTheSurface.Player
             copy = step switch {
                 Lesson.Walk => "Use [WASD] to walk to the marker.",
                 Lesson.Anchor => "Hold [E] at the marker to lower the anchor.",
-                Lesson.Rope => "Press [T] at the marker to put on your rope.",
+                Lesson.Rope => "Press [T] at the marker to put on your rope. Hold [K] on your boat to return home.",
                 Lesson.Swim => "Jump into the water. Hold [Space] to swim up.",
                 Lesson.Depth => $"{Net(bag)}. Hold [Shift] to dive to 5 m or deeper.",
                 Lesson.Fish when !vitals.HeadUnderwater => "Dive below the surface with [Shift]. Look around for a fish.",
@@ -313,9 +354,9 @@ namespace BelowTheSurface.Player
                 Lesson.Sell when returning => $"Return to your own boat to sell fish. Tap [{interact}] at the marked side.",
                 Lesson.Board => $"Hold [Space] to swim up. Face your boat and tap [{interact}] to climb in.",
                 Lesson.Sell when lost => $"No fish to sell yet. Dive back in. {Net(bag)}. Aim and tap [{interact}].",
-                Lesson.Sell => $"Open the fish market [{interact}] and sell your catch.",
+                Lesson.Sell => $"Press [{interact}] at the market and sell a fish. Choose Keep for catches you want in your aquarium.",
                 Lesson.Gear => $"Browse the shop [{interact}]. A bigger pack lets you bring more fish back.",
-                _ => $"Press [{journal}] to see your fish and goals."
+                _ => $"Press [{journal}] to see your fish and goals. Hold [K] on your boat to visit your house."
             };
         }
 
@@ -474,8 +515,9 @@ namespace BelowTheSurface.Player
             else if (lesson)
             {
                 panel.Text(new Rect(x,y+8,CardInner,24),counter,16,ink,TextAnchor.MiddleRight);
-                float span = (CardInner+4)/Titles.Length;
-                for (int i=0;i<Titles.Length;i++)
+                int steps = atPierLesson ? 2 : Titles.Length;
+                float span = (CardInner+4)/steps;
+                for (int i=0;i<steps;i++)
                     VoyageOverlay.Fill(new Rect(x+i*span,y+35,span-4,3),
                         i<=displayed ? gold : new Color(1,1,1,.34f),1.5f);
                 float titleHeight = panel.Height(title,headingSize,CardInner);

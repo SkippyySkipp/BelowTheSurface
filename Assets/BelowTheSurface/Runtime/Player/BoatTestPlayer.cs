@@ -100,6 +100,10 @@ namespace BelowTheSurface.Player
         internal float SuitStress => pressure && pressure.Catalog ? pressure.Stress : 0;
 
         internal static int EnvironmentMask => ~LayerMask.GetMask("Divers");
+        // A listen server can be diving while other players walk the pier.
+        // Ignore their harbor floors in both character motion and ground probes.
+        private int harborMask;
+        int HarborExclusion => pressure && !pressure.AtHarbor ? harborMask : 0;
         private Vector3 movementVelocity;
         private float verticalVelocity;
         private float pitch;
@@ -221,6 +225,7 @@ namespace BelowTheSurface.Player
             controller = GetComponent<CharacterController>();
             pressure = GetComponent<Inventory.FishingProfile>();
             injury = GetComponent<PlayerHealth>();
+            harborMask = LayerMask.GetMask("Harbor");
             int diverLayer = LayerMask.NameToLayer("Divers");
             if (diverLayer >= 0)
             {
@@ -840,6 +845,8 @@ namespace BelowTheSurface.Player
         CollisionFlags MoveThroughPassage(Vector3 motion)
         {
             var feet=transform.position;
+            int exclude = (controller.excludeLayers.value & ~harborMask) | HarborExclusion;
+            if (controller.excludeLayers.value != exclude) controller.excludeLayers = exclude;
             var step=Boats.DivingBell.Passage(feet,motion,CabinSeat);
             return controller.Move(IsSwimming ? MermaidCourt.Passage(pressure,feet,step) : step);
         }
@@ -853,7 +860,7 @@ namespace BelowTheSurface.Player
             bool deckJump = Aboard && !IsGrounded;
             Vector3 origin = transform.position + platformDelta + Vector3.up * (radius + lift);
             bool hitGround = Physics.SphereCast(origin, radius, Vector3.down, out RaycastHit hit,
-                groundProbeDistance + lift, EnvironmentMask, QueryTriggerInteraction.Ignore);
+                groundProbeDistance + lift, EnvironmentMask & ~HarborExclusion, QueryTriggerInteraction.Ignore);
             hitGround &= hit.normal.y >= Mathf.Cos(controller.slopeLimit * Mathf.Deg2Rad) && verticalVelocity <= 0f;
             if (deckJump)
             {

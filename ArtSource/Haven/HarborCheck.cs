@@ -400,6 +400,36 @@ public class HarborCheck:MonoBehaviour
         }
         var pier=motor.transform.position;
         var rig=motor.GetComponent<DiveInteraction>();
+        var tutor=(FirstDive)Get(rig,"firstDive");
+        var art=(IDictionary)Get(session,"homesArt");
+        Transform Plot(int id)=>(Transform)Get(art[id],"root");
+        void Guide()
+        {
+            Call(session,"DisplayHarbor");
+            tutor.Tick(true,p,bag,motor.GetComponent<PlayerVitals>(),school,motor.View,
+                UnityEngine.InputSystem.Key.E,UnityEngine.InputSystem.Key.J,
+                rig.DeparturePier,rig.BoardingPoint,rig.DepartureAction);
+        }
+        void KeyAt(float seconds,bool down=false,bool up=false,bool cancel=false)=>
+            Call(session,"HarborGesture",down,!up,up,cancel,seconds);
+        bool LogVisible()=>(bool)Get(session,"ledgerOpen");
+        void Coast(string label)
+        {
+            // These three camera renders happen in one simulation tick. Apply the
+            // normal LateUpdate water masks after each teleport before rendering.
+            Call(OceanRenderer.Active,"ApplySettings");
+            var view=Camera.main;
+            var t=view.transform;
+            var pose=(t.position,t.rotation,view.targetTexture,view.aspect,view.fieldOfView);
+            var frame=new RenderTexture(1536,864,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+            view.targetTexture=frame;view.aspect=16f/9;view.fieldOfView=51;
+            t.position=home.World(new Vector3(-8,2.32f,-43));
+            t.LookAt(home.World(new Vector3(0,1.57f,-5)));
+            view.Render();Save(frame,label);
+            t.SetPositionAndRotation(pose.position,pose.rotation);
+            view.targetTexture=pose.targetTexture;view.aspect=pose.aspect;view.fieldOfView=pose.fieldOfView;
+            Destroy(frame);
+        }
         void Walk()
         {
             Physics.SyncTransforms();
@@ -409,6 +439,11 @@ public class HarborCheck:MonoBehaviour
             Check(rig.PierAction=="Set Sail","walk to fishing boat "+(home.Local(motor.transform.position))+" grounded "+motor.IsGrounded);
             Set(m,"orderAt",0f);
         }
+        Guide();
+        Check(p.Learning && (bool)Get(tutor,"visible") && (string)Get(tutor,"title")=="Walk to the pier" &&
+            (Transform)Get(tutor,"markerParent")==Plot(1),"first dive starts with a marker on the pier");
+        Check(Mathf.Abs(home.Local(rig.BoardingPoint).z+17.34f)<.05f,"tutorial targets boarding point");
+        Coast("BeforeSail");
         Check(home.planted && home.dock==1 && rig.PierAction==null && rig.SetSail!=null,"no departure prompt at lodge");
         StarterLounge();
         var boat=p.Boat;
@@ -424,13 +459,51 @@ public class HarborCheck:MonoBehaviour
         Sync();
         Check(!motor.IsSwimming && home.dock==1 && Vector3.Distance(pier,motor.transform.position)<1,"missed pier returns diver to shore");
         Walk();
+        Guide();
+        Check((string)Get(tutor,"title")=="Set Sail" && ((string)Get(tutor,"copy")).Contains("[E]") &&
+            ((string)Get(tutor,"copy")).Contains("hold [K]"),"tutorial explains set sail and hold to return");
         rig.SetSail();
+        Guide();
+        Check(!(bool)Get(tutor,"atPierLesson") && rig.DeparturePier==null && p.Learning,"original lessons continue at sea");
+        Check(!Plot(1).gameObject.activeSelf && session.WeatherShelter(home.coast).w==0,"harbor and weather shelter absent offshore");
+        Coast("AfterSail");
         Check(!p.AtHarbor && home.dock==0 && Vector3.Distance(p.Boat.transform.position,motor.transform.position)<10,"pier interaction launches crew member");
         p.GuideRequest(FishingProfile.Lesson.Skip);
         Deck();
         Sync();
         Check(!p.AtHarbor,"harbor simulation does not repeat arrival");
+        KeyAt(1,true);
+        Check(!LogVisible(),"K down never opens the menu at sea");
+        KeyAt(1.11f,up:true);
+        Check(LogVisible() && home.dock==0,"tap K still opens offshore activities");
+        Call(session,"CloseLedger");
+        KeyAt(2,true);KeyAt(2.6f,up:true);
+        Check(!LogVisible() && home.dock==0,"cancel hold without opening a menu");
+        KeyAt(3,true);KeyAt(3.7f,cancel:true);KeyAt(4.1f);
+        Check(!LogVisible() && home.dock==0,"escape or focus loss cancels return");
+        var passage=p.Boat.transform.position;
+        Set(m,"orderAt",0f);
+        KeyAt(5,true);KeyAt(5.67f);
+        Check(!LogVisible() && home.dock==0,"hold progress stays on the boat");
+        KeyAt(5.93f);
+        Check(p.AtHarbor && home.dock==1 && !LogVisible() && p.Boat.PassagePoint==passage &&
+            Get(session,"returningHome").ToString()=="Waiting","holding K redocks at home without menu");
+        Guide();
+        Check(Plot(1).gameObject.activeSelf && !(bool)Get(tutor,"visible"),"home restored and skipped tutorial stays hidden");
+        Coast("Returned");
+        int once=home.revision;
+        KeyAt(6.05f);
+        Check(Get(session,"returningHome").ToString()=="Reveal","transition reveals arrived home");
+        KeyAt(6.55f);KeyAt(7,up:true);
+        Check(Get(session,"returningHome").ToString()=="Idle" && !LogVisible() && home.revision==once,
+            "held key sends one order and never reopens ledger");
+        KeyAt(8,true);
+        Check(LogVisible(),"shore shortcut still opens menu");
+        Call(session,"CloseLedger");
+        Walk();rig.SetSail();Deck();Sync();
         motor.SetNetworkState(true,false,0);
+        KeyAt(9,true);KeyAt(10);KeyAt(10.1f,up:true);
+        Check(!LogVisible() && home.dock==0 && ((string)Get(session,"telegram")).Contains("Board"),"hold cannot escape a dive");
         Act(0,1);
         Check(home.dock==0 && motor.IsSwimming,"no harbor escape while diving");
         Deck();
@@ -466,6 +539,10 @@ public class HarborCheck:MonoBehaviour
             Vector3.Distance(home.coast,guestCard.coast)>=45,"late join starts at separate pier without moving host");
         Call(session,"UpdateWinch");
         Check(p.Boat.AllAboard && !p.Boat.Uncrewed,"guest ashore does not hold crew winch");
+        Call(session,"HarborArt");
+        Check(Plot(2).gameObject.activeInHierarchy && Plot(2).GetComponentsInChildren<Collider>().Length>0 &&
+            Plot(2).GetComponentsInChildren<Renderer>().All(x=>x.forceRenderingOff) &&
+            Plot(2).GetComponentsInChildren<Light>().All(x=>!x.enabled),"offshore host hides guest home but keeps guest floor");
         var guestMotor=guestProfile.GetComponent<BoatTestPlayer>();
         guestMotor.SetNetworkState(false,true,0);
         guestMotor.AcceptReplicaPose(guestCard.World(new Vector3(0,.2f,-17)),Vector3.zero,0,null);

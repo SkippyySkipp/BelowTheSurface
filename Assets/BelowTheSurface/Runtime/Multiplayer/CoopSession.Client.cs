@@ -981,7 +981,13 @@ namespace BelowTheSurface.Multiplayer
             if (panel || local == null || local.Health.IsDead) return;
 
             if(ledgerOpen)return;
+            if(returningHome is CrossingState.Waiting or CrossingState.Reveal)
+            {
+                DrawPassage();
+                return;
+            }
             DrawHarbor();
+            DrawPassage();
             DrawCrew();
             if(ExpeditionMode)ShowStory();
             DrawImpostor();

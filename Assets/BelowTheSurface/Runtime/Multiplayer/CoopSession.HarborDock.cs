@@ -137,7 +137,7 @@ namespace BelowTheSurface.Multiplayer
                 LeavePier(crew);
             }
             SetSail(peer);
-            return "Back aboard · Press K to return to harbor.";
+            return "Back aboard · Hold K to return to harbor.";
         }
 
         void DisplayMoorings()
@@ -146,7 +146,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 var crew=CrewFor(slot);
                 var boat=crew.boat;
-                if(!berths.TryGetValue(crew.mooredAt,out var berth) ||
+                if(!ViewingHarbor || !berths.TryGetValue(crew.mooredAt,out var berth) ||
                     Vector3.ProjectOnPlane(crew.hull.position-Slip(berth,boat),Vector3.up).sqrMagnitude>4)
                 {
                     crew.aftSpring?.Hide();

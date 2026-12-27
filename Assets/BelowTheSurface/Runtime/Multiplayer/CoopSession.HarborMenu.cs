@@ -67,6 +67,10 @@ namespace BelowTheSurface.Multiplayer
                 note.AddToClassList("feedback");
             }
         }
+        const float ReturnHold=.85f,ReturnFade=.27f,MenuTap=.32f;
+        enum CrossingState { Idle, Holding, Waiting, Reveal }
+        CrossingState returningHome;
+        float crossingStart;
         bool HarborKeys(Keyboard kb,bool escape)
         {
             bool key=kb?.kKey.wasPressedThisFrame==true;
@@ -76,12 +80,106 @@ namespace BelowTheSurface.Multiplayer
                 if(key||escape||local.Health.IsDead||panel||stage!=null)CloseLedger();
                 return true;
             }
-            if(!key || panel || stage!=null || local.Health.IsDead || local.Inventory.IsOpen || local.Motor.MenuOpen ||
-                local.Inventory.MenuOpen || !local.Motor.enabled || OwnBerth==null)return false;
-            if(InsideHome(OwnBerth,local.Body.position))OpenChapter(HousePage);
-            else if(Race && OwnBerth.dock!=0 && OwnBerth.dock!=MyBerth)OpenChapter(0);
-            else OpenChapter(chapter);
+            return HarborGesture(key,kb?.kKey.isPressed==true,kb?.kKey.wasReleasedThisFrame==true,
+                escape || kb==null || !Application.isFocused,Time.unscaledTime);
+        }
+
+        bool HarborGesture(bool pressed,bool held,bool released,bool cancel,float now)
+        {
+            var berth=OwnBerth;
+            float elapsed=now-crossingStart;
+            if(berth==null || panel || stage!=null || local.Health.IsDead || local.Inventory.IsOpen ||
+                local.Motor.MenuOpen || local.Inventory.MenuOpen || !local.Motor.enabled)
+            {
+                returningHome=CrossingState.Idle;
+                return false;
+            }
+            // Wait for both the host's acknowledgment and the arriving character pose.
+            // A refused or lost request must never strand a player behind the fade.
+            if(returningHome==CrossingState.Waiting)
+            {
+                if((berth.dock==berth.id && OnShore(berth,local.Body.position)) || elapsed>=2.5f)
+                {
+                    returningHome=CrossingState.Reveal;
+                    crossingStart=now;
+                    if(berth.dock==0 && Time.time>=noticeUntil)HarborNotice("Couldn’t return. Hold K on your boat to try again.");
+                }
+                return true;
+            }
+            if(returningHome==CrossingState.Reveal)
+            {
+                if(elapsed<ReturnFade)return true;
+                returningHome=CrossingState.Idle;
+            }
+            if(cancel)
+            {
+                returningHome=CrossingState.Idle;
+                return false;
+            }
+            if(returningHome==CrossingState.Idle)
+            {
+                if(!pressed)return false;
+                if(berth.dock!=0)
+                {
+                    OpenChapter(InsideHome(berth,local.Body.position)?HousePage:
+                        Race && berth.dock!=MyBerth?0:chapter);
+                    return true;
+                }
+                returningHome=CrossingState.Holding;
+                crossingStart=now;
+                elapsed=0;
+            }
+            if(berth.dock!=0 || (!held && !released))
+            {
+                returningHome=CrossingState.Idle;
+                return false;
+            }
+            if(elapsed>=ReturnHold)
+            {
+                returningHome=CrossingState.Idle;
+                if(!OnOwnBoat)HarborNotice("Board your own boat to return to harbor.");
+                else if(local.Profile.Boat.Bell.Out && !local.Profile.Boat.Bell.Wreck)
+                    HarborNotice("Raise the diving bell before returning to harbor.");
+                else
+                {
+                    crossingStart=now;
+                    returningHome=CrossingState.Waiting;
+                    noticeUntil=0;
+                    Order(0,berth.id);
+                }
+            }
+            else if(released)
+            {
+                returningHome=CrossingState.Idle;
+                if(elapsed<MenuTap)OpenChapter(chapter);
+            }
             return true;
+        }
+
+        void DrawPassage()
+        {
+            if(returningHome==CrossingState.Idle || Event.current.type!=EventType.Repaint)return;
+            float elapsed=Time.unscaledTime-crossingStart;
+            int depth=GUI.depth;
+            GUI.depth=-10000;
+            float width=Mathf.Min(280,Screen.width*.46f);
+            float x=(Screen.width-width)*.5f,y=Screen.height*.62f;
+            bool holding=returningHome==CrossingState.Holding;
+            bool ready=OnOwnBoat && (!local.Profile.Boat.Bell.Out || local.Profile.Boat.Bell.Wreck);
+            float fade=holding ? (ready ? (elapsed-ReturnHold+ReturnFade)/ReturnFade : 0) :
+                returningHome==CrossingState.Waiting ? 1 : 1-elapsed/ReturnFade;
+            if(fade>0)VoyageOverlay.Fill(new Rect(0,0,Screen.width,Screen.height),
+                new Color(.018f,.056f,.092f,Mathf.SmoothStep(0,1,fade)));
+            if(holding && elapsed>.1f)
+            {
+                InteractionText.Draw(new Rect(x-64,y-38,width+128,31),!OnOwnBoat?"Board your boat to return":
+                    !ready?"Raise the diving bell":"Hold [K] to return home");
+                VoyageOverlay.Fill(new Rect(x,y,width,7),new Color(.03f,.09f,.14f,.88f),3);
+                if(ready)VoyageOverlay.Fill(new Rect(x,y,width*Mathf.Clamp01(elapsed/ReturnHold),7),VoyageOverlay.Rim,3);
+            }
+            else if(returningHome==CrossingState.Waiting)
+                InteractionText.Draw(new Rect(x,Screen.height*.5f-18,width,36),"Returning to harbor…");
+            GUI.depth=depth;
         }
         void ShowLedger()
         {
@@ -159,10 +257,20 @@ namespace BelowTheSurface.Multiplayer
             if(!OceanRenderer.Active || school==null)return;
             var own=OwnBerth;
             int point=HarborPoint(own,local.Body.position);
-            local.Interaction.PierAction=AtPier(own,local)?PierAction(own):point==-1?DeskAction(own.book):
+            var boarding=AtPier(own,local)?PierAction(own):null;
+            local.Interaction.PierAction=boarding??(point==-1?DeskAction(own.book):
                 point==-2?"Fish collection · All tanks":
-                point>0?"Fish collection · "+own.book.Plan.tanks[point-1].name+" aquarium":null;
+                point>0?"Fish collection · "+own.book.Plan.tanks[point-1].name+" aquarium":null);
             HarborArt();
+            var interaction=local.Interaction;
+            interaction.DeparturePier=null;
+            interaction.DepartureAction=boarding;
+            if(own!=null && own.dock!=0 && berths.TryGetValue(own.dock,out var shore) &&
+                homesArt.TryGetValue(own.dock,out var plot))
+            {
+                interaction.DeparturePier=plot.root;
+                interaction.BoardingPoint=shore.World(new Vector3(0,.54f,-PierEnd-shore.pierDepth+1.04f));
+            }
             WatchScenery(OwnBerth);
             DisplayHelm();
             if(Time.time<nextRefresh)return;
@@ -197,7 +305,7 @@ namespace BelowTheSurface.Multiplayer
             if(line!=null)InteractionText.Draw(new Rect(16,Screen.height*.29f,Screen.width-32,28),line,true);
             var hint=InsideHome(OwnBerth,local.Body.position) ?
                 "[K] Harbor · Desk left of entrance" : shore ? local.Interaction.PierAction!=null?"[K] Saltglass Harbor":"[K] Harbor · Walk to the pier" :
-                OnOwnBoat?"[K] Return to Harbor":"[K] Saltglass Harbor";
+                OnOwnBoat?"[K] Menu  ·  Hold [K] to return home":"[K] Harbor menu";
             if(Race && shore && berths.Count>1 && berths.TryGetValue(OwnBerth.dock,out var island))
             {
                 if(island.id!=MyBerth)hint=$"[K] Visiting {island.name}  ·  Go home";

@@ -39,6 +39,9 @@ namespace BelowTheSurface.Player
         internal System.Action SoundPing;
         internal System.Action SetSail;
         internal string PierAction;
+        internal Transform DeparturePier;
+        internal Vector3 BoardingPoint;
+        internal string DepartureAction;
         private (ItemDefinition, int, int, bool, bool, bool, bool, bool, int, string) hintKey;
         private string VacuumStatus => profile.VacuumCount >= profile.VacuumLimit ? "Vacuum full" :
             profile.CargoCount >= profile.CargoLimit ? "Boat storage full" : null;
@@ -209,8 +212,8 @@ namespace BelowTheSurface.Player
 
         private void LateUpdate()
         {
-            firstDive.Tick(!profile.AtHarbor && motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
-                !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal);
+            firstDive.Tick(motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
+                !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal,DeparturePier,BoardingPoint,DepartureAction);
             aimingAtFish = false;
             rankTag=null;
             aimInk=new Color(.44f,1,.8f);

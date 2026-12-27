@@ -105,7 +105,7 @@ namespace BelowTheSurface.Multiplayer
             if(!server && OceanRenderer.Active)
             {
                 var row=Vector4.zero;
-                if(next!=last)
+                if(ViewingHarbor && next!=last)
                 {
                     var first=next.World(Vector3.forward*Crossing);
                     row=new Vector4(first.x,first.z,last.coast.z-next.coast.z,PlotPitch);

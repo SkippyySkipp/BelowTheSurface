@@ -85,6 +85,7 @@ namespace BelowTheSurface.Multiplayer
                 shore.planted=true;
             }
             SizePier(shore,host.Diver.Profile.Boat);
+            if(homesArt.TryGetValue(shore.id,out var home))home.root.gameObject.SetActive(true);
             BuildHome(shore);
             peer.Harbor.card.dock=shore.id;
             peer.Diver.Profile.AtHarbor=true;

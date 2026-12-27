@@ -14,6 +14,8 @@ namespace BelowTheSurface.Multiplayer
             public Vector2 pierSize;
             public bool pierLit;
             public int layout=int.MinValue;
+            public int? visibilityVersion;
+            public bool concealed;
             public HousePlan plan;
             public Transform exhibits;
             public Transform desk;
@@ -29,6 +31,38 @@ namespace BelowTheSurface.Multiplayer
         readonly Dictionary<int,(Vector3 point,GameObject root)> stationsArt=new();
         readonly List<int> expiredArt=new();
         Material glass;
+        bool ViewingHarbor=>!server && OwnBerth is {dock: >0};
+
+        // Solo and replica clients can suspend the entire plot. A hosting diver
+        // must keep the authoritative floors active while a guest is ashore.
+        void ShowPlots(bool visible)
+        {
+            bool occupied=visible;
+            if(!occupied && !school.Replica)
+                foreach(var b in berths.Values)
+                    if(b.dock!=0){occupied=true;break;}
+            foreach(var a in homesArt.Values)
+            {
+                if(a.root.gameObject.activeSelf!=occupied)a.root.gameObject.SetActive(occupied);
+                if(!occupied)continue;
+                int version=System.HashCode.Combine(a.layout,a.wharf,a.bridge,a.leftGate,a.rightGate);
+                bool conceal=!visible && !server;
+                if(a.visibilityVersion==version && a.concealed==conceal)continue;
+                if(a.visibilityVersion!=version)
+                {
+                    int layer=LayerMask.NameToLayer("Harbor");
+                    if(layer>=0)
+                        foreach(var floor in a.root.GetComponentsInChildren<Collider>(true))
+                            floor.gameObject.layer=layer;
+                    a.visibilityVersion=version;
+                }
+                if(!conceal && !a.concealed)continue;
+                a.concealed=conceal;
+                foreach(var mesh in a.root.GetComponentsInChildren<Renderer>(true))mesh.forceRenderingOff=conceal;
+                foreach(var lamp in a.root.GetComponentsInChildren<Light>(true))lamp.enabled=!conceal;
+                foreach(var sign in a.root.GetComponentsInChildren<Canvas>(true))sign.enabled=!conceal;
+            }
+        }
         // The precipitation volume follows the local camera. Islands are spaced at
         // least 74 m apart. Use the visited island even when it belongs to a guest.
         internal Vector4 WeatherShelter(Vector3 eye)=>WeatherShelter(eye,out _);
@@ -36,6 +70,7 @@ namespace BelowTheSurface.Multiplayer
         {
             var shelter=Vector4.zero;
             axis=new Vector4(1,0,0,0);
+            if(!ViewingHarbor)return shelter;
             float closest=54*54;
             foreach(var island in homesArt.Values)
             {
@@ -439,6 +474,7 @@ namespace BelowTheSurface.Multiplayer
         }
         string FocusedExhibit(Transform eye)
         {
+            if(!ViewingHarbor)return null;
             string label=null;
             float best=1;
             foreach(var island in homesArt.Values)
@@ -463,6 +499,7 @@ namespace BelowTheSurface.Multiplayer
         void HarborArt()
         {
             float time=OceanRenderer.Active.WaveTime;
+            bool visible=ViewingHarbor;
             if(!server)DisplayMoorings();
             foreach(var b in berths.Values)
             {
@@ -474,9 +511,9 @@ namespace BelowTheSurface.Multiplayer
                 if(b.planted)
                 {
                     BuildHome(b);
-                    if(!server && homesArt.TryGetValue(b.id,out var home))ShowHomeMarkers(b,home);
+                    if(visible && homesArt.TryGetValue(b.id,out var home))ShowHomeMarkers(b,home);
                     var a=homesArt[b.id];
-                    if(!server && (b.pilot || Vector3.SqrMagnitude(local.Body.position-b.coast)<10000))
+                    if(visible && (b.pilot || Vector3.SqrMagnitude(local.Body.position-b.coast)<10000))
                     {
                         if(a.nextSwim<=time || a.nextSwim>time+.3f)
                         {
@@ -506,6 +543,7 @@ namespace BelowTheSurface.Multiplayer
             foreach(var id in homesArt.Keys)
                 if(!berths.ContainsKey(id))expiredArt.Add(id);
             foreach(var id in expiredArt){Destroy(homesArt[id].root.gameObject);homesArt.Remove(id);}
+            ShowPlots(visible);
             expiredArt.Clear();
             foreach(var id in stationsArt.Keys)
                 if(!berths.TryGetValue(id,out var b) || b.active==0)expiredArt.Add(id);
