@@ -75,7 +75,8 @@ namespace BelowTheSurface.Ocean
             public Vector3 point;
             public Quaternion rotation;
             public float length;
-            public byte appearance;
+            public ushort appearance;
+            public bool swimming;
         }
 
         private sealed class Fish
@@ -408,7 +409,7 @@ namespace BelowTheSurface.Ocean
             Shader.SetGlobalColor("_StormVeins",Color.clear);
         }
 
-        // Only wild swimmers use these volumes. Loose catches have their own physics and replication.
+        // Wild fish and released catches share the same hull and terrain clearance.
         internal static Vector3 ClearWater(Vector3 point,float length)
         {
             var ocean=OceanRenderer.Active;
@@ -465,12 +466,74 @@ namespace BelowTheSurface.Ocean
             f.body.SetPositionAndRotation(ClearWater(goal,f.length),orientation);
         }
 
-        private void Update()
+        // Keep the original specimen while it escapes. A second pickup or a
+        // predator bite resolves the moving drop ID, never a new wild catch.
+        bool SwimAway(LooseDrop drop,float dt)
+        {
+            drop.age+=dt;
+            var body=drop.body;
+            var start=body.position;
+            if(drop.age>8)
+            {
+                bool nearby=OnlineObservers==null && observer && (observer.position-start).sqrMagnitude<24*24;
+                if(OnlineObservers!=null)
+                    foreach(var eye in OnlineObservers)
+                        if(eye && (eye.position-start).sqrMagnitude<24*24){nearby=true;break;}
+                if(!nearby)return false;
+            }
+
+            float length=DropLength(drop.stack);
+            float pad=Mathf.Max(.19f,length*.32f);
+            float t=drop.age;
+            float phase=t*1.6f+drop.id;
+            float speed=Mathf.Clamp(1.15f+length*.58f,1.35f,3.2f);
+            float burst=Mathf.SmoothStep(0,1,(t-.16f)/.42f)*(1+.72f*Mathf.Clamp01(1-t/3));
+            float stride=speed*burst*dt;
+            var heading=Quaternion.Euler(0,14*Mathf.Sin(phase),0)*drop.course;
+            float surface=WaterHeightSampler.Sample(start).height-pad;
+            float floor=Seafloor.Height(start+heading*(.8f+stride))+pad;
+            if(floor>surface || Physics.SphereCast(start,Mathf.Min(.38f,pad),heading,out _,
+                .52f+stride,Player.BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))
+            {
+                drop.course=Quaternion.Euler(0,drop.id%2==0?90:-90,0)*drop.course;
+                heading=drop.course;
+                stride=0;
+            }
+            // Dip beneath wave troughs at release, then cruise with a gentle rise and fall.
+            heading.y=Mathf.Clamp(.14f*Mathf.Sin(phase*.61f)-.31f*Mathf.Clamp01(1-t/2)
+                +Mathf.Min(0,surface-start.y-.65f)+Mathf.Max(0,floor-start.y+.24f),-.72f,.72f);
+            var rotation=Quaternion.RotateTowards(body.rotation,Quaternion.LookRotation(heading),dt*310);
+            var goal=start+heading.normalized*stride;
+            goal.y=Mathf.Max(Seafloor.Height(goal)+pad,Mathf.Min(goal.y,surface));
+            goal=Boats.DivingBell.Swim(start,goal,.24f+length,stride,ref heading);
+            goal=DeepWater.FreeWater(ClearWater(goal,length),length+.45f);
+            body.SetPositionAndRotation(goal,rotation);
+            return true;
+        }
+
+        private void UpdateDrops(float dt)
         {
             bool animate = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
-            foreach (var drop in drops)
+            for(int i=drops.Count-1;i>=0;i--)
             {
-                if (!drop.body) continue;
+                var drop=drops[i];
+                if (!drop.body) { drops.RemoveAt(i); continue; }
+                if(drop.swimming)
+                {
+                    if(!Replica && !SwimAway(drop,dt))
+                    {
+                        drops.RemoveAt(i);
+                        Destroy(drop.body.gameObject);
+                        continue;
+                    }
+                    if(animate)
+                    {
+                        float stroke=Time.time*11+drop.id;
+                        drop.body.GetChild(0).localRotation=Quaternion.Euler(0,6*Mathf.Sin(stroke),0);
+                        if(drop.tail)drop.tail.localRotation=Quaternion.Euler(0,29*Mathf.Sin(stroke-.85f),0);
+                    }
+                    continue;
+                }
                 if (!Replica)
                 {
                     var safe=DeepWater.FreeWater(drop.body.position,DropLength(drop.stack)+.45f);
@@ -489,6 +552,12 @@ namespace BelowTheSurface.Ocean
                 model.localPosition = Vector3.up * (.06f * beat * beat);
                 model.localRotation = Quaternion.Euler(0, 0, 26f * beat * Mathf.Sin(Time.time * 14f + drop.id));
             }
+        }
+
+        private void Update()
+        {
+            UpdateDrops(Time.deltaTime);
+            bool animate = SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null;
             if (Replica)
             {
                 foreach (var fish in school)
@@ -498,8 +567,6 @@ namespace BelowTheSurface.Ocean
                 }
                 return;
             }
-            for (int i = drops.Count - 1; i >= 0; i--)
-                if (!drops[i].body) drops.RemoveAt(i);
             float time = Time.time;
             var ocean = OceanRenderer.Active;
             float sea = ocean && ocean.Settings ? ocean.Settings.waterLevel : 0;
@@ -775,8 +842,18 @@ namespace BelowTheSurface.Ocean
 
         // Loose catches are separate from the population pool. Keep deck drops in boat space.
         [SerializeField, Min(10)] private float droppedLifetime = 180f;
-        private readonly List<(Transform body, InventorySlot stack, int id)> drops = new();
-        private readonly Dictionary<int, (Transform body, InventorySlot stack)> mirroredDrops = new();
+        sealed class LooseDrop
+        {
+            public Transform body,tail;
+            public InventorySlot stack;
+            public int id;
+            public bool swimming;
+            internal System.Action<PlayerInventory> tagged;
+            public float age;
+            public Vector3 course;
+        }
+        private readonly List<LooseDrop> drops = new();
+        private readonly Dictionary<int, LooseDrop> mirroredDrops = new();
         private readonly HashSet<int> activeDrops = new();
         private readonly List<int> expiredDrops = new();
         private int nextDropId;
@@ -796,7 +873,7 @@ namespace BelowTheSurface.Ocean
             return anchor;
         }
 
-        private Transform CreateCaughtDrop(ItemDefinition species, float length, byte appearance)
+        private Transform CreateCaughtDrop(ItemDefinition species, float length, ushort appearance)
         {
             var anchor = CreateDropBody(species, length);
             if (species.IsFish) CatchAppearance.Apply(anchor.GetChild(0), appearance);
@@ -817,7 +894,7 @@ namespace BelowTheSurface.Ocean
             foreach (var drop in drops)
                 if (drop.body) poses.Add(new DropPose { id = drop.id, species = drop.stack.Item.ItemId,
                     point = drop.body.position, rotation = drop.body.rotation, length = DropLength(drop.stack),
-                    appearance = drop.stack.HeldCatch.Appearance });
+                    appearance = drop.stack.HeldCatch.Appearance, swimming=drop.swimming });
             return poses.ToArray();
         }
 
@@ -835,10 +912,11 @@ namespace BelowTheSurface.Ocean
                 {
                     var body = CreateCaughtDrop(kind, pose.length, pose.appearance);
                     body.SetParent(transform, true);
-                    drop = (body, new InventorySlot(kind, 1, System.Array.Empty<FishCatch>()));
+                    drop = new LooseDrop {body=body, id=pose.id, stack=new InventorySlot(kind, 1, System.Array.Empty<FishCatch>()),
+                        swimming=pose.swimming && kind.IsFish, tail=body.GetChild(0).Find("Tail")};
                     mirroredDrops.Add(pose.id, drop);
                 }
-                drops.Add((drop.body, drop.stack, pose.id));
+                drops.Add(drop);
             }
             var removed = expiredDrops;
             removed.Clear();
@@ -874,19 +952,36 @@ namespace BelowTheSurface.Ocean
             Quaternion rotation = Quaternion.LookRotation(inventory.transform.right);
             if (!swimming)
             {
-                if (Physics.Raycast(point, Vector3.down, out var floor, 3f, Player.BoatTestPlayer.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                if (Physics.Raycast(point, Vector3.down, out var floor, 3f, Player.BoatTestPlayer.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                    && (floor.collider.GetComponentInParent<Boats.BoatPrefab>() || floor.point.y>=WaterHeightSampler.Sample(floor.point).height))
                 {
                     parent = floor.transform;
                     point = floor.point + floor.normal * (.1f * fish.length);
                     rotation = Quaternion.FromToRotation(Vector3.up, floor.normal) * rotation * Quaternion.Euler(0, 0, 90);
                 }
-                else point.y = WaterHeightSampler.Sample(point).height - .18f;
+            }
+            bool release=swimming || parent==transform;
+            if(release)
+            {
+                float surface=WaterHeightSampler.Sample(point).height;
+                float ceiling=surface-Mathf.Max(.28f,fish.length*.32f);
+                point.y=swimming ? Mathf.Min(point.y,ceiling) : ceiling;
             }
             if (Boats.DivingBell.Sheltered(eye.position) || Boats.DivingBell.Intersects(point,fish.length+.45f)) return false;
-            SpawnDrop(new InventorySlot(slot.Item, 1, fish), point, rotation, parent);
+            if(release)point=ClearWater(point,fish.length);
+            var dropped=SpawnDrop(new InventorySlot(slot.Item, 1, fish), point, rotation, parent);
+            if(release)
+            {
+                dropped.swimming=true;
+                dropped.tail=dropped.body.GetChild(0).Find("Tail");
+                // Fan out consecutive releases even when holding the drop key.
+                float turn=Mathf.Sin(dropped.id*2.4f)*32;
+                var away=Vector3.ProjectOnPlane(point-eye.position,Vector3.up);
+                dropped.course=Quaternion.Euler(0,turn,0)*(away.sqrMagnitude>.01f?away.normalized:forward);
+            }
             // Only deliberate, single-item drops out under open sky are bait.
             var ocean=OceanRenderer.Active;
-            if(ocean && raid.id==0 && Time.time>=nextGull && Exposed(point,ocean.Settings.waterLevel))
+            if(!release && ocean && raid.id==0 && Time.time>=nextGull && Exposed(point,ocean.Settings.waterLevel))
             {
                 raid=new Swoop{id=nextDropId,point=point,contact=Time.time+Mathf.Max(4,gullDelay)};
                 nextGull=raid.contact+8;
@@ -927,7 +1022,7 @@ namespace BelowTheSurface.Ocean
             return ValidLength(length) ? length : .45f;
         }
 
-        private void SpawnDrop(InventorySlot stack, Vector3 point, Quaternion rotation, Transform parent)
+        private LooseDrop SpawnDrop(InventorySlot stack, Vector3 point, Quaternion rotation, Transform parent)
         {
             point.y = Mathf.Max(point.y, Seafloor.Height(point) + .16f);
             Vector3 clear=DeepWater.FreeWater(point,DropLength(stack)+.45f);
@@ -935,8 +1030,10 @@ namespace BelowTheSurface.Ocean
             var body = CreateCaughtDrop(stack.Item, DropLength(stack), stack.HeldCatch.Appearance);
             body.SetPositionAndRotation(point, rotation);
             body.SetParent(parent, true);
-            drops.Add((body, stack, ++nextDropId));
+            var drop=new LooseDrop {body=body,stack=stack,id=++nextDropId};
+            drops.Add(drop);
             Destroy(body.gameObject, droppedLifetime);
+            return drop;
         }
 
         // A downward ray from the camera can clip the top of the player's own capsule.
@@ -1022,6 +1119,7 @@ namespace BelowTheSurface.Ocean
             }
             if (stack.IsEmpty)
             {
+                drop.tagged?.Invoke(inventory);
                 lifted = stack.Item;
                 specimen = original;
                 drops.RemoveAt(index);
@@ -1247,12 +1345,16 @@ namespace BelowTheSurface.Ocean
                 if(strike && !Replica){f.dazed=Time.time+3;return "Quick! Scoop again in 3 seconds";}
                 return "Scoop twice in 3 seconds";
             }
-            return UpgradeHint(rank,pump, pump ? diver.Cargo.speedLevel : diver.NetLevel);
+            int owned=pump ? diver.Cargo.speedLevel : diver.NetLevel;
+            return $"{UpgradeWarning(pump)}   ·   {UpgradeHint(rank,pump,owned)}";
         }
+
+        internal static string UpgradeWarning(bool pump) =>
+            pump ? "Requires bigger vacuum" : "Requires bigger net";
 
         internal static string UpgradeHint(int rank,bool pump,int owned)
         {
-            return pump ? $"Need vacuum {rank}   ·   You have {owned}" :
+            return pump ? $"Vacuum power {rank}   ·   You have {owned}" :
                 $"Net {rank-2} for 2 scoops or {rank} for 1   ·   Yours {owned}";
         }
 
@@ -1291,6 +1393,7 @@ namespace BelowTheSurface.Ocean
                 if(Replica || !regional.Active(Time.time) || !diver || diver.Level<modifiers.level) return false;
                 specimen.price=Mathf.RoundToInt(specimen.price*modifiers.reward);
             }
+            specimen.RollMutation(UnityEngine.Random.Range(0,10000));
             bool caught=vacuum ? vacuum.StoreCatch(fish.species,specimen) : inventory.AddSpecimen(fish.species,specimen);
             if (!caught) return false;
             fish.dazed=0;

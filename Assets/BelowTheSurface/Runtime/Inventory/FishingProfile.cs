@@ -42,6 +42,7 @@ namespace BelowTheSurface.Inventory
             public ReefRun reefRun;
             public List<Purchase> purchases=new();
             public int recordPrice,rarest,returnedDepth,deaths;
+            public HarborLog harbor;
             public bool raceStarted;
             public int guide;
             public string guideWorld;
@@ -642,6 +643,8 @@ namespace BelowTheSurface.Inventory
         }
 #endif
         public Action<int, int> OnlineSell { get; set; }
+        internal Action<int,int> OnlineKeep;
+        internal const int HoldSlot=-2;
         public event Action<ItemDefinition> Discovered;
         public event Action Sold;
         public bool AtStation => Near(Station.Market) || Near(Station.Gear) || Near(Station.Storage);
@@ -698,6 +701,7 @@ namespace BelowTheSurface.Inventory
                 data.expedition.voyages = 1;
                 data.reefRun = ReefRun.Open;
             }
+            data.harbor?.Arrange();
             PrepareOrders(saveKey != null && PlayerPrefs.HasKey(saveKey));
             ResetReefPack();
             receivedQuestLedger = false;
@@ -785,7 +789,7 @@ namespace BelowTheSurface.Inventory
             if (site.entry == null || OnlineCargo != null || !CanReach(site.position) ||
                 Suit.tier < site.tier || site.depth > DepthLimit) return null;
             string key = site.Key;
-            if (Surveyed(key)) return null;
+            if (Surveyed(key) || (Ocean.MermaidCourt.IsCastle(site) && !CourtOpen(key))) return null;
             var record = Surveys.Find(s => s.id == site.entry.id);
             var loot = site.entry.Roll(site.loot);
             float factor = loot.saleMultiplier + (record == null ? site.entry.surveyBonus : 0);
@@ -802,6 +806,7 @@ namespace BelowTheSurface.Inventory
             record.depth = site.depth;
             record.lastKey = key;
             record.artifact = loot.artifact;
+            Harbor.treasures++;
             if (saveKey == null) sessionFinds.Add(key);
             else PlayerPrefs.SetInt(saveKey + ".site." + key,1);
             string special=Ocean.MermaidCourt.IsCastle(site) ? CastleSpoils(site,chart)+"  ·  " : "";
@@ -846,6 +851,7 @@ namespace BelowTheSurface.Inventory
                 data.journal.Add(entry);
             }
             entry.caught++;
+            NoteSpecimen(fish);
             data.recordPrice=Math.Max(data.recordPrice,fish.SalePrice);
             data.rarest=Math.Max(data.rarest,Math.Min(3,(int)species.Rarity+(fish.gale?1:0)));
             CountCatch(fish.iced);
@@ -876,8 +882,23 @@ namespace BelowTheSurface.Inventory
                 if (stored > 0) Cargo.revision++;
                 proceeds += Boat.ChilledValue(stored);
             }
+            return FinishSale(proceeds,before - inventory.FishCount - CargoCount);
+        }
+        internal int SellStored(int index)
+        {
+            if(OnlineCargo!=null || !Near(Station.Market) || (uint)index>=Cargo.contents.Count)return 0;
+            var stored=Cargo.contents[index];
+            var item=Boat.Resolve(stored.item);
+            if(!item || !item.IsFish || stored.fish.SalePrice<=0)return 0;
+            int value=Boat.ChilledValue(stored.fish.SalePrice);
+            Cargo.contents.RemoveAt(index);
+            Cargo.revision++;
+            return FinishSale(value,1);
+        }
+        private int FinishSale(int proceeds,int count)
+        {
             if (proceeds <= 0) return 0;
-            CountSales(before - inventory.FishCount - CargoCount, Ocean.OceanRenderer.Gale, Ocean.OceanRenderer.BloodMoon);
+            CountSales(count, Ocean.OceanRenderer.Gale, Ocean.OceanRenderer.BloodMoon);
             Credit(proceeds);
             data.sales++;
             if (data.sales == 1 && data.reefRun == ReefRun.None)

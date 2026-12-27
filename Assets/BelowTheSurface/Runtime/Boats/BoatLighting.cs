@@ -9,6 +9,8 @@ namespace BelowTheSurface.Boats
     internal sealed class BoatLighting : MonoBehaviour
     {
         private BoatPrefab boat;
+        internal readonly DeckPrecipitation Weather = new();
+        private void OnDestroy() => Weather.Dispose();
         private Transform viewer, rig;
         private MaterialPropertyBlock lanternTint;
         private bool wasLit, wasFlooded, deckReady;
@@ -207,10 +209,15 @@ namespace BelowTheSurface.Boats
         private void LateUpdate()
         {
             if (!boat || !viewer) return;
-            if (!rig || tier != boat.HullTier) Refit();
+            if (!rig || tier != boat.HullTier)
+            {
+                Refit();
+                Weather.BindLamps(rig);
+            }
             bool low = OceanRenderer.SceneryQuality == 0;
             float distance = (viewer.position-transform.position).sqrMagnitude;
             bool near = distance < (low ? 900 : 3600);
+            Weather.Tick(boat,viewer.position,near);
             bool lit = boat.Storage.deckLit;
             if (!deckReady || lit != wasLit || wasFlooded != boat.Storage.floodLit)
             {

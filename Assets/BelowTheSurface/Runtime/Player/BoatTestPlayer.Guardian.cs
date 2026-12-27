@@ -59,6 +59,7 @@ namespace BelowTheSurface.Player
                 var next=LimitCast(from,step,pressure.SeaLevel,pressure.DepthLimit,controller.height);
                 next=Seafloor.SwimMotion(from,next,controller.height);
                 next=Boats.DivingBell.Passage(from,next,CabinSeat);
+                next=MermaidCourt.Passage(pressure,from,next);
                 if(!float.IsFinite(next.sqrMagnitude) || next.sqrMagnitude>.24f*.24f ||
                     Boats.DivingBell.Sheltered(from+next+Vector3.up))break;
                 controller.Move(LimitCast(from,next,pressure.SeaLevel,pressure.DepthLimit,controller.height));

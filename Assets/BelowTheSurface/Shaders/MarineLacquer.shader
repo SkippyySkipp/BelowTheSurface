@@ -36,6 +36,7 @@ Shader "BelowTheSurface/Marine Lacquer"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "DiveBeams.hlsl"
+            #include "BoatWeather.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
@@ -306,6 +307,23 @@ Shader "BelowTheSurface/Marine Lacquer"
                         lit+=(_Signal.rgb+.018)*bounce*(.41+.65*ao);
                     }
 
+                }
+                if (_BTS_BoatWeather.x+_BTS_BoatWeather.y>0)
+                {
+                    // All working decks are at .06, with raised steps up to .41 on the skiffs.
+                    // Use the boat's own up axis so waves cannot sweep snow across the planks.
+                    half up=TransformWorldToObjectNormal(normalize(i.normal)).y;
+                    half clearHeight=_Fleet>.5 ? .28 : .42;
+                    half ledge=smoothstep(clearHeight,clearHeight+.105,i.local.y);
+                    // The two narrow hemp strips also cover the anchor line and the bow coil.
+                    if (i.uv.y>.566 && i.uv.y<.654)
+                    {
+                        ledge=1;
+                        up=saturate(up+.14);
+                    }
+                    half3 lightTint=(diffuse+half3(.035,.052,.072))*(.48+.52*ao);
+                    half4 coat=DeckCoating(i.local,i.world,n,up,ledge,lightTint);
+                    lit=lerp(lit,coat.rgb,coat.a);
                 }
                 // Gentle roll-off protects ivory panels in clear noon sun.
                 lit/=1+.23*max(0,lit-.562);

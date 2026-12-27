@@ -233,6 +233,8 @@ namespace BelowTheSurface.Multiplayer
             // Show the winch at the same buffered instant as the guest's hull.
             crew.playbackAnchor = Mathf.Lerp(from.anchorDown,to.anchorDown,t);
             if (crew.controller && crew.controller.enabled) return;
+            // A harbor transfer is instantaneous. Never interpolate through the intervening reefs.
+            if((to.boatPoint-from.boatPoint).sqrMagnitude>12*12)t=1;
             crew.hull.position = Vector3.Lerp(from.boatPoint, to.boatPoint, t);
             crew.hull.rotation = Quaternion.Slerp(from.boatRotation, to.boatRotation, t);
         }

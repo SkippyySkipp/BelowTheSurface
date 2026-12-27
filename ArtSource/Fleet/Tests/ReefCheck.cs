@@ -39,6 +39,15 @@ public class ReefCheck : MonoBehaviour
     IEnumerator Start()
     {
         for(int n=0;n<12;n++)yield return null;
+        var rig=FindAnyObjectByType<BoatTestPlayer>().GetComponent<DiveInteraction>();
+        var motor=rig.GetComponent<BoatTestPlayer>();
+        for(int n=0;n<160 && rig.PierAction==null;n++)
+        {
+            motor.StepNetworkInput(Vector2.up,0,180,7,false,1f/30);
+            Call(FindAnyObjectByType<CoopSession>(),"DisplayHarbor");
+        }
+        rig.SetSail?.Invoke();
+        for(int n=0;n<15;n++)yield return null;
         try { Exercise(); Debug.Log("REEF PASS"); EditorApplication.Exit(0); }
         catch(System.Exception ex) { Debug.LogError("REEF FAIL "+ex); EditorApplication.Exit(1); }
     }
@@ -199,10 +208,13 @@ public class ReefCheck : MonoBehaviour
         model=visuals.CarriedModel;
         Check(Fits(5.4f,true),"maximum-size procedural fish retains its scale and both contacts");
 
+        storm.mutation=7;
+        storm.scarred=true;
+        Check(storm.Appearance>255,"rare markings use the extended appearance field");
         var world=new WorldState {boatRotation=Quaternion.identity,
             dive=new CoopSession.DiveState{pearls=System.Array.Empty<Vector3>()},
             fish=System.Array.Empty<FishSchool.FishPose>(),drops=new[]{new FishSchool.DropPose{id=1,species=fish.ItemId,
-                rotation=Quaternion.identity,length=storm.length,appearance=storm.Appearance}},
+                rotation=Quaternion.identity,length=storm.length,appearance=storm.Appearance,swimming=true}},
             divers=new[]{new DiverPose{id=1,heldItem=giant.ItemId,heldLength=bag.SelectedSlot.HeldLength,
                 heldAppearance=storm.Appearance,intake=fish.ItemId,intakeLength=.64f,intakeAppearance=FishCatch.IceFlag}}};
         var bytes=SteamWorld.Encode(world);
@@ -214,6 +226,7 @@ public class ReefCheck : MonoBehaviour
                 "independent held and caught sizes survive replication");
             Check(state.divers[0].heldAppearance==storm.Appearance && state.divers[0].intakeAppearance==FishCatch.IceFlag &&
                 state.drops[0].appearance==storm.Appearance,"held, lifted and dropped weather survives replication");
+            Check(state.drops[0].swimming,"released swimmer flag survives replication");
             state.divers[0].heldLength=float.NaN;
             Check(!state.HasValidGeometry(),"invalid hand scale rejected");
         }
@@ -305,15 +318,49 @@ public class ReefCheck : MonoBehaviour
         Check(Read(simpleCard,"weatherCopy")==null,"first quest has no bonus card");
         Check(((string)Read(simpleCard,"copy")).StartsWith("Go back to your boat."),"clear return instruction");
         Move(guest,true);
-        var big=school.SpeciesAt(heavyIndex);
         var interaction=guest.GetComponent<DiveInteraction>();
         var eye=(Transform)Read(interaction,"eye");
-        var mark=(Transform)Read(((IList)Read(school,"school"))[heavyIndex],"body");
-        guest.transform.position += mark.position + Vector3.up*1.4f - eye.position;
-        eye.LookAt(mark);
+        // A spawned broadback can be behind reef geometry. Establish a clear shot
+        // before filling the vacuum, since the full prompt bypasses targeting.
+        var liveSchool=(IList)Read(school,"school");
+        Transform mark=null;
+        int firstHeavy=heavyIndex;
+        heavyIndex=-1;
+        for(int n=firstHeavy;n<liveSchool.Count;n++)
+        {
+            mark=(Transform)Read(liveSchool[n],"body");
+            if(!mark || !mark.gameObject.activeInHierarchy || school.SpeciesAt(n).SpeciesNumber!=0 || !school.BroadbackAt(n)) continue;
+            guest.transform.position += mark.position + Vector3.up*1.4f - eye.position;
+            eye.LookAt(mark);
+            if(school.FindTarget(eye,2.2f,.9f,guest)!=n) continue;
+            heavyIndex=n;
+            break;
+        }
+        Check(heavyIndex>=0,"guest can target a live heavy fish through clear water");
+        var big=school.SpeciesAt(heavyIndex);
         if(!b.NetEquipped)
             for(int n=0;n<b.Slots.Count;n++) if(b.Slots[n].Item?.IsNet==true){b.ToggleSlot(n);break;}
         Check(b.NetEquipped && guest.GetComponent<PlayerVitals>().HeadUnderwater,"guest net ready");
+        var heldCount=guest.Cargo.legacyCount;
+        int netKey=b.SelectedIndex;
+        bool ownedVacuum=guest.HasVacuum, hadVacuum=guest.VacuumTaken;
+        guest.SetGear(guest.TankLevel,true);
+        guest.VacuumTaken=true;
+        b.ToggleSlot(netKey);
+        guest.Cargo.legacyCount=guest.VacuumLimit;
+        var promptText=(UnityEngine.UI.Text)Read(interaction,"prompt");
+        Call(interaction,"LateUpdate");
+        var promptPanel=promptText.transform.parent.gameObject;
+        Check(guest.UsingVacuum && promptPanel.activeSelf && promptText.text=="Vacuum full" && interaction.AimedTarget==0,
+            "vacuum capacity takes priority over the hold action");
+        guest.Cargo.legacyCount=heldCount;
+        Call(interaction,"LateUpdate");
+        Check(guest.VacuumCount<guest.VacuumLimit && promptPanel.activeSelf && interaction.AimedTarget==heavyIndex+1 &&
+            promptText.text.Contains("Vacuum ") && promptText.text.Contains("Hold "),
+            $"vacuum prompt returns after emptying, visible={promptPanel.activeSelf} target={interaction.AimedTarget} count={guest.VacuumCount} text={promptText.text}");
+        b.ToggleSlot(netKey);
+        guest.VacuumTaken=hadVacuum;
+        guest.SetGear(guest.TankLevel,ownedVacuum);
         var result=interaction.ExecuteNetworkAction(false,false,heavyIndex+1,school.TargetSpecies(heavyIndex));
         Check(result!=null && result.Contains("Heavy"),"server validates aim and nets live heavy: "+result);
         Check(!school.Catch(heavyIndex,a),"second diver cannot double catch");
@@ -640,9 +687,61 @@ public class ReefCheck : MonoBehaviour
         sea.ClimateOverrides=66;
         Call(env,"LateUpdate");
         Check(RenderSettings.fogColor==normalFog,"thaw restores water palette");
+        weatherEye.position=owner.Boat.transform.position+Vector3.up*4;
+        Call(env,"LateUpdate");
+        var weatherSun=(Light)Read(env,"sun");
+        float clearSun=weatherSun.intensity;
+        Check(Shader.GetGlobalFloat("_BTS_SnowCloud")==0,"summer sky is clear of snow clouds");
+        sea.ClimateOverrides=68;
+        Call(env,"LateUpdate");
+        Check(Shader.GetGlobalFloat("_BTS_SnowCloud")==1 && weatherSun.intensity<clearSun*.6f,
+            "snow clouds soften direct light at the surface");
+        bool preceding=false,following=false,inSnow=false,covered=true;
+        for(int tick=0;tick<4000;tick++)
+        {
+            var climate=new PelagicClimate(17,tick,0,900);
+            if(climate.winter>.01f)
+            {
+                inSnow=true;
+                covered &= climate.snowCloud==1;
+            }
+            else if(climate.snowCloud>0 && climate.snowCloud<1)
+            {
+                if(inSnow)following=true;
+                else preceding=true;
+            }
+        }
+        Check(preceding && inSnow && covered && following,"clouds roll in before natural snowfall and clear after it");
         weatherEye.position=originalEye;
         sea.ClimateOverrides=4;
         Call(sea,"LateUpdate");
+        Check(Resources.Load<Shader>("DeckGlaze").isSupported,"deck fitting shader available");
+        sea.UpdateBoatWeather(0,0,60);
+        sea.UpdateBoatWeather(1,0,3);
+        Check(sea.RailIce==0,"light snowfall leaves rails free of ice");
+        Check(sea.DeckWeather.x>0 && sea.DeckWeather.x<.5f && sea.DeckWeather.z==0,
+            "snow builds up gradually without rain splashes");
+        sea.UpdateBoatWeather(1,0,15);
+        Check(sea.RailIce==1,"heavy snow freezes rails");
+        Check(Resources.Load<Shader>("RailIce").isSupported,"rail ice shader available");
+        for(int tier=1;tier<=BelowTheSurface.Boats.BoatPrefab.HullCount;tier++)
+        {
+            var ice=BelowTheSurface.Boats.BoatPrefab.FreezeRails(tier);
+            Check(ice.vertexCount>100 && ice.bounds.min.x<-.5f && ice.bounds.max.x>.5f &&
+                ice.bounds.min.z< -1 && ice.bounds.max.z>1,"ice along both rails on tier "+tier);
+            Destroy(ice);
+        }
+        Check(sea.DeckWeather.x==1 && sea.DeckWeather.w==sea.Settings.waterLevel,
+            "full snow cover uses the current sea level");
+        sea.UpdateBoatWeather(0,1,5);
+        Check(sea.RailIce==0,"rain melts rail ice");
+        Check(sea.DeckWeather.x==0 && sea.DeckWeather.y==1 && sea.DeckWeather.z==1,
+            "rain washes away snow and soaks the hull");
+        sea.UpdateBoatWeather(0,0,2);
+        Check(sea.DeckWeather.y>0 && sea.DeckWeather.y<1 && sea.DeckWeather.z==0,
+            "splashes stop before the boat dries");
+        sea.UpdateBoatWeather(0,0,30);
+        Check(sea.DeckWeather.y==0,"dry boat clears wet finish");
         Check(!System.Array.Exists(Resources.FindObjectsOfTypeAll<Mesh>(), mesh=>mesh.name=="Broken blue ice"),
             "snow creates no ice chunks around hulls");
         Check(!GameObject.Find("Winter archipelago") && !GameObject.Find("Winter floe"),"winter surface stays open");
@@ -655,6 +754,121 @@ public class ReefCheck : MonoBehaviour
         RenderIce(fish,0);
         RenderIce(PelagicCatalog.All[1],1);
         CheckFishGrip(a,fish);
+        var diver=Read(session,"local");
+        Check((bool)Call(session,"InitGrounds"),"guardian sites ready");
+        var sites=(LegendGrounds[])Read(session,"grounds");
+        for(int i=0;i<sites.Length;i++)
+        {
+            var high=sites[i].center;
+            high.y=sea.Settings.waterLevel-1.6f;
+            Set(diver,"zone",i);
+            Set(diver,"suspicion",1f);
+            Check((int)Call(session,"HuntZone",diver,high)==i &&
+                (int)Call(session,"HuntZone",diver,high+Vector3.right*38)!=i,
+                "upward pursuit stays within the lateral territory of "+sites[i].hunt.name);
+            Set(diver,"suspicion",0f);
+            if(i==0 || high.y-sites[i].center.y>36)
+                Check((int)Call(session,"HuntZone",diver,high)!=i,"no new detection from far above "+sites[i].hunt.name);
+        }
+        CheckFloatingSupplies(session,owner);
+        CheckRelease(owner,fish);
+    }
+
+    static void CheckRelease(FishingProfile profile,ItemDefinition fish)
+    {
+        var school=FindAnyObjectByType<FishSchool>();
+        var bag=profile.GetComponent<PlayerInventory>();
+        var eye=new GameObject("Release test").transform;
+        var origin=profile.Boat.transform.position+Vector3.right*14;
+        origin.y=profile.SeaLevel-3;
+        eye.SetPositionAndRotation(origin,Quaternion.LookRotation(Vector3.right));
+        var catchData=new FishCatch(fish,.88f,8){iced=true};
+        void Stock()=>bag.ApplyNetworkSlots(new[]{new InventorySlot(fish,1,catchData)},0);
+        Stock();
+        int total=profile.TotalCaught;
+        Check(school.Drop(bag,eye,true) && bag.FishCount==0,"release one fish underwater");
+        var first=school.CaptureDrops()[^1];
+        Check(first.swimming && first.appearance==catchData.Appearance && first.length==catchData.length,"swimming release keeps catch identity");
+        for(int i=0;i<8;i++)Call(school,"UpdateDrops",1f/30);
+        Check(school.FindDrop(eye,3,.7f,out int loose,profile,first.id)==fish && school.PickUp(loose,bag) &&
+            bag.Slots[0].HeldCatch.Appearance==catchData.Appearance && profile.TotalCaught==total,"immediate recovery without duplicate credit");
+        Stock();
+        Check(school.Drop(bag,eye,true),"repeat release");
+        first=school.CaptureDrops()[^1];
+        for(int i=0;i<90;i++)Call(school,"UpdateDrops",1f/30);
+        var last=school.CaptureDrops()[^1];
+        Check(last.id==first.id && last.point.x-first.point.x>3 && last.point.y<profile.SeaLevel &&
+            last.point.y>Seafloor.Height(last.point),"fish swims away below surface and above seabed");
+        Check(!school.FindDrop(eye,3,.7f,out _,profile,first.id),"escaped fish leaves pickup range");
+        Check(school.Meal(last.id,out var meal) && meal==last.point && school.Meal(last.id,out _,true),
+            "predators track released fish by moving id");
+        Stock();
+        eye.position=origin+Vector3.up*4;
+        Check(school.Drop(bag,eye,false) && school.CaptureDrops()[^1].swimming,"overboard fish swims");
+        Stock();
+        eye.position=profile.Boat.transform.TransformPoint(0,1.5f,0)-bag.transform.forward*.8f;
+        Physics.SyncTransforms();
+        Check(school.Drop(bag,eye,false) && !school.CaptureDrops()[^1].swimming,"deck fish stays aboard");
+        Destroy(eye.gameObject);
+    }
+
+    static void CheckFloatingSupplies(CoopSession session,FishingProfile profile)
+    {
+        var catalog=OceanEvents.Load();
+        var def=catalog.Find("jet");
+        Check(def.supplies && !catalog.Find("salvage").supplies && !catalog.Find("crystal").supplies,
+            "only drifting supplies roll for loot");
+        var save="supply-"+System.Guid.NewGuid().ToString("N");
+        profile.Load(save);
+        var motor=profile.GetComponent<BoatTestPlayer>();
+        var air=profile.GetComponent<PlayerVitals>();
+        var pack=profile.GetComponent<PlayerInventory>();
+        int coins=def.Value(0);
+        var money=profile.Balance;
+        float low=air.MaximumOxygen*.2f;
+        air.ApplyNetworkState(low,4);
+        for(int roll=0;roll<3;roll++)
+            Check(profile.SupplyCrate(roll,coins)=="Empty supply crate" && profile.Balance==money &&
+                profile.Kits==0 && air.Oxygen==low,"empty crate face "+roll);
+        profile.SupplyCrate(3,coins);
+        bool carried=false;
+        foreach(var slot in pack.Slots)if(slot.Item && slot.Item.KitTier==0 && slot.Quantity==1)carried=true;
+        Check(carried && profile.Kits==1,"kit goes to pouch and inventory");
+        profile.SupplyCrate(4,coins);
+        Check(Mathf.Approximately(air.OxygenNormalized,.55f),"crate restores 35 percent of tank capacity");
+        profile.SupplyCrate(5,coins);
+        Check(profile.Balance==money+coins,"cash uses local cargo value");
+        profile.Load(save);
+        Check(profile.Kits==1 && profile.Balance==money+coins,"crate kit and cash survive reload");
+        profile.SupplyCrate(3,coins);
+        profile.SupplyCrate(3,coins);
+        air.ApplyNetworkState(.94f*air.MaximumOxygen,4);
+        profile.SupplyCrate(4,coins);
+        Check(air.Oxygen==air.MaximumOxygen,"oxygen caps at full");
+        profile.SupplyCrate(4,coins);
+        Check(profile.Kits==2 && profile.Balance==money+3*coins,"full pouch and tank pay cash instead");
+        var center=profile.Boat.transform.position+Vector3.right*14;
+        center.y=profile.SeaLevel-4;
+        var e=new OceanEvent {id=def.id,serial=8,seconds=86,start=Time.time,center=center,sites=new[]{center}};
+        var spot=e.Site(0,def,Time.time);
+        var echo=JsonUtility.FromJson<OceanEvent>(JsonUtility.ToJson(e));
+        Check(e.Current(center,def).magnitude>0 && echo.DiverCurrent(center,def)==Vector3.zero &&
+            Vector3.Distance(spot,e.Site(0,def,Time.time+1))>.1f,"crate drifts without pushing a replica");
+        motor.transform.position+=spot+Vector3.up*1.5f-motor.View.position;
+        motor.SetNetworkState(true,false,.1f);
+        motor.View.LookAt(spot);
+        air.ApplyNetworkState(air.MaximumOxygen,4);
+        Physics.SyncTransforms();
+        Set(session,"tide",e);
+        Call(session,"SimulateTides");
+        Check(motor.Current==Vector3.zero,"host has no supply current");
+        var d=Read(session,"local");
+        Call(session,"TryDiveAction",1,d,e.Token(0)+16);
+        Check(((OceanEvent)Read(session,"tide")).Available(0),"stale token cannot consume crate");
+        Call(session,"TryDiveAction",1,d,e.Token(0));
+        money=profile.Balance;
+        Call(session,"TryDiveAction",1,d,e.Token(0));
+        Check(!((OceanEvent)Read(session,"tide")).Available(0) && profile.Balance==money,"host consumes each crate once");
     }
 }
 #endif

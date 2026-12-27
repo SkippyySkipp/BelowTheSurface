@@ -1,0 +1,71 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="../LanternWatchStyles.uss"/>
+    <Style src="../BoatStations.uss"/>
+    <Style src="Log.uss"/>
+    <ui:VisualElement name="harbor" class="stations">
+        <ui:VisualElement name="shade" class="shade"/>
+        <!-- Same mast, preview, action rail and page controls as the boat outfitter. -->
+        <ui:VisualElement name="house-shop" class="sheet">
+            <ui:VisualElement class="mast">
+                <ui:VisualElement class="stat left-stat">
+                    <ui:Label text="HOUSE LEVEL" class="key"/>
+                    <ui:Label name="house-level" class="number"/>
+                </ui:VisualElement>
+                <ui:Label name="section-title" class="title"/>
+                <ui:VisualElement class="rule"/>
+                <ui:VisualElement class="stat right-stat">
+                    <ui:Label text="MONEY" class="key"/>
+                    <ui:Label name="house-money" class="number"/>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement name="house-tabs" class="strip">
+                <ui:Button name="house-start" text="House upgrades" class="action active"/>
+                <ui:Button name="house-fish" text="Fish collection" class="action"/>
+                <ui:Button name="house-decor" text="Visits &amp; decor" class="action"/>
+                <ui:Button name="house-ships" text="Shipwright" class="action"/>
+            </ui:VisualElement>
+            <ui:VisualElement name="harbor-tabs" class="strip"/>
+            <ui:VisualElement class="body">
+                <ui:VisualElement name="desk-sheet">
+                    <ui:Button name="desk-fish" class="desk-choice">
+                        <ui:VisualElement name="desk-aquarium" class="desk-scene" picking-mode="Ignore"/>
+                        <ui:Label name="desk-add" text="Add fish" class="desk-verb" picking-mode="Ignore"/>
+                        <ui:Label name="desk-count" class="desk-detail" picking-mode="Ignore"/>
+                    </ui:Button>
+                    <ui:Button name="desk-plans" class="desk-choice">
+                        <ui:VisualElement name="desk-house" class="desk-scene" picking-mode="Ignore"/>
+                        <ui:Label name="desk-upgrade" class="desk-verb" picking-mode="Ignore"/>
+                        <ui:Label name="desk-price" class="desk-detail" picking-mode="Ignore"/>
+                    </ui:Button>
+                </ui:VisualElement>
+                <ui:VisualElement name="directory">
+                    <ui:VisualElement name="collection-tools"/>
+                    <ui:VisualElement name="entries"/>
+                </ui:VisualElement>
+                <ui:VisualElement name="preview">
+                    <ui:Image name="portrait"/>
+                    <ui:VisualElement class="specs">
+                        <ui:Label name="equipped"/>
+                        <ui:Label name="product"/>
+                        <ui:Label name="description"/>
+                        <ui:VisualElement name="purchase-actions">
+                            <ui:Button name="cancel-plan" text="Cancel" class="action"/>
+                            <ui:Button name="purchase" class="action"/>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="controls">
+                <ui:Button name="close" text="Close" class="action"/>
+                <ui:VisualElement name="pages">
+                    <ui:Button name="prev" text="Previous" class="action"/>
+                    <ui:Label name="page"/>
+                    <ui:Button name="next" text="Next" class="action"/>
+                </ui:VisualElement>
+                <ui:Button name="house-back" text="Back to desk" class="action"/>
+                <ui:Button name="travel" class="action"/>
+            </ui:VisualElement>
+            <ui:Label name="note"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

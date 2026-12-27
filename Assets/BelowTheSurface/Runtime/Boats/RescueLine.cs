@@ -30,6 +30,7 @@ namespace BelowTheSurface.Boats
         readonly Vector2[] circle = new Vector2[Stride];
         readonly Mesh mesh;
         readonly MeshRenderer line;
+        internal Transform LineTransform => line.transform;
         readonly Material braid;
         Transform snap;
         int grade = -1;
@@ -82,6 +83,18 @@ namespace BelowTheSurface.Boats
             if (clipped && !snap)
                 snap = Object.Instantiate(TackleCatalog.Current.snaps[grade].model, line.transform, false).transform;
             if (snap && snap.gameObject.activeSelf != clipped) snap.gameObject.SetActive(clipped);
+        }
+
+        internal void Moor(BoatPrefab boat,Vector3 post,Vector3 cleat)
+        {
+            Begin(boat,false);
+            radius=.036f;
+            for(int i=0;i<=16;i++)
+            {
+                float t=i/16f;
+                Add(Vector3.Lerp(post,cleat,t)-Vector3.up*(.58f*t*(1-t)));
+            }
+            Draw(Vector3.up);
         }
 
         public void Hide()

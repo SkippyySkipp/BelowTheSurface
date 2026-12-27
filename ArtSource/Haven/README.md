@@ -1,0 +1,85 @@
+# Saltglass Harbor
+
+[The lodge from the work pier](Review/HarborSaltglass.png) · [Evening with the starter boat](Review/HarborVerandaNight.png) · [Looking out in snow](Review/HarborSnowWindow.png) · [Looking out in rain](Review/HarborRainWindow.png)
+
+Two curved settees wrap around the compass in the middle of the lodge. Walk between them to reach the main fish gallery. The small coral aquarium sits against the left wall as you enter. It is decorative and does not consume a catch slot. The captain’s table fits beside the rod rack. The optional annex leaves a walkway along each side of the seating.
+
+[Starter lodge](Review/HarborStarter.png) · [Curved seating](Review/HarborSeating.png) · [Left wall](Review/HarborCabinet.png) · [Fully upgraded](Review/HarborSalon.png)
+
+Rain and snow stay outside the timber roof and side awnings. The exposed pier still receives weather when viewed from the lodge.
+
+The pier [faces the sailing route](Review/House1Sailing.png). The [back of the lodge](Review/House1Back.png) has arched windows, a compass and a planted shoreline. Each session starts outside the lodge facing the water. Walk to the last two metres of the pier next to the fishing boat. Press **E** to **Set Sail**, or use the travel button in the **K** menu at the same spot. The host checks your position. The voyage resumes on deck at the previous ocean position with the anchor down. Normal suit and anchor rules apply.
+
+Choose **K → Return to Harbor** from your own boat. If you are swimming, board first. Raise any deployed diving bell before returning. The actual fishing hull returns to the pier with its current upgrades and fittings. The radio-controlled collectible has a separate berth on the side of the island.
+
+Tidefin and Crownfin use the original side berth. Work-deck boats add a T-shaped platform. Hull length determines its width, and beam determines how far it extends into the water. Walk between the two outer mooring lines to board. The platform remains while the boat is at sea and grows automatically with upgrades.
+
+[First work deck](Review/HarborWharf3.png) · [Icebreaker](Review/HarborWharf13.png) · [Largest berth](Review/HarborWharf18.png) · [View from shore](Review/HarborApproach18.png)
+
+A shared boat stays at sea until the last active crewmate returns. At the end of the pier, **Join Crew** boards a boat already at sea. If the boat is tied up at another crewmate’s lodge, **Go to Crew Pier** takes you to their harbor. Walk out to the boat there to depart. In Cooperative, choose **Visits & decor → Visit homes** to visit a friend. If the island owner disconnects, you return to your own lodge.
+
+[Starting view](Review/HarborSpawn.png) · [Moored boat](Review/HarborPier.png) · [Night mooring](Review/HarborPierNight.png) · [From the pier](Review/HarborWalk.png) · [Travel menu](Review/HarborLog.png) · [Daylight](Review/HarborRoom.png) · [After dark](Review/HarborRoomNight.png) · [From the water](Review/HarborCoast.png) · [Lounge](Review/HarborLounge.png) · [Pier](Review/HarborLanding.png) · [Radio helm](Review/HarborHelm.png)
+
+The starting view shows the first-person camera on a fresh save without the HUD overlay. The other Unity captures use a test save with upgrades, trophies and sample fish already unlocked. The detached gallery cameras hide the first-person arms.
+
+## Upgrading the house
+
+Turn left just inside the front door. Walk up to the [desk with the open book and miniature lodge](Review/House1UpgradeSpot.png) and press **E**. Choose [Upgrade house](Review/HouseDeskOptions.png), review the price and tank capacity, then select **Confirm**. The desk stays in the same corner in all [four houses](Housing.md). Press **K** inside your house for the [same plans](Review/House2Plans.png). Use **Previous** and **Next** to compare house levels. The preview, price, tank capacity and purchase button all fit on one screen.
+
+The [desk](Review/HouseDeskOptions.png), **K** and the aquariums all open the same menu. Choose a section at the top to see its listings below. Your house level and money stay in view. **Previous** and **Next** appear when there is more than one page. Switching sections keeps your house preview and cancels any pending purchase confirmation. If you started at the desk, **Back to desk** returns to its two shortcuts.
+
+## Building a collection
+
+1. At the fish market, choose **Keep** for one fish or **Keep All** for the backpack and boat, including vacuum catches on later pages. This sends the actual catches home and pays no money. **Sell All** skips kept and displayed fish. Up to 100 fish can wait in the collection outside the tanks. Any overflow stays aboard.
+2. Stand by the [open book](Review/House1Book.png) at the [right end of the main aquarium](Review/House1Aquarium.png) and press **E** to manage **All tanks**. You can also choose **Add fish** at the harbor desk. Choose a particular tank with the tank selector, or press **E** beside that aquarium. **K → Fish collection** also opens the collection. **Add all** fills open slots with kept catches first, then one journal display for each missing species. When every tank is full, choose **Manage fish** at the desk to free a slot. The starter tank holds six fish. The reef annex adds two more tanks of six.
+3. **Kept** lists real catches. Use **Add to tank** or **Take back** to return a fish to your pack. Equip a fish to display it directly. **Unlocked** lists species in your journal, even those you have already sold. Their display copies cannot be sold or taken into inventory.
+4. **In tanks** shows the collection by aquarium. **Take back** returns a real catch to your pack when you have space. **Remove** clears a journal display and keeps the species unlocked.
+
+- **Fish collection → Tagging** shows discovered markings and the active transmitter. Wild catches can be albino, melanistic, golden, bioluminescent, crystal, spectral or celestial. The game records weather and markings separately. Displaying, retrieving and releasing fish preserve these traits.
+- **Tag & release** — Equip a fish underwater. Use **Fish collection → Kept** to release it with your one transmitter. Dive elsewhere after at least three minutes, over 25 m from where you released it. A tagged fish can resurface near you or a crewmate. Elapsed time determines growth and possible scarring. There is no background simulation while everyone is away.
+- [**Visits & decor**](Review/HouseMenuDecor.png) — Buy a lighthouse, garden, pier lighting, extra tanks and a captain’s table. These are separate from house levels. The annex is for the starter lodge only. The gallery displays the guardian crests, shell trophies and cup you earn.
+- [**Shipwright**](Review/HouseMenuFleet.png) — Choose a hull finish and figurehead. Collect the Clipper, Corsair, Survey, Icebow and Nautilus. Launch the selected model by radio from your island. Use WASD to maneuver within 108 m of home, Ctrl to dive and Space to rise in the Nautilus, and K to recall. Your diver stays on shore.
+
+## Returning after the story
+
+- **Uncharted Waters** opens after story completion or the last suit. Draw a chart on deck and follow bearings to three caches at existing ocean landmarks placed along a new route. Swim within 2.8 m and look at each chest. Collect seven transmissions to reveal a fourth stop.
+- **Guardian trials** unlock through each guardian’s relic hunt. Start within 55 m of the lair, then recover five seals in 180 seconds. A clean run earns flawless credit. Permanent relic progress stays separate.
+- **Ocean events** rotate with time and weather. Read the live task in the log. Certain signals also lead to a chest. A first completion earns a bounty and trophy.
+- **Harbor Cup** runs for 10 minutes, or 30 for earnings. The host starts a round for the divers currently present. Weekly picks and win counts rotate. Tied leaders with a positive score share the win.
+- **Titles** track discoveries, catches, charts, flawless runs and cups. Equip an earned title to display it on the island list and scoreboard.
+
+Harbor progress uses voyage saves. Active charts, trials, visits, radio controls and cups run in the current session. Other people can visit while the host is playing. There is no persistent public world or global leaderboard. Competitive keeps harbor trials, bounties and collector vessels separate from the race.
+
+## Competitive houses
+
+Everyone has a [named home and a private boat](Review/House1Neighbors.png). From the front door, walk toward your boat and turn onto the [bridge](Review/House1PierView.png) at the opening between the posts. Walk through any connected lodge to see its furniture, trophies and fish. **K → Visits & decor** lists each owner, house level and fish count. Choose **Go home** to return to your own house or walk back. Set sail from your own pier.
+
+The host picks a new layout each time a Competitive session starts. Look for [a lighthouse on a rocky island](Review/House1OldLight.png), leaning palms and a [half-sunken hull](Review/House1Breakwater.png) on the way across. The same channel can look [like this](Review/House1Crossing.png) or [like this](Review/House1Alternate.png) on different voyages. Joining mid-session preserves the host’s layout.
+
+Each player spends their own voyage money on home upgrades and decor. Only the owner can use the desk or edit displays. An upgrade brings people inside to the new entrance. If an owner leaves, their visitors return home and the remaining piers connect across the gap. No extra server is needed.
+
+## Art and verification
+
+From the project root, rebuild the auxiliary 2048 px atlas and then the Blender scene and exports.
+
+```powershell
+python ArtSource/Discoveries/patina.py --haven
+& 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe' --background --factory-startup --python-exit-code 1 --python ArtSource/Haven/harbor.py
+```
+
+Use `-- --lectern` to export the illustrated fish book, oak pedestal and lamp. See [Harbor homes](Housing.md#source-and-integration) for the desk, preview atlas, in-game menu checks and model workflow.
+
+Use `-- --crossing` to rebuild the [channel models](headlands.py) and their baked lighting. The runtime uses `CoopSession.HarborLinks.cs` for the bridge decks, rope gates, owner labels and scenery. The host includes the layout seed in each harbor card. Each gap uses its physical position in the row, keeping the same scenery across disconnects. The channel models share the Saltglass material, fleet UV atlas and island relief textures.
+
+Use `-- --lodge` to export just the waterfront, lodge and lamp positions. Use `-- --scene` to update those game assets and rebuild the full Blender file while keeping unrelated game exports untouched. The Blender scene is an asset library. Unity places the pieces, applies the game shaders, adds lights and glass, and animates displayed fish.
+
+Add `-- --pier` to the Blender command to rebuild only the four work pier modules. The full build also includes them in the Blender file. The host shares deck dimensions with guests. The deck collision surface, rail positions, lamps, boat and boarding zone all use that footprint.
+
+The Cove and Gallery meshes use the Saltglass shader with the fleet’s Tidefin color and normal maps, the additional harbor pigment and relief maps, and the fleet corner occlusion pass. Keep the fleet assets available. UV0 carries atlas coordinates, UV1 carries the surface index and variation, and UV2 carries the lantern bounce from `bake_lodge.py`. The upholstery in `salon.py` uses UV1 surface codes 16 through 19. Keep the left window cabinet in `lodge.py` aligned with CoralCentre in `CoopSession.HarborArt.cs`. Leave automatic lightmap UV generation off. The lantern centres in `Lanterns.json` drive a single depth-tested glow mesh per island. Other harbor pieces retain their existing fleet materials. Aquarium panes use the Glazing shader.
+
+The roof profiles in `roof.py` and sail spans in `veranda.py` correspond to the shelter function in `GreenGale.shader`. Keep them aligned when editing dimensions. The ocean camera supplies the nearest island position to the two precipitation materials. This leaves boat spray and underwater plankton unchanged.
+
+The [entrance comparison](Review/validation/front_overlay_reference.png) uses hand-traced coordinates from the supplied perspective and a Unity capture. It measures the central portico outline, compass and porch lamps. The chandelier follows the seating area and the aquarium sits at the left wall, so the comparison excludes those two furnishings. The roof sides, animated sea, vessel, weather, lighting and surrounding islands vary with the view and save.
+
+
+For play mode verification, use a disposable Unity project copy with a GPU. Copy `HarborCheck.cs` and `../Fleet/Tests/ReefCheck.cs` into that copy’s Assets folder. Run Unity in batch mode with `-diveStudy -executeMethod HarborCheck.Run` and then separately with `-diveStudy -executeMethod ReefCheck.Run`. The test scripts manage editor exit. Inspect the logs for `HARBOR PASS` and `REEF PASS`. The harbor run writes PNGs at the project root. It walks the diver to the end of the pier, checks rejection away from the boat, simulates returning and joining a crew, and exercises mooring, cargo saves, route checkpoints and departure across the fleet. Each work-deck upgrade also checks the replicated dimensions, both platform wings, rejection at the original pier end and the walk to the new boarding zone. The harbor run also walks between the two couches to the fully furnished gallery and back, checks both side aisles and samples the swim paths in the resized annex tanks. It checks roof coverage with upward rays and probes actual rain and snow material pixels at covered and exposed points. These tests simulate session state and network packet round trips locally. A live two-device Steam session remains a separate check.

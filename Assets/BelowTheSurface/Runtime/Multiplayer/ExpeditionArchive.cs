@@ -295,7 +295,7 @@ namespace BelowTheSurface.Multiplayer
             }
             return Convert.ToBase64String(output.ToArray());
         }
-        internal static Snapshot Unpack(string data)
+        internal static string Decode(string data,int limit=4194304)
         {
             if(string.IsNullOrEmpty(data) || data.Length>6000000) throw new InvalidDataException();
             using var input=new MemoryStream(Convert.FromBase64String(data));
@@ -305,10 +305,14 @@ namespace BelowTheSurface.Multiplayer
             int n;
             while((n=zip.Read(buffer,0,buffer.Length))>0)
             {
-                if(decoded.Length+n>4194304) throw new InvalidDataException();
+                if(decoded.Length+n>limit) throw new InvalidDataException();
                 decoded.Write(buffer,0,n);
             }
-            var snapshot=JsonUtility.FromJson<Snapshot>(Encoding.UTF8.GetString(decoded.ToArray()));
+            return Encoding.UTF8.GetString(decoded.ToArray());
+        }
+        internal static Snapshot Unpack(string data)
+        {
+            var snapshot=JsonUtility.FromJson<Snapshot>(Decode(data));
             if(snapshot==null || snapshot.version!=1 || !Guid.TryParseExact(snapshot.world,"N",out _) ||
                 string.IsNullOrEmpty(snapshot.owner) || string.IsNullOrEmpty(snapshot.profile)) throw new InvalidDataException();
             return snapshot;

@@ -65,6 +65,7 @@ namespace BelowTheSurface.Ocean
         private static readonly int SurfaceLight = Shader.PropertyToID("_BTS_SurfaceLight");
         private static readonly int NorthernReach = Shader.PropertyToID("_BTS_NorthernReach");
         private static readonly int SkyTint = Shader.PropertyToID("_BTS_SkyTint");
+        private static readonly int SnowCloud = Shader.PropertyToID("_BTS_SnowCloud");
         private Quaternion sunRotation;
         private bool cycle;
         private Volume surfaceGrade;
@@ -191,6 +192,9 @@ namespace BelowTheSurface.Ocean
             Color horizon = Palette(new(.037f,.084f,.17f), new(.51f,.85f,1), new(1.15f,.48f,.24f), new(.18f,.37f,.39f));
             Color zenith = Palette(new(.002f,.006f,.034f), new(.016f,.21f,.66f), new(.094f,.11f,.32f), new(.018f,.05f,.10f));
             var weather=OceanRenderer.Active ? OceanRenderer.Active.Climate : default;
+            float overcast=weather.snowCloud;
+            horizon=Color.Lerp(horizon,Palette(new(.043f,.065f,.106f),new(.59f,.69f,.76f),
+                new(.53f,.40f,.40f),new(.22f,.36f,.42f)),overcast);
             horizon=Color.Lerp(horizon,new Color(.215f,.022f,.036f),weather.moon*.81f);
             zenith=Color.Lerp(zenith,new Color(.049f,.002f,.017f),weather.moon);
             horizon=Color.Lerp(horizon,Color.Lerp(new Color(.078f,.104f,.14f),new Color(.55f,.698f,.70f),day),weather.mist*.65f);
@@ -206,6 +210,7 @@ namespace BelowTheSurface.Ocean
             }
             Shader.SetGlobalVector(SurfaceLight, new Vector4(day, dusk, gale, 1));
             Shader.SetGlobalVector(SkyTint, horizon);
+            Shader.SetGlobalFloat(SnowCloud,overcast);
             RenderSettings.fogColor = horizon.gamma;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientIntensity = ambientIntensity;
@@ -216,7 +221,8 @@ namespace BelowTheSurface.Ocean
                 new Color(1,.57f,.29f), dusk);
             sun.color = Color.Lerp(sun.color, Color.Lerp(Color.white,(OceanRenderer.Active?OceanRenderer.Active.FrontColor:Color.white),.28f), gale);
             sun.color=Color.Lerp(sun.color,new Color(1,.18f,.14f),weather.moon);
-            sun.intensity = initialSunIntensity * Mathf.Lerp(.31f, 1.37f, day) * Mathf.Lerp(1,(OceanRenderer.Active?OceanRenderer.Active.FrontLight:1),gale);
+            sun.intensity = initialSunIntensity * Mathf.Lerp(.31f, 1.37f, day) * Mathf.Lerp(1,(OceanRenderer.Active?OceanRenderer.Active.FrontLight:1),gale)
+                * (1-.57f*overcast);
         }
 
         private void Awake()
@@ -342,7 +348,8 @@ namespace BelowTheSurface.Ocean
         {
             if(winter<=.01f || SystemInfo.graphicsDeviceType==GraphicsDeviceType.Null)
             {
-                if(flurries && flurries.isPlaying)flurries.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
+                if(flurries && (flurries.isPlaying || flurries.isPaused || flurries.particleCount>0))
+                    flurries.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
                 return;
             }
             if(!flurries)
@@ -369,6 +376,20 @@ namespace BelowTheSurface.Ocean
             var rate=flurries.emission;rate.rateOverTime=winter*(475+195*OceanRenderer.Storm);
             snowMaterial.SetFloat("_GaleStrength",1.28f);
             if(!flurries.isPlaying)flurries.Play();
+        }
+
+        Multiplayer.CoopSession lodgeSession;
+        static readonly int Shelter = Shader.PropertyToID("_HarborShelter");
+
+        static readonly int ShelterAxis=Shader.PropertyToID("_HarborAxis");
+        void ShelterPrecipitation()
+        {
+            if ((!flurries || !flurries.isPlaying) && (!rain || !rain.isPlaying)) return;
+            if (!lodgeSession) lodgeSession=FindAnyObjectByType<Multiplayer.CoopSession>();
+            Vector4 axis=new(1,0,0,0);
+            Vector4 origin=lodgeSession ? lodgeSession.WeatherShelter(viewer.position,out axis) : Vector4.zero;
+            if (snowMaterial) { snowMaterial.SetVector(Shelter,origin); snowMaterial.SetVector(ShelterAxis,axis); }
+            if (rainMaterial) { rainMaterial.SetVector(Shelter,origin); rainMaterial.SetVector(ShelterAxis,axis); }
         }
 
         private void UpdateGale(bool submerged)
@@ -556,6 +577,22 @@ namespace BelowTheSurface.Ocean
                     isles ??= new OuterIsles();
                     isles.Draw(viewer,ocean);
                 }
+                if(underwater && !cabinAir && ocean && ocean.HasFloor)
+                {
+                    var eye=viewer.position;
+                    var site=Seafloor.At(ocean,eye.x,eye.z,0);
+                    if(MermaidCourt.IsCastle(site))
+                    {
+                        var p=eye-site.position;
+                        float distance=new Vector2(p.x,p.z).magnitude;
+                        float veil=Mathf.SmoothStep(1,0,Mathf.Max((distance-19)/16,(p.y-13)/17));
+                        RenderSettings.fogColor=Color.Lerp(RenderSettings.fogColor,new Color(.052f,.047f,.135f),.82f*veil);
+                        RenderSettings.fogDensity*=1+.12f*veil;
+                        RenderSettings.ambientLight*=Color.Lerp(Color.white,new Color(.71f,.56f,.85f),veil);
+                        waterExposure*=1-.38f*veil;
+                        if(sun)sun.intensity*=1-.43f*veil;
+                    }
+                }
                 if(underwater && !cabinAir && observer && observer.VoidWeight>0)
                 {
                     float shadow=observer.VoidWeight;
@@ -602,6 +639,7 @@ namespace BelowTheSurface.Ocean
                     }
                 }
                 UpdateGale(underwater || cabinAir || Boats.DivingBell.Sheltered(viewer.position));
+                ShelterPrecipitation();
             }
             // Publish after storms, panic and vision adjustments. The submerged
             // camera sees the same water column through dry cabin windows.
@@ -643,6 +681,7 @@ namespace BelowTheSurface.Ocean
                     Destroy(surfaceGrade);
                 }
                 Shader.SetGlobalVector(SurfaceLight, Vector4.zero);
+                Shader.SetGlobalFloat(SnowCloud,0);
                 Shader.SetGlobalFloat(NorthernReach,0);
                 Shader.SetGlobalTexture("_BTS_Banks", null);
                 RestoreSurfaceLighting();

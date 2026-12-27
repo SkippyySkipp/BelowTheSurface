@@ -15,7 +15,9 @@ namespace BelowTheSurface.Multiplayer
             internal readonly Rigidbody hull;
             internal readonly BoatController controller;
             internal readonly Dictionary<int,Peer> members = new(4);
-            internal int target, reserved;
+            internal int target, reserved, mooredAt;
+            internal Quaternion passageHeading;
+            internal RescueLine foreSpring,aftSpring;
             internal Crew(BoatPrefab vessel)
             {
                 boat = vessel;
@@ -74,6 +76,9 @@ namespace BelowTheSurface.Multiplayer
                 winchFeed?.Dispose();
                 winchFeed = reel ? new RescueLine(boat.transform) : null;
                 winchFeed?.Windlass(boat, reel);
+                if (boat.TryGetComponent<BoatLighting>(out var lights))
+                    lights.Weather.BindTackle(drum,anchorHead,boat.transform.Find("Starboard rescue winch"),
+                        rescueCoil,vacuumDock.transform,winchFeed?.LineTransform);
             }
 
             private void PrepareBowVisuals(Diver local)
@@ -135,6 +140,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 anchorRope?.Dispose();
                 winchFeed?.Dispose();
+                foreSpring?.Dispose();aftSpring?.Dispose();
                 if (rescueCoil) Destroy(rescueCoil.gameObject);
                 if (vacuumDock) Destroy(vacuumDock.gameObject);
                 if (boat) boat.Bell.Dispose();

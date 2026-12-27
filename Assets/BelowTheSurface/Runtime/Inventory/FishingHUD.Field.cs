@@ -7,7 +7,6 @@ namespace BelowTheSurface.Inventory
     public sealed partial class FishingHUD
     {
         readonly Sprite[] fieldIcons=new Sprite[8];
-        UI.Button randomSuit;
         Transform stage,mannequin;
         RenderTexture portraitTarget;
         SuitCatalog.Suit shownSuit;

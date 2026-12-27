@@ -161,7 +161,7 @@ namespace BelowTheSurface.Multiplayer
             if(journal.tuned!=scene.id || journal.recovered==scene.id)return;
             var boat=local.Profile.Boat;
             if(!boat)return;
-            var deck=boat.transform.position;
+            var deck=boat.PassagePoint??boat.transform.position;
             if(plotted==chapterIndex && (boat.AnchorDown<1 || deck.z<=routeZ+24))return;
             ResetSite();
             var origin=LocateSignal(chapterIndex,scene,deck,local.Profile.DepthLimit);

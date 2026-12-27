@@ -6,6 +6,7 @@ sys.dont_write_bytecode=True
 import build as kit
 from build import *
 kit.out=out=root/('Palace' if '--palace' in sys.argv else 'Nacre')
+if '--haven' in sys.argv: kit.out=out=root.parents[1]/'Assets/BelowTheSurface/Resources/Haven'
 random.seed(1280)
 bs=tree.nodes.get('Principled BSDF')
 def image(key,raw=False):

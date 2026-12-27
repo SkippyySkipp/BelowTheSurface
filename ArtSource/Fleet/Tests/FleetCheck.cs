@@ -2472,11 +2472,14 @@ public class FleetCheck : MonoBehaviour
             Write(fish,"dazed",0f);
             profile.Cargo.speedLevel=8;
             profile.SetTools(6,profile.WeightLevel);
-            Check(school.Resistance(0,profile,true,true)?.Contains("power 9")==true &&
-                school.Resistance(0,profile,false,true)?.Contains("Net 7")==true,"locked trophy");
+            string vacuumWarning=school.Resistance(0,profile,true,true);
+            string netWarning=school.Resistance(0,profile,false,true);
+            Check(vacuumWarning?.StartsWith("Requires bigger vacuum")==true && vacuumWarning.Contains("power 9") &&
+                netWarning?.StartsWith("Requires bigger net")==true && netWarning.Contains("Net 7"),
+                "locked trophy names the active tool and the minimum upgrade");
             profile.SetTools(7,profile.WeightLevel);
-            Check(school.Resistance(0,profile,false,false)?.Contains("Stun")==true &&
-                school.Resistance(0,profile,false,true)?.Contains("Stunned")==true &&
+            Check(school.Resistance(0,profile,false,false)?.Contains("Scoop twice")==true &&
+                school.Resistance(0,profile,false,true)?.Contains("Scoop again")==true &&
                 school.Resistance(0,profile,false,true)==null &&
                 school.Resistance(0,profile,true,true)!=null,"stun opens a net scoop only");
             Write(fish,"dazed",Time.time-1);
@@ -2576,11 +2579,48 @@ public class FleetCheck : MonoBehaviour
         var solid=obj.GetComponentInChildren<MeshCollider>();
         Check(solid && solid.sharedMesh && solid.bounds.size.y>26 && solid.bounds.size.x>40,"castle has metre-scale solids");
         Check(castles.All(c=>c.depth>=MermaidCourt.MinimumDepth && c.Radius>=27),"spires submerged and foundation reserved");
+        var outside=site.position+site.rotation*Vector3.back*18.2f+Vector3.up;
+        var inward=site.rotation*Vector3.forward*.4f;
+        var roof=site.position+Vector3.up*20.2f;
+        Check(MermaidCourt.Passage(profile,roof,Vector3.down*.4f).y>-.21f,"sealed against entry from above");
+        Check(profile.SurveySite(site)==null,"castle cannot be surveyed before the pearl seal");
+        Call(session,"TryDiveAction",1,diver,-7);
+        Check(!profile.Surveyed(MermaidCourt.PearlKey(site.Key,0)),"no remote pearl pickup");
+        for(int i=0;i<MermaidCourt.PearlCount;i++)
+        {
+            string jewelKey=MermaidCourt.PearlKey(site.Key,i);
+            var gem=MermaidCourt.Gem(MermaidCourt.Shell(site,i));
+            Move(gem+(gem-site.position).normalized*1.8f+Vector3.up*.4f,gem);
+            Stream();
+            if(i==0 && site.tier>profile.Catalog.suits[0].tier)
+            {
+                profile.EquipSuit(profile.Catalog.suits[0].id);
+                Call(session,"TryDiveAction",1,diver,-7);
+                Check(!profile.Surveyed(jewelKey),"starter suit cannot claim a deeper pearl");
+                profile.EquipSuit(profile.Catalog.suits.Last().id);
+            }
+            Check(!profile.CourtOpen(site.Key) && MermaidCourt.Passage(profile,outside,inward).magnitude<.16f,"gate locked before pearl "+(i+1));
+            Call(session,"TryDiveAction",1,diver,-7);
+            Check(profile.Surveyed(jewelKey) && !profile.TakeSirenPearl(site,i),"personal pearl claimed once "+i);
+        }
+        Stream();
+        Check(profile.CourtOpen(site.Key) && MermaidCourt.Passage(profile,outside,inward)==inward,"all five open passage");
+        profile.Load(save+".second");
+        Stream();
+        Check(!profile.CourtOpen(site.Key) && !profile.Surveyed(MermaidCourt.PearlKey(site.Key,0)),"other diver keeps personal pearls");
+        profile.EquipSuit(profile.Catalog.suits.Last().id);
+        Call(session,"TryDiveAction",1,diver,-7);
+        Check(profile.Surveyed(MermaidCourt.PearlKey(site.Key,4)) && !profile.CourtOpen(site.Key),"second diver can take the same pearl");
+        profile.Load(save);
+        profile.EquipSuit(profile.Catalog.suits.Last().id);
+        Stream();
+        Check(profile.CourtOpen(site.Key),"castle stays open on reload");
         Check(order.Remaining==6,"two gate guards and four interior patrols");
         foreach(var axis in new[]{Vector3.forward,Vector3.back,Vector3.left,Vector3.right})
         {
             var path=site.rotation*axis;
-            var foundation=site.position+axis*24;
+            // Only the masonry stays level. The sand beyond the curtain now follows the shelf.
+            var foundation=site.position+path*17.32f;
             Check(Seafloor.Reserved(sea,foundation.x,foundation.z,0,1) &&
                 Mathf.Abs(Seafloor.Height(foundation)-site.position.y)<.05f,"cross-tile foundation "+axis);
             var spire=site.position+axis*34;
@@ -3636,7 +3676,9 @@ public class FleetCheck : MonoBehaviour
         Check(profile.CargoAction("suit",2) && profile.Balance==0 && profile.Destination==1,"Sovereign sets course");
         var launch=body.position;
         Check(profile.CargoAction("appearance",0) && profile.SuitIndex==1 && profile.Appearance==profile.Catalog.suits[0],"appearance does not downgrade");
-        Check(!profile.CargoAction("appearance",2) && profile.CargoAction("appearance",-1),"wardrobe ownership");
+        Check(!profile.CargoAction("appearance",2) && !profile.CargoAction("appearance",-1) &&
+            profile.Appearance==profile.Catalog.suits[0],"reject locked suits and old random requests without changing the outfit");
+        Check(profile.CargoAction("appearance",1) && profile.Appearance==profile.Suit,"equip a chosen unlocked suit");
         profile.SetAdminBalance(20000);
         Check(!profile.CargoAction("field",5) && !profile.CargoAction("field",6),"blade prerequisites");
         Check(profile.CargoAction("field",4) && !profile.CargoAction("field",4) && profile.CargoAction("field",5),"one knife and unsharpened spear");
@@ -5554,8 +5596,12 @@ public class FleetCheck : MonoBehaviour
                 surveyEye.LookAt(spot);
                 Call(session,"TryDiveAction",1,diverTide,sample.Token(0)+16);
                 Check(profile.Balance==money,"remote or stale claim rejected "+def.id);
-                for(int tries=0;tries<2;tries++)Call(session,"TryDiveAction",1,diverTide,sample.Token(0));
-                Check(profile.Balance==money+def.Value(sample.band) && !((OceanEvent)Read(session,"tide")).Available(0),"one payout "+def.id);
+                Call(session,"TryDiveAction",1,diverTide,sample.Token(0));
+                var after=(profile.Balance,profile.Kits,profile.GetComponent<PlayerVitals>().Oxygen);
+                Call(session,"TryDiveAction",1,diverTide,sample.Token(0));
+                Check((def.supplies || profile.Balance==money+def.Value(sample.band)) &&
+                    after==(profile.Balance,profile.Kits,profile.GetComponent<PlayerVitals>().Oxygen) &&
+                    !((OceanEvent)Read(session,"tide")).Available(0),"one claim "+def.id);
             }
             sample.start=Time.time-sample.seconds-1;
             Write(session,"tide",sample);

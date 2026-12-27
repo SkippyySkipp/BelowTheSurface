@@ -103,6 +103,17 @@ namespace BelowTheSurface.Boats
         private BoxCollider marketBox;
         private Vector3 marketSize, marketCenter;
         private MaterialPropertyBlock livery;
+        int harborColor;
+        Color HullFinish=>Pigment(harborColor switch{1=>"168B8E",2=>"B84C37",3=>"252F48",4=>"E9C38A",_=>Current.paint});
+        internal void HarborPaint(int paint)
+        {
+            if(harborColor==paint)return;
+            harborColor=paint;
+            if(!HasWorkDeck || livery==null)return;
+            livery.SetColor("_Paint",HullFinish);
+            foreach(var part in hullParts)
+                if(part.filter)part.filter.GetComponent<MeshRenderer>().SetPropertyBlock(livery);
+        }
 
         private bool PrepareWorkDeck(int tier)
         {
@@ -185,7 +196,7 @@ namespace BelowTheSurface.Boats
             workDeck = BuildDeck();
             if (HeadlessHull) return;
             livery = new MaterialPropertyBlock();
-            livery.SetColor("_Paint",Pigment(Current.paint));
+            livery.SetColor("_Paint",HullFinish);
             livery.SetColor("_Brightwork",Pigment(Current.trim));
             livery.SetColor("_Signal",Pigment(Current.signal));
             livery.SetFloat("_Astral",Storage.fleetTier is 12 or 13 || Alien ? 1 : 0);

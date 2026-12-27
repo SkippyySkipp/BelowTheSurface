@@ -40,7 +40,7 @@ namespace BelowTheSurface.Player
         private readonly List<(Transform model, Vector3 origin, float scale, float tubeScale, float start, float duration)> transit = new();
 
         // Visuals only. The school and hold have already completed the authoritative catch.
-        private void SendFish(ItemDefinition fish, Vector3 localPoint, float length, byte appearance)
+        private void SendFish(ItemDefinition fish, Vector3 localPoint, float length, ushort appearance)
         {
             if (!body || !profile || !profile.Boat) return;
             var model = fish.SpawnModel(body).transform;

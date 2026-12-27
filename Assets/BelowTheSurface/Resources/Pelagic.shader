@@ -114,6 +114,7 @@ Shader "BelowTheSurface/Pelagic"
                 color+=half3(.08,.69,.58)*bloom*pulse*(.16*rim+.62*saturate(i.detail.z));
                 // Preserve the protruding eyes and pupil highlights over the lit cheek.
                 half cover = pattern==0 ? 1-smoothstep(.108,.128,i.local.z)*smoothstep(.001,.016,i.local.y) : 1;
+                color=SpecimenColor(color,i.local);
                 color=lerp(color,color*half3(.31,.095,.22),_PelagicWeather.w)+StormVeins(i.local,cover);
                 color=WinterScales(i.local,color);
                 return half4(MixFog(color,i.fog)+FishEcho(i.world,rim,_EchoGrade),1);

@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession : MonoBehaviour
     {
         // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 52 : lanGuest || lan != null ? 46 : 40;
+        private int Version => steam ? 54 : lanGuest || lan != null ? 48 : 42;
         private bool Race => steam && steam.Mode==SteamDiveLobby.Voyage.Competitive;
         private int Seats => Race ? 1 : Capacity;
         internal const int Capacity = 6;
@@ -145,7 +145,11 @@ namespace BelowTheSurface.Multiplayer
                     OceanRenderer.Active.FloorSeed=Seafloor.WorldSeed(server ? "BelowTheSurface.server" : DiveDisplay.SlotKey(DiveDisplay.SaveSlot));
             }
             InitializeDives();
-            if (!server) local.Interaction.FieldGuidance=FieldHint;
+            if (!server)
+            {
+                local.Interaction.FieldGuidance=FieldHint;
+                local.Interaction.SetSail=UseHarborPoint;
+            }
             if (!server) boat.gameObject.AddComponent<BoatLighting>().Setup(boat, motor.View);
             if (server) StartServer();
             else if (SteamDiveLobby.Active && SteamDiveLobby.Active.HasLobby)
@@ -280,7 +284,7 @@ namespace BelowTheSurface.Multiplayer
                 .Select(s => new CoopSlot { item = s.Item ? s.Item.ItemId : null, count = s.Quantity,
                     catches = s.Catches.ToArray() }).ToArray() };
             PlayerPrefs.SetString(key, JsonUtility.ToJson(state));
-            PlayerPrefs.Save();
+            if(!diver.Profile.StagingExhibit)PlayerPrefs.Save();
         }
 
         private void LateUpdate()
@@ -330,6 +334,7 @@ namespace BelowTheSurface.Multiplayer
                 SimulateDive();
                 SimulateTides();
                 SimulateMigration();
+                SimulateHarbor();
             }
             if (!server)
             {
@@ -340,6 +345,7 @@ namespace BelowTheSurface.Multiplayer
                 DisplayDive();
                 DisplayMigration();
                 DisplayCetaceans();
+                DisplayHarbor();
                 DisplayLegends();
                 DisplayReef();
                 DisplayTide();
@@ -396,6 +402,13 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDestroy()
         {
+            ReleaseHelm();
+            if(ghost)Destroy(ghost);
+            if(glass)Destroy(glass);
+            foreach(var glow in housingGlow)if(glow)Destroy(glow);
+            if(cascadeMaterial)Destroy(cascadeMaterial);
+            foreach(var falls in waterfallMeshes.Values)if(falls)Destroy(falls);
+            if(lanternGlow)Destroy(lanternGlow);
             StopAuthority();
             SaveRace();
             ClearAtmosphere();

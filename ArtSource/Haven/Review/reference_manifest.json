@@ -1,0 +1,23 @@
+{
+  "source": "codex-clipboard-838f0743-88da-4a3b-b313-7d50f948dd10.png",
+  "role": "User supplied perspective, from the end of the pier looking inland",
+  "sha256": "0331207F295A4AB592C75FA422CA3E5487CD2C42AB4C4F70DBB4D756389710AB",
+  "size": [
+    1774,
+    887
+  ],
+  "coordinates": "pixels, origin at top left",
+  "measurement": "Manually traced architectural landmarks. Perspective, framing and scenery vary in game. Compare the entrance in the original image coordinates.",
+  "counts": {
+    "main_gables": 1,
+    "compass_points": 8,
+    "porch_columns": 2,
+    "sail_awnings": 2,
+    "entry_lanterns": 2,
+    "chandelier": 1
+  },
+  "targets": {
+    "entrance_outline_iou": 0.82,
+    "compass_center_displacement_fraction_of_width": 0.03
+  }
+}

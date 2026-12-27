@@ -12,18 +12,18 @@ namespace BelowTheSurface.Ocean
         private static readonly int Weather = Shader.PropertyToID("_PelagicWeather");
         private static MaterialPropertyBlock skin;
 
-        internal static void Apply(Transform model, byte appearance, bool firstPerson = false)
+        internal static void Apply(Transform model, ushort appearance, bool firstPerson = false)
         {
             GameObject ice = null;
             Apply(model, appearance, firstPerson, ref ice);
         }
 
-        internal static void Apply(Transform model, byte appearance, bool firstPerson, ref GameObject ice)
+        internal static void Apply(Transform model, ushort appearance, bool firstPerson, ref GameObject ice)
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             bool frozen = (appearance & FishCatch.IceFlag) != 0;
             bool lunar = (appearance & FishCatch.MoonFlag) != 0;
-            int tint = appearance >> 4;
+            int tint = (appearance >> 4) & 15;
             Color veins = Color.clear;
             if ((appearance & (FishCatch.StormFlag | FishCatch.ElectricFlag)) != 0)
                 veins = tint is >= 1 and <= 5 ? OceanRenderer.ColorForFront(tint - 1) : new Color(.12f,.51f,1f);
@@ -35,6 +35,7 @@ namespace BelowTheSurface.Ocean
             {
                 if (ice && renderer.gameObject == ice) continue;
                 renderer.GetPropertyBlock(skin);
+                skin.SetFloat("_Specimen", appearance >> 8);
                 skin.SetVector(Veins, veins);
                 skin.SetVector(Weather, weather);
                 renderer.SetPropertyBlock(skin);

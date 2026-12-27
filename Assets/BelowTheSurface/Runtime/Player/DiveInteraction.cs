@@ -37,7 +37,11 @@ namespace BelowTheSurface.Player
         internal Font GuidanceFace => prompt ? prompt.font : null;
         internal FontStyle GuidanceStyle => prompt ? prompt.fontStyle : FontStyle.Normal;
         internal System.Action SoundPing;
-        private (ItemDefinition, int, int, bool, bool, bool, bool, bool, int) hintKey;
+        internal System.Action SetSail;
+        internal string PierAction;
+        private (ItemDefinition, int, int, bool, bool, bool, bool, bool, int, string) hintKey;
+        private string VacuumStatus => profile.VacuumCount >= profile.VacuumLimit ? "Vacuum full" :
+            profile.CargoCount >= profile.CargoLimit ? "Boat storage full" : null;
 
         internal void UpdateGuidance()
         {
@@ -50,10 +54,11 @@ namespace BelowTheSurface.Player
             }
             var item = inventory.SelectedSlot is { IsEmpty:false } slot ? slot.Item : null;
             int pump=profile.UsingVacuum ? 1 : profile.VacuumInHand && !inventory.NetEquipped ? motor.IsSwimming ? 2 : 3 : 0;
+            string full=pump!=0 ? VacuumStatus : null;
             var key = (item, pump, profile.Optic, RescuePickerOpen, motor.IsSwimming && profile.ActiveWeights>0,
                 profile.StoryRewards && motor.IsSwimming && motor.Hooked && !motor.Carrying && !motor.Carried && !motor.HasPanel,
                 profile.CanSound && !profile.Jammed && Time.time>=profile.nextPing,profile.Jammed,
-                motor.IsSwimming ? profile.AscentPenalty : 0);
+                motor.IsSwimming ? profile.AscentPenalty : 0,full);
             if (key != hintKey)
             {
                 hintKey = key;
@@ -64,9 +69,14 @@ namespace BelowTheSurface.Player
                     item.IsFood ? $"[{inventory.DropFishKey}] Scatter underwater" :
                     item.UseEffect == ItemUseEffect.RestoreHealth ? $"[Left click] or [{inventory.UseKey}] Heal" :
                     item.UseEffect != ItemUseEffect.None ? $"[{inventory.UseKey}] Use" : "";
-                if (pump==1) controls += $"     [Hold {interact}] Vacuum";
-                if (pump==2) controls += "     Hose limit · Swim closer";
-                if (pump==3) controls += $"     [Hold {interact}] Vacuum underwater";
+                // Underwater the interaction prompt owns the full message.
+                if (full!=null)
+                {
+                    if (pump==3) controls += "     " + full;
+                }
+                else if (pump==1) controls += $"     [Hold {interact}] Vacuum";
+                else if (pump==2) controls += "     Hose limit · Swim closer";
+                else if (pump==3) controls += $"     [Hold {interact}] Vacuum underwater";
                 if (key.Item6) controls += "     [Hold R] Reel in";
                 if (key.Item5) controls += "     [Shift] Weights";
                 if (key.Item3 != 0) controls += key.Item3 > 0 ? "     [F] Light" : "     [N] Night Vision";
@@ -122,7 +132,7 @@ namespace BelowTheSurface.Player
         private void Cast(ItemDefinition food = null) => StartMotion(Motion.Cast, food);
         internal ItemDefinition Intake { get; private set; }
         internal float IntakeLength { get; private set; }
-        internal byte IntakeAppearance { get; private set; }
+        internal ushort IntakeAppearance { get; private set; }
         public Motion LastMotion { get; private set; }
         private float CatchReach => profile.UsingVacuum ? suctionReach : reach;
         private float feedbackUntil;
@@ -181,10 +191,11 @@ namespace BelowTheSurface.Player
                     if (p.z>0 && p.x>=0 && p.x<=Screen.width)
                     {
                         var safe=Screen.safeArea;
-                        float cx=Mathf.Clamp(p.x,safe.xMin+86,safe.xMax-86);
+                        float halfWidth=Mathf.Min(safe.width*.5f,Mathf.Max(86,rankTag.Length*6f));
+                        float cx=Mathf.Clamp(p.x,safe.xMin+halfWidth,safe.xMax-halfWidth);
                         float cy=Mathf.Clamp(Screen.height-p.y-13,Screen.height-safe.yMax+42,Screen.height-safe.yMin-42);
                         GUI.color=aimInk;
-                        InteractionText.Draw(new Rect(cx-86,cy-17,172,24),rankTag);
+                        InteractionText.Draw(new Rect(cx-halfWidth,cy-17,halfWidth*2,24),rankTag);
                         for (int j=0;j<5;j++)
                             GUI.DrawTexture(new Rect(cx-5+j,cy+8+j,10-j*2,1),Texture2D.whiteTexture);
                     }
@@ -198,7 +209,7 @@ namespace BelowTheSurface.Player
 
         private void LateUpdate()
         {
-            firstDive.Tick(motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
+            firstDive.Tick(!profile.AtHarbor && motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
                 !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal);
             aimingAtFish = false;
             rankTag=null;
@@ -266,6 +277,12 @@ namespace BelowTheSurface.Player
             if (!motor.enabled || inventory.IsOpen)
             {
                 Show(null);
+                return;
+            }
+            if (profile.AtHarbor && PierAction!=null)
+            {
+                if (active && pressed) SetSail?.Invoke();
+                Show(active && !pressed ? $"[{interact}] {PierAction}" : null);
                 return;
             }
             if (AssistHint != null) { Show(AssistHint); return; }
@@ -419,6 +436,12 @@ namespace BelowTheSurface.Player
                 } : null);
                 return;
             }
+            if (profile.VacuumInHand && !inventory.NetEquipped && VacuumStatus is string full)
+            {
+                AimedTarget = AimedSpecies = 0;
+                Show(full);
+                return;
+            }
             int target = school && vitals.HeadUnderwater
                 ? school.FindTarget(eye, CatchReach, minDot, profile) : -1;
             AimedTarget = target + 1;
@@ -465,7 +488,7 @@ namespace BelowTheSurface.Player
                 if (blocked)
                 {
                     aimInk=new Color(1,.42f,.32f);
-                    rankTag="TOO STRONG";
+                    rankTag=FishSchool.UpgradeWarning(pump);
                     Show(powerHint);
                     return;
                 }
@@ -487,11 +510,6 @@ namespace BelowTheSurface.Player
             }
             if (active && profile.UsingVacuum && vitals.HeadUnderwater && (pressed || repeatVacuum))
             {
-                if (profile.CargoCount >= profile.CargoLimit || profile.VacuumCount >= profile.VacuumLimit)
-                {
-                    Show(profile.CargoCount >= profile.CargoLimit ? "Boat storage full" : "Vacuum full");
-                    return;
-                }
                 vacuumHeld = true;
                 if (target>=0 && Time.time>=nextCatch && Time.time>=nextSend)
                 {
@@ -552,8 +570,7 @@ namespace BelowTheSurface.Player
                 return null;
             }
             float minDot = Mathf.Cos(aimAngle * Mathf.Deg2Rad);
-            if (suction && (!profile.UsingVacuum || Time.time<nextCatch ||
-                profile.CargoCount>=profile.CargoLimit || profile.VacuumCount>=profile.VacuumLimit)) return null;
+            if (suction && (!profile.UsingVacuum || Time.time<nextCatch || VacuumStatus!=null)) return null;
             if (!suction && (!aimed.HasValue || aimed < 0) && school.FindDrop(eye, reach, minDot, out int loose, profile, -aimed.GetValueOrDefault()))
                 return PickUp(loose);
             if (!motor.IsSwimming) return null;
@@ -603,8 +620,7 @@ namespace BelowTheSurface.Player
             bool best = record != null && cm > Mathf.RoundToInt(record.longest*100);
             bool heavy = !vacuum && school.BroadbackAt(index);
             if (!school.Catch(index, inventory, vacuum ? profile : null, out var specimen))
-                return school.LureSprung ? "False lure!   Dodge sideways!" : !vacuum ? "Inventory full" : profile.CargoCount >= profile.CargoLimit
-                    ? "Boat storage full" : "Vacuum full! Take out or sell fish";
+                return school.LureSprung ? "False lure!   Dodge sideways!" : !vacuum ? "Inventory full" : VacuumStatus ?? "Vacuum full";
             nextCatch = Time.time + catchInterval / (vacuum ? profile.VacuumSpeed : 1);
             // Capture the primary fish before a sweep can add other specimens.
             PickUpLocal = transform.InverseTransformPoint(origin);

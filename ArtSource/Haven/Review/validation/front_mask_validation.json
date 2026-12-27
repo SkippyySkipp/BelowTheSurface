@@ -1,0 +1,31 @@
+{
+  "view": "HarborSaltglass.png",
+  "measurement": "Hand-traced portico extents. Only the central entrance is compared. Not a whole-image similarity score.",
+  "source": {
+    "centroid": [
+      983.3,
+      364.9
+    ],
+    "bbox": [
+      747,
+      21,
+      1198,
+      601
+    ]
+  },
+  "render": {
+    "centroid": [
+      997.8,
+      379.0
+    ],
+    "bbox": [
+      763,
+      22,
+      1228,
+      610
+    ]
+  },
+  "entrance_outline_iou": 0.877,
+  "compass_drift_px": 15.2,
+  "compass_center_displacement_fraction_of_width": 0.0086
+}

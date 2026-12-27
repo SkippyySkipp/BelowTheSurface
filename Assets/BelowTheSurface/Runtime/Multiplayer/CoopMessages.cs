@@ -17,7 +17,7 @@ namespace BelowTheSurface.Multiplayer
         public string joinCode;
         public string type, identity, nickname;
         public int sequence;
-        public int version, slot, specimen, revision;
+        public int version, slot, specimen, revision, aquarium;
         public float x, z, vertical, yaw, pitch;
         public bool jump, rescue, winch, airlock, releaseCarry, weights;
         public int cargoRevision, rescueTarget, quotePlayers, boatRevision;
@@ -38,7 +38,7 @@ namespace BelowTheSurface.Multiplayer
         public int acknowledged, boardingRevision, crew;
         public string heldItem, intake, suitId;
         public float heldLength, intakeLength;
-        public byte heldAppearance, intakeAppearance;
+        public ushort heldAppearance, intakeAppearance;
         public int netLevel, fins, tanks, drive, sonar, vacuumFinish, ballast, stealth;
         public int optic;
         public bool opticOn;

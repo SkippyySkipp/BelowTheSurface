@@ -1,3 +1,31 @@
+// Per-renderer morph and healed flank scars. Preserve scale contrast and local light.
+float _Specimen;
+half3 SpecimenColor(half3 color, float3 p)
+{
+    [branch] if (_Specimen<.5) return color;
+    half kind=fmod(_Specimen,8);
+    half l=dot(color,half3(.24,.64,.12));
+    float2 u=float2(p.z,p.y+.19*abs(p.x));
+    float2 cell=floor(u*78);
+    half star=step(.91,frac(sin(dot(cell,float2(3.59,27.41)))*1527.2))*
+        (1-smoothstep(.05,.32,length(frac(u*78)-.5)));
+    half wave=.5+.5*cos(u.x*93-u.y*52+sin(47*u.y)+_Time.y*1.35);
+    half3 tint=color;
+    if(kind==1)tint=half3(1,.81,.77)*(.28+1.38*l);
+    if(kind==2)tint=half3(.045,.068,.125)*(.42+1.53*l)+color*.09;
+    if(kind==3)tint=half3(1,.55,.065)*(.19+1.65*l)+wave*wave*half3(.15,.08,.007);
+    if(kind==4)tint=color*.4+half3(.02,.96,.85)*(star+pow(wave,8)*.8+.09);
+    if(kind==5)tint=lerp(half3(.25,.39,.94),half3(.65,.98,1),step(.45,wave))*(.27+1.4*l)+star;
+    if(kind==6)tint=lerp(half3(.25,.6,.9),half3(.71,1,.79),wave)*(.35+1.21*l);
+    if(kind==7)tint=lerp(half3(.08,.055,.38),half3(.76,.19,.62),wave)*(.33+l)+star*half3(1.9,1.61,.75);
+    if(_Specimen>=8)
+    {
+        float ridge=abs(u.x+u.y*.52-.023);
+        tint=lerp(tint,half3(.83,.52,.4),step(abs(ridge-.009),.002)*step(abs(u.y-.015),.035));
+    }
+    return tint;
+}
+
 half4 _StormVeins;
 float4 _PelagicWeather;
 TEXTURE2D(_LunarSeal);

@@ -12,6 +12,7 @@ namespace BelowTheSurface.Multiplayer
         {
             public Diver Diver;
             public int Id;
+            public readonly Mooring Harbor=new();
             public float OwnerDistance = 3;
             public int heardSequence, pumpMemory;
             public float heardUntil, ascending, scatterAfter, nextRiseRoll;
@@ -198,16 +199,19 @@ namespace BelowTheSurface.Multiplayer
         private void UpdateWinch()
         {
             int hands = 0;
-            boat.Uncrewed = crewPeers.Count == 0;
-            boat.AllAboard = !boat.Uncrewed;
+            boat.Uncrewed = true;
+            boat.AllAboard = true;
             int shelf=int.MaxValue;
             foreach(var sailor in crewPeers.Values)
             {
                 var diver=sailor.Diver;
+                if(diver.Profile.AtHarbor)continue;
+                boat.Uncrewed=false;
                 boat.AllAboard &= diver.Motor.DeckFrame==boat.transform && !diver.Health.IsDead;
                 shelf=Mathf.Min(shelf,Inventory.FishingProfile.PassageFor(diver.Profile.Suit.tier));
             }
             var sea=Ocean.OceanRenderer.Active;
+            boat.AllAboard &= !boat.Uncrewed;
             bool guided=sea && sea.HasFloor && !boat.Uncrewed;
             float distance=guided ? Ocean.Seafloor.ShelfCenter(sea.FloorSeed,shelf,hull.position.x)-hull.position.z : float.PositiveInfinity;
             bool locked=guided && (shelf==0 || distance<=Inventory.FishingProfile.DropLead);
@@ -404,6 +408,7 @@ namespace BelowTheSurface.Multiplayer
             if (diver.Health.IsDead || diver.Motor.InGuardianAttack) return;
             switch (input.type)
             {
+                case "harbor": HarborOrder(id,peer,input); break;
                 case "signal": HandleSignal(id,input); break;
                 case "sounding": RequestSounding(id,diver); break;
                 case "fieldUse": UseTool(id,diver,input.slot); break;
@@ -530,9 +535,18 @@ namespace BelowTheSurface.Multiplayer
                         authority ? input.specimen : null, input.slot);
                     if (feedback != null) SendTo(id, new CoopState { type = "feedback", feedback = feedback });
                     break;
+                case "keep":
+                    string keepNote=input.revision!=peer.Revision || input.cargoRevision!=diver.Profile.Cargo.revision
+                        ?"That catch changed. Choose a fish again.":diver.Profile.KeepCatch(input.slot,input.specimen);
+                    if(!server && diver==local)diver.Root.GetComponent<Inventory.FishingHUD>().ShowPurchaseFeedback(keepNote);
+                    else SendTo(id,new CoopState{type="purchase_feedback",feedback=keepNote});
+                    nextHarbor=0;
+                    break;
                 case "sell":
                     if (input.revision != peer.Revision) break;
                     if (input.slot == -1 && input.cargoRevision == diver.Profile.Cargo.revision) diver.Profile.Sell();
+                    else if (input.slot == Inventory.FishingProfile.HoldSlot && input.cargoRevision == diver.Profile.Cargo.revision)
+                        diver.Profile.SellStored(input.specimen);
                     else if (input.slot >= 0 && input.slot < diver.Inventory.Slots.Count)
                         diver.Profile.Sell(diver.Inventory.Slots[input.slot], input.specimen);
                     break;
@@ -586,6 +600,7 @@ namespace BelowTheSurface.Multiplayer
                 authority.AddPeer(id, authenticated);
             }
             if(Race)EnterRace(peer);
+            ArriveAtHarbor(id,peer);
             observers.Add(diver.Motor.View);
             PopulationChanged(peers.Count);
             SendTo(id, new CoopState { type = "joined", peer = id, seat = seat });
@@ -606,6 +621,8 @@ namespace BelowTheSurface.Multiplayer
             if (dive.phase == Hunt.Hold && dive.target == id) Retreat(-dive.direction);
             if (authority) authority.RemovePeer(id);
             if (!peers.Remove(id, out var peer)) return;
+            var vessel=CrewFor(peer.Seat/Seats);
+            if(vessel.mooredAt==id)LeavePier(vessel);
             screening.Remove(id);
             signalDirty=true;
             if (Race)
@@ -724,7 +741,15 @@ namespace BelowTheSurface.Multiplayer
                 if (peer.SentSurveys.Count > 512) peer.SentSurveys.Clear();
                 foreach (var mark in landmarks.Values)
                 {
-                    if ((mark.site.position - diver.Motor.View.position).sqrMagnitude > 26 * 26) continue;
+                    float range=mark.seal!=null ? 40 : 26;
+                    if ((mark.site.position - diver.Motor.View.position).sqrMagnitude > range * range) continue;
+                    if(mark.seal!=null)
+                        foreach(string key in mark.seal.keys)
+                            if(!peer.SentSurveys.Contains(key) && diver.Profile.Surveyed(key))
+                            {
+                                peer.SentSurveys.Add(key);
+                                SendTo(id,new CoopState {type="surveyed",surveyedKey=key});
+                            }
                     if(mark.court!=null && (!peer.SentCourts.TryGetValue(mark.key,out int revision) ||
                         revision!=mark.court.revision))
                     {

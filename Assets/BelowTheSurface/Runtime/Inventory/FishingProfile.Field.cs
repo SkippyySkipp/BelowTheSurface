@@ -41,6 +41,30 @@ namespace BelowTheSurface.Inventory
                 case 3:data.expedition.elite+=amount;break;
             }
         }
+        // Three empty faces, one kit, one air refill and one cash prize.
+        // A full pouch or tank converts the prize to the local cargo value.
+        internal string SupplyCrate(int roll,int coins)
+        {
+            if(OnlineCargo!=null || (uint)roll>=6)return null;
+            if(roll<3)return "Empty supply crate";
+            if(roll==3 && FieldGate(0)==null)
+            {
+                AddKit(0,1);
+                inventory.ReconcileKits(this);
+                Save();
+                Sold?.Invoke();
+                return "+1 Basic med kit";
+            }
+            if(roll==4)
+            {
+                float before=vitals.Oxygen;
+                if(vitals.RestoreOxygen(vitals.MaximumOxygen*.35f))
+                    return $"Supply crate  ·  +{Mathf.CeilToInt(vitals.Oxygen-before)} oxygen";
+            }
+            PearlReward(coins);
+            return $"Supply crate  ·  +${coins:N0}";
+        }
+
         float kitReadyAt;
         internal bool HealKit(PlayerHealth health,int requested=-1)
         {
@@ -66,11 +90,6 @@ namespace BelowTheSurface.Inventory
             if(OnlineCargo!=null || !Near(Station.Gear)) return false;
             if(action=="appearance")
             {
-                if(ticket==-1 && SuitIndex>0)
-                {
-                    ticket=UnityEngine.Random.Range(0,SuitIndex);
-                    if(ticket>=Catalog.Index(Appearance.id)) ticket++;
-                }
                 if(ticket<0 || ticket>SuitIndex || Appearance==Catalog.suits[ticket]) return false;
                 data.expedition.costume=ticket+1;
             }

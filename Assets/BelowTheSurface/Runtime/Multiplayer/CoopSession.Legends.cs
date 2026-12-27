@@ -132,17 +132,52 @@ namespace BelowTheSurface.Multiplayer
             return nearest;
         }
 
+        // Once spotted, a diver can escape sideways or break sight, but swimming
+        // straight up keeps the same guardian in pursuit until the diver surfaces.
+        bool AboveLair(int index,Vector3 eye)
+        {
+            if(index<0 || index>=grounds.Length)return false;
+            var delta=eye-grounds[index].center;
+            return delta.y>0 && delta.x*delta.x+delta.z*delta.z<Territory*Territory;
+        }
+
+        int HuntZone(Diver d,Vector3 eye)
+        {
+            if(d.suspicion>=1 && AboveLair(d.zone,eye))return d.zone;
+            int zone=LairAt(eye,Territory);
+            return zone==0 && OceanRenderer.Active.Settings.waterLevel-eye.y<10 ? -1 : zone;
+        }
+
+        int PursuingLair(Vector3 eye)
+        {
+            if(local.alarm!=Pursued && local.alarm!=Hiding)return -1;
+            // Replicas receive the alarm and guardian poses, not the host's diver zone.
+            int known=school.Replica ? lastLair : local.zone;
+            if(AboveLair(known,eye) && watches[known].awake)return known;
+            for(int i=0;i<watches.Length;i++)
+                if(watches[i].awake && AboveLair(i,eye))return i;
+            return -1;
+        }
+
         void SimulateLegends()
         {
             if(!InitGrounds())return;
             if(VisitingKind!=0 && Time.time>=visitEnd)SetVisitor(0,default);
-            foreach(var w in watches)w.awake=false;
+            // Let an elevated guardian swim home even if the last diver surfaces
+            // outside the usual 62 m simulation radius.
+            for(int i=0;i<watches.Length;i++)
+            {
+                var w=watches[i];
+                w.awake=w.awake && w.defeatedUntil<=0 && w.pose.position.y>grounds[i].center.y+Territory*.5f;
+            }
             foreach(var peer in peers.Values)
             {
                 var d=peer.Diver;
                 if(d==null)continue;
                 var eye=d.Motor.View.position;
-                int zone=LairAt(eye,62);
+                bool wet=Diving(d) && !d.Motor.Pulling && !d.Motor.Carried && !DivingBell.Sheltered(eye);
+                int inside=wet ? HuntZone(d,eye) : -1;
+                int zone=inside>=0 ? inside : LairAt(eye,62);
                 if(zone>=0)
                 {
                     var watch=watches[zone];
@@ -155,9 +190,6 @@ namespace BelowTheSurface.Multiplayer
                         watch.awake=true;
                     }
                 }
-                bool wet=Diving(d) && !d.Motor.Pulling && !d.Motor.Carried && !DivingBell.Sheltered(eye);
-                int inside=wet ? LairAt(eye,Territory) : -1;
-                if(inside==0 && OceanRenderer.Active.Settings.waterLevel-eye.y<10)inside=-1;
                 bool covered=false;
                 if(wet)
                 {
@@ -298,7 +330,7 @@ namespace BelowTheSurface.Multiplayer
                         (dist<=4 || Vector3.Dot(g.forward,offset.normalized)>=.45f);
                     // An exposed diver in striking range should get the warning
                     // promptly, even when hovering silently in front of the face.
-                    d.suspicion=Min(1,d.suspicion+dt*(close ? Max(3.4f,gain/h.notice) : 1.35f*gain/h.notice));
+                    d.suspicion=Min(1,d.suspicion+dt*(d.Profile.trial?1.48f:1f)*(close ? Max(3.4f,gain/h.notice) : 1.35f*gain/h.notice));
                 }
                 else d.suspicion=Max(0,d.suspicion-dt*.34f);
             }
@@ -315,7 +347,7 @@ namespace BelowTheSurface.Multiplayer
                 d.claimTime=0;
                 return;
             }
-            int slot=site.Closest(d.Profile.Relics,eye.position);
+            int slot=site.Closest(d.Profile.HuntBits(h),eye.position);
             if(slot!=d.claim){d.claim=slot;d.claimTime=0;}
             if(slot<0)return;
             Vector3 prize=site.prizes[slot];
@@ -325,7 +357,7 @@ namespace BelowTheSurface.Multiplayer
             d.claimTime+=dt;
             if(d.claimTime<TakeTime)return;
             d.claimTime=0;
-            if(d.Profile.Recover(h,slot))
+            if(d.Profile.trial && d.Profile.trialHunt==h ? TakeSeal(d,h,slot) : d.Profile.Recover(h,slot))
             {
                 var watch=watches[(int)h.kind];
                 watch.search=prize;
@@ -356,19 +388,26 @@ namespace BelowTheSurface.Multiplayer
             }
             foreach(var p in forest)legendArt.Kelp(p,eye,clock);
             int near=LairAt(eye,62);
+            // Visibility follows the animal. Relics and kelp stay at the hunt site.
+            for(int i=0;i<watches.Length;i++)
+            {
+                var w=watches[i];
+                if(w.awake)
+                    legendArt.Guardian(w.pose,grounds[i],eye,clock,w.rig);
+            }
             if(sea.NearbyReef(eye) is LegendGrounds terrain)legendArt.Territory(terrain,eye,clock);
             if(near>=0)
             {
                 var site=grounds[near];
-                var w=watches[near];
-                if(w.awake)legendArt.Guardian(w.pose,site,eye,clock,w.rig);
                 foreach(var p in site.shelters)legendArt.Kelp(p,eye,clock);
                 if(near!=Visiting && profile.CanHunt(site.hunt))
                     for(int j=0;j<site.prizes.Length;j++)
-                        if((profile.Relics&site.hunt.Bit(j))==0)legendArt.Relic(site.prizes[j],eye,clock,j,site.hunt.kind);
+                        if((profile.HuntBits(site.hunt)&site.hunt.Bit(j))==0)legendArt.Relic(site.prizes[j],eye,clock,j,site.hunt.kind);
             }
+            int pursuit=PursuingLair(eye);
+            if(pursuit>=0)near=pursuit;
             bool exposed=near>=0 && Diving(local) && !local.Health.IsDead && !DivingBell.Sheltered(eye)
-                && (near!=0 || sea.Settings.waterLevel-eye.y>=10);
+                && (pursuit>=0 || near!=0 || sea.Settings.waterLevel-eye.y>=10);
             float fear=0;
             profile.guardianShock=Max(0,profile.guardianShock-2.8f*Time.deltaTime);
             if(exposed && watches[near].awake)
@@ -385,7 +424,7 @@ namespace BelowTheSurface.Multiplayer
             byte alarm=local.alarm;
             if(school.Replica && seenRelics.HasValue && (profile.Relics & ~seenRelics.Value)!=0)
                 DiveAudio.Play("Bell",.53f);
-            int lair=exposed && watches[near].awake ? LairAt(eye,Territory) : -1;
+            int lair=exposed && watches[near].awake ? (pursuit>=0 ? pursuit : LairAt(eye,Territory)) : -1;
             if(lair!=lastLair)
             {
                 lastLair=lair;

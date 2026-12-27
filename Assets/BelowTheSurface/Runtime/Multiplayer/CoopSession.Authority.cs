@@ -32,7 +32,7 @@ namespace BelowTheSurface.Multiplayer
             if (!peers.TryGetValue(id, out var peer) || peer.Seat / Seats != slot || peer.Diver.Health.IsDead)
                 return false;
             var vessel = CrewFor(slot).boat;
-            return !vessel.Uncrewed && (vessel.Underway || vessel.WinchDirection != 0);
+            return !peer.Diver.Profile.AtHarbor && !vessel.Uncrewed && (vessel.Underway || vessel.WinchDirection != 0);
         }
 
         readonly byte[] directPose = new byte[DirectView.Size];

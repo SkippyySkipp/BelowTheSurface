@@ -1,0 +1,515 @@
+using System.Collections.Generic;
+using System.Linq;
+using BelowTheSurface.Inventory;
+using BelowTheSurface.Ocean;
+using UnityEngine;
+
+namespace BelowTheSurface.Multiplayer
+{
+    public sealed partial class CoopSession
+    {
+        sealed class Island
+        {
+            public Transform root,landing,props,ship,wharf;
+            public Vector2 pierSize;
+            public bool pierLit;
+            public int layout=int.MinValue;
+            public HousePlan plan;
+            public Transform exhibits;
+            public Transform desk;
+            public RectTransform deskSign,collection,ownerSign;
+            public UnityEngine.UI.Text ownerName;
+            public Transform leftGate,rightGate,bridge;
+            public int bridgeTo;
+            public float nextSwim;
+            public readonly Dictionary<int,(Transform model,string species,ushort appearance)> models=new();
+            public readonly List<(Transform model,Transform tail,float length,string label,int tank,int lane)> fish=new();
+        }
+        readonly Dictionary<int,Island> homesArt=new();
+        readonly Dictionary<int,(Vector3 point,GameObject root)> stationsArt=new();
+        readonly List<int> expiredArt=new();
+        Material glass;
+        // The precipitation volume follows the local camera. Islands are spaced at
+        // least 74 m apart. Use the visited island even when it belongs to a guest.
+        internal Vector4 WeatherShelter(Vector3 eye)=>WeatherShelter(eye,out _);
+        internal Vector4 WeatherShelter(Vector3 eye,out Vector4 axis)
+        {
+            var shelter=Vector4.zero;
+            axis=new Vector4(1,0,0,0);
+            float closest=54*54;
+            foreach(var island in homesArt.Values)
+            {
+                Vector3 origin=island.root.position;
+                float distance=(eye-origin).sqrMagnitude;
+                if(distance>=closest)continue;
+                shelter=new Vector4(origin.x,origin.y,origin.z,island.plan?.tier??1);
+                closest=distance;
+                var right=island.root.right;
+                axis=new Vector4(right.x,right.z,0,0);
+            }
+            return shelter;
+        }
+        static Transform NewPart(string name,Transform parent,Vector3 at)
+        {
+            var t=new GameObject(name).transform;
+            t.SetParent(parent,false);t.localPosition=at;
+            return t;
+        }
+        static Transform Haven(string name,Transform parent,Vector3 pos,float scale=1,bool collide=false)
+        {
+            var model=Instantiate(Resources.Load<GameObject>("Haven/"+name),parent,false);
+            var t=model.transform;
+            t.localRotation=Quaternion.Euler(0,180,0);
+            t.localPosition=pos;t.localScale=Vector3.one*scale;
+            bool offshore=name is "TideKey" or "SeaPalm" or "OldLight" or "Breakwater";
+            bool lodge=offshore || name is "Cove" or "Gallery" or "Outcrop" or "Windrose" or "Seaward" or "HarborDesk" or "FishLectern" or "Pavilion" or "Manor" or "Estate";
+            var skin=Resources.Load<Material>(lodge ? "Haven/Saltglass" : "Haven/Harbor");
+            foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var slots=r.sharedMaterials;
+                for(int j=0;j<slots.Length;j++)
+                {
+                    string role=slots[j]?slots[j].name:"";
+                    slots[j]=lodge ? skin : role switch
+                    {
+                        "FleetLacquer"=>Resources.Load<Material>("Fleet/FleetLacquer"),
+                        "FleetGlass"=>Resources.Load<Material>("Fleet/FleetGlass"),
+                        _=>skin
+                    };
+                }
+                r.sharedMaterials=slots;
+                var livery=new MaterialPropertyBlock();
+                livery.SetColor("_Paint",name switch
+                {
+                    "Survey"=>new Color(.19f,.47f,.7f),
+                    "Nautilus"=>new Color(.86f,.35f,.05f),
+                    "Cup"=>new Color(.08f,.62f,.64f),
+                    _=>new Color(.09f,.5f,.49f)
+                });
+                livery.SetColor("_Brightwork",new Color(.99f,.69f,.31f));
+                livery.SetFloat("_Power",1);
+                livery.SetVector("_Dynamo",new Vector4(-100,0,0,0));
+                if(offshore || name=="Outcrop")
+                    livery.SetFloat("_Offshore",name switch{"Breakwater"=>2,"OldLight"=>3,_=>1});
+                if(lodge)livery.SetVector("_ShoreRight",parent.right);
+                if(lodge)livery.SetVector("_CoralCentre",name=="Gallery"?CoralCentre:Vector3.down*100);
+                r.SetPropertyBlock(livery);
+                if(collide && r.name.EndsWith("Solid",System.StringComparison.Ordinal))
+                    r.gameObject.AddComponent<MeshCollider>().sharedMesh=r.GetComponent<MeshFilter>().sharedMesh;
+            }
+            return t;
+        }
+        static void Block(Transform root,Vector3 pos,Vector3 size)
+        {
+            var box=root.gameObject.AddComponent<BoxCollider>();
+            box.center=pos;box.size=size;
+        }
+        void Glaze(Transform parent,Vector3 at,Vector3 size,bool bubbles=false)
+        {
+            if(server)return;
+            if(!glass)glass=new Material(Resources.Load<Shader>("Haven/Glazing"));
+            var pane=GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pane.name="Saltwater";
+            pane.transform.SetParent(parent,false);
+            pane.transform.localPosition=at;
+            pane.transform.localScale=size;
+            Destroy(pane.GetComponent<BoxCollider>());
+            var mesh=pane.GetComponent<MeshRenderer>();
+            mesh.sharedMaterial=glass;
+            if(bubbles)
+            {
+                var props=new MaterialPropertyBlock();props.SetFloat("_ShowBubbles",1);
+                mesh.SetPropertyBlock(props);
+            }
+            mesh.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+        [System.Serializable]
+        sealed class Wick { public float x=0,y=0,z=0,size=1; }
+        [System.Serializable]
+        sealed class Lamps { public Wick[] lamps=System.Array.Empty<Wick>(); }
+        Material lanternGlow;
+        readonly Mesh[] housingGlow=new Mesh[5];
+        void LightLanterns(Transform parent,HousePlan plan=null)
+        {
+            // The Blender export supplies the actual burner centres. All lamps
+            // on the island share one depth-tested draw and one reusable mesh.
+            int index=plan?.tier??1;
+            var lanternMesh=housingGlow[index];
+            if(!lanternMesh)
+            {
+                var wicks=JsonUtility.FromJson<Lamps>(Resources.Load<TextAsset>(plan==null?"Haven/Lanterns":"Haven/"+plan.asset+"Plan").text).lamps;
+                var vertices=new Vector3[wicks.Length*4];
+                var offsets=new Vector3[vertices.Length];
+                var indices=new int[wicks.Length*6];
+                for(int i=0;i<wicks.Length;i++)
+                {
+                    var p=wicks[i];
+                    int v=i*4,j=i*6;
+                    for(int k=0;k<4;k++)
+                    {
+                        vertices[v+k]=new Vector3(p.x,p.y,p.z);
+                        offsets[v+k]=new Vector3((k&1)==0?-1:1,k<2?-1:1,p.size);
+                    }
+                    indices[j]=v;indices[j+1]=v+2;indices[j+2]=v+1;
+                    indices[j+3]=v+1;indices[j+4]=v+2;indices[j+5]=v+3;
+                }
+                lanternMesh=new Mesh{name="Saltglass lamp centres",vertices=vertices,triangles=indices};
+                lanternMesh.SetUVs(0,offsets);
+                var bounds=lanternMesh.bounds;
+                bounds.Expand(2.6f);
+                lanternMesh.bounds=bounds;
+                lanternMesh.UploadMeshData(true);
+                housingGlow[index]=lanternMesh;
+                if(!lanternGlow)lanternGlow=new Material(Resources.Load<Shader>("Haven/LanternGlow"));
+            }
+            var root=NewPart("Lantern glow",parent,Vector3.zero).gameObject;
+            root.AddComponent<MeshFilter>().sharedMesh=lanternMesh;
+            var renderer=root.AddComponent<MeshRenderer>();
+            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            renderer.sharedMaterial=lanternGlow;
+        }
+        void FitWharf(Island a,Berth b)
+        {
+            var size=new Vector2(b.pierWidth,b.pierDepth);
+            bool lit=b.book.Owns(2);
+            if(a.pierSize==size && a.pierLit==lit)return;
+            a.pierSize=size;a.pierLit=lit;
+            if(a.wharf)
+            {
+                a.wharf.gameObject.SetActive(false);
+                Destroy(a.wharf.gameObject);
+            }
+            if(size.x<=0 || size.y<=0)return;
+            float half=size.x*.5f,depth=size.y;
+            var root=a.wharf=NewPart("Work pier",a.root,Vector3.back*PierEnd);
+            // A single flat collider bridges the joins between the plank bays.
+            Block(root,new Vector3(0,.011f,-depth*.5f),new Vector3(size.x,.19f,depth+.016f));
+            int columns=Mathf.RoundToInt(size.x/3.7f);
+            int rows=Mathf.RoundToInt(depth/3.7f);
+            float dx=size.x/columns,dz=depth/rows;
+            for(int j=0;j<rows;j++)
+            for(int k=0;k<columns;k++)
+            {
+                var bay=Haven("WharfDeck",root,new Vector3(-half+(k+.5f)*dx,0,-(j+.5f)*dz));
+                bay.localScale=new Vector3(dx/3.7f,1,dz/3.7f);
+            }
+
+            void RailRun(Vector3 start,Vector3 end)
+            {
+                var step=end-start;
+                int count=Mathf.Max(1,Mathf.RoundToInt(step.magnitude/3.4f));
+                step/=count;
+                for(int i=0;i<count;i++)
+                {
+                    if(i>0)Haven("WharfPost",root,start+step*i);
+                    var rail=Haven("WharfRail",root,start+step*(i+.5f));
+                    rail.localRotation=Quaternion.Euler(0,-Mathf.Atan2(step.z,step.x)*Mathf.Rad2Deg,0);
+                    rail.localScale=new Vector3(step.magnitude/3.7f,1,1);
+                }
+            }
+            for(int side=-1;side<=1;side+=2)
+            {
+                var rear=new Vector3((half-.18f)*side,0,-.18f);
+                var front=new Vector3(rear.x,0,.18f-depth);
+                var cleat=new Vector3(MooringX(b)*side,0,front.z);
+                Haven("WharfLight",root,rear);
+                Haven("WharfLight",root,front);
+                Haven("WharfPost",root,cleat);
+                RailRun(new Vector3(1.71f*side,0,.18f),rear);
+                RailRun(rear,front);
+                RailRun(front,cleat);
+                // Keep both the shore approach and the middle of the boarding edge open.
+                if(lit && !server)
+                {
+                    var glow=NewPart("Berth light",root,front+Vector3.up*1.34f).gameObject.AddComponent<Light>();
+                    glow.range=6.7f;glow.intensity=4.8f;glow.color=new Color(1,.62f,.24f);
+                }
+            }
+        }
+
+        static void DressRear(Island island)
+        {
+            var plan=island.plan;
+            bool starter=plan.tier==1;
+            float back=starter?7.435f:plan.back+.128f;
+            var at=new Vector3(0,starter?.106f:plan.floor,back);
+            float span=starter?1:(plan.tanks[0].Size.x+.45f)/13;
+            // The Pavilion and Manor share a 4.72 m gable sill. Keep the
+            // brass arches below it even when the aquarium behind grows taller.
+            float height=starter?1:Mathf.Min(plan.tanks[0].Size.y+1.29f,5.33f+plan.upper)/4.12f;
+            var screen=Haven("Seaward",island.root,at);
+            void Bank(float x,float z,float y,float scale,float turn)
+            {
+                var ledge=Haven("Outcrop",island.root,new Vector3(x,y,z),scale,true);
+                ledge.localRotation=Quaternion.Euler(0,turn,0);
+                ledge.localScale=new Vector3(scale,Mathf.Max(1,scale),scale);
+            }
+            if(starter)
+            {
+                Bank(-5.36f,9.19f,-.077f,.719f,3);
+                Bank(4.87f,9.71f,-.089f,.76f,91);
+            }
+            else
+            {
+                // Give the two optional side buildings foundations down to the waterline.
+                Bank(-plan.width-2.44f,plan.back-3,0,1.078f,74);
+                Bank( plan.width+2.32f,plan.back-3,0,1.081f,203);
+                Bank(-plan.width*.922f,back+3.25f,plan.floor-.322f,1.162f,187);
+                Bank(-plan.width*.568f,back+2.51f,plan.floor-.34f,.788f,90);
+                Bank(-plan.width*.19f,back+2.64f,plan.floor-.31f,.841f,49);
+                Bank( plan.width*.312f,back+2.84f,plan.floor-.316f,.966f,179);
+                Bank( plan.width*.792f,back+3.71f,plan.floor-.43f,1.297f,270);
+            }
+            screen.localScale=new Vector3(span,height,1);
+            Haven("Windrose",island.root,at+new Vector3(0,1.939f*height,.487f),span);
+            Block(island.root,at+new Vector3(0,2*height,.21f),new Vector3(12.91f*span,4*height,.47f));
+        }
+
+        // Leave the front window bays open for the coral cabinet and tackle.
+        // Scale the display's patrol length with the glass, keeping catch sizes intact.
+        const float AnnexSpan=.86f, AnnexZ=.21f, AnnexX=4.91f;
+        static readonly Vector3 CoralCentre=new(-5.72f,1.44f,-3.79f);
+        static readonly Vector3 ChartTable=new(3.34f,.193f,-3.425f);
+
+        void BuildHome(Berth b)
+        {
+            if(!b.planted || b.book==null)return;
+            var plan=b.book.Plan;
+            homesArt.TryGetValue(b.id,out var a);
+            if(plan.tier>1 && a?.plan?.tier!=plan.tier)
+            {
+                var stage=StageResidence(b,plan);
+                if(stage!=null){InstallResidence(b,stage);a=stage;}
+                else if(a!=null)return;
+            }
+            if(a==null)
+            {
+                a=homesArt[b.id]=new Island{plan=HousePlan.Get(1,b.book.Owns(3))};
+                a.root=NewPart("Saltglass • "+b.name,transform,b.coast);
+                a.root.rotation=b.Rotation;
+                Haven("Cove",a.root,Vector3.zero,1,true);
+                var skirt=Haven("Skirt",a.root,Vector3.down*2.67f,1,true);
+                skirt.localScale=new Vector3(1.32f,Mathf.Max(3,b.coast.y-Seafloor.Height(b.coast)),1.32f);
+                Haven("Gallery",a.root,Vector3.zero,1,true);
+                DressRear(a);
+                BuildDesk(a);
+                Block(a.root,new Vector3(0,2.14f,5.37f),new Vector3(9.46f,3.5f,3.15f));
+                Block(a.root,new Vector3(0,-.08f,-11.67f),new Vector3(3.62f,.27f,1.1f));
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    Block(a.root,new Vector3(sign*6.34f,2,.8f),new Vector3(.13f,4,12.5f));
+                    Block(a.root,new Vector3(sign*4.32f,2,-5.35f),new Vector3(4.19f,4,.11f));
+                }
+                if(!server)
+                    foreach(int x in new[]{-1,1})
+                    {
+                        var sconce=NewPart("Port sconce",a.root,new Vector3(x*2.21f,2.22f,-7.48f)).gameObject.AddComponent<Light>();
+                        sconce.range=5.7f;sconce.intensity=5.1f;sconce.color=new Color(1,.57f,.22f);
+                    }
+                a.landing=NewPart("Landing",a.root,new Vector3(0,.38f,-7.45f));
+                a.landing.localRotation=Quaternion.Euler(0,180,0);
+                Block(a.root,CoralCentre,new Vector3(.764f,.86f,1.69f));
+                Glaze(a.root,CoralCentre,new Vector3(.753f,.835f,1.68f));
+                Glaze(a.root,new Vector3(0,2.15f,5.38f),new Vector3(9.37f,3.22f,3.13f));
+                if(!server)
+                {
+                    LightLanterns(a.root);
+                    var pendant=NewPart("Wheel light",a.root,new Vector3(0,2.78f,-.58f)).gameObject.AddComponent<Light>();
+                    pendant.range=9.6f;pendant.intensity=7.2f;pendant.color=new Color(1,.72f,.42f);
+                    var nursery=NewPart("Coral vivarium",a.root,CoralCentre+new Vector3(.13f,.32f,0)).gameObject.AddComponent<Light>();
+                    nursery.range=1.78f;nursery.intensity=3.57f;nursery.color=new Color(.16f,.77f,1);
+                    var pool=NewPart("Lagoon glow",a.root,new Vector3(0,3.48f,4.8f)).gameObject.AddComponent<Light>();
+                    pool.range=6.7f;pool.intensity=3.2f;pool.color=new Color(.42f,.94f,1);
+                }
+            }
+            if(a.plan.tier==1 && plan.tier==1)a.plan=plan;
+            FitWharf(a,b);
+            var h=b.book;
+            int key=System.HashCode.Combine(h.decor,h.vessel,h.crowns,h.events,h.cups,h.tank.Count,h.openings,b.tankRevision);
+            if(a.layout==key)return;
+            a.layout=key;
+            if(a.props){a.props.gameObject.SetActive(false);Destroy(a.props.gameObject);}
+            a.props=NewPart("Collection",a.root,Vector3.zero);
+            bool original=a.plan.tier==1;
+            var watch=original?new Vector3(-9.18f,0,3):new Vector3(-plan.width-2.44f,0,plan.back-3);
+            var garden=original?new Vector3(9.32f,0,2.6f):new Vector3(plan.width+2.32f,0,plan.back-3);
+            var table=original?ChartTable:new Vector3(3.48f,plan.floor,-3.48f);
+            var trophies=original?Vector3.zero:new Vector3(0,plan.floor-.185f,plan.face-3.77f);
+            if(h.Owns(0))Haven("Beacon",a.props,watch,1,true);
+            if(h.Owns(1))Haven("Grove",a.props,garden,1,true);
+            if(original && h.Owns(3))
+                for(int side=-1;side<=1;side+=2)
+                {
+                    var at=new Vector3(side*AnnexX,.235f,AnnexZ);
+                    var tank=Haven("Annex",a.props,at,1,true);
+                    tank.localRotation=Quaternion.Euler(0,90,0);
+                    tank.localScale=new Vector3(AnnexSpan,1,1);
+                    Block(tank,new Vector3(0,1.6f,0),new Vector3(6.36f,3,2.35f));
+                    Glaze(tank,new Vector3(0,1.56f,0),new Vector3(6.31f,2.46f,2.31f));
+                }
+            if(h.Owns(4))Haven("Table",a.props,table,.61f,true);
+            if(server)return;
+            if(h.Owns(0))
+            {
+                var beacon=NewPart("Amber watch",a.props,watch+Vector3.up*7.68f).gameObject.AddComponent<Light>();
+                beacon.color=new Color(1,.68f,.3f);beacon.range=7;beacon.intensity=6;
+            }
+            if(h.Owns(2))
+            {
+                foreach(int s in new[]{-1,1})
+                {
+                    var light=NewPart("Quay light",a.props,new Vector3(s*1.64f,1.4f,-15)).gameObject.AddComponent<Light>();
+                    light.range=6.7f;light.intensity=4.8f;light.color=new Color(1,.62f,.24f);
+                }
+            }
+            if(h.Owns(4))Haven("Survey",a.props,table+Vector3.up*.577f,.092f);
+            if(h.cups>0 || h.openings>0)
+            {
+                var award=Haven("Cup",a.props,a.desk.localPosition+DeskRotation*new Vector3(.094f,.946f,-.303f),.32f);
+                award.localRotation=DeskRotation*award.localRotation;
+            }
+            for(int i=0;i<7;i++)
+            {
+                if((h.events&(1<<i))!=0)Haven("Cup",a.props,trophies+new Vector3(-3.75f+i*1.25f,.56f,3.49f),.41f);
+            }
+            a.ship=h.vessel>0?Haven(HarborLog.fleetNames[h.vessel-1],a.props,b.Local(Dock(b))):null;
+            if(!a.exhibits)a.exhibits=NewPart("Exhibits",a.root,Vector3.zero);
+            a.fish.Clear();
+            h.Arrange();
+            var unused=new HashSet<int>(a.models.Keys);
+            int[] lanes=new int[a.plan.tanks.Length];
+            foreach(var jar in h.tank)
+            {
+                var kind=Resolve(jar.species);
+                int tank=jar.aquarium-1;
+                if(!kind || !kind.HasModel || (uint)tank>=lanes.Length)continue;
+                var id=jar.fish.exhibitId;
+                var appearance=jar.fish.Appearance;
+                if(!a.models.TryGetValue(id,out var cached) || cached.species!=jar.species || cached.appearance!=appearance)
+                {
+                    if(cached.model)Destroy(cached.model.gameObject);
+                    var spawned=kind.SpawnModel(a.exhibits).transform;
+                    foreach(var collider in spawned.GetComponentsInChildren<Collider>())collider.enabled=false;
+                    CatchAppearance.Apply(spawned,appearance);
+                    cached=a.models[id]=(spawned,jar.species,appearance);
+                }
+                unused.Remove(id);
+                var model=cached.model;
+                float limit=original?(tank==0?2.55f:1.84f):a.plan.tanks[tank].Fit;
+                float shown=Mathf.Min(jar.fish.length,limit);
+                model.localScale=Vector3.one*FishSchool.ModelScale(shown);
+                var label=jar.replica?$"{kind.DisplayName}   ·   Journal display   ·   {jar.fish.length*100:0} cm":
+                    $"{kind.DisplayName}   ·   {jar.fish.Grade(kind)}   ·   {jar.fish.length*100:0} cm";
+                a.fish.Add((model,model.Find("Tail"),shown,label,tank,lanes[tank]++));
+            }
+            foreach(var id in unused)
+            {
+                Destroy(a.models[id].model.gameObject);
+                a.models.Remove(id);
+            }
+            SwimTank(a,Time.time);
+        }
+        static void SwimTank(Island a,float t)
+        {
+            for(int i=0;i<a.fish.Count;i++)
+            {
+                var f=a.fish[i];
+                int j=f.lane;
+                var tank=a.plan.tanks[f.tank];
+                // Fish in the same horizontal lane keep their spacing through the
+                // turns. Adjacent lanes swim at different rates and offsets.
+                int rows=tank.slots>=24?4:tank.slots>=10?3:2;
+                int row=j%rows;
+                int count=(tank.slots+rows-1-row)/rows;
+                float phase=t*(.173f+.025f*row+.004f*f.tank)+
+                    (2*Mathf.PI/count)*(j/rows)+row*2.39996f+f.tank;
+                var margin=tank.Size*.5f-Vector3.one*(f.length*.54f+.031f);
+                bool side=tank.Size.z>tank.Size.x;
+                float span=(side?margin.z:margin.x)*(.917f+.026f*(j%3));
+                float depth=(side?margin.x:margin.z)*(.68f+.059f*row);
+                float layer=Mathf.Lerp(-.498f,.771f,(float)row/(rows-1));
+                float y=margin.y*(layer+.067f*Mathf.Sin(phase*1.74f+j));
+                float dx=span*Mathf.Sin(phase),dz=depth*Mathf.Cos(phase);
+                var forward=new Vector3(span*Mathf.Cos(phase),margin.y*.117f*Mathf.Cos(phase*1.74f+j),-depth*Mathf.Sin(phase));
+                f.model.localPosition=tank.Centre+(side?new Vector3(dz,y,dx):new Vector3(dx,y,dz));
+                if(side)forward=new Vector3(forward.z,forward.y,forward.x);
+                f.model.localRotation=Quaternion.LookRotation(forward)*Quaternion.Euler(0,5*Mathf.Sin(t*5+i),0);
+                if(f.tail)f.tail.localRotation=Quaternion.Euler(0,23*Mathf.Sin(t*5+i-.84f),0);
+            }
+        }
+        string FocusedExhibit(Transform eye)
+        {
+            string label=null;
+            float best=1;
+            foreach(var island in homesArt.Values)
+            {
+                var pos=island.root.InverseTransformPoint(eye.position);
+                if(Mathf.Abs(pos.x)>island.plan.width || pos.z< -5.35f || pos.z>island.plan.back || pos.y<0 || pos.y>12)continue;
+                foreach(var f in island.fish)
+                {
+                    var delta=f.model.position-eye.position;
+                    float along=Vector3.Dot(eye.forward,delta);
+                    if(along<=0 || along>(island.plan.tier>1?11:6))continue;
+                    float radius=Mathf.Clamp(f.length*.3f,.16f,.48f);
+                    float score=(delta-eye.forward*along).sqrMagnitude/(radius*radius);
+                    if(score>=best)continue;
+                    best=score;
+                    label=f.label;
+                }
+            }
+            return label;
+        }
+
+        void HarborArt()
+        {
+            float time=OceanRenderer.Active.WaveTime;
+            if(!server)DisplayMoorings();
+            foreach(var b in berths.Values)
+            {
+                if(!server && b.seat%Seats==0 && CrewFor(b.seat/Seats)?.boat is Boats.BoatPrefab vessel && vessel)
+                {
+                    vessel.HarborPaint(b.book.paint);
+                    SetProw(vessel,b.book.Owns(5));
+                }
+                if(b.planted)
+                {
+                    BuildHome(b);
+                    if(!server && homesArt.TryGetValue(b.id,out var home))ShowHomeMarkers(b,home);
+                    var a=homesArt[b.id];
+                    if(!server && (b.pilot || Vector3.SqrMagnitude(local.Body.position-b.coast)<10000))
+                    {
+                        if(a.nextSwim<=time || a.nextSwim>time+.3f)
+                        {
+                            SwimTank(a,time);
+                            a.nextSwim=time+((local.Body.position-b.coast).sqrMagnitude>45*45?.16f:0);
+                        }
+                        if(legendArt!=null)
+                            for(int k=0;k<7;k++)if((b.book.crowns&(1<<k))!=0)
+                                legendArt.Relic(b.World(new Vector3(-3.9f+1.3f*k,a.plan.tier==1?4.48f:a.plan.floor+a.plan.tanks[0].Size.y+1.13f,a.plan.tier==1?3.39f:a.plan.face-.23f)),local.Motor.View.position,time,k,(Legend)k);
+                        if(a.ship)
+                        {
+                            AnimateLaunch(b,a.ship,time);
+                        }
+                    }
+                }
+                if(b.active<=0 || stationsArt.TryGetValue(b.id,out var old) && old.point==b.goal)continue;
+                if(old.root)Destroy(old.root);
+                var site=Ruin(b);
+                var prefab=site.variations[b.routeSeed%site.variations.Length];
+                var landmark=Instantiate(prefab,b.goal,Quaternion.Euler(0,Heading(b)*Mathf.Rad2Deg,0),transform);
+                var cache=MermaidCourt.Create("Hoard",landmark.transform);
+                cache.transform.position=RelicAt(b);
+                stationsArt[b.id]=(b.goal,landmark);
+            }
+            LinkPiers();
+            expiredArt.Clear();
+            foreach(var id in homesArt.Keys)
+                if(!berths.ContainsKey(id))expiredArt.Add(id);
+            foreach(var id in expiredArt){Destroy(homesArt[id].root.gameObject);homesArt.Remove(id);}
+            expiredArt.Clear();
+            foreach(var id in stationsArt.Keys)
+                if(!berths.TryGetValue(id,out var b) || b.active==0)expiredArt.Add(id);
+            foreach(var id in expiredArt){Destroy(stationsArt[id].root);stationsArt.Remove(id);}
+        }
+    }
+}

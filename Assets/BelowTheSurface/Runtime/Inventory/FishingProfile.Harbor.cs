@@ -1,0 +1,248 @@
+using System;
+using System.Linq;
+using System.Collections.Generic;
+using BelowTheSurface.Ocean;
+using UnityEngine;
+
+namespace BelowTheSurface.Inventory
+{
+    public partial struct FishCatch
+    {
+        public int exhibitId;
+        public byte mutation;
+        public bool scarred;
+        internal static readonly string[] Morphs={"","Albino","Melanistic","Golden","Bioluminescent","Crystal","Spectral","Celestial"};
+        internal string Prefix => (scarred?"Scarred ":"")+(mutation>0 && mutation<Morphs.Length?Morphs[mutation]+" ":"");
+        // Disjoint intervals out of 10,000. Only newly landed wild specimens roll.
+        internal void RollMutation(int roll)
+        {
+            mutation=(byte)(roll<1?7:roll<3?6:roll<7?5:roll<17?4:roll<37?3:roll<77?2:roll<177?1:0);
+            if(mutation>0)price=(int)Math.Min(int.MaxValue,(long)price*(2+mutation));
+        }
+    }
+
+    [Serializable] internal sealed class Exhibit
+    {
+        public string species;
+        public int aquarium; // One-based, zero in saves from before housing.
+        public FishCatch fish;
+        public bool replica; // Journal displays have no inventory or sale value.
+        internal Exhibit(string key,FishCatch specimen){species=key;fish=specimen;}
+    }
+
+    [Serializable] internal sealed class PassageTag
+    {
+        public Exhibit catchData;
+        public string owner;
+        public long released;
+        public float original;
+        public Vector3 origin;
+        internal FishCatch Grown(long now)
+        {
+            var fish=catchData.fish;
+            float days=Mathf.Clamp((now-released)/86400f,0,60);
+            fish.length=Mathf.Min(100,original*(1+.55f*(1-Mathf.Exp(-days*.16f))));
+            fish.scarred|=days>=3 && (released%3)==0;
+            return fish;
+        }
+    }
+
+    [Serializable] internal sealed class HarborLog
+    {
+        public List<Exhibit> tank=new(),kept=new();
+        // A second Estate-sized collection can wait ashore even when every tank is full.
+        public const int KeepLimit=100;
+        public PassageTag tag;
+        public string news="";
+        public int decor, fleet, vessel, paint, morphs, electric, treasures, crowns, perfect, cups, title, charts, pages, events, openings;
+        public long season;
+        public int score,weekWins;
+        public bool beyond;
+        public int house,serial;
+        public int Tier=>Math.Max(1,house);
+        public HousePlan Plan=>HousePlan.Get(Tier,Owns(3))??HousePlan.Get(1,Owns(3));
+        public int capacity=>Plan.Capacity;
+        public int Count(int id)=>tank.Count(e=>e.aquarium==id);
+        public int Available(int preferred=0)
+        {
+            var list=Plan.tanks;
+            if(preferred>0)return preferred<=list.Length && Count(preferred)<list[preferred-1].slots?preferred:0;
+            for(int k=1;k<=list.Length;k++)if(Count(k)<list[k-1].slots)return k;
+            return 0;
+        }
+        public void Arrange()
+        {
+            tank??=new List<Exhibit>();
+            kept??=new List<Exhibit>();
+            if(Plan.tier!=Tier)return; // Leave newer saves intact if an asset is missing.
+            var used=new int[Plan.tanks.Length];
+            var ids=new HashSet<int>();
+            // Preserve every valid existing ID across the display and reserve.
+            // The serial is a high-water mark, not another specimen.
+            foreach(var e in tank.Concat(kept))serial=Math.Max(serial,e.fish.exhibitId);
+            foreach(var e in tank.Concat(kept))
+            {
+                if(e.fish.exhibitId>0 && ids.Add(e.fish.exhibitId))continue;
+                e.fish.exhibitId=++serial;
+            }
+            foreach(var e in tank)
+            {
+                int index=e.aquarium-1;
+                if((uint)index>=used.Length || used[index]>=Plan.tanks[index].slots)e.aquarium=0;
+                else used[index]++;
+            }
+            foreach(var e in tank)
+            {
+                if(e.aquarium!=0)continue;
+                int id=Available();
+                if(id!=0)e.aquarium=id; // Over-cap legacy specimens remain retrievable.
+            }
+        }
+        public static readonly string[] titles={"Diver","Storm Chaser","Guardian Slayer","Treasure Hunter","Marine Biologist","The Untouchable","Golden Hook","King of the Deep","Ocean Legend","Regatta Champion","Keeper of the Signal"};
+        public static readonly string[] fleetNames={"Clipper","Corsair","Survey","Icebow","Nautilus"};
+        public static readonly string[] styleNames={"Copper lighthouse","Hibiscus gardens","Lantern pier","Reef annex","Captain's table","Pearl figurehead"};
+        public static readonly int[] costs={4500,1800,2600,12500,4200,9500,22000,42000,65000,93000,140000};
+        public int Progress(int id,int count,int catalog)=>id switch
+        {
+            1=>electric,2=>Bits(crowns),3=>treasures,4=>count,5=>Bits(perfect),6=>(morphs>>2)&1,
+            7=>Bits(pages),8=>(crowns==127 && pages==127 && count>=catalog && morphs==127 && events==127 && openings>0)?1:0,
+            9=>cups,10=>openings,_=>1
+        };
+        public int Need(int id,int catalog)=>id switch {1=>100,2 or 5 or 7=>7,3=>100,4=>Math.Max(1,catalog),_=>1};
+        public static int Bits(int mask){int n=0;for(;mask>0;mask>>=1)n+=mask&1;return n;}
+        public bool Owns(int i)=>i<6?(decor&(1<<i))!=0:(fleet&(1<<(i-6)))!=0;
+    }
+
+    public sealed partial class FishingProfile
+    {
+        internal HarborLog Harbor
+        {
+            get
+            {
+                var h=data.harbor??=new HarborLog();
+                h.tank??=new List<Exhibit>();
+                h.kept??=new List<Exhibit>();
+                return h;
+            }
+        }
+        internal void SaveHarbor()=>Save();
+        internal int cupMode=-1, cupScore, eventGoal=-1, eventProgress;
+        internal bool trial;
+        internal long trialBits;
+        internal long HuntBits(LegendHunt hunt)=>trial && trialHunt==hunt ? trialBits : Relics;
+        internal LegendHunt trialHunt;
+        internal void NoteSpecimen(FishCatch fish)
+        {
+            var h=Harbor;
+            if(fish.electrified||fish.gale)h.electric++;
+            if(fish.mutation>0)h.morphs|=1<<(fish.mutation-1);
+            int points=cupMode switch
+            {
+                0=>Mathf.RoundToInt(fish.length*100),1=>fish.SalePrice,2=>Mathf.FloorToInt(fish.depth),
+                3=>fish.mutation*10+HarborLog.Bits(fish.WeatherKey)+1,4=>cupScore+1,_=>0
+            };
+            cupScore=Math.Max(cupScore,points);
+            if(eventGoal switch {0=>fish.bloodMoon,1=>fish.depth<15,2=>fish.depth>=30,
+                3=>fish.depth>=12,4=>fish.iced,5=>fish.depth>=20,6=>fish.corrupted,_=>false})eventProgress++;
+        }
+        internal bool BuyHarbor(int id)
+        {
+            if(id==3 && Harbor.Tier!=1 || (uint)id>=HarborLog.costs.Length || Harbor.Owns(id) || Balance<HarborLog.costs[id] || OnlineCargo!=null)return false;
+            data.balance-=HarborLog.costs[id];
+            if(id<6)Harbor.decor|=1<<id;
+            else {Harbor.fleet|=1<<(id-6);Harbor.vessel=id-5;}
+            Save();
+            Sold?.Invoke();
+            return true;
+        }
+        // Keep both PlayerPrefs entries in memory until the inventory event has staged
+        // its half of the transfer. Save flushes the pack and the profile together.
+        internal bool StagingExhibit {get;private set;}
+        bool CommitExhibit(Func<bool> change,bool fromHold=false)
+        {
+            if(StagingExhibit || OnlineCargo!=null)return false;
+            var h=Harbor;
+            var before=h.tank.ToList();
+            var kept=h.kept.ToList();
+            int serial=h.serial;
+            var storage=fromHold?Cargo.contents.ToList():null;
+            int version=fromHold?Cargo.revision:0;
+            int selected=inventory.SelectedIndex;
+            var slots=inventory.Slots.Select(s=>new InventorySlot(s.Item,s.Quantity,s.Catches)).ToArray();
+            StagingExhibit=true;
+            try
+            {
+                if(!change())return false;
+                Save();
+                return true;
+            }
+            catch(Exception e)
+            {
+                h.tank=before;
+                h.kept=kept;
+                h.serial=serial;
+                if(storage!=null){Cargo.contents=storage;Cargo.revision=version;}
+                try{inventory.ApplyNetworkSlots(slots,selected);Save();}
+                catch(Exception nested){Debug.LogError(nested);}
+                Debug.LogWarning("Exhibit transfer reverted. "+e.Message);
+                return false;
+            }
+            finally{StagingExhibit=false;}
+        }
+        internal bool ExhibitCatch(int slot,int target)
+        {
+            var selected=inventory.SelectedSlot;
+            var h=Harbor;
+            if(slot!=inventory.SelectedIndex || selected==null || selected.Catches.Count==0 ||
+                !selected.Item || !selected.Item.IsFish || h.Plan.tier!=h.Tier || target<1 ||
+                h.tank.Count>=h.capacity || h.Available(target)==0)return false;
+            var specimen=selected.HeldCatch;
+            if(!float.IsFinite(specimen.length) || specimen.length<=0)return false;
+            if(specimen.exhibitId<=0 || h.tank.Concat(h.kept).Any(e=>e.fish.exhibitId==specimen.exhibitId))specimen.exhibitId=++h.serial;
+            h.serial=Math.Max(h.serial,specimen.exhibitId);
+            return CommitExhibit(()=>{
+                h.tank.Add(new Exhibit(selected.Item.ItemId,specimen){aquarium=target});
+                inventory.DropOneFish();
+                return true;
+            });
+        }
+        internal bool Retrieve(int index,ItemDefinition species)
+        {
+            var h=Harbor;
+            if(!species || (uint)index>=h.tank.Count || h.tank[index].species!=species.ItemId)return false;
+            return CommitExhibit(()=>{
+                if(!h.tank[index].replica && !inventory.RecoverFish(species,h.tank[index].fish))return false;
+                h.tank.RemoveAt(index);
+                return true;
+            });
+        }
+
+        internal bool BuyHouse(HousePlan next)
+        {
+            var h=Harbor;
+            if(next==null || next.tier!=h.Tier+1 || next!=HousePlan.Get(next.tier) || OnlineCargo!=null ||
+                next.price>Balance || next.Capacity<h.tank.Count || StagingExhibit)return false;
+            int old=h.house;
+            var assignments=h.tank.Select(e=>e.aquarium).ToArray();
+            var balance=data.balance;
+            try
+            {
+                h.house=next.tier;
+                h.Arrange();
+                data.balance-=next.price;
+                Save();
+            }
+            catch(Exception e)
+            {
+                data.balance=balance;
+                h.house=old;
+                for(int k=0;k<assignments.Length;k++)h.tank[k].aquarium=assignments[k];
+                try{Save();}catch(Exception nested){Debug.LogError(nested);}
+                Debug.LogWarning("House purchase reverted. "+e.Message);
+                return false;
+            }
+            Sold?.Invoke();
+            return true;
+        }
+    }
+}

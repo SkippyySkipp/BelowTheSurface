@@ -386,7 +386,7 @@ namespace BelowTheSurface.Player
             right.fingers.Set(right.glove,1,rightGrip);
         }
 
-        private void BeginLift(ItemDefinition item, Vector3 localPoint, float length, byte appearance)
+        private void BeginLift(ItemDefinition item, Vector3 localPoint, float length, ushort appearance)
         {
             if (liftedItem)
             {

@@ -82,7 +82,8 @@ namespace BelowTheSurface.Multiplayer
             bool shortcut = !adminKeyDown && (held || keyboard?.f3Key.wasPressedThisFrame == true);
             adminKeyDown = held;
             bool escape = keyboard?.escapeKey.wasPressedThisFrame == true;
-            if (devOpen && (shortcut || escape || local.Health.IsDead)) ClosePanel();
+            if (HarborKeys(keyboard,escape)) { }
+            else if (devOpen && (shortcut || escape || local.Health.IsDead)) ClosePanel();
             else if (shortcut && (panel || !local.Motor.MenuOpen)) OpenAdmin();
             else if (escape)
             {
@@ -404,6 +405,9 @@ namespace BelowTheSurface.Multiplayer
             if (state == null) return;
             switch (state.type)
             {
+                case "tender": ReceiveLaunch(state.feedback); break;
+                case "harbor": ReadHarbor(state.feedback); break;
+                case "harborNote": HarborNotice(state.feedback); break;
                 case "link" when authority && steam && !steam.Hosting:
                     steam.PeerChanged(state.peer, state.seat, state.feedback);
                     break;
@@ -483,6 +487,8 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.RequestUpgrade = () => Send(new CoopInput { type = "backpack", revision = inventoryRevision });
             local.Profile.OnlineGearPurchase = vacuum => Send(new CoopInput
                 { type = vacuum ? "vacuum" : "tank", revision = inventoryRevision });
+            local.Profile.OnlineKeep = (slot, specimen) => Send(new CoopInput
+                { type = "keep", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = local.Profile.Cargo.revision });
             local.Profile.OnlineSell = (slot, specimen) => Send(new CoopInput
                 { type = "sell", slot = slot, specimen = specimen, revision = inventoryRevision, cargoRevision = local.Profile.Cargo.revision });
             local.Interaction.OnlineBoard = () =>
@@ -974,6 +980,8 @@ namespace BelowTheSurface.Multiplayer
             if(stage!=null){ShowSignal();return;}
             if (panel || local == null || local.Health.IsDead) return;
 
+            if(ledgerOpen)return;
+            DrawHarbor();
             DrawCrew();
             if(ExpeditionMode)ShowStory();
             DrawImpostor();

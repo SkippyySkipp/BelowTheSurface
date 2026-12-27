@@ -62,7 +62,7 @@ namespace BelowTheSurface.Player
         private AudioSource buzz;
 
         public void ObserveAction(int sequence, DiveInteraction.Motion next, ItemDefinition item = null,
-            Vector3 grip = default, float length = 0, byte appearance = 0)
+            Vector3 grip = default, float length = 0, ushort appearance = 0)
         {
             if (sequence == actionSequence) return;
             actionSequence = sequence;
@@ -230,9 +230,9 @@ namespace BelowTheSurface.Player
 
         private int heldNetLevel;
         private GameObject heldIce;
-        private byte heldAppearance;
+        private ushort heldAppearance;
 
-        public void DisplayHeld(ItemDefinition next, int netLevel = 0, float length = 0, byte appearance = 0)
+        public void DisplayHeld(ItemDefinition next, int netLevel = 0, float length = 0, ushort appearance = 0)
         {
             int level = next && next.IsNet ? netLevel : 0;
             if (equipped == next && heldNetLevel == level)

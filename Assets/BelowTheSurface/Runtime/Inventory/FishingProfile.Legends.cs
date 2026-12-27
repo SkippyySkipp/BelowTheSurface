@@ -13,8 +13,8 @@ namespace BelowTheSurface.Inventory
         internal bool NeedsRelics => RelicHunt is LegendHunt h && h.Count(Relics)<h.required;
 
         // Older saves may have crossed a gate before the hunt existed.
-        internal bool CanHunt(LegendHunt h) => h!=null && (h==RelicHunt || Suit.tier>=h.tier) &&
-            h.Count(Relics)<h.required;
+        internal bool CanHunt(LegendHunt h) => h!=null && (trial && trialHunt==h ?
+            h.Count(trialBits)<5 : (h==RelicHunt || Suit.tier>=h.tier) && h.Count(Relics)<h.required);
 
         internal bool Recover(LegendHunt h,int slot)
         {

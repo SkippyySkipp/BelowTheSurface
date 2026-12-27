@@ -13,7 +13,7 @@ namespace BelowTheSurface.Ocean
             public string[] biomes, models;
             public int level, fish, nodes, coins, perBand;
             public float probability, duration, cooldown, radius, rare, glow, flow, reward;
-            public bool giant, notify;
+            public bool giant, notify, supplies;
             public bool Eligible(string biome,int rank) =>
                 rank>=level && Array.IndexOf(biomes,biome)>=0;
             internal int Value(int band) => Mathf.RoundToInt((coins+perBand*band)*reward);
@@ -51,6 +51,9 @@ namespace BelowTheSurface.Ocean
         public Vector3[] sites;
         internal bool Active(float clock) => serial>0 && clock>=start && clock<start+seconds;
         internal Vector3 Course => Quaternion.Euler(0,yaw,0)*Vector3.forward;
+        // Crates and fish drift through the region without pushing swimmers.
+        internal Vector3 DiverCurrent(Vector3 point,OceanEvents.Definition d) =>
+            d!=null && d.supplies ? Vector3.zero : Current(point,d);
         internal Vector3 Current(Vector3 point,OceanEvents.Definition d)
         {
             if(d==null || d.flow==0) return Vector3.zero;

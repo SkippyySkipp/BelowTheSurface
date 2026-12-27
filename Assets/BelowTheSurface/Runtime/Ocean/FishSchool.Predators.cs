@@ -57,6 +57,7 @@ namespace BelowTheSurface.Ocean
                     drop.stack.Remove(1);
                     if (drop.stack.IsEmpty)
                     {
+                        drop.tagged?.Invoke(null);
                         drops.RemoveAt(i);
                         Destroy(drop.body.gameObject);
                     }

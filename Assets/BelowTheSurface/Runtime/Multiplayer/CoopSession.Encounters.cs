@@ -624,6 +624,11 @@ namespace BelowTheSurface.Multiplayer
                     return delta.x > 0 ? "Shark!  Turn right" : "Shark!  Turn left";
                 }
             }
+            if(prompt==null && PearlTarget(local,out var altar,out int jewel))
+            {
+                choice=SirenAction;
+                prompt=$"[E] Take Siren Pearl  ·  {altar.seal.Count(local.Profile)}/{MermaidCourt.PearlCount}";
+            }
             if(prompt==null && TidePrompt(out int token) is string find)
             {
                 choice=token;
@@ -690,6 +695,16 @@ namespace BelowTheSurface.Multiplayer
             }
             if (d.Motor.Struggling) return;
             if(choice>=16) { TakeFind(id,d,choice); return; }
+            if(choice==SirenAction)
+            {
+                if(!PearlTarget(d,out var mark,out int index) || !d.Profile.TakeSirenPearl(mark.site,index))return;
+                d.Interaction.PlayDiveAction(false);
+                int count=mark.seal.Count(d.Profile);
+                Tell(id,count==MermaidCourt.PearlCount ? "Siren Pearls 5/5  ·  Castle unlocked" :
+                    $"Siren Pearl  {count}/{MermaidCourt.PearlCount}",mark.seal.keys[index]);
+                nextStream=0;
+                return;
+            }
             if(choice==HarvestAction)
             {
                 var herb=HerbTarget(d);

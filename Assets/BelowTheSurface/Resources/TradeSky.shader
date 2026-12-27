@@ -15,6 +15,7 @@ Shader "BelowTheSurface/TradeSky"
             float4 _SkyClock; // seconds, daylight, twilight, storm
             float3 _ToSun;
             float4 _PelagicWeather;
+            float _BTS_SnowCloud;
             float3 _Horizon, _Zenith;
             #include "../Shaders/PolarLight.hlsl"
             struct Varyings { float4 clipPos:SV_POSITION; float3 ray:TEXCOORD0; };
@@ -86,6 +87,30 @@ Shader "BelowTheSurface/TradeSky"
                 float3 cover = lerp(float3(.012,.032,.064),float3(.11,.28,.30),veil*veil);
                 sky = lerp(sky,cover*(.32+.68*day),storm*smoothstep(.0,.22,h)*.95);
 
+                // A continuous ceiling above the billowing horizon banks. Two
+                // scales drift past each other, with diffuse light through thin spots.
+                float snow=_BTS_SnowCloud;
+                if(snow>0)
+                {
+                    float2 layer=plane*float2(4.8,7.8)-t*float2(.012,.005);
+                    float2 curl=float2(veil,Noise(layer*.7+.32))-.5;
+                    float2 billow=layer+curl*1.3;
+                    float folds=Noise(billow)*.64+Noise(billow*2.8)*.36;
+                    float2 wisp=mul(float2x2(.8,.6,-.6,.8),layer+curl*.52);
+                    float scud=.67*Noise(wisp*6.1)+.33*Noise(wisp*13.4);
+                    float density=.44*veil+.38*folds+.18*scud;
+                    float strata=.66*smoothstep(.16,.82,density)+.2*smoothstep(.37,.53,density)
+                                +.14*smoothstep(.51,.68,density);
+                    float3 shadow=lerp(float3(.009,.016,.035),float3(.145,.193,.257),day);
+                    float3 light=lerp(float3(.041,.063,.098),float3(.55,.615,.663),day);
+                    float3 sheet=lerp(light,shadow,strata);
+                    sheet=lerp(sheet,_Horizon*(.35+.52*(1-strata)),.68*dusk);
+                    sheet+=sunlight*day*pow(s,6)*(.055+.14*(1-strata));
+                    sheet+=float3(.24,.018,.021)*blood*(.12+pow(m,8))*(1-.5*strata);
+                    sheet=lerp(sheet,_Horizon*(.6+.34*(1-strata)),storm*.86);
+                    sky=lerp(sky,lerp(_Horizon,sheet,smoothstep(.015,.38,h)),snow);
+                }
+
                 float az = atan2(d.x,d.z+.000001)*.15915494;
                 float el = asin(h)*1.27324;
                 float drift = t*.00052;
@@ -102,10 +127,12 @@ Shader "BelowTheSurface/TradeSky"
                 crest = lerp(crest,float3(1.38,.55,.24),dusk);
                 shade = lerp(shade,float3(.013,.047,.072)*(.4+.6*day),storm);
                 crest = lerp(crest,float3(.17,.39,.39)*(.38+.62*day),storm);
+                shade=lerp(shade,_Horizon*float3(.38,.43,.51),snow);
+                crest=lerp(crest,_Horizon*1.06,snow);
                 float3 farColor = lerp(shade,crest,farBank.r*.76+.22);
                 sky = lerp(sky,farColor,farBank.a*.70);
                 float3 cloud = lerp(shade,crest,bank.r);
-                cloud += bank.b*(.08+.55*pow(s,4))*sunlight*day*(1-storm);
+                cloud += bank.b*(.08+.55*pow(s,4))*sunlight*day*(1-storm)*(1-snow);
                 cloud = lerp(cloud,_Horizon,.21*(1-bank.g));
                 sky = lerp(sky,cloud,bank.a);
                 sky=lerp(sky,_Horizon,_PelagicWeather.z*(1-smoothstep(0,.68,h)));

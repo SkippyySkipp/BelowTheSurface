@@ -1,0 +1,409 @@
+"""Blender 5.3. Run Discoveries/patina.py --haven first. X east, +Y inland."""
+import sys
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Discoveries'))
+sys.argv.insert(1,'--haven')
+sys.dont_write_bytecode=True
+from nacre import *
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from lodge import lodge
+from veranda import waterfront,lanterns
+random.seed(85711)
+mat.name='Harbor'
+def ring(i,n):return X*cos(i*tau/n)+Y*sin(i*tau/n)
+def band(p,r,h,c,n=16):
+    tube([p+Z*z*h for z in (0,.15,.86,1)],[r*a for a in (.94,1,1,.94)],c,n)
+def lamp(p):
+    for z,r,c,h in [(0,.14,11,.11),(.09,.13,15,.31),(.38,.17,7,.08),(.455,.083,2,.095)]:
+        band(p+Z*z,r,h,c,8)
+    for i in range(4): post(p+ring(i,4)*.125,.015,.42,0,False,5)
+def palm(p,h):
+    path=[p+Z*t*h+X*h*(.24*t*t-.14*t) for t in [i/10 for i in range(11)]]
+    for i in range(10):
+        r=h*(.057-i*.003)
+        tube([path[i],path[i+1],path[i+1]+Z*.03],[r*.82,r,r*.73],0 if i%2 else 1,8)
+    p=path[-1]
+    for k in range(12):
+        d=ring(k*5,12)
+        u=Z.cross(d)
+        rings=[]
+        for i in range(10):
+            t=i/9
+            a=p+h*(d*(t*.57)+Z*(.22*sin(pi*t*.84)-t*t*(.26-.025*k)))
+            w=h*(.004+.082*sin(t*pi)**.6)*(1 if i%2 else .79)
+            rings.append([a-u*w,a+Z*w*.32,a+u*w,a-Z*w*.04])
+        sweep(rings,8 if k%3 else 6,False,True)
+    for i in range(4):orb(p+ring(i,4)*.14-Z*.14,(.1,.11,.14),9,6)
+def reefwall():
+    # Explicit horizontal sections. Scaling this unit-depth shelf to the local
+    # seabed must never scale the radial profile vertically.
+    for i in range(18):
+        p=ring(i,18)*8.48
+        r=R(1.82,2.48)
+        sweep([[p*(.95+.42*z)+ring(j,9)*r*k*R(.92,1.08)-Z*z for j in range(9)]
+            for z,k in [(0,.87),(.11,1.08),(.39,1.11),(.82,1.29),(1.14,1.46)]],4,True,True)
+    sweep([[ring(j,26)*radius-Z*z for j in range(26)] for radius,z in [(8.92,0),(13,1.2)]],5,True,True)
+def sprig(p,h,f):
+    for j in range(4):
+        d=ring(j,4)*R(.14,.29)
+        t=Z.cross(d).normalized()
+        path=[]
+        for k in range(8):
+            u=k/7
+            w=.008+.102*sin(u*pi)**.62
+            q=p+d*u+Z*h*u+t*.064*sin(7*u+f)
+            path.append([q+t*w,q+d*w,q-t*w,q-d*w*.24])
+        sweep(path,8 if f%4 else 6,False,True)
+    if f%3==0:
+        for j in range(4):
+            d=ring(j,4)*.24
+            tube([p,p+Z*.31,p+d+Z*.51,p+d+Z*.64],[.039,.057,.032,.062],9,7)
+            orb(p+d+Z*.64,.048,15,6)
+def iceberg():
+    # Scalloped ice vault with a swimmable channel beneath the frozen arch
+    for s in (-1,1):
+        p=X*4.15*s
+        for j in range(7):
+            q=p+Y*(j-3)*1.34
+            rock(q-Z*3.4,R(1.14,2.17),R(3.52,5.72),13)
+            tube([q-Z*.81,q-Z*3.4,q-Z*7.32],[1.84,1.59,.31],13,7,True,.15)
+            tube([q+Z*.46,q+Z*1.13,q+Z*R(1.21,2.09)],[1.68,1.31,.91],10,7,False,.1)
+    for j in range(5):
+        p=Y*(j-2)*1.32
+        beam(p-X*4,p+X*4,1.93,1.47,13,True,.11)
+        for k in range(6):
+            q=p+X*R(-3,3)
+            tube([q,q-Z*.81,q-Z*R(1.13,2.13)],[.51,.3,.027],13,7,False)
+        rock(p+X*R(-.8,.8)+Z*.51,1.66,R(.46,1.56),10,False)
+# A square bay of the work pier. Leave the lanterns and bollards separate so
+# only plank spans change when fitting the last board to the vessel.
+def wharf():
+    for j in range(10):
+        y=-1.665+.37*j
+        box((0,y,.011),(3.694,.362,.19),0 if j==0 else 1)
+        for s in (-1,1):
+            post((s*1.64,y,.103),.026,.01,11,False,6)
+    for s in (-1,1):
+        x=1.56*s
+        beam((x,-1.85,-.22),(x,1.85,-.22),.23,.29,0,False)
+        y=1.72*s
+        box((0,y,-.159),(3.698,.212,.22),3,False)
+        box((0,1.825*s,-.13),(3.696,.041,.064),7,False)
+        for k in (-1,1):
+            beam((k*1.64,y,-1.18),(k*.61,y,-.245),.138,.15,0,False)
+            post((k*1.6,y,-3.9),.15,3.84,0,False,9)
+            for h in (-1.44,-.47):band(V((k*1.6,y,h)),.169,.088,11,9)
+def wharf_post(light):
+    post((0,0,-3.8),.155,4.51,0,True,10)
+    for z,c in [(-1.64,2),(-.43,11),(.18,7),(.625,7)]:
+        band(Z*z,.169,.076,c,10)
+    for j in range(4):band(Z*(.34+j*.053),.178,.053,10,10)
+    if light:lamp(Z*.70)
+    else:
+        band(Z*.694,.18,.064,3,10)
+        band(Z*.755,.155,.041,7,10)
+        band(Z*.795,.094,.022,2,10)
+def wharf_rail():
+    path=[X*((j/12-.5)*3.7)+Z*(.46-.16*sin(j*pi/12)) for j in range(13)]
+    tube(path,.041,12,8,True)
+    # Woven seizings at the ends.
+    for j,s in [(0,1),(-1,-1)]:
+        p=path[j]+X*s*.20-Z*.024
+        tube([p-X*.046,p+X*.046],.056,10,8)
+def cove():
+    # Littoral shelf with a broken basalt skirt and a pale tide line
+    for z,r,h,c in [(-4.8,13,4.4,4),(-.51,12.8,.36,5),(-.21,12.47,.21,12)]:
+        tube([Z*z,Z*(z+h*.48),Z*(z+h)],[r,r*.99,r*.96],c,52,True,.018)
+    for i in range(55):
+        d=ring(i,55)
+        if d.y<-.94:continue
+        p=d*R(12.55,13.23)-Z*2.38
+        rock(p,R(.68,1.45),R(1.98,3.15),4 if i%3 else 5,False)
+        if i%4==0 and d.y>0:
+            for a in range(4):
+                q=d*R(10.72,11.65)+X*R(-.52,.52)
+                rock(q,R(.33,.77),R(.26,1.23),6 if a%2 else 8,False)
+    # Pull the beach under the porch and expose the apron pilings to the water.
+    for part in (kit.body,kit.detail):
+        for p in part.v:
+            if p.y<0:
+                p.y*=.736
+                if p.y< -6.22 and abs(p.x)<7.61:p.z=min(p.z,.015)
+    waterfront()
+def house():
+    lodge()
+    box((0,7.2,2.24),(10.23,.24,4.28),11)
+    for j in range(16): box((-4.82+j*.64,7.04,2.15),(.62,.16,4.1),2,False)
+    for z in [.31,3.93]:
+        box((0,5.38,z),(9.68,3.29,.21),0)
+        box((0,5.38,z+.106),(9.75,3.36,.054),7,False)
+    box((0,5.38,.49),(9.41,3.04,.14),12,False)
+    for x in [-4.68,4.68]:
+        for y in [3.82,6.92]:post((x,y,.32),.097,3.66,7)
+    for i in range(33):
+        p=V((R(-4.35,4.35),R(5.9,6.68),.56))
+        rock(p,R(.18,.53),R(.21,.72),4,False)
+        sprig(p,R(.45,1.09),i)
+def tower():
+    tube([Z*z for z in (-1,.42,1,6,6.8)],[1.65,1.57,1.25,.91,1.42],10,18,True)
+    for z,r,c,h in [(.24,1.62,4,.57),(1.9,1.22,9,.62),(4.46,1.058,9,.62),(6.62,1.64,2,.3),(6.97,1.11,7,.14),(7.1,.85,15,1.1),(8.21,1.28,7,.18)]:band(Z*z,r,h,c,18)
+    for i in range(12):
+        p=ring(i,12)
+        post(p*1.52+Z*6.91,.034,.72,7,False)
+        post(p*.88+Z*7,.057,1.3,11,False)
+    hoop(Z*7.62,X*1.52,Y*1.52,.047,7,32)
+    tube([Z*8.37,Z*8.66,Z*9.42],[1.32,1.01,.085],2,18)
+    orb(Z*9.51,.16,7)
+def garden():
+    for i in range(6):palm(ring(i,6)*1.23,R(1.4,2.56))
+    rock(V(),.81,.78,5,True)
+    for i in range(8):
+        p=ring(i,8)*.77+Z*.36
+        for j in range(6):orb(p+ring(j,6)*.12,(.107,.11,.12),9 if i%2 else 10,6)
+        orb(p+Z*.08,.092,15,6)
+def table():
+    for z,r,c,h in [(0,.55,0,.12),(.12,.25,1,.49),(.49,.34,7,.16),(.64,.99,0,.12),(.76,1.01,7,.04),(.796,.952,1,.038)]:
+        post(Z*z,r,h,c,True,24)
+    for k in range(8):
+        p=ring(k,8)*.78
+        beam(p+Z*.85,p*.23+Z*.85,.044,.016,7,False)
+    hoop(Z*.85,X*.81,Y*.81,.018,7,36)
+    for s in (-1,1):
+        box((1.53*s,0,.47),(.48,1.57,.15),1)
+        for y in (-.56,.56):post((1.53*s,y,.01),.129,.42,0)
+def annex():
+    for z,c in [(0,0),(.23,1),(2.87,2),(3.11,7)]:
+        box((0,0,z),(6.54,2.54,.24),c)
+        box((0,0,z+.09),(6.68,2.67,.063),7,False)
+    for s in [-1,1]:
+        for t in [-1,1]:
+            p=X*(3.16*s)+Y*(1.16*t)
+            post(p,.114,3.17,0)
+            for z in (.37,2.7):band(p+Z*z,.15,.14,7)
+            lamp(p+Z*3.23)
+    for i in range(21):
+        p=V((R(-2.94,2.94),R(-.91,.91),.27))
+        rock(p,R(.086,.27),R(.12,.54),4,False)
+        sprig(p,R(.4,.72),i)
+def badge():
+    for z,r,c in [(0,.39,11),(.09,.353,7),(.164,.33,2)]:post(Z*z,r,.088,c,True,16)
+    shell((0,0,.25),.73,14)
+    hoop((0,0,.55),X*.46,Z*.46,.041,7,32)
+def ship(kind):
+    sub=kind==4
+    pirate=kind==1
+    hullcolor=[10,0,2,9,7][kind]
+    path=[-3.65,-3.43,-2.43,-.44,1.42,2.76,3.55,3.87]
+    widths=[.16,.8,1.18,1.24,1.16,.88,.38,.052]
+    if sub:
+        tube([Y*y for y in path],widths,hullcolor,24,True)
+        for y in (-1.48,.55,1.25):hoop(Y*y,X*1.245,Z*1.245,.067,11,32)
+        for j in range(5):tube([Y*(-3.59)+ring(j,5).x*X*.1,Y*(-3.96)+V((cos(j*1.257),0,sin(j*1.257)))*.71],[.15,.098],7,7)
+        tube([Y*3.49,Y*3.81,Y*3.98],[.68,.51,.17],13,24)
+        for i in range(3):
+            hoop(Y*(3.45+i*.13),X*(.77-.089*i),Z*(.77-.089*i),.038,7,32)
+        for j in range(14):
+            d=V((cos(tau*j/14),0,sin(tau*j/14)))
+            orb(Y*3.41+d*.738,.044,11,6)
+        for s in (-1,1):
+            beam((0,-1.68,.07),(s*1.87,-2.23,.04),.61,.12,2,False)
+            beam((s*.83,-1.44,.88),(s*.83,1.31,.88),.09,.09,7,False)
+        for j in range(5):
+            p=Y*(-1.5+.43*j)
+            hoop(p+Z*1.28,X*.15,Z*.15,.034,11,12)
+            beam(p+Z*1.23,p+Z*1.23+Y*.42,.066,.064,2,False)
+    else:
+        profile=[(-1,1),(-.98,.38),(-.72,-.18),(-.38,-.54),(0,-.68),(.38,-.54),(.72,-.18),(.98,.38),(1,1)]
+        def rail(w,y,x,z):return V((x*w,y,z+.053*y*y))
+        sweep([[rail(w,y,x,z) for x,z in profile] for y,w in zip(path,widths)],hullcolor,True)
+        for s in [-1,1]:
+            for h,c in [(.32,11),(.78,7),(1.03,0)]:tube([rail(w,y,s,h) for y,w in zip(path,widths)],.073,c)
+        for i in range(8):beam((-.83+i*.237,-2.38,1.37),(-.83+i*.237,2.23,1.37),.22,.093,1,False)
+    for s in [-1,1]:
+        for i in range(6):
+            y=i*.7-1.91
+            p=V((s*(1.17 if i<5 else 1.11),y,.24 if sub else .65+.053*y*y))
+            tube([p-X*s*.18,p+X*s*.12],.189,7,12)
+            tube([p+X*s*.12,p+X*s*.14],.148,13 if sub else 11,12)
+    if pirate:
+        post((0,0,1.2),.118,5.92,0,False)
+        for j in range(2):
+            h=2.38+j*2
+            w=1.67-j*.31
+            beam((-w,0,h+1.78),(w,0,h+1.78),.095,.095,0,False)
+            sweep([[V((x*w,.35*sin(t*pi)+y,h+1.78*t)) for x,y in [(-1,0),(1,0),(1,.048),(-1,.048)]] for t in [k/9 for k in range(10)]],10 if j else 9,False)
+            for s in (-1,1):tube([(s*w,0,h+1.78),(s,-2.3,1.72)],.022,3,5)
+        band(Z*6.31,.46,.38,0)
+    else:
+        for j in range(1 if sub else 2):
+            w=1.59-j*.34
+            z=1.44+j*.68
+            box((0,-.39,z),(w,2.75-j*.65,.67),hullcolor)
+            box((0,-.39,z+.17),(w+.064,2.81-j*.65,.28),11,False)
+            box((0,-.39,z+.39),(w+.23,2.92-j*.65,.1),7,False)
+        p=V((0,-.63,1.81 if sub else 2.5))
+        tube([p,p+Z*1.14,p+Z*1.23+Y*.08,p+Z*1.23+Y*.37],.081,7)
+        if kind==2:hoop(p+Z*.65,X*.48,Z*.48,.071,10,24)
+        lamp(p+Y*.71)
+    if kind==3:
+        for s in (-1,1):beam((s*1.19,1.37,.6),(0,4.15,.78),.26,.91,4,False)
+# Reuse the exact Tidefin strips, material codes, split normals and corner AO.
+# Separate the planted and mineral surfaces, which use their own Nacre relief.
+import ast
+sys.path.insert(0,str(root.parent/'Fleet'))
+from finish import finish
+source=root.parent/'Tidefin'/'build.py'
+tree_def=ast.parse(source.read_text(encoding='utf-8'))
+exec(compile(ast.Module(body=[node for node in tree_def.body
+    if (isinstance(node,ast.FunctionDef) and node.name=='atlas') or
+       (isinstance(node,ast.Assign) and getattr(node.targets[0],'id',None)=='woods')],type_ignores=[]),str(source),'exec'))
+lacquer=bpy.data.materials.new('FleetLacquer')
+lacquer.use_nodes=True
+nt=lacquer.node_tree
+coat=nt.nodes.get('Principled BSDF')
+for key in ['Color','Normal']:
+    node=nt.nodes.new('ShaderNodeTexImage')
+    node.image=bpy.data.images.load(str(root.parents[1]/'Assets/BelowTheSurface/Models/Boats/Tidefin'/('Tidefin_'+key+'.png')))
+    node.image.pack()
+    if key=='Color':nt.links.new(node.outputs[0],coat.inputs['Base Color'])
+    else:
+        node.image.colorspace_settings.name='Non-Color'
+        nm=nt.nodes.new('ShaderNodeNormalMap')
+        nt.links.new(node.outputs[0],nm.inputs[1])
+        nt.links.new(nm.outputs[0],coat.inputs['Normal'])
+lens=bpy.data.materials.new('FleetGlass')
+lens.use_nodes=True
+bulb=lens.node_tree.nodes.get('Principled BSDF')
+bulb.inputs['Emission Color'].default_value=(1,.55,.19,1)
+bulb.inputs['Emission Strength'].default_value=2
+def dress(objects):
+    for ob in objects:
+        m=ob.data
+        m.materials.append(lacquer)
+        m.materials.append(lens)
+        layer=m.uv_layers.active.data
+        model=ob.name.removesuffix('Solid').removesuffix('Trim')
+        residence=model in ('Pavilion','Manor','Estate')
+        architecture=residence or model in ('Cove','Gallery','Seaward','Windrose','Outcrop','HarborDesk','FishLectern','TideKey','SeaPalm','OldLight','Breakwater')
+        if architecture:
+            fabrics=getattr(kit.detail,'fabrics',{}) if ob.name.endswith('Trim') else {}
+            # Additional two channels identify a surface and a per-piece tonal
+            # variation. Splitting per component prevents colour jumps at bevels.
+            parent=list(range(len(m.vertices)))
+            def find(a):
+                while parent[a]!=a:
+                    parent[a]=parent[parent[a]]
+                    a=parent[a]
+                return a
+            for e in m.edges:
+                a,b=e.vertices
+                parent[find(a)]=find(b)
+            m.uv_layers.new(name="Surface",do_init=False)
+            layer=m.uv_layers[0].data
+            surface=m.uv_layers[1].data
+        mineral=model in ('Skirt','Floes')
+        roles={0:'cedar',1:'honey',2:6,3:'dark',7:3,9:5,10:4,11:14,12:'rope',13:13,14:6,15:8}
+        if model.startswith('Wharf'):roles.update({0:'oak',1:'deck',10:'rope'})
+        if model=='Annex':roles.pop(12)
+        if model=='Corsair':roles[10]=4
+        if model=='Beacon':roles[10]=12
+        if model=='Icebow':roles[4]=1
+        for f in m.polygons:
+            u,v=layer[f.loop_start].uv
+            index=int(u*4)+4*int(v*4)
+            role=roles.get(index)
+            if architecture:
+                component=find(f.vertices[0])
+                seed=(component*.6180339887)%1
+                # Keep the fleet oak, cedar, deck, bronze and cordage strips.
+                role={0:'oak',1:'deck' if f.center.z<.24 or residence else 'honey',2:'blue',3:'dark',
+                    7:3,9:2,10:4,11:0,12:'rope',15:8}.get(index)
+                code=fabrics.get(f.vertices[0],index)
+                for k in f.loop_indices:surface[k].uv=(code,seed)
+            if mineral or role is None:continue
+            if model in ('Annex','Grove') and index in (6,8,9):continue
+            if model=='Annex' and index==7 and f.center.z>3:role='cedar'
+            f.material_index=2 if index==15 else 1
+            for k in f.loop_indices:
+                x,y=layer[k].uv
+                u=(4*x-index%4-.018)/.964
+                v=(4*y-index//4-.018)/.964
+                if isinstance(role,str):
+                    if architecture:
+                        u=.05+.24*seed+.66*u if role!='rope' else .38+.24*u
+                    else:u=.16+.68*u if role!='rope' else .38+.24*u
+                layer[k].uv=atlas(role,u,v)
+        m.uv_layers.active_index=0
+    finish(objects,1 if residence else 0)
+    if architecture:
+        from bake_lodge import bounce
+        bounce(objects,lanterns)
+
+oldmake=Part.make
+def audit(self,name):
+    ob=oldmake(self,name)
+    mesh=ob.data
+    assert all(p.area>0 for p in mesh.polygons)
+    uv=mesh.uv_layers.active.data
+    for f in mesh.polygons:
+        a,b,c=[uv[i].uv for i in f.loop_indices]
+        assert abs((b-a).cross(c-a))>1e-11
+        assert len({(int(u.x*4),int(u.y*4)) for u in (a,b,c)})==1
+    if name.endswith("Trim"):
+        dress([bpy.data.objects[name[:-4]+"Solid"],ob])
+    return ob
+if '--housing' in sys.argv:
+    from residences import build
+    build(dress)
+    sys.exit(0)
+Part.make=audit
+if '--crossing' in sys.argv:
+    from headlands import key, palm, light, wreck
+    for j,(name,build_prop) in enumerate([('TideKey',key),('SeaPalm',palm),('OldLight',light),('Breakwater',wreck)]):
+        kit.index=j
+        lanterns.clear()
+        random.seed(9301+j)
+        export(name,build_prop,0)
+    sys.exit(0)
+if '--lectern' in sys.argv:
+    from desk import lectern
+    export('FishLectern',lectern,0)
+    sys.exit(0)
+if '--desk' in sys.argv:
+    from desk import desk
+    export('HarborDesk',desk,0)
+    sys.exit(0)
+if '--shore' in sys.argv:
+    from seaward import loggia,compass,outcrop
+    kit.index=0
+    export("Seaward",loggia,0)
+    lanterns.clear()
+    export("Windrose",compass,0)
+    export("Outcrop",outcrop,0)
+    sys.exit(0)
+pier_parts=[('WharfDeck',wharf),('WharfLight',lambda:wharf_post(True)),('WharfPost',lambda:wharf_post(False)),('WharfRail',wharf_rail)]
+models=[('Cove',cove),('Gallery',house),('Beacon',tower),('Grove',garden),('Cup',badge),('Skirt',reefwall),('Floes',iceberg),('Table',table),('Annex',annex)]+[(k,lambda i=i:ship(i)) for i,k in enumerate(['Clipper','Corsair','Survey','Icebow','Nautilus'])]
+for j,(key,fn) in enumerate(models+pier_parts):
+    if '--pier' in sys.argv and j<len(models):continue
+    if j==2:
+        import json
+        (out/'Lanterns.json').write_text(json.dumps(dict(lamps=[dict(x=round(x,3),y=round(z,3),z=round(y,3),size=round(w,3))
+            for x,y,z,w in lanterns]),indent=2))
+        if '--lodge' in sys.argv:break
+        random.seed(71259)
+        if '--scene' in sys.argv:
+            # Rebuild the complete .blend without churning unrelated game FBXs.
+            import tempfile
+            scratch=tempfile.TemporaryDirectory()
+            kit.out=Path(scratch.name)
+    if j==len(models): random.seed(18491)
+    kit.index=j
+    export(key,fn,0)
+    for ob in bpy.context.selected_objects:
+        uv=ob.data.uv_layers.active.data
+        for f in ob.data.polygons:
+            a,b,c=[uv[i].uv for i in f.loop_indices]
+            assert abs((b-a).cross(c-a))>1e-12
+            assert all(0<u.x<1 and 0<u.y<1 for u in (a,b,c))
+if '--pier' not in sys.argv and '--lodge' not in sys.argv:
+    bpy.ops.wm.save_as_mainfile(filepath=str(Path(__file__).with_name('Harbor.blend')),compress=True)

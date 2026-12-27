@@ -5,7 +5,7 @@ namespace BelowTheSurface.Ocean
 {
     internal readonly struct PelagicClimate
     {
-        internal readonly float winter, autumn, spring, mist, moon;
+        internal readonly float winter, autumn, spring, mist, moon, snowCloud;
         internal readonly int season;
         internal bool Red => moon>.28f;
         internal Vector4 Atmosphere=>new(winter,autumn,mist,moon);
@@ -33,6 +33,15 @@ namespace BelowTheSurface.Ocean
             spring=Weight(0,season,u);
             autumn=Weight(2,season,u);
             winter=Weight(3,season,u);
+            // The cloud front arrives in late autumn and clears after the last
+            // spring flakes. Use voyage time so joiners see the same sky.
+            snowCloud=season switch
+            {
+                2 => Ease(InverseLerp(.96f,1,u)),
+                3 => 1,
+                0 => 1-Ease(InverseLerp(1f/9,.16f,u)),
+                _ => 0
+            };
             // Half-day offset keeps the same moon through midnight. Every block
             // of three nights contains one lunar event at a seed-dependent offset.
             int night=FloorToInt(days-.5f);
@@ -48,6 +57,7 @@ namespace BelowTheSurface.Ocean
                 spring=season==0?1:0;
                 autumn=season==2?1:0;
                 winter=season==3?1:0;
+                snowCloud=winter;
             }
             if((overrides&96)!=0)moon=(overrides&32)!=0?1:0;
             int window=FloorToInt(seconds/156);
@@ -74,6 +84,47 @@ namespace BelowTheSurface.Ocean
         internal static bool BloodMoon=>Active && Active.Climate.Red;
         static readonly int SkyWeather=Shader.PropertyToID("_PelagicWeather");
         static readonly int Spring=Shader.PropertyToID("_SpringFlush");
+        static readonly int BoatWeather=Shader.PropertyToID("_BTS_BoatWeather");
+        internal Vector4 DeckWeather { get; private set; }
+        // Ice follows the accumulated winter coating, so short flurries leave
+        // only powder. All boats of a given design share one frozen mesh.
+        internal float RailIce => InverseLerp(.65f,1,DeckWeather.x);
+        Mesh[] iceByTier;
+        Material railIce;
+        internal void DrawRailIce(int tier,Matrix4x4 matrix)
+        {
+            if(RailIce<=0 || tier<1 || tier>Boats.BoatPrefab.HullCount)return;
+            iceByTier??=new Mesh[Boats.BoatPrefab.HullCount+1];
+            if(!iceByTier[tier])iceByTier[tier]=Boats.BoatPrefab.FreezeRails(tier);
+            if(!railIce)railIce=new Material(Resources.Load<Shader>("RailIce"));
+            railIce.SetFloat("_Rime",RailIce);
+            var draw=new RenderParams(railIce)
+            {
+                shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off,
+                receiveShadows=false
+            };
+            Graphics.RenderMesh(draw,iceByTier[tier],0,matrix);
+        }
+
+        void ReleaseRailIce()
+        {
+            if(iceByTier!=null)foreach(var mesh in iceByTier)if(mesh)Destroy(mesh);
+            iceByTier=null;
+            if(railIce)Destroy(railIce);
+            railIce=null;
+        }
+
+        // All hulls, including distant traffic and late-spawned boats, share the same coating.
+        internal void UpdateBoatWeather(float winter,float rain,float seconds)
+        {
+            var state=DeckWeather;
+            state.x=MoveTowards(state.x,winter,seconds*(winter>state.x ? .083f : .065f+.19f*rain));
+            state.y=MoveTowards(state.y,Clamp01(rain*2),seconds*(rain*2>state.y ? .55f : .048f));
+            state.z=rain;
+            state.w=settings ? settings.waterLevel : 0;
+            DeckWeather=state;
+            Shader.SetGlobalVector(BoatWeather,state);
+        }
         [SerializeField, Range(5,45)] float iceRefreezeSeconds=32;
         IceWake iceWake;
         void PublishClimate()
@@ -81,6 +132,7 @@ namespace BelowTheSurface.Ocean
             var weather=Climate;
             Shader.SetGlobalVector(SkyWeather,weather.Atmosphere);
             Shader.SetGlobalFloat(Spring,weather.spring);
+            UpdateBoatWeather(weather.winter,Storm*(1-weather.winter),Time.deltaTime);
             if(weather.winter<=0)
             {
                 iceWake?.Dispose();

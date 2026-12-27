@@ -33,6 +33,21 @@ namespace BelowTheSurface.Boats
         internal BoatPrefab Expedition => expedition;
         internal float TransitSpeed => forwardSpeed;
 
+        internal void PlaceMoored(Vector3 point,Quaternion heading)
+        {
+            // Reset interpolation and swell together so the deck never sweeps across the ocean.
+            var mode=body.interpolation;
+            body.interpolation=RigidbodyInterpolation.None;
+            forwardSpeed=0;
+            dropSpeed=-1;
+            swell=default;
+            restRotation=heading;
+            body.position=point;
+            body.rotation=heading;
+            transform.SetPositionAndRotation(point,heading);
+            body.interpolation=mode;
+        }
+
         internal void SetSimulation(bool simulate, float speed)
         {
             if (!body) body = GetComponent<Rigidbody>();

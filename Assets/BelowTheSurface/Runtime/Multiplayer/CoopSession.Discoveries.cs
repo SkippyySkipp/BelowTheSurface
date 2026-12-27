@@ -17,6 +17,7 @@ namespace BelowTheSurface.Multiplayer
             public string key;
             public int seen;
             public CourtWatch court;
+            public SirenSeal seal;
             public GameObject herb;
             public string herbKey;
             public bool shade;
@@ -90,10 +91,12 @@ namespace BelowTheSurface.Multiplayer
                     for (int i = 0; i < mark.caches.Length; i++)
                         mark.caches[i].transform.localPosition = site.CacheOffset(i);
                     PrepareReef(mark,castle);
+                    if(castle)PrepareSeal(mark);
                     mark.root.SetActive(true);
                     landmarks.Add(site.cell, mark);
                 }
                 mark.seen = pass;
+                if(mark.seal!=null && !server)mark.seal.Display(local.Profile,mark.key);
                 float distanceSquared = (site.position - eye).sqrMagnitude;
                 if (mark.trim)
                 {
@@ -149,6 +152,7 @@ namespace BelowTheSurface.Multiplayer
                 var site = mark.site;
                 if (site.seed != OceanRenderer.Active.FloorSeed ||
                     (site.position - eye.position).sqrMagnitude > (site.Radius + reach + 1) * (site.Radius + reach + 1)) continue;
+                if(mark.seal!=null && !mark.seal.Open(diver.Profile,mark.key))continue;
                 for (int i = 0; i < site.entry.interactions.Length; i++)
                 {
                     var point = site.Point(i) + Vector3.up * .46f;

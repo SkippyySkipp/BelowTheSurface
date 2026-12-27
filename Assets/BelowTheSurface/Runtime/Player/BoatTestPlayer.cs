@@ -89,7 +89,7 @@ namespace BelowTheSurface.Player
             movementVelocity = Vector3.zero;
             verticalVelocity = 0;
             Vector3 step = Vector3.ClampMagnitude(goal-transform.position,Mathf.Min(.2f,speed*Time.deltaTime));
-            controller.Move(Boats.DivingBell.Passage(transform.position,step,CabinSeat));
+            MoveThroughPassage(step);
             UpdateSwimmingState();
         }
         internal int CabinSeat;
@@ -682,7 +682,7 @@ namespace BelowTheSurface.Player
             Vector3 riding = transform.position + platformDelta;
             // Rise and fall along the same deck normal as the rotating platform.
             var jumpAxis = Aboard && !IsGrounded ? groundPlatform.rotation * Vector3.up : Vector3.up;
-            CollisionFlags flags = controller.Move(Boats.DivingBell.Passage(transform.position, motion + jumpAxis * fall, CabinSeat));
+            CollisionFlags flags = MoveThroughPassage(motion + jumpAxis * fall);
             if (OnDeck && pressure && !Carried && input.sqrMagnitude > .001f)
                 pressure.WalkDeck(Mathf.Min(planar.magnitude * stepSeconds, Vector3.Dot(transform.position-riding, desired.normalized)));
             if ((flags & CollisionFlags.Above) != 0 && verticalVelocity > 0f)
@@ -834,7 +834,14 @@ namespace BelowTheSurface.Player
             int steps = Mathf.Max(1,Mathf.CeilToInt(motion.magnitude / .5f));
             Vector3 step = motion / steps;
             for (int i = 0; i < steps; i++)
-                controller.Move(Boats.DivingBell.Passage(transform.position, Seafloor.SwimMotion(transform.position,step,controller.height), CabinSeat));
+                MoveThroughPassage(Seafloor.SwimMotion(transform.position,step,controller.height));
+        }
+
+        CollisionFlags MoveThroughPassage(Vector3 motion)
+        {
+            var feet=transform.position;
+            var step=Boats.DivingBell.Passage(feet,motion,CabinSeat);
+            return controller.Move(IsSwimming ? MermaidCourt.Passage(pressure,feet,step) : step);
         }
 
         private void ProbeGround()

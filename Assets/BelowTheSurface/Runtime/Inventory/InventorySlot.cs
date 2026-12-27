@@ -6,7 +6,7 @@ namespace BelowTheSurface.Inventory
 {
     // Record each fish's measurements, value and appearance at capture.
     [Serializable]
-    public struct FishCatch
+    public partial struct FishCatch
     {
         public float length, depth;
         public int price;
@@ -16,7 +16,7 @@ namespace BelowTheSurface.Inventory
         public byte stormTint;
         internal const byte IceFlag = 1, StormFlag = 2, MoonFlag = 4, ElectricFlag = 8;
         internal int WeatherKey => (iced ? IceFlag : 0) | (gale ? StormFlag : 0) | (bloodMoon ? MoonFlag : 0);
-        internal byte Appearance => (byte)(WeatherKey | (electrified ? ElectricFlag : 0) | (gale ? stormTint << 4 : 0));
+        internal ushort Appearance => (ushort)(mutation << 8 | (scarred ? 2048 : 0) | WeatherKey | (electrified ? ElectricFlag : 0) | (gale ? stormTint << 4 : 0));
         internal int EventRate => bloodMoon ? (gale ? 240 : 185) : gale ? 175 : 100;
         internal float WeatherBonus => EventRate * (iced ? 1.5f : 1f) - 100;
         internal string WeatherName => WeatherKey switch
@@ -25,7 +25,7 @@ namespace BelowTheSurface.Inventory
             5 => "Ice Blood Moon", 6 => "Blood Moon + Storm", 7 => "Ice Blood Moon + Storm", _ => ""
         };
         internal string MarketGrade(ItemDefinition species) => WeatherKey == 0 ? Grade(species) :
-            $"{WeatherName} +{WeatherBonus:0.#}%" + (corrupted ? " Corrupted" : "") +
+            $"{Prefix}{WeatherName} +{WeatherBonus:0.#}%" + (corrupted ? " Corrupted" : "") +
             (electrified ? " Electrified" : "") + " " + RarityName(species);
         internal Sprite Portrait(ItemDefinition species) => Appearance == 0 ? species.Icon :
             IcePortrait.For(species.Icon, iced, gale || electrified, bloodMoon);
@@ -49,12 +49,12 @@ namespace BelowTheSurface.Inventory
         private string RarityName(ItemDefinition species) => gale
             ? ((FishRarity)Mathf.Min((int)FishRarity.Exceptional, (int)species.Rarity + 1)).ToString()
             : species.Rarity.ToString();
-        public string Grade(ItemDefinition species) => (WeatherKey == 0 ? "" : WeatherName + " ") +
+        public string Grade(ItemDefinition species) => Prefix + (WeatherKey == 0 ? "" : WeatherName + " ") +
             (corrupted ? "Corrupted " : "") + (electrified ? "Electrified " : "") + RarityName(species);
 
         public FishCatch(ItemDefinition species, float length, float depth)
         {
-            reefTag=0;
+            exhibitId=0; mutation=0; scarred=false; reefTag=0;
             this.length = length;
             this.depth = depth;
             iced=Ocean.OceanRenderer.Snowing;

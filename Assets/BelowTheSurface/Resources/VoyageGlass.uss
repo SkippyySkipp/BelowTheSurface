@@ -22,7 +22,10 @@
 #dive-hud #navigation { border-width: 1px; border-radius: 8px; }
 #dive-hud #biome, #dive-hud #funds { -unity-text-outline-width: 1.5px; }
 #dive-hud #wallet .keycap { border-color: rgba(255, 165, 73, .88); border-width: 1px; }
-#dive-hud #quick .chosen { background-color: rgba(255, 164, 74, .22); border-bottom-color: #fff6e6; }
+#dive-hud #quick { padding: 3px 4px; }
+#dive-hud #quick .slot { width: 74px; height: 62px; margin: 0 2px; border-width: 0; border-radius: 6px; }
+#dive-hud #quick .chosen { background-color: rgba(255, 164, 74, .25); }
+#dive-hud #quick .measured .stack { bottom: 0; }
 #dive-hud #quick .vacant .icon, #dive-hud .glass .separator { background-color: rgba(255, 235, 207, .67); }
 #dive-hud .glass .capacity { color: rgba(255, 241, 222, .85); }
 #dive-hud #quick .stack { color: #fff6e6; }

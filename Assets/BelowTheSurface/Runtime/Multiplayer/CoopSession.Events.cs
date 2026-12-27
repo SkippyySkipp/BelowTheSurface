@@ -27,7 +27,7 @@ namespace BelowTheSurface.Multiplayer
                     foreach(var peer in peers.Values)
                     {
                         var motor=peer.Diver.Motor;
-                        motor.Current=flowing ? tide.Current(motor.transform.position,effect) : Vector3.zero;
+                        motor.Current=flowing ? tide.DiverCurrent(motor.transform.position,effect) : Vector3.zero;
                     }
                 if(flowing) return;
                 tideCooldown[tide.id]=now+tides.Find(tide.id).cooldown;
@@ -137,6 +137,7 @@ namespace BelowTheSurface.Multiplayer
                 if(e.Available(i) && CanSalvage(local,e.Site(i,def,TideClock),3.1f,.78f))
                 {
                     token=e.Token(i);
+                    if(def.supplies)return "[E] Open supply crate  ·  50% loot chance";
                     return def.models[i%def.models.Length]=="Geode" ? "[E]  Harvest crystal" : "[E]  Recover cargo";
                 }
             return null;
@@ -152,9 +153,17 @@ namespace BelowTheSurface.Multiplayer
                !CanSalvage(d,tide.Site(i,def,Time.time),3.35f,.7f)) return;
             tide.taken|=1<<i;
             int amount=def.Value(tide.band);
-            d.Profile.PearlReward(amount);
             d.Interaction.PlayDiveAction(false);
-            Tell(id,$"{def.title}   +${amount:N0}");
+            if(def.supplies)
+            {
+                // The host consumes the crate before rolling, including empty finds.
+                Tell(id,d.Profile.SupplyCrate(Random.Range(0,6),amount));
+            }
+            else
+            {
+                d.Profile.PearlReward(amount);
+                Tell(id,$"{def.title}   +${amount:N0}");
+            }
         }
 
         void DisplayTide()
@@ -162,7 +171,7 @@ namespace BelowTheSurface.Multiplayer
             var e=LocalTide;
             var def=tides.Find(e.id);
             if(school.Replica)
-                local.Motor.Current=e.Active(TideClock) ? e.Current(local.Body.position,def) : Vector3.zero;
+                local.Motor.Current=e.Active(TideClock) ? e.DiverCurrent(local.Body.position,def) : Vector3.zero;
             if(def==null || !e.Active(TideClock))
             {
                 if(tideArt!=null) { tideArt.Dispose(); tideArt=null; }

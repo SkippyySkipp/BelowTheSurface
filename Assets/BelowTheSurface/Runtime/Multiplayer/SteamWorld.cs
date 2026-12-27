@@ -133,7 +133,7 @@ namespace BelowTheSurface.Multiplayer
             w.Write(s.drops.Length);
             foreach (var f in s.drops)
             {
-                w.Write(f.id); w.Write(f.species); w.Put(f.point); w.Put(f.rotation); w.Write(f.length); w.Write(f.appearance);
+                w.Write(f.id); w.Write(f.species); w.Put(f.point); w.Put(f.rotation); w.Write(f.length); w.Write(f.appearance); w.Write(f.swimming);
             }
             return stream.ToArray();
         }
@@ -286,7 +286,7 @@ namespace BelowTheSurface.Multiplayer
                     id = r.ReadInt32(), acknowledged = r.ReadInt32(), boardingRevision = r.ReadInt32(),
                     heldItem = r.ReadString(), intake = r.ReadString(), suitId = r.ReadString(),
                     heldLength = r.ReadSingle(), intakeLength = r.ReadSingle(),
-                    heldAppearance = r.ReadByte(), intakeAppearance = r.ReadByte(),
+                    heldAppearance = r.ReadUInt16(), intakeAppearance = r.ReadUInt16(),
                     netLevel = r.ReadByte(), fins = r.ReadByte(), tanks = r.ReadByte(), drive = r.ReadByte(),
                     sonar = r.ReadByte(), vacuumFinish = r.ReadByte(), ballast = r.ReadByte(), stealth = r.ReadByte(),
                     costume=r.ReadByte(), armament=r.ReadByte(), swing=r.ReadByte()
@@ -333,7 +333,7 @@ namespace BelowTheSurface.Multiplayer
             s.drops = new FishSchool.DropPose[r.Count(256)];
             for (int i = 0; i < s.drops.Length; i++)
                 s.drops[i] = new FishSchool.DropPose { id = r.ReadInt32(), species = r.ReadString(),
-                    point = r.Point(), rotation = r.Rotation(), length = r.ReadSingle(), appearance = r.ReadByte() };
+                    point = r.Point(), rotation = r.Rotation(), length = r.ReadSingle(), appearance = r.ReadUInt16(), swimming = r.ReadBoolean() };
             if (s.front>4 || !float.IsFinite(s.boltAt) || !float.IsFinite(s.bolt.sqrMagnitude) ||
                 stream.Position != size || s.divers.Length == 0 || !float.IsFinite(s.time) ||
                 !float.IsFinite(s.boatPoint.sqrMagnitude) || !float.IsFinite(Quaternion.Dot(s.boatRotation, s.boatRotation)) ||

@@ -243,6 +243,7 @@ namespace BelowTheSurface.Inventory
             int shelf = Mathf.Min(15,PassageFor(tier));
             ReceiveGuide((Guide & ~(PassageMask | HuntFlag)) | (shelf << 24));
         }
+        internal bool AtHarbor;
         internal bool GuideReady, CelebrateDive, PredatorNearby;
         private float walked;
 
@@ -303,7 +304,7 @@ namespace BelowTheSurface.Inventory
 
         private void TrackDive()
         {
-            if (OnlineCargo != null || motor.RemoteAvatar || !Boat) return;
+            if (AtHarbor || OnlineCargo != null || motor.RemoteAvatar || !Boat) return;
             TrackReefRun();
             if (Boat.AnchorDown >= 1 && TryPassage(out _, out int distance) && distance <= DropLead)
                 ChangeGuide(Guide & ~PassageMask);

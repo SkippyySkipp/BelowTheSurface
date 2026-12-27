@@ -110,6 +110,28 @@ namespace BelowTheSurface.Inventory
             return true;
         }
 
+        internal bool CourtOpen(string key)
+        {
+            if(Surveyed(key))return true; // Preserve completed courts in earlier saves.
+            for(int i=0;i<MermaidCourt.PearlCount;i++)
+                if(!Surveyed(MermaidCourt.PearlKey(key,i)))return false;
+            return true;
+        }
+
+        internal bool CanTakeSirenPearl(Seafloor.Site site) =>
+            MermaidCourt.IsCastle(site) && Suit.tier>=site.tier && site.depth<=DepthLimit && CanReach(site.position);
+
+        internal bool TakeSirenPearl(Seafloor.Site site,int index)
+        {
+            if(OnlineCargo!=null || (uint)index>=MermaidCourt.PearlCount || !CanTakeSirenPearl(site))return false;
+            string key=MermaidCourt.PearlKey(site.Key,index);
+            if(Surveyed(key) || Surveyed(site.Key))return false;
+            if(saveKey==null)sessionFinds.Add(key);
+            else PlayerPrefs.SetInt(saveKey+".site."+key,1);
+            Save();
+            return true;
+        }
+
         internal bool Harvest(string key, bool shade)
         {
             if (OnlineCargo != null || Surveyed(key)) return false;

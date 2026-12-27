@@ -141,8 +141,9 @@
     },
     {
       "id": "jet",
-      "title": "Ocean Current",
-      "description": "Follow drifting casks and fish",
+      "title": "Drifting Supplies",
+      "description": "Each floating crate has a 50% chance of a med kit, cash or oxygen",
+      "supplies": true,
       "biomes": [
         "Sunlit Reef",
         "Kelp Kingdom",
@@ -164,8 +165,7 @@
       "flow": 1.1,
       "nodes": 4,
       "models": [
-        "Cask",
-        "Wreckage"
+        "Freight"
       ],
       "coins": 21,
       "perBand": 6,

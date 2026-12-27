@@ -52,6 +52,7 @@ Shader "BelowTheSurface/StylizedOcean"
             float2 _DepartureWake; // speed weight and travelled metres, zero outside the film
             float4 _BTS_SurfaceLight; // day, dusk, storm, cycle active
             float3 _BTS_SkyTint;
+            float _BTS_SnowCloud;
             float4 _PelagicWeather, _IceHulls[6], _IceTiming;
             TEXTURE2D(_IceCrossings);
 
@@ -116,6 +117,7 @@ Shader "BelowTheSurface/StylizedOcean"
             float _BTS_DiveLight;
             float4x4 _CockpitWorldToLocal;
             float4 _FleetHull, _OtherHull, _ThirdHull, _FourthHull, _FifthHull, _SixthHull;
+            float4 _PierRow; // First bridge XZ, signed run along Z, pier spacing.
             float4x4 _OtherWorldToLocal, _ThirdWorldToLocal, _FourthWorldToLocal, _FifthWorldToLocal, _SixthWorldToLocal;
             float _TwoVessels;
             // Packed once per frame by OceanRenderer using the buoyancy spectrum.
@@ -363,6 +365,18 @@ Shader "BelowTheSurface/StylizedOcean"
                     nearKeel *= smoothstep(-1.25,-1,hit.y);
                     shallow *= 1 - .95 * nearKeel;
                 }
+                // Submerged wreck ribs and island foundations are vertical surfaces.
+                // Keep their contact foam without tinting the water in their outline.
+                if (_PierRow.w > 0 && thickness < 20)
+                {
+                    float2 hit = xz - toEye.xz * (thickness / max(input.viewDepth,.001)) - _PierRow.xy;
+                    float along = hit.y * sign(_PierRow.z);
+                    if (along > 0 && along < abs(_PierRow.z) && abs(hit.x) < 34)
+                    {
+                        float across = abs(frac(along / _PierRow.w)-.5) * _PierRow.w;
+                        shallow *= lerp(.045h,1.0h,smoothstep(12,15,across));
+                    }
+                }
                 half ndv = saturate(dot(N, viewDir));
                 half fresnel = 0.02h + 0.98h * pow(1.0h - ndv, 5.0h);
                 // Use the moving water mass to place the colour, with a smaller lift
@@ -400,9 +414,10 @@ Shader "BelowTheSurface/StylizedOcean"
                     half3 highSky = lerp(half3(.008,.026,.073),half3(.036,.28,.62),day);
                     highSky = lerp(highSky,half3(.21,.13,.31),dusk);
                     highSky *= 1-.66h*gale;
+                    highSky=lerp(highSky,_BTS_SkyTint*half3(.52,.58,.65),_BTS_SnowCloud);
                     skyReflection = lerp(_BTS_SkyTint,highSky,saturate(ray.y*1.56h));
                     skyReflection += bank.a * (.12h+.42h*bank.r) * _BTS_SkyTint;
-                    half polar = _BTS_NorthernReach*(1-day)*(1-dusk)*(1-gale);
+                    half polar = _BTS_NorthernReach*(1-day)*(1-dusk)*(1-gale)*(1-_BTS_SnowCloud);
                     if (polar > .001h)
                     {
                         float2 field = ray.xz/(.24+ray.y);
@@ -416,7 +431,7 @@ Shader "BelowTheSurface/StylizedOcean"
                 half3 color = lerp(water, skyReflection, saturate((0.055h + fresnel * 0.86h) * _SurfaceParams.z));
                 half3 H = SafeNormalize(sun.direction + viewDir);
                 half glint = pow(saturate(dot(N, H)), lerp(48.0h, 620.0h, _SurfaceParams.y));
-                color += sun.color * (glint * sunlight * 1.7h);
+                color += sun.color * (glint * sunlight * 1.7h * (1-.9h*_BTS_SnowCloud));
                 if (gale > .01h && eyeDistance < 14)
                     color += half3(.42,.80,.82)*RainRing(xz,_OceanTime)*gale*illumination*
                         (1-smoothstep(5,14,eyeDistance));

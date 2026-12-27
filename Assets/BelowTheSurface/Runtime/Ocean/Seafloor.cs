@@ -281,6 +281,8 @@ namespace BelowTheSurface.Ocean
             float current = endless ? sector.Roll() : .5f;
             var relics = endless ? book.levels[(int)(sector.Roll()*book.levels.Length)] : last;
             var mineral = new Color(.64f+.72f*current,1,1.36f-.72f*current);
+            var court=At(ocean,corner.x+Width*.5f,corner.z+Width*.5f,layer);
+            bool palace=MermaidCourt.IsCastle(court);
             // Blend the ecological palette across lateral borders, including shared edge samples.
             for (int i = 0; i < Surface; i++)
             {
@@ -299,6 +301,16 @@ namespace BelowTheSurface.Ocean
                         Sediment(Province(tile.seed,stage,(left+1)*144f)),weight);
                 }
                 if(stage>0)colors[i]*=columnTint[i%Row];
+                if(palace)
+                {
+                    // Vertex tint follows the actual tower feet across tile boundaries.
+                    Vector3 local=Quaternion.Inverse(court.rotation)*(points[i]-court.position);
+                    float dx=Mathf.Abs(local.x), dz=Mathf.Abs(local.z);
+                    float wall=Mathf.Max(dx,dz)-17.5f;
+                    float tower=new Vector2(dx-15.76f,dz-15.76f).magnitude-5.4f;
+                    float contact=Mathf.SmoothStep(1,0,Mathf.Min(wall,tower)/6);
+                    colors[i]*=Color.Lerp(Color.white,new Color(.38f,.42f,.61f),contact);
+                }
                 colors[i].a = 1;
             }
             // Shared edge samples keep lighting continuous across streamed tiles.
@@ -504,7 +516,8 @@ namespace BelowTheSurface.Ocean
             float radius = item.radius*size;
             float x = p.x - tile.key.x*Width, z = p.z - tile.key.y*Width;
             if (x < radius || z < radius || x > Width-radius || z > Width-radius) return false;
-            if (Reserved(ocean,p.x,p.z,tile.layer,radius)) return false;
+            if (Reserved(ocean,p.x,p.z,tile.layer,radius) &&
+                !(low && MermaidCourt.AllowCover(At(ocean,p.x,p.z,tile.layer),p,radius))) return false;
             foreach (var other in footprints)
             {
                 float dx = x-other.x, dz = z-other.z;

@@ -258,9 +258,9 @@ namespace BelowTheSurface.Ocean
             float bed = Natural(owner, x, z, layer);
             var site = At(owner, x, z, layer);
             if (site.entry == null) return bed;
-            float distance = Mathf.Sqrt(PlanarDistanceSquared(new Vector3(x, 0, z), site.position));
             if (MermaidCourt.IsCastle(site))
-                return Mathf.SmoothStep(bed,site.position.y,(MermaidCourt.Skirt-distance)/(MermaidCourt.Skirt-site.Radius));
+                return MermaidCourt.Foundation(site,new Vector3(x,0,z),bed);
+            float distance = Mathf.Sqrt(PlanarDistanceSquared(new Vector3(x, 0, z), site.position));
             float edge = Mathf.Min(Width * .5f - Mathf.Abs(x - (site.cell.x + .5f) * Width),
                 Width * .5f - Mathf.Abs(z - (site.cell.z + .5f) * Width));
             float skirt = Mathf.Min(edge, site.Radius + 3 - distance);

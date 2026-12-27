@@ -44,6 +44,7 @@ namespace BelowTheSurface.Ocean
         private readonly Vector4[] motion = new Vector4[OceanWaveMath.ShaderWaveCount];
         private OceanBreakers breakers;
         internal Boats.BoatPrefab Vessel, OtherVessel, ThirdVessel, FourthVessel, FifthVessel, SixthVessel;
+        internal Vector4 PierRow;
 
         public OceanSettings Settings => settings;
         public float NetworkTimeOffset { get; set; }
@@ -135,6 +136,9 @@ namespace BelowTheSurface.Ocean
                 Shader.SetGlobalTexture("_LunarSeal", null);
             lunarSeal = null;
             Shader.SetGlobalVector(SkyWeather,Vector4.zero);
+            DeckWeather=Vector4.zero;
+            ReleaseRailIce();
+            Shader.SetGlobalVector(BoatWeather,Vector4.zero);
             Shader.SetGlobalFloat(Spring,0);
             iceWake?.Dispose();iceWake=null;
             garden?.Dispose();garden=null;
@@ -225,6 +229,7 @@ namespace BelowTheSurface.Ocean
             if (foamTexture) properties.SetTexture("_BreakerFoam", foamTexture);
             if (Vessel) properties.SetMatrix("_CockpitWorldToLocal", Vessel.transform.worldToLocalMatrix);
             properties.SetVector("_FleetHull", Vessel ? Vessel.OceanFootprint : Vector4.zero);
+            properties.SetVector("_PierRow", PierRow);
             if (OtherVessel)
             {
                 properties.SetMatrix("_OtherWorldToLocal", OtherVessel.transform.worldToLocalMatrix);

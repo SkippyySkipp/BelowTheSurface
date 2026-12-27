@@ -162,6 +162,9 @@ public class ReefProbe : MonoBehaviour
         foreach (var s in show)
         {
             var before = profile.Balance;
+            if (MermaidCourt.IsCastle(s))
+                for(int i=0;i<MermaidCourt.PearlCount;i++)
+                    Check(profile.TakeSirenPearl(s,i),"personal pearl "+i);
             var note = profile.SurveySite(s);
             Check(note != null && profile.SurveySite(s) == null && profile.Balance >= before, "claim " + s.entry.id);
         }

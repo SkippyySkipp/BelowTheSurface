@@ -54,6 +54,7 @@
                     <ui:Button name="next" text="Next" class="action"/>
                 </ui:VisualElement>
                 <ui:Button name="drives" text="Propellers" class="action hidden"/>
+                <ui:Button name="keep-all" text="Keep All" class="action hidden"/>
                 <ui:Button name="sell-all" class="action"/>
             </ui:VisualElement>
             <ui:Label name="note"/>

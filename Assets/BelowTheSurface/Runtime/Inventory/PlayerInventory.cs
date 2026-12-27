@@ -425,6 +425,19 @@ namespace BelowTheSurface.Inventory
             Changed?.Invoke();
         }
 
+        internal void MoveToCollection(IEnumerable<(InventorySlot pack,int index)> catches)
+        {
+            bool changed=false;
+            foreach(var (pack,index) in catches)
+            {
+                if(pack.Sell(index)<=0)throw new InvalidOperationException("Catch changed during transfer.");
+                changed=true;
+            }
+            if(!changed)return;
+            if(SelectedSlot!=null && SelectedSlot.IsEmpty)SelectedIndex=-1;
+            Changed?.Invoke();
+        }
+
         // Only fish records can be sold. Keep the other stacks in their existing hotkeys.
         internal int RemoveCatch(InventorySlot selected, int specimenIndex)
         {

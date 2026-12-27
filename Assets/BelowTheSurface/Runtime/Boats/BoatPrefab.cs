@@ -353,10 +353,13 @@ namespace BelowTheSurface.Boats
 
         private string holdKey;
         internal bool ResumedRoute { get; private set; }
+        // The pier is a temporary berth, never a new ocean checkpoint.
+        internal Vector3? PassagePoint { get; set; }
         static bool ValidRoute(float z) => z > 0 && z < 100000;
 
         internal void LoadHold(string key, float? launchZ=null)
         {
+            PassagePoint = null;
             holdKey = key + ".cargo";
             // Older saves have sale totals but no species or specimen records.
             Storage = PlayerPrefs.HasKey(holdKey) ? JsonUtility.FromJson<Hold>(PlayerPrefs.GetString(holdKey)) :
@@ -386,12 +389,13 @@ namespace BelowTheSurface.Boats
         {
             Storage.revision++;
             if (holdKey == null) return;
-            WriteHold(GetComponent<Rigidbody>().position.z);
+            WriteHold(PassagePoint?.z ?? GetComponent<Rigidbody>().position.z);
         }
 
         // A passage checkpoint is local persistence, not a cargo revision.
         internal void CheckpointRoute(float z)
         {
+            z = PassagePoint?.z ?? z;
             if (holdKey == null || !ValidRoute(z) || Mathf.Abs(Storage.routeZ - z) < .01f) return;
             WriteHold(z);
         }

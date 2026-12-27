@@ -8,7 +8,7 @@ namespace BelowTheSurface.Inventory
     {
         const int Size = 128;
         static readonly Dictionary<(Sprite, bool, bool, bool), Sprite> cache = new();
-        static readonly int[] lengths = { 15, 24, 14, 30, 19, 25, 12 };
+        static readonly int[] lengths = { 9, 15, 11, 18, 8 };
 
         // Read only the requested portrait, including when the source is an unreadable atlas.
         internal static Sprite For(Sprite source, bool ice = true, bool storm = false, bool moon = false)
@@ -40,7 +40,7 @@ namespace BelowTheSurface.Inventory
             // and restore the source aspect ratio before fitting the ice.
             var sample = image.GetPixels32();
             var pixels = new Color32[Size * Size];
-            int margin = ice ? 30 : 4;
+            int margin = ice ? 18 : 4;
             float fit = Mathf.Min((Size - 4) / rect.width, (Size - margin - 4) / rect.height);
             int width = Mathf.Max(1, Mathf.RoundToInt(rect.width * fit));
             int height = Mathf.Max(1, Mathf.RoundToInt(rect.height * fit));
@@ -135,16 +135,21 @@ namespace BelowTheSurface.Inventory
                     pixels[i].a = c.a;
                 }
             }
+            // Fit the frost to the opaque belly, including portraits with atlas padding.
+            int left = 0, right = Size - 1;
+            while (left < Size && bottom[left] == Size) left++;
+            while (right > left && bottom[right] == Size) right--;
+            if (right - left < 16) return;
             for (int n = 0; n < lengths.Length; n++)
             {
-                int x = 30 + n * 11;
-                if (bottom[x] == Size) continue;
-                int root = Mathf.Min(Size - 1, bottom[x] + 5);
-                int length = Mathf.Min(root, lengths[n] + 5);
+                int x = Mathf.RoundToInt(Mathf.Lerp(left, right, .28f + n * .115f));
+                if (bottom[x] >= Size - 3 || pixels[(bottom[x] + 2) * Size + x].a < 100) continue;
+                int root = bottom[x] + 2;
+                int length = Mathf.Min(root, lengths[n] + 2);
                 for (int d = 0; d < length; d++)
                 {
-                    int width = Mathf.RoundToInt((n % 2 == 0 ? 5 : 6) * (1f - (float)d / length));
-                    int center = x + d / 13;
+                    int width = Mathf.RoundToInt(4 * (1f - (float)d / length));
+                    int center = x;
                     for (int u = -width; u <= width; u++)
                         pixels[(root - d) * Size + center + u] =
                             d < 4 || u == -width || width == 0 ? snow : u < 1 ? light : blue;

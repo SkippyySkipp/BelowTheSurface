@@ -101,7 +101,7 @@ MonoBehaviour:
     - artifact: Sun tablet
       weight: 15
       saleMultiplier: 1.85
-    journal: Look for shell towers. Defeat all six mermaids for a chance at a treasure map.
+    journal: Collect all five Siren Pearls outside the castle to open your gates. Defeat six mermaids for a chance at a treasure map.
     icon: {fileID: 21300000, guid: e4fb0bfdbd60f814bbf93484c7318c82, type: 3}
   - id: geode
     title: The Glass Choir
@@ -306,7 +306,7 @@ MonoBehaviour:
     - artifact: Eclipse idol
       weight: 15
       saleMultiplier: 1.85
-    journal: Defeat two mermaids per floor. Follow the gold-rimmed shafts to the vault beneath the dome.
+    journal: Find five Siren Pearls around the castle walls. Defeat two mermaids per floor and follow the gold-rimmed shafts to the vault.
     icon: {fileID: 21300000, guid: e5920a4ceedc5b84c8477ab805d3080b, type: 3}
   - id: furnace
     title: The Ember Organ

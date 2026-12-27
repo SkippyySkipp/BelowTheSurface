@@ -83,6 +83,7 @@ namespace BelowTheSurface.Ocean
             // Fade at the animal, not the patrol centre. A shark swimming
             // towards the diver must never be half-dissolved at close range.
             float reveal=Mathf.Clamp01((57-(eye-g.position).magnitude)*.08f);
+            if(reveal<=0)return;
             if(g.index==(int)Legend.Twins)
                 Draw(LegendSculpt.Whirlpool,site.vortex,Quaternion.Euler(0,clock*46,0),clock,reveal,g.phase);
             var facing=Track(g,clock,out var swim);

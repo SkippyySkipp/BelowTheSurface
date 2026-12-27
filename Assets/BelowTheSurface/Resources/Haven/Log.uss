@@ -1,0 +1,93 @@
+/* The mast, both rows of navigation and the footer stay put for every section. */
+#house-shop .mast { height: 76px; }
+#house-shop .mast .wide { font-size: 39px; }
+#house-shop .strip { height: 49px; }
+#harbor-tabs .action { font-size: 17px; }
+#house-shop .body { height: 366px; }
+#house-shop #house-back, #house-shop #travel { position: absolute; right: 2px; top: 10px; }
+#house-shop #travel { font-size: 18px; }
+#house-shop #note { font-size: 16px; }
+
+#desk-sheet {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-around;
+}
+#desk-sheet .desk-choice {
+    align-items: center;
+    width: 436px;
+    padding: 0 0 13px;
+    margin: 0;
+    border-radius: 12px;
+    overflow: hidden;
+    background-color: transparent;
+    background-image: none;
+    border-width: 2px;
+    border-color: var(--hairline);
+}
+#desk-sheet .desk-choice:hover, #desk-sheet .desk-choice:focus {
+    border-color: var(--menu-accent);
+    background-color: rgba(255,195,117,.06);
+}
+.desk-scene { width: 100%; height: 210px; background-size: cover; background-position: center; }
+.desk-verb { font-size: 25px; -unity-font-style: bold; margin: 12px 0 3px; color: var(--menu-accent); }
+.desk-detail { color: var(--quiet); font-size: 17px; }
+
+#directory { height: 100%; }
+#collection-tools {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    height: 56px;
+    flex-shrink: 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--hairline);
+}
+#collection-tools.fish-tools { justify-content: flex-start; }
+#collection-tools .action { font-size: 16px; padding: 0 12px; height: 36px; margin: 0 4px; }
+#collection-tools .tank-filter { margin-left: auto; }
+#collection-tools .fill-tanks { width: 100px; }
+#entries { flex-grow: 1; flex-basis: 0; min-height: 0; }
+#entries .line { height: 25%; }
+#entries.compact .line { height: 20%; }
+#entries .line:hover { background-color: rgba(255,195,117,.045); }
+#entries .icon { width: 82px; height: 90%; margin-right: 16px; }
+#entries .item-copy Label { padding: 0 3px; margin: 0; }
+#entries .item-name { font-size: 20px; margin-bottom: 2px; }
+#entries .detail { font-size: 16px; white-space: normal; }
+#entries .price { width: auto; font-size: 18px; margin-right: 15px; }
+#entries .action { width: 145px; margin-left: 12px; font-size: 17px; height: 38px; }
+#entries .secondary { width: 110px; }
+#house-shop .gold {
+    color: #102938;
+    background-color: var(--menu-accent);
+    border-width: 0;
+    border-radius: 8px;
+    -unity-font-style: bold;
+}
+#house-shop .gold:hover, #house-shop .gold:focus { background-color: #ffe0a9; }
+#house-shop .gold:disabled { background-color: #193849; color: #cedbe0; opacity: 1; }
+#entries .empty-view {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-around;
+    height: 100%;
+}
+#entries .empty-scene { width: 386px; height: 193px; border-radius: 10px; overflow: hidden; }
+#entries .specs .empty-heading { font-size: 26px; -unity-font-style: bold; color: var(--menu-accent); margin-bottom: 14px; }
+#entries .specs .detail { font-size: 18px; }
+
+#house-shop #portrait { width: 436px; height: 218px; border-radius: 12px; overflow: hidden; }
+#house-shop .specs { width: 454px; }
+#house-shop #description { height: 101px; -unity-text-align: middle-center; }
+#house-shop #purchase {
+    height: 48px;
+    width: 264px;
+    border-width: 0;
+    border-radius: 9px;
+    background-color: var(--menu-accent);
+    color: #102938;
+}
+#house-shop #purchase:hover, #house-shop #purchase:focus { background-color: #ffe0a9; }
+#house-shop #purchase:disabled { background-color: #193849; color: #cedbe0; opacity: 1; }
+#house-shop #cancel-plan { width: 104px; margin-right: 12px; font-size: 19px; }

@@ -11,6 +11,7 @@ namespace BelowTheSurface.Ocean
     {
         internal static readonly string[] Hulls={"Bluebell","Marigold","Verdigris","Spindrift","Sounder"};
         readonly Mesh[] hull=new Mesh[Hulls.Length];
+        readonly int[] iceTier=new int[Hulls.Length];
         readonly Material[][] paint=new Material[Hulls.Length][];
         readonly MaterialPropertyBlock props=new();
         readonly Mesh[] monster=new Mesh[2];
@@ -180,6 +181,8 @@ namespace BelowTheSurface.Ocean
                 if(!hull[model])
                 {
                     string name=Hulls[model];
+                    for(int tier=3;tier<=Boats.BoatPrefab.HullCount;tier++)
+                        if(Boats.BoatPrefab.HullName(tier)==name){iceTier[model]=tier;break;}
                     var source=Resources.Load<GameObject>("Fleet/"+name);
                     var part=source.transform.Find(name+"_LOD0");
                     hull[model]=part.GetComponent<MeshFilter>().sharedMesh;
@@ -204,6 +207,7 @@ namespace BelowTheSurface.Ocean
                 props.SetColor("_Signal",new Color(1,.58f,.21f));
                 props.SetFloat("_Power",sink>.19f?0:1);
                 var matrix=Matrix4x4.TRS(p,q,Vector3.one*1.3f);
+                if(range<60 && sea.RailIce>0)sea.DrawRailIce(iceTier[model],matrix);
                 for(int j=0;j<paint[model].Length;j++)
                     Graphics.DrawMesh(hull[model],matrix,paint[model][j],0,null,j,props,ShadowCastingMode.Off,false);
                 if(calamity && fate!=1 && t> -3.8f && t<4.2f)Breach(fate-2,root,t,now,-side);

@@ -64,7 +64,9 @@ namespace BelowTheSurface.Ocean
             // (including the tail in a turn) by the highest surrounding vertices.
             // Reuse the world's height cache. A 4 m margin covers the next swim
             // step and every corner of the enclosing triangles.
-            if(sampled && (at-checkedAt).sqrMagnitude<1.44f)return;
+            // The seabed under a vertical chase does not change with altitude.
+            var drift=at-checkedAt;
+            if(sampled && drift.x*drift.x+drift.z*drift.z<1.44f)return;
             var sea=OceanRenderer.Active;
             var map=sea.Discoveries;
             float r=shape.span+4.25f;
@@ -124,16 +126,20 @@ namespace BelowTheSurface.Ocean
             float radius=shape.radius+.81f*Sin(orbit*2+.53f)+.44f*Sin(beat*.73f);
             float rise=1.17f*Sin(beat*.43f+orbit)+.48f*Sin(beat*.94f);
             Vector3 patrol=home.center+radial*radius+Vector3.up*rise;
-            var goal=target??patrol;
-            goal.y=Clamp(goal.y,bottom+.73f,ceiling);
-            var desired=goal-g.position;
             bool chasing=pursuit && g.phase==GuardianAttack.Pursue;
+            // Use a shallower approach during a chase, while keeping the body pivot
+            // submerged. Ease back down after breaking contact, even near the surface.
+            float top=chasing ? Max(ceiling,OceanRenderer.Active.Settings.waterLevel-Max(4,shape.above*.62f)) : ceiling;
+            var goal=target??patrol;
+            goal.y=Clamp(goal.y,bottom+.73f,top);
+            var desired=goal-g.position;
             float speed=chasing ? Clamp(home.hunt.speed*1.52f,6.35f,8.45f) : shape.cruise;
             if(!target.HasValue)
             {
                 if(returning && desired.sqrMagnitude<10)returning=false;
                 desired+=tangent*(returning?1.61f:3.74f);
                 if(returning)speed*=1.24f;
+                speed=Lerp(speed,6.35f,InverseLerp(10,32,offset.y));
             }
             // Keep enough room to turn toward a nearby diver. Otherwise the
             // pivot can overrun the target before the jaw has finished aiming.
@@ -211,7 +217,7 @@ namespace BelowTheSurface.Ocean
             Vector3 guide=g.forward;
             to=Boats.DivingBell.Swim(g.position,to,3.2f,velocity.magnitude*dt,ref guide);
             to=DeepWater.FreeWater(to,3.2f);
-            to.y=Clamp(to.y,bottom,ceiling);
+            to.y=Clamp(to.y,bottom,Max(top,g.position.y));
             g.position=to;
         }
     }

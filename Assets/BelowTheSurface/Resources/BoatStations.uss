@@ -76,6 +76,19 @@
 .track-fill { background-color: var(--menu-accent); height: 100%; }
 .price { width: 144px; flex-shrink: 0; -unity-text-align: middle-right; margin-right: 24px; }
 .stations .line .action { width: 112px; flex-shrink: 0; }
+.fish-market .item-copy .detail { white-space: normal; font-size: 16px; }
+.fish-market .line .price { width: 108px; }
+.fish-market #note { font-size: 16px; }
+.stations .line .keep {
+    width: 94px;
+    margin-right: 9px;
+    color: #82ece0;
+    background-color: rgba(29,107,113,.52);
+    border-radius: 8px;
+    border-bottom-width: 0;
+    -unity-font-style: bold;
+}
+.stations .line .keep:hover { color: #142d38; background-color: #82ece0; }
 .empty { -unity-text-align: middle-center; white-space: normal; font-size: 23px; }
 #preview { flex-direction: row; align-items: center; justify-content: space-around; }
 #portrait { width: 382px; height: 302px; }
@@ -149,3 +162,18 @@
 #suit-relic.tracking #relic-reason { color: #84f7e5; }
 #suit-relic.tracking #hunt-hints { background-color: #66e1d7; }
 #suit-relic.tracking #hunt-hints:hover { background-color: #b8ffef; }
+
+.fish-market #pages { margin-right: 156px; }
+.stations #keep-all {
+    position: absolute;
+    right: 217px;
+    top: 10px;
+    width: 126px;
+    color: #82ece0;
+    background-color: rgba(29,107,113,.52);
+    border-radius: 8px;
+    border-bottom-width: 0;
+    -unity-font-style: bold;
+}
+.stations #keep-all:hover { color: #142d38; background-color: #82ece0; }
+.fish-market .stations #sell-all { width: 205px; font-size: 19px; }

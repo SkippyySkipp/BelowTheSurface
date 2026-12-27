@@ -189,6 +189,8 @@ namespace BelowTheSurface.Multiplayer
 
         void DisposeReef()
         {
+            if(pearlLustre)Destroy(pearlLustre);
+            if(courtMist)Destroy(courtMist);
             foreach(var w in courts.Values)ReleaseSentries(w);
             while(idleSentries.TryPop(out var actor))actor.Dispose();
             courts.Clear();
@@ -267,7 +269,7 @@ namespace BelowTheSurface.Multiplayer
                             var eye=d.Motor.View;
                             if(!Diving(d) || Protected(d) || DivingBell.Sheltered(eye.position) ||
                                 (eye.position-order.target).sqrMagnitude>1.65f*1.65f ||
-                                school.Obstructed(eye,order.origin-eye.position))continue;
+                                !mark.seal.Open(d.Profile,mark.key) || school.Obstructed(eye,order.origin-eye.position))continue;
                             d.Health.ApplyDamage(sentryDamage);
                         }
                 }
@@ -281,7 +283,7 @@ namespace BelowTheSurface.Multiplayer
                     var d=pair.Value.Diver;
                     var eye=d.Motor.View;
                     if(!Diving(d) || Protected(d) || (eye.position-mark.site.position).sqrMagnitude>26*26 ||
-                        DivingBell.Sheltered(eye.position) || d.Profile.Surveyed(mark.key))continue;
+                        DivingBell.Sheltered(eye.position) || d.Profile.Surveyed(mark.key) || !mark.seal.Open(d.Profile,mark.key))continue;
                     for(int s=0;s<GuardCount;s++)
                     {
                         if(order.HP(s)<=0)continue;
@@ -310,7 +312,7 @@ namespace BelowTheSurface.Multiplayer
             foreach(var mark in landmarks.Values)
             {
                 var w=mark.court;
-                if(w==null || w.order.Cleared)continue;
+                if(w==null || w.order.Cleared || !mark.seal.Open(d.Profile,mark.key))continue;
                 var order=w.order;
                 for(int side=0;side<GuardCount;side++)
                 {
@@ -347,7 +349,14 @@ namespace BelowTheSurface.Multiplayer
                 if(w==null)continue;
                 float dist=(mark.site.position-view.position).sqrMagnitude;
                 var order=w.order;
-                if(dist>33*33) { ReleaseSentries(w); continue; }
+                if(wet && dist<52*52)DrawCourtMist(mark);
+                if(dist>38*38) { ReleaseSentries(w); continue; }
+                if(mark.seal.gates.activeSelf)
+                {
+                    ReleaseSentries(w);
+                    if(wet)hint=SealHint(mark,view);
+                    continue;
+                }
                 if(order.Cleared)
                 {
                     ReleaseSentries(w);
