@@ -244,14 +244,14 @@ Each row names the next specific gap or test. The shared work above applies to e
 ### 20 · Expansion campaigns (10)
 
 - **171 · The Walking Harbor · $19.99** — Take the three leg frames through varied terrain, verify town editing and the guest winch on a live crew. Review passenger variety and the scale of town stops.
-- **172 · Wild Hearts Of The Deep · $14.99** — Finish the migration campaign across animal bodies. Verify the separate journal and linked consequences with an independent crew.
-- **173 · Above The Storm · $17.99** — Finish the island regions, wind routes, camp, rigging, refits and return through a storm. Check the basket with a guest.
+- **172 · Wild Hearts Of The Deep · $14.99** — Verify the linked migration on two computers and review the illustrated pages at different display sizes. Test the sea garden shortcut after a cold restart.
+- **173 · Above The Storm · $17.99** — Compare the dawn forecast with the flying conditions on an independent visitor. Check all nine rig recoveries, storm returns and the amount of unique flying space in the region.
 - **174 · The City At Two Tides · $19.99** — Review both periods of the city, resident routes and all timeline branches on a remote crew. Check owner replacement and visitor proposals with independent saves.
-- **175 · The Leviathan Within · $14.99** — Finish the moving interiors, different cases, care vessel and casebook. Verify clear sightlines and crew probe roles.
-- **176 · Lantern Keepers · $12.99** — Finish the day and night watch campaign, survivor interviews, rescue rules and refits. Verify replay, solo controls and guest timing.
-- **177 · Saltglass Grand Oceanarium · $19.99** — Expand the linked walkable wings, visitor tours, construction permissions and care routes. Test multiple saved parks.
-- **178 · The Breaker’s Yard · $14.99** — Add larger ships and varied buyer decisions to the yard routes. Test cuts, steam crossings, queued lifts and separate yard finances.
-- **179 · Deep Current Pictures · $12.99** — Check the new production requests across the complete cinema workflow. Test consent withdrawal, camera direction, editing, subtitles and screenings with another director.
-- **180 · The Midnight Express · $17.99** — Complete the pressurized network, configurable carriages, schedules and branching incidents. Test the gangway and alternate itineraries with a crew.
+- **175 · The Leviathan Within · $14.99** — Try each animal’s response sequence and all three probe fittings with a visitor. Check the new exit during a dive, a failed escort and a resumed save. Review the scale and variety of the interiors.
+- **176 · Lantern Keepers · $12.99** — Repeat survivor reconstructions across all stations. Verify aid recall, diver handoff and signal timing over the network. Review the variety of the human encounters.
+- **177 · Saltglass Grand Oceanarium · $19.99** — Walk the child-height care routes with a guest. Test permissions, saved layouts and visibility in all nine wings. Review how well the wings connect and the size of the public space.
+- **178 · The Breaker’s Yard · $14.99** — Test the protected seam and buyer premium with separate crew members. Check queued cuts, crane use, sculpture delivery and the scale of the retired liners.
+- **179 · Deep Current Pictures · $12.99** — Review screening timing over Steam. Try the live suit while moving the camera, leave mid-cut, unplug a visitor and return to the production from a second computer.
+- **180 · The Midnight Express · $17.99** — Test bypasses, gangway navigation and incidents with different crew sizes. Review the travel experience, support car fit and overnight routes across the network.
 
 [Progress and local results](../../UNCHARTED_DEPTHS_PROGRESS.md) · [Full brief](BelowTheSurface_180_Features.txt) · [Controls](PLAYTEST.md) · [Validation](VALIDATION.md)

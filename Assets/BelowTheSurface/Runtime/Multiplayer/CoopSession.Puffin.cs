@@ -308,7 +308,8 @@ namespace BelowTheSurface.Multiplayer
                 if(trainVersion!=r.version)
                 {
                     bool switched=trainRoom!=cabin || trainPhase!=r.phase;
-                    if(trainVersion+1==r.version)DiveAudio.Play(r.phase==2?"Bell":r.phase==3?"KeelKnock":"Click",.161f);
+                    if(trainVersion+1==r.version)DiveAudio.Play(r.Charging?r.Level?"Bell":"Click":
+                        r.phase==2?"Bell":r.phase==3?"KeelKnock":"Click",.161f);
                     if(switched){spin=0;expressTime=0;}
                     trainVersion=r.version;trainPhase=r.phase;trainRoom=cabin;
                     ShowInquiry(r,cabin);
@@ -386,7 +387,7 @@ namespace BelowTheSurface.Multiplayer
                     }
                     return;
                 }
-                bool running=r.phase==2 || r.done;
+                bool running=r.phase==2 && !r.Charging || r.done;
                 float ride=running?2.639f*expressTime:0;
                 for(int j=0;j<ribs.Length;j++)
                 {

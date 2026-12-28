@@ -101,6 +101,60 @@ public partial class HousingCheck
         int saved=full.LakeCount;
         Check(complete && full.done && saved>=3 && !full.Act(0,false) && full.Act(0,true) && full.Sane &&
             full.round==1 && full.LakeCount==saved && full.frames==0,"licensed log survives the next six-stop passage");
+        bool LandAndRecover(PackRun r)
+        {
+            if(!Lower(r))return false;
+            for(int k=0;k<8 && r.phase==3;k++)if(!r.Act(NextStep(r),false) || !r.Sane)return false;
+            return r.phase==4;
+        }
+        int charts=0,routesChecked=0;
+        for(int model=0;model<27;model++)
+        {
+            var baseCamp=shelf.Begin(2,false,model,out _);
+            if(!LandAndRecover(baseCamp) || !baseCamp.CanWait || baseCamp.choice!=0 ||
+                baseCamp.Act(0,false) || baseCamp.Act(3,false))continue;
+            int immediate=baseCamp.NextSpout;
+            for(int dawn=0;dawn<2;dawn++)
+            for(int side=1;side<=2;side++)
+            {
+                var pilot=Copy(baseCamp);
+                // A stove holds lift level without masking the wind test.
+                if(!pilot.Act(1,true) || dawn==1 && !pilot.Act(pilot.first,true))continue;
+                int storm=pilot.NextSpout,lake=(storm+side)%3,favor=pilot.NextFront(lake);
+                if((storm==immediate)!=(dawn==0) || favor==pilot.NextFront((storm+3-side)%3) ||
+                    !pilot.Act(4,true) || !pilot.Act(favor,true))continue;
+                pilot=Copy(pilot);
+                if(!pilot.Sane || pilot.NextSpout!=storm || !pilot.Act(3,true) || !pilot.Act(3,true) ||
+                    pilot.skyShift!=dawn || pilot.Vortex!=storm || pilot.choice!=0 || !pilot.Sane)continue;
+                for(int k=0;k<lake;k++)pilot.Act(2,false);
+                if(pilot.Mooring!=lake || pilot.SkyFront!=favor || pilot.Airframe!=favor ||
+                    !pilot.Act(4,false) || !pilot.Sane || pilot.choice!=1 || !pilot.Status().Contains("closed"))continue;
+                pilot=Copy(pilot);
+                if(favor==0 && !pilot.InDraft || favor==2 && pilot.Crosswind!=0)continue;
+                for(int k=0;k<8 && pilot.phase==0;k++)pilot.Act(NextStep(pilot),false);
+                if(pilot.phase==0 || favor==1 && (pilot.phase!=2 || pilot.first!=pilot.FallLine))continue;
+                if(!LandAndRecover(pilot) || pilot.choice!=0 || (pilot.windAtlas&(1<<(lake*3+favor)))==0)continue;
+                charts|=pilot.windAtlas;routesChecked++;
+            }
+        }
+        Check(routesChecked==108 && charts==511,
+            "all 108 departures match their saved weather forecast and all nine rig charts can be sailed");
+        var weekend=shelf.Begin(2,true,16,out _);
+        Check(LandAndRecover(weekend) && weekend.Act(0,true) && weekend.choice==1 &&
+            weekend.Act(0,true) && weekend.choice==0 && weekend.Act(1,true) && weekend.Act(1,true) &&
+            weekend.Act(3,true) && weekend.skyShift==1 && weekend.Approach==1,
+            "waiting is reversible and independent of the captain's camp fitting");
+        Check(LandAndRecover(weekend) && weekend.Act(2,true) && weekend.Act(2,true) && weekend.Act(3,true) &&
+            LandAndRecover(weekend) && !weekend.CanWait && weekend.Act(3,true) && weekend.done &&
+            weekend.Sane && weekend.skyShift==0 && weekend.windAtlas==0 &&
+            weekend.Act(0,true) && weekend.skyShift==0 && weekend.windAtlas==0 && weekend.choice==0,
+            "trial weather clears without adding permanent charts");
+        bad=Copy(weekend);bad.skyShift=1;
+        Check(!bad.Sane,"an unlaunched ship cannot have a prior overnight camp");
+        bad=Copy(full);bad.windAtlas=512;
+        Check(!bad.Sane,"reject unknown wind chart bits");
+        bad=Copy(full);bad.strata=0;bad.windAtlas=1;
+        Check(!bad.Sane,"a chart without a recovered lake core cannot enter a save");
     }
 }
 #endif

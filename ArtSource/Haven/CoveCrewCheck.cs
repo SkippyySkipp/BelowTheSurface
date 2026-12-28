@@ -82,7 +82,12 @@ public partial class HousingCheck
             Check(plot.revision==rev && plot.Workshop==works,"visitor cannot replace, save, clear or edit the host's plan");
             // The real nursery uses timed growth, not the temporary preview.
             works.preview=0;works.planted=now-600;works.growth=0;
+            Set(view,"stroke",900f);
+            Set(view,"outputs",4);
             Call(view,"ShowWorks",plot,0f,0f,session,(1,0));
+            var bellPose=((Transform)Get(view,"bell")).localRotation;
+            Check((float)Get(view,"stroke")<0 && Quaternion.Angle(bellPose,Quaternion.identity)<.01f,
+                "a clock rewind retires the old bell stroke without a nonfinite swing");
             var live=Get(view,"frames");
             Check(live!=null && works.shape==3 && works.Growth(now)==1 && (float)Get(live,"lastSize")>.99f,
                 "mature Lacewing growth reached the real host view without a preview");

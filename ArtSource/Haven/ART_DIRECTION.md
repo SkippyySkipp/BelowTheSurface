@@ -15,6 +15,12 @@ Game paths in the table start under `Assets/BelowTheSurface`. For each Blender s
 
 For the slip, the root of the layered rock continues below the local bed. Aim the book by the light, clear the fallen sail and leave the calf room to turn. Both chapel aisles must have a clear view to a reader at the end. The weight, cable, flanged supports and frame belong together. At the School wharf, keep all three souvenirs ahead of the timber counter. At Breaker quay, face the flywheel toward the visitor and keep its axle seated in the hatch.
 
+## The seabed in the expansion viewer
+
+[Cirrus](../../Assets/BelowTheSurface/Runtime/Multiplayer/CoopSession.Cirrus.cs) shapes a single bed beneath the migration, oceanarium, film and rail sets. Keep the swim lane low. Vary the scale at the edges and sample the sand height again at each stone. Leave room for the lens and the animal to pass. [Shear](../../Assets/BelowTheSurface/Runtime/Multiplayer/CoopSession.Shear.cs) uses the same surface for each film location. Check a wide shot from both sides of the dolly.
+
+The mesh supplies geometric normals, tangents, local occlusion and a separate dark lamp channel. Finish 60 in [Petrel](../../Assets/BelowTheSurface/Shaders/Petrel.hlsl) adds ripples, grains and bands of shell grit. Keep this surface off the furniture sheet in [Saltglass](../../Assets/BelowTheSurface/Resources/Haven/Saltglass.shader). Check for strips of timber, a white horizon or a dark line crossing the sand as the camera moves between shadow cascades. Compare the [guest suit](../../Design/OneMoreDive/Review/GuestDouble.png) with the [train platform](../../Design/OneMoreDive/Review/PressureJunction.png). Light on the sand must leave the whale, guest and carriage windows readable.
+
 ## Offline model gallery
 
 Run **Visuals** in the [isolated suite](Run-UnchartedChecks.ps1). From the checkout root, use the following with the results directory printed by the runner.

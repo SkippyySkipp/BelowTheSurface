@@ -83,7 +83,7 @@ function Invoke-UnchartedCheck([string]$Project,[string]$Name,[string]$Method,[s
     $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
     $ok=$task.ExitCode -eq 0 -and (Test-Path -LiteralPath $log) -and
         (Select-String -LiteralPath $log -Pattern $Success -Quiet) -and
-        !(Select-String -LiteralPath $log -Pattern 'error CS\d+|^Shader error|^HOME MISS|^FOUNDRY FAIL|^TITLE MISS|^(\w+\.)*\w+Exception:' -Quiet)
+        !(Select-String -LiteralPath $log -Pattern 'error CS\d+|^Shader error|^HOME MISS|^FOUNDRY FAIL|^TITLE MISS|^Assertion failed|^(\w+\.)*\w*Exception:' -Quiet)
     $result=if($ok){'PASS'}else{'REVIEW'}
     "$($start.ToString('o'))`t$seconds`t$Name`t$($task.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
     if (!$ok) { throw "Review $log" }
@@ -173,7 +173,7 @@ if ($visuals) {
     if (!$test.WaitForExit(120000)) { throw "Timed out waiting for the collision test. Check $log" }
     $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
     $ok=$test.ExitCode -eq 0 -and (Select-String -LiteralPath $log -Pattern '^COLLISION PASS 21' -Quiet) -and
-        !(Select-String -LiteralPath $log -Pattern 'CollisionMeshData|^(\w+\.)*\w+Exception:' -Quiet)
+        !(Select-String -LiteralPath $log -Pattern 'CollisionMeshData|^Assertion failed|^(\w+\.)*\w*Exception:' -Quiet)
     $result=if ($ok) {'PASS'} else {'REVIEW'}
     "$($start.ToString('o'))`t$seconds`tCollisionPlayer`t$($test.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
     if (!$ok) { throw "Review $log" }

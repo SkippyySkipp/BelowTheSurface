@@ -187,7 +187,14 @@ Shader "BelowTheSurface/Saltglass"
                 bool upholstery=id>=16;
                 bool landscape=foliage || mineral || slate || id==14 || id==16 || id==19;
                 half3 base,detail;
-                if(landscape)
+                // The channel has metre-scale sand relief in PetrelFinish.
+                // It has no atlas panel or lamp spill of its own.
+                if(_Petrel.w==60)
+                {
+                    base=0;
+                    detail=half3(0,0,1);
+                }
+                else if(landscape)
                 {
                     base=SAMPLE_TEXTURE2D(_Garden,sampler_Garden,uv).rgb;
                     detail=UnpackNormalScale(SAMPLE_TEXTURE2D(_Relief,sampler_Relief,uv),.69);
@@ -277,7 +284,13 @@ Shader "BelowTheSurface/Saltglass"
                         smoothstep(-8,-5.8,floorPoint.y)*(1-smoothstep(_BTS_LockerFoot.z-.1,_BTS_LockerFoot.z+.43,floorPoint.y));
                 half3 reflected=reflect(-view,n);
                 half fresnel=pow(1-saturate(dot(n,view)),4);
-                Light sun=GetMainLight(i.shadow);
+                // A triangle can cross two regions of the shadow atlas.
+                // Follow the cascade of the shaded point at that boundary.
+                #if defined(_MAIN_LIGHT_SHADOWS_CASCADE)
+                    Light sun=GetMainLight(TransformWorldToShadowCoord(i.world,false));
+                #else
+                    Light sun=GetMainLight(i.shadow);
+                #endif
                 half shade=sun.distanceAttenuation*sun.shadowAttenuation;
                 // The open front is lit by sky, the back by the tank. Respect the
                 // eaves even on quality tiers without directional shadows.

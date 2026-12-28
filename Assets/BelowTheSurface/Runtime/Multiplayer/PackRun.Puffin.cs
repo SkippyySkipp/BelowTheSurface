@@ -86,11 +86,55 @@ namespace BelowTheSurface.Multiplayer
         internal string FourthHint=>SealOpen?Aid[choice]:
             "Match the absent passenger's seal. "+Companions[third]+" the "+Seats[third]+"   ·   "+Seals[TicketSeal(third)];
         internal string FourthLabel=>SealOpen?Extras[choice]:"Locked carriage";
-        bool CrossingSane=>frames is >=0 and <=6 && (!Coupled || phase==3) &&
+        // Optional pressure spur. Six units circulate through three cars in
+        // their actual boarding order. The standard timetable remains open.
+        // 0 is the ordinary route, 1..3 select a valve, 4 is a latched spur.
+        public int sluice,pressure,spurs;
+        internal bool Charging=>sluice is >=1 and <=3;
+        static int Scale(int car)=>car==0?1:car==1?5:25;
+        internal int Gauge(int car)=>pressure/Scale(car)%5;
+        internal bool Level=>pressure==62; // 2 + 2*5 + 2*25
+        internal int BypassLine=>(branch+(hour==2?2:1))%3;
+        int From=>CarAt(sluice-1);
+        int To=>CarAt(sluice%3);
+        string Shortcut=>Timetable(BypassLine*3+Cycle(hour));
+        bool ValvesSane=>spurs is >=0 and <512 && (sluice==0?pressure==0:
+            !done && repairs==7 && InOrder && second==RailPlatform && (Charging?
+                phase==2 && choice==7 && pressure is >0 and <125 && Gauge(0)+Gauge(1)+Gauge(2)==6:
+                sluice==4 && pressure==0 && phase is 3 or 6 or 7));
+        string PressureStatus=>"Coach "+Gauge(0)+"   ·   Dining "+Gauge(1)+"   ·   Sleeper "+Gauge(2);
+        string PressureGuide=>Level?"Balanced. Conductor can route the next train to "+Shortcut+".":
+            Cargo[From]+" to "+Cargo[To]+"   ·   Move air until all three read 2.";
+        void PrimeLock()
+        {
+            int high=(branch+HeadCar)%3,low=(high+1+hour%2)%3;
+            pressure=62+(1+(Service+leg)%2)*(Scale(high)-Scale(low));
+            sluice=1;
+        }
+        bool Pump(int n)
+        {
+            if(n==0)sluice=1+sluice%3;
+            else if(n==4){sluice=pressure=0;Report="Regular timetable restored.";}
+            else if(n==3)
+            {
+                if(!Level)return Retry("Balance all three cars first.");
+                sluice=4;pressure=0;phase=3;
+                Report="Pressure door latched. Next train goes to "+Shortcut+".";
+            }
+            else
+            {
+                int a=n==1?From:To,b=n==1?To:From;
+                if(Gauge(a)==0 || Gauge(b)==4)return Retry("The valve is at its limit.");
+                pressure+=Scale(b)-Scale(a);
+            }
+            return true;
+        }
+        bool CrossingSane=>ValvesSane && frames is >=0 and <=6 && (!Coupled || phase==3) &&
             (!Investigating || !done && leg<Span && repairs==7 && InOrder &&
                 (phase==6 || choice==7 || choice<=2)) &&
             (((journal>>18)&511)&~(journal>>9))==0;
-        internal bool TrainSane=>game!=9?branch==0 && hour==0 && carPaint==0 && repairs==0 && unanswered==0 && solved==0 && docket==0 && extra==0 && !reversed:
+        internal bool TrainSane=>game!=9?branch==0 && hour==0 && carPaint==0 && repairs==0 && unanswered==0 &&
+            solved==0 && docket==0 && extra==0 && !reversed && sluice==0 && pressure==0 && spurs==0:
             branch is >=0 and <=2 && hour is >=0 and <=2 && carPaint is >=0 and <=26 && repairs is >=0 and <=7 &&
             unanswered is >=0 and <512 && solved is >=0 and <512 && (unanswered&solved)==0 &&
             docket is >=0 and <9 && extra is >=0 and <=6 && phase<=7 && choice<=7 && CrossingSane;
@@ -98,7 +142,7 @@ namespace BelowTheSurface.Multiplayer
         {
             0=>n==3 || n==4,
             1=>n!=4,
-            2=>true,
+            2=>Charging?n<3:n!=1,
             3=>n!=4,
             5=>true,
             6=>true,
@@ -122,18 +166,21 @@ namespace BelowTheSurface.Multiplayer
         {
             0=>Timetable(Service)+"   ·   "+Cargo[CarAt(0)]+" / "+Cargo[CarAt(1)]+" / "+Cargo[CarAt(2)]+(frames>0?"   ·   "+Extras[FourthCar]:""),
             1=>"Car "+(third+1)+"   ·   "+Cargo[Cabin]+"   ·   "+Seats[Cabin]+"   ·   "+HarborLog.Bits(choice)+" / 3 tickets",
-            2=>Timetable(Service)+"   ·   Platform "+(second+1),
-            3=>Lines[branch]+"   ·   "+(Coupled?Extras[FourthCar]+" coupled":"The flooded stop"),
+            2=>Charging?PressureStatus:Timetable(Service)+"   ·   Platform "+(second+1),
+            3=>Lines[branch]+"   ·   "+(Coupled?Extras[FourthCar]+" coupled":"The flooded stop")+
+                (sluice==4?"   ·   Next "+Lines[BypassLine]:""),
             4=>Timetable(Service)+"   ·   "+Cargo[Cabin]+"   ·   "+Fabrics[Fabric(Cabin)],
             6=>Cargo[Cabin]+"   ·   "+Companions[Cabin]+"   ·   "+HarborLog.Bits(choice)+" / 3 seals",
             7=>FourthLabel+"   ·   "+(SealOpen?"Conductor chooses the car":"Review the three seals"),
-            _=>"Open   ·   "+HarborLog.Bits(unanswered)+"   /   Solved   ·   "+HarborLog.Bits(solved)
+            _=>"Open "+HarborLog.Bits(unanswered)+"   ·   Solved "+HarborLog.Bits(solved)+"   ·   Bypasses "+HarborLog.Bits(spurs)+" / 9"
         };
         string RailGuide()=>phase switch
         {
             0=>repairs!=7?"Visit the works and repair all three cars.":FourthCar==0?Aid[0]:"Arrange the front two cars. "+Pair+".",
             1=>!CheckedSeat(Cabin)?"Punch the ticket for the "+Seats[Cabin]+".":choice!=7?"Visit the next passenger.":"All aboard. Ring the departure bell.",
-            2=>"The "+Seats[MeetCar]+" found a stamp for platform "+(RailPlatform+1)+". Set the points and depart.",
+            2=>Charging?PressureGuide:second==RailPlatform?
+                "Depart normally or take the pressure bypass. Next stop via bypass · "+Shortcut:
+                "The "+Seats[MeetCar]+" found a stamp for platform "+(RailPlatform+1)+". Set the points.",
             3=>Statements[Service],
             4=>!Fitted(Cabin)?"Restore the "+Faults[Cabin]+".":"Set the route and departure. Change the trim or visit another car.",
             6=>ClueHint(Cabin),
@@ -150,7 +197,8 @@ namespace BelowTheSurface.Multiplayer
         {
             0=>new[]{"Lead car","Swap rear","Works","Board","Cases"},
             1=>new[]{"Next car","Punch","","Bell","Return"},
-            2=>new[]{"Platform","","","Depart",""},
+            2=>Charging?new[]{"Valve","Pump","Reverse",Level?"Bypass":"","Cancel"}:
+                new[]{"Platform",second==RailPlatform && choice==7 && repairs==7 && InOrder?"Pressure":"","","Depart",""},
             3=>new[]{"Guide","Cook","Diver",Coupled?"":"Investigate","File later"},
             4=>new[]{"Line","Time","Car",Fitted(Cabin)?"Trim":"Repair","Platform"},
             6=>new[]{"Next car","Inspect","Fourth car","Return",""},
@@ -298,7 +346,9 @@ namespace BelowTheSurface.Multiplayer
                     }
                     break;
                 case 2:
+                    if(Charging)return Pump(n);
                     if(n==0)second=Cycle(second);
+                    else if(n==1)PrimeLock();
                     else if(second!=RailPlatform)return Retry("The points are set for the wrong platform.");
                     else {phase=3;Report="The door opened underwater. Who stepped off?";}
                     break;
@@ -311,8 +361,14 @@ namespace BelowTheSurface.Multiplayer
                     else {unanswered&=~bit;solved|=bit;}
                     extra=leg+1;
                     if(Coupled)frames-=3;
+                    if(sluice==4)
+                    {
+                        spurs|=1<<Service;
+                        branch=BypassLine;
+                        sluice=0;
+                    }
+                    else if(hour==2)branch=Cycle(branch);
                     hour=Cycle(hour);
-                    if(hour==0)branch=Cycle(branch);
                     return Complete(leg+1==Span?(frames>0?Extras[FourthCar]+" aboard. The night crew brought everyone home.":"One more carriage. No one remembers coupling it."):
                         n==4?"Departure logged. Check the board at the platform.":"Passenger identified. Next service ready.");
                 case 5:

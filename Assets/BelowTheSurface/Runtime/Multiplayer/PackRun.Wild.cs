@@ -4,7 +4,7 @@ namespace BelowTheSurface.Multiplayer
 {
     internal sealed partial class PackRun
     {
-        public int wakeRoute,shoalWake,wildReef,wildStudies;
+        public int wakeRoute,shoalWake,wildReef,wildStudies,wildTrails;
 
         // Snapshot a settled Plover once. Send only the site number, open
         // bays, trim, first flooded bay and lens colour. No world coordinates,
@@ -33,8 +33,13 @@ namespace BelowTheSurface.Multiplayer
         // for one animal makes its neighbour work harder. The host advances
         // on a deliberate action, never a local animation or timer.
         internal bool Homeward=>leg>=3 && !done;
-        internal bool DoubleSkin=>Homeward && Nature==0 && second!=0;
-        internal bool UnderSilt=>Homeward && Nature==1 && wakeRoute==0 && choice==0 && third==0;
+        // A wall reply on the outward trip parts the very same school
+        // for a quick return. Taking that cut strands prey under the silt.
+        internal bool RimCut=>Homeward && (frames&OutWall)!=0 && OutPath!=0 &&
+            (Nature==0?second:wakeRoute)==OutPath;
+        internal bool DoubleSkin=>Homeward && Nature==0 && second!=0 && !RimCut;
+        bool BlindBank=>Homeward && (wakeRoute==0 || RimCut);
+        internal bool UnderSilt=>Nature==1 && BlindBank && choice==0 && third==0;
         internal bool SplitCall=>Nature==2 && !done && choice==0 && third==0 &&
             (FanWake || Homeward && wakeRoute==2);
         // The shared replay path resets frames each passage. Here its low
@@ -42,6 +47,31 @@ namespace BelowTheSurface.Multiplayer
         // latest feeding, reply and sketch flags. The signed-in personal album
         // remains the nine independent pages witnessed by that observer.
         const int FannedBed=512,WallEcho=1024,Sketched=2048;
+        // The low twelve flags remain compatible with the original album.
+        // A triplet and two decisions travel only to the end of this run.
+        // Careers retain a bit for each linked path / feeding bank / echo.
+        const int OutWall=1<<17,OutFan=1<<18;
+        internal int OutTrail=>((frames>>12)&31)-1;
+        int OutPath=>OutTrail%3;
+        int OutBank=>OutTrail/3%3;
+        int OutBeat=>OutTrail/9;
+        int Trails=>trial && OutTrail>=0?1<<OutTrail:wildTrails;
+        internal int TrailCount=>Inventory.HarborLog.Bits(Trails);
+        static int TrailPages(int trail)=>(1<<(trail%3))|(8<<(trail/3%3))|(64<<(trail/9));
+        bool TrailSane()
+        {
+            if((frames&~524287)!=0 || (uint)wildTrails>=(1<<27) || trial && wildTrails!=0)return false;
+            if(OutTrail<0)
+            {
+                if((frames&(OutWall|OutFan))!=0)return false;
+            }
+            else if(OutTrail>=27 || leg<3 || (Trails&(1<<OutTrail))==0 ||
+                leg==3 && (wakeRoute!=OutPath || shoalWake!=OutBank || LastObservation!=6+OutBeat ||
+                    ((frames&OutWall)!=0)!=((frames&WallEcho)!=0) || ((frames&OutFan)!=0)!=FanWake))return false;
+            for(int links=Trails,i=0;links>0;i++,links>>=1)
+                if((links&1)!=0 && (TrailPages(i)&~visited)!=0)return false;
+            return true;
+        }
         internal bool LastStudy=>game==1 && leg>0 && (frames&Sketched)!=0;
         internal bool FanWake=>(frames&FannedBed)!=0;
         internal bool SideSignal=>choice==1;
@@ -49,7 +79,8 @@ namespace BelowTheSurface.Multiplayer
         internal int StudyCount=>Inventory.HarborLog.Bits(WildStudies);
         internal bool HasStudy(int page)=>WildPage(page) && (WildStudies&(1<<page))!=0;
         int Swell=>1+(Type+ReefBay+round+seed)%2;
-        int EchoAt(int stop,bool side)=>(RollAt(4,stop)+shoalWake+(side?Swell:0))%3;
+        int EchoAt(int stop,bool side)=>(RollAt(4,stop)+shoalWake+(side?Swell:0)+
+            (stop>=3 && OutTrail>=0 && shoalWake==OutBank?1+OutBeat%2:0))%3;
         internal int LastObservation=>game!=1 || leg<1 ? -1 : ((leg-1)%3) switch
         {
             0=>wakeRoute,
@@ -57,8 +88,9 @@ namespace BelowTheSurface.Multiplayer
             _=>6+EchoAt(leg-1,(frames&WallEcho)!=0)
         };
         internal static readonly string[] WildRoutes={"Porthole","Sea garden","Shoal"};
-        int Veil=>(Roll(0)+second+ReefTint+(wildReef==0?0:ReefHoles+ReefBay))%3;
-        int Bed=>(Channel+wakeRoute)%3;
+        int Veil=>(Roll(0)+second+ReefTint+(wildReef==0?0:ReefHoles+ReefBay)+
+            (Homeward && OutTrail>=0?OutBeat+1:0))%3;
+        int Bed=>(Channel+wakeRoute+(Homeward && (frames&OutFan)!=0?OutBank+1:0))%3;
         internal int WildlifeTarget=>Nature switch
         {
             0=>(Veil+third*Swell)%3,
@@ -66,17 +98,17 @@ namespace BelowTheSurface.Multiplayer
             _=>SplitCall?(EchoAt(leg,false)+3-Swell)%3:EchoAt(leg,choice==1)
         };
         internal bool ValidWake=>game!=1?
-            wakeRoute==0 && shoalWake==0 && wildReef==0 && wildStudies==0:
+            wakeRoute==0 && shoalWake==0 && wildReef==0 && wildStudies==0 && wildTrails==0:
             wakeRoute is >=0 and <3 && shoalWake is >=0 and <3 && wildReef is >=0 and <=648 &&
-            phase<=1 && (journal&~511)==0 && (visited&~511)==0 && (frames&~4095)==0 &&
+            phase<=1 && (journal&~511)==0 && (visited&~511)==0 && TrailSane() &&
             (wildStudies&~visited)==0 && (!trial || wildStudies==0) && (frames&511&~visited)==0 &&
             ((frames&Sketched)==0 || LastStudy && HasStudy(LastObservation)) &&
             third<=1 && choice<=1 && (Nature!=0 || phase==0 && choice==0 && (third==0 || DoubleSkin)) &&
             (Nature==0 || second==0) && (choice==0 || phase==1 && third==0) &&
-            (third==0 || DoubleSkin || Nature==1 && Homeward && wakeRoute==0 ||
+            (third==0 || DoubleSkin || Nature==1 && BlindBank ||
                 Nature==2 && (FanWake || Homeward && wakeRoute==2)) && done==(leg==Span);
 
-        internal string Trace=>wakeRoute switch
+        internal string Trace=>RimCut?"The calf’s shortcut buried the shrimp. Sweep twice or fan the bed.":wakeRoute switch
         {
             0=>Homeward?"Rust hides the shrimp. Test the first pulse or fan the silt aside.":"Silt from the wreck covers the trail. Sweep for prey.",
             1=>"Kelp bent across the bank. Sweep in the shelter of its fronds.",
@@ -91,15 +123,19 @@ namespace BelowTheSurface.Multiplayer
         });
         string WildGuide()=>Nature switch
         {
-            0=>"Match "+Plate[Good]+" "+(third==1?"as the light shifts. Slip past again.":DoubleSkin?
+            0=>"Match "+Plate[Good]+" "+(RimCut?"to take the calf’s gap in one flash. The ray will face silt.":third==1?"as the light shifts. Slip past again.":DoubleSkin?
                 "then follow the changing skin. The porthole cuts straight through.":Homeward?
-                "for the shortcut. Silt will blind the ray.":"before slipping past. Each path changes the ray’s meal."),
+                "for the shortcut. Silt will blind the ray.":second==0?
+                "at the porthole. Rust will cover the ray’s trail.":trial?
+                "to cross. Follow the ray and whale to link all three pages.":"then sound the whale’s wall to open this path on the return."),
             1=>phase==0?third==1?"The shrimp bolted. Sweep again to find its landing.":"Sweep for the pressure rings. Watch which bank answers.":
                 choice==1?"Dig the exposed bed. The cloud will split the calf’s call.":UnderSilt?
                 "Dig to flush the shrimp, or fan away silt and risk a split echo.":"Dig the pulsing bank, or fan the sand for a second meal.",
             _=>phase==0?third==1?"Call again and follow the calf through the gap.":"Call across the reef and count the returning pulses.":
                 choice==1?"Reply to the wall echo to lead the calf along the rim.":SplitCall?
-                "Answer the school first, or call along the wall to bypass it.":"Match the delay or sound the wall for a different route."
+                "Answer the school first, or call along the wall to bypass it.":
+                !trial && !Homeward && wakeRoute!=0?"Sound the wall to open a shortcut for the returning cuttlefish.":
+                "Match the delay or sound the wall for a different route."
         };
         string WildDetail=>done?StudyCount+" of 9 behaviour sketches in the crew’s field notes.":Nature switch
         {
@@ -143,7 +179,7 @@ namespace BelowTheSurface.Multiplayer
                     return true;
                 }
                 wakeRoute=second;
-                frames&=511;
+                frames&=~(FannedBed|WallEcho|Sketched);
                 return RecordWild(wakeRoute,Homeward,Trace);
             }
             if(key==3)
@@ -170,9 +206,14 @@ namespace BelowTheSurface.Multiplayer
                 if(choice==1)frames|=FannedBed;
                 return RecordWild(3+shoalWake,choice==1 || third==1,WildDetailAfterFeed());
             }
+            int echo=Good,trail=wakeRoute+3*shoalWake+9*echo;
             if(choice==1)frames|=WallEcho;
-            return RecordWild(6+Good,choice==1 || third==1,choice==1?
-                "The calf followed the rim. Open Field notes to see the return.":"The calf follows your call. Open Field notes to revisit the migration.");
+            if(!Homeward)frames|=((trail+1)<<12)|(choice==1?OutWall:0)|(FanWake?OutFan:0);
+            if(!trial)wildTrails|=1<<trail;
+            string result=!trial && !Homeward && choice==1 && wakeRoute!=0?
+                "The calf opened "+WildRoutes[wakeRoute]+". Use it for one flash, or avoid silting the ray’s bed.":
+                "The calf followed your call. Field notes now link "+TrailCount+" of 27 migration routes.";
+            return RecordWild(6+echo,choice==1 || third==1,result);
         }
         string WildDetailAfterFeed()=>FanWake?"A cloud divided the pod. Call twice or sound the wall.":
             Homeward && wakeRoute==2?"The scattered shoal masks the calf. Call twice or sound the wall.":"The ray uncovered a shrimp bed. Call across the reef.";
@@ -201,8 +242,22 @@ namespace BelowTheSurface.Multiplayer
             "The calf climbed over the far ledge on the third beat."
         };
         internal string WildTitle(int index)=>Animals[index/3]+"   ·   "+(index+1)+" / 9   ·   "+WildCount+" seen"+(HasStudy(index)?"   ·   Sketch":"");
-        internal string WildText(int index)=>!WildPage(index)?"Unobserved. Follow another route to fill this page.":
-            HasStudy(index)?WildSketches[index]:FieldNotes[index];
+        internal string WildText(int index)
+        {
+            if(!WildPage(index))return "Unobserved. Follow another route to fill this page.";
+            string text=HasStudy(index)?WildSketches[index]:FieldNotes[index];
+            int count=0,example=-1;
+            for(int links=Trails,i=0;links>0;i++,links>>=1)
+            {
+                if((links&1)==0 || (TrailPages(i)&(1<<index))==0)continue;
+                count++;
+                if(example<0 || i==OutTrail)example=i;
+            }
+            if(example<0)return text;
+            int beats=1+example/9;
+            return text+"\n"+WildRoutes[example%3]+" › "+Water[example/3%3]+" › "+beats+
+                (beats==1?" beat":" beats")+"   ·   "+count+" / 9 links";
+        }
         internal string WildCaption(int index)=>index<3?WildRoutes[index]:index<6?Water[index-3]+" bank":(index-5)+" beat echo";
     }
 }

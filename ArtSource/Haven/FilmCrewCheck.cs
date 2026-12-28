@@ -22,9 +22,22 @@ public partial class HousingCheck
                 r.Act(1,true);
             }
             for(int j=0;j<i%3;j++)r.Act(1,true);
+            var live=new CoopSession.StageRole();
+            var visitor=new CoopSession.Berth{id=2,dock=1};
+            var other=new CoopSession.Berth{id=3,dock=1};
+            var stranger=new CoopSession.Berth{id=2,dock=1};
+            Check(!live.SetCue(r,new CoopSession.Berth{id=1,dock=1},30) && !live.SetCue(r,visitor,32) &&
+                live.SetCue(r,visitor,30) && !live.SetCue(r,other,30) && !live.SetCue(r,other,32) &&
+                !live.SetCue(r,stranger,32) && !live.Matches(2,stranger) && live.Matches(2,visitor),
+                "only one live actor, never a recycled berth "+i);
             Check(r.Act(3,true) && r.staged && !r.Casting,"director begins shoot "+i);
             for(int shot=0;shot<r.Span;shot++)
             {
+                int cue=1+shot%4;
+                for(int n=0;n<4 && live.Cue(shot)!=cue;n++)live.SetCue(r,visitor,32);
+                var moment=JsonUtility.FromJson<CoopSession.StageRole>(JsonUtility.ToJson(live));
+                Check(live.Cue(shot)==cue && moment.Cue(shot)==cue && moment.source==null &&
+                    !moment.Matches(2,visitor),"cue replicated without server reference "+i+" / "+shot);
                 for(int n=0;n<2 && r.first!=r.Good;n++)r.Act(0,false);
                 for(int n=0;n<2 && r.second!=r.Signal;n++)r.Act(1,false);
                 int move=(i+shot*3)%9;
@@ -50,11 +63,20 @@ public partial class HousingCheck
             int mark=r.CameraMove(0);
             Check(r.Act(1,true) && r.edit==r.Span-1 && r.EditedCaption(r.edit)==caption &&
                 r.CameraMove(r.edit)==mark && r.SceneId(r.edit)==0 && r.Sane,"caption and movement follow swapped cut "+i);
+            Check(live.Cue(r.SceneId(r.edit))==1 && live.Cue(r.SceneId(0))==1+(r.Span-1)%4 &&
+                !live.SetCue(r,visitor,32),"scene cue survives rearrangement and locks at edit "+i);
             Check(r.Act(2,true) && r.EditedCaption(r.edit)!=caption,"director can change the intertitle "+i);
             for(int n=0;n<9;n++)r.Act(3,true);
             int before=r.score;
             Check(r.Sane && r.CameraMove(r.edit)==mark && r.FestivalCut && r.Act(4,true) && r.HasReel &&
                 r.score==before+19,"edit cycles all moves and earns one festival bonus "+i);
+            var room=new CoopSession.Berth{id=1,dock=1,stunt=live,pack=r};
+            Check(!JsonUtility.ToJson(r).Contains("stunt") && !live.SetCue(r,visitor,32) &&
+                JsonUtility.FromJson<CoopSession.Berth>(room.Snapshot(false)).stunt.Cue(r.SceneId(r.edit))==1,
+                "performance is live only "+i);
+            Call(session,"ClearRole",room);
+            Check(room.stunt.actor==0 && room.stunt.marks==0 && room.pack==r && room.packSerial==1 &&
+                room.stunt.Cue(0)==0 && room.stunt.source==null,"withdraw without changing reel "+i);
             r=Copy(r);
             Check(r.Sane && r.SceneId(r.edit)==0 && r.Act(4,true) && r.score==before+19 &&
                 r.Act(0,true) && r.Casting && r.visited==0 && r.Sane,"screen again cannot duplicate points "+i);

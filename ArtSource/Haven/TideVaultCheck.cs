@@ -1164,6 +1164,30 @@ public partial class HousingCheck
             cabin.Select(game);
             for(int j=0;j<5;j++){cabin.Tick();yield return null;}
             EndUI("Expansion"+game);
+            if(game is 1 or 6 or 8 or 9)
+            {
+                var vista=(CoopSession.PackVista)Get(cabin,"scene");
+                var floor=(Mesh)Get(vista,"sandbar");
+                var district=(Transform)Get(vista,"blocks");
+                var seaFloor=district.Find("Sand and shell grit");
+                Check(seaFloor && floor && seaFloor.GetComponent<MeshFilter>().sharedMesh==floor &&
+                    floor.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Normal) &&
+                    floor.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent) &&
+                    floor.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord2),
+                    "shelf has relief and an independent lamp channel "+game);
+                var sandPaint=new MaterialPropertyBlock();
+                var bed=seaFloor.GetComponent<MeshRenderer>();
+                bed.GetPropertyBlock(sandPaint);
+                Check(bed.sharedMaterial.shader.name=="BelowTheSurface/Saltglass" && sandPaint.GetVector("_Petrel").w==60,
+                    "sand uses the channel finish outside the furniture atlas "+game);
+                var roots=district.GetComponentsInChildren<Transform>(true)
+                    .Where(t=>t.name=="Basalt and sea grass").ToArray();
+                Check(roots.Length>0 && roots.All(t=>{
+                    var p=t.localPosition;
+                    float gap=(float)Call(vista,"SandLevel",p.x,p.z)-p.y;
+                    return gap>0 && gap<.15f;
+                }),"outcrops seat below the local ripples "+game);
+            }
             Call(cabin,"Begin",true);
             var r=(PackRun)Get(cabin,"playing");
             if(game==3)
@@ -1368,12 +1392,38 @@ public partial class HousingCheck
                         Check(r.choice==7 && trainView.AtStation(r,3),"walker can now ring the bell");
                         Call(cabin,"Drive",3);cabin.Tick();
                         Check(r.phase==2 && !trainView.InAisle,"leave the aisle on departure");
+                        for(int i=0;i<3 && r.second!=r.RailPlatform;i++)Call(cabin,"Drive",0);
+                        Call(cabin,"Drive",1);
+                        for(int i=0;i<6;i++){cabin.Tick();yield return null;}
+                        Check(r.Charging && !r.Level && r.Sane,"conductor opens pressure valves at the stamped platform");
+                        EndUI("PressureJunction");
+                        for(int i=0;i<12 && r.Charging && !r.Level;i++)
+                        {
+                            int a=r.Gauge(r.CarAt(r.sluice-1)),z=r.Gauge(r.CarAt(r.sluice%3));
+                            Call(cabin,"Drive",a>2 && z<2?1:a<2 && z>2?2:0);
+                            cabin.Tick();
+                        }
+                        Check(r.Charging && r.Level && r.Actions()[3]=="Bypass","valves balanced through cabin controls");
+                        for(int i=0;i<4;i++){cabin.Tick();yield return null;}
+                        EndUI("PressureDoor");
+                        Call(cabin,"Drive",4);
+                        Check(!r.Charging && r.phase==2 && r.Actions()[3]=="Depart","return to timetable from a balanced siding");
                     }
                 }
                 if(game==8 && r.Cutting && priorPhase!=2)
                 {
                     for(int i=0;i<4;i++){cabin.Tick();yield return null;}
                     EndUI("CinemaEdit");
+                    var doubleStage=(CoopSession.PackVista)Get(cabin,"scene");
+                    var extra=(Transform)Get(doubleStage,"standIn");
+                    var role=new CoopSession.StageRole{actor=2,marks=2<<(3*r.SceneId(r.edit))};
+                    doubleStage.LiveStunt(role);
+                    for(int i=0;i<6;i++){cabin.Tick();yield return null;}
+                    Check(extra.gameObject.activeSelf,"stunt suit in the selected shot");
+                    EndUI("GuestDouble");
+                    doubleStage.LiveStunt(default);
+                    cabin.Tick();
+                    Check(extra.gameObject.activeSelf==(r.doubleAct!=0),"suit returns to authored setting");
                 }
                 if(game==7 && priorPhase!=r.phase && r.phase==1)
                 {

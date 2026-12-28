@@ -11,6 +11,7 @@ public partial class HousingCheck
     void VerifyParkCrew()
     {
         if(Application.companyName!="UnchartedIsolatedQA")throw new Exception("Disposable QA profile required");
+        VerifyConservationAndCutting();
         var mock=new DockFixture{account=(ulong)UnityEngine.Random.Range(305000000,390000000)};
         var shelf=new TidalShelf(mock);
         string key=TidalShelf.Root(mock.account,6)+"voyage";
@@ -128,6 +129,99 @@ public partial class HousingCheck
             PlayerPrefs.DeleteKey(key);
             PlayerPrefs.DeleteKey(key+".previous");
             PlayerPrefs.Save();
+        }
+    }
+    void VerifyConservationAndCutting()
+    {
+        PackRun Restore(PackRun r)=>JsonUtility.FromJson<PackRun>(JsonUtility.ToJson(r));
+        bool AdvanceTo(PackRun r,int phase,bool owner)
+        {
+            for(int i=0;i<22&&!r.done&&r.phase!=phase;i++)
+                if(!r.Act(NextStep(r),owner)||!r.Sane)return false;
+            return !r.done&&r.phase==phase;
+        }
+        bool Select(PackRun r,int key,Func<bool> ready,bool owner)
+        {
+            for(int i=0;i<3&&!ready();i++)if(!r.Act(key,owner)||!r.Sane)return false;
+            return ready();
+        }
+        int sales=0,displays=0;
+        for(int model=0;model<27;model++)
+        {
+            var p=new PackRun{game=6,version=1,seed=912+model*59,model=model,trial=model%2==0};
+            Check(p.Sane&&AdvanceTo(p,3,true),"reach the installed wing");
+            int path=p.SwimRoute,fit=p.Interest;
+            Check(!p.Act(2,false)&&Select(p,0,()=>p.third==p.Flow,false)&&p.Act(4,false)&&
+                p.plan==1&&p.CheckedRoom,"guides can observe but cannot redesign");
+            Check(p.Act(4,false)&&p.phase==3&&p.plan==0&&p.parkCare==0&&p.Act(4,false),"cancel without a record");
+            for(int step=1;step<=2;step++)
+            {
+                if(p.phase==p.CareHeight)p.Act(1,false);
+                Check(p.Act(2,false)&&p.plan==step&&!p.CanTour&&p.parkCare==0,"wrong eye height cannot record a sighting");
+                Check(Select(p,0,()=>p.second==p.CareFloor,false)&&p.Act(1,false)&&p.Act(2,false)&&
+                    p.plan==step+1&&p.Sane,"trace the nursery through two different lift stops");
+            }
+            int treatment=1+model%2;
+            int current=treatment==1?p.RefugeFlow:p.ReleaseFlow;
+            if(p.third==current)p.Act(0,false);
+            Check(p.Act(treatment,false)&&p.plan==3&&p.parkCare==0&&p.Sane,"wrong flow leaves the gate closed");
+            if(!p.trial)p=p.WorldCheckpoint();
+            p=Restore(p);
+            Check(p.Sane&&!p.parkCrew&&Select(p,0,()=>p.third==current,false)&&p.Act(treatment,false)&&
+                p.CareReady&&p.Interest==Math.Max(2,fit)&&p.parkCare==0,"resume the care decision before an award");
+            int badge=1<<(2*p.ParkWing+treatment-1);
+            Check(Select(p,0,()=>p.second==p.Channel,false)&&p.CanTour&&p.Act(3,false)&&p.parkCare==badge&&
+                p.CareRecords==1&&p.SwimRoute==path&&p.TourSeals==(fit==3?1:0)&&p.Sane,
+                "tour files one conservation outcome, preserving layout and recommendation rules");
+            for(int i=0;i<120&&!p.done;i++)p.Act(NextStep(p),true);
+            Check(p.done&&p.Act(0,true)&&p.Sane&&p.parkCare==(p.trial?0:badge),"care trial resets and career carries forward");
+            var fake=p.CopyRun();fake.parkCare=1<<18;
+            Check(!fake.Sane,"reject unbounded care records");
+
+            var y=new PackRun{game=7,version=1,seed=457+71*model,model=model,trial=model%2==1};
+            bool museum=model>=9&&model<18;
+            int hull=model%3,buyer=model/3%3;
+            Check(Select(y,1,()=>y.YardHull==hull,true)&&Select(y,0,()=>y.Buyer==buyer,true),"set hull and buyer");
+            if(y.WantsGear)y.Act(4,true);
+            int original=y.Fee;
+            Check(AdvanceTo(y,3,false)&&y.Act(3,false)&&y.plan==1&&y.NextSeam==y.PadBay,"survey the retired ship");
+            Check(y.Act(y.FreeBay,false)&&y.plan==1&&y.Strakes==0&&y.Act(y.PadBay,false)&&y.plan==2,
+                "pad only the marked fitting");
+            Check(y.Act(y.PadBay,false)&&y.Strakes==0&&y.Act(4,false)&&y.plan==0&&y.Act(3,false)&&
+                y.Act(y.PadBay,false)&&y.Act(y.FreeBay,false)&&y.plan==3&&y.Sane,"cut away from the wrapped bay");
+            y=Restore(y);
+            Check(AdvanceTo(y,5,false)&&y.Premium&&y.Fee==original+3&&!y.Act(4,false)&&!y.Act(3,false),
+                "crew lift protected cargo without sale or exhibition rights");
+            var sculpture=y.CopyRun();
+            int mark=1<<y.FittingId;
+            Check(y.Act(4,true)&&y.tonnage==original+3&&y.YardSales==1&&y.YardExhibits==0&&y.Sane,
+                "delivery pays only yard marks");
+            sales|=(y.journal>>9)&511;
+            Check(sculpture.Act(3,true)&&Select(sculpture,0,()=>sculpture.second==sculpture.CommissionForm,true)&&
+                sculpture.Act(3,true)&&sculpture.tonnage==1&&sculpture.YardSales==0&&
+                (sculpture.journal>>18)==mark&&sculpture.Sane,"mount the fitting instead of selling it");
+            displays|=sculpture.journal>>18;
+            if(museum)y=sculpture;
+            for(int i=0;i<120&&!y.done;i++)y.Act(NextStep(y),true);
+            Check(y.done&&y.Act(0,true)&&y.Sane&&y.YardSales+y.YardExhibits==(y.trial?0:1),
+                "yard trials reset both ledgers while careers retain them");
+            fake=y.CopyRun();fake.plan=3;
+            Check(!fake.Sane,"cannot claim protected salvage at the selection desk");
+        }
+        Check(sales==511&&displays==511,"all nine hull and buyer pairs have both outcomes");
+        for(int game=6;game<=7;game++)
+        for(int layout=0;layout<27;layout++)
+        foreach(bool trial in new[]{true,false})
+        {
+            var r=new PackRun{game=game,model=layout,seed=508+layout*17,version=1,trial=trial};
+            bool ok=true;
+            for(int step=0;step<120&&!r.done;step++)
+            {
+                int key=NextStep(r);
+                if(!r.Act(key,true)||!r.Sane){ok=false;break;}
+            }
+            Check(ok&&r.done&&r.leg==(trial?3:6)&&r.parkCare==0&&
+                (game==6||r.YardSales+r.YardExhibits==0),"ordinary route stays independent of optional jobs");
         }
     }
 }

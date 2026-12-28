@@ -46,6 +46,30 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
 {
     localGlow=0;
     float3 q=ws-_Petrel.xyz;
+    if(_Petrel.w==60)
+    {
+        // Cross-bedded silt, with a cool wash behind the set. The low relief
+        // follows the same curves as the physical sand ripples.
+        float2 p=TransformWorldToObject(ws).xz;
+        float swale=PetrelSalt(p*.74);
+        float bank=PetrelSalt(p*2.57+swale);
+        float angle=7.41*p.y-1.36*p.x+1.04*cos(2.1*p.x+p.y);
+        float striation=angle*3.16+2.1*bank;
+        float detail=saturate(1-fwidth(striation)*.416);
+        half3 groove=TransformObjectToWorldDir(float3(-.22,0,1));
+        half3 grain=DetailWeave(ws,n,.82,.35,TEXTURE2D_ARGS(_PetrelRelief,sampler_PetrelRelief),TEXTURE2D_ARGS(_PetrelSurface,sampler_PetrelSurface));
+        n=normalize(n-.078*detail*groove*cos(striation));
+        half3 silt=lerp(half3(.038,.113,.135),half3(.291,.265,.179),smoothstep(.11,.84,.74*swale+.26*bank));
+        half3 crest=lerp(silt,half3(.339,.292,.196),.18+.101*detail*sin(striation)+.068*sin(angle));
+        // Broad beds of small shell fragments narrow into the troughs.
+        // Filter out finer sand as its screen footprint approaches a pixel.
+        float footprint=max(fwidth(p.x),fwidth(p.y));
+        half grit=(PetrelSalt(p*29+bank)-.5)*saturate(1-footprint*28);
+        half shards=smoothstep(.67,.94,PetrelSalt(p*13.21+swale))*saturate(1-footprint*12);
+        crest=crest*(1+.37*grit)+half3(.089,.079,.057)*shards*(.6-.4*sin(angle));
+        float offshore=smoothstep(3.35,10.8,length(p));
+        return lerp(crest,half3(.012,.049,.073),offshore)*(.38+.62*ao)*(.48+.652*grain.r+.126*bank);
+    }
     if(_Petrel.w==59)
     {
         float3 shoalPos=TransformWorldToObject(ws);

@@ -1,4 +1,24 @@
-# Local validation on 27 December 2026
+# Local validation on 27–28 December 2026
+
+## Guest performances and pressure routes · follow-up to f460837
+
+[Guest cue in the edit](Review/GuestDouble.png) · [Unbalanced carriages](Review/PressureJunction.png) · [Glass works bypass](Review/PressureDoor.png) · [Controls](PLAYTEST.md) · [Open checks](REMAINING.md)
+
+| Check | Local outcome |
+|---|---|
+| Unity 6000.7.0f1 | 10,808 gameplay checks passed in an isolated project, then 78 restore checks in a second process. The harness uses scripted choices and accelerated clocks. It exercises both success and rejection paths. |
+| Routes | Linked wildlife discoveries, camp forecasts, lake rigs, the response duet, survivor routes, conservation records, protected cuts, cast cues and carriage pressure. Covered permissions, trial resets, repeat claims and compatibility with earlier campaign records. |
+| Standalone C# sweeps | One campaign sweep covered 221,909 actions across ten campaigns and 83,027 additional rescue-route actions. Separate migration and flight tests covered 33,846 career actions. The oceanarium and salvage suite passed 676 checks. These scripted runs are separate from the Unity results. |
+| Host and visitors | One host passed 191 checks. Five guest launches passed 14, 12, 21, 50 and 38. Total 326. Used the normal framed transport on localhost with a stable test identity and discovery disabled. The visitor joined and withdrew mid-screening with a stale request. The guest could operate the valves. Only the conductor could latch the new line. |
+| Rendering | Inspected matching Direct3D 11 views. Replaced repeated rock tiles and a suspended fan with sand and seated outcrops. The first sand pass showed furniture patterns. Isolated the material and supplied a separate lamp channel. A dark seam at the edge of a shadow cascade disappeared after selecting the cascade at each shaded point. Tested normals, tangents, material selection and outcrop contact in four scenes. |
+| Story and transport | 276 Story checks and simulated delivery for up to six divers with 50–200 ms round trips and 1%, 3% and 5% loss. No new human recordings. |
+| Strict builds | Windows client and Linux dedicated server completed without compiler errors. Windows had no C# warnings. Linux retained three CS0414 warnings for the unused KelpForest drawing ranges. Checked the launchers and credits in both output directories. |
+
+Early runs caught an error taking the ordinary train departure, a test still expecting the old controls and a conflicting local variable in a fixture. A rewind could also leave the workshop bell evaluating a swing before the previous strike. The inactive bell now rests upright. The test runners reject Unity assertions and uncaught exceptions, including a bare Exception. The final checks above ran after the corrections.
+
+Match both builds for these tests. Live cues exist only on the current berth. Leaving the cast clears them, even when the director has changed the cut. The visitor supplies a preset action for an in-game suit. The game does not record video, voice, movement or a likeness for the part. A regular departure remains available without solving the air puzzle.
+
+The test scope excludes production ownership, checkout, external services and two signed-in Steam users on separate computers. Individual tests do not certify the 179 full feature specifications. The [earlier measurements](#reef-rendering-cost) cover the in-world reef batches only.
 
 ## Ferry and reef · follow-up to 0670182
 

@@ -206,7 +206,7 @@ namespace BelowTheSurface.Multiplayer
                 if(game==9)
                 {
                     extra=0;
-                    if(trial){branch=hour=carPaint=repairs=unanswered=solved=docket=journal=0;reversed=false;}
+                    if(trial){branch=hour=carPaint=repairs=unanswered=solved=docket=journal=spurs=0;reversed=false;}
                 }
                 if(game==8)
                 {
@@ -216,7 +216,7 @@ namespace BelowTheSurface.Multiplayer
                 if(game==6)
                 {
                     parkCrew=false;
-                    if(trial)parkSlot=parkA=parkB=parkC=visited=journal=0;
+                    if(trial)parkSlot=parkA=parkB=parkC=parkCare=visited=journal=0;
                 }
                 if(game==5 && trial)station=stations=signals=visited=journal=0;
                 if(game==4 && trial)entry=clinic=brookNotes=visited=journal=0;

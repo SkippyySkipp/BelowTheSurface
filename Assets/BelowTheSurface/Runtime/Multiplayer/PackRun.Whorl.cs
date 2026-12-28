@@ -4,6 +4,73 @@ namespace BelowTheSurface.Multiplayer
     {
         public int clinic,entry;
         public int foldIndex,brookNotes;
+        // Zero is the original direct treatment. Beats 1..3 are still
+        // cancellable, 4 follows the animal until the calf surfaces.
+        public int careBeat,careRig;
+        public bool careHint;
+        static readonly string[] CareGear={"Listening cup","Twin array","Wide reflector"};
+        static readonly string[] CareRoles={
+            "Cup tracks the current's lane. Set depth or turn for the shelter.",
+            "Array tracks the shelter's lane. Set depth or turn for the current.",
+            "Reflector tracks current depth. Steer across or dive for the shelter."
+        };
+        bool CareSane=>careRig is >=0 and <=3 && (careRig==0 || phase==2 && careBeat==0) &&
+            (!careHint || careBeat is >=1 and <=3) &&
+            (phase!=2 || careRig==0 && careBeat==0 || Attuned) &&
+            (careBeat switch {0=>true,1 or 2 or 3=>phase==2,4=>phase is 3 or 5,_=>false}) &&
+            ((journal>>9)&~clinic)==0;
+        internal bool HeardPulse(int page)=>Recorded(page) && (journal&(1<<(9+page)))!=0;
+        internal int PulseLane
+        {
+            get
+            {
+                int lane=(Roll(15)+Patient)%3;
+                for(int beat=2;beat<=careBeat;beat++)lane=(lane+1+Roll(14+beat)%2)%3;
+                return lane;
+            }
+        }
+        string PulseReading()
+        {
+            int lane=PulseLane;
+            if(careHint)return "Listen for the calf at "+Water[lane]+". Answer there, or hide the hint.";
+            int near=(lane+1+Roll(20+careBeat)%2)%3;
+            int far=3-lane-near;
+            if(Patient==0)return "Feeding fans at "+Water[near]+" and "+Water[far]+". Answer in the quiet lane.";
+            if(Patient==1)
+            {
+                int solo=Roll(11+careBeat);
+                return "Calls   "+Water[solo==0?lane:near]+" / "+Water[solo==1?lane:near]+" / "+Water[solo==2?lane:near]+". Return the single call.";
+            }
+            // The spiral rolls a point clockwise around the centre. Depth
+            // (floor..roof) becomes lateral position (port..starboard).
+            return "Spiral at "+Levels[lane]+". Turn clockwise. Floor goes port, roof starboard.";
+        }
+        bool PulseAction(int key)
+        {
+            if(key==4){careBeat=0;careHint=false;Report="The calf waits. You can still treat the symptoms.";return true;}
+            if(key==3){careHint=!careHint;return true;}
+            if(key!=PulseLane)
+            {
+                // The station displays Guide, not transient Report. Keep
+                // the clue visible across reconnection until answered.
+                careHint=true;
+                return Retry("The caller waits. Listen to the same beat again.");
+            }
+            careHint=false;
+            if(++careBeat==4)
+            {
+                phase=3;
+                Report=Patient==0?"The baleen opens in time with the calf.":Patient==1?
+                    "The echoes stop. The calf answers you alone.":"The diver rolls aside, opening a shortcut to its calf.";
+            }
+            return true;
+        }
+        void TrackPulse()
+        {
+            if(careBeat!=4)return;
+            if(Type==2)second=JetLevel;
+            else first=Type==1 && HasAlcove?CoveLane:JetLane;
+        }
         internal bool Escort=>game==4 && !done && phase==5;
         internal int FoldCount=>3+Patient;
         static readonly string[] Chambers={
@@ -67,6 +134,8 @@ namespace BelowTheSurface.Multiplayer
             if(foldIndex>=FoldCount)
             {
                 entry=choice=Diagnosis;
+                if(careBeat==4)journal|=1<<(9+choice);
+                careBeat=0;
                 clinic|=1<<choice;phase=4;foldIndex=0;
                 Report="The calf clears the last fold. "+FoldNotes+" / 12 observations.";
                 return true;
@@ -80,6 +149,7 @@ namespace BelowTheSurface.Multiplayer
                 else second=Patient==0?2:0;
                 Report=Patient==2?"The spiral rolled you clockwise.":Patient==0?"The sieve lifted you to the roof.":"The exhale pushed you down.";
             }
+            TrackPulse();
             return true;
         }
         void AimProbe(int key)
@@ -108,42 +178,50 @@ namespace BelowTheSurface.Multiplayer
         internal int ProbeLane=>(Roll(6)+Layout+Patient)%3;
         internal int ProbeHeight=>(Roll(7)+Patient+Style)%3;
         internal int Remedy=>(Roll(3)+Patient+round)%3;
-        internal int ExitLane=>(Patient+Signal+Layout+1)%3;
+        internal int ExitLane=>(Patient+Signal+Layout+(careBeat==4?2:1))%3;
         internal int Diagnosis=>3*Patient+Remedy;
         internal int Records=>Inventory.HarborLog.Bits(clinic);
         internal bool Attuned=>ProbeLane==first && ProbeHeight==second;
         internal bool Recorded(int i)=>i is >=0 and <9 && (clinic&(1<<i))!=0;
-        internal bool WhorlSane=>game!=4?clinic==0 && entry==0 && foldIndex==0 && brookNotes==0:JourneySane && clinic is >=0 and <512 && entry is >=0 and <9 && (clinic==0 || Recorded(entry)) && phase is >=0 and <=5 &&
+        internal bool WhorlSane=>game!=4?clinic==0 && entry==0 && foldIndex==0 && brookNotes==0 && careBeat==0 && careRig==0 && !careHint:JourneySane && CareSane && clinic is >=0 and <512 && entry is >=0 and <9 && (clinic==0 || Recorded(entry)) && phase is >=0 and <=5 &&
             (!done || phase==0) && (phase!=4 || Recorded(choice) && Recorded(Diagnosis));
-        internal bool ClinicPermit(int key,bool owner)=>game!=4 || phase!=4 || key!=2 || owner;
+        internal bool ClinicPermit(int key,bool owner)=>game!=4 || owner ||
+            (phase!=4 || key!=2) && careRig==0 && (phase!=2 || careBeat!=0 || key!=4);
         string ProbeStatus()=>phase switch
         {
             0=>Hosts[Patient]+"   ·   Breath "+(first+1)+" of 3   ·   "+(second==1?"Braced":"Drifting"),
             1=>"Probe   ·   "+Water[first]+"   ·   "+Levels[second]+"   ·   "+(Attuned?"In range":"Searching"),
+            2 when careRig!=0=>"Captain's workshop   ·   "+CareGear[careRig-1],
+            2 when careBeat!=0=>Hosts[Patient]+"   ·   Beat "+careBeat+" of 3   ·   "+CareGear[Type],
             2=>Hosts[Patient]+"   ·   "+(Remedy==0?"Flinches at the motor":Remedy==1?"Turns from the light":"Lost in a fold"),
             5=>FoldStatus,
             4 when foldIndex!=0=>"Field atlas   ·   "+FoldNotes+" of 12   ·   "+Chambers[foldIndex-1],
-            3=>Hosts[Patient]+"   ·   Guiding the calf   ·   "+Treatment[Remedy],
-            _=>"Case "+(choice+1)+"   ·   "+Hosts[choice/3]+"   ·   "+Treatment[choice%3]
+            3=>Hosts[Patient]+"   ·   Guiding the calf   ·   "+(careBeat==4?CareGear[Type]:Treatment[Remedy]),
+            _=>"Case "+(choice+1)+"   ·   "+Hosts[choice/3]+"   ·   "+Treatment[choice%3]+(HeardPulse(choice)?"   ·   Duet":"")
         };
         internal string ProbeGuide()=>phase switch
         {
             0=>"Brace on breath "+(Signal+1)+". Take the "+Water[Channel].ToLowerInvariant()+" passage.",
             1=>Attuned?"Listen for the second pulse.":"Move to "+Water[ProbeLane]+", "+Levels[ProbeHeight]+". WASD or arrows also steer.",
-            2=>Remedy==0?"Cut the noise so the calf can hear its parent.":Remedy==1?
-                "The fans curl away from bright light. Give the calf some shade.":"Mark the way out with a line of bubbles.",
+            2 when careRig!=0=>"After a duet   ·   "+CareRoles[careRig-1],
+            2 when careBeat!=0=>PulseReading(),
+            2=>(Remedy==0?"Cut the motor noise":Remedy==1?"Give the calf some shade":"Lay a line of bubbles")+
+                " or try a three-call duet with the "+CareGear[Type].ToLowerInvariant()+".",
+            3 when careBeat==4=>(Patient==0?"Fans open. ":Patient==1?"Echoes fade. ":"Diver rolls. ")+"Take "+Water[ExitLane]+". "+CareRoles[Type],
             3=>"Follow the bright current at "+Water[ExitLane]+". The calf will swim beside you.",
             5=>RiverGuide,
             4 when foldIndex!=0=>Margins[foldIndex-1],
             _=>Findings[choice]
         };
         internal string ProbeDetail=>Escort?"Ride with Space   ·   "+FoldNotes+" / 12 observations":phase==4 && foldIndex>0?"Use Previous and Next to read. Return to Cases to continue.":phase==4?Records+" of 9 case notes. The captain continues the expedition.":
-            (Type==0?"Listening cup":Type==1?"Twin array":"Wide reflector")+"   ·   Gentle contact only   ·   "+Records+" of 9 case notes";
+            CareGear[Type]+"   ·   Gentle contact only   ·   "+Records+" of 9 case notes";
         string[] ProbeControls()=>phase switch
         {
             0=>new[]{"Wait","Brace","Port","Centre","Starboard"},
             1=>new[]{"Left","Right","Rise","Dive","Listen"},
-            2=>new[]{"Quiet","Dim lamps","Vent air","",""},
+            2 when careRig!=0=>new[]{"Cup","Twin array","Reflector","Fit","Back"},
+            2 when careBeat!=0=>new[]{"Port","Centre","Starboard",careHint?"Hide hint":"Hint","Back"},
+            2=>new[]{"Quiet","Dim lamps","Vent air","Duet","Fit probe"},
             3=>new[]{"Port","Centre","Starboard","",""},
             5=>new[]{"Left","Right","Rise","Dive",InCove?"Drift":InJet && !HasAlcove?"Surface":"Ride"},
             _=>new[]{"Previous","Next",foldIndex==0?"Continue":"",brookNotes==0?"":foldIndex==0?"Atlas":"Cases",""}
@@ -170,6 +248,16 @@ namespace BelowTheSurface.Multiplayer
             }
             if(phase==2)
             {
+                if(careRig!=0)
+                {
+                    if(key<3){careRig=key+1;return true;}
+                    if(key==3){model=model-Type+careRig-1;Report=CareGear[Type]+" fitted. Try a duet to track the calf.";}
+                    careRig=0;
+                    return true;
+                }
+                if(careBeat!=0)return PulseAction(key);
+                if(key==4){careRig=Type+1;return true;}
+                if(key==3){careBeat=1;Report="Answer three calls to guide the calf by sound.";return true;}
                 if(key!=Remedy)return Retry("No change. Pause and observe the calf again.");
                 phase=3;
                 Report="The folds relax. A passage opens.";
@@ -179,6 +267,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(key!=ExitLane)return Retry("That current flows inward. Try the lit passage.");
                 phase=5;foldIndex=0;first=ExitLane;second=1;
+                TrackPulse();
                 Report="Guide the calf. Ride the current or explore a sheltered fold.";
                 return true;
             }

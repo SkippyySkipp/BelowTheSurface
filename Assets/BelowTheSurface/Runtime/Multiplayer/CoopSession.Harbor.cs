@@ -24,6 +24,7 @@ namespace BelowTheSurface.Multiplayer
             public string loanChart;
             public SignalTable theatre;
             public PackRun pack;
+            public StageRole stunt;
             [NonSerialized] internal PackVista.Airship airship;
             public int packSerial;
             public bool offshoreMarket;
@@ -424,6 +425,13 @@ namespace BelowTheSurface.Multiplayer
         {
             var m=peer.Harbor;
             var b=m.card;
+            // Stopping a live performance must work even if the actor just
+            // pressed a cue, moved, or received an older copy of the card.
+            if(input.slot==121 && input.aquarium==8 && input.specimen==StageRole.Stop)
+            {
+                WithdrawRole(id,b);
+                return;
+            }
             if(Training(b,AtMeet(b)) || peer.Diver.Motor.RaftSeat || input.slot==0 && (rescueBoat!=null || capsule!=null && capsule.Count>0))return;
             if(input.slot==15){DriveLaunch(id,b,input);return;}
             if(b.pilot && input.slot!=14)return;

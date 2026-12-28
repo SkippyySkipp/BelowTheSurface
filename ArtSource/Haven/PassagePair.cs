@@ -563,8 +563,9 @@ public sealed class PassagePair : MonoBehaviour
                 yield return new WaitForSecondsRealtime(.69f);
                 Step("host directs a screening");
                 Choose(8,100);
-                while(home.pack.doubleAct!=1)yield return null;
-                Check(home.pack.Casting,"guest picked only a stand-in");
+                while(home.pack.doubleAct!=1 || home.stunt.Cue(0)!=2)yield return null;
+                Check(home.pack.Casting && home.stunt.actor==id && home.stunt.Matches(id,(CoopSession.Berth)Get(Get(peer,"Harbor"),"card")),
+                    "guest directs the live double with their own berth");
                 for(int k=0;!home.pack.done && k<42;k++)
                 {
                     yield return new WaitForSecondsRealtime(.28f);
@@ -574,6 +575,8 @@ public sealed class PassagePair : MonoBehaviour
                 bool confirmed=record.trackPetrel;
                 while(record.trackPetrel==confirmed)yield return null;
                 Check(Time.time-home.pack.premiere>=4,"acknowledged after the first shot");
+                Check(home.stunt.actor==0 && home.stunt.marks==0 && home.pack.HasReel && home.pack.doubleAct==1,
+                    "guest withdrew all cues while the base reel kept playing");
                 Step("first night service");
                 Choose(9,100);
                 for(int k=0;home.pack.phase!=1 && k<16;k++)
@@ -581,8 +584,16 @@ public sealed class PassagePair : MonoBehaviour
                     yield return new WaitForSecondsRealtime(.28f);
                     Choose(9,HousingCheck.NextStep(home.pack));
                 }
+                while(home.pack.phase!=2 || home.pack.second!=home.pack.RailPlatform)yield return null;
+                yield return new WaitForSecondsRealtime(.31f);
+                Choose(9,1);
+                while(!home.pack.Level)yield return null;
+                yield return new WaitForSecondsRealtime(.48f);
+                Check(home.pack.Charging && home.pack.phase==2,"guest operates valves but cannot change timetable");
+                Choose(9,3);
                 while(home.pack.leg==0)yield return null;
-                Check(home.pack.solved==1 && home.pack.unanswered==0 && home.pack.misses==0,"conductor and guest resolved the same case");
+                Check(home.pack.solved==1 && home.pack.unanswered==0 && home.pack.misses==0 &&
+                    home.pack.spurs==1 && home.pack.Service==4,"crew solved the case and rerouted to the glass works");
                 Choose(9,-1);
                 Check(home.pack==null && !home.offshoreMarket && (record.campaigns?.Length!=10 || record.campaigns[9] is not {Sane:true}),"trial leaves no guest campaign");
             }
@@ -1122,10 +1133,22 @@ public sealed class PassagePair : MonoBehaviour
             while(House().pack?.game!=8)yield return null;
             yield return new WaitForSecondsRealtime(.28f);
             Button(2,House().packSerial);
+            while(House().pack.doubleAct!=1)yield return null;
+            yield return new WaitForSecondsRealtime(.31f);
+            int enlist=House().packSerial;
+            Button(CoopSession.StageRole.Join,enlist);
+            while(House().stunt.actor==0)yield return null;
+            Check(House().stunt.Cue(0)==1 && House().stunt.source==null,"joined live cast without source or track");
+            yield return new WaitForSecondsRealtime(.31f);
+            Button(CoopSession.StageRole.Change,House().packSerial);
             while(!House().pack.HasReel)yield return null;
             while((float)Get(s,"TideClock")-House().pack.premiere<4.25f)yield return null;
             var screening=House().pack;
-            Check(screening.Sane && screening.frames==3 && screening.doubleAct==1 && screening.Shot(1)>=0,"cinema synced on guest");
+            Check(screening.Sane && screening.frames==3 && screening.doubleAct==1 && screening.Shot(1)>=0 &&
+                House().stunt.Cue(0)==2,"cinema and guest cue synced");
+            Button(CoopSession.StageRole.Stop,enlist); // deliberately stale
+            while(House().stunt.actor!=0)yield return null;
+            Check(House().pack.HasReel && House().stunt.marks==0,"can leave mid-screening on a stale card");
             Call(s,"Send",new CoopInput{type="harbor",slot=40});
             Step("riding the train");
             while(House().pack?.game!=9 || House().pack.phase!=1)yield return null;
@@ -1136,11 +1159,26 @@ public sealed class PassagePair : MonoBehaviour
             while(House().packSerial==seat)yield return null;
             Check(House().pack.CheckedSeat(House().pack.CarAt(2)) && House().pack.third==0,"walker punches an independent rear ticket");
             Button(12,seat);
-            for(int k=0;k<16 && House().pack is {leg:0};k++)
+            for(int k=0;k<30 && House().pack is {leg:0};k++)
             {
                 yield return new WaitForSecondsRealtime(.28f);
                 int old=House().packSerial;
-                Button(HousingCheck.NextStep(House().pack),old);
+                var line=House().pack;
+                int key=HousingCheck.NextStep(line);
+                if(line.phase==2 && line.second==line.RailPlatform)
+                {
+                    if(!line.Charging)continue;
+                    if(line.Level)
+                    {
+                        Button(3,old);
+                        while(House().pack.phase==2)yield return null;
+                        Check(House().pack.sluice==4,"conductor latched the pressure door");
+                        continue;
+                    }
+                    int a=line.Gauge(line.CarAt(line.sluice-1)),b=line.Gauge(line.CarAt(line.sluice%3));
+                    key=a>2 && b<2?1:a<2 && b>2?2:0;
+                }
+                Button(key,old);
                 while(House().packSerial==old)yield return null;
             }
             while(House().pack!=null)yield return null;

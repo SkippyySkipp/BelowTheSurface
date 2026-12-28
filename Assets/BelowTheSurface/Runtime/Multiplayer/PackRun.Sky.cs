@@ -7,13 +7,17 @@ namespace BelowTheSurface.Multiplayer
         public int outpost,strata,crater;
         // 0 keeps the original design compatible with voyages already underway.
         // A preview is only valid while moored in the outfitter.
-        public int flightRig,inspectRig;
+        public int flightRig,inspectRig,skyShift,windAtlas;
         internal int Airframe=>flightRig==0?Type:flightRig-1;
         internal int ShownRig=>inspectRig==0?Airframe:inspectRig-1;
         static readonly string[] RigName={"Kestrel fins","Survey lamp","Twin screws"};
-        internal bool SkySane=>game!=2?outpost==0 && strata==0 && crater==0 && flightRig==0 && inspectRig==0:
+        internal bool SkySane=>game!=2?outpost==0 && strata==0 && crater==0 && flightRig==0 && inspectRig==0 && skyShift==0 && windAtlas==0:
             flightRig is >=0 and <=3 && inspectRig is >=0 and <=3 && (inspectRig==0 || phase==4 && !done) &&
             outpost is >=0 and <=3 && strata is >=0 and <512 && crater is >=0 and <3 &&
+            (skyShift==0 || skyShift==1 && leg>0 && !done && outpost!=0) &&
+            (uint)windAtlas<512 && (!trial || windAtlas==0) &&
+            ((windAtlas&7)==0 || (strata&7)!=0) && ((windAtlas&56)==0 || (strata&56)!=0) &&
+            ((windAtlas&448)==0 || (strata&448)!=0) &&
             phase is >=0 and <=4 && (!done || phase==0) && LakeSane;
         static readonly string[] Craters={"Foldwater","Kite Tarn","Needle Lake"};
         static readonly string[] Core={"Sea amber","Green obsidian","Pumice pearl"};
@@ -22,9 +26,22 @@ namespace BelowTheSurface.Multiplayer
         static readonly string[] Trim={"Left","Neutral","Right"};
         // The chartered approach is open at departure. Later squalls can
         // close it again, so the pilot has a guaranteed first opportunity.
-        internal int Vortex=>OnCourse && leg==0?(Destination+1+Signal%2)%3:(Signal+Style+leg)%3;
-        internal int Crosswind=>outpost==1?0:Wind;
-        internal int Approach=>outpost==2?1:(Ridge+Layout)%3;
+        // Waiting changes only the next map. The forecast reads the same
+        // seed and stop as actual flight, including when a save is resumed.
+        static readonly string[] Fronts={"Canyon","Fog bank","Long front"};
+        static readonly string[] FitsFront={"Fins","Lamp","Screws"};
+        int ClosedAt(int stop,int shift)=>(RollAt(4,stop)+Style+stop+shift)%3;
+        int FrontAt(int lake,int stop,int shift)=>(RollAt(7,stop)+Style+lake+shift)%3;
+        internal int Vortex=>OnCourse && leg==0?(Destination+1+Signal%2)%3:ClosedAt(leg,skyShift);
+        internal bool CanWait=>phase==4 && leg+1<Span;
+        internal int NextSpout=>ClosedAt(leg+1,choice);
+        internal int NextFront(int lake)=>FrontAt(lake,leg+1,choice);
+        internal int SkyFront=>FrontAt(Mooring==Vortex?Cycle(Mooring):Mooring,leg,skyShift);
+        internal int WindCount=>Inventory.HarborLog.Bits(windAtlas);
+        bool FirstFlight=>leg==0 && round==0 && !OnCourse;
+        internal int Crosswind=>outpost==1 || !FirstFlight && SkyFront==2 && Airframe==2?0:FirstFlight || SkyFront==1?Wind:
+            (SkyFront==0?1:-1)*((Roll(1)+skyShift)%2==0?1:-1);
+        internal int Approach=>outpost==2?1:(Ridge+Layout+(FirstFlight?0:SkyFront))%3;
         internal int Mooring=>third;
         internal int FallLine=>(Roll(1)+crater+Style)%3;
         internal int CoreDepth=>(Roll(5)+crater+Layout)%3;
@@ -50,7 +67,7 @@ namespace BelowTheSurface.Multiplayer
         internal bool LakeHas(int page)=>page is >=0 and <9 && (journal&(1<<(9+page)))!=0;
         internal bool LakeSane=>(journal&~262143)==0 && plan is >=0 and <=4 &&
             (frames==0 || frames is >=1 and <=9 && phase is 3 or 4 && (frames-1)/3==crater && LakeHas(frames-1)) &&
-            (plan==0?choice==0:phase==3 && (plan==4?LakeHas(choice):frames==0 &&
+            (plan==0?choice==0 || choice==1 && (CanWait || phase==0 && !done):phase==3 && (plan==4?LakeHas(choice):frames==0 &&
                 (plan==1?second==0 && choice<=1:plan==2?second==1 && choice<=1:second>0 && choice==0)));
         internal int LakeBank(int layer)
         {
@@ -146,14 +163,32 @@ namespace BelowTheSurface.Multiplayer
             return true;
         }
         internal int TrimKey=>1-Crosswind;
-        internal bool InDraft=>Airframe==0 && Narrow && Mooring==(Vortex+1)%3;
+        internal bool InDraft=>Airframe==0 && (FirstFlight?Narrow && Mooring==(Vortex+1)%3:SkyFront==0);
         internal bool LiftSafe=>first==Approach || InDraft && first>Approach;
         internal bool TrimSafe=>second==TrimKey || Airframe==2 && System.Math.Abs(second-TrimKey)==1;
         internal string SkyTrim=>Heights[Approach]+" lift, "+Trim[TrimKey]+" rudder";
         internal bool SkyReady=>LiftSafe && TrimSafe && Mooring!=Vortex;
         internal bool SkyPermit(int n,bool owner)=>game!=2 || phase!=4 || owner;
+        string Forecast
+        {
+            get
+            {
+                int a=Cycle(NextSpout),b=Cycle(a);
+                return Craters[a]+" / "+FitsFront[NextFront(a)]+"   ·   "+Craters[b]+" / "+FitsFront[NextFront(b)];
+            }
+        }
+        string CampGuide
+        {
+            get
+            {
+                string boon=first==0?"Vane cancels wind.":first==1?"Stove holds level lift.":"Lamp reveals the opening.";
+                if(!CanWait)return boon+" Break camp to finish this passage.";
+                return boon+" "+(choice==0?"Now":"Dawn")+"   ·   "+Craters[NextSpout]+" closed.\n"+Forecast;
+            }
+        }
         string SkyStatus()=>inspectRig>0?"Refit   ·   "+RigName[ShownRig]+(ShownRig==Airframe?"   ·   Fitted":"   ·   Preview"):phase switch
         {
+            0 when choice==1=>ShelfWeather,
             0=>Craters[Mooring]+"   ·   "+Heights[first]+"   ·   Rudder "+Trim[second]+"   ·   Wind "+Trim[Crosswind+1],
             1=>Craters[crater]+"   ·   Moored   ·   Basket stowed",
             2=>Craters[crater]+"   ·   Basket "+Water[first]+"   ·   Opening "+Water[FallLine],
@@ -164,18 +199,18 @@ namespace BelowTheSurface.Multiplayer
         };
         string SkyGuide()=>inspectRig>0?"Try a rig. Fit it now or keep the current hull.":phase switch
         {
+            0 when choice==1=>Mooring==Vortex?"The spout blocks this lake. Switch to another bearing.":
+                Craters[Mooring]+"   ·   "+Fronts[SkyFront]+"   ·   "+FitsFront[SkyFront]+" favored. "+SkyTrim+".",
             0=>"Set "+Heights[Approach]+" lift and "+Trim[TrimKey]+" rudder. Avoid "+Craters[Vortex]+" in the waterspout.",
             1=>"Sound the lake for a gap in the submerged cliffs.",
             2=>"Shift the basket to "+Water[FallLine]+", then lower it through the gap.",
             3=>BasketGuide,
-            _=>first==0?"The vane cancels the next crosswind. The captain breaks camp.":
-               first==1?"The stove keeps the next approach level. The captain breaks camp.":
-               "The lamp shows the next safe opening at anchor. The captain breaks camp."
+            _=>CampGuide
         };
-        string RigBenefit=>ShownRig==0?"Short hull   ·   Fast turns and extra lift in sheltered canyons":
-            ShownRig==1?"Survey hull   ·   Reveals the lake opening at every landing":
-            "Long hull   ·   Faster crossing and one point of rudder drift allowed";
-        string SkyDetail=>inspectRig>0?RigBenefit:phase switch
+        string RigBenefit=>ShownRig==0?"Fins turn fast and catch extra lift in canyons.":
+            ShownRig==1?"The lamp finds the shaft and lines up the basket in fog.":
+            "Twin screws speed the crossing and cancel gusts on long fronts.";
+        string SkyDetail=>inspectRig>0?RigBenefit+(CanWait?"\n"+Forecast:""):phase switch
         {
             0=>RigBenefit,
             1 or 2=>Shelter[outpost]+"   ·   "+Inventory.HarborLog.Bits(strata)+" of 9 lake cores",
@@ -184,11 +219,12 @@ namespace BelowTheSurface.Multiplayer
         };
         string[] SkyControls()=>inspectRig>0?new[]{"Fins","Lamp","Screws","Fit rig","Cancel"}:phase switch
         {
-            0=>new[]{"Lift","Rudder","Change lake","Moor","Weather"},
+            0=>new[]{"Lift","Rudder","Change lake","Moor",choice==0?"Weather":"Instruments"},
             1 or 2=>new[]{"Port","Centre","Starboard","Sound","Lower"},
             3=>BasketControls(),
-            _=>new[]{"Wind vane","Stove","Lamp","Break camp","Refit"}
+            _=>new[]{CampKey(0,"Wind vane"),CampKey(1,"Stove"),CampKey(2,"Lamp"),"Break camp","Refit"}
         };
+        string CampKey(int index,string name)=>CanWait && first==index?choice==0?"Wait for dawn":"Undo wait":name;
         bool SkyAction(int key)
         {
             if(phase==0)
@@ -196,14 +232,15 @@ namespace BelowTheSurface.Multiplayer
                 if(key==0)first=Cycle(first);
                 else if(key==1)second=Cycle(second);
                 else if(key==2)third=Cycle(third);
-                else if(key==4)Report=ShelfWeather;
+                else if(key==4){choice=1-choice;Report=ShelfWeather;}
                 else
                 {
                     if(Mooring==Vortex)return Retry("The funnel cuts off this lake. Change course.");
                     if(!LiftSafe)return Retry("The ridge is at "+Heights[Approach]+" lift. The mooring line falls short.");
                     if(!TrimSafe)return Retry("Trim into the wind. Try "+Trim[TrimKey]+" rudder.");
-                    crater=Mooring;first=1;second=0;
+                    crater=Mooring;first=1;second=choice=0;
                     phase=outpost==3 || Airframe==1 || assisted && crater==Destination?2:1;
+                    if(!FirstFlight && Airframe==1 && SkyFront==1)first=FallLine;
                     Report=phase==2?"The lamp picks out an opening at "+Water[FallLine]+".":"Mooring pins are in. The lake is quiet.";
                 }
                 return true;
@@ -240,6 +277,9 @@ namespace BelowTheSurface.Multiplayer
                     }
                     if(!OnCore)return Retry("The hook comes back empty. Line up with the sampler.");
                     strata|=1<<CoreIndex;
+                    // Match a rig to a front and bring back an actual core.
+                    // A mooring, preview or cancelled trip earns no chart.
+                    if(!trial && Airframe==SkyFront)windAtlas|=1<<(3*crater+SkyFront);
                     first=0;phase=4;
                     Report="Sampler secured. Rig a camp before the next front.";
                 }
@@ -257,13 +297,20 @@ namespace BelowTheSurface.Multiplayer
                 return true;
             }
             if(key==4){inspectRig=Airframe+1;return true;}
-            if(key<3){first=key;return true;}
+            if(key<3)
+            {
+                if(CanWait && key==first)choice=1-choice;
+                else first=key;
+                return true;
+            }
             outpost=first+1;
+            skyShift=CanWait?choice:0;
             if(OnCourse && frames==Brief)MeetRequest();
             frames=0;
             return Complete(Shelter[outpost]+" packed. "+Inventory.HarborLog.Bits(strata)+" of 9 cores logged.");
         }
-        string ShelfWeather=>Craters[Vortex]+" closed   ·   "+Shelter[outpost]+"   ·   "+
-            Inventory.HarborLog.Bits(strata)+" of 9 cores logged";
+        string ShelfWeather=>Craters[Vortex]+" closed   ·   "+
+            (Mooring==Vortex?"Change lake":Craters[Mooring]+" / "+FitsFront[SkyFront])+"   ·   "+
+            (trial?Inventory.HarborLog.Bits(strata)+" / 9 cores":WindCount+" / 9 wind charts");
     }
 }

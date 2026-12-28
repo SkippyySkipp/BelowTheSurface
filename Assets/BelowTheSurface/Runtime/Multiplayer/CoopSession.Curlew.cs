@@ -27,7 +27,7 @@ namespace BelowTheSurface.Multiplayer
             internal string SurveyHint(PackRun r)
             {
                 int n=r.phase==1?r.Keel:r.NextSeam;
-                string verb=r.phase==1?"Brace":"Cut";
+                string verb=r.phase==1?"Brace":r.plan==1?"Pad":"Cut";
                 return "Bay "+(AtBay+1)+"   ·   "+(CloseToBeam(n)?verb+" here":
                     (surveyPoint.x<RailX(n)?"Bow":"Stern")+"   ·   "+verb+" at "+(n+1))+"   ·   O for overview";
             }

@@ -60,8 +60,11 @@ public partial class HousingCheck
         trial=Copy(trial);
         Check(trial.Act(3,false) && Match(trial) && trial.done && trial.LastObservation==6+calf &&
             trial.HasStudy(6+calf) && trial.StudyCount==2,"a reconnecting guest can finish the divided call");
+        Check(trial.TrailCount==1 && trial.wildTrails==0 && trial.WildText(6+calf).Contains("1 / 9 links"),
+            "a temporary migration shows the linked feeding bank and echo on the trial page");
         Check(!trial.Act(0,false) && trial.Act(0,true) && trial.Sane && trial.WildCount==0 &&
-            trial.StudyCount==0 && !trial.LastStudy && !trial.FanWake,"only the owner can start a clean trial");
+            trial.StudyCount==0 && !trial.LastStudy && !trial.FanWake && trial.TrailCount==0 &&
+            trial.OutTrail<0,"only the owner can start a clean trial");
 
         Check(Finish(crew,3) && !crew.done && crew.Homeward,"return along the same reef after the first migration");
         var shortCut=Copy(crew);
@@ -95,7 +98,7 @@ public partial class HousingCheck
 
         // All designs, return routes and secondary choices must finish even
         // if the player hands the remaining controls to a new guest.
-        int combinations=0,studied=0;
+        int combinations=0,studied=0,trails=0;
         for(int design=0;design<27;design++)
         for(int path=0;path<3;path++)
         for(int options=0;options<4;options++)
@@ -110,8 +113,41 @@ public partial class HousingCheck
             if(!Finish(run,6) || !run.done || run.misses!=0 || run.score!=78 || !run.WildPage(run.LastObservation))continue;
             combinations++;
             studied|=run.WildStudies;
+            trails|=run.wildTrails;
         }
         Check(combinations==324 && studied==511,"all 324 return choices can finish and all nine sketches are attainable");
+        Check(trails==(1<<27)-1,"all 27 three-animal routes can be linked");
+        var rim=Trip(false,6);
+        Check(rim.Act(4,false) && Finish(rim,2) && rim.Act(3,false) && rim.Act(3,false) &&
+            rim.SideSignal && Match(rim) && rim.Homeward && rim.TrailCount==1 && rim.OutTrail%3==1,
+            "the outward garden and wall reply open a return cut");
+        var link=rim.OutTrail;
+        int bank=link/3%3,echo=link/9;
+        rim=Copy(rim);
+        Check(rim.Sane && rim.WildText(1).Contains(PackRun.Water[bank]) &&
+            rim.WildText(3+bank).Contains(PackRun.WildRoutes[1]) && rim.WildText(6+echo).Contains("1 / 9 links"),
+            "each illustrated page reports the actual linked migration");
+        var wide=Copy(rim);
+        Check(wide.Act(4,false) && wide.RimCut && !wide.DoubleSkin &&
+            wide.Act(4,false) && !wide.RimCut && wide.DoubleSkin && Finish(wide,4) && !wide.UnderSilt,
+            "the longer route still needs a second flash but avoids the disturbed feeding bed");
+        Check(rim.Act(4,false) && rim.RimCut && Match(rim) && rim.leg==4 && rim.UnderSilt &&
+            rim.Act(3,false) && Match(rim) && rim.third==1 && rim.leg==4,
+            "one flash through the calf's gap costs the ray a second sweep");
+        rim=Copy(rim);
+        Check(rim.Sane && rim.OutTrail==link && Finish(rim,6) && rim.done && rim.wildTrails!=0,
+            "a guest can resume a second sweep on the disturbed garden");
+        int linked=rim.wildTrails;
+        Check(rim.Act(0,true) && rim.Sane && rim.OutTrail<0 && rim.wildTrails==linked &&
+            rim.WildText(1).Contains("links"),"a new trip keeps the log but never carries a shortcut");
+        var bad=Copy(rim);
+        bad.frames|=1<<17;
+        Check(!bad.Sane,"reject a shortcut without a completed outward reply");
+        bad=Copy(rim);bad.wildTrails=1<<27;
+        Check(!bad.Sane,"reject out-of-range routes");
+        var old=Copy(crew);old.frames&=4095;old.wildTrails=0;
+        Check(old.Sane && old.OutTrail<0 && Finish(old,6) && old.TrailCount==1,
+            "a legacy return resumes without inventing the absent outward link");
     }
 }
 #endif

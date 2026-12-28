@@ -4,8 +4,85 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
+        // Live direction belongs to the berth, never to a saved PackRun. A
+        // guest can operate only the studio's generic suit. Each original scene
+        // gets a three-bit motion preset, independent of the editor's cut order.
+        [System.Serializable] internal struct StageRole
+        {
+            internal const int Join=30,Stop=31,Change=32;
+            public int actor,marks;
+            [System.NonSerialized] internal Berth source;
+            internal static bool Open(PackRun film)=>film is {game:8,done:false,Cutting:false,Sane:true};
+            internal int Cue(int scene)=>actor>0 && scene is >=0 and <6?(marks>>(scene*3))&7:0;
+            internal bool SetCue(PackRun film,Berth guest,int action)
+            {
+                if(!Open(film) || guest==null || guest.id<=0 || guest.dock<=0 || guest.id==guest.dock)return false;
+                if(action==Join)
+                {
+                    if(actor!=0)return false;
+                    actor=guest.id;source=guest;marks=0;
+                }
+                else if(action!=Change || actor!=guest.id || source!=guest)return false;
+                int move=1+Cue(film.leg)%4, shift=3*film.leg;
+                marks=(marks&~(7<<shift))|(move<<shift);
+                return true;
+            }
+            internal bool Matches(int seat,Berth who)=>actor>0 && actor==seat && source!=null && source==who;
+            internal static string Name(int cue)=>cue switch
+            {
+                1=>"Cross",2=>"Surface",3=>"Dive",4=>"Salute",_=>"Stand by"
+            };
+        }
+        void ClearRole(Berth house)
+        {
+            house.stunt=default;
+            house.revision++;house.packSerial++;
+            nextHarbor=0;
+        }
+        void WithdrawRole(int id,Berth card)
+        {
+            foreach(var home in berths.Values)
+                if(home.stunt.Matches(id,card))ClearRole(home);
+        }
+        bool OnSet(Berth house)=>house.pack is {game:8} &&
+            peers.TryGetValue(house.stunt.actor,out var peer) && peer.Harbor.arrived &&
+            house.stunt.Matches(house.stunt.actor,peer.Harbor.card) &&
+            peer.Harbor.card.dock==house.id && !peer.Diver.Health.IsDead &&
+            MarketDesk(peer.Harbor.card,peer.Diver,out var here) && here==house;
+
+        bool askedToAct;
+        void LeaveRole()
+        {
+            if(!askedToAct)return;
+            askedToAct=false;
+            if(school!=null && local!=null)Order(121,StageRole.Stop,8);
+        }
+        void StageChoice(bool change)
+        {
+            if(observing!=20 || !ledgerOpen || production==null ||
+                !MarketDesk(OwnBerth,local,out var home) || home.id==MyBerth ||
+                home.pack is not {game:8} film)return;
+            bool acting=home.stunt.actor==MyBerth;
+            if(acting && !change){askedToAct=true;LeaveRole();return;}
+            if(!StageRole.Open(film) || change!=acting || !acting && home.stunt.actor!=0)return;
+            askedToAct=true;
+            Order(121,change?StageRole.Change:StageRole.Join,8,home.packSerial);
+        }
+        void BindRole(PackRun film,Berth home,bool owner)
+        {
+            int seat=home.stunt.actor;
+            bool acting=seat==MyBerth && !owner,open=StageRole.Open(film);
+            walkBar.style.display=acting || !owner && open && seat==0?UnityEngine.UIElements.DisplayStyle.Flex:
+                UnityEngine.UIElements.DisplayStyle.None;
+            walkBar.text=acting?"Leave cast":"Act live";
+            swimBar.style.display=acting && open?UnityEngine.UIElements.DisplayStyle.Flex:
+                UnityEngine.UIElements.DisplayStyle.None;
+            swimBar.text="Cue · "+StageRole.Name(home.stunt.Cue(film.leg));
+        }
         internal sealed partial class PackVista
         {
+            StageRole direction;
+            internal void LiveStunt(StageRole actor)=>direction=actor;
             Transform balcony,standIn,truck,stageLens;
             float screening=-1;
             int changedSet=-1;
@@ -40,10 +117,13 @@ namespace BelowTheSurface.Multiplayer
                     for(int j=0;j<5;j++)
                     {
                         float x=(j-2)*1.615f;
-                        Vector3 p=new Vector3(x,-1.568f,2.576f+.752f*Mathf.Sin(j));
+                        float z=2.576f+.752f*Mathf.Sin(j);
+                        Vector3 p=new Vector3(x,SandLevel(x,z)-.036f,z);
+                        if(j!=2)Outcrop(set,x,z,j%2==0?1.274f:.873f,53*j+21,i==1 || j==3);
                         if(i<2)
                         {
-                            var plant=Fit(i==0?"NacreFan":"CormorantKelp",set,p,1.319f+.291f*Mathf.Cos(j*4.68f),47*j);
+                            float size=(j==2?.474f:1.047f)+.183f*Mathf.Cos(j*4.68f);
+                            var plant=Fit(i==0?"NacreFan":"CormorantKelp",set,p,size,47*j);
                             TintStudy(plant,i==0?33:37);
                         }
                         else if(j%2==0)Fit("VesperArch",set,p,.877f,21+11*j);
@@ -64,7 +144,7 @@ namespace BelowTheSurface.Multiplayer
                 balcony.SetPositionAndRotation(lens.transform.TransformPoint(Vector3.forward*3.19f),lens.transform.rotation);
                 balcony.localScale=new Vector3(lens.aspect*.448f,1,1);
             }
-            void StageShot(PackRun run,float t,bool framed,bool screeningFilm,float shotTime)
+            void StageShot(PackRun run,float t,bool framed,bool screeningFilm,float shotTime,int scene)
             {
                 if(changedSet!=run.Backlot)
                 {
@@ -72,7 +152,8 @@ namespace BelowTheSurface.Multiplayer
                     for(int i=0;i<3;i++)halls[i].gameObject.SetActive(i==changedSet);
                 }
                 balcony.gameObject.SetActive(screeningFilm);
-                standIn.gameObject.SetActive(run.doubleAct!=0);
+                int cue=direction.Cue(scene);
+                standIn.gameObject.SetActive(run.doubleAct!=0 || cue is >=1 and <=4);
                 if(!framed)
                 {
                     float x=.834f*Mathf.Sin(.81f*t);
@@ -80,8 +161,20 @@ namespace BelowTheSurface.Multiplayer
                     stageLens.localPosition=new Vector3(x,1.326f,0);
                     stageLens.localRotation=Quaternion.Euler(0,244-21*Mathf.Sin(.81f*t),0);
                 }
-                if(run.doubleAct==0)return;
                 float u=Mathf.Clamp01(shotTime);
+                if(cue is >=1 and <=4)
+                {
+                    float beat=Mathf.SmoothStep(0,1,u);
+                    float bow=Mathf.Sin(Mathf.PI*beat);
+                    float climb=cue==2?1:cue==3?-1:0;
+                    float x=cue==4?-1.19f:.98f-2.24f*beat;
+                    float y=-.81f+climb*(beat-.5f)*1.11f+.079f*bow;
+                    float lean=cue==4?7+22*bow:-52+climb*28*bow;
+                    standIn.localPosition=new Vector3(x,y,-.706f-.163f*bow);
+                    standIn.localRotation=Quaternion.Euler(5,78+17*bow,lean);
+                    return;
+                }
+                if(run.doubleAct==0)return;
                 var motion=run.doubleAct==3?run.Gesture(u):Vector2.zero;
                 float left=run.doubleAct==2?-1.481f:2.348f*(u-.5f);
                 standIn.localPosition=new Vector3(left+.374f*motion.x,-.772f+.417f*motion.y+.088f*Mathf.Sin(t*2.52f),-.638f);
@@ -115,7 +208,7 @@ namespace BelowTheSurface.Multiplayer
                     lastCut=n;
                     Subtitle=(n+1)+" / "+r.Span+"    "+r.EditedCaption(n);
                 }
-                StageShot(r,t,framed,r.HasReel,u);
+                StageShot(r,t,framed,r.HasReel,u,scene);
                 if(r.HasReel && playhead>=duration*r.Span)
                     Subtitle=(r.FestivalCut?"Festival cut":"End credits")+"    ·    "+r.Genre+"    /    Screen again to replay.";
                 hero.gameObject.SetActive(!framed);

@@ -56,7 +56,7 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
     $log = Join-Path $Directory "pair$stamp-$Step.log"
     if (!$Process.WaitForExit(250000)) { throw "Passage $Step timed out" }
     if ($Process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR PASS $Step ") -or
-        (Select-String -LiteralPath $log -Quiet -Pattern '^PAIR (FAIL|TIMEOUT|DISCONNECTED|SETUP)|^NullReferenceException:|^MissingReferenceException:|error CS\d+')) {
+        (Select-String -LiteralPath $log -Quiet -Pattern '^PAIR (FAIL|TIMEOUT|DISCONNECTED|SETUP)|^Assertion failed|^(\w+\.)*\w*Exception:|error CS\d+')) {
         throw "Passage $Step failed. Check $log"
     }
     (Select-String -LiteralPath $log -Pattern '^PAIR PASS').Line

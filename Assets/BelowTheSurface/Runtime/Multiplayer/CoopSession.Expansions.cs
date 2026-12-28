@@ -16,6 +16,7 @@ namespace BelowTheSurface.Multiplayer
 
         void ClosePackBar()
         {
+            LeaveRole();
             packBar?.RemoveFromHierarchy();
             packBar=null;walkBar=swimBar=null;watchingPod=null;
             System.Array.Clear(stationKeys,0,stationKeys.Length);
@@ -43,6 +44,11 @@ namespace BelowTheSurface.Multiplayer
                     if(production!=null && MarketDesk(OwnBerth,local,out var h) && h.pack is {game:1} pod)
                         production.Swim(pod,!production.Swimming);
                 });
+            }
+            if(r.game==8)
+            {
+                walkBar=Add(()=>StageChoice(false));
+                swimBar=Add(()=>StageChoice(true));
             }
             if(r.game==7)walkBar=Add(()=>
             {
@@ -99,6 +105,7 @@ namespace BelowTheSurface.Multiplayer
                 swimBar.style.display=production.Reading || play.done?DisplayStyle.None:DisplayStyle.Flex;
                 swimBar.text=production.Swimming?"O  Overview":"O  Swim";
             }
+            else if(play.game==8)BindRole(play,harbor,owner);
             else if(play.game==7)
             {
                 walkBar.text=production.OnLiner?"O  Overview":"O  Walk deck";
@@ -147,6 +154,7 @@ namespace BelowTheSurface.Multiplayer
                 (atSea?caller.Diver.Profile.Boat!=keeper.Diver.Profile.Boat:lodge.dock!=lodge.id) ||
                 input.revision!=lodge.packSerial)return false;
             bool owner=caller==keeper;
+            bool completedFilm=lodge.pack is {game:8,done:true};
             var m=keeper.Harbor;
             if(owner && n==-1)
             {
@@ -190,6 +198,12 @@ namespace BelowTheSurface.Multiplayer
                 if(lodge.pack is not PackRun run || run.game!=game || lodge.offshoreMarket!=atSea ||
                     (atSea?Time.time<lodge.stepUntil || !AtChartDesk(keeper.Diver):!AtHomePier(lodge,keeper.Diver.Body.position)))return false;
                 if(!run.trial && !new TidalShelf(SteamDiveLobby.Active).Permit(run,m.packOwner))return false;
+                if(game==8 && n is StageRole.Join or StageRole.Change)
+                {
+                    if(owner || !lodge.stunt.SetCue(run,card,n))return false;
+                    lodge.revision++;lodge.packSerial++;nextHarbor=0;
+                    return true;
+                }
                 if(!run.trial)run=run.CopyRun();
                 int footprint=run.leg+(run.phase>0?1:0);
                 // The overview cannot bypass a crossing the crew already started.
@@ -225,6 +239,8 @@ namespace BelowTheSurface.Multiplayer
                 }
                 if(atSea && run.leg+(run.phase>0?1:0)>footprint)lodge.stepUntil=Time.time+StrideTime;
             }
+            if(n>=100 || lodge.pack is not {game:8} movie || completedFilm && !movie.done)
+                lodge.stunt=default;
             if(n>=100 || lodge.airship?.Matches(lodge.pack)!=true)lodge.airship=null;
             lodge.revision++;lodge.packSerial++;
             nextHarbor=0;
@@ -232,6 +248,7 @@ namespace BelowTheSurface.Multiplayer
         }
         void CheckPack(Peer keeper,Berth card)
         {
+            if(card.stunt.actor!=0 && !OnSet(card))ClearRole(card);
             if(card.pack==null)return;
             bool present=card.offshoreMarket ? card.id==1 && card.dock==0 && !Race &&
                 !keeper.Diver.Health.IsDead && keeper.Diver.Profile.Boat &&
@@ -240,6 +257,7 @@ namespace BelowTheSurface.Multiplayer
                 AtHomePier(card,keeper.Diver.Body.position) && card.dock==card.id;
             if(present &&
                 (card.pack.trial || new TidalShelf(SteamDiveLobby.Active).Permit(card.pack,keeper.Harbor.packOwner)))return;
+            card.stunt=default;
             card.pack=null;card.airship=null;card.packSerial++;card.stepUntil=0;card.offshoreMarket=false;
             keeper.Harbor.packOwner=0;
         }
@@ -275,7 +293,11 @@ namespace BelowTheSurface.Multiplayer
             BindStations(play,home,b.id==home.id);
             if(n<0)n=PackVista.ProbeKey(play);
             if(n>=0)ChooseStation(n);
-            if(play.game==8)production.SyncFilm(play,TideClock);
+            if(play.game==8)
+            {
+                production.LiveStunt(home.stunt);
+                production.SyncFilm(play,TideClock);
+            }
             production.Draw(play,Mathf.Min(.123f,Time.unscaledDeltaTime));
             if(production.Reading)
             {
@@ -287,7 +309,14 @@ namespace BelowTheSurface.Multiplayer
             string info=production.Subtitle??(play.Report.Length>0?play.Report:play.Details);
             if(play.game==1 && play.Report.Length==0)info=play.Guide();
             if(play.game==9 && !play.done)info=production.InAisle?"WASD   ·   "+production.RailHint(play):play.Guide();
-            if(play.game==8 && !play.done)info=play.Cutting?play.Details:play.Guide();
+            if(play.game==8 && !play.done)
+            {
+                info=play.Cutting?play.Details:play.Guide();
+                if(home.stunt.actor>0 && !play.Cutting)
+                    info+="  ·  Live double · "+StageRole.Name(home.stunt.Cue(play.leg));
+                else if(play.Casting && b.id!=home.id && home.stunt.actor==0)
+                    info="Act live controls a game double. Leave the cast to clear your cues. No recording.";
+            }
             if(play.game==7)info=play.YardPermit(3,b.id==home.id)?play.Guide():"The foreman places the load.";
             if(play.game==6)info=production.Touring?production.ParkGuide(play):play.Guide();
             if(play.game==7 && production.OnLiner)info="WASD   ·   Arrows to look   ·   "+production.SurveyHint(play);

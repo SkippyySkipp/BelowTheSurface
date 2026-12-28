@@ -90,7 +90,7 @@ namespace BelowTheSurface.Multiplayer
             Light lamp;
             LineRenderer[] lines;
             int outputs;
-            float stroke;
+            float stroke=-10f;
             void Machine()
             {
                 rig=NewPart("Current workshop",root,TideWorks.Offset);
@@ -199,7 +199,12 @@ namespace BelowTheSurface.Multiplayer
                 shutter.localPosition=Vector3.MoveTowards(shutter.localPosition,Vector3.up*((active&1)!=0?1.523f:.749f),Time.deltaTime*1.39f);
                 lamp.intensity=(active&2)!=0?2.463f:0;
                 if((active&4)!=0 && (outputs&4)==0){DiveAudio.Play("Bell",.28f,bell.position);stroke=time;}
-                bell.localRotation=Quaternion.Euler(0,0,22*Mathf.Sin((time-stroke)*13)*Mathf.Exp(-2*(time-stroke)));
+                // A replay or rejoined clock can precede the last strike.
+                // Discard it before evaluating the damped swing.
+                if(time<stroke)stroke=-10f;
+                float age=time-stroke;
+                bell.localRotation=age>=0f && age<5f?
+                    Quaternion.Euler(0,0,22*Mathf.Sin(age*13)*Mathf.Exp(-2*age)):Quaternion.identity;
                 if((active&8)!=0 && !spray.isPlaying)spray.Play();
                 if((active&8)==0 && spray.isEmitting)spray.Stop();
                 outputs=active;

@@ -426,11 +426,15 @@ In a full wildlife campaign, a signed-in visitor can keep a personal copy of a d
 
 ## Steering the animals
 
+Try one route in both directions. Choose **Sea garden**, match the pattern and **Slip past**. As the ray, sweep the bank and **Dig**. As the whale, **Call → Sound wall**, match the delay and **Reply**. Return to the garden on a longer passage. The cuttlefish can pass with one flash, but the ray needs another sweep or **Fan sand**. Open **Field notes** to see how the path, bank and echo connect. The wildlife journal can hold 27 route combinations. Trial entries clear on replay.
+
 At either wildlife station, choose **Swim** or press **O**. Use WASD or arrows to steer toward the ring. The cuttlefish brakes quickly. The ray stays near the sand. Give the whale room to turn. On the last two legs, choose **Sweep** or **Call** before looking for the ring. Move close enough to enable **Slip past**, **Dig** or **Reply**. Steering is local. Completing a stop moves the entire crew along. **O** returns to the overview.
 
 [Finding a meal](Review/HouseSwimReach1.png) · [Following the whale](Review/HouseSwimStart2.png) · [Reading a field note](Review/HouseWildRead1280.png)
 
 ## From Saltglass to the crater lakes
+
+For a second climb, recover the core and choose a camp fitting. Check the wind forecast at camp and press the selected fitting again to **Wait for dawn** or **Undo wait**. Compare the two open lakes. The captain can use **Refit** to preview fins, a lamp or screws, then **Fit rig → Break camp**. Fins make a tight approach easier. The lamp lines up the basket in fog. Screws counter gusts on the long crossing. In a career, recover a core with the matching rig to log one of nine wind charts.
 
 Choose **Above the Storm → Try voyage**. Select **Change lake** until you have a clear approach. Use **Lift** and **Rudder** to match the guidance. **Weather** reports the closed route, camp fitting and sample count. In the overview you can moor immediately when the settings are right.
 
@@ -454,6 +458,8 @@ There are nine district and keepsake combinations. A trial clears the archive wh
 
 ## Listening for a second pulse
 
+After **Listen**, the captain can use **5 Fit probe**. Choose a cup for the current lane, twin receivers for the side chambers or a reflector for depth. Confirm with **4** or go back with **5**. This is optional. To try the animal’s call, choose **4 Duet** and answer three signals with **1–3**. The pattern changes with the animal. Anyone can ask for a hint with **4** or leave with **5**. Follow the new lit exit with **WASD** and **Space**. The casebook credits the duet when the calf surfaces.
+
 In **The Leviathan Within** choose **Wait** to move to the indicated breath. **Brace** and take the open passage. Send the receiver toward the lit ring with WASD, arrows or the four movement buttons. Each press moves it one step. **Listen** when the readout says **In range**. If the motor startles the calf, quiet it. Use shade for a light-sensitive animal and bubbles to mark an obscured path.
 
 Choose the current, then guide the calf to open water. Use WASD, arrows or the four buttons to line up your skiff with a ring. Press **Space** or select **Ride**. A single ring carries you quickly through the animal. The fast current can skip the next room. The grazer lifts you, the juvenile pushes you to the floor and the deep diver rolls you a quarter turn. A pair of rings offers **Drift**. You visit the sheltered edge and add a field observation. Everyone passes through the final chamber.
@@ -464,6 +470,8 @@ The grazer has three chambers, the juvenile four and the adult five. Open **Atla
 
 ## Lantern Keepers
 
+By day, choose **3 Interview → 3 Follow up**. Read the launch, first turn and last turn clues with **1–3**. Choose **4 Plot** and mark both turns. **4 Review** returns to the clues. **Lifeline** retraces the helm route or shows the dive lane. **Sea anchor** counters drift or helps set the depth. At the end the captain can **Fit & sail** to file the aid at this tower. On a later watch, open **Follow up → Recall** to use it again.
+
 Choose **Clean** to remove salt from the lens. **Interview** the survivor to hear their account in writing. **Turn lens** until its number matches the station mark. **Light** the tower.
 
 Read the three chart marks from left to right. They give bearing, timing and reflection. **Freeze** pauses the chart and **Replay** repeats the same three groups from the beginning. You can compare the numbers with the sound muted. Choose **Rescue** when all three match. Steer toward each lit buoy before using **Advance**.
@@ -472,11 +480,15 @@ When one mark differs, name it. Below the reef, move the receiver left or right 
 
 ## Saltglass Grand Oceanarium
 
+For a care route, open the requested wing and go backstage. Match the flow and choose **5 Care run**. Use the service lift, switch between adult and child height and log both observations. Adjust the flow, choose **Refuge** or **Release**, return to the requested floor and finish the child-height tour. The nine wings can keep 18 conservation records. Your home aquarium keeps its fish.
+
 Choose a site, cycle **Wing** and use **Habitat** to fit the visitor request. A solo trial starts on an empty lot. At the lodge the owner can invite guests to fit a habitat. Switch site, finish the tour or close the session to end that permission. Opening the gallery separately copies up to three display appearances from the owner’s aquarium. No sale or breeding rights move with a copy.
 
 **Open → Backstage** lets you set the return flow and inspect it. Ride the lift to the requested floor, switch to Child view and lead the tour. For a closer view choose Walk or press **O**. Move with WASD or the arrows to reach each wing. **O** returns to the plan.
 
 ## The Breaker’s Yard
+
+After draining the liner, return to the overview before making a cut. Choose **4 Trace**, pad the marked bay and cut the opposite seam first. Cut the protected seam last if you are dismantling the room. Run the crane. The foreman can sell a matching protected fitting for three extra yard marks or mount it on its requested sculpture. Ordinary salvage remains available.
 
 Use **Ship** to change the incoming vessel. Choose a buyer. Leave the room whole for a museum or choose **Strip parts** for hidden clockwork. Board the ship, then use **Walk deck** or **O** to explore the ballroom. WASD moves and the arrows turn your head. While walking, stand over the numbered bay before bracing it. O returns to the overview.
 
@@ -484,11 +496,15 @@ The Iris liner can drain as soon as the beam is supported. On Northlight close t
 
 ## Deep Current Pictures
 
+At a shared lodge, a visitor can choose **Act live** during casting or filming. This gives one guest control of a generic in-game suit. **Cue** cycles crossing, rising, diving and saluting for the current scene. Choose a new cue for each shot you want to enter. The director keeps control of shooting and editing. Your cues follow the shots through a reordered cut. **Leave cast** clears all your cues, even during playback. Closing the viewer or leaving the set also ends the role. The director’s original double takes over. A saved campaign contains no live cast or cues. The game uses no microphone, webcam or player likeness for this role.
+
 Scout the reef, kelp or quay. Pitch changes the tone of the same encounter. **Double** adds a stock performer. If the owner has a saved low-air approach, **Dive path** at the lodge stages eight relative movements. It copies no personal image, voice or world position. A guest can steer the camera or move a game double. The director calls the take.
 
 Choose Direct. Set lens and light, choose a caption, frame the shot and shoot. After the last take use **Next shot**, **Swap left**, **Caption** or **Angle** to trim the sequence. Premiere plays the edit. Screen again restarts it. The title trial ends after three shots. A verified production holds six.
 
 ## The Midnight Express
+
+After punching all three tickets, ring the bell. Select the stamped platform. **4 Depart** keeps the regular timetable. The conductor can choose **2 Pressure** instead to reach a different next stop. **1 Valve** cycles pairs in carriage order. **2 Pump** moves one unit in the indicated direction and **3 Reverse** moves it back. Aim for **2 / 2 / 2**. Visiting engineers can run all three controls. The conductor chooses **4 Bypass** to latch the route or **5 Cancel** to restore the timetable. Solve the current case or file it before the train changes line. The **Cases** board tracks nine bypasses.
 
 Open Works. Repair a car, choose the trim and use Car to advance. Pick a line and departure, then return to the platform. Lead car changes the front of the train. Swap rear changes the pair that can meet. Match the passengers on the notice and board. Check each ticket once, ring the bell, select the stamped platform and depart.
 
