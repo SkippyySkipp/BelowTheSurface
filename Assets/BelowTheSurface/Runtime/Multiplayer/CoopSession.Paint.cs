@@ -18,8 +18,64 @@ namespace BelowTheSurface.Multiplayer
         bool proofDetail;
         string paintMessage;
         bool InShipwright=>chapter==2 && listingGroup==1;
+        int trialLight;
+        float trialAt,trialTime,trialFrame;
+        bool holdTrial;
+        static readonly string[] TrialWeather={"Daylight","Lanterns","Squall"};
+        void ShipTrial(bool open)
+        {
+            if(open)
+            {
+                trialLight=1;proofDetail=false;
+                holdTrial=PlayerPrefs.GetInt("BTS.Steady")!=0;
+                trialAt=trialFrame=Time.unscaledTime;trialTime=0;
+            }
+            else {trialLight=0;paintStudio?.EndTrial();}
+            RedrawPaint();
+        }
+        void FrameTrial()
+        {
+            if(trialLight==0 || paintStudio==null || !ledgerOpen || !InShipwright ||
+               readingBook || observing>=0 || holdTrial || Time.unscaledTime<trialFrame)return;
+            float now=Time.unscaledTime;
+            trialTime+=Mathf.Min(.12f,now-trialAt);
+            trialAt=now;trialFrame=now+1f/30;
+            paintStudio.Pose(trialTime);
+        }
+        void DrawShipTrial(VisualElement root,string hull)
+        {
+            var body=PaintBox(root,"ink-split");
+            var picture=PaintBox(body,"ink-bay");
+            var view=paintStudio.Show(local.Profile.Boat,proofId,proofTier,proofSide,false,trialLight);
+            paintStudio.Pose(trialTime);
+            var photo=new Image{image=view,scaleMode=ScaleMode.ScaleToFit};
+            photo.AddToClassList("ink-image");picture.Add(photo);
+            var actions=PaintBox(body,"ink-choice");
+            actions.AddToClassList("ink-trial-choices");
+            PaintCopy(actions,FleetPaint.Label(proofId),"ink-title");
+            PaintCopy(actions,$"#{proofId:0000}   /   "+TrialWeather[trialLight-1],"ink-caption");
+            var sky=PaintBox(actions,"ink-row");
+            PaintKey(sky,"Light",()=>{trialLight=trialLight%3+1;RedrawPaint();});
+            PaintKey(sky,holdTrial?"Play":"Pause",()=>{holdTrial=!holdTrial;trialAt=Time.unscaledTime;RedrawPaint();});
+            PaintKey(sky,"Turn",()=>{proofSide=(proofSide+1)%8;RedrawPaint();});
+            var deck=PaintBox(actions,"ink-row");
+            void NextBoat(int step)
+            {
+                int count=BoatPrefab.HullCount+5;
+                proofTier=1+(proofTier-1+step+count)%count;
+                RedrawPaint();
+            }
+            PaintKey(deck,"‹",()=>NextBoat(-1),true,"ink-step");
+            PaintCopy(deck,hull,"ink-boat");
+            PaintKey(deck,"›",()=>NextBoat(1),true,"ink-step");
+            var ink=PaintBox(actions,"ink-row");
+            PaintKey(ink,"Previous",()=>BrowsePaint(-1));
+            PaintKey(ink,"Next finish",()=>BrowsePaint(1));
+            PaintKey(actions,"Back to finishes",()=>ShipTrial(false),true,"ink-wear");
+        }
         void TickShipwright()
         {
+            FrameTrial();
             if(Time.unscaledTime<paintSync)return;
             paintSync=Time.unscaledTime+(ledgerOpen && InShipwright?.15f:1f);
             ulong owner=FleetPaint.Account;
@@ -44,6 +100,7 @@ namespace BelowTheSurface.Multiplayer
         }
         void CloseShipwright()
         {
+            trialLight=0;
             paintStudio?.Dispose();paintStudio=null;paintPending=proofTier=proofSide=0;
             paintPage=PaintPage.Cases;proofDetail=false;paintMessage=null;
         }
@@ -54,6 +111,7 @@ namespace BelowTheSurface.Multiplayer
         }
         void PaintTab(PaintPage tab)
         {
+            trialLight=0;paintStudio?.EndTrial();
             paintPage=tab;
             if(tab==PaintPage.Locker && !FleetPaint.Own(proofId))
             {
@@ -149,9 +207,18 @@ namespace BelowTheSurface.Multiplayer
             Pager(0,1);
             var root=PaintBox(rows,"shipwright");
             var header=PaintBox(root,"ink-top");
-            PaintCopy(header,"SALTGLASS   /   FLEET FINISHES","ink-label");
+            PaintCopy(header,trialLight>0?"SALTGLASS   /   SEA TRIAL":"SALTGLASS   /   FLEET FINISHES","ink-label");
+            if(trialLight==0 && paintPage is PaintPage.Cases or PaintPage.Locker)
+                PaintKey(header,"Sea trial",()=>ShipTrial(true),true,"ink-sea");
             PaintCopy(header,$"EARNED   {FleetPaint.Balance}      /      STEAM   {KeelInventory.Balance}     KEELMARKS","ink-credit");
             string note=paintMessage??(KeelInventory.Configured?KeelInventory.Status:FleetPaint.Receipt);
+            if(trialLight>0 && paintPage is PaintPage.Cases or PaintPage.Locker)
+            {
+                string model=proofTier>BoatPrefab.HullCount?HarborLog.fleetNames[proofTier-BoatPrefab.HullCount-1]:BoatPrefab.HullName(proofTier);
+                DrawShipTrial(root,model);
+                Guide("Preview only    /    Light changes the weather. Turn shows eight angles.");
+                return;
+            }
             if(paintPage==PaintPage.Rates)
             {
                 var columns=PaintBox(root,"ink-split");

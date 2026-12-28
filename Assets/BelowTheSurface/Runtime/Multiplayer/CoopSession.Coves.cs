@@ -21,8 +21,15 @@ namespace BelowTheSurface.Multiplayer
                 // Every final roll fits inside a 5.7 m vertical half-span.
                 // Include the diver's full height below it, but don't block
                 // landing indefinitely for a swimmer at the surface.
-                if(Mathf.Abs(q.x)<7 && Mathf.Abs(q.z)<8.1f && q.y is > -8f and <7f)return false;
+                if(DivePlot.InHullZone(q))return false;
             }
+            return true;
+        }
+        bool TryLand(DivePlot site,long now)
+        {
+            if(!site.Due(now) || !SafeWorks(site,true))return false;
+            site.dropped=0;
+            site.revision++;
             return true;
         }
         bool ChartCove(Berth b,FishingProfile p,TideVault v,Vector3 start)
@@ -94,10 +101,8 @@ namespace BelowTheSurface.Multiplayer
                             AdvanceReserve(patch,pair.Key);
                             CheckSepia(patch,pair.Key);
                         }
-                        if(patch.Moving && Now>=patch.dropped+DivePlot.Seconds && KeepClear(patch.Pivot) && SafeWorks(patch,false) &&
-                            peers.TryGetValue(pair.Key,out var creator))
+                        if(patch.Moving && peers.TryGetValue(pair.Key,out var creator) && TryLand(patch,Now))
                         {
-                            patch.dropped=0;patch.revision++;
                             creator.Diver.Profile.SaveHarbor();nextHarbor=0;
                         }
                         TendPuzzle(patch,pair.Key);
@@ -246,9 +251,9 @@ namespace BelowTheSurface.Multiplayer
             {
                 int focus=FieldFocus(d,site);
                 if(focus<0 || (op==4?focus!=n+1:op==8?focus!=4:op==11?focus!=5:focus!=0))return;
-                if(op is 0 or 3 && (!KeepClear(site.Pivot) || !SafeWorks(site,false)))
+                if((op==0 || op==3 && HarborLog.Bits(site.flood)==2) && !SafeWorks(site,true))
                 {
-                    Tell(id,"Move the crew clear of the packet first.");return;
+                    Tell(id,"Clear the hull, coral frames and mill channel first.");return;
                 }
                 if(op==11 && (d.Motor.View.position-site.Den).sqrMagnitude<1.36f*1.36f)return;
                 if(!site.Wheel(op,n,Now))return;
@@ -256,7 +261,7 @@ namespace BelowTheSurface.Multiplayer
                 Tell(id,op switch
                 {
                     0=>site.Station?"Survey station. Use the post to prepare the hull.":"Wild reserve. Your construction plans stay on file.",
-                    1=>"Swim-through cut. Both sides are open.",
+                    1=>site.Landed?"Swim-through open. Watch for wrasse in the "+DivePlot.Bays[n]+".":"Swim-through cut. Both sides are open.",
                     2=>"Ballast locked.",
                     3=>site.Moving?"Scuttling. Keep clear until the hull settles.":"Compartment flooded.",
                     4=>$"Mirror {n+1}   ·   Setting {site.Mark(n)}   /   {site.Path} of 3 linked",
@@ -277,6 +282,9 @@ namespace BelowTheSurface.Multiplayer
             foreach(var key in seenPlots)
             {
                 if(!berths.TryGetValue(key.Item1,out var b) || b.book?.Cove(key.Item2) is not DivePlot plot)continue;
+                if(plot.Moving && plot.Clearance(local.Body.position,Now) is string warning &&
+                    ((plot.Post-local.Motor.View.position).sqrMagnitude<12 || DivePlot.InHullZone(local.Body.position-plot.Pivot) ||
+                     DivePlot.InWorkZone(local.Body.position-plot.bed)))return warning;
                 if(ChapelHint(key,plot,pressed) is string mystery)return mystery;
                 if(GiantHint(key,plot,pressed) is string guest)return guest;
                 if(SepiaHint(key,plot,pressed) is string trail)return trail;
@@ -301,6 +309,7 @@ namespace BelowTheSurface.Multiplayer
                     if(pressed)PlotCommand(key.Item2,plot,13,0,b.id);
                     return keyText+plot.Caption+"   ·   "+plot.Request;
                 }
+                if(focus==4 && plot.opened)return "Sun chamber   ·   Two firefish circle a pearl behind the iris.";
                 if(b.id!=MyBerth)return b.name+"   ·   "+DivePlot.Names[key.Item2]+(plot.Lit?"   ·   Trace the light":"");
                 if(focus==6)
                 {
@@ -321,7 +330,6 @@ namespace BelowTheSurface.Multiplayer
                 }
                 if(focus==4)
                 {
-                    if(plot.opened)return "Sun chamber   ·   Open";
                     if(!plot.Lit)return "Arc settings   ·   "+plot.Prints;
                     if(pressed)PlotCommand(key.Item2,plot,8);
                     return keyText+"Release the iris";

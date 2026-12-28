@@ -236,6 +236,17 @@ namespace BelowTheSurface.Multiplayer
             nextHarbor=0;
         }
 
+        readonly DiveReturn.Trail returnTrail=new();
+        void RememberSwim(Berth card)
+        {
+            var m=local.Motor;
+            if(!m || !m.View){returnTrail.Clear();return;}
+            returnTrail.Record(m.View.position,!Race && card?.book is {returnComputer:true} &&
+                !local.Profile.AtHarbor && !local.Health.IsDead && local.Vitals.HeadUnderwater &&
+                !local.Profile.OverLimit && m.IsSwimming && !m.Carried && !m.Pulling && !m.Hooked &&
+                !m.Soaring && !m.InGuardianAttack && !Boats.DivingBell.Sheltered(m.View.position));
+        }
+
         string IceReading()
         {
             if(Race || local==null || OwnBerth?.book is not {returnComputer:true} h || local.Profile.AtHarbor)return null;
@@ -287,9 +298,10 @@ namespace BelowTheSurface.Multiplayer
                 if(MineReading(v,h) is string escape)return WithControls(escape,b);
                 if(v?.morrow is {revision:>0} cave && cave.Within(eye.position) &&
                     MorrowReading(v,h) is string end)return WithControls(end,b);
-                if(h.returnComputer && DiveReturn.Read(local.Motor,local.Vitals,local.Profile,school,h.Charted(v)?v:null) is string route)
-                    return WithControls(route,b);
-                if(!b.lifting && !Linked(b))return "Low air   ·   Return to safety";
+                string refill=!b.lifting && !Linked(b) && CacheReading() is string nearby?"   ·   "+nearby:"";
+                if(h.returnComputer && DiveReturn.Read(local.Motor,local.Vitals,local.Profile,school,h.Charted(v)?v:null,returnTrail) is string route)
+                    return WithControls(route,b)+refill;
+                if(!b.lifting && !Linked(b))return "Low air   ·   Return to safety"+refill;
             }
             if(Linked(b) && !b.lifting)return PartnerReadout(b);
             if(EquipmentReading() is string gear)return gear;
@@ -308,7 +320,7 @@ namespace BelowTheSurface.Multiplayer
             if(local.Vitals.OxygenNormalized>.36f && h.bottle?.active!=true && DenReading(eye) is string den)return den;
             if(local.Vitals.OxygenNormalized>.36f && SoundNotes(v,h,eye) is string offshore)return offshore;
             if(h.returnComputer && local.Vitals.HeadUnderwater)
-                return DiveReturn.Read(local.Motor,local.Vitals,local.Profile,school,h.Charted(v)?v:null);
+                return DiveReturn.Read(local.Motor,local.Vitals,local.Profile,school,h.Charted(v)?v:null,returnTrail);
             var run=Passage;
             if(run.id==MidnightShoal.Id && (h.trackPetrel || !h.sawMidnight))
                 return "Lanterns   ·   "+Bearing(eye,MidnightShoal.Water(run,(TideClock-run.start)/MidnightShoal.Duration));

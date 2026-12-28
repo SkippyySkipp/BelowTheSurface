@@ -18,11 +18,23 @@ namespace BelowTheSurface.Multiplayer
         [Serializable] internal sealed class Pairing
         {
             public PairKind kind;
-            public int ticket,from,to,a,b,litres;
+            public int ticket,from,to,a,b,litres,again,round;
             public float until,shown;
             public bool agreed,drafting;
             internal int Other(int id)=>id==from?to:id==to?from:0;
             internal bool Active=>ticket>0 && kind!=PairKind.Off;
+            int Side(int id)=>id==from?1:id==to?2:0;
+            internal bool ReadyAgain(int id)=>(again&Side(id))!=0;
+            internal bool AskAgain(int id,float now)
+            {
+                if(!Active || kind!=PairKind.Hands || !agreed || Side(id)==0 || ReadyAgain(id) ||
+                    shown<=0 || now<shown || now>=until || a==0 || b==0)return false;
+                again|=Side(id);
+                // Give the other player a few seconds to open M. A duplicate
+                // request cannot keep someone in the challenge indefinitely.
+                if(again!=3)until=Max(until,now+6);
+                return true;
+            }
             internal string Name=>kind switch
             {
                 PairKind.Swim=>"Swim together",PairKind.Line=>"Buddy tether",
@@ -41,7 +53,7 @@ namespace BelowTheSurface.Multiplayer
         static readonly string[] Jobs={"Standard duties. Everyone keeps all controls.","Get a second gale warning on deck.",
             "Give air 25% faster. The same reserve stays in your tank.","Use 10% less scooter charge.",
             "Recognise faint detector signals."};
-        int pairTicket,localPick,pickTicket;
+        int pairTicket,localPick,pickTicket,releasedTicket;
         float deckWarning;
         static bool Linked(Berth b)=>b?.link?.Active==true;
         static bool CanPair(Diver d,PairKind kind)
@@ -75,7 +87,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(!peers.TryGetValue(id,out var p))return;
                 var moor=p.Harbor;
-                if(moor.card.link?.ticket!=link.ticket)return;
+                if(moor.card.link!=link)return;
                 moor.card.link=null;
                 moor.guess=0;
                 moor.airGiven=0;
@@ -90,7 +102,13 @@ namespace BelowTheSurface.Multiplayer
             var m=peer.Harbor;
             var b=m.card;
             var link=b.link;
-            if(Race || !m.arrived || b.id!=id)return;
+            if(b.id!=id || !peers.TryGetValue(id,out var current) || current!=peer)return;
+            if(input.slot==6)
+            {
+                if(Linked(b) && link.ticket==input.revision && link.Other(id)!=0)Detach(link);
+                return;
+            }
+            if(Race || !m.arrived)return;
             float now=Time.time;
             if(input.slot==16)
             {
@@ -101,11 +119,6 @@ namespace BelowTheSurface.Multiplayer
             if(input.slot is >=13 and <=15){SpratOrder(id,peer,input);return;}
             if(Training(b,AtMeet(b)))return;
             if(input.slot==11 || input.slot==12){CourseOrder(id,peer,input);return;}
-            if(input.slot==6)
-            {
-                if(Linked(b) && link.ticket==input.revision)Detach(link);
-                return;
-            }
             if(input.slot==10)
             {
                 if((uint)input.specimen>=Roles.Length || Linked(b) || now<m.dutyAfter || peer.Diver.Health.IsDead)return;
@@ -131,7 +144,8 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             if(!Linked(b) || link.ticket!=input.revision || now>=link.until ||
-                !peers.TryGetValue(link.Other(id),out var partner) || partner.Harbor.card.link!=link)return;
+                !peers.TryGetValue(link.Other(id),out var partner) || partner.Harbor.card.link!=link ||
+                !partner.Harbor.arrived || Training(partner.Harbor.card,AtMeet(partner.Harbor.card)))return;
             if(input.slot==5 && id==link.to && !link.agreed)
             {
                 if(!Compatible(partner.Diver,peer.Diver,link.kind,true)){Detach(link);return;}
@@ -145,7 +159,22 @@ namespace BelowTheSurface.Multiplayer
                 }
                 return;
             }
-            if(!link.agreed || link.kind!=PairKind.Hands || m.guess!=0 || input.slot is <7 or >9 || link.shown>0)return;
+            if(!link.agreed || link.kind!=PairKind.Hands)return;
+            if(input.slot==17)
+            {
+                if(!link.AskAgain(id,now))return;
+                if(!Compatible(peer.Diver,partner.Diver,PairKind.Hands,true)){Detach(link);return;}
+                if(link.again==3)
+                {
+                    m.guess=partner.Harbor.guess=0;
+                    b.link=partner.Harbor.card.link=new Pairing{kind=PairKind.Hands,from=link.from,to=link.to,
+                        ticket=++pairTicket,agreed=true,until=now+19,round=Min(999,link.round+1)};
+                }
+                else Tell(link.Other(id),"Rematch? Open M and press R. Y to end.",null);
+                nextHarbor=0;
+                return;
+            }
+            if(m.guess!=0 || input.slot is <7 or >9 || link.shown>0)return;
             m.guess=input.slot-6;
             if(partner.Harbor.guess==0)return;
             link.a=peers[link.from].Harbor.guess;
@@ -170,7 +199,9 @@ namespace BelowTheSurface.Multiplayer
         static float AirStep(PlayerVitals source,PlayerVitals sink,float amount)
         {
             if(source==sink || !source || !sink || !source.HeadUnderwater || !sink.HeadUnderwater ||
-                sink.GodMode || sink.UnlimitedOxygen || !float.IsFinite(amount) || amount<=0)return 0;
+                source.GodMode || source.UnlimitedOxygen || sink.GodMode || sink.UnlimitedOxygen ||
+                source.DepthMeters>=source.ClosedCircuitDepth || sink.DepthMeters>=sink.ClosedCircuitDepth ||
+                !float.IsFinite(amount) || amount<=0)return 0;
             amount=Min(amount,Min(source.Oxygen-LeaveAir,sink.MaximumOxygen-sink.Oxygen));
             if(amount<.001f || !source.Decant(amount,LeaveAir))return 0;
             if(sink.RestoreOxygen(amount))return amount;
@@ -186,8 +217,9 @@ namespace BelowTheSurface.Multiplayer
                 var deck=a.Harbor.card;
                 if(!Linked(deck))continue;
                 var link=deck.link;
-                if(Race || now>=link.until || !peers.TryGetValue(link.Other(pair.Key),out var other) ||
-                    other.Harbor.card.link!=link){Detach(link);continue;}
+                if(Race || now>=link.until || !a.Harbor.arrived || Training(deck,AtMeet(deck)) ||
+                    !peers.TryGetValue(link.Other(pair.Key),out var other) || !other.Harbor.arrived ||
+                    other.Harbor.card.link!=link || Training(other.Harbor.card,AtMeet(other.Harbor.card))){Detach(link);continue;}
                 if(pair.Key!=link.from)continue;
                 if(!Compatible(a.Diver,other.Diver,link.kind,!link.agreed)){Detach(link);continue;}
                 if(!link.agreed)continue;
@@ -214,8 +246,9 @@ namespace BelowTheSurface.Multiplayer
             if(school.Replica)Send(input);
             else if(peers.TryGetValue(MyBerth,out var host))PartnerOrder(MyBerth,host,input);
             if(action>=7 && action<=9){localPick=action-6;pickTicket=ticket;}
-            if(action==6 && local!=null)
+            if(action==6 && local!=null && (OwnBerth?.link==null || OwnBerth.link.ticket==ticket))
             {
+                releasedTicket=ticket;
                 local.Vitals.InStep=false;
                 local.Motor.BuddyOut=Vector3.zero;
             }
@@ -231,8 +264,15 @@ namespace BelowTheSurface.Multiplayer
                 if(ledgerOpen && chapter==CrewPage){CloseLedger();return true;}
                 passagePrompt=false;OpenChapter(CrewPage);return true;
             }
-            if(!kb.yKey.wasPressedThisFrame || !Linked(OwnBerth))return false;
+            if(!Linked(OwnBerth))return false;
             var link=OwnBerth.link;
+            if(ledgerOpen && chapter==CrewPage && kb.rKey.wasPressedThisFrame && !kb.yKey.wasPressedThisFrame &&
+                link.kind==PairKind.Hands && link.shown>0 && TideClock>=link.shown && !link.ReadyAgain(MyBerth))
+            {
+                TeamInput(17,0,link.ticket);
+                return true;
+            }
+            if(!kb.yKey.wasPressedThisFrame)return false;
             TeamInput(link.agreed || link.from==MyBerth?6:5,0,link.ticket);
             return true;
         }
@@ -243,7 +283,12 @@ namespace BelowTheSurface.Multiplayer
             bool donor=link.from==b.id;
             if(!link.agreed)return link.Name+(donor?"   ·   Waiting   [Y] Cancel":"   ·   [Y] Accept   [M] Crew");
             if(link.kind==PairKind.Hands)
-                return link.shown>0 && TideClock>=link.shown?link.Outcome(b.id):"Choose in M   ·   Crew games";
+            {
+                if(link.shown>0 && TideClock>=link.shown)
+                    return link.Outcome(b.id)+(link.ReadyAgain(b.id)?"   ·   Rematch offered":"   ·   M then R to replay");
+                return "Round "+(link.round+1)+(link.shown>0?"   ·   Reveal":pickTicket==link.ticket?
+                    "   ·   Hand locked":"   ·   Choose in M");
+            }
             var mate=Source(link.Other(b.id));
             if(mate==null)return "Link interrupted   ·   [Y] Release";
             float gap=(mate.Motor.View.position-local.Motor.View.position).magnitude;

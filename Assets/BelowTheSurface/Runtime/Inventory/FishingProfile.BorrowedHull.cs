@@ -83,14 +83,16 @@ namespace BelowTheSurface.Inventory
         }
         internal void ReleaseWreckSeat(int seat)
         {
-            if(!SwimCopy)return;
             wreckVotes&=~(1<<seat);
-            if(!Sitting(seat))return;
-            // A late arrival never consents on behalf of the previous seat.
-            // Never splice two people's route recordings together.
-            copy=false;
+            if(End)return;
+            // A new crew cannot finish an old crew's recording. Before the
+            // first move everyone who stayed keeps their own decision.
+            if(!Untouched)wreckVotes=0;
+            copy=crew!=0 && (wreckVotes&crew)==crew;
             route="";
         }
+        internal string WreckSharing=>copy?"Sharing":Untouched && wreckVotes!=0?
+            "Opted in "+HarborLog.Bits(wreckVotes&crew)+"/"+Count:"Private";
         void MoveToPort()
         {
             wreckLane=wreckEntry<=1?1:3;
@@ -152,6 +154,14 @@ namespace BelowTheSurface.Inventory
         }
         bool WreckMove(int chair,int n)
         {
+            if(n==3)
+            {
+                if(VotedWreck(chair)){ReleaseWreckSeat(chair);return true;}
+                if(!Untouched)return false;
+                wreckVotes|=1<<chair;
+                copy=(wreckVotes&crew)==crew;
+                return true;
+            }
             if(!SwimCopy)
             {
                 if(n==4 && chair==starter && step==0)
@@ -161,7 +171,6 @@ namespace BelowTheSurface.Inventory
                     MoveToPort();
                     return true;
                 }
-                if(n==3 && step==0){copy=!copy;return true;}
                 if(n>2 || turn!=chair)return false;
                 Record(n);
                 if(n==Safe(step-1))score+=2;
@@ -169,12 +178,6 @@ namespace BelowTheSurface.Inventory
                 else lost=true;
                 if(step==5 && !lost)won=true;
                 turn=Next(turn);
-                return true;
-            }
-            if(n==3 && Untouched)
-            {
-                wreckVotes^=1<<chair;
-                copy=(wreckVotes&crew)==crew;
                 return true;
             }
             if(chair==starter && Untouched)

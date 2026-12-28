@@ -5,6 +5,7 @@ Studio and Fauna directories supply the comparisons. No images are resampled.
 """
 import argparse
 import csv
+import filecmp
 import json
 import re
 import shutil
@@ -49,14 +50,15 @@ def build(args):
             if kind == 'workshop':
                 count = stats[path]
                 name = title(model)
-                changed = (model == "AirReserve" or category in {"Abyss", "Seafloor", "Shoals"} and model not in
-                           {"Salvage", "Outer", "Mimic", "Siren", "Midwater"} and not any(
-                           tag in model for tag in ("Crag", "Vault", "Spire", "CanopyCrown", "GalleonRelic")))
-                changed = changed and before and not model.startswith('Sculpt_')
             else:
                 name = path
                 count = [1, int(row["Vertices"]), int(row["Triangles"])]
-                changed = before and int(before.get("WeakNormals", 0)) > 0
+            # Match by path, never by row number. A lighting or camera edit
+            # can change a plate even when the underlying mesh is identical.
+            changed = before and any(
+                not filecmp.cmp(folder / (ident + angle + ".jpg"),
+                                old / (before["Id"] + angle + ".jpg"), shallow=False)
+                for angle in "ab")
             image = kind + "/" + ident
             for letter in "ab":
                 copy(folder / (ident + letter + ".jpg"), image + letter + ".jpg")
@@ -67,12 +69,32 @@ def build(args):
                                material=", ".join(sorted({s.split(":")[-1].replace('BelowTheSurface/', '') for s in row["Surfaces"].split(',')}))))
 
     def scene(name, caption, source, section, folder=None):
-        file = (folder or args.captain) / (source + ".png")
+        file = (folder or args.voyage or args.captain) / (source + ".png")
         if not file.exists():
             return
         href = copy(file, "scenes/" + source + ".png")
         plates.append(dict(name=name, file=href, group=section, section="world", material=caption))
 
+    for name, stem, note in (
+        ("A flight across the caldera", "FlightCrew", "Check the broken shoreline, crown and foam line."),
+        ("Ridge approach", "FlightRidge", "Check the gaps between outcrops through the haze."),
+        ("Weather leg", "LongSwell", "Read the wind and the next gap between the islands."),
+        ("Harbor approach", "LongBrake", "Follow the brass marker and slow before the landing."),
+        ("Choose an outing", "FieldGuide", "Open the Field guide in the harbor log."),
+        ("Prepare a route", "FieldRoute", "Pin up to three stops for the next outing.")):
+        scene(name, note, "House" + stem, "Outings")
+    for index, name in enumerate(("Walking Harbor", "Wild Hearts", "Above the Storm", "City at Two Tides",
+                                 "Leviathan", "Lantern Keepers", "Oceanarium", "Breaker’s Yard",
+                                 "Deep Current Pictures", "Midnight Express")):
+        scene(name, "First district in the optional 3D view. Use V to return to the chart.",
+              "HouseRegion3D" + str(index), "Districts")
+    for tier, home in enumerate(("Dock Lodge", "Pavilion", "Manor", "Estate"), 1):
+        scene(home + " · locker", "Check the feet on the floor, the gap to the nearest post and the approach from the desk.",
+              "VaultAnnexLocker" + str(tier), "Home fittings")
+        scene(home + " · doors open", "Follow the path of the door past timber, leaves and the edge of the desk.",
+              "VaultAnnexOpen" + str(tier), "Home fittings")
+    scene("Practice from the title", "A temporary visit to the first rail district, before starting a saved campaign.",
+          "HouseTrialRail", "Districts")
     scene("Departure at Gull Cut", "Call for the ferry at the brass bell. Bring a boat or swim alongside.",
           "VaultFerryCall", "Ferry")
     scene("The crossing", "Keep pace with your cargo and sign for it on the far side.", "VaultFerryTransit", "Ferry")
@@ -90,7 +112,10 @@ def build(args):
               "2-" + str(i), "Reef", args.visitor / args.garden)
     for i in range(1, 24):
         scene(f"Hull {i:02}", "Shipwright preview of the fitted livery and deck fittings.",
-              f"Hull{i:02}", "Shipwright", args.captain / "Library" / "Shipwright")
+              f"Hull{i:02}", "Shipwright", (args.paint or args.captain) / "Library" / "Shipwright")
+        for light, label in enumerate(("Daylight", "Lanterns", "Squall"), 1):
+            scene(f"Hull {i:02} · {label}", "Inspect the boarding step, reflections and painted trim.",
+                  f"Sea{i:02}-{light}", "Sea trial", (args.paint or args.captain) / "Library" / "Shipwright")
     load(args.captain / args.studio, args.prior, "workshop")
     load((args.animals or args.captain) / args.fauna, args.fish, "wildlife")
     data = json.dumps(plates, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
@@ -153,10 +178,10 @@ figure figcaption{margin:0 0 8px}.source{word-break:break-word;color:#c4dbd5;fon
 <script>
 const data=/*PLATES*/, $=id=>document.getElementById(id), modal=$('modal'), size=24;
 const notes={
- world:"Game cameras at the ferry, lodge, Low Chapel, exhibition piers and reef. Open an image for the full capture.",
+ world:"Open a game view or use the group menu to compare districts, ship finishes, weather and shorelines.",
  workshop:"Explore the imported models in two views. Shared libraries show their parts side by side. The size readout for those files describes the layout on this page.",
  wildlife:"The in-game sculptor built each offshore fish. This collection also includes the six coastal fish, whales, dolphins and the relics found at guardian sites.",
- revised:"Compare the original and revised close-up reef shapes, the air reserve and fish with repaired tail fins. Both sides use the same camera setup."
+ revised:"Compare views that differ from the earlier capture. Lighting, movement and camera settings can also change a picture."
 };
 const section=t=>data.filter(d=>t==='revised'?d.changed:d.section===t);
 $('totals').textContent=section('workshop').length+' imports   /   '+section('wildlife').length.toLocaleString()+' field specimens';
@@ -228,7 +253,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("captain", "visitor", "destination"):
         parser.add_argument(key, type=Path)
-    for key in ("prior", "fish", "animals"):
+    for key in ("prior", "fish", "animals", "voyage", "paint"):
         parser.add_argument("--"+key, type=Path)
     parser.add_argument("--studio", default="Studio")
     parser.add_argument("--fauna", default="Fauna")

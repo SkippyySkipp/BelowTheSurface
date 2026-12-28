@@ -48,6 +48,7 @@ namespace BelowTheSurface.Multiplayer
         {
             foreach(var rig in pairRigs.Values)rig.Dispose();
             pairRigs.Clear();
+            releasedTicket=pickTicket=localPick=0;
             if(local?.Motor)
             {
                 local.Vitals.InStep=false;
@@ -69,6 +70,9 @@ namespace BelowTheSurface.Multiplayer
             {
                 var l=b.link;
                 if(!fresh || !Linked(b) || l.from!=b.id || !l.agreed || clock>=l.until)continue;
+                // Do not re-apply drag or air savings while an emergency
+                // release is in flight and the old snapshot is still visible.
+                if(l.ticket==releasedTicket && l.Other(MyBerth)!=0)continue;
                 var a=Source(l.from);var other=Source(l.to);
                 if(a==null || other==null || !a.Motor || !other.Motor || !a.Visuals || !other.Visuals)continue;
                 if(l.kind==PairKind.Hands)

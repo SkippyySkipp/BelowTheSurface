@@ -9,14 +9,19 @@ namespace BelowTheSurface.Multiplayer
         int heatTicket;
         sealed class LengthLog
         {
+            internal SpratCourse course;
             internal Vector3 last,through;
             internal float sampled,gateAt;
             internal bool submerged;
             internal int[] splits;
         }
         SpratCourse AtMeet(Berth b)=>b!=null && b.dock>0 && berths.TryGetValue(b.dock,out var port)?port.meet:null;
-        static bool Entered(Berth b,SpratCourse c)=>c!=null && c.game>0 && b.swimId==c.ticket;
+        static bool Entered(Berth b,SpratCourse c)=>b!=null && c!=null && c.ticket>0 && c.game>0 && b.swimId==c.ticket;
         static bool Training(Berth b,SpratCourse c)=>Entered(b,c) && c.Running && !b.back;
+        // The seeker's ten-second wait is on dry land, including on replicas.
+        internal static bool PoolOpenFor(Berth b,SpratCourse c,float now)=>Training(b,c) &&
+            c.game!=Basket && now>=c.go+(c.game==Hide && b.id==c.seeker?10:0) && now<c.end;
+        static bool InHeat(Peer p,SpratCourse c)=>Training(p.Harbor.card,c) && p.length?.course==c;
         static void SwimPermit(Diver d,bool allowed)
         {
             if(!d.Motor || !d.Vitals)return;
@@ -27,7 +32,7 @@ namespace BelowTheSurface.Multiplayer
         {
             var b=p.Harbor.card;
             var heat=AtMeet(b);
-            return Training(b,heat) && heat.game!=Basket && Time.time>=heat.go && Time.time<heat.end &&
+            return PoolOpenFor(b,heat,Time.time) && p.length?.course==heat &&
                 Pool(berths[b.dock].Local(p.Diver.Motor.View.position));
         }
         void ReturnToPier(Peer p,bool abandon)
@@ -35,7 +40,7 @@ namespace BelowTheSurface.Multiplayer
             var b=p.Harbor.card;
             SwimPermit(p.Diver,false);
             b.back=true;
-            if(abandon){b.swimId=0;b.shot=null;}
+            if(abandon){b.swimId=0;b.shot=null;p.length=null;}
             if(!p.Diver.Health.IsDead && p.Diver.Profile.AtHarbor && peers.TryGetValue(b.dock,out var home) &&
                 (p.Diver.Motor.IsSwimming || !p.Diver.Motor.IsGrounded))
                 DockAt(p,home);
@@ -56,13 +61,16 @@ namespace BelowTheSurface.Multiplayer
             float now=Time.time;
             if(input.slot==14)
             {
-                if(Entered(b,c))ReturnToPier(peer,true);
+                // A completed entry remains on the scorecard until the next
+                // meet. It is never another trip back to the pier.
+                if(InHeat(peer,c))ReturnToPier(peer,true);
                 return;
             }
             if(input.slot==13)
             {
                 if(!SpratCourse.Select(input.specimen,out int game,out int course))return;
-                if(d.Health.Critical || Linked(b) || !EmptyGrip(d) || !StartLine(feet) ||
+                if(d.Health.Critical || Linked(b) || d.Motor.RaftSeat || d.Motor.LifeVest || d.Motor.PoweredGrip ||
+                    d.Motor.Pulling || d.Motor.Aboard || !EmptyGrip(d) || !StartLine(feet) ||
                     !d.Motor.IsGrounded || d.Motor.IsSwimming || d.Motor.Climbing || d.Motor.Hooked ||
                     d.Motor.Carried || d.Motor.Carrying || d.Profile.trial || d.Profile.cupMode>=0 || b.pilot ||
                     d.Vitals.OxygenNormalized<.4f || d.Profile.OverLimit)
@@ -89,12 +97,12 @@ namespace BelowTheSurface.Multiplayer
                 b.back=false;b.swimScore=b.lap=b.split=0;
                 b.shot=null;
                 c.joined++;
-                peer.length=new LengthLog{last=position,sampled=now,gateAt=c.go,through=Entry,
+                peer.length=new LengthLog{course=c,last=position,sampled=now,gateAt=c.go,through=Entry,
                     splits=game==Relay?new int[Gates.Length]:null};
                 nextHarbor=0;
                 return;
             }
-            if(input.slot!=15 || !Training(b,c) || now<c.go || now>=c.end || !EmptyGrip(d))return;
+            if(input.slot!=15 || !InHeat(peer,c) || now<c.go || now>=c.end || !EmptyGrip(d))return;
             if(c.game==Basket)
             {
                 var last=b.shot;
@@ -127,7 +135,8 @@ namespace BelowTheSurface.Multiplayer
             foreach(var pair in peers)
             {
                 var p=pair.Value;
-                if(pair.Key==id || !Training(p.Harbor.card,c) || p.Harbor.card.dock!=port.id || !Diving(p.Diver))continue;
+                if(pair.Key==id || !InHeat(p,c) || !p.Harbor.arrived || p.Harbor.card.dock!=port.id ||
+                    !p.Diver.Profile.AtHarbor || !Diving(p.Diver))continue;
                 var contact=p.Diver.Motor.View.position;
                 if(!Aim(contact,reach))continue;
                 mark=p;reach=Vector3.Distance(eye.position,contact);
@@ -140,6 +149,18 @@ namespace BelowTheSurface.Multiplayer
 
         void SwimMeet(float now)
         {
+            // Closing/removing the host's pier can also remove the course
+            // from the loop below. Clear only the affected swimmer's permit.
+            foreach(var p in peers.Values)
+            {
+                var b=p.Harbor.card;
+                if(b.swimId==0)continue;
+                var heat=AtMeet(b);
+                if(!Race && Entered(b,heat) && (b.back || InHeat(p,heat)))continue;
+                b.swimId=0;b.back=true;b.shot=null;p.length=null;
+                SwimPermit(p.Diver,false);
+                nextHarbor=0;
+            }
             if(Race)return;
             foreach(var port in berths.Values)
             {
@@ -154,7 +175,7 @@ namespace BelowTheSurface.Multiplayer
                     if(!Entered(b,c))continue;
                     var d=p.Diver;
                     if(b.dock!=port.id || !d.Profile.AtHarbor || !p.Harbor.arrived || d.Health.IsDead)
-                    {b.swimId=0;SwimPermit(d,false);continue;}
+                    {b.swimId=0;b.back=true;b.shot=null;p.length=null;SwimPermit(d,false);nextHarbor=0;continue;}
                     if(b.back){entered++;continue;}
                     var log=p.length;
                     Vector3 pos=port.Local(d.Motor.View.position);
@@ -175,7 +196,7 @@ namespace BelowTheSurface.Multiplayer
                         continue;
                     }
                     entered++;
-                    SwimPermit(d,!deck);
+                    SwimPermit(d,PoolOpenFor(b,c,now));
                     if(pair.Key==c.seeker)seeker=true;
                     if(c.game==Basket && b.shot!=null && b.shot.Award(Mathf.Min(now,c.end)))
                     {

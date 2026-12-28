@@ -55,6 +55,9 @@ namespace BelowTheSurface.Multiplayer
         internal static Vector3 LockerAnchor(HousePlan plan)
         {
             if(plan.tier==1)return new Vector3(-5.807f,plan.floor,-1.756f);
+            // The Pavilion's turned post stands further into the room
+            // than the Manor's. Keep the doors and cap in the lit bay.
+            if(plan.tier==2)return new Vector3(-4.815f,plan.floor,-1.13f);
             return new Vector3(-4.756f,plan.floor,-.736f);
         }
         sealed class Locker

@@ -10,8 +10,9 @@ namespace BelowTheSurface.Player
     {
         readonly TidalShelf shelf;
         readonly VisualElement box,left,right,toolbar,controls,library;
-        readonly Button[] list=new Button[TidalShelf.Count],actions=new Button[5];
-        readonly Button trial,launch,save,load,choosePlan,design,walk,swim,rotate;
+        readonly Button[] list=new Button[TidalShelf.Count],actions=new Button[6];
+        VisualElement expedition;
+        readonly Button trial,launch,save,load,choosePlan,design,walk,swim,rotate,districtToggle;
         readonly Label title,detail,rights,tag,status,story,price,guide;
         string overview,walkRequest;
         readonly TextField recipe;
@@ -79,7 +80,7 @@ namespace BelowTheSurface.Player
             guide=Copy(right,"","pass-copy");
             story=Copy(right,"","pass-feedback");
             controls=Add(right,"pass-row");
-            for(int i=0;i<5;i++)
+            for(int i=0;i<actions.Length;i++)
             {
                 int n=i;
                 actions[i]=Pick(controls,"",()=>Drive(n));
@@ -96,6 +97,7 @@ namespace BelowTheSurface.Player
                 Refresh(true);
             });
             walk=Pick(toolbar,"Walk deck",ChangeView);
+            districtToggle=Pick(toolbar,"V   Traverse",ChangeDistrictCamera);
             library=Add(right,"pass-row");
             recipe=new TextField{maxLength=10};
             recipe.AddToClassList("pass-recipe");library.Add(recipe);
@@ -253,8 +255,25 @@ namespace BelowTheSurface.Player
             if(run==null){Select(page);return;}
             Show(run,true);
         }
+        void ChangeDistrictCamera()
+        {
+            if(!panel || !playing.InRegion || playing.regionView!=2 || expedition==null)return;
+            scene.DistrictView(playing,expedition);
+            Refresh(true);
+        }
         void Refresh(bool active)
         {
+            bool canTravel=active && playing.InRegion && playing.regionView==2;
+            if(!canTravel)scene.LeaveDistrict();
+            districtToggle.style.display=canTravel?DisplayStyle.Flex:DisplayStyle.None;
+            districtToggle.text=scene.Traversing?"V  Chart":"V  Traverse";
+            if(expedition!=null && !playing.InRegion)
+            {
+                expedition.RemoveFromHierarchy();expedition=null;
+                camera.enabled=true;
+                walk.style.display=active && page is 0 or 1 || !active && page==1 && shelf.Pages(shelf.Observer)>0?
+                    DisplayStyle.Flex:DisplayStyle.None;
+            }
             status.text=active?playing.Status():"Design "+(playing.model+1)+"    /    "+TidalShelf.Roles[page];
             guide.text=active?playing.Guide():"Try three stops here. Use the dock for a crew session. Saved campaigns require verified access.";
             swim.style.display=page==1 && active && !playing.done && !scene.Reading?DisplayStyle.Flex:DisplayStyle.None;
@@ -275,17 +294,30 @@ namespace BelowTheSurface.Player
                 return;
             }
             var options=playing.Actions();
+            for(int i=0;i<actions.Length;i++)
+            {
+                string label=i==5 && playing.OffersPractice?"Practice":i<options.Length?options[i]:"";
+                actions[i].style.display=label.Length==0?DisplayStyle.None:DisplayStyle.Flex;
+                actions[i].text=label.Length>0 && (playing.InRegion || i==5)?(i+1)+"  "+label:label;
+                actions[i].SetEnabled(label.Length!=0);
+            }
+            if(playing.InRegion)
+            {
+                camera.enabled=scene.Traversing;
+                walk.style.display=rotate.style.display=DisplayStyle.None;
+                detail.text=scene.Traversing?playing.RegionRule:playing.RegionItinerary;
+                story.text=scene.Traversing?playing.RegionDevice+"   ·   "+playing.RegionOutcome+
+                    "   ·   Tide "+(playing.RegionTide+1)+" / 3":playing.RegionFootnote;
+                expedition=CoopSession.DrawRegionChart(image,playing);
+                expedition.style.display=scene.Traversing?DisplayStyle.None:DisplayStyle.Flex;
+                return;
+            }
             // The task changes on a command, not on a camera frame. Keep it
             // visible alongside the movement keys in the first-person views.
             overview=playing.Charting?playing.ChartHelp:
                 playing.passage!=0 || playing.outing!=0?playing.RouteNote:TidalShelf.Jobs[page];
             walkRequest=playing.OnCourse?"WASD   ·   O overview   ·   "+overview:null;
             if(active)detail.text=overview;
-            for(int i=0;i<5;i++)
-            {
-                actions[i].style.display=options[i].Length==0?DisplayStyle.None:DisplayStyle.Flex;
-                actions[i].text=options[i];
-            }
             if(playing.done && scene.Swimming)scene.Swim(playing,false);
             if(active)story.text=playing.Report.Length>0?playing.Report:playing.Details;
             if(active && page==0)UpdateWalk();
@@ -306,7 +338,7 @@ namespace BelowTheSurface.Player
             rotate.style.display=scene.OnLiner?DisplayStyle.None:DisplayStyle.Flex;
             detail.text=scene.OnLiner?walkRequest??"WASD to move   ·   Arrows to look   ·   O for overview":overview;
             guide.text=scene.OnLiner?scene.SurveyHint(playing):playing.Guide();
-            for(int n=0;n<actions.Length;n++)actions[n].SetEnabled(scene.AtStation(playing,n));
+            for(int n=0;n<5;n++)actions[n].SetEnabled(scene.AtStation(playing,n));
         }
         void UpdateRail()
         {
@@ -370,7 +402,7 @@ namespace BelowTheSurface.Player
         void UpdateWalk()
         {
             walk.text=scene.Walking?"Overview":"Walk deck";
-            for(int i=0;i<actions.Length;i++)actions[i].SetEnabled(scene.AtStation(playing,i));
+            for(int i=0;i<5;i++)actions[i].SetEnabled(scene.AtStation(playing,i));
             if(scene.Walking && !playing.done)
             {
                 detail.text=walkRequest??"WASD to walk   ·   Right-drag or arrows to look   ·   O for overview";
@@ -392,11 +424,15 @@ namespace BelowTheSurface.Player
                 Refresh(true);
                 return;
             }
-            if(!scene.AtStation(playing,key))return;
-            key=scene.RailKey(playing,key);
+            if(!playing.InRegion && key!=5)
+            {
+                if(!scene.AtStation(playing,key))return;
+                key=scene.RailKey(playing,key);
+            }
             if(key<0)return;
             int previous=playing.version;
-            playing.Act(key,true);
+            if(key==5 && playing.OffersPractice)playing.StartPractice();
+            else playing.Act(key,true);
             if(previous==playing.version)return;
             watching?.Observe(playing);
             if(scene.design!=playing.model){detail.text=TidalShelf.Jobs[page];Show(playing,true);}
@@ -412,6 +448,14 @@ namespace BelowTheSurface.Player
                 if(!SameReader())return;
                 if(!shelf.Permit(playing,owner)){Select(page);story.text="Access changed. Your prior save is preserved.";return;}
                 if(shelf.Check(page,out _)!=displayedAccess)RefreshAccess();
+            }
+            if((playing.CanExplore || playing.OffersPractice) && !scene.Reading)
+            {
+                if(playing.InRegion && CoopSession.PackVista.TogglePressed()){ChangeDistrictCamera();return;}
+                if(scene.Traversing)scene.DrawDistrict(playing,Mathf.Min(.1f,Time.unscaledDeltaTime));
+                int input=CoopSession.RegionInput(playing,scene);
+                if(input>=0){Drive(input);return;}
+                if(playing.InRegion)return;
             }
             float dt=Mathf.Min(.1f,Time.unscaledDeltaTime);
             if(page==0 && controls.style.display.value==DisplayStyle.Flex)

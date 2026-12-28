@@ -72,29 +72,8 @@ namespace BelowTheSurface.Inventory
                 Record(0,dive.Score);
                 return true;
             }
-            CastawayRun shore=null;
-            if(mode==1 && tape[0]=='S')
-            {
-                int end=tape.IndexOf('.');
-                if(end<2 || end>CastawayRun.MaxMoves+1 || tape.Length-end<11)return false;
-                shore=new CastawayRun(VoyageSeed(1,place,0),escape);
-                for(int i=1;i<end;i++)if(!shore.Act(tape[i]))return false;
-                if(!shore.Built)return false;
-                tape=tape.Substring(end+1);
-            }
-            int kit=tape[0]-'0';
-            if(kit is <0 or >7 || !int.TryParse(tape.AsSpan(1,6),out int photo) ||
-                photo is <0 or >999999 || !Allows(book,mode,photo))return false;
-            for(int i=1;i<7;i++)if(tape[i] is <'0' or >'9')return false;
-            if(mode==1 && (kit>2 || shore!=null && shore.kit!=kit))return false;
-            if((mode==2 || mode==3) && kit>2)return false;
-            var sea=new SidePass(mode,VoyageSeed(mode,place,photo),kit,shore,ActiveLaw);
-            for(int i=7;i<tape.Length;i++)
-            {
-                int key=tape[i]-'0';
-                if(!sea.Move(key) || sea.lost)return false;
-            }
-            if(!sea.home)return false;
+            if(!ReplayCrossing(book,mode,place,tape,null,out var sea,out var shore))return false;
+            int kit=sea.kit;
             if(mode==1)
             {
                 if(shore!=null)
@@ -115,9 +94,35 @@ namespace BelowTheSurface.Inventory
             if(mode==4)log|=1<<sea.turns;
             if(mode==6){terms|=1<<kit;contracts=NextPass(contracts);}
             if(mode!=3 && sea.HasLaw && sea.observed==7)lawVoyages|=1<<(sea.LawIndex*8+mode);
-            if(mode==7)chart=photo;
+            if(mode==7)chart=int.Parse(tape.AsSpan(1,6));
             Record(mode,sea.Score);
             return true;
+        }
+        bool ReplayCrossing(HarborLog book,int mode,int place,string tape,LongVoyage route,
+            out SidePass sea,out CastawayRun shore)
+        {
+            sea=null;shore=null;
+            if(string.IsNullOrEmpty(tape) || tape.Length is <10 or >367)return false;
+            if(mode==1 && tape[0]=='S')
+            {
+                int end=tape.IndexOf('.');
+                if(end<2 || end>CastawayRun.MaxMoves+1 || tape.Length-end<11)return false;
+                shore=new CastawayRun(route?.Basis??VoyageSeed(1,place,0),route?.opening??escape);
+                for(int i=1;i<end;i++)if(!shore.Act(tape[i]))return false;
+                if(!shore.Built)return false;
+                tape=tape.Substring(end+1);
+            }
+            int kit=tape[0]-'0';
+            if(kit is <0 or >7 || !int.TryParse(tape.AsSpan(1,6),out int photo) ||
+                photo is <0 or >999999 || (route==null?!Allows(book,mode,photo):photo!=route.Ticket))return false;
+            for(int i=1;i<7;i++)if(tape[i] is <'0' or >'9')return false;
+            if(mode==1 && (kit>2 || shore!=null && shore.kit!=kit))return false;
+            if((mode==2 || mode==3) && kit>2)return false;
+            if(route!=null && (mode==1 && shore==null || mode==5 && kit!=0))return false;
+            sea=new SidePass(mode,route?.Basis??VoyageSeed(mode,place,photo),kit,shore,route?.law??ActiveLaw,route);
+            for(int i=7;i<tape.Length;i++)
+                if(!sea.Move(tape[i]-'0') || sea.lost)return false;
+            return sea.home;
         }
         static int NextPass(int count)=>count is <0 or >=999999?1:count+1;
         void Record(int mode,int score)
@@ -397,6 +402,7 @@ namespace BelowTheSurface.Inventory
         internal static readonly string[] Loan={"Keel","Brake","Paddle"};
         internal static readonly string[] Laws={"Iron floats","Shade shelters","Bell reverses"};
         internal readonly int mode,seed,kit,LawIndex;
+        internal readonly LongVoyage route;
         internal bool HasLaw=>LawIndex>=0;
         internal readonly int shoreBonus;
         internal readonly bool charted;
@@ -427,15 +433,18 @@ namespace BelowTheSurface.Inventory
         {
             float angle=(seed%421)*.315f+index*2.21f;
             if(mode==6)angle+=((kit&1)!=0?.61f:0)+((kit&2)!=0?-.43f:0)+(index==2 && (kit&4)!=0?1.17f:0);
-            return Mathf.Sin(angle)*(mode==5?.456f:.734f);
+            float sweep=route?.Front==2?.073f*Mathf.Sin(ticks*.077f+index*2.1f):0;
+            if(route is {stage:0,bearings:>0})return route.Bearing(index)*.61f+Mathf.Sin(angle)*.107f+sweep;
+            return Mathf.Sin(angle)*(mode==5?.456f:.734f)+sweep;
         }
-        internal float Width=>mode switch
+        internal float Width=>(mode switch
         {
             1=>(Rule==1?.61f:.54f)+(charted?.086f:0),
             2=>(toolbox==2?.72f:.47f)+(previous==2 && toolbox!=2?.103f:0),
             3=>Rule==0?(trim?.73f:.662f):Rule==1 && trim?.63f:.498f,
             5=>.274f,6=>.513f+.042f*HarborLog.Bits(kit),_=>.505f
-        };
+        })+(route==null?0:mode==2 && route.chart?.076f:mode==6 && route.Loan==2?.103f:
+            mode==5 && (route.terms&2)!=0?.061f:0);
         internal float Flow
         {
             get
@@ -443,6 +452,13 @@ namespace BelowTheSurface.Inventory
                 float wave=Eddy;
                 if(Sheltered)return 0;
                 if(LawIndex==0 && trim)wave*=1.29f;
+                if(route!=null)
+                {
+                    if(route.Front==0)wave*=.72f;
+                    else if(route.Front==1)wave+=.064f*Mathf.Sin(ticks*.105f+leg*2.8f);
+                    if(mode==2 && route.rig==2 || mode==6 && route.Loan==0 ||
+                        mode==5 && (route.terms&1)!=0)wave*=.55f;
+                }
                 if(mode==1 && Rule==2 || mode==2 && toolbox==0)wave*=.34f;
                 else if(mode==2 && previous==0)wave*=.63f;
                 return reversed?-wave:wave;
@@ -450,9 +466,31 @@ namespace BelowTheSurface.Inventory
         }
         internal float Limit=>leg+1;
         internal bool NoMotor=>mode==6 && leg==2 && (kit&4)!=0;
-        internal bool Window=>Limit-travel<.175f && Limit-travel>=-.051f && Mathf.Abs(x-Gate(leg))<Width;
-        internal SidePass(int game,int basis,int load,CastawayRun shore=null,int law=0)
+        internal float Advance=>mode==1 && Rule==0?.0164f:NoMotor?.0114f:.0133f;
+        internal float ApproachTime=>route!=null && (mode==2 && route.rig==1 || mode==5 && (route.terms&4)!=0)?.255f:.175f;
+        internal bool Window=>Limit-travel<ApproachTime && Limit-travel>=-.051f && Mathf.Abs(x-Gate(leg))<Width;
+        internal bool Ready=>!home && !lost && !fired && Window && (mode!=3 || CloseEnough) &&
+            (mode!=5 || Mathf.Abs(speed)<.226f);
+        internal string DriftReadout=>Sheltered?"Sheltered":Mathf.Abs(Flow)<.018f?"Calm":Flow>0?"Flow →":"Flow ←";
+        internal string ApproachCue
         {
+            get
+            {
+                if(home || lost)return "";
+                if(fired)return "Logged";
+                if(Ready)return "Press F";
+                if(mode==5 && Window)return "Slow";
+                // Keep the instruction distinct from current direction. Count
+                // simulation steps so a pause or a glide cannot mistime it.
+                float offset=Gate(leg)+(mode==3?Drift:0)-x;
+                string correction=Mathf.Abs(offset)<.113f?"Steady":offset<0?"Left":"Right";
+                float wait=Limit-travel-ApproachTime;
+                return wait<0?correction:correction+" "+((1+Mathf.FloorToInt(wait/Advance))*.1f).ToString("0.0")+"s";
+            }
+        }
+        internal SidePass(int game,int basis,int load,CastawayRun shore=null,int law=0,LongVoyage trip=null)
+        {
+            route=trip;
             mode=game;seed=basis;kit=load;toolbox=Rule;
             LawIndex=game==3?Rule:game!=0 && law is >=1 and <=3?law-1:-1;
             if(game==1 && shore is {Built:true} && shore.kit==load)
@@ -480,7 +518,8 @@ namespace BelowTheSurface.Inventory
                 else trim=!trim;
             }
             float drive=(motor?.628f:NoMotor?.247f:mode==1 && Rule==0?.47f:.381f)*paddle;
-            speed=Mathf.Lerp(speed,drive+Flow,mode==2 && toolbox==1?.86f:mode==2 && previous==1?.65f:.44f);
+            bool quick=route!=null && (mode==2 && route.rig==0 || mode==6 && route.Loan==1);
+            speed=Mathf.Lerp(speed,drive+Flow,mode==2 && toolbox==1?.86f:quick?.76f:mode==2 && previous==1?.65f:.44f);
             x=Mathf.Clamp(x+speed*.123f,-1.248f,1.248f);
             if(action && !fired)
             {
@@ -509,7 +548,7 @@ namespace BelowTheSurface.Inventory
                 else fail++;
             }
             ticks++;
-            travel+=mode==1 && Rule==0?.0164f:NoMotor?.0114f:.0133f;
+            travel+=Advance;
             if(travel>=Limit)
             {
                 bool must=mode is 2 or 5 || mode==6 && (kit&2)!=0;

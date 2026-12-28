@@ -12,10 +12,11 @@ namespace BelowTheSurface.Multiplayer
         int packDesign;
         VisualElement packBar;
         Button walkBar,swimBar;
-        readonly Button[] stationKeys=new Button[5];
+        readonly Button[] stationKeys=new Button[6];
 
         void ClosePackBar()
         {
+            HideRegion();
             LeaveRole();
             packBar?.RemoveFromHierarchy();
             packBar=null;walkBar=swimBar=null;watchingPod=null;
@@ -76,21 +77,28 @@ namespace BelowTheSurface.Multiplayer
                     production.Helm(run,!production.Piloting);
             });
             if(r.game==0)walkBar=Add(()=>production?.WalkDeck(!production.Walking));
-            for(int i=0;i<5;i++)
+            for(int i=0;i<stationKeys.Length;i++)
             {
                 int action=i;
                 var station=Add(()=>ChooseStation(action));
                 stationKeys[i]=station;
             }
+            districtToggle=Add(ChangeDistrictCamera);
+            districtToggle.style.display=DisplayStyle.None;
             var panel=benchHelp.parent;
             panel.Insert(panel.IndexOf(benchHelp)+1,packBar);
         }
         void ChooseStation(int n)
         {
             if(observing!=20 || !ledgerOpen || production==null || !MarketDesk(OwnBerth,local,out var harbor) ||
-                harbor.pack is not {Sane:true} play || play.game!=production.game || n is <0 or >4 ||
-                harbor.offshoreMarket && harbor.stepUntil>TideClock || !production.AtStation(play,n) ||
+                harbor.pack is not {Sane:true} play || play.game!=production.game || (uint)n>=stationKeys.Length ||
+                harbor.offshoreMarket && harbor.stepUntil>TideClock || !play.InRegion && n<5 && !production.AtStation(play,n) ||
                 !stationKeys[n].enabledInHierarchy || stationKeys[n].userData is not int ticket || ticket!=harbor.packSerial)return;
+            if(play.InRegion || n==5)
+            {
+                if(play.CanExplore && (play.InRegion || !production.Reading))Order(121,n,play.game,ticket);
+                return;
+            }
             if(production.Reading){production.Page(n==0?-1:1);return;}
             n=production.RailKey(play,n);
             if(n>=0)Order(121,n,play.game,ticket);
@@ -132,6 +140,11 @@ namespace BelowTheSurface.Multiplayer
                 walkBar.style.display=play.phase==0 && !play.done?DisplayStyle.Flex:DisplayStyle.None;
             }
             else if(walkBar!=null)walkBar.text=production.Walking?"O  Overview":"O  Walk deck";
+            var expedition=stationKeys[5];
+            expedition.userData=harbor.packSerial;
+            expedition.SetEnabled(actions.Length==6 && owner && !waiting);
+            expedition.style.display=actions.Length==6?DisplayStyle.Flex:DisplayStyle.None;
+            if(actions.Length==6)expedition.text="6  "+actions[5];
             for(int i=0;i<5;i++)
             {
                 var key=stationKeys[i];
@@ -278,6 +291,8 @@ namespace BelowTheSurface.Multiplayer
                 home.pack is not {Sane:true} play || play.game!=production.game)
             {CloseStudy();return;}
             if(production.design!=play.model){BoardPack();return;}
+            if(play.InRegion){RegionStep(play,home,b.id==home.id);return;}
+            if(regionOverlay!=null)HideRegion();
             watchingPod?.Observe(play);
             production.ReadWalk(Mathf.Min(.1f,Time.unscaledDeltaTime));
             production.ReadYard(play,Mathf.Min(.1f,Time.unscaledDeltaTime));
@@ -288,7 +303,8 @@ namespace BelowTheSurface.Multiplayer
             production.ReadPod(play,Mathf.Min(.1f,Time.unscaledDeltaTime));
             var keys=Application.isFocused?Keyboard.current:null;
             int n=keys?.digit1Key.wasPressedThisFrame==true?0:keys?.digit2Key.wasPressedThisFrame==true?1:
-                keys?.digit3Key.wasPressedThisFrame==true?2:keys?.digit4Key.wasPressedThisFrame==true?3:keys?.digit5Key.wasPressedThisFrame==true?4:-1;
+                keys?.digit3Key.wasPressedThisFrame==true?2:keys?.digit4Key.wasPressedThisFrame==true?3:keys?.digit5Key.wasPressedThisFrame==true?4:
+                keys?.digit6Key.wasPressedThisFrame==true?5:-1;
             if(!play.Escort && !production.OnLiner && !production.Piloting && !production.WalkingCity && !production.Touring && !production.InAisle && keys?.qKey.wasPressedThisFrame==true)production.Orbit(.419f);
             BindStations(play,home,b.id==home.id);
             if(n<0)n=PackVista.ProbeKey(play);

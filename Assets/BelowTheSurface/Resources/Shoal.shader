@@ -110,8 +110,9 @@ Shader "BelowTheSurface/Shoal"
                 half3 bio = _EmissionColor.rgb*markings*(.82+.52*wrap+.5*rim);
                 half3 color = base*(light+bio) + sheen*(.06*proximity+min(.58,peak*.31)+bio*.44);
                 color=SpecimenColor(color,i.local);
-                color=lerp(color,color*half3(.31,.095,.22),_PelagicWeather.w)+StormVeins(i.local,1);
+                color=lerp(color,color*half3(.31,.095,.22),_PelagicWeather.w);
                 color=WinterScales(i.local,color);
+                color=StormVeins(i.local,1,color);
                 return half4(MixFog(color,i.fog)+FishEcho(i.world,rim,_EchoGrade),1);
             }
             ENDHLSL

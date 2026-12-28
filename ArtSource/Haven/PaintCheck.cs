@@ -25,19 +25,40 @@ public partial class HousingCheck
         var cabinet=(Transform)Get(locker,"root");
         string prefix=Environment.GetCommandLineArgs().Contains("-prior")?"Prior":"Review";
         Vector3 At(float x,float y,float z)=>b.World(new Vector3(x,y,z));
+        // Re-evaluate both signs from the photographed viewpoint. A manual
+        // render between frames otherwise keeps the diver's previous billboards.
+        void LodgeFrame(string label,Vector3 from,Vector3 target,float fov)
+        {
+            var eye=motor.View;
+            var prior=eye.position;
+            try
+            {
+                eye.position=from;
+                Call(session,"ShowHomeMarkers",b,home);
+                foreach(var key in new[]{"deskSign","collection"})
+                    if(Get(home,key) is RectTransform sign && sign.gameObject.activeInHierarchy)
+                        Check(Vector3.Dot(sign.forward,(sign.position-from).normalized)>.999f,label+" faces "+key);
+                VaultFrame(label,from,target,fov);
+            }
+            finally
+            {
+                eye.position=prior;
+                Call(session,"ShowHomeMarkers",b,home);
+            }
+        }
         foreach(int hour in new[]{12,18,1})
         {
             sky.SetHour(sea,hour);
             for(int i=0;i<9;i++)yield return null;
-            VaultFrame(prefix+hour,At(-1.3f,1.701f,-3.684f),At(-3.38f,1.281f,-2.235f),67);
-            VaultFrame(prefix+"Hall"+hour,At(.392f,1.704f,-5.28f),At(-3.08f,1.192f,-1.634f),62);
-            VaultFrame(prefix+"Wood"+hour,cabinet.TransformPoint(.26f,1.51f,-1.68f),cabinet.TransformPoint(0,1.398f,0),57);
+            LodgeFrame(prefix+hour,At(-1.3f,1.701f,-3.684f),At(-3.38f,1.281f,-2.235f),67);
+            LodgeFrame(prefix+"Hall"+hour,At(.392f,1.704f,-5.28f),At(-3.08f,1.192f,-1.634f),62);
+            LodgeFrame(prefix+"Wood"+hour,cabinet.TransformPoint(.26f,1.51f,-1.68f),cabinet.TransformPoint(0,1.398f,0),57);
         }
         sky.SetHour(sea,13);
         for(int j=0;j<7;j++)yield return null;
         b.locker=true;
         Call(locker,"Show",session,b,1f);
-        VaultFrame(prefix+"Doors",cabinet.TransformPoint(-.11f,1.47f,-2.312f),cabinet.TransformPoint(0,1.194f,0),63);
+        LodgeFrame(prefix+"Doors",cabinet.TransformPoint(-.11f,1.47f,-2.312f),cabinet.TransformPoint(0,1.194f,0),63);
         Check(((Transform)Get(locker,"left")).localEulerAngles.y>90,"full access to the suit");
         Check(Get(locker,"suit") is Transform,"outfit on stand");
         b.locker=false;
@@ -54,10 +75,10 @@ public partial class HousingCheck
             locker=Get(home,"wardrobe");
             cabinet=(Transform)Get(locker,"root");
             Check(cabinet.localPosition==CoopSession.LockerAnchor(b.book.Plan),"locker at accessible berth "+tier);
-            VaultFrame("AnnexLocker"+tier,cabinet.TransformPoint(1.52f,1.65f,-3.59f),cabinet.TransformPoint(0,1.2f,0),65);
+            LodgeFrame("AnnexLocker"+tier,cabinet.TransformPoint(1.52f,1.65f,-3.59f),cabinet.TransformPoint(0,1.2f,0),65);
             b.locker=true;
             Call(locker,"Show",session,b,1f);
-            VaultFrame("AnnexOpen"+tier,cabinet.TransformPoint(-.19f,1.55f,-2.57f),cabinet.TransformPoint(0,1.17f,0),61);
+            LodgeFrame("AnnexOpen"+tier,cabinet.TransformPoint(-.19f,1.55f,-2.57f),cabinet.TransformPoint(0,1.17f,0),61);
             b.locker=false;
             Call(locker,"Show",session,b,1f);
         }
@@ -116,6 +137,73 @@ public partial class HousingCheck
         {
             RenderTexture.ReleaseTemporary(tile);
             Destroy(page);
+        }
+    }
+    // Hold the camera and light fixed across the entire catalog on each hull.
+    // A changing ocean alone cannot pass the per-pose uniqueness checks.
+    IEnumerator MovingPaint(BoatPrefab vessel,ShipwrightStudio studio,string folder)
+    {
+        if(Application.companyName!="UnchartedIsolatedQA" || !Application.isBatchMode)
+            throw new InvalidOperationException("Run only in an isolated study.");
+        const int width=192,height=96;
+        var tile=RenderTexture.GetTemporary(width,height,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+        var sample=new Texture2D(width,height,TextureFormat.RGBA32,false);
+        var index=new List<string>{"Hull\tDesign\tLight\tCrest\tTrough"};
+        ulong Read(RenderTexture source,float time)
+        {
+            studio.Pose(time);
+            var prior=RenderTexture.active;
+            try
+            {
+                Graphics.Blit(source,tile);
+                RenderTexture.active=tile;
+                sample.ReadPixels(new Rect(0,0,width,height),0,0,false);
+            }
+            finally{RenderTexture.active=prior;}
+            var pixels=sample.GetRawTextureData<Color32>();
+            ulong stamp=14695981039346656037UL;
+            int invalid=0;
+            for(int i=0;i<pixels.Length;i++)
+            {
+                var p=pixels[i];
+                if(p.a<250 || (p.r>248 && p.b>248 && p.g<6))invalid++;
+                stamp=unchecked((stamp^(uint)(p.r+p.g*256+p.b*65536))*1099511628211UL);
+            }
+            if(invalid>2)throw new InvalidOperationException("Missing pixels in sea trial "+index.Count);
+            return stamp;
+        }
+        try
+        {
+            for(int tier=1;tier<=BoatPrefab.HullCount+5;tier++)
+            {
+                int light=(tier-1)%3+1;
+                var before=new HashSet<ulong>();
+                var after=new HashSet<ulong>();
+                for(int id=1;id<=1000;id++)
+                {
+                    var texture=studio.Show(vessel,id,tier,0,false,light) as RenderTexture;
+                    if(!texture || texture.width!=768 || texture.height!=384)
+                        throw new InvalidOperationException("Missing sea trial "+tier+"/"+id);
+                    var a=Read(texture,.68f);
+                    var b=Read(texture,2.76f);
+                    if(a==b)throw new InvalidOperationException("Frozen sea trial "+tier+"/"+id);
+                    before.Add(a);
+                    after.Add(b);
+                    index.Add(tier+"\t"+id+"\t"+light+"\t"+a.ToString("x16")+"\t"+b.ToString("x16"));
+                    if(id%40==0)yield return null;
+                }
+                studio.EndTrial();
+                Check(before.Count==1000 && after.Count==1000,"unique visible finishes at both poses "+tier);
+                Debug.Log("TRIAL hull "+tier+" unique "+before.Count+"/"+after.Count);
+            }
+            File.WriteAllLines(Path.Combine(folder,"SeaTrial.tsv"),index);
+            Check(index.Count==23001,"23,000 moving proofs");
+            Debug.Log("TRIAL DONE "+(index.Count-1)+" designs at two poses");
+        }
+        finally
+        {
+            RenderTexture.ReleaseTemporary(tile);
+            Destroy(sample);
         }
     }
     IEnumerator PaintStudy()
@@ -264,6 +352,46 @@ public partial class HousingCheck
             }
             Proof((RenderTexture)studio.Show(vessel,1000,18,0,true),"Engraving");
             Check(true,"23,000 material bindings");
+            var slate=new Texture2D(768,384,TextureFormat.RGBA32,false);
+            ulong Trace(RenderTexture t)
+            {
+                var savedRT=RenderTexture.active;
+                RenderTexture.active=t;
+                slate.ReadPixels(new Rect(0,0,768,384),0,0);slate.Apply();
+                RenderTexture.active=savedRT;
+                var bytes=slate.GetRawTextureData<Color32>();
+                ulong sum=0;
+                for(int j=0;j<bytes.Length;j+=43)
+                {
+                    var c=bytes[j];
+                    sum+=(ulong)((c.r*13+c.g*17+c.b)*(1+j%499));
+                }
+                return sum;
+            }
+            for(int tier=1;tier<=23;tier++)
+            {
+                int design=1+(tier*79+16)%1000;
+                var prints=new HashSet<ulong>();
+                for(int lighting=1;lighting<=3;lighting++)
+                {
+                    var motion=(RenderTexture)studio.Show(vessel,design,tier,lighting==3?5:0,false,lighting);
+                    studio.Pose(.68f);
+                    var crest=Trace(motion);
+                    studio.Pose(2.76f);
+                    var trough=Trace(motion);
+                    studio.Pose(.68f);
+                    Check(crest!=trough && crest==Trace(motion) && prints.Add(crest) && prints.Add(trough),
+                        "moving sea, pause and fixed exposure "+tier+"/"+lighting);
+                    Proof(motion,"Sea"+tier.ToString("00")+"-"+lighting);
+                }
+                studio.EndTrial();
+                if(tier%4==0)yield return null;
+            }
+            Destroy(slate);
+            Check(FleetPaint.Balance==1 && FleetPaint.Equipped==1000 && source.sharedMaterial==stock,
+                "all previews preserve balance, equipment and hull material");
+            if(Environment.GetCommandLineArgs().Contains("-seaSweep"))
+                yield return MovingPaint(vessel,studio,folder);
             if(Environment.GetCommandLineArgs().Contains("-allFinishes"))
                 yield return AllPaint(vessel,studio,folder);
             for(int k=19;k<=23;k++)Proof((RenderTexture)studio.Show(vessel,840+k,k,1,false),"Bow"+k);
@@ -291,6 +419,18 @@ public partial class HousingCheck
         }
         var page=Get(session,"paintPage").GetType();
         Call(session,"PaintTab",Enum.Parse(page,"Cases"));
+        var savedPaint=FleetPaint.Equipped;
+        Call(session,"ShipTrial",true);
+        foreach(int light in new[]{1,2,3})
+        {
+            Set(session,"trialLight",light);
+            Set(session,"proofTier",light==1?1:light==2?18:22);
+            Call(session,"FillLedger");
+            var frame=Snap("Weather"+light);while(frame.MoveNext())yield return null;
+        }
+        Call(session,"ShipTrial",false);
+        Check((int)Get(session,"trialLight")==0 && FleetPaint.Equipped==savedPaint && FleetPaint.Balance==1,
+            "back from sea trials without applying the preview");
         int chosen=(int)Get(session,"proofId");
         int chest=FleetPaint.Chest(chosen);
         int opens=0;
@@ -424,7 +564,7 @@ public partial class HousingCheck
         vessel.Storage.deckLit=switched;
         Set(lights,"viewer",viewer);
         Destroy(testEye.gameObject);
-        Debug.Log("PAINT completed 23 hull renders and 5 shop pages, issues "+failures);
+        Debug.Log("PAINT completed 23 hulls, 69 moving exposures and 8 shop pages, issues "+failures);
         void Proof(RenderTexture view,string file)
         {
             var before=RenderTexture.active;RenderTexture.active=view;

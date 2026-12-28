@@ -8,6 +8,12 @@ Open **My finishes** to equip or remove a design. The captain sets the paint on 
 
 One drawing fits 18 progression hulls and the five collection models. The 1,000 catalog entries use 25 engraved motifs, each with four seals, in ten palettes. They range from a simple bootstripe to bathymetric lines, gilded compass work and aurora ribbons. The finished boat retains the original surface grain under its pigment and foil. Angle and scale come from the hull's local coordinates. The highest rigs use a sail-sized crest.
 
+## See a finish underway
+
+Choose **Sea trial** in **Cases** or **My finishes**. Change hull with the arrows. **Turn** rotates by 45 degrees. **Light** cycles the clear morning, lantern light and a passing squall. **Previous** and **Next finish** keep the same hull and view. Freeze the water with **Pause** or restart it with **Play**. The reduced motion setting starts the trial paused. **Back to finishes** restores the shop.
+
+The view renders the actual selected hull, its fittings and a reflection in a separate preview. It works before a draw and never spends marks. It does not change the weather on deck.
+
 ## Earn at sea
 
 | Completed job | Chance of one mark |

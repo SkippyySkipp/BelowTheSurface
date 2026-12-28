@@ -104,7 +104,7 @@ namespace BelowTheSurface.Multiplayer
             sideView.FitReplica(run,shelf.id,offer);
             SideTick();
         }
-        void LegendTick(Offshore s,Berth reader,Keyboard keys)
+        void LegendTick(Offshore s,Berth reader,VoyageInput keys)
         {
             if(!berths.TryGetValue(s.lender,out var shelf) || Replica(shelf,reader)!=s.offer)
             {CloseStudy();return;}
@@ -137,25 +137,30 @@ namespace BelowTheSurface.Multiplayer
                 if(voyage.course==2)tow=FoundryPart("WayfarerSkiff",skiff.parent,Vector3.zero);
                 if(tow)tow.localScale=Vector3.one*.312f;
             }
-            internal bool SailReplica(Keyboard keys,Label title,Label help)
+            internal bool SailReplica(VoyageInput keys,Label title,Label help)
             {
-                if(keys?.rKey.wasPressedThisFrame==true)
+                if(keys.retry)
                 {
                     LegendRun.Read(legend.chart,out var replay);legend=replay;
-                    delta=0;tape.Clear();playing=pulse=false;
+                    delta=0;tape.Clear();playing=pulse=buffered=false;
                 }
                 var a=legend;
-                if(keys!=null && !a.Home && a.fault==null)
+                if(keys.available && !a.Home && a.fault==null)
                 {
-                    if(keys.spaceKey.wasPressedThisFrame)playing=!playing;
+                    if(keys.start)
+                    {
+                        playing=!playing;
+                        if(!playing)pulse=buffered=false;
+                    }
                     if(playing)
                     {
-                        if(a.course==3 && keys.qKey.wasPressedThisFrame)pulse=true;
+                        if(a.course==3 && keys.pulse)pulse=true;
+                        buffered|=keys.pressed;
                         delta+=Mathf.Min(.32f,Time.unscaledDeltaTime);
                         while(delta>=.1f && playing)
                         {
-                            int key=1+(keys.dKey.isPressed?1:0)-(keys.aKey.isPressed?1:0)+(keys.fKey.isPressed?3:0)+(pulse?6:0);
-                            delta-=.1f;pulse=false;
+                            int key=1+keys.x+(keys.action || buffered?3:0)+(pulse?6:0);
+                            delta-=.1f;pulse=buffered=false;
                             if(!a.Move(key)){playing=false;break;}
                             tape.Append((char)('0'+key));
                             if(a.ticks%LegendRun.Leg==0)DiveAudio.Play(a.fault!=null?"HullStress":"Click",.3f);
@@ -191,7 +196,7 @@ namespace BelowTheSurface.Multiplayer
                 help.text=a.Home?(a.turns==a.original?"Matched the captain":"New second page")+"   ·   E   File in your log   ·   R   Replay":
                     a.fault!=null?"R   Retry from the first post. No loss.":
                     "Captain’s rings   "+original+"   ·   Space   Sail / pause   ·   A D   Steer   ·   F   Slow   ·   R   Retry";
-                return a.Home && keys?.eKey.wasPressedThisFrame==true;
+                return a.Home && keys.save;
             }
         }
     }

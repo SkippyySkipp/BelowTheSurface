@@ -2,6 +2,16 @@
 
 Use the room or the biome as the reference. Take a player-height screenshot before changing the asset. Save the world seed, camera position, direction, field of view, clock and quality setting. Repeat the shot with the same settings after the change. Keep captures out of the shipping Resources tree.
 
+## Foldwater from the air and the lodge at eye level
+
+In the [Foldwater flight](../../Design/OneMoreDive/Review/Foldwater.png), start at the opening between two lakes. The broken cliff line should lead into the landing, with a broad shoulder facing the weather and a quiet stretch of water below it. Inspect the ridge from a low pass as well. Keep exposed basalt faces broad, leave gaps between fans of columns and let rock fragments taper into the water. Check the feet of the grove, the foam line, the dark wet band and the transition to lichen. Compare [the mesh generator](caldera.py), [the editable Blender scene](Caldera.blend) and [the wet stone response](../../Assets/BelowTheSurface/Shaders/Petrel.hlsl).
+
+For a repeatable export, work from a scratch copy of the art source and its relative dependencies. Run Blender 5.3 in background mode with factory startup and Python errors set to exit. Pass the copy of [harbor.py](harbor.py) with `-- --caldera`. Set `BTS_VAULT_OUT` to an empty staging directory first. The generator writes the FBXs there and saves Caldera.blend beside caldera.py. Check three UV layers and the Cove color attribute. Compare the ten outputs individually. This pass replaced only MarineCalderaRim.fbx in the game, with its original importer and GUID. Unity read 20,756 trim triangles and 6,396 solid triangles.
+
+For the [locker](../../Assets/BelowTheSurface/Runtime/Multiplayer/CoopSession.Locker.cs), stand between the desk and the seating. A post should read as a separate timber behind the case. Open the doors and check the hinge edge against the post, the deck, nearby plants and the walking line. Test the Dock Lodge, Pavilion, Manor and Estate. The Pavilion post needs its own clearance. The small lodge keeps its single rear lagoon. The old side tanks stay out of the seating area.
+
+Run the **All** suite to include the eight locker views, district cameras and moving Shipwright previews in the offline gallery. When the art, voyage and paint runs live in separate isolated copies, pass the last two roots with `--voyage` and `--paint`. An independent fish run can be selected with `--animals`. Files with equal dimensions and byte counts can have different pixels. The comparison uses the full files.
+
 ## Reproduce the reef, reserve and fish
 
 | Piece | Editable inputs | Game files and checks |

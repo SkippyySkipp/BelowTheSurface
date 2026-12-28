@@ -1,0 +1,197 @@
+#First dives|1,5,38|CollectionView
+1|30|Air in the wreck|Track the Petrel. Find the kelp lantern, swim low through the arch and surface inside.
+5|30|The ship’s safe|Read the three columns in the air pocket. Turn the brass dials with {use}, then try the wheel.
+38|30|Rolled plans|Copy the plans inside the open safe. Back in the lodge, fit the return computer.
+37|30|Return air|Fit the computer and try a short swim. Compare its air estimate with your gauge as you turn back.
+8|30|The hidden entrance|Look for the glow below the kelp on the Petrel bearing. Mark the pocket to keep its location on your map.
+45|51|Midnight visitors|Check the weather dial near midnight. Look over the rail for ripples, then follow the ribbon of swimmers.
+#Salvage|2,36,33|Petrel12
+2|30|Sweep the wreck|Fit the return computer. Equip the detector with empty hands and follow the needle near the Petrel.
+36|30|Under the sand|Hold {use} over a strong signal. Check the grade on your rack before you sell a part or spend it on an upgrade.
+33|30|Breakwater scooter|Bring a part home to build the scooter. Move it to a quick slot, select it and swim forward.
+35|30|Ascent vest|Fit a cartridge at home. In clear water hold L to rise and tap L to vent. Check for rock overhead first.
+34|30|An air stop|Prepare the cache with 70 air or more. Look down at level sand and use {use} to store 40 for the crew.
+3|30|Gannet Cut|Track the mine. Release the brake at the fork and follow the gold diamonds. Save a slot for the haul.
+4|30|Sea glass|Look for glass near the Petrel. Take a shard home and preview the pattern before fitting it.
+7|30|Pale fossils|Collect three different bones at the wreck. Inspect each one back at the lodge and snap it into the mount.
+6|30|Amber spring|Track the bubbles. Hover two to three metres from the chimney to recover health. Keep clear of its hot core.
+#Life ashore|26,29,74|ManorView
+25|02|A personal museum|Chart the Petrel or finish a fossil mount. Inside the house, move the preview to choose a display spot.
+26|03|The icebox|Chill a healthy common or uncommon wild catch in your galley. Open the icebox to check your stock.
+29|04|Dinner orders|Check the ticket before fishing. Chill two different species and inspect the payout before serving both.
+74|04|Market day|At the fish market, check which species is in demand. The first four matching sales earn the window bonus.
+30|05|Rebuild the pier|Bring salvage home and inspect the cost of a repair. Start with the saltwater garden or Windwatch.
+27|12|The garden pond|Repair the garden first. Pick an aquarium fish no longer than 68 cm and move it outdoors.
+28|06|Shore companions|Invite a hermit or fiddler crab at home. Give it a name and wave when it visits.
+31|07|Diving locker|Open the locker inside your house. Pick a lamp or night optic for the suit, then test it outside.
+32|51|Windwatch|Check the dial aboard or at the repaired station. Watch for falling pressure before the next front.
+73|95|The nursery|At Captain’s Manor, compare two eligible wild catches of one species. Allow room for the young.
+#Living ocean|44,43,41|EstateView
+44|30|Harp Reef cleanup|Track Harp Reef. Clear a snag with {use} and take it to the blue lamp pot. Carry one piece at a time.
+43|30|A coral garden|Return to Harp Reef on another voyage. Compare both kinds of coral and check which one needs care.
+41|30|After the tremor|Watch the sealed span at Harp Reef. Leave the area on a tremor warning and come back to see the change.
+42|52|Four seasons|Catch a visitor from a regional shoal. Check the Almanac stamp and try the season’s kitchen order.
+14|52|Red tide|Watch for orange water. Check the way around the bloom or look for the rust shoal and its sale bonus.
+48|52|Blood Moon|On a calm red night, search high in the water for a pale crown. Check the catch against the Almanac.
+46|50|The whirlpool|Watch the foam from outside. If the flow catches you, swim out across the rings toward open water.
+47|51|Ice overhead|Plan a return through a break in the ice. Watch the computer for a turn toward open water before rising.
+#Night watch|12,51,56|Morrow17
+9|30|Two taps|Dive alone in quiet water. Listen for a pair of taps on the visor. Story captions give their direction.
+10|30|A passing shadow|Have someone hold course while you watch the water under the moving keel. Try another speed.
+11|30|The lure|Approach a breathing salvage float with empty hands. Inspect the seam with {use} and give it room.
+12|30|An empty suit|Track Morrow Cut. Look closely at the diver near the mouth, then have everyone look away together.
+13|80|Salt lice|Check your sleeve after a bite. Hold {use} to free it or have a buddy reach the sleeve to help.
+15|30|A sudden hush|On a quiet dive, listen for the sea to fall silent. Watch your air and notice which sounds return first.
+16|30|False lighthouse|At night compare the far tower with its reflection when the lamp goes dark. Keep your original bearing.
+49|80|An extra diver|Check the brass dial at the port winch. Compare its reading with the divers actually aboard.
+50|30|Scraping at anchor|Swim around the starboard bow with a free hand. Face the shell and hold {use} to ease it off.
+51|30|Breathing cave|At Morrow Cut, inspect the cuff, eyes and lens with {use}. Wait for the ribs to relax before taking the camera.
+52|30|At the edge of vision|Trust the gauges if your visor flickers. Turn back early. Reduced effects suppresses the flicker.
+53|30|A second boat|Study the lights on the familiar hull offshore. Look for a lantern hanging the wrong way up.
+54|30|The collector|Set an ordinary surveyed part on sand. Wait four metres away for half a minute, then follow its visitor.
+55|30|Eyes on the reef|Return to Morrow after recovering the camera. Use the headlamp and follow the pupils in sequence.
+56|30|The last photograph|Look near the Gannet cart, the Petrel safe and the last rib at Morrow. Compare the frames in J under Clues.
+#Crew & pier|17,20,23|PavilionView
+17|82|Hoops at the pier|Meet midway down the pier with empty hands. Line up the dotted arc and use {use} to throw a practice fish.
+20|82|Ring sprint|Start on the brass chevrons. Cross the glowing gates in sequence. Approach a missed one from its entry side.
+23|82|The bell dive|Jump for the centre of the orange ring. Dive to the brass bell and ring it with {use} to finish.
+62|82|Hide and seek|Gather at the pier. The first diver seeks. Hide in the kelp or face a nearby swimmer and use {use} to tag.
+19|82|Three throws|Offer rock, paper, scissors on deck with empty hands. Lock a throw and watch both hands.
+18|80|Swim together|With empty hands, offer a swim within three metres. Accept with Y and keep parallel to conserve air.
+57|80|Buddy line|Offer a tether in open water. Accept or release with Y. Stay close enough to keep the line slack.
+21|80|Share air|Dive together with air in reserve. Offer air, accept with Y and stay within 2.75 metres during the transfer.
+58|80|Two-person haul|At Gannet, use {use} on the far handle of a carried ram. Keep beside your partner as you swim to an exit.
+59|81|Crew duties|Choose a duty before leaving. Compare its perk with your field specialty, which pauses while on duty.
+60|80|A safe return|Stay with a diver through the rescue. Check the log once the swimmer is safely back.
+64|85|Launch the Wren|Anchor with a swimmer nearby. Launch from deck, slow for pickup and have them choose Board at the surface.
+22|84|Crew portrait|Frame the crew, take a photograph and inspect the print. Pick one of four plates for your desk.
+24|81|A fishing streak|Land three wild catches with two crew and two species. Keep each gap under 21 seconds.
+63|83|Vote on a route|Plot the shelf. Propose a route ashore or aboard, vote within 30 seconds and pin your own bearing.
+#Offshore|67,68,69|EstateView
+65|31|Stillwater Quay|Track the quay. Climb the south ramp, speak to Tess at the west counter and look beneath the centre float.
+66|31|Foxglove|Light the beacon first. Face the brass dial on the east edge of Oren’s float. Leave an empty rack slot.
+67|31|Kestrel rig|Copy a plate from a submerged pump. Swim into the south ladder and set the gauges in the control room.
+68|31|The Brine End train|Read the clock beneath the blue canopy. Punch the plates on the carriages and follow the rails north.
+69|86|Pilot the Pelican|Earn the rig recorder and rail packet, then acquire Nautilus. Anchor deep and leave the starboard slip clear.
+70|31|Halcyon mail flight|Start with the bag on the terminal counter. Match the tag to the missing seats inside the plane.
+71|31|The tide court|Visit Oriel and copy the large tablets with {use}. Read the gate requirements before tackling the small seals.
+72|31|Down into Chime|Check your depth limit before visiting the pit. The six shelves offer air, but pressure still matters.
+#Beyond the shelf|75,39,79|GalleryView
+39|32|A field specialty|Compare the three societies at home. Pick one free specialty and check that a crew duty hasn’t paused it.
+75|32|Earn a reputation|Survey a site, recover a part or record a specimen. Collect society grants at one, four and nine jobs.
+79|32|The crew board|Join the twelve-job effort on this voyage. Contribute at least one job and check your personal grant.
+40|33|Deep Current HQ|Cross the north bridge at Stillwater. Use the brass sphere to check your charter and upgrade requirements.
+76|33|Cover the stake|At the HQ globe, inspect the part and coverage on a Red line ticket before you accept the terms.
+78|33|Red line|Start at the globe with a spare part. Allow twelve minutes for the circuit. Time keeps running offline.
+77|33|Starling meter|Finish a full Red line run. Bring sun glass and a detector to the east shelf, then try your new reader.
+80|33|The ocean’s secret|After the Story finale, look in J under Clues. Revisit a memory, anchor and have each diver ready on deck.
+#Charts & bearings|88,81,169|PavilionView
+81|36|The other half|Finish a survey at the northwest wall of Stillwater HQ. Read the margin again after the Story finale.
+88|36|Sound the gap|Plot two known sites at the wall. Approach each of five striped flags on the surface and use {use} on its mast.
+82|36|Through the ring|Track Ship’s Teeth. Sight the silhouettes through the ring on Tess’s west rail and sail through both gaps.
+84|36|Two futures|At Gull Cut, follow the launch or the skate. Leave the stacks by 42 metres and return after 45 seconds.
+85|36|From memory|Frame three landmarks in the tracing. Walk six metres away, then try to line up the same view unaided.
+89|36|Chase a front|Track the next storm after the crossing. Secure cargo at the marker before the gale and follow its moving eye.
+83|34|A fourth stop|Recover four route caches for a permit. Track the new cove and inspect the wheel on the post south of the hull.
+90|34|Name the cove|Choose a local name at your plot. Leave and come back to read the approach cue and check a new angle.
+86|37|A voyage in a matchbox|Inspect the tray on your lodge desk. Swap the bell, lens or tooth before setting out on a different job.
+87|34|An old cup|Leave a cup at an opened wreck. Swim 26 metres away for a minute. Come back gently to meet the tenant.
+#Build at sea|91,95,100|ManorView
+91|34|Sink the Plover|With a permit, face the south post and choose Station. Cut windows, shift ballast and flood three bays.
+95|34|A path of light|After landing the wreck, set the filter at the post. Adjust the three mirrors from upper deck to keel.
+92|34|Current workshop|Use the dials east of the settled hull. Set the three Channel sockets, add dye and try reversing the flow.
+94|34|Reverse the wheel|In Drive, balance the basket and clutch the lift. Try lowering it again before adding a second load.
+98|34|Living circuits|In Sensors, wire one input at a time. Test it for eight seconds and watch the shutter, light, bell or bubbles.
+96|34|A reef to walk through|Pick a frame in Garden. Prune a window and preview the mature coral before settling on shade.
+100|34|Bottle a build|Choose Plans beside the settled wreck. Save the nine digits and project the design on another permit site.
+93|34|Cable railway|Track Railway and check the gauges at the three heads. Compare light and heavy freight on the same cable.
+99|34|The Glass Mile|String both cables. At West head, choose a bay and route. Inspect the supports before pressurising the gallery.
+97|23|Floating dry dock|At home, practise balancing the workshop hull on four floats. Try the same trim after adding a load.
+#Fishing|103,106,109|CollectionView
+101|14|The perfect scoop|Let a wild fish cross broadside. Aim the net a third of a body length ahead for a clean fold.
+107|14|A hitchhiker|Inspect the net rim after a clean scoop. Look for a ribbon shrimp and choose where it should settle.
+104|14|A familiar fish|Watch a wild swimmer after a near miss. Try the lamp and watch how it turns when you come back.
+102|34|The silver wall|At a reserve choose Study. Use the sail’s shadow to guide the school and try to frame all eighteen.
+105|34|Read the sand|Track Shell game at a reserve. Follow puffs to the broken edge and fresh hinge. Choose a stone and wait back.
+108|34|Shell game|Watch from two to four metres. Press {use} at the split, then keep the print in Crew under Camera.
+103|24|Tie a lure|At home or aboard, change head, tail and weight with 1–3. Press F to test current and E to save the rig.
+106|24|Thread the cast|Cast a saved lure. Guide it between the lamps and get down to 12 cm before reaching the kelp arch.
+109|27|Wake fishing|Pilot a radio launch with a fitted lure. Toggle the line with G and use Q and E to trim along the foam.
+110|15|Bring home the set|Pick a five-fish study and read its missing silhouettes. Choose eligible residents from your indoor tanks.
+#Wildlife|114,112,113|CollectionView
+111|34|A returning family|Bring a nursery fish in Kept to Families at the reserve. A permanent release lets you watch for its offspring.
+114|34|A corridor for fish|At the reserve, choose Study. Move the cover and overhead shade. Compare how many swimmers take each fork.
+118|34|Follow the bloom|Watch a reserve bloom without intervening. On a later watch, change the cover before hunters reach the surface.
+116|34|Two reefs|From Shell game, choose Paired reef. Match the stones and change one jet or shade. Predict the busier side.
+112|34|A giant with a name|Finish a reef study. Open Giants at the reserve and photograph the whale’s tail from behind to match its nicks.
+113|34|Borrow a cleaner’s job|During a Giants watch, brush the pale patches on the left cheek. Back away six metres to let the flipper settle.
+119|34|A travelling garden|In Giants, photograph the front of each turtle shell from above. Fit a seed mat and return after a voyage.
+115|34|The tenant’s puzzle|Face the named octopus’s cup. Arrange the foraging tray and have everyone move eleven metres away.
+117|15|Night in the tank|Enter Night shift. Cycle groups with Q and use Space to compare the same indoor residents after dark.
+120|93|Rehearse a release|At home choose Rehearse. Change cover and try a decoy. Watch a hunt before choosing a habitat.
+#Boats & piloting|122,123,129|PavilionView
+121|25|Glide a current|Dive with empty hands. Comma opens the wing. Bank with A or D and flare with S in rising water.
+122|25|Fit the rails|At home or at anchor, install a deck layout. Swap two stations. Face one and press period to use it.
+123|26|Dead reckoning|Anchor over 3.5 metres of water. Select Shore fix, follow the compass course and mark your guess near the surface.
+129|26|River in the sea|Anchor in 18 metres and deploy a transect. Read three depths, recover the raft and aim the capsule upstream.
+124|27|Ride the breaker|At your lodge, pilot the radio launch across three foam crests at an angle. Compare your wake after a clear run.
+125|27|An awkward tow|Tow the conservatory between rock stacks. Use Q or R to shift the tow eye and E to deploy the drogue.
+126|27|Pocket pilot|Moor Nautilus and pick three tunnel turns. Adjust depth with Ctrl and Space. Count the orange signals.
+127|27|The pilot’s book|Read the visitor’s needs, then mark three turns with E. Clear each buoy so the boat can pass.
+128|27|Bell pendulum|Start in Practice. Use A and D on the lines, S to lower and W to raise. Stop the basket before landing.
+130|27|Fleet relay|Choose two more owned boats at the lodge. Lash your cargo with Q and keep all three cases through the handoffs.
+#West shelf|131,136,140|Petrel12
+131|34|Crossed decks|Open the wreck’s sun seal. At the lit post choose Cases. Read the three seams west to east, then follow the lamps.
+132|34|Tomorrow’s pool|In Cases, study the tide pool. Return to the real skiff and calf, then read the log at the nursery slip.
+133|34|The answering light|In Cases, flash a headlamp on three times. Leave it lit and use the right lock during the left flash.
+134|34|The drifting anchor|Start the anchor case. Move the probe and rings. Compare the chalk, lamp and plate traces before submitting.
+135|34|A listening room|Start the weight case. Watch how the floor tilts. Balance two weights against one, then try the other side.
+136|34|Wreck investigators|Open Cases at the post. Visit the brass ports west of the hull. Compare clock, cargo and current in your notes.
+137|34|Vanishing colour|In Cases, look at the raised ribs and shutter angles. Try to identify what was absorbed after the colour fades.
+138|34|A borrowed route|In Cases, stay near the middle window. Make four moves over two metres, turn back and follow the pale lights.
+139|34|Silt cathedral|In Cases, run three jets in under eleven seconds. Try the arches from the other side and look for the annex.
+140|34|Leave it open|Gather three discoveries and file a theory at the post. Choose whether to light the shelf or keep it quiet.
+#At the lodge|141,144,146|GalleryView
+141|08|Harbor newspaper|Keep a photo in Crew under Camera. In the loft, choose a lead and a record. Look for the courier next voyage.
+142|08|Open a chandlery|Save a fly with the Shipwright. Lend a rig from the loft and check the customer’s reply next voyage.
+143|08|Glassblower’s bench|Collect sea glass first. Turn, heat and blow a bowl. Check the engraved scale and hold Space to calibrate.
+144|08|Supper stories|Choose a dish, two memories and a guest. Use Space to swap the pairing. Read the response before filing.
+145|08|A working model port|Pick a hull, move the breakwater and run the lantern course. See how the tide changes the same crossing.
+146|08|A touring exhibition|Choose an audience and order. Space starts the tour. Steer into a lit slip with A or D to choose the first stop.
+147|15|A living palette|Record a pelagic catch first. In Living palette, change layers with Q and choose journal fish with A and D.
+148|08|Lantern regatta|Design the drift lights in the loft. Press Space to release them, watch the current and press again to retrieve.
+149|08|A crew nook|At the shared lodge, invite a guest on site. Let them arrange a light puzzle before they leave the island.
+150|08|Impossible repairs|Try the cam and change one gear at a time. Watch the bird and compare the pier display as the weather changes.
+#Crew challenges|153,158,159|EstateView
+151|35|Bottle a course|At a settled wreck, choose a hiding sign and photograph three others. Prove the route before sharing it.
+152|87|Borrow my wreck|Open a cove wreck first. Set its model up in the Signal room. Choose whether to share a path before swimming.
+153|87|Two periscopes|At the lodge, set up the periscope. Mark the lit lane, switch views with Space and count the tubes in threes.
+154|87|Practical hauntings|In the Signal room, compare the symptoms with the shutter, bell and mirror. Try fooling the inspector.
+155|84|Long exposure|Use a lit headlamp to draw for six seconds. Return your aim for the frame. Friends can choose to join the print.
+156|87|Deck under pressure|Start a drill at the shared lodge. Bring the listed tool to each leak. Watch both tilt and supplies.
+157|87|Silent salvage|Sit at the Signal table. Bid up to two practice tokens per lot. Compare the rig you assembled after three lots.
+158|87|Pass the expedition|Read the last sounding. Choose a heading with 1–3 and pass it on. Bring the sixth leg into port.
+159|87|Six plans|Plot three headings and seal them with Space. Save a favorite and sail it in Shipwright under Courses.
+160|87|Escape hatch|Set the valve, weight and lens at the lodge. Prove the room alone before inviting your crew to solve it.
+#Endless voyages|164,163,167|ManorView
+161|28|Another exit|After a close return, try your recorded approach at home with a different loadout. Keep your real dive safe.
+162|28|Shipwreck start|Choose a salvage shore and a repair rig. Read the shifting bar and look for a chart to widen the gates.
+163|28|Captain’s draft|Pick a fitting between legs. Steer with A and D and time the gates. Try changing the brake on the next run.
+164|28|One strange law|Set a law and visit the ring by a permit site’s south post. Try the same law on a field cast or skiff route.
+165|28|A ship’s legend|Finish a Shipwright course. Retire a crossing into a training replica and let a learner try all three gates.
+166|28|The shallows|Start the shallow run and slow near each school. Hold F to frame the feeding moments at all three gates.
+167|28|A hand of promises|Use 1–3 to combine quiet sailing, every frame and a final glide. Try a four-trip crossing with the same promise.
+168|84|Postcard bay|With Steam connected, copy a plate to a postcard. Try it in Voyages or on an empty Story or Co-op slot.
+169|36|The unfinished atlas|At the Stillwater wall, join two five-flag surveys. Visit the seam pennant and return to bind the volume.
+170|35|An answering tide|Save a proved bottle course. Revisit its stamps with a lift or escort. Keep the original as a favorite.
+#Expansion trials|171,176,180|PavilionView
+171|88|The Walking Harbor|Open a trial from the lodge or title. Try another frame on the same crossing and watch how the crew votes.
+172|88|Wild Hearts of the Deep|Try the wildlife trial as a ray, whale or cuttlefish. Revisit the bank after your first crossing.
+173|88|Above the Storm|Pick an airframe in the trial. Moor over the caldera and sample different depths beneath the vent plume.
+174|88|The City at Two Tides|Choose a resident request in the trial. Fork the timeline, then compare the same district across two tides.
+175|88|The Leviathan Within|Test a probe in the trial. Guide the calf through the chambers and compare a single ring with a paired route.
+176|88|Lantern Keepers|Trace the keeper’s three buoys. Listen to the pipes in the trial and bring the lamp back into balance.
+177|88|Saltglass Oceanarium|Choose a site in the trial. Preview a bed, adjust flow and watch the fish paths before seating visitors.
+178|88|The Breaker’s Yard|Brace the loaded beam in the trial. Compare the ballast circuit with the paddle brake on a second hull.
+179|88|Deep Current Pictures|Scout a shot in the trial. Pick a movement that follows the animal, then try another intertitle for the scene.
+180|88|The Midnight Express|Pick a service in the trial. Walk the aisle, punch the tickets and inspect support cars at a flooded stop.

@@ -57,6 +57,7 @@ namespace BelowTheSurface.Player
         {
             string key = SlotKey(slot);
             FieldAlbum.Clear(slot);
+            Fieldbook.Clear(slot);
             foreach (string suffix in new[] { ".inventory.used", ".profile.steam.host", ".inventory.steam.host",
                          ".inventory", ".inventory.cargo", ".inventory.count", ".inventory.value" })
                 PlayerPrefs.DeleteKey(key + suffix);

@@ -77,7 +77,7 @@ namespace BelowTheSurface.Multiplayer
                         {
                             r.GetPropertyBlock(nacre);
                             nacre.SetVector("_Petrel",new Vector4(bed.x,hunt.Design,bed.z,mode));
-                            r.SetPropertyBlock(nacre);
+                            SaltglassFinish.Apply(r,nacre);
                         }
                     }
                     Mimic(cephalopod,34);

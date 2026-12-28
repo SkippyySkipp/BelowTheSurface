@@ -451,7 +451,9 @@ public sealed class PassagePair : MonoBehaviour
                     !profile.Harbor.Service.paid && profile.Harbor.Service.path==0,"owner account unchanged");
                 Step("join the lodge trials",62);
                 Check((bool)Call(s,"DockAt",peers[1],peers[1]),"keeper lands at home");
-                Step("nursery belongs to the skipper",54);
+                // The first gallery view loads the tank, glass and both
+                // parent models on the guest. Keep a bounded cold-start budget.
+                Step("nursery belongs to the skipper",95);
                 skipper.RestoreMotion(bench+Vector3.right*.44f,Vector3.zero,0,1,1,null);
                 skipper.SetNetworkState(false,true,0);
                 Physics.SyncTransforms();
@@ -493,6 +495,25 @@ public sealed class PassagePair : MonoBehaviour
                 Charts(116);
                 Check(home.theatre is { mode:6, stage:0 },"captain prepares the chart comparison");
                 int proposer=card.seat;
+                Step("waiting for a withdrawn chart and a fresh seat",85);
+                while(!home.theatre.Sealed(proposer) && peers.Contains(id))yield return null;
+                var rehearsal=home.theatre;
+                string oldVisit=rehearsal.Visit(proposer);
+                Check(peers.Contains(id) && oldVisit!=null && rehearsal.marks[proposer]==0 &&
+                    !home.Snapshot(false).Contains("\"bids\""),"unrevealed plan stays off the public card");
+                int sealedAt=rehearsal.version;
+                Charts(27);
+                Check(rehearsal.version==sealedAt && rehearsal.Sealed(proposer),"owner cannot withdraw another person's envelope");
+                while(rehearsal.Sealed(proposer) && peers.Contains(id))yield return null;
+                Check(peers.Contains(id) && rehearsal.stage==0 && rehearsal.Sitting(proposer) &&
+                    rehearsal.version==sealedAt+1 && rehearsal.submitted==0,"visitor withdraws and keeps the seat");
+                while(rehearsal.Sitting(proposer) && peers.Contains(id))yield return null;
+                Check(peers.Contains(id) && rehearsal.Count==1 && rehearsal.Sitting(home.seat) &&
+                    rehearsal.version==sealedAt+3 && rehearsal.submitted==0 && rehearsal.marks[proposer]==0 &&
+                    !rehearsal.End,"closing the visitor's camera releases even a newly sealed entry");
+                while(!rehearsal.Sitting(proposer) && peers.Contains(id))yield return null;
+                Check(peers.Contains(id) && rehearsal.Visit(proposer)!=oldVisit && rehearsal.submitted==0,
+                    "a rejoined chair gets a fresh visit without the abandoned entry");
                 while(home.theatre.submitted==0 && peers.Contains(id))yield return null;
                 Check(peers.Contains(id) && home.theatre.submitted==(1<<proposer) && home.theatre.marks[proposer]==0,
                     "guest route received without revealing its headings");
@@ -504,6 +525,7 @@ public sealed class PassagePair : MonoBehaviour
                 Check(home.theatre.won && nursery.Theatre.Charted && nursery.Theatre.plans==20 &&
                     nursery.Theatre.Prediction==home.theatre.Rate(19) && !record.Theatre.Charted,
                     "captain files the guest route without overwriting a guest log");
+                Debug.Log("PAIR SIGNAL 0 chart");
                 Step("crew ready for trial");
                 void Choose(int title,int key)
                 {
@@ -596,6 +618,13 @@ public sealed class PassagePair : MonoBehaviour
                     home.pack.spurs==1 && home.pack.Service==4,"crew solved the case and rerouted to the glass works");
                 Choose(9,-1);
                 Check(home.pack==null && !home.offshoreMarket && (record.campaigns?.Length!=10 || record.campaigns[9] is not {Sane:true}),"trial leaves no guest campaign");
+                Step("disconnect with a pending salvage envelope",45);
+                yield return new WaitForSecondsRealtime(.52f);
+                Call(s,"Order",119,110,4,home.theatre.version,null);
+                Check(home.theatre is {mode:4,stage:0} && home.theatre.Count==1,"new practice auction at the lodge");
+                while(!home.theatre.Sealed(proposer) && peers.Contains(id))yield return null;
+                Check(peers.Contains(id) && home.theatre.step==0 && home.theatre.tokens[proposer]==6 &&
+                    home.theatre.equipment[proposer]==0,"a submitted but unrevealed bid spends nothing");
             }
             if(visit==5)
             {
@@ -735,6 +764,17 @@ public sealed class PassagePair : MonoBehaviour
                 tankStop=false;
             }
             while(peers.Contains(id))yield return null;
+            if(visit==4)
+            {
+                Step("removing the disconnected bidder");
+                var board=((CoopSession.Berth)((IDictionary)Get(s,"berths"))[1]).theatre;
+                int vacant=(int)Get(peer,"Seat");
+                while(board.Sitting(vacant))yield return null;
+                Check(board.mode==4 && !board.End && board.Count==1 && board.submitted==0 && board.step==0 &&
+                    board.tokens[vacant]==6 && board.equipment[vacant]==0 && board.Visit(vacant)==null &&
+                    profile.Harbor.Theatre.plans==20,"disconnect retracts the pending bid and keeps the earlier winning chart");
+                Debug.Log("PAIR SIGNAL 0 disconnect");
+            }
             if(visit==3)
             {
                 yield return null;
@@ -984,9 +1024,12 @@ public sealed class PassagePair : MonoBehaviour
             var nurseryMenu=(VisualElement)Get(s,"ledger");
             Check(nurseryMenu.Query<Label>().ToList().Any(label=>label.text!=null && label.text.Contains("Host nursery")),
                 "host nursery available on guest lab tab");
-            Step("guest looks at both parents");
+            Step("guest looks at both parents",85);
+            float galleryStart=Time.realtimeSinceStartup;
             Call(s,"InspectPool",1,2);
+            Debug.Log($"PAIR gallery setup {Time.realtimeSinceStartup-galleryStart:F2}s");
             yield return new WaitForSecondsRealtime(.47f);
+            Debug.Log($"PAIR gallery first frames {Time.realtimeSinceStartup-galleryStart:F2}s");
             Check((int)Get(s,"observing")==2 && ((Transform[])Get(s,"pairModels")).All(t=>t && t.gameObject.activeInHierarchy),
                 "guest sees both parents in the captain's tank");
             Step("visitor cannot claim the fry");
@@ -999,14 +1042,50 @@ public sealed class PassagePair : MonoBehaviour
             yield return new WaitForSecondsRealtime(.39f);
             Check((int)Get(s,"observing")!=2 && Mine.kept.Count==stock && House().book.Lab.hatched==1,"owner collection closes guest inspection");
             Call(s,"CloseLedger");
-            Step("a sealed route from the visitor",45);
+            Step("a sealed route from the visitor",75);
             while(House()?.theatre is not {mode:6})yield return null;
-            void Submit(int value)=>Call(s,"Send",new CoopInput{type="harbor",slot=119,specimen=value,
-                aquarium=6,revision=House().theatre.version});
             int guestSeat=Own().seat;
+            void Submit(int value,string visitStamp=null)
+            {
+                var table=House().theatre;
+                Call(s,"Order",119,value,table.mode,table.version,visitStamp??table.Visit(guestSeat));
+            }
             Submit(28);
             while(!House().theatre.Sitting(guestSeat))yield return null;
             Check(House().theatre.Count==2 && House().theatre.stage==0,"visitor shares the table before either vote");
+            string priorVisit=House().theatre.Visit(guestSeat);
+            yield return new WaitForSecondsRealtime(.41f);
+            Submit(26);
+            while(!House().theatre.Sealed(guestSeat))yield return null;
+            Check(House().theatre.marks.All(x=>x==0) && House().theatre.stage==0 && !Mine.Theatre.Charted,
+                "a pending envelope exposes only the seal on the replica");
+            yield return new WaitForSecondsRealtime(.58f);
+            Submit(27);
+            while(House().theatre.Sealed(guestSeat))yield return null;
+            Check(House().theatre.Sitting(guestSeat) && House().theatre.stage==0,"take back the first route");
+            yield return new WaitForSecondsRealtime(.41f);
+            Submit(14);
+            while(!House().theatre.Sealed(guestSeat))yield return null;
+            float chartStart=Time.realtimeSinceStartup;
+            Call(s,"OpenChapter",8,0);
+            Call(s,"OpenTable");
+            Debug.Log($"PAIR chart setup {Time.realtimeSinceStartup-chartStart:F2}s");
+            Check(Get(s,"theatreView")!=null,"guest opens the actual chart camera");
+            Call(s,"CloseLedger");
+            while(House().theatre.Sitting(guestSeat))yield return null;
+            Check(Get(s,"theatreView")==null && House().theatre.submitted==0 && !House().theatre.End,
+                "closing the ledger removes both the camera and the private entry");
+            yield return new WaitForSecondsRealtime(.49f);
+            Submit(28);
+            while(!House().theatre.Sitting(guestSeat))yield return null;
+            var secondSeat=House().theatre;
+            Check(secondSeat.Visit(guestSeat)!=priorVisit && secondSeat.submitted==0,"fresh visit to the same chair");
+            // Use the current board revision but the old visit, as if an
+            // earlier exit retry had arrived after the guest sat down again.
+            Submit(-2,priorVisit);
+            yield return new WaitForSecondsRealtime(.44f);
+            Check(House().theatre.Sitting(guestSeat) && House().theatre.version==secondSeat.version,
+                "late exit cannot remove a new visit");
             yield return new WaitForSecondsRealtime(.41f);
             Submit(19);
             while(!House().theatre.won)yield return null;
@@ -1014,6 +1093,7 @@ public sealed class PassagePair : MonoBehaviour
             Check(ballot.choice==19 && ballot.marks[guestSeat]==19 && ballot.marks[ballot.starter]==7 &&
                 ballot.score==ballot.Rate(19),"guest sees the captain select the right channel and fuel forecast");
             Check(!Mine.Theatre.Charted && !House().book.Theatre.Charted,"visitor retains a private log and only sees the shared result");
+            Debug.Log("PAIR SIGNAL 4 chart");
             Step("steering from the guest desk",48);
             while(House()?.pack is not {game:2,SkyReady:true})yield return null;
             var rigged=House().pack;
@@ -1183,10 +1263,29 @@ public sealed class PassagePair : MonoBehaviour
             }
             while(House().pack!=null)yield return null;
             Check((Mine.campaigns?.Length!=10 || Mine.campaigns[9] is not {Sane:true}) && Mine.returnComputer,"no host campaign on guest");
+            Step("sealing a bid before disconnect");
+            while(House()?.theatre is not {mode:4})yield return null;
+            Submit(28);
+            while(!House().theatre.Sitting(guestSeat))yield return null;
+            yield return new WaitForSecondsRealtime(.43f);
+            Submit(2);
+            while(!House().theatre.Sealed(guestSeat))yield return null;
+            var lot=House().theatre;
+            Check(lot.submitted==1<<guestSeat && lot.step==0 && lot.tokens.All(x=>x==6) && lot.equipment.All(x=>x==0),
+                "sealed bid arrives on both machines without awarding a part or charging practice tokens");
+            Debug.Log("PAIR SIGNAL 4 sealed");
+            yield return new WaitForSecondsRealtime(.49f);
         }
         if(Stage==5)
         {
             Step("using the detector after returning");
+            int returningSeat=((CoopSession.Berth)Get(s,"OwnBerth")).seat;
+            var auction=captainCard.theatre;
+            Check(auction is {mode:4,stage:0,step:0,submitted:0} && auction.Count==1 &&
+                auction.Sitting(captainCard.seat) && !auction.Sitting(returningSeat) && auction.Visit(returningSeat)==null &&
+                auction.tokens[returningSeat]==6 && auction.equipment[returningSeat]==0 && !Mine.Theatre.Charted,
+                "reconnecting on the same account never inherits the abandoned chair or another owner's chart");
+            Debug.Log("PAIR SIGNAL 5 clean");
             Check(!Mine.coil && Mine.returnComputer,"Fitted computer, stowed coil");
             Check(Mine.Service.paid && Mine.Service.path==2 && (Mine.Service.claimed&8)!=0,
                 "guest receipt and chosen specialty restored");

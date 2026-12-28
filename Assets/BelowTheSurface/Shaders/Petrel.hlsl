@@ -46,6 +46,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
 {
     localGlow=0;
     float3 q=ws-_Petrel.xyz;
+#if defined(BTS_VISTAS)
     if(_Petrel.w==60)
     {
         // Cross-bedded silt, with a cool wash behind the set. The low relief
@@ -198,14 +199,23 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half grain=PetrelSalt(section*95);
         half layer=PetrelSalt(section*float2(3,34));
         half edge=smoothstep(.644,.859,layer);
-        half moss=saturate(n.y*1.631+.78*fold+.223*p.y-.92);
-        half3 stone=lerp(half3(.034,.046,.065),half3(.213,.171,.142),.66*fold+.27*grain);
-        stone+=half3(.133,.112,.091)*edge;
-        stone=lerp(stone,half3(.051,.146,.079)*(.43+.72*grain),moss);
-        stone=lerp(stone,half3(.347,.31,.213),id==10?.67:.0);
+        // Wet volcanic stone, a storm wrack line and salt-tolerant lichens.
+        // Keep the strata broad enough to read from a moving airship.
+        half scatter=PetrelSalt(p.xz*.934+p.y*float2(.48,.16));
+        half ledge=saturate(n.y*1.23+.42*fold+.75*scatter+.149*p.y-.83);
+        half moss=ledge*smoothstep(-2.94,-.32,p.y+scatter*.89);
+        half3 stone=lerp(half3(.027,.046,.064),half3(.183,.152,.133),.61*fold+.27*grain);
+        stone+=half3(.074,.071,.062)*edge*saturate(1.4*scatter);
+        half3 turf=lerp(half3(.018,.085,.067),half3(.147,.236,.073),saturate(scatter+grain*.29-.15));
+        stone=lerp(stone,turf,moss);
+        stone=lerp(stone,half3(.287,.246,.164),id==10?.63:.0);
         half sun=saturate(dot(n,keyDir));
-        half wet=1-smoothstep(-.14,.24,p.y+.146*fold);
-        return stone*(.38+1.11*sun)*(.57+.49*wear.r+.23*layer)*(1-.36*wet);
+        float distanceToWater=p.y+(length(p.xz)>4?3.45:0)+.113*fold;
+        half wet=1-smoothstep(.016,.85,distanceToWater);
+        half salt=1-smoothstep(.01,.18,abs(distanceToWater-.24));
+        stone=lerp(stone,half3(.033,.102,.102),wet*.57);
+        stone+=half3(.133,.152,.138)*salt*grain;
+        return stone*(.44+1.04*sun)*(.62+.39*wear.r+.19*layer)*lerp(.62,1,saturate(ao+.21))*(1-.26*wet);
     }
     if(_Petrel.w==42)
     {
@@ -242,6 +252,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         float gleam=pow(saturate(dot(n,SafeNormalize(view+keyDir))),41);
         return wall*(.33+.49*ao+.29*stria)*finish.r+rim*half3(.103,.054,.072)+.241*gleam;
     }
+#elif defined(BTS_NATURAL)
     if(_Petrel.w==38 && (id==2 || id==6))
     {
         half3 wear=CastWear(ws,n);
@@ -395,6 +406,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         return color*(.238+.16*ao+.143*scale+.117*wear.r+.49*saturate(dot(n,keyDir)))+.027*lit+
                half3(.192,.202,.177)*shine+.073*pow(1-saturate(dot(view,n)),2);
     }
+#elif defined(BTS_CASTINGS)
     if(_Petrel.w==26)
     {
         float grid=smoothstep(.43,.498,abs(frac(ws.y*9)-.5));
@@ -542,6 +554,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         }
         return (.23+.61*ao+.27*n.y+.26*stipple)*tone*(.63+.48*ridges.r)+.154*lit+reflection+glint*.24;
     }
+#else
     if(_Petrel.w==15)
     {
         half3 wear=CastWear(ws,n);
@@ -656,6 +669,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half3 haze=glass*(.68+.37*grain+.19*tooth+.38*n.y)+edge*half3(.21,.39,.47);
         return haze*(.62+.39*ao)+glint*half3(.33,.32,.251)+half3(.14,.131,.098)*pow(tooth,4);
     }
+#endif
     if(_Petrel.w>2.5)q=TransformWorldToObject(ws)+float3(0,1,-2.3);
     float3 local=TransformWorldToObject(ws);
     half3 result=lit*half3(.56,.72,.77);

@@ -9,9 +9,9 @@ This is the internal playtest list for Austin and Jimmy. It contains spoilers. T
 - **Saves.** Compare a fresh Story slot, an upgraded old save copy, Cooperative, Competitive and supported older modes. Check crash recovery, migration, duplicate claims, ownership transfers and a cold restart. Keep slot deletion separate from permanent collections. Check backup and restore on a different PC.
 - **Multiplayer.** Test on two computers and separate Steam accounts. Repeat important routes with the roles reversed, six divers and independent boats. Check invitations, delayed packets, jitter, loss, simultaneous actions, late joins, players leaving during a claim or rescue, reconnect and server compatibility. Local loopback covers part of this work.
 - **Endless mode.** Combine weather, locations, constraints and consequences across several voyages. Check solvability with the available air, equipment and players. Confirm rerolls, exact replay, saved edits, quiet play and repeating a favorite after a restart. Observe whether players choose another trip without a bonus reward. Revise activities that feel repetitive.
-- **Paint shop.** Inspect all 25 motifs, four seals and ten palettes in motion on all 23 hulls. All 23,000 bindings and static shop previews passed automated checks. Most combinations still need visual review in the water. Check UV seams, trim, sails, lighting, distance changes and guest appearance. Balance Keelmark drops, duplicate handling, prices, odds and time to earn by playing ordinary quests.
+- **Paint shop.** Inspect all 25 motifs, four seals and ten palettes in motion on all 23 hulls. All 23,000 bindings, static previews and two sampled poses per moving preview passed automated checks. Representative shots cover every hull in three lights. Most combinations still need visual review on the water. Check UV seams, trim, sails, lighting, distance changes and guest appearance. Balance Keelmark drops, duplicate handling, prices, odds and time to earn by playing ordinary quests.
 - **Permanent purchases.** The seven proposed packs remain disabled. Complete the authorized platform setup, trusted grant verification and cross-device restoration before live sales. Test cancellations, retries, refunds, invalid receipts, missing connectivity, restoring after deletion and separating accounts. Recheck the displayed odds, prices and spending controls before release.
-- **Expansion access.** The ten local careers now have six stops each. Extend the playable regions and encounters to the scale in the brief. Verify real base game and expansion IDs, purchases, owner hosting, guest participation, campaign starts, saves, offline fallback, loss of access and restoration. The previews use local tests. No live sale or release is authorized by this list.
+- **Expansion access.** The ten local careers each have six stops and three district maps. Their separate three-stop trials include a temporary first-district practice crossing on the title screen. Extend the playable regions and encounters to the scale in the brief. Verify real base game and expansion IDs, purchases, owner hosting, guest participation, campaign starts, saves, offline fallback, loss of access and restoration. The previews use local tests. No live sale or release is authorized by this list.
 - **Community objectives.** Keep the crew board working offline. A global service is optional and requires a configured trusted backend for contributions and reward claims. Check online and offline labels and recovery when a service drops out.
 - **Story audio.** All 79 Story cues still need approved human performances, comprising 69 Dad cues and 10 Son cues. Obtain cleared takes, edit and import them, fit the scenes, review animation and caption timing, mix against ambience, and test hints, skip, radio replay, pause, loading, missing clips and exit to other modes. Preserve text fallback and separate voice chat.
 - **Performance.** Measure CPU, GPU, memory, allocations, streaming, shader compilation, physics, network use, audio and frame times on target PCs and server. Repeat a busy harbor, ice storm, migration, wreck, cave, submarine, crowded menu and remote observer. Check occlusion from moving cameras, low quality, screen edges and photo mode. Inspect repeated entry and exit for leaks.
@@ -26,7 +26,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **1 · Underwater Air Pockets** — Verify pressure rules, latency and the guest’s waterline on opposite sides of an air pocket.
 - **5 · Shipwreck Safes** — Check Steam and other shipwreck layouts.
 - **8 · Secret Cave Entrances** — Join a crew after they enter the hidden passage. Check the lamp, clues, air and exit on the new client.
-- **37 · Diving Computer** — Compare predicted and actual return air on longer routes. Include a loaded swimmer, a buddy and blocked passages.
+- **37 · Diving Computer** — Compare predicted and actual return air on longer routes, including a retrace as the current changes. Include a loaded swimmer, a buddy and blocked passages.
 - **38 · Blueprint Discoveries** — Trace, fit, restart and equip the same plan on two PCs. Confirm that each diver keeps their own unlocks.
 - **45 · Midnight Migration** — Check late guest, cold arrival time and more hulls.
 
@@ -45,7 +45,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 ### C · Homes and harbor (10)
 
 - **25 · Personal Museum** — Check all upgraded layouts and guest views.
-- **26 · Functional Refrigerator** — Inspect on remote crews.
+- **26 · Functional Refrigerator** — Inspect the icebox on remote crews after moving chilled stock.
 - **27 · Outdoor Fishing Pond** — Verify upgraded placement.
 - **28 · House Pets** — Check interaction and keyboard focus on remote client.
 - **29 · Harbor Restaurant** — Complete a full counter service with two cooks. Check the timer, displayed estimate and the stock left after delivery.
@@ -139,7 +139,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 
 ### 12 · Building and engineering (10)
 
-- **91 · Sink Your Own Shipwreck** — Walk every roll and gap after flooding. Check the floating phase and recovery if another diver occupies a bay.
+- **91 · Sink Your Own Shipwreck** — Compare visitor and server position across every roll and gap after flooding. Check the floating phase and recovery if another diver occupies a bay.
 - **92 · The Current Workshop** — Verify at low graphics settings.
 - **93 · The Underwater Cable Railway** — Test sustained play and network delay.
 - **94 · Machines That Work Both Ways** — Test the clutch, loaded wheel and shutter under live latency. Review how reversing the current affects the mechanism.
@@ -233,7 +233,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **161 · The Dive You Almost Made** — Gather natural low-air returns. Replay the alternative route and verify that ordinary inventory and records stay intact.
 - **162 · Shipwreck Start** — Review camera and navigation with new players.
 - **163 · The Captain’s Draft** — Balance the sailing draft across long runs. Verify the rescue and retries on each controller layout.
-- **164 · A World With One Strange Law** — Test a saved law across voyages and independent visitors. Try the permit instrument, school, wreck and field cast together. Continue testing possible uses outside those activities.
+- **164 · A World With One Strange Law** — Test a saved law across voyages and independent visitors, including Kelp arch studies and wake fishing. Try the permit instrument, school, wreck and field cast together. Continue testing possible uses outside those activities.
 - **165 · Retire A Boat Into Legend** — Visit a Steam host’s retired boat. Complete the training run and check that the replica gives no duplicate ownership.
 - **166 · The Shallow-Water Endgame** — Check visibility across water quality settings.
 - **167 · The Hand You Deal Yourself** — Check rule combinations against late-game hulls and remote crews, including a failed gate and a completed rescue.

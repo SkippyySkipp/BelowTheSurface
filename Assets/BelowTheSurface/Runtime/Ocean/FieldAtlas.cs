@@ -27,6 +27,9 @@ namespace BelowTheSurface.Ocean
         public Vector3 target;
         public int[] depths;
         public int cover,previous;
+        // Two closed folios. Ten decimetre readings, both sweeps and their
+        // original world number. No map pixels or object references travel.
+        public int[] recentInk,olderInk;
         internal bool Started=>world!=0;
         internal bool Active=>Started && readings<Steps*(second==0?1:2);
         internal bool Joined=>Started && readings==Steps*2;
@@ -126,6 +129,13 @@ namespace BelowTheSurface.Ocean
             if(!Started || bind && (!witnessed || !Joined))return false;
             if(bind)
             {
+                if(!seam || bow is <0 or >2 || second is <1 or >3 || !PortsFit(first,middle,last) ||
+                    !DepthsFit(depths,Steps*2))return false;
+                olderInk=recentInk;
+                recentInk=new int[Steps*2+2];
+                Array.Copy(depths,recentInk,Steps*2);
+                recentInk[Steps*2]=bow+3*(second-1);
+                recentInk[Steps*2+1]=world;
                 if(bound<int.MaxValue)bound++;
                 previous=cover;
                 cover=(100*first+10*middle+last)*100+Layer(0)*10+Layer(Steps);
@@ -136,7 +146,45 @@ namespace BelowTheSurface.Ocean
             depths=null;
             return true;
         }
-        internal static string Title(int value)=>value==0?"Unbound":Ports[value/10000%10]+"  /  "+Ports[value/1000%10]+"  /  "+Ports[value/100%10];
+        static bool DepthsFit(int[] ink,int expected)
+        {
+            if(ink==null || ink.Length!=expected)return false;
+            for(int i=0;i<Steps*2;i++)if(ink[i] is <1 or >9999)return false;
+            return true;
+        }
+        static bool PortsFit(int a,int b,int c)=>(uint)a<6 && (uint)b<6 && (uint)c<6 && a!=b && a!=c && b!=c;
+        static bool CoverFits(int title)=>title is >0 and <60000 && title%10<3 && title/10%10<3 &&
+            PortsFit(title/10000,title/1000%10,title/100%10);
+        internal static string Title(int value)=>!CoverFits(value)?"Unbound":Ports[value/10000]+"  /  "+Ports[value/1000%10]+"  /  "+Ports[value/100%10];
+        internal FieldAtlas Volume(bool previousBook)
+        {
+            int title=previousBook?previous:cover;
+            var ink=previousBook?olderInk:recentInk;
+            if(!CoverFits(title) || !DepthsFit(ink,Steps*2+2) ||
+                (uint)ink[Steps*2]>8 || ink[Steps*2+1]==0)return null;
+            // A page is a detached read-only view. Never replace a live
+            // survey's target, pin or partial sheet when reading a volume.
+            var page=new FieldAtlas
+            {
+                world=ink[Steps*2+1],first=title/10000,middle=title/1000%10,last=title/100%10,
+                bow=ink[Steps*2]%3,second=1+ink[Steps*2]/3,seam=true,witnessed=true,
+                cover=title,readings=Steps*2,depths=new int[Steps*2]
+            };
+            Array.Copy(ink,page.depths,Steps*2);
+            int left=page.Layer(0),right=page.Layer(Steps);
+            if(left*10+right!=title%100)return null;
+            page.plate=(left+right+page.middle)%3;
+            return page;
+        }
+        internal string Profile
+        {
+            get
+            {
+                int shallow=9999,deep=0;
+                foreach(int depth in depths){shallow=Math.Min(shallow,depth);deep=Math.Max(deep,depth);}
+                return Beds[plate]+$"   ·   {shallow*.1f:0.0}–{deep*.1f:0.0} m";
+            }
+        }
     }
 }
 

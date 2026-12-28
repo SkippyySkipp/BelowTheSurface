@@ -167,7 +167,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(game==0)Stride(run,dt);else UpdateSet(run,dt);
             }
-            internal void Dispose(){DisposeSet();RemoveWatchPart(horizon);if(sky)Destroy(sky);}
+            internal void Dispose(){LeaveDistrict();DisposeSet();RemoveWatchPart(horizon);if(sky)Destroy(sky);}
         }
         static Material StudioSky(Camera lens,float water)
         {

@@ -3275,7 +3275,8 @@ public class FleetCheck : MonoBehaviour
                 int gold=scan.Count(c=>c.r>171 && c.r>c.g*1.18f && c.b<c.g*.76f);
                 Check(returns>scan.Length*.012f && gold>60,"sonar terrain "+returns+" and specimen "+gold);
             }
-            if(file is "VistaLunarCatch" or "VistaLunarDeep" or "VistaOrdinaryCatch" or "VistaLunarFace" or "VistaLunarFlank")
+            if(file is "VistaLunarCatch" or "VistaLunarDeep" or "VistaOrdinaryCatch" or "VistaLunarFace" or "VistaLunarFlank"
+                or "VistaLunarIce" or "VistaLunarIceDeep")
             {
                 // Test the rendered fish too. A mask imported from the wrong
                 // channel binds successfully but produces no luminous marks.
@@ -3606,6 +3607,18 @@ public class FleetCheck : MonoBehaviour
                                 hull.InverseTransformPoint(at),43);
                             waterScene.SolarOffset=shift-waterScene.WaveTime;
                         }
+                        // Exercise both catch flags together on every seed. Waiting
+                        // for a natural lunar event can miss its winter overlap.
+                        var frost=new MaterialPropertyBlock();
+                        foreach(var skin in display.GetComponentsInChildren<Renderer>())
+                        {
+                            skin.GetPropertyBlock(frost);
+                            frost.SetVector("_PelagicWeather",new Vector4(1,0,0,1));
+                            skin.SetPropertyBlock(frost);
+                            frost.Clear();
+                        }
+                        Picture(deep?"VistaLunarIceDeep":"VistaLunarIce",hull.InverseTransformPoint(at-Vector3.forward*2.13f),
+                            hull.InverseTransformPoint(at),43);
                         display.SetActive(false);
                         Destroy(display);
                     }

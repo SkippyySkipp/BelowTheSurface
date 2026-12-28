@@ -132,7 +132,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 part.GetPropertyBlock(paint);
                 paint.SetVector("_Petrel",new Vector4(0,0,0,mode));
-                part.SetPropertyBlock(paint);
+                SaltglassFinish.Apply(part,paint);
             }
         }
         RimStudy weave;

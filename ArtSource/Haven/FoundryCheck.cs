@@ -36,17 +36,22 @@ public static class FoundryCheck
             {
                 string[] modes=File.ReadAllText(path).Contains("multi_compile_fog")?
                     new[]{"","FOG_LINEAR","FOG_EXP","FOG_EXP2"}:new[]{""};
+                string[] families=shader.name=="BelowTheSurface/Saltglass"?
+                    new[]{"","BTS_CASTINGS","BTS_NATURAL","BTS_VISTAS"}:new[]{""};
+                foreach(string family in families)
                 foreach(string mode in modes)
                 {
+                    if(family.Length>0)material.EnableKeyword(family);
                     if(mode.Length>0)material.EnableKeyword(mode);
                     for(int i=0;i<material.passCount;i++)
                     {
                         ShaderUtil.CompilePass(material,i,true);
                         Require(ShaderUtil.IsPassCompiled(material,i) && !ShaderUtil.ShaderHasError(shader),
-                            path+" "+mode+" pass "+i);
+                            path+" "+family+" "+mode+" pass "+i);
                         variants++;
                     }
                     if(mode.Length>0)material.DisableKeyword(mode);
+                    if(family.Length>0)material.DisableKeyword(family);
                 }
                 Require(material.passCount>0 && shader.isSupported,path+" unavailable");
                 shaders++;

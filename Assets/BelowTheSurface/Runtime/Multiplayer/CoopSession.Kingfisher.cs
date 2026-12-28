@@ -170,7 +170,7 @@ namespace BelowTheSurface.Multiplayer
                         {
                             var props=new MaterialPropertyBlock();
                             mesh.GetPropertyBlock(props);
-                            props.SetVector("_Petrel",new Vector4(0,0,0,26));mesh.SetPropertyBlock(props);
+                            props.SetVector("_Petrel",new Vector4(0,0,0,26));SaltglassFinish.Apply(mesh,props);
                         }
                     }
                 }

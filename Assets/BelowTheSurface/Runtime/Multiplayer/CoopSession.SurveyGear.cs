@@ -22,10 +22,17 @@ namespace BelowTheSurface.Multiplayer
             !d.Motor.Hooked && !Boats.DivingBell.Sheltered(d.Motor.View.position);
 
         bool CacheFloor(Diver d,out Vector3 spot)=>SandyBottom(d,out spot,true);
+        // The bottle has a 20 cm foot and two guard rails up to 54 cm.
+        // A capsule alone tapers away at the foot and misses low hull lips.
+        internal static bool CacheRoom(Vector3 basePoint)=>float.IsFinite(basePoint.sqrMagnitude) &&
+            !Physics.CheckBox(basePoint+Vector3.up*.287f,new Vector3(.202f,.282f,.202f),
+                Quaternion.identity,BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore);
+        static bool CacheHands(Diver d)=>!d.Motor.RaftSeat && !d.Motor.ChamberLine && !d.Motor.LifeVest &&
+            !d.Motor.Pulling && !d.Motor.HaulingRam && !d.Motor.Seating && !d.Vitals.UnlimitedOxygen && !d.Vitals.GodMode;
         bool SandyBottom(Diver d,out Vector3 spot,bool reserve)
         {
             spot=default;
-            if(!ReserveDiver(d) || reserve && (d.Vitals.UnlimitedOxygen || d.Vitals.GodMode || d.Vitals.Oxygen<CacheFill+LeaveAir))return false;
+            if(!ReserveDiver(d) || reserve && (!CacheHands(d) || !float.IsFinite(d.Vitals.Oxygen) || d.Vitals.Oxygen<CacheFill+LeaveAir))return false;
             var eye=d.Motor.View;
             var ray=eye.forward;
             if(ray.y>-.38f)return false;
@@ -41,10 +48,11 @@ namespace BelowTheSurface.Multiplayer
                     Boats.DivingBell.Sheltered(p) || OceanRenderer.Pocket(p)>0 || OnIsland(p) ||
                     school.Obstructed(eye,p+Vector3.up*.18f-eye.position))return false;
                 if(Physics.CheckCapsule(p+Vector3.up*.26f,p+Vector3.up*.45f,.219f,BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))return false;
-                for(int i=0;i<4;i++)
+                if(reserve && !CacheRoom(p))return false;
+                for(int i=0;i<(reserve?8:4);i++)
                 {
-                    float adjacent=Seafloor.Height(p+Quaternion.Euler(0,i*90,0)*Vector3.forward*.22f);
-                    if(Mathf.Abs(height-adjacent)>.066f)return false;
+                    float adjacent=Seafloor.Height(p+Quaternion.Euler(0,i*(reserve?45:90),0)*Vector3.forward*.22f);
+                    if(!float.IsFinite(adjacent) || Mathf.Abs(height-adjacent)>.066f)return false;
                 }
                 foreach(var berth in berths.Values)
                     if(berth.reserve>0 && (berth.container-p).sqrMagnitude<1.55f)return false;
@@ -54,17 +62,37 @@ namespace BelowTheSurface.Multiplayer
             return false;
         }
 
+        internal static float CachePortion(float stock,float oxygen,float capacity)
+        {
+            if(!float.IsFinite(stock+oxygen+capacity) || stock<=0 || stock>CacheFill || oxygen<0 || oxygen>=capacity)return 0;
+            return Mathf.Min(CacheSip,Mathf.Min(stock,capacity-oxygen));
+        }
+
+        bool CanShareReserve(Diver d,Berth source)
+        {
+            if(source.reserve<=0 || source.reserve>CacheFill || !float.IsFinite(source.reserve+source.container.sqrMagnitude))return false;
+            // Client replicas can be outside avatar streaming range. The host
+            // always checks the live owner and vessel again before any draw.
+            if(school.Replica)return true;
+            return d.Profile.Boat && peers.TryGetValue(source.id,out var keeper) && keeper.Harbor.arrived &&
+                keeper.Harbor.card==source && keeper.Diver.Profile.Boat==d.Profile.Boat;
+        }
+
         Berth CanisterTarget(Diver d)
         {
-            if(Race || !ReserveDiver(d))return null;
+            if(Race || !ReserveDiver(d) || !CacheHands(d))return null;
             var eye=d.Motor.View;
+            float nearest=float.PositiveInfinity;
+            Berth selected=null;
             foreach(var b in berths.Values)
             {
-                if(b.reserve<=0)continue;
+                if(!CanShareReserve(d,b))continue;
                 var tap=b.container+Vector3.up*.397f;
-                if(Aimed(eye,tap,2.4f,.977f) && !school.Obstructed(eye,tap-eye.position))return b;
+                var delta=tap-eye.position;
+                if(delta.sqrMagnitude>=nearest || !Aimed(eye,tap,2.4f,.977f) || school.Obstructed(eye,delta))continue;
+                selected=b;nearest=delta.sqrMagnitude;
             }
-            return null;
+            return selected;
         }
 
         void UseReserve(int id,Peer peer,CoopInput input)
@@ -72,7 +100,9 @@ namespace BelowTheSurface.Multiplayer
             var d=peer.Diver;
             var vit=d.Vitals;
             var b=peer.Harbor.card;
-            if(Race || !peer.Harbor.arrived || !ReserveDiver(d) || Time.unscaledTime<peer.NextDiveAction)return;
+            if(Race || !peer.Harbor.arrived || b.id!=id || !peers.TryGetValue(id,out var actor) || actor!=peer ||
+                !berths.TryGetValue(id,out var live) || live!=b || b.book==null || b.book!=d.Profile.Harbor ||
+                !d.Profile.Boat || !ReserveDiver(d) || !CacheHands(d) || Time.unscaledTime<peer.NextDiveAction)return;
             if(input.slot==0)
             {
                 if(!b.staging || b.reserve>0 || !b.book.returnComputer || b.canRevision!=input.revision ||
@@ -87,8 +117,8 @@ namespace BelowTheSurface.Multiplayer
             {
                 var source=CanisterTarget(d);
                 if(source==null || source.id!=input.slot || source.canRevision!=input.revision)return;
-                float draw=Mathf.Min(CacheSip,Mathf.Min(source.reserve,vit.MaximumOxygen-vit.Oxygen));
-                if(draw<.001f || !vit.RestoreOxygen(draw))return;
+                float draw=CachePortion(source.reserve,vit.Oxygen,vit.MaximumOxygen);
+                if(draw<=0 || !vit.RestoreOxygen(draw))return;
                 source.reserve=Mathf.Max(0,source.reserve-draw);
                 source.canRevision++;
                 Tell(id,$"+{draw:0.#} air    /    {source.reserve:0.#} left in cache",null);
@@ -100,14 +130,15 @@ namespace BelowTheSurface.Multiplayer
 
         string ReservePrompt(bool pressed)
         {
-            if(Race || OwnBerth==null || !ReserveDiver(local))return null;
+            if(Race || OwnBerth==null || !ReserveDiver(local) || !CacheHands(local))return null;
             var cache=CanisterTarget(local);
             var key=local.Interaction.InteractKey;
             string prompt;
             if(cache!=null)
             {
                 if(local.Vitals.Oxygen>=local.Vitals.MaximumOxygen-.001f)return $"Tank full   /   Cache {cache.reserve:0.#}";
-                prompt=$"[{key}] Draw up to {Mathf.Min(CacheSip,cache.reserve):0.#} air   ·   Cache {cache.reserve:0.#}";
+                float draw=CachePortion(cache.reserve,local.Vitals.Oxygen,local.Vitals.MaximumOxygen);
+                prompt=$"[{key}] Draw {draw:0.#} air   ·   Cache {cache.reserve:0.#}";
             }
             else
             {
@@ -127,11 +158,21 @@ namespace BelowTheSurface.Multiplayer
 
         string CacheReading()
         {
-            if(!Diving(local))return null;
+            if(Race || !ReserveDiver(local) || !CacheHands(local))return null;
+            var eye=local.Motor.View;
+            bool urgent=local.Vitals.OxygenNormalized<=.35f;
+            float nearest=urgent?4*4:16*16;
+            Berth found=null;
             foreach(var b in berths.Values)
-                if(b.reserve>0 && (b.container-local.Body.position).sqrMagnitude<16*16)
-                    return $"Cache {b.reserve:0.#}   ·   "+Bearing(local.Motor.View,b.container);
-            return null;
+            {
+                if(!CanShareReserve(local,b))continue;
+                var delta=b.container+Vector3.up*.397f-eye.position;
+                if(delta.sqrMagnitude>=nearest || urgent && school.Obstructed(eye,delta))continue;
+                nearest=delta.sqrMagnitude;found=b;
+            }
+            if(found==null)return null;
+            string direction=Bearing(eye,found.container+Vector3.up*.397f);
+            return urgent?"Cache "+direction:$"Cache {found.reserve:0.#}   ·   {direction}";
         }
 
         void ShowReserves()

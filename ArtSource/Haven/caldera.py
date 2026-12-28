@@ -8,46 +8,93 @@ def radial(a):
 def ridge(a):
     return .338+.092*sin(5*a)+.127*sin(2*a)*cos(9*a)+.241*sin(3*a)**2+1.256*abs(sin(a))**4*(.61+.39*sin(7*a))
 
+def shoreline(a):
+    # Two old lava deltas with a narrow windward cleft between them.
+    # All offsets disappear before the landing shelf or freshwater lip.
+    arm=lambda bearing,width: max(0,1-abs(2*sin(.5*(a-bearing)))/width)**1.36
+    return (.18+.42*sin(a*3+.72)+.21*sin(a*7-1.28)+.105*cos(a*13)
+            +1.62*arm(-1.1,.77)+.94*arm(2.63,.52)-.56*arm(.38,.31))
+
+def basalt(p,u,length,width,height,lean,code):
+    # The joints of one flow retreat together. Break each shelf along a
+    # dipping plane, keeping the upwind shoulder and a narrow exfoliation rim.
+    side=Z.cross(u)
+    phase=random.random()*tau
+    steps=random.randint(8,11)
+    outline=[]
+    for j in range(steps):
+        a=tau*(j+random.uniform(-.12,.12))/steps
+        scale=1+.09*cos(3*a+phase)+.06*sin(a*5-phase)
+        outline.append((cos(a)*scale,sin(a)*scale))
+    rings=[]
+    for z,s in ((-.24,.88),(.08,1),(.58,.94),(.78,.91),(.92,.808),(1,.612)):
+        row=[]
+        for x,y in outline:
+            q=(x*.084+y*.068*cos(phase))*max(0,z)
+            row.append(p+u*(length*(x*s+lean*z))+side*(width*(y*s+.09*sin(phase)*z))
+                       +Z*height*(z-q))
+        rings.append(row)
+    sweep(rings,code,False,True)
+
 def crater():
-    # Sections descend all the way to the pumice beach below sea level.
-    # The continuous inner lip retains water even between the radial spurs.
+    # The lee side slopes towards two headlands, the opposite side shows
+    # broken columnar basalt. The lower apron crosses sea level at -3.45.
     count=160
     rows=[]
-    for r,z,k in ((5.9,-4.981,0),(5.903,-4.44,0),(5.55,-3.31,.03),(5.11,-2.86,.139),
-                  (4.96,-2.23,.13),(4.56,-1.44,.26),(4.326,-.82,.47),(4.034,-.3,.964),
-                  (3.74,0,1),(3.34,.013,.763),(3.07,0,.49),(2.832,-.26,.24),
-                  (2.63,-.92,0),(2.31,-2.32,0),(.142,-2.36,0)):
+    for r,z,k,shore in ((6.61,-5.02,0,1),(6.58,-4.38,0,1),(6.32,-3.74,0,1),
+                  (6.09,-3.41,.05,.97),(5.87,-3.23,.077,.95),(5.48,-2.97,.16,.81),
+                  (5.21,-2.64,.14,.72),(5.04,-2.38,.118,.63),(4.97,-2.32,.128,.61),
+                  (4.69,-1.93,.19,.44),(4.52,-1.46,.27,.36),(4.36,-.82,.47,.23),
+                  (4.034,-.3,.964,.114),(3.74,0,1,0),(3.34,.013,.763,0),(3.07,0,.49,0),
+                  (2.832,-.26,.24,0),(2.63,-.92,0,0),(2.31,-2.32,0,0),(.142,-2.36,0,0)):
         points=[]
         for j in range(count):
             a=tau*j/count
             roll=.169*sin(a*8)+.21*cos(a*4)+.081*sin(a*22+z)
             drift=.14*sin(2*a+z)+.08*cos(a*13-2*z)
-            points.append(radial(a)*(r+min(r/6,1)*(roll+drift))+
+            points.append(radial(a)*(r+shore*shoreline(a)+min(r/6,1)*(roll+drift))+
                 Z*(z+ridge(a)*k+.027*sin(a*33+z*1.51)))
         rows.append(points)
     sweep(rows,4,True,True)
-    for i in range(86):
-        a=tau*(i+.22*sin(i*2.83))/86
-        u=radial(a)
-        p=u*(4.33+.316*sin(5*a)+.21*cos(a*7))
-        h=ridge(a)+.27*sin(i*2.416)+.061
-        # Preserve the landing deck above the eastern escarpment.
-        if abs(p.x)>3.42 and abs(p.y)<1.269: h=min(h,.189+.045*cos(7*a))
-        s=.183+.159*random.random()
-        z=-3.96
-        # Individually tilted columns with eroded caps and narrow basalt bands.
-        path=[p+u*(1-t)*.837+Z*((1-t)*z+t*h) for t in (0,.34,.49,.69,.918,.977,1)]
-        tube(path,[s*1.32,s*1.3,s*1.24,s*1.19,s,s*.93,s*.67],4 if i%4 else 11,10,False,.137)
-        if i%3==0:
-            spot=path[-2]
-            orb(spot+Z*.017,(s,.91*s,.138),4,12)
-        for k in range(2):
-            orb(p+u*(1.211+.253*k)+Z*(-3.41+.192*sin(i)),(.371,.331,.34),4,9)
-    for i in range(88):
-        a=tau*i/88
-        p=radial(a)*(2.98+.108*sin(a*13)) + Z*(.079+.07*cos(a*4))
-        size=random.uniform(.071,.21)
-        orb(p,(size,size*.858,size*.727),10 if i%7==0 else 4,10)
+
+    # Tall, tightly packed rods only survive in sheltered fans. Broken
+    # blocks grade down into reefs below them. Leave long stretches bare.
+    for bearing,n,start in ((.96,9,.83),(2.292,7,.61),(3.44,5,.47),
+                             (4.125,9,.74),(5.043,5,.42),(5.93,4,.58)):
+        for i in range(n):
+            a=bearing+(i-(n-1)*.5)*.112+random.uniform(-.014,.014)
+            u=radial(a)
+            crown=(.5+.5*sin(pi*(i+.5)/n))*start
+            r=4.192+.19*cos(a*6)+.23*random.random()
+            s=random.uniform(.215,.396)
+            top=min(ridge(a)+.105,-1.93+3.84*crown+random.uniform(-.5,.23))
+            if abs(u.y)<.341:top=min(top,.104)
+            basalt(u*(5.341+.66*shoreline(a))-Z*3.85,u,s*1.45,s,3.85+top,
+                   (r-5.341-.66*shoreline(a))/(s*1.45),4)
+    for i in range(23):
+        a=tau*(i+random.uniform(-.33,.33))/23
+        if cos(3*a-.16)<-.46:continue
+        for j in range(random.randint(3,7)):
+            b=a+random.uniform(-.16,.16)
+            u=radial(b)
+            near=j%3==0
+            s=random.uniform(.3,.65) if near else random.uniform(.176,.385)
+            r=(5.37 if near else 6.37)+.93*shoreline(b)+random.uniform(-.49,.514)
+            z=random.uniform(1.46,2.46) if near else random.uniform(.53,1.227)
+            basalt(u*r-Z*4.182,u,s*1.381,s,z,random.uniform(-.62,-.14),4 if j%4 else 11)
+    # Fractured terraces lead the eye down to the beach. Their narrowed
+    # ends overlap the main escarpment where a fresh joint has broken off.
+    for a in (-1.22,-1.04,-.91,.16,1.774,2.746,3.68):
+        for j in range(3):
+            b=a+.054*j
+            u=radial(b)
+            p=u*(4.65+.51*j+(.32+j*.184)*shoreline(b))
+            basalt(p-Z*3.73,u,1.24-.137*j,.586-.028*j,2.93-j*.67,-.42,4)
+    for i in range(60):
+        a=tau*(i+.263*sin(i*1.81))/60
+        p=radial(a)*(2.98+.108*sin(a*13)) + Z*(.042+.06*cos(a*4))
+        size=random.uniform(.055,.217)
+        basalt(p-Z*size,radial(a),size,size*1.18,size*1.67,-.04,10 if i%7==0 else 4)
 
 def fold():
     # Foldwater. An uplifted double sea bridge and an apron of stranded boulders.

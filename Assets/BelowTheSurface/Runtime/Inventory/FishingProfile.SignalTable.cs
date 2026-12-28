@@ -87,7 +87,7 @@ namespace BelowTheSurface.Inventory
     {
         internal static readonly string[] Names={"Borrow my wreck","Periscope","Practical hauntings","Deck under pressure","Salvage practice","Pass the expedition","Six plans","Escape hatch"};
         internal static readonly string[] Brief={
-            "Choose port, middle or starboard to swim an intact parcel through five frames. Space shares the route.",
+            "Carry a parcel through five frames. Everyone presses Space to record. Anyone can cancel before delivery.",
             "Mark a safe lane from above. In the tube, choose a lane using the interior count. Space switches view.",
             "Rig 1 mirror, 2 shutter or 3 bell. Name the tricks, or fool the solo inspector with Space.",
             "Route a hose, trim and patch the listed leaks. Wrong fittings tip the hull.",
@@ -102,7 +102,7 @@ namespace BelowTheSurface.Inventory
         internal static readonly string[] Repairs={"Hose","Ballast","Patch"};
         public int mode,version,layout,stage,round,score,presses,seed,crew,turn,tilt,mark=-1;
         public int fittings,secret,guess,step,submitted,selected,samples,choice,starter,number;
-        public int[] equipment=new int[6],marks=new int[6],tokens=new int[6];
+        public int[] equipment=new int[6],marks=new int[6],tokens=new int[6],arrivals=new int[6];
         [NonSerialized] readonly int[] bids=new int[6];
         public long start,until;
         public bool won,lost,copy,locked,proven;
@@ -170,6 +170,8 @@ namespace BelowTheSurface.Inventory
             };
         }
         internal bool Sitting(int seat)=>seat is >=0 and <6 && (crew&(1<<seat))!=0;
+        internal string Visit(int seat)=>Sitting(seat)?FormattableString.Invariant($"{start}/{seat}/{arrivals[seat]}"):null;
+        internal bool Sealed(int seat)=>Sitting(seat) && (submitted&(1<<seat))!=0;
         internal int Count=>HarborLog.Bits(crew);
         internal int Next(int seat)
         {
@@ -187,6 +189,7 @@ namespace BelowTheSurface.Inventory
                 proven=true;hatchTrail=card.trail;fittings=card.solo;number=card.team;
             }
             crew=1<<chair;turn=starter=chair;
+            arrivals[chair]=serial;
             if(mode==7)equipment[chair]=serial; // Seat revision for delayed exit requests.
             for(int i=0;i<6;i++)tokens[i]=6;
             return true;
@@ -196,17 +199,20 @@ namespace BelowTheSurface.Inventory
             if(!Sitting(seat))return false;
             int mask=1<<seat;
             crew&=~mask;submitted&=~mask;
+            arrivals[seat]=0;
             if(mode==2)hauntVotes&=~mask;
             if(mode==0)ReleaseWreckSeat(seat);
+            if(mode==1)mark=-1;
             bids[seat]=marks[seat]=equipment[seat]=0;
             if(crew==0 || mode==7 && seat==starter)lost=!won;
             if(turn==seat)turn=Next(seat);
-            if(crew!=0 && submitted==crew && stage==0 && mode is 4 or 6)
+            if(!End && crew!=0 && submitted==crew && stage==0 && mode is 4 or 6)
             {
                 if(mode==4)RevealBids();
                 else{for(int i=0;i<6;i++)if(Sitting(i))marks[i]=bids[i];stage=1;}
             }
             if(starter==seat && crew!=0)starter=turn;
+            if(mode==4 && stage==1 && !End && Builder<0)lost=true;
             version++;
             return true;
         }
@@ -221,6 +227,14 @@ namespace BelowTheSurface.Inventory
             if(mode!=0 || copy)route+=(char)('1'+lane);
             step++;
         }
+        internal int Builder
+        {
+            get
+            {
+                for(int i=0;i<6;i++)if(Sitting(i) && equipment[i]!=0)return i;
+                return -1;
+            }
+        }
         void RevealBids()
         {
             int highest=0,winner=-1;
@@ -228,11 +242,12 @@ namespace BelowTheSurface.Inventory
             {
                 tokens[i]-=bids[i];
                 if(bids[i]>highest){highest=bids[i];winner=i;}
+                bids[i]=0;
             }
             if(Count==1 && highest<1+(seed+step)%2)winner=-1;
             if(winner>=0)equipment[winner]|=1<<step;
             selected=winner;step++;submitted=0;
-            if(step==3)stage=1;
+            if(step==3){stage=1;if(Builder<0)lost=true;}
         }
         // The left tank pushes down on a beam. Rolling the counterweight
         // also turns the lens rack. With a tilted beam it slips two notches
@@ -298,7 +313,10 @@ namespace BelowTheSurface.Inventory
         {
             switch(mode)
             {
-                case 0:return WreckMove(chair,n);
+                case 0:
+                    if(!WreckMove(chair,n))return false;
+                    if(!Untouched && !copy)wreckVotes=0;
+                    return true;
                 case 1:
                     if(n>2)return false;
                     if(mark<0)
@@ -325,13 +343,7 @@ namespace BelowTheSurface.Inventory
                     if(n>2)return false;
                     if(stage==1)
                     {
-                        if(equipment[chair]==0)
-                        {
-                            bool any=false;
-                            for(int i=0;i<6;i++)if(Sitting(i) && equipment[i]!=0)any=true;
-                            if(any)return false;
-                            lost=true;return true;
-                        }
+                        if(equipment[chair]==0)return false;
                         int drive=(equipment[chair]+seed)%3;
                         if(n==drive){won=true;score=HarborLog.Bits(equipment[chair])*3+tokens[chair];}
                         else tilt++;
@@ -379,7 +391,9 @@ namespace BelowTheSurface.Inventory
             {
                 if(Sitting(chair) || submitted!=0 || (mode is 4 or 6 && (step!=0 || stage!=0)) || mode==7 && !proven)return false;
                 crew|=1<<chair;
+                arrivals[chair]=version+1;
                 if(mode==0)ReleaseWreckSeat(chair);
+                if(mode==1)mark=-1;
                 if(mode==7){copy=true;equipment[chair]=version+1;}
                 if(mode==2 && step==0)turn=chair;
             }
@@ -388,10 +402,11 @@ namespace BelowTheSurface.Inventory
                 if(!Sitting(chair))return false;
                 if(n==27)
                 {
-                    if(chair!=starter || submitted!=crew || submitted==0)return false;
-                    if(mode==4 && stage==0)RevealBids();
-                    else if(mode==6 && stage==0){for(int i=0;i<6;i++)if(Sitting(i))marks[i]=bids[i];stage=1;}
-                    else return false;
+                    // Before the final envelope arrives only its author can
+                    // pull an entry. The last submission still reveals at once.
+                    if(mode is not (4 or 6) || stage!=0 || !Sealed(chair))return false;
+                    bids[chair]=0;
+                    submitted&=~(1<<chair);
                 }
                 else if(!Rehearse(chair,n,now))return false;
                 presses++;

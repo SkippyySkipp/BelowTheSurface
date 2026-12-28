@@ -559,8 +559,11 @@ public partial class HousingCheck
     {
         VerifyOwnership();
         VerifyCareerCrew();
+        VerifyRegionCrew();
+        VerifySaltglassMaterials();
         VerifyQuaysideCrew();
         VerifyHauntingCrew();
+        VerifySignalCrew();
         VerifyFerryCrew();
         var fieldBook=new HarborLog();
         fieldBook.Rails.Fit(1,98,0);
@@ -580,6 +583,7 @@ public partial class HousingCheck
         VerifyHatchCrew();
         VerifyWreckCrew();
         VerifyOffingCrew();
+        VerifyLongVoyageCrew();
         VerifyExhibitionCrew();
         VerifyDraftCrew();
         VerifySideCurrents();
@@ -1140,6 +1144,8 @@ public partial class HousingCheck
         EndUI("TitleShelf");
         Check(control.resolvedStyle.display==UnityEngine.UIElements.DisplayStyle.Flex &&
             control.worldBound.yMin>=0 && control.worldBound.yMax<root.worldBound.yMax,"visible title expansion button");
+        column.style.display=UnityEngine.UIElements.DisplayStyle.None;
+        yield return RegionChartFrame(root,title.transform);
         column.style.display=UnityEngine.UIElements.DisplayStyle.None;
         mock.allowed=DockRight.Absent;
         using(var notes=new ExpansionCabin(root,title.transform,mock,null))
@@ -1818,6 +1824,7 @@ public partial class HousingCheck
             }
             Call(session,"StopViewing");
         }
+        yield return VerifyLongVoyageView(b);
         Send(voyage,before);Send(voyage,before);
         Call(session,"StopViewing");Call(session,"CloseLedger");
         Check(log.wins==1 && log.escape==2 && captain.SuitIndex==tier && captain.Harbor.fleet==fleet && Get(session,"sideView")==null,"one side outcome without touching suit and fleet");
@@ -1837,7 +1844,7 @@ public partial class HousingCheck
         for(int i=0;i<5;i++)t.Act(0,t.Safe(i),1210);
         house.File(t);
         Check(t.won && t.route=="" && house.tracing==null,"private parcel leaves no recording");
-        t=Board(0);t.Act(0,3,1000);t.Act(1,28,1010);
+        t=Board(0);t.Act(0,3,1000);t.Act(1,28,1010);t.Act(1,3,1011);
         for(int i=0;i<5;i++)t.Act(i%2,t.Safe(i),1200);
         house.File(t);
         Check(house.tracing?.Length==5 && !t.Act(1,0,1300),"sealed shared route");
@@ -3246,8 +3253,19 @@ public partial class HousingCheck
             Use(46,j);
             Check(tinker.Signals(tinker.Read(true,0,tideAt))==(j==0?8:j==1?2:j==2?1:4),"solo sensor "+j);
         }
-        Use(47,1);Use(49,1);Use(48,2);
-        Check(tinker.Growth(tideAt+225)==1 && tinker.Growth(tinker.planted)==0,"garden grows on calm supply");
+        Use(47,1);
+        long sow=tinker.planted;
+        Check(tinker.Calm && tinker.shade==0 && tinker.Growth(sow)==0 &&
+            Mathf.Approximately(tinker.Growth(sow+51),.5f) && tinker.Growth(sow+102)==1,"garden starts empty in open sun");
+        Use(49,1);
+        long shadeAt=tinker.planted;
+        float inSun=Mathf.Clamp01((shadeAt-sow)/102f);
+        Use(48,2);
+        // Each order timestamps the last rate change, including a change of cut.
+        float age=Mathf.Clamp01(inSun+(tinker.planted-shadeAt)/72f);
+        Check(tinker.shade==1 && tinker.pattern==2 && tinker.Growth(tinker.planted+72)==1 &&
+            Mathf.Approximately(tinker.Growth(tinker.planted),age) &&
+            Mathf.Approximately(tinker.Growth(tinker.planted+36),Mathf.Clamp01(age+.5f)),"garden grows on calm supply");
         Use(47,0);Use(47,3);Use(48,1);Use(50,0);
         Check(tinker.shape==3 && tinker.preview>tideAt && tinker.Growth(tinker.planted)==0,"removal, tunnel and preview");
         Use(51,0);
@@ -3477,6 +3495,7 @@ public partial class HousingCheck
             if(pages.AtSeam)MarkFlag();
             Wall();Sound(14);Sound(14);
             Check(pages.bound==1 && !pages.Started && HarborLog.Bits(pages.archive)==2 && pages.reveals>0,"first bound atlas preserved");
+            CheckBoundReader(pages);
             Sound(11,21,0);if(pages.Active)MarkFlag();
             Check(pages.Active && pages.readings==1 && pages.bound==1,"return with next volume underway");
         }
@@ -3876,6 +3895,20 @@ public partial class HousingCheck
             while(harbor.MoveNext())yield return harbor.Current;
             yield break;
         }
+        if(Environment.GetCommandLineArgs().Contains("-regionStudy"))
+        {
+            VerifySaltglassMaterials();
+            var title=LanternWatchMenu.Create(session.gameObject.scene,"LanternWatch",185,false,out var regionPanel);
+            BeginUI(regionPanel);
+            UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.VisualElement>(regionPanel,"column").style.display=
+                UnityEngine.UIElements.DisplayStyle.None;
+            yield return RegionChartFrame(regionPanel,title.transform);
+            doc.panelSettings.targetTexture=null;
+            Destroy(ui);Destroy(title.gameObject);
+            doc=null;ui=null;
+            yield return null;
+            if(!Environment.GetCommandLineArgs().Contains("-inlayStudy"))yield break;
+        }
         if(Environment.GetCommandLineArgs().Contains("-inlayStudy"))
         {
             var proof=PaintStudy();
@@ -4179,6 +4212,44 @@ public partial class HousingCheck
         lip.enabled=false;Destroy(lip.gameObject);
         sea.packIce=priorIce;
         Check(DiveReturn.Read(motor,vit,p,school,null)?.Contains("Surface")==true,"thaw restores the direct swim");
+        {
+            var here=motor.View.position;
+            var wake=new DiveReturn.Trail();
+            for(int i=22;i>=0;i--)wake.Record(here+Vector3.left*(i*2),true);
+            wake.Record(here+Vector3.left*.2f,true);
+            Check(wake.Count==14 && wake.Recent(0)==here && wake.Recent(13)==here+Vector3.left*26,"bounded swim track ignores drift");
+            var roof=new GameObject("Uncharted overhang").AddComponent<BoxCollider>();
+            roof.size=new Vector3(5.8f,.2f,4);
+            roof.transform.position=here+Vector3.up*1.2f;
+            Physics.SyncTransforms();
+            string fallback=DiveReturn.Read(motor,vit,p,school,null,wake);
+            float retrace=DiveReturn.Retrace(wake,motor.View,school,Vector3.zero,2,out var step);
+            Check(fallback?.Contains("Retrace")==true && fallback.Contains(" air") && step==Vector3.left*2 &&
+                retrace>4 && retrace<8,"recheck the last two strokes and ascent "+fallback+" "+retrace);
+            Check(DiveReturn.Retrace(wake,motor.View,school,Vector3.right,2,out _)>retrace &&
+                float.IsPositiveInfinity(DiveReturn.Retrace(wake,motor.View,school,Vector3.forward*3,2,out _)),
+                "return track allows for changes in the current");
+            var block=new GameObject("Closed passage").AddComponent<BoxCollider>();
+            block.size=new Vector3(.1f,1,3);
+            block.transform.position=here+Vector3.left*3;
+            Physics.SyncTransforms();
+            Check(DiveReturn.Read(motor,vit,p,school,null,wake)?.Contains("uncertain")==true,"never skip a blocked turn");
+            block.transform.position=here+Vector3.left*4+Vector3.up*1.25f;
+            block.size=new Vector3(2.5f,.15f,3);
+            Physics.SyncTransforms();
+            var shortTrack=new DiveReturn.Trail();
+            shortTrack.Record(here+Vector3.left*4,true);shortTrack.Record(here+Vector3.left*2,true);shortTrack.Record(here,true);
+            Check(DiveReturn.Read(motor,vit,p,school,null,shortTrack)?.Contains("uncertain")==true &&
+                DiveReturn.Retrace(wake,motor.View,school,Vector3.zero,2,out _)>retrace,
+                "recheck a changed ceiling and only extend along recorded water");
+            wake.Record(here+Vector3.forward*8,true);
+            Check(wake.Count==1,"drop the track on teleport");
+            wake.Record(here,false);
+            Check(wake.Count==0,"new dive has no inherited bearing");
+            block.enabled=roof.enabled=false;
+            Destroy(block.gameObject);Destroy(roof.gameObject);
+            Check(DiveReturn.Read(motor,vit,p,school,null,shortTrack)?.Contains("Surface")==true,"clear surface beats retracing");
+        }
         Dive(motor,TideVault.Entry,TideVault.Wheel);
         var headStart=motor.View.position;
         Check(DiveReturn.Transit(2,Vector3.forward,Vector3.forward*8)==4 &&
@@ -5893,6 +5964,7 @@ public partial class HousingCheck
         Call(session,"FillLedger");
         for(int i=0;i<12;i++)yield return null;
         EndUI("Petrel");
+        yield return FieldbookTrial(panel);
         Call(session,"CloseLedger");
         {
             var trip=book.Keepsakes;

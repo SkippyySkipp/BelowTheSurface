@@ -17,9 +17,7 @@ namespace BelowTheSurface.Multiplayer
                 var d=other.Diver.Body.position-plot.bed;
                 // Include a full upright diver below the frames and the
                 // highest stair canopy. Surface traffic is safely above both.
-                if(d.y< -3f || d.y>7.5f)continue;
-                if(Mathf.Abs(d.x+7.65f)<2.13f && Mathf.Abs(d.z)<3.37f ||
-                    Mathf.Abs(d.x-7.41f)<2.27f && Mathf.Abs(d.z+.621f)<3.78f)return false;
+                if(DivePlot.InWorkZone(d))return false;
             }
             return true;
         }
@@ -229,7 +227,14 @@ namespace BelowTheSurface.Multiplayer
                         for(int i=0;i<4;i++)fins[i].localRotation=Quaternion.Euler(0,0,(i>=2?-1:1)*(16+8*(i%2))*Mathf.Sin(time*3.15f-i%2*.98f));
                         RunMachine(settings,now,phase,time,game.SwimmerAt(bridge.position+Vector3.up));
                     }
-                    else if(!server && spray.isPlaying)spray.Stop();
+                    else if(!server)
+                    {
+                        if(spray.isPlaying)spray.Stop();
+                        // No suspended dye or test lights left on the far
+                        // model after a timed test expires out of range.
+                        if(lines[0].enabled)foreach(var line in lines)line.enabled=false;
+                        if(lamp.intensity>0)lamp.intensity=0;
+                    }
                 }
                 ShowGarden(active?plot.Workshop:null,distance,game,id,plot);
             }

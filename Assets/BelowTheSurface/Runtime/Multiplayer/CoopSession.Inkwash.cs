@@ -83,7 +83,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     element.GetPropertyBlock(shade);
                     shade.SetVector("_Petrel",new Vector4(at.x,at.y,at.z,22));
-                    element.SetPropertyBlock(shade);
+                    SaltglassFinish.Apply(element,shade);
                 }
             }
             internal void Remove()

@@ -30,6 +30,16 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         (Get-FileHash -LiteralPath "$PSScriptRoot/PassagePair.cs").Hash) {
         throw 'Install the current PassagePair.cs at the root of both scratch Assets folders.'
     }
+    foreach ($sourcePath in @(
+        "$runtime/CoopSession.Redstart.cs",
+        "$runtime/CoopSession.Harbor.cs",
+        'Assets/BelowTheSurface/Runtime/Inventory/FishingProfile.SignalTable.cs'
+    )) {
+        if ((Get-FileHash -LiteralPath "$project/$sourcePath").Hash -ne
+            (Get-FileHash -LiteralPath "$repository/$sourcePath").Hash) {
+            throw "Refresh the crew gameplay files in the isolated project. Stale file $sourcePath"
+        }
+    }
     foreach ($name in @('LocalDiveNetwork.cs','CoopSession.Client.cs')) {
         $file = (Get-Item -LiteralPath "$project/$runtime/$name").FullName
         if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath "$repository/$runtime/$name").Hash) {
@@ -58,6 +68,17 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
     if ($Process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR PASS $Step ") -or
         (Select-String -LiteralPath $log -Quiet -Pattern '^PAIR (FAIL|TIMEOUT|DISCONNECTED|SETUP)|^Assertion failed|^(\w+\.)*\w*Exception:|error CS\d+')) {
         throw "Passage $Step failed. Check $log"
+    }
+    $required = switch ($Step) {
+        0 { 'chart'; 'disconnect' }
+        4 { 'chart'; 'sealed' }
+        5 { 'clean' }
+    }
+    foreach ($checkpoint in $required) {
+        if (!(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR SIGNAL $Step $checkpoint\s*$")) {
+            throw "Missing Signal room check $checkpoint during passage $Step. Check $log"
+        }
+        Write-Host "Signal room   $Step   $checkpoint"
     }
     (Select-String -LiteralPath $log -Pattern '^PAIR PASS').Line
     Wait-UnchartedClose $Directory $log

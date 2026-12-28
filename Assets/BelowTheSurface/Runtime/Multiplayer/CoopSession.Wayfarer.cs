@@ -331,29 +331,29 @@ namespace BelowTheSurface.Multiplayer
                 title.text=$"Air {a.Air*.1f:0.0} s   ·   {bellState}   ·   {(a.Current>0?"Flow →":"Flow ←")}   ·   {route}";
                 help.text="WASD   Swim   ·   Q   Call bell left   ·   F   Shed pack   ·   Space   Compare   ·   R   Retry";
             }
-            internal bool Update(Keyboard kb,Label title,Label help)
+            internal void Pause()
             {
-                if(kb!=null)
+                if(playing)Compare();
+                call=shed=false;
+            }
+            internal bool Update(VoyageInput input,Label title,Label help)
+            {
+                if(input.available)
                 {
-                    if(kb.rKey.wasPressedThisFrame)Reset(run.kit);
-                    if(!playing && run.ticks==0)
-                    {
-                        if(kb.digit1Key.wasPressedThisFrame)Reset(0);
-                        if(kb.digit2Key.wasPressedThisFrame)Reset(1);
-                        if(kb.digit3Key.wasPressedThisFrame)Reset(2);
-                    }
-                    if(kb.spaceKey.wasPressedThisFrame && !run.lost && !run.home)
+                    if(input.retry)Reset(run.kit);
+                    if(!playing && run.ticks==0 && input.option>0)Reset(input.option-1);
+                    if(input.start && !run.lost && !run.home)
                     {
                         if(playing)Compare();
                         else{playing=true;chart.gameObject.SetActive(false);reef.gameObject.SetActive(true);}
                     }
-                    int dx=(kb.dKey.isPressed?1:0)-(kb.aKey.isPressed?1:0);
+                    int dx=input.x;
                     if(playing)
                     {
                         if(dx!=0)facing=dx;
-                        call|=kb.qKey.wasPressedThisFrame || kb.qKey.isPressed;
-                        shed|=kb.fKey.wasPressedThisFrame || kb.fKey.isPressed;
-                        int dy=(kb.wKey.isPressed?1:0)-(kb.sKey.isPressed?1:0);
+                        call|=input.pulse || input.ring;
+                        shed|=input.pressed || input.action;
+                        int dy=input.y;
                         elapsed+=Mathf.Min(.32f,Time.unscaledDeltaTime);
                         while(elapsed>=.1f && playing)
                         {
@@ -365,9 +365,9 @@ namespace BelowTheSurface.Multiplayer
                     else if(chart.gameObject.activeSelf)
                     {
                         scroll-=Time.unscaledDeltaTime;
-                        if(dx!=0 && (scroll<=0 || kb.dKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame))
+                        if(dx!=0 && (scroll<=0 || input.moved))
                         {cursor=Mathf.Clamp(cursor+dx,0,Mathf.Max(run.ticks,old.End));scroll=.06f;}
-                        if(run.home && kb.eKey.wasPressedThisFrame)return true;
+                        if(run.home && input.save)return true;
                     }
                 }
                 Draw(title,help);
@@ -385,6 +385,7 @@ namespace BelowTheSurface.Multiplayer
             readonly FirstPersonBodyVisuals.SuitSide left,right;
             readonly Camera camera;
             readonly int basis,prior,routes,finds;
+            readonly LongVoyage voyage;
             internal readonly StringBuilder steps=new(CastawayRun.MaxMoves);
             internal CastawayRun run;
             internal bool ashore,launched;
@@ -397,9 +398,10 @@ namespace BelowTheSurface.Multiplayer
                 TintStudy(circle,tint);
                 return circle;
             }
-            internal CastawayView(CoopSession owner,Transform room,Camera lens,int seed,OffingBook log)
+            internal CastawayView(CoopSession owner,Transform room,Camera lens,int seed,OffingBook log,LongVoyage voyage=null)
             {
-                basis=seed;prior=log.escape;routes=log.shoreRoutes;finds=log.shoreFinds;
+                this.voyage=voyage;
+                basis=seed;prior=voyage?.opening??log.escape;routes=log.shoreRoutes;finds=log.shoreFinds;
                 camera=lens;
                 camp=NewPart("The wreck and the far bank",room,Vector3.zero);
                 bench=NewPart("Salvage rig",room,Vector3.zero);
@@ -468,6 +470,11 @@ namespace BelowTheSurface.Multiplayer
             {
                 run=new CastawayRun(basis,prior);
                 steps.Clear();ashore=true;launched=false;repeat=blocked=0;
+                if(voyage is {suggested:>0} && voyage.Plan(0)!=0)
+                {
+                    var key=(char)('1'+voyage.Plan(0));
+                    if(run.Act(key))steps.Append(key);
+                }
                 walker.localPosition=Cell(run.at);
                 for(int i=0;i<supplies.Length;i++)
                 {
@@ -488,27 +495,24 @@ namespace BelowTheSurface.Multiplayer
                 else if(run.bench || command=='Q')DiveAudio.Play("Click",.142f);
                 return true;
             }
-            internal bool Update(Keyboard kb,Label title,Label help)
+            internal bool Update(VoyageInput input,Label title,Label help)
             {
-                if(kb!=null)
+                if(input.available)
                 {
-                    if(kb.rKey.wasPressedThisFrame)Restart();
-                    else if(kb.pKey.wasPressedThisFrame && !run.bench)return true;
-                    else if(run.Built && kb.spaceKey.wasPressedThisFrame){launched=true;return true;}
+                    if(input.retry)Restart();
+                    else if(input.practice && !run.bench && voyage==null)return true;
+                    else if(run.Built && input.start){launched=true;return true;}
                     else if(!run.Built)
                     {
                         repeat-=Time.unscaledDeltaTime;
-                        if(kb.digit1Key.wasPressedThisFrame)Step('1');
-                        else if(kb.digit2Key.wasPressedThisFrame)Step('2');
-                        else if(kb.digit3Key.wasPressedThisFrame)Step('3');
+                        if(input.option>0)Step((char)('0'+input.option));
                         else if(!run.bench)
                         {
-                            if(kb.fKey.wasPressedThisFrame)Step('F');
-                            else if(kb.qKey.wasPressedThisFrame)Step('Q');
-                            else if(repeat<=0 || kb.wKey.wasPressedThisFrame || kb.aKey.wasPressedThisFrame ||
-                                kb.sKey.wasPressedThisFrame || kb.dKey.wasPressedThisFrame)
+                            if(input.pressed)Step('F');
+                            else if(input.pulse)Step('Q');
+                            else if(repeat<=0 || input.moved)
                             {
-                                char move=kb.wKey.isPressed?'W':kb.sKey.isPressed?'S':kb.aKey.isPressed?'A':kb.dKey.isPressed?'D':' ';
+                                char move=VoyageInput.Walk(input.x,input.y);
                                 if(move!=' '){Step(move);repeat=.228f;}
                             }
                         }
@@ -572,6 +576,11 @@ namespace BelowTheSurface.Multiplayer
                     string Missing(int item)=>(a.held&1<<item)==0?CastawayRun.Parts[item]:"got it";
                     title.text=CastawayRun.Shores[a.opening]+"   ·   "+rig+"   "+Missing(first)+" + "+Missing(first+1)+"   ·   "+spot;
                     help.text="WASD   Walk   ·   1–3   Rig   ·   F   Use   ·   Q   Wait   ·   R   Reset   ·   P   Skiff only";
+                    if(voyage!=null)
+                    {
+                        string mark=voyage.suggested>0 && ((voyage.suggested-1)/3%2)==1?"   ·   Find chart":"";
+                        help.text="WASD   Walk   ·   1–3   Rig   ·   F   Use   ·   Q   Wait   ·   R   Reset"+mark;
+                    }
                 }
                 if(!a.Built && a.moves>=CastawayRun.MaxMoves)help.text="Tide is in   ·   R   Retry this island";
                 else if(!a.Built && a.moves>=CastawayRun.MaxMoves-15)title.text=(CastawayRun.MaxMoves-a.moves)+" turns   ·   "+title.text;
@@ -603,11 +612,13 @@ namespace BelowTheSurface.Multiplayer
             readonly Transform rudder,guide;
             readonly Transform[] buoys=new Transform[6],meals=new Transform[3];
             readonly Material harbor,horizon;
+            readonly float lightAtSea;
             readonly Camera camera;
-            internal Offshore(CoopSession session,Transform room,Camera lens,OffingBook log,int course,int world,int stamp)
+            internal Offshore(CoopSession session,Transform room,Camera lens,OffingBook log,int course,int world,int stamp,LongVoyage voyage=null)
             {
-                mode=course;revision=log.revision;law=log.ActiveLaw;
-                photo=stamp;seed=log.VoyageSeed(mode,world,stamp);
+                passage=voyage;
+                mode=course;revision=log.revision;law=voyage?.law??log.ActiveLaw;
+                photo=voyage?.Ticket??stamp;seed=voyage?.Basis??log.VoyageSeed(mode,world,stamp);
                 camera=lens;
                 if(mode==0){exercise=new DiveStudy(session,room,lens,log);return;}
                 coast=NewPart("Lee shore",room,Vector3.zero);
@@ -617,7 +628,8 @@ namespace BelowTheSurface.Multiplayer
                 star=FoundryPart("SwallowFloat",skiff,new Vector3(0,.233f,-.246f));
                 star.localScale=Vector3.one*.344f;
                 skiff.localScale=Vector3.one*.652f;
-                horizon=StudioSky(camera,stamp>0 && stamp%10<4?1:2);
+                bool evening=voyage is {source:4,stage:0}?voyage.dusk: voyage!=null?voyage.Front==1:stamp>0 && stamp%10<4;
+                horizon=StudioSky(camera,evening?1:2);
                 var surface=GameObject.CreatePrimitive(PrimitiveType.Quad);
                 surface.GetComponent<Collider>().enabled=false;
                 surface.transform.SetParent(room,false);
@@ -628,18 +640,43 @@ namespace BelowTheSurface.Multiplayer
                 surface.GetComponent<MeshRenderer>().sharedMaterial=harbor;
                 var lamp=NewPart("East light",room,new Vector3(-1.521f,3.24f,-1.05f)).gameObject.AddComponent<Light>();
                 lamp.range=13;lamp.intensity=5.32f;
-                lamp.color=stamp>0 && stamp%10<4?new Color(1,.682f,.411f):new Color(.847f,.955f,1);
+                lamp.color=evening?new Color(1,.682f,.411f):new Color(.847f,.955f,1);
                 var roll=new System.Random(seed);
+                lightAtSea=evening?2:1;
+                var islands=new Vector4[14];
                 for(int i=0;i<14;i++)
                 {
                     var shoal=FoundryPart("WayfarerIsland",coast,new Vector3((i%2==0?1:-1)*(2.636f+.612f*(float)roll.NextDouble()),-.046f,-.88f+1.053f*i));
                     float span=.723f+.654f*(float)roll.NextDouble();
-                    shoal.localScale=new Vector3(span,span*(.82f+.21f*Mathf.Cos(i*2.93f)),span*(1.01f+.193f*Mathf.Sin(i*2.17f)));
-                    shoal.localPosition+=new Vector3(.114f*Mathf.Sin(i*3.3f),-.022f*Mathf.Sin(i*.94f),.426f*Mathf.Cos(i*1.71f));
-                    shoal.localRotation=Quaternion.Euler(0,roll.Next(360),0);
-                    if(i%3==0)FoundryPart("OspreyStack",shoal,new Vector3(.147f,.137f,.037f)).localScale=Vector3.one*.178f;
-                    else FoundryPart("CormorantKelp",shoal,new Vector3(-.318f,.133f,-.148f)).localScale=Vector3.one*.339f;
+                    int style=(i*7+(seed&7))%9;
+                    float height=style switch {0 or 5=>.39f,3 or 6=>1.38f,_=>.69f+.22f*Mathf.Cos(i*2.93f)};
+                    float breadth=span*(style==0?1.19f:.94f);
+                    float reach=span*(1.08f+.269f*Mathf.Sin(i*2.17f));
+                    shoal.localScale=new Vector3(breadth,span*height,reach);
+                    float angle=roll.Next(360);
+                    shoal.localRotation=Quaternion.Euler(0,angle,0);
+                    float yaw=Mathf.Abs(Mathf.Cos(angle*Mathf.Deg2Rad));
+                    var pos=shoal.localPosition;
+                    pos.z+=.442f*Mathf.Cos(i*1.71f);
+                    pos.y=-.036f*height-.022f*Mathf.Sin(i*.94f);
+                    float x=Mathf.Lerp(reach*.663f,breadth*.815f,yaw);
+                    float z=Mathf.Lerp(breadth*.815f,reach*.663f,yaw);
+                    pos.x=Mathf.Sign(pos.x)*Mathf.Max(2.09f+x,Mathf.Abs(pos.x)+.36f*Mathf.Sin(i*2.19f));
+                    shoal.localPosition=pos;
+                    islands[i]=new Vector4(pos.x,pos.z,x,z);
+                    if(style is 3 or 6)
+                        FoundryPart("OspreyStack",shoal,new Vector3(.147f,.121f,.037f)).localScale=Vector3.one*.236f;
+                    else if(style is 1 or 4 or 7)
+                    {
+                        // A palm sits on the mound, beside the ridge. Vary the
+                        // clump rather than planting the same tuft on each islet.
+                        Haven("SeaPalm",shoal,new Vector3(.124f,.203f,-.135f),.253f+.046f*(i%3))
+                            .localRotation=Quaternion.Euler(0,angle*1.31f,0);
+                        if(style==7)Haven("SeaPalm",shoal,new Vector3(-.192f,.139f,-.198f),.19f)
+                            .localRotation=Quaternion.Euler(0,angle-75,0);
+                    }
                 }
+                harbor.SetVectorArray("_Islets",islands);
                 for(int i=0;i<6;i++)
                 {
                     buoys[i]=FoundryPart("SwallowFloat",coast,Vector3.zero);
@@ -650,12 +687,17 @@ namespace BelowTheSurface.Multiplayer
                 }
                 if(mode==1)
                 {
-                    beach=new CastawayView(session,room,camera,seed,log);
+                    beach=new CastawayView(session,room,camera,seed,log,voyage);
                     rudder=FoundryPart("TernValve",skiff,new Vector3(0,.184f,-.439f));
                     rudder.localScale=Vector3.one*.736f;
                     guide=FoundryPart("ChorusRipple",coast,Vector3.zero);
                     TintStudy(guide,40);
                     coast.gameObject.SetActive(false);skiff.gameObject.SetActive(false);
+                }
+                else if(voyage!=null)
+                {
+                    guide=FoundryPart("ChorusRipple",coast,Vector3.zero);
+                    TintStudy(guide,40);
                 }
                 if(mode==2)
                 {
@@ -665,17 +707,17 @@ namespace BelowTheSurface.Multiplayer
                     tools[1]=FoundryPart("DraftBrake",skiff,new Vector3(0,.192f,-.558f));
                     tools[2]=FoundryPart("DraftPaddle",skiff,new Vector3(0,.208f,-.219f));
                 }
-                Reset(mode==3 && law!=0?law-1:0);
+                Reset(mode==3 && law!=0?law-1:voyage?.Plan(0)??0);
             }
             internal void Reset(int kit)
             {
                 var rig=beach?.launched==true?beach.run:null;
-                run=new SidePass(mode,seed,kit,rig,law);
+                run=new SidePass(mode,seed,kit,rig,law,passage);
                 nextLoan=run.toolbox;
                 tape.Clear();
                 if(rig!=null)tape.Append('S').Append(beach.steps).Append('.');
                 tape.Append((char)('0'+kit)).Append(photo.ToString("D6",System.Globalization.CultureInfo.InvariantCulture));
-                playing=pulse=false;delta=0;
+                playing=pulse=buffered=releaseSpace=false;delta=0;
             }
             internal void RecoverLeg()
             {
@@ -687,20 +729,22 @@ namespace BelowTheSurface.Multiplayer
                 Reset(run.kit);
                 for(int i=7;i<old.Length && run.leg<completed;i++)Step(old[i]-'0');
             }
-            internal bool VisitShore(Keyboard kb,Label title,Label help)
+            internal bool VisitShore(VoyageInput input,Label title,Label help)
             {
                 if(beach==null)return false;
-                if(kb?.bKey.wasPressedThisFrame==true && !beach.ashore)
+                if(input.back && !beach.ashore)
                 {
                     beach.Restart();Reset(0);
+                    harbor.SetVector("_Inlet",Vector4.zero);
+                    harbor.SetVector("_CurrentRule",Vector4.zero);
                     coast.gameObject.SetActive(false);skiff.gameObject.SetActive(false);
                 }
                 if(!beach.ashore)return false;
                 if(run.ticks==0)
                 {
-                    if(!beach.Update(kb,title,help))return true;
+                    if(!beach.Update(input,title,help))return true;
                     Reset(beach.run.kit);
-                    playing=beach.launched;
+                    playing=beach.launched && passage?.hold!=true;
                 }
                 beach.Hide();coast.gameObject.SetActive(true);skiff.gameObject.SetActive(true);
                 Draw();
@@ -715,7 +759,8 @@ namespace BelowTheSurface.Multiplayer
                 if(run.lost || run.home){playing=false;DiveAudio.Play(run.lost?"HullStress":"Click",.347f);}
                 else if(run.choosing)
                 {
-                    nextLoan=run.toolbox;playing=pulse=false;delta=0;
+                    nextLoan=passage is {suggested:>0}?passage.Plan(run.leg):run.toolbox;
+                    playing=pulse=false;delta=0;releaseSpace=true;
                     DiveAudio.Play("Click",.28f);
                 }
             }
@@ -724,11 +769,12 @@ namespace BelowTheSurface.Multiplayer
                 float t=Time.unscaledTime;
                 var a=run;
                 coast.localPosition=Vector3.back*a.travel*3.41f;
+                harbor.SetVector("_Inlet",new Vector4(a.x,a.travel,lightAtSea,playing?1:0));
                 skiff.localPosition=new Vector3(a.x,-.056f+.016f*Mathf.Sin(t*2),0);
                 skiff.localRotation=Quaternion.Euler(Mathf.Sin(t*1.7f)*3,a.speed*28,-9*a.speed+Mathf.Cos(t*1.76f)*3);
                 cloth.gameObject.SetActive(mode!=5 && (mode!=1 || a.Rule!=1));
                 cloth.localRotation=Quaternion.Euler(0,189-88*a.Flow,0);
-                star.gameObject.SetActive(mode==1 && a.Rule==1 || a.Window && (mode!=3 || a.CloseEnough));
+                star.gameObject.SetActive(mode==1 && a.Rule==1 || a.Ready);
                 if(mode==2)
                 {
                     for(int i=0;i<3;i++)tools[i].gameObject.SetActive(i==nextLoan);
@@ -753,6 +799,20 @@ namespace BelowTheSurface.Multiplayer
                     guide.gameObject.SetActive(a.charted && !a.home);
                     guide.localScale=Vector3.one*(.214f+.041f*Mathf.Sin(t*4));
                     guide.localPosition=new Vector3(a.Gate(a.leg),.033f,(a.leg+1)*3.41f);
+                }
+                else if(passage!=null)
+                {
+                    // A low ripple under the subject keeps the target legible
+                    // against the sail. It contracts as the action window opens.
+                    bool reading=!a.home && !a.fired && !a.lost;
+                    guide.gameObject.SetActive(reading);
+                    if(reading)
+                    {
+                        float approach=Mathf.Clamp01((a.Limit-a.travel-a.ApproachTime)*1.6f);
+                        float offset=a.HasLaw?a.Drift:0;
+                        guide.localPosition=new Vector3(a.Gate(a.leg)+offset,.026f,a.Limit*3.41f);
+                        guide.localScale=Vector3.one*(.193f+.191f*approach);
+                    }
                 }
                 for(int j=0;j<3;j++)
                 {
@@ -780,8 +840,9 @@ namespace BelowTheSurface.Multiplayer
                         fish.localRotation=Quaternion.Euler(0,90+Mathf.Sin(t*3)*27,12*Mathf.Sin(t+j));
                     }
                 }
-                camera.transform.localPosition=new Vector3(a.x*.47f,1.328f,-2.924f);
-                camera.transform.LookAt(skiff.parent.position+new Vector3(a.x*.57f,.176f,1.694f));
+                // Allow the full stern brake to clear the bottom of the frame.
+                camera.transform.localPosition=new Vector3(a.x*.47f,1.492f,-3.396f);
+                camera.transform.LookAt(skiff.parent.position+new Vector3(a.x*.57f,.127f,1.382f));
             }
             internal void Dispose()
             {
@@ -805,47 +866,69 @@ namespace BelowTheSurface.Multiplayer
             var s=sideView;
             if(s==null || !ledgerOpen || Race || OwnBerth is not Berth b || !AtHomePier(b,local.Body.position) ||
                 b.book.Offing.revision!=s.revision || b.dock!=observedPlot){CloseStudy();return;}
-            var kb=Application.isFocused?Keyboard.current:null;
-            if(s.legend!=null){LegendTick(s,b,kb);return;}
+            var input=s.ReadControls();
+            SailCrossing(s,b,input);
+            if(input.pad && sideView==s && benchHelp!=null)s.PadLabels(ledger.Q<Label>("inhabitant"),benchHelp);
+        }
+        void SailCrossing(Offshore s,Berth b,VoyageInput input)
+        {
+            if(s.legend!=null){LegendTick(s,b,input);return;}
             if(s.exercise!=null)
             {
-                if(s.exercise.Update(kb,ledger.Q<Label>("inhabitant"),benchHelp))
+                if(s.exercise.Update(input,ledger.Q<Label>("inhabitant"),benchHelp))
                     Order(120,0,0,s.revision,s.exercise.tape.ToString());
                 return;
             }
-            if(s.beach!=null && s.VisitShore(kb,ledger.Q<Label>("inhabitant"),benchHelp))return;
+            if(s.beach!=null && s.VisitShore(input,ledger.Q<Label>("inhabitant"),benchHelp))return;
             var a=s.run;
-            if(kb!=null)
+            if(input.available)
             {
-                if(kb.rKey.wasPressedThisFrame){s.Reset(a.kit);a=s.run;}
-                if(kb.bKey.wasPressedThisFrame && a.lost && s.mode is 2 or 6){s.RecoverLeg();a=s.run;}
-                int option=kb.digit1Key.wasPressedThisFrame?1:kb.digit2Key.wasPressedThisFrame?2:kb.digit3Key.wasPressedThisFrame?3:0;
+                if(input.retry){s.Reset(a.kit);a=s.run;}
+                if(input.back && a.lost && s.mode is 2 or 6){s.RecoverLeg();a=s.run;}
+                int option=input.option;
                 if(a.choosing && !s.playing && option>0)s.nextLoan=option-1;
                 if(option>0 && a.ticks==0 && !s.playing && s.beach?.launched!=true && a.mode is 1 or 2 or 3 or 6)
                     s.Reset(a.mode==6?a.kit^(1<<(option-1)):option-1);
                 a=s.run;
-                if(kb.spaceKey.wasPressedThisFrame && !a.home && !a.lost)s.playing=!s.playing;
-                if(kb.qKey.wasPressedThisFrame && s.playing)s.pulse=true;
+                if(s.passage?.hold==true)
+                {
+                    if(!input.held)s.releaseSpace=false;
+                    s.playing=input.held && !s.releaseSpace && !a.home && !a.lost;
+                }
+                else if(input.start && !a.home && !a.lost)s.playing=!s.playing;
+                if(input.pulse && s.playing)s.pulse=true;
                 if(s.playing)
                 {
+                    s.buffered|=input.pressed;
                     s.delta+=Mathf.Min(.32f,Time.unscaledDeltaTime);
                     while(s.delta>=.1f && s.playing)
                     {
                         s.delta-=.1f;
-                        int drive=(kb.dKey.isPressed?1:0)-(kb.aKey.isPressed?1:0);
+                        int drive=input.x;
                         int swap=a.mode==2 && a.choosing?(s.nextLoan-a.toolbox+3)%3:
-                            a.mode==6 && kb.leftShiftKey.isPressed?2:s.pulse && (a.mode!=2 || a.HasLaw)?1:0;
-                        s.Step(drive+1+(kb.fKey.isPressed?3:0)+swap*6);
-                        s.pulse=false;
+                            a.mode==6 && input.motor?2:s.pulse && (a.mode!=2 || a.HasLaw)?1:0;
+                        s.Step(drive+1+(input.action || s.buffered?3:0)+swap*6);
+                        s.pulse=s.buffered=false;
                     }
                 }
-                if(a.home && kb.eKey.wasPressedThisFrame)Order(120,s.mode,0,s.revision,s.tape.ToString());
+                else s.pulse=s.buffered=false;
+                if(a.home && input.save)
+                {
+                    if(s.passage==null)Order(120,s.mode,0,s.revision,s.tape.ToString());
+                    else Order(120,8,13,s.revision,s.tape.ToString());
+                }
             }
             s.Draw();
-            string status=a.home?"Home   ·   "+a.Score:a.lost?"Missed gate":$"Pass {a.leg+1}   ·   {(a.Window?"Frame now":a.Flow>0?"Flow →":"Flow ←")}   ·   {a.shots} frames";
+            string status=a.home?"Home   ·   "+a.Score:a.lost?"Missed gate":$"{a.leg+1}/3   ·   {a.DriftReadout}   ·   {a.ApproachCue}   ·   {a.shots} frames";
             if(a.HasLaw && s.mode!=3)status+="   ·   "+(s.mode==6 && a.LawIndex==2 && (a.kit&1)!=0?
                 "Keep bell quiet":SidePass.Questions[a.LawIndex]);
             ledger.Q<Label>("inhabitant").text=a.Description()+"   ·   "+status;
+            if(s.passage!=null && (a.home || !a.lost && (s.mode==5 || !s.playing && a.ticks==0)))
+            {
+                s.RouteHelp(ledger.Q<Label>("inhabitant"),benchHelp);
+                return;
+            }
+            string toggle=s.passage?.hold==true?"Hold Space  Sail":s.playing?"Space  Pause":"Space  Resume";
             if(s.mode is 2 or 6 && a.lost)
             {
                 string reason=a.noisy?"Silence broken":a.startedMotor?"Motor used on the glide":
@@ -859,21 +942,20 @@ namespace BelowTheSurface.Multiplayer
                 string power=(a.kit&1)!=0?"Quiet · No motor or bell":a.NoMotor?"Glide · No motor":"Shift  Motor";
                 benchHelp.text=a.ticks==0 && !s.playing?
                     "1  Quiet   ·   2  Return live at every gate   ·   3  Glide home   ·   Space  Sail":
-                    "A / D  Steer   ·   "+power+"   ·   F  Return fish   ·   Space  Pause   ·   R  Retry";
+                    "A / D  Steer   ·   "+power+"   ·   F  Return fish   ·   "+toggle+"   ·   R  Retry";
                 return;
             }
             if(s.mode is 2 or 3 && !a.home && !a.lost)
             {
                 bool loan=s.mode==2;
-                string trial=loan?a.Setup(s.nextLoan):a.Description();
+                string trial=loan && !s.playing?a.Setup(s.nextLoan):a.Description();
                 if(loan && a.HasLaw)trial+="   ·   "+SidePass.Laws[a.LawIndex];
-                string beat=a.fired?"Logged":a.Window && (loan || a.CloseEnough)?"Press F":a.Flow<0?"Flow ←":a.Flow>0?"Flow →":"Sheltered";
-                ledger.Q<Label>("inhabitant").text=trial+"   ·   Leg "+(a.leg+1)+"/3   ·   "+beat;
+                ledger.Q<Label>("inhabitant").text=trial+"   ·   "+(a.leg+1)+"/3   ·   "+a.DriftReadout+"   ·   "+a.ApproachCue;
                 benchHelp.text=loan && !s.playing && (a.choosing || a.ticks==0)?
-                    "1  Keel   ·   2  Brake   ·   3  Paddle   ·   Space  "+(s.nextLoan==a.previous?"Keep and sail":"Take and sail"):
+                    "1  Keel   ·   2  Brake   ·   3  Paddle   ·   "+(s.passage?.hold==true?"Hold Space  ":"Space  ")+(s.nextLoan==a.previous?"Keep and sail":"Take and sail"):
                     !loan && !s.playing && a.ticks==0?"1  Float   ·   2  Shade   ·   3  Bell   ·   Space  Sail   ·   F  Study the fish":
                     "A / D  Steer   ·   "+(loan?"F  Use tool"+(a.HasLaw?"   ·   "+SidePass.Questions[a.LawIndex]:""):
-                    SidePass.Questions[a.Rule]+"   ·   F  Study")+"   ·   Space  Pause   ·   R  Retry";
+                    SidePass.Questions[a.Rule]+"   ·   F  Study")+"   ·   "+toggle+"   ·   R  Retry";
                 return;
             }
             if(s.mode==5)
@@ -888,7 +970,7 @@ namespace BelowTheSurface.Multiplayer
             if(s.beach!=null)
             {
                 benchHelp.text=a.home?"E   Log   ·   R   Sail   ·   B   Shore"+(s.beach.launched?"   ·   Next   "+s.beach.Next:""):
-                    a.lost?"R   Retry crossing   ·   B   Shore":"A / D   Steer   ·   Hold F   Frame   ·   Space   Sail / pause   ·   R   Retry   ·   B   Shore";
+                    a.lost?"R   Retry crossing   ·   B   Shore":"A / D   Steer   ·   Hold F   Frame   ·   "+toggle+"   ·   R   Retry   ·   B   Shore";
                 return;
             }
             benchHelp.text=a.home?"E   Log score   ·   R   Replay":a.lost?"R   Retry   ·   F at the gate for drafts, reef and live returns":

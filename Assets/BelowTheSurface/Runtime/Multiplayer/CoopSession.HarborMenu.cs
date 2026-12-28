@@ -89,6 +89,12 @@ namespace BelowTheSurface.Multiplayer
         {
             bool key=kb?.kKey.wasPressedThisFrame==true;
             if(piloting){PilotKeys(kb,escape||key);return true;}
+            if(ledgerOpen && readingBook)
+            {
+                if(local.Health.IsDead || panel || stage!=null || OwnBerth==null)CloseLedger();
+                else if(escape || key)BackFromBook();
+                return true;
+            }
             if(CrewKeys(kb))return true;
             if(!ledgerOpen && kb?.periodKey.wasPressedThisFrame==true && RailShortcut())return true;
             if(ledgerOpen)
@@ -216,6 +222,8 @@ namespace BelowTheSurface.Multiplayer
                 ledger.Q<Button>("house-decor").clicked+=()=>OpenChapter(0);
                 ledger.Q<Button>("marine").clicked+=()=>OpenChapter(LabPage);
                 ledger.Q<Button>("house-ships").clicked+=()=>OpenChapter(2);
+                ledger.Q<Button>("field-open").clicked+=OpenFieldbook;
+                ledger.Q("field-open").style.display=Race?DisplayStyle.None:DisplayStyle.Flex;
                 ledger.Q<Button>("prev").clicked+=()=>TurnPage(-1);
                 ledger.Q<Button>("next").clicked+=()=>TurnPage(1);
                 ledger.Q<Button>("purchase").clicked+=BuyHousePlan;
@@ -240,6 +248,7 @@ namespace BelowTheSurface.Multiplayer
         }
         void CloseLedger()
         {
+            PutBookAway();
             CloseShipwright();
             bottlePad=false;bottleRemove=0;signOp=0;tearAt=-1;
             StopViewing();
@@ -295,6 +304,7 @@ namespace BelowTheSurface.Multiplayer
         {
             if(!OceanRenderer.Active || school==null)return;
             var own=OwnBerth;
+            RememberSwim(own);
             int point=HarborPoint(own,local.Body.position);
             var boarding=AtPier(own,local)?PierAction(own):null;
             ShowSprat(own);
@@ -321,7 +331,7 @@ namespace BelowTheSurface.Multiplayer
             DisplayHelm();
             if(Time.time<nextRefresh)return;
             nextRefresh=Time.time+.75f;
-            if(ledgerOpen && !NamingCrab && displayedState!=LedgerState() && Mouse.current?.leftButton.isPressed!=true)FillLedger();
+            if(ledgerOpen && !readingBook && !NamingCrab && displayedState!=LedgerState() && Mouse.current?.leftButton.isPressed!=true)FillLedger();
             var b=OwnBerth;
             waypoint=null;
             if(b==null)return;
@@ -565,7 +575,7 @@ namespace BelowTheSurface.Multiplayer
         // The same station sheet stays mounted for the desk, tanks and keyboard shortcut.
         void FillLedger()
         {
-            if(observing>=0)return;
+            if(observing>=0 || readingBook)return;
             var b=OwnBerth;
             if(b==null)return;
             var h=b.book;
@@ -1783,6 +1793,7 @@ namespace BelowTheSurface.Multiplayer
                             Line("Survey winch","Anchor over 18 m of clear water. Choose Field cast and steer a capsule to a school.");
                             Line("At sea","Line up with all three fish and press F at each gate. Each of the six skiff routes counts once per law.");
                         }
+                        LongVoyageLines(b,atHome,(title,note,label,run,enabled)=>Line(title,note,label,run,enabled:enabled));
                         for(int i=0;i<8;i++)
                         {
                             int trip=i;
@@ -2539,8 +2550,17 @@ namespace BelowTheSurface.Multiplayer
                                         enabled:onRail && (!saved || pilot.leftPier));
                                 }
                             }
-                            if(fieldBook.cover>0)Line("Last volume",FieldAtlas.Title(fieldBook.cover));
-                            if(fieldBook.previous>0)Line("Previous volume",FieldAtlas.Title(fieldBook.previous));
+                            void BoundSheet(bool older)
+                            {
+                                int title=older?fieldBook.previous:fieldBook.cover;
+                                if(title<=0)return;
+                                var sheet=fieldBook.Volume(older);
+                                string head=older?"Previous volume":"Last volume";
+                                if(sheet==null)Line(head,FieldAtlas.Title(title)+"   ·   Title only");
+                                else Line(head+"   ·   "+FieldAtlas.Title(title),sheet.Profile,"Read",()=>SeeSheet(sheet));
+                            }
+                            BoundSheet(false);
+                            BoundSheet(true);
                             break;
                         }
                         if(listingGroup==5)
@@ -2933,7 +2953,7 @@ namespace BelowTheSurface.Multiplayer
                             Line("Return-air plan","Safe opened. Trace a spare from your chart inside the lodge, or copy the original in the wreck.",
                                 fit?"Trace plan":"Go inside",()=>Order(41,1,0,edition),enabled:fit);
                         }
-                        else Line("Return-air computer",h.returnComputer?"Fitted   /   Clear routes and the charted arch. Currents can change.":h.returnPlan?
+                        else Line("Return-air computer",h.returnComputer?"Fitted   /   Checks the arch and recent turns. Currents can change.":h.returnPlan?
                             "Plan copied. Fit inside the lodge. Uses the existing gauge, no parts needed.":
                             "Plan missing   /   Look inside the Petrel safe. Every crew member can make a copy.",
                             h.returnComputer?"Fitted":h.returnPlan?fit?"Fit free":"Go inside":"Plan needed",

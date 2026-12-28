@@ -29,7 +29,7 @@ Write-Host "Results in $out"
 $results=Join-Path $out 'runs.tsv'
 "Start UTC`tDuration seconds`tRun`tExit`tResult" | Set-Content -LiteralPath $results -Encoding UTF8
 $fixtureNames=@('OwnershipCheck','HousingCheck','MarineCheck','HarborCheck','HarborGalleryCheck',
-    'CompetitiveCheck','TitleCheck','TideVaultCheck','PaintCheck','PassageBench','PassagePair','FoundryCheck',
+    'CompetitiveCheck','TitleCheck','TideVaultCheck','FieldbookCheck','PaintCheck','PassageBench','PassagePair','FoundryCheck',
     'MoonTankCheck','SideCurrentsCheck','StudioProof','ProofCheck','AnimalProof','ModelAudit','MistCheck','PlayerCollisionCheck')
 $fixtureNames+=@(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*CrewCheck.cs' | Select-Object -ExpandProperty BaseName)
 function New-UnchartedCopy([string]$Name,[string]$Company,[bool]$Tests) {
@@ -83,7 +83,7 @@ function Invoke-UnchartedCheck([string]$Project,[string]$Name,[string]$Method,[s
     $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
     $ok=$task.ExitCode -eq 0 -and (Test-Path -LiteralPath $log) -and
         (Select-String -LiteralPath $log -Pattern $Success -Quiet) -and
-        !(Select-String -LiteralPath $log -Pattern 'error CS\d+|^Shader error|^HOME MISS|^FOUNDRY FAIL|^TITLE MISS|^Assertion failed|^(\w+\.)*\w*Exception:' -Quiet)
+        !(Select-String -LiteralPath $log -Pattern 'error CS\d+|^Shader error|^HOME MISS|^FOUNDRY FAIL|^TITLE MISS|^Assertion failed|^Build Finished, Result: (Failed|Cancelled)|^Build failed|^(\w+\.)*\w*Exception:' -Quiet)
     $result=if($ok){'PASS'}else{'REVIEW'}
     "$($start.ToString('o'))`t$seconds`t$Name`t$($task.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
     if (!$ok) { throw "Review $log" }
@@ -122,17 +122,27 @@ if ($gameplay) {
     Invoke-UnchartedCheck $work 'Restore' 'HousingCheck.Run' '-settleEditor -restoreVault' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Terrain' 'HousingCheck.Run' '-settleEditor -vault -terrainStudy' '^PETREL PASS issues 0'
     $paintFlags='-settleEditor -vault -inlayStudy'
-    if ($AllFinishes) { $paintFlags+=' -allFinishes' }
-    Invoke-UnchartedCheck $work 'Shipwright' 'HousingCheck.Run' $paintFlags '^PAINT completed 23 hull renders and 5 shop pages, issues 0$'
+    if ($AllFinishes) { $paintFlags+=' -allFinishes -seaSweep' }
+    Invoke-UnchartedCheck $work 'Shipwright' 'HousingCheck.Run' $paintFlags '^PAINT completed 23 hulls, 69 moving exposures and 8 shop pages, issues 0$'
     if ($AllFinishes) {
         $proofs=Join-Path $work 'Library/Shipwright/AllHulls'
         if (!(Test-Path -LiteralPath "$proofs/Catalog.tsv") -or @(Get-ChildItem -LiteralPath $proofs -File -Filter 'H??C??.png').Count -ne 230) {
             throw "Incomplete hull captures at $proofs"
         }
-        Write-Host "23,000 previews in $proofs"
+        $trials=Join-Path $work 'Library/Shipwright/SeaTrial.tsv'
+        if (!(Test-Path -LiteralPath $trials) -or [IO.File]::ReadAllLines($trials).Length -ne 23001) {
+            throw "Incomplete moving trials at $trials"
+        }
+        Write-Host "23,000 previews in $proofs and 46,000 sampled frames in $trials"
     }
 }
 if ($Suite -eq 'All') {
+    Invoke-UnchartedCheck $work 'Collection' 'HousingCheck.Run' '-settleEditor -collection' '^COLLECTION PASS issues 0'
+    Invoke-UnchartedCheck $work 'Marine' 'HousingCheck.Run' '-settleEditor -marine' '^MARINE PASS issues 0'
+    Invoke-UnchartedCheck $work 'RestoreMarine' 'HousingCheck.Run' '-settleEditor -restoreMarine' '^RESTORE PASS issues 0'
+    Invoke-UnchartedCheck $work 'House' 'HousingCheck.Run' '-settleEditor' '^HOUSING PASS issues 0'
+    Invoke-UnchartedCheck $work 'Menus' 'HousingCheck.Run' '-settleEditor -menus' '^MENUS PASS issues 0'
+    Invoke-UnchartedCheck $work 'Annex' 'HousingCheck.Run' '-settleEditor -vault -harborStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Reef' 'ReefCheck.Run' '' '^REEF PASS'
     Invoke-UnchartedCheck $work 'Harbor' 'HarborCheck.Run' '' '^HARBOR PASS'
     Invoke-UnchartedCheck $work 'Neighbors' 'HousingCheck.Run' '-settleEditor -neighbors' '^NEIGHBORS PASS issues 0'
@@ -141,6 +151,7 @@ if ($Suite -eq 'All') {
         $marker='^'+$markers[$test]+' DONE \d+ checks, 0 failed\.'
         Invoke-UnchartedCheck $work "Fleet$test" "FleetCheck.$test" '' $marker
     }
+    & "$PSScriptRoot/Confirm-UnchartedCoverage.ps1" -Results $out -Report "$out/Coverage.tsv"
 }
 if ($pair) {
     if (!$gameplay) { Invoke-UnchartedCheck $work 'HostImport' 'DialogueCheck.Run' '-quit' '^MERIDIAN PASS \d+' }
@@ -158,7 +169,7 @@ if ($pair) {
 }
 if ($standalone) {
     foreach ($job in 'WindowsClient','LinuxServer') {
-        Invoke-UnchartedCheck $player $job "BelowTheSurface.Editor.CoopBuild.$job" '-quit' 'Build completed with a result of .Succeeded.|Build succeeded|Exiting batchmode successfully'
+        Invoke-UnchartedCheck $player $job "BelowTheSurface.Editor.CoopBuild.$job" '-quit' '^Build Finished, Result: Success\.?$|Build completed with a result of .Succeeded.|^Build succeeded'
         $output=if($job -eq 'WindowsClient'){'Builds/CoopClient/BelowTheSurface.exe'}else{'CoopHost/Build/BelowTheSurfaceServer'}
         if (!(Test-Path -LiteralPath "$player/$output") -or !(Test-Path -LiteralPath (Join-Path (Split-Path "$player/$output") 'Credits.txt'))) {
             throw "Missing artifact or credits for $job."

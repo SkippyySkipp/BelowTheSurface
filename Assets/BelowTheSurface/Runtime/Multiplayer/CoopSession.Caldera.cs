@@ -43,6 +43,8 @@ namespace BelowTheSurface.Multiplayer
             {
                 Sea(-3.45f);
                 surge.SetFloat("_Chart",1);
+                surge.SetFloat("_Caldera",1);
+                surge.SetVector("_ReefA",new Vector4(0,0,6.16f,6.16f));
                 for(int slot=0;slot<3;slot++)
                 {
                     var crest=landmarks[slot]=Fit(slot==0?"CalderaFold":slot==1?"CalderaGrove":"CalderaNeedle",blocks,Vector3.zero);

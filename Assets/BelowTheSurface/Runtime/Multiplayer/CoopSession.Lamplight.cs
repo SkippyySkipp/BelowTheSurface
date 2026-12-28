@@ -7,12 +7,13 @@ namespace BelowTheSurface.Multiplayer
     {
         sealed class LampStroke
         {
+            internal Diver author;
             internal readonly List<Vector3> points=new(128);
             bool raised=true;
             internal void Leave()=>raised=true;
             internal void Ink(Vector3 at)
             {
-                if(points.Count>=128 || !float.IsFinite(at.sqrMagnitude))return;
+                if(points.Count>=(raised?127:128) || !float.IsFinite(at.sqrMagnitude))return;
                 if(raised && points.Count>0)points.Add(Vector3.positiveInfinity);
                 raised=false;points.Add(at);
             }
@@ -53,6 +54,10 @@ namespace BelowTheSurface.Multiplayer
         }
         LampStroke currentStroke,previousStroke;
         readonly Dictionary<int,LampStroke> partnerStrokes=new();
+        readonly List<int> withdrawnPens=new(Capacity);
+        bool CanPrint(int id,Diver author)=>author!=null && id!=MyBerth && berths.TryGetValue(id,out var card) &&
+            card.portrait && (!school.Replica || Time.unscaledTime-lastWorldAt<=.8f) &&
+            Source(id)==author && author.Health && !author.Health.IsDead;
         float nextStroke;
         bool doublePrint;
         void PaintLight(bool layer)
@@ -80,13 +85,17 @@ namespace BelowTheSurface.Multiplayer
                 line.Ink(eye.position+eye.forward*length);
             }
             Trace(local,currentStroke);
+            withdrawnPens.Clear();
+            foreach(var pair in partnerStrokes)
+                if(!CanPrint(pair.Key,pair.Value.author))withdrawnPens.Add(pair.Key);
+            foreach(int id in withdrawnPens)partnerStrokes.Remove(id);
             foreach(var pair in berths)
             {
-                if(pair.Key==MyBerth)continue;
-                if(!pair.Value.portrait || school.Replica && Time.unscaledTime-lastWorldAt>.8f)
-                {partnerStrokes.Remove(pair.Key);continue;}
-                if(!partnerStrokes.TryGetValue(pair.Key,out var pen))partnerStrokes[pair.Key]=pen=new LampStroke();
-                Trace(Source(pair.Key),pen);
+                if(pair.Key==MyBerth || !pair.Value.portrait)continue;
+                var author=Source(pair.Key);
+                if(!CanPrint(pair.Key,author))continue;
+                if(!partnerStrokes.TryGetValue(pair.Key,out var pen))partnerStrokes[pair.Key]=pen=new LampStroke{author=author};
+                Trace(author,pen);
             }
         }
         void DevelopLights(Texture2D image,Camera basis)
@@ -99,7 +108,7 @@ namespace BelowTheSurface.Multiplayer
                 void Draw(LampStroke stroke,bool gold)=>stroke?.Print(pixels,image.width,image.height,basis.transform,scale,gold);
                 if(doublePrint)Draw(previousStroke,false);
                 foreach(var pair in partnerStrokes)
-                    if(berths.TryGetValue(pair.Key,out var b) && b.portrait && (!school.Replica || Time.unscaledTime-lastWorldAt<=.8f))Draw(pair.Value,false);
+                    if(CanPrint(pair.Key,pair.Value.author))Draw(pair.Value,false);
                 Draw(currentStroke,true);
                 image.SetPixels32(pixels);image.Apply(false);
                 previousStroke=currentStroke;

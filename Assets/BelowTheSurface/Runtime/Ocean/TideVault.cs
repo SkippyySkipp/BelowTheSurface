@@ -19,7 +19,9 @@ namespace BelowTheSurface.Ocean
         internal static readonly Vector3 Scroll=new(0,1,-.075f);
         internal static readonly Vector3 Entry=new(0,1.53f,-6);
         internal static Vector3 Dial(int i)=>new((i-1)*.36f,.19f,-.31f);
-        internal const float Waterline=2.85f;
+        internal const float Waterline=2.85f,BellRadius=2.1f;
+        // The lowest ripple in the first rock cap is just above 4.15 m.
+        internal const float BellRoof=4.15f;
         internal int Digit(int index,bool answer=false)
         {
             int place=index==0?1:index==1?5:25;
@@ -42,9 +44,17 @@ namespace BelowTheSurface.Ocean
         // A dry tunnel also supplies air. It has no view of the wreck's studs.
         internal float Bell(Vector3 eye)
         {
-            var p=eye-origin-Center;
-            if(p.y<=Waterline || p.y>=4.45f)return 0;
-            return Mathf.Clamp01(Mathf.Min((p.y-Waterline)*6,(4.41f-p.x*p.x-p.z*p.z)*1.4f));
+            var centre=origin+Center;
+            // Compare the head with the actual world plane. Subtracting a
+            // deep origin first can round the exact meniscus into dry air.
+            float rise=eye.y-(centre.y+Waterline),roof=centre.y+BellRoof-eye.y;
+            float x=eye.x-centre.x,z=eye.z-centre.z;
+            float wall=BellRadius*BellRadius-x*x-z*z;
+            // Mono may keep a plane sum in a wider register than the
+            // Vector3 coming from the camera. The boundary stays submerged.
+            const float seam=.0001f;
+            if(!(rise>seam && roof>seam && wall>seam))return 0;
+            return Mathf.Clamp01(Mathf.Min(Mathf.Min(rise,roof)*6,wall*1.4f));
         }
 
         // Find a clear strip away from existing spires, monuments and the centreline.

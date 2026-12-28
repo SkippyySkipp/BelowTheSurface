@@ -152,8 +152,12 @@ public partial class HousingCheck
         Submit(panel.Q<Button>("house-ships"));
         for(int j=0;j<5;j++)yield return null;
         Inspect("Fleet");
-        Submit(Tool("Hull paint"));
-        Check(entries.childCount==5,"paint choices");
+        Submit(Tool("Paint shop"));
+        Check(RowButton("Sea trial").enabledInHierarchy,"paint shop sea trial");
+        Submit(Tool("Standard paint"));
+        Check(entries.Query(className:"ink-pack").ToList().Count==5 &&
+            entries.Query<Button>().ToList().Count(x=>x.text is "Applied" or "Apply")==5,"paint choices");
+        Submit(Tool("Shipwright"));
         Submit(Tool("Figurehead"));
         Check(entries.childCount==1,"figurehead listing");
         string[] labels={"Charts","Trials","Events","Cup","Titles"};

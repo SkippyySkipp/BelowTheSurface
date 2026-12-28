@@ -748,11 +748,25 @@ public partial class HousingCheck:MonoBehaviour
         var plan=book.Plan;
         Check(plan.tier==tier && wallet-p.Balance==price,"buy once "+tier+" "+Get(session,"telegram"));
         if(tier!=plan.tier)throw new Exception("purchase stopped");
-        Check(book.tank.All(e=>ids[e.fish.exhibitId]>plan.tanks.Length || ids[e.fish.exhibitId]==e.aquarium),"keep existing tanks on upgrade");
+        // A full 18-slot starter lagoon becomes a 15-place panorama and
+        // a separate ten-place reef. Keep all occupied slots that still fit.
+        var seen=new int[plan.tanks.Length];
+        bool retained=true;
+        foreach(var e in book.tank)
+        {
+            int originalIndex=ids[e.fish.exhibitId]-1;
+            if((uint)originalIndex<seen.Length && ++seen[originalIndex]<=plan.tanks[originalIndex].slots)
+                retained &= e.aquarium==originalIndex+1;
+            retained &= e.aquarium>0 && e.aquarium<=plan.tanks.Length;
+        }
+        Check(retained && book.tank.Select(e=>e.fish.exhibitId).Distinct().Count()==ids.Count &&
+            plan.tanks.Select((tank,k)=>book.Count(k+1)<=tank.slots).All(ok=>ok),"keep every specimen and every slot that still fits");
+        if(tier==2)Check(book.Count(1)==15 && book.Count(2)==3,"only the lagoon overflow moves to the west reef");
         Check(book.tank.Count==lengths.Count && book.tank.All(e=>lengths[e.fish.exhibitId]==e.fish.length),"all fish kept");
         Check(GameObject.Find(plan.asset+"(Clone)") && !GameObject.Find(prev.asset+"(Clone)"),"only purchased house active");
         Check(book.capacity==new[]{0,0,25,50,100}[tier] && plan.tanks.Length==new[]{0,0,2,3,5}[tier],"capacity "+tier);
-        Check(plan.tanks[0].Fit>prev.tanks[0].Fit && plan.tanks[1].Fit>prev.tanks[1].Fit,"larger exhibits");
+        Check(plan.tanks.Length>=prev.tanks.Length && prev.tanks.Select((before,k)=>plan.tanks[k].Fit>before.Fit).All(ok=>ok),
+            "larger exhibits at each existing tank");
         for(int t=1;t<=plan.tanks.Length;t++)
         {
             while(book.Count(t)<plan.tanks[t-1].slots)

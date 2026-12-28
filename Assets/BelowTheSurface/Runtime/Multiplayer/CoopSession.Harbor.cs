@@ -441,9 +441,9 @@ namespace BelowTheSurface.Multiplayer
             int n=input.specimen;
             bool atHome=AtHomePier(b,d.Body.position);
             bool safe=atHome || d.Motor.Aboard && !d.Motor.VisitingDeck;
-            // An escape room exit can immediately follow a switch. StageCommand
+            // A room exit can immediately follow a cue or switch. StageCommand
             // still checks the peer, seat, room and revision on the host.
-            bool hatchExit=input.slot==119 && input.aquarium==7 && n==-2 && b.id==id && !Race;
+            bool hatchExit=input.slot==119 && input.aquarium is >=0 and <=7 && n==-2 && b.id==id && !Race;
             if(!hatchExit && Time.unscaledTime<m.orderAt || b.book!=h || d.Health.IsDead || d.Motor.Carried ||
                 d.Motor.Carrying || d.Motor.Struggling || d.Motor.InGuardianAttack)return;
             if(!hatchExit)m.orderAt=Time.unscaledTime+.18f;
@@ -466,6 +466,7 @@ namespace BelowTheSurface.Multiplayer
                     if(!StartPack(peer,b,input))return;
                     result="Expedition deck updated.";break;
                 case 120 when !Race && atHome && b.id==id && input.revision==h.Offing.revision:
+                    if(n==8){if(!LongVoyageOrder(peer,b,input,out result))return;break;}
                     if(n==4 && input.aquarium!=0){if(!LegendOrder(peer,b,input,out result))return;break;}
                     if(n==3 && input.aquarium!=0)
                     {
@@ -552,7 +553,7 @@ namespace BelowTheSurface.Multiplayer
                     result=input.slot==96?"Site chosen. Use Release in Predators when ready.":"Rehearsal updated.";
                     break;
                 case 90 or 91 when !Race && safe && b.id==id && h.Tackle.revision==input.revision:
-                    if(input.slot==90?!h.Tackle.Tie(n,input.aquarium,h.loft?.fiber??0):!h.Tackle.File(n,input.aquarium,input.identity))return;
+                    if(input.slot==90?!h.Tackle.Tie(n,input.aquarium,h.loft?.fiber??0):!h.Tackle.File(n,input.aquarium,input.identity,h.offing?.ActiveLaw??0))return;
                     p.SaveHarbor();
                     result=input.slot==90?"Rig stored and tied to your launch.":"Kelp run recorded.";
                     break;

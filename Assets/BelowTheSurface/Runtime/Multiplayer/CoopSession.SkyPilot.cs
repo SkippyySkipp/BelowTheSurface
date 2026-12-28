@@ -136,17 +136,16 @@ namespace BelowTheSurface.Multiplayer
                 craterLake.gameObject.SetActive(!Piloting);
                 outerIslets.gameObject.SetActive(!Piloting);
                 surge.SetFloat("_Chart",Piloting?2:1);
-                if(!Piloting)surge.SetVector("_ReefA",Vector4.zero);
+                if(!Piloting)surge.SetVector("_ReefA",new Vector4(0,0,6.16f,6.16f));
                 for(int i=0;i<3;i++)
                 {
                     landmarks[i].SetParent(Piloting?peaks[i]:blocks,false);
                     landmarks[i].gameObject.SetActive(Piloting || i==r.Mooring);
                 }
-                if(Piloting && launchLeg!=r.leg)Launch(r);
-                else if(Piloting)
+                if(Piloting)
                 {
-                    var xy=Delta(r,0);
-                    surge.SetVector("_ReefA",new Vector4(xy.x,xy.y,5.146f*.856f,0));
+                    if(launchLeg!=r.leg)Launch(r);
+                    else SetCoast(r);
                 }
                 if(!Piloting)skyCut=-1;
             }
@@ -154,14 +153,19 @@ namespace BelowTheSurface.Multiplayer
             {
                 launchLeg=r.leg;
                 flight=new Airship();
+                SetCoast(r);
+            }
+            void SetCoast(PackRun r)
+            {
                 for(int i=0;i<3;i++)
                 {
                     var peak=peaks[i];
-                    peak.localPosition=Level(Delta(r,i),0);
-                    float size=i==1?1.079f:i==0?.856f:.94f;
-                    peak.localScale=new Vector3(size,1,size);
                     var xy=Delta(r,i);
-                    surge.SetVector(i==0?"_ReefA":i==1?"_ReefB":"_ReefC",new Vector4(xy.x,xy.y,5.146f*size,0));
+                    peak.localPosition=Level(xy,0);
+                    float width=i==1?1.09f:i==0?.82f:.873f;
+                    float depth=i==1?.965f:i==0?.92f:1.083f;
+                    peak.localScale=new Vector3(width,1,depth);
+                    surge.SetVector(i==0?"_ReefA":i==1?"_ReefB":"_ReefC",new Vector4(xy.x,xy.y,6.16f*width,6.16f*depth));
                 }
             }
             internal Vector2 HelmInput(PackRun run)
@@ -281,8 +285,11 @@ namespace BelowTheSurface.Multiplayer
                 lift.localScale=Vector3.one*.438f;
                 lift.localPosition=axle+new Vector3(-.039f*flight.pressure.x,-.697f,-.047f*flight.pressure.y);
                 Link(plumb,lift.localPosition+Vector3.up*.4f,axle,1);
-                focus=Level(flight.ground,2.44f)+Vector3.forward*3.418f;
-                eye=focus+new Vector3(.037f,15.829f,-15.013f);
+                // Give the pilot a little look-ahead from the launch. Ease
+                // back in over the ridge without obscuring the mooring ring.
+                float approach=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(-11,1,flight.ground.y));
+                focus=Level(flight.ground,2.44f)+Vector3.forward*(3.418f+1.51f*approach);
+                eye=focus+new Vector3(.037f,15.829f,-15.013f)*(1.062f+.131f*approach);
             }
         }
     }

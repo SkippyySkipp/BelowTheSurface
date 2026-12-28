@@ -101,7 +101,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     part.GetPropertyBlock(colour);
                     colour.SetVector("_Petrel",id<0?new Vector4(0,0,0,3):new Vector4(0,-1-seed,0,34));
-                    part.SetPropertyBlock(colour);
+                    SaltglassFinish.Apply(part,colour);
                 }
             }
             void BlendSkin(int id)

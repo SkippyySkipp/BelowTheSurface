@@ -142,7 +142,7 @@ namespace BelowTheSurface.Multiplayer
                     if(keys.cKey.wasPressedThisFrame)compareWreck=!compareWreck;
                 }
                 if(r.End)return -1;
-                if(keys.spaceKey.wasPressedThisFrame && r.Untouched)return 3;
+                if(keys.spaceKey.wasPressedThisFrame && (r.Untouched || r.VotedWreck(seat)))return 3;
                 if(keys.oKey.wasPressedThisFrame && seat==r.starter && r.Untouched)return 4;
                 if(!r.SwimCopy)return number;
                 if(r.Untouched && seat==r.starter)
@@ -160,8 +160,11 @@ namespace BelowTheSurface.Multiplayer
             }
             internal string WreckHelp(SignalTable r,int seat)
             {
+                string share=r.Untouched?"   ·   Space   "+(r.VotedWreck(seat)?"Opt out":"Opt in"):
+                    r.VotedWreck(seat)?"   ·   Space   Erase trace":"";
                 if(!r.SwimCopy)return r.End?"Return to the lodge to set up a fresh copy.":
-                    "1–3   Table lanes   ·   O   Host opens swim course   ·   Space   Share before starting";
+                    (r.turn==seat?"1–3   Table lanes":"Seat "+(r.turn+1)+" carries the parcel")+
+                    (seat==r.starter && r.Untouched?"   ·   O   Swim course":"")+share;
                 if(r.End)
                 {
                     if(!r.won)return "The parcel cracked. The original ship is safe. Set up again to retry.";
@@ -173,9 +176,9 @@ namespace BelowTheSurface.Multiplayer
                 if(r.Untouched)
                     return (seat==r.starter?"E   Entrance   ·   R   Rules   ·   ":"")+
                         "Space   "+(r.VotedWreck(seat)?"Opt out":"Share")+"   ·   "+(r.OutsideHull?"A   Enter cut":r.wreckEntry==1?"S   Swim aft":"WASD   Swim")+"   ·   V   View";
-                if(r.turn!=seat)return "Seat "+(r.turn+1)+" carries the parcel. V   View   ·   C   Previous route";
-                return r.WreckGate>=0?"W or S   Leave the frame before changing lanes   ·   V   View   ·   C   Compare":
-                    "Tap WASD   Swim   ·   Q   "+(r.wreckLow?"Rise":"Dive below grate")+"   ·   Gold scores 2   ·   V   View";
+                if(r.turn!=seat)return "Seat "+(r.turn+1)+" carries the parcel   ·   V   View   ·   C   Compare"+share;
+                return (r.WreckGate>=0?"W / S   Leave frame   ·   V   View   ·   C   Compare":
+                    "WASD   Swim   ·   Q   "+(r.wreckLow?"Rise":"Dive below grate")+"   ·   V   View")+share;
             }
             internal bool ShowWreck(SignalTable r,int seat,Camera camera,out string caption)
             {
@@ -239,11 +242,11 @@ namespace BelowTheSurface.Multiplayer
                 Vector3 look=overview?Vector3.zero:new Vector3(p.x*.512f,0,p.z*.678f);
                 camera.transform.position=hullCopy.TransformPoint(here);
                 camera.transform.LookAt(hullCopy.TransformPoint(look),hullCopy.TransformDirection(overview?Vector3.left:Vector3.forward));
-                string shared=r.copy?"Shared":"Private";
+                string shared=r.WreckSharing;
                 if(r.End)caption=r.won?"Intact   ·   "+r.score+"/10   ·   "+r.wreckStrokes+" strokes   ·   "+shared:"Glass lost   ·   "+r.step+"/5 frames";
                 else if(r.Untouched)caption=SignalTable.WreckPorts[r.wreckEntry]+"   ·   "+SignalTable.WreckRules[r.wreckRule]+"   ·   "+shared;
                 else caption=(r.turn==seat?"Your turn":"Seat "+(r.turn+1))+"   ·   "+r.step+"/5   ·   "+(r.wreckLow?"Low":"High")+
-                    "   ·   Glass "+(3-r.tilt)+"/3";
+                    "   ·   Glass "+(3-r.tilt)+"/3   ·   "+shared;
                 return true;
             }
         }

@@ -40,7 +40,7 @@ namespace BelowTheSurface.Multiplayer
             seed is >0 and <2000000 && round is >=0 and <100000 && leg>=0 && leg<=Span && done==(leg==Span) &&
             score is >=0 and <=100000000 && phase is >=0 and <8 && misses is >=0 and <100000000 &&
             first is >=0 and <=2 && second is >=0 and <=2 && third is >=0 and <=2 && Report!=null && Report.Length<=140 &&
-            CareerSane && TrainSane && FilmSane && YardSane && TownSane && ParkSane && BeaconSane && WhorlSane && TideSane && SkySane && ValidWake && StripOk(stripA) && StripOk(stripB) && choice is >=0 and <27 && frames is >=0 and <100000000 && plan is >=0 and <27;
+            CareerSane && RegionSane && TrainSane && FilmSane && YardSane && TownSane && ParkSane && BeaconSane && WhorlSane && TideSane && SkySane && ValidWake && StripOk(stripA) && StripOk(stripB) && choice is >=0 and <27 && frames is >=0 and <100000000 && plan is >=0 and <27;
         internal int Roll(int shift)=>RollAt(shift,leg);
         int RollAt(int shift,int stop)=>((seed/3+19*stop+7*round+13*shift+seed/(17+shift))%37)%3;
         internal int Ridge=>Roll(0);
@@ -86,6 +86,7 @@ namespace BelowTheSurface.Multiplayer
         static string BearingCode(Func<int,int> sample)=>""+(sample(0)+1)+" "+(sample(1)+1)+" "+(sample(2)+1);
         internal string Status()
         {
+            if(InRegion)return RegionStatus;
             if(Charting)return ChartStatus;
             if(TidesOpen)return ThreadTitle;
             if(game==0)return TownStatus();
@@ -105,6 +106,7 @@ namespace BelowTheSurface.Multiplayer
         }
         internal string[] Actions()
         {
+            if(InRegion)return RegionKeys();
             if(Charting)return ChartControls();
             if(TidesOpen)return ThreadControls();
             if(done && trial)return TrialControls();
@@ -113,6 +115,8 @@ namespace BelowTheSurface.Multiplayer
                 var menu=game==0?TownActions():new[]{"Next","","","",HasReel?"Screen again":""};
                 menu[ChartKey]="Route chart";
                 if(game==3 && LiveTide!=0)menu[2]="Timelines";
+                System.Array.Resize(ref menu,6);
+                menu[5]="Expeditions";
                 return menu;
             }
             if(game==0)return TownActions();
@@ -131,13 +135,14 @@ namespace BelowTheSurface.Multiplayer
         }
         internal string Guide()
         {
+            if(InRegion)return RegionGuide;
             if(Charting)return ChartTask;
             if(TidesOpen)return ThreadGuide;
             if(done && game==3 && !trial && second==1)return "Next resumes "+Harbors[currentTide]+" at "+District[first]+" with the "+Tokens[third]+".";
             if(done && trial)return (outing==0?"":outingMet?"Challenge met. ":"Challenge still open. ")+
                 "Replay freely or pick a three-stop challenge. Nothing is saved.";
             if(done && !trial)return (passage==0?"":fulfilled?"Request sealed. ":"Request left open. ")+
-                "Route chart for local work or Next for a free passage.";
+                "Next for free sailing, Route chart for work, Expeditions to explore the district maps.";
             if(game==0)return TownGuide();
             return game switch
             {
@@ -181,6 +186,7 @@ namespace BelowTheSurface.Multiplayer
         internal bool Act(int key,bool owner)
         {
             if(!Sane || version>=99999999 || done && !owner)return false;
+            if(InRegion || key==5 && CanExplore)return RegionAction(key);
             if(done && key==0 && !trial && round==99999 && !TidesOpen)return false;
             if(key is >=10 and <=15)return AtCar(key,owner);
             if(key is <0 or >4 || Actions()[key].Length==0)return false;

@@ -68,7 +68,7 @@ namespace BelowTheSurface.Multiplayer
                         var block=new MaterialPropertyBlock();
                         piece.GetPropertyBlock(block);
                         block.SetVector("_Petrel",new Vector4(0,0,0,26));
-                        piece.SetPropertyBlock(block);
+                        SaltglassFinish.Apply(piece,block);
                     }
                 }
                 internal void Grow(float size,float distance)

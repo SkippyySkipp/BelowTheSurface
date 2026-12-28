@@ -69,7 +69,7 @@ namespace BelowTheSurface.Multiplayer
                 surface.transform.SetParent(root,false);
                 surface.transform.localPosition=TideVault.Center+Vector3.up*TideVault.Waterline;
                 surface.transform.localRotation=Quaternion.Euler(90,0,0);
-                surface.transform.localScale=new Vector3(4.2f,4.2f,1);
+                surface.transform.localScale=new Vector3(TideVault.BellRadius*2,TideVault.BellRadius*2,1);
                 lens=new Material(Resources.Load<Shader>("Haven/VaultWater"));
                 var r=surface.GetComponent<MeshRenderer>();
                 r.sharedMaterial=lens;

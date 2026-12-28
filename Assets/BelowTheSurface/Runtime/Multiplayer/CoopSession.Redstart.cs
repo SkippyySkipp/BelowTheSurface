@@ -9,20 +9,25 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        readonly Peer[] stools=new Peer[Capacity];
+        // Every lodge can run a board at once. Replacing one board must
+        // never evict another lodge's party or rebind a recycled peer ID.
+        readonly System.Runtime.CompilerServices.ConditionalWeakTable<SignalTable,Peer[]> tableGuests=new();
+        Peer[] TableGuests(SignalTable game)=>tableGuests.GetValue(game,_=>new Peer[Capacity]);
         int tableSetup,tablePart;
         static string CodeWord(int code)=>""+(code%3+1)+(code/3%3+1)+(code/9%3+1);
         void RefreshTable(Berth home)
         {
             if(home.theatre is not SignalTable t)return;
+            var stools=TableGuests(t);
             int before=t.version;
             t.Expire(FulmarLine.Clock);
             for(int i=0;i<6;i++)
             {
                 if(!t.Sitting(i))continue;
                 var peer=stools[i];
-                if(peer!=null && peers.TryGetValue(peer.Harbor.card.id,out var other) && peer==other &&
-                    peer.Seat==i && peer.Harbor.card.dock==home.id && AtHomePier(peer.Harbor.card,peer.Diver.Body.position))continue;
+                if(peer!=null && peers.TryGetValue(peer.Harbor.card.id,out var other) && peer==other && peer.Harbor.arrived &&
+                    peer.Seat==i && !peer.Diver.Health.IsDead && peer.Harbor.card.dock==home.id &&
+                    AtHomePier(peer.Harbor.card,peer.Diver.Body.position))continue;
                 t.Remove(i);stools[i]=null;
             }
             if(t.version!=before){home.revision++;nextHarbor=0;}
@@ -30,12 +35,16 @@ namespace BelowTheSurface.Multiplayer
         bool StageCommand(Peer p,Berth b,CoopInput input)
         {
             int game=input.aquarium,value=input.specimen,chair=p.Seat;
-            if(game is <0 or >7 || chair is <0 or >=Capacity || !AtHomePier(b,p.Diver.Body.position) ||
-                !peers.TryGetValue(b.dock,out var host) || !berths.TryGetValue(b.dock,out var home) || home.dock!=home.id)return false;
+            if(game is <0 or >7 || chair is <0 or >=Capacity || !p.Harbor.arrived || p.Harbor.card!=b ||
+                !peers.TryGetValue(b.id,out var actor) || p!=actor || !AtHomePier(b,p.Diver.Body.position) ||
+                !peers.TryGetValue(b.dock,out var host) || !berths.TryGetValue(b.dock,out var home) ||
+                host.Harbor.card!=home || home.dock!=home.id)return false;
             var t=home.theatre;
-            if((t?.version??0)!=input.revision)return false;
-            if(game==7 && value==-2 && !string.IsNullOrEmpty(input.identity) &&
-                (t==null || input.identity!=t.start.ToString(System.Globalization.CultureInfo.InvariantCulture)))return false;
+            bool stamped=!string.IsNullOrEmpty(input.identity);
+            if(stamped && (t==null || t.Visit(chair)!=input.identity))return false;
+            // Another player can act while an exit is in flight. Only an
+            // authenticated exit for this exact seat visit may cross revisions.
+            if((t?.version??0)!=input.revision && !(stamped && value==-2))return false;
             var book=home.book.Theatre;
             long now=FulmarLine.Clock;
             if(value is >=100 and <127)
@@ -50,12 +59,13 @@ namespace BelowTheSurface.Multiplayer
                 }
                 if(!play.Begin(game,value-100,chair,home.routeSeed+input.revision*7,input.revision+1,now,book))return false;
                 home.theatre=play;
-                System.Array.Clear(stools,0,stools.Length);
-                stools[chair]=p;
+                TableGuests(play)[chair]=p;
             }
             else
             {
-                if(t==null || t.mode!=game || value!=28 && stools[chair]!=p)return false;
+                if(t==null || t.mode!=game)return false;
+                var stools=TableGuests(t);
+                if(value!=28 && stools[chair]!=p)return false;
                 if(value==-2)
                 {
                     if(!t.Remove(chair))return false;
@@ -82,6 +92,11 @@ namespace BelowTheSurface.Multiplayer
             internal readonly int mode;
             internal int plan,planStep,compare,at=-1;
             internal long opened;
+            internal int lodge,arrival;
+            internal string visit;
+            internal bool exit;
+            internal bool Matches(SignalTable t,int dock,int seat)=>lodge==dock && mode==t.mode && opened==t.start &&
+                t.Sitting(seat) && arrival==t.arrivals[seat];
             internal bool above=true;
             readonly Transform table,ship,back;
             readonly Transform[,] pieces=new Transform[5,3];
@@ -245,6 +260,7 @@ namespace BelowTheSurface.Multiplayer
                 if(at!=game.version)
                 {
                     if(at>=0)DiveAudio.Play("Click",.25f);
+                    if(mode==1)above=game.Count==1?game.mark<0:(game.mark<0)==(game.turn==seat);
                     at=game.version;
                 }
                 if(mode==1)
@@ -295,22 +311,24 @@ namespace BelowTheSurface.Multiplayer
                 ship.localPosition=position+Vector3.up*(.127f+.022f*Mathf.Sin(time*2));
                 table.localRotation=Quaternion.Euler(0,0,mode==3?-game.tilt*2.37f:0);
                 if(game.won && mode==6)return "Route "+CodeWord(game.choice)+"   ·   Fuel "+game.score+"   ·   Shipwright → Courses";
-                if(game.End)return game.won?"Solved   ·   "+(mode==5?"Chart "+game.route+"   ·   ":"Score ")+game.score+"   ·   "+game.presses+" actions":"Round ended safely";
+                if(game.End)return game.won?"Solved   ·   "+(mode==5?"Chart "+game.route+"   ·   ":"Score ")+game.score+"   ·   "+game.presses+" actions":
+                    mode==4 && game.stage==1 && game.Builder<0?"No parts left aboard   ·   Set up another auction":"Round ended safely";
                 bool me=game.turn==seat;
                 string clock=game.until==0?"":"   ·   "+Mathf.Max(0,(game.until-FulmarLine.Clock)/1000)+" s";
                 bool waiting=(game.submitted&(1<<seat))!=0;
                 return mode switch
                 {
-                    0=>"Frame "+(step+1)+"   ·   "+(me?"Follow the brass light":"Seat "+(game.turn+1))+"   ·   "+(game.copy?"Path shared":"Path private"),
-                    1=>game.mark<0?(above?"Mark the safe lane":"Scope below   ·   Space to rise"):
-                        "Marker "+(game.mark+1)+(above?"   ·   Switch below":"   ·   Advance "+game.Signal(step)+" lanes and wrap"),
+                    0=>"Frame "+(step+1)+"   ·   "+(me?"Follow the brass light":"Seat "+(game.turn+1))+"   ·   "+game.WreckSharing,
+                    1=>"Gate "+(step+1)+"/4   ·   "+(game.mark<0?(above?"Mark the lit lane":"Tube ready   ·   Space to rise"):
+                        "Mark "+(game.mark+1)+(above?"   ·   Space to dive":"   ·   Advance "+game.Signal(step)+" and wrap")),
                     2=>SignalTable.Symptoms[SignalTable.Digit(game.layout,step)]+"   ·   "+game.tilt+" wrong",
                     3=>"Leak "+(game.step+1)+" / 7   ·   "+SignalTable.Repairs[game.Fault(game.step)]+"   ·   List "+(game.tilt*2)+"°"+clock,
-                    4=>game.stage==1?"Parts "+HarborLog.Bits(game.equipment[seat])+"   ·   Drive "+(1+(game.equipment[seat]+game.seed)%3):
-                        (waiting?"Sealed":"Lot "+(game.step+1))+"   ·   "+game.tokens[seat]+" tokens",
+                    4=>game.stage==1?game.equipment[seat]==0?"Seat "+(game.Builder+1)+" has parts to connect":
+                        "Parts "+HarborLog.Bits(game.equipment[seat])+"   ·   Drive "+(1+(game.equipment[seat]+game.seed)%3):
+                        "Lot "+(game.step+1)+"   ·   "+game.tokens[seat]+" tokens   ·   "+HarborLog.Bits(game.submitted)+"/"+game.Count+" sealed",
                     5=>(game.step==0?"Cast off":"From "+SignalTable.Lanes[game.route[game.step-1]-'1'])+
                         "   ·   Leg "+(game.step+1)+"   ·   Shelter "+SignalTable.Lanes[game.Safe(game.step)]+"   ·   Seat "+(game.turn+1),
-                    6=>game.stage==0?waiting?"Awaiting plans":CodeWord(plan)+"   ·   Choose leg "+(planStep+1):
+                    6=>game.stage==0?waiting?"Plans sealed "+HarborLog.Bits(game.submitted)+"/"+game.Count:CodeWord(plan)+"   ·   Choose leg "+(planStep+1):
                         (compare==6?"Pilot":"Seat "+(compare+1))+"   ·   Fuel "+game.Rate(compare==6?game.Pilot:game.marks[compare]),
                     _=>"Back to the lodge"
                 };
@@ -322,8 +340,9 @@ namespace BelowTheSurface.Multiplayer
         {
             if(Race || !ledgerOpen || OwnBerth is not Berth b || !AtHomePier(b,local.Body.position) ||
                 !berths.TryGetValue(b.dock,out var home) || home.theatre is not SignalTable t || !t.Sitting(b.seat))return;
-            OpenStudy(18,"Signal room",t.mode==7?"X   Exit room":"Back to the lodge",new Color(.018f,.058f,.077f));
-            theatreView=new TableView(researchRoom,researchLens,t.mode){opened=t.start};
+            OpenStudy(18,"Signal room",t.mode==7?"X   Exit room":KeepPractice(t,b)?"Back   ·   X to leave":"X   Leave table",new Color(.018f,.058f,.077f));
+            theatreView=new TableView(researchRoom,researchLens,t.mode){
+                opened=t.start,lodge=b.dock,arrival=t.arrivals[b.seat],visit=t.Visit(b.seat)};
             theatreView.compare=t.starter;
             if(t.mode==7)
             {
@@ -346,38 +365,34 @@ namespace BelowTheSurface.Multiplayer
             if(hatchBar==null || !ledgerOpen || Race || theatreView?.mode!=7 ||
                 OwnBerth is not Berth b || b.dock!=observedPlot || !AtHomePier(b,local.Body.position) ||
                 !berths.TryGetValue(b.dock,out var home) || home.theatre is not SignalTable t ||
-                t.mode!=7 || t.start!=theatreView.opened || !t.Sitting(b.seat) || t.End)return;
-            Order(119,key,7,t.version);
+                !theatreView.Matches(t,b.dock,b.seat) || t.End)return;
+            Order(119,key,7,t.version,theatreView.visit);
         }
+        static bool KeepPractice(SignalTable t,Berth b)=>b.id==b.dock && t.Count==1 && t.mode is not (0 or 2 or 7);
         void LeaveTable()
         {
             var view=theatreView;
             theatreView=null;
             view?.ReleaseWater();
             hatchBar?.RemoveFromHierarchy();hatchBar=null;
-            if(view?.mode==2 && school && ledgerOpen && OwnBerth is Berth visitor && visitor.dock==observedPlot &&
-                berths.TryGetValue(visitor.dock,out var stage) && stage.theatre is {mode:2} show &&
-                show.start==view.opened && !show.End && (show.hauntVotes&1<<visitor.seat)!=0)
-                Order(119,6,2,show.version);
-            if(view?.mode!=7 || !school || !ledgerOpen || OwnBerth is not Berth b || b.dock!=observedPlot ||
+            if(view==null || !school || !ledgerOpen || OwnBerth is not Berth b ||
                 !berths.TryGetValue(b.dock,out var home) || home.theatre is not SignalTable t ||
-                t.mode!=7 || t.start!=view.opened || !t.Sitting(b.seat))return;
-            var stamp=t.start.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Order(119,-2,7,t.version,stamp);
+                !view.Matches(t,b.dock,b.seat) || !view.exit && KeepPractice(t,b))return;
+            Order(119,-2,t.mode,t.version,view.visit);
             if(school.Replica && isActiveAndEnabled)
-                StartCoroutine(ReleaseHatch(b.dock,b.seat,t.equipment[b.seat],t.start,stamp));
+                StartCoroutine(ReleaseChair(b.dock,b.seat,t.mode,view.visit));
         }
         // A teammate may have touched a control in transit. The local camera
         // closes immediately. Retry only for the same visit to this same seat.
-        System.Collections.IEnumerator ReleaseHatch(int dock,int seat,int joined,long start,string stamp)
+        System.Collections.IEnumerator ReleaseChair(int dock,int seat,int mode,string stamp)
         {
             for(int i=0;i<4;i++)
             {
                 yield return new WaitForSecondsRealtime(.34f);
                 if(!school || theatreView!=null || OwnBerth is not Berth b || b.dock!=dock || b.seat!=seat ||
-                    !berths.TryGetValue(dock,out var home) || home.theatre is not SignalTable t || t.mode!=7 ||
-                    t.start!=start || !t.Sitting(seat) || t.equipment[seat]!=joined)yield break;
-                Order(119,-2,7,t.version,stamp);
+                    !berths.TryGetValue(dock,out var home) || home.theatre is not SignalTable t || t.mode!=mode ||
+                    t.Visit(seat)!=stamp)yield break;
+                Order(119,-2,mode,t.version,stamp);
             }
         }
         void TableTick()
@@ -385,10 +400,10 @@ namespace BelowTheSurface.Multiplayer
             var view=theatreView;
             if(!ledgerOpen || view==null || OwnBerth is not Berth b || Race || !AtHomePier(b,local.Body.position) ||
                 b.dock!=observedPlot || !berths.TryGetValue(b.dock,out var home) || home.theatre is not SignalTable t ||
-                view.mode!=t.mode || t.mode is 2 or 7 && t.start!=view.opened ||
-                !t.Sitting(b.seat)){CloseStudy();return;}
+                !view.Matches(t,b.dock,b.seat)){CloseStudy();return;}
             int seat=b.seat;
             var kb=Application.isFocused?Keyboard.current:null;
+            if(kb?.xKey.wasPressedThisFrame==true){view.exit=true;CloseStudy();return;}
             bool space=kb?.spaceKey.wasPressedThisFrame==true;
             int n=kb?.digit1Key.wasPressedThisFrame==true?0:kb?.digit2Key.wasPressedThisFrame==true?1:kb?.digit3Key.wasPressedThisFrame==true?2:-1;
             if(t.mode==0)n=view.WreckKey(t,seat,kb,n);
@@ -400,14 +415,15 @@ namespace BelowTheSurface.Multiplayer
             }
             if(t.mode==7)
             {
-                if(kb?.xKey.wasPressedThisFrame==true){CloseStudy();return;}
                 if(space)n=3;
                 else if(kb?.hKey.wasPressedThisFrame==true)n=4;
             }
             if(!t.End)
             {
                 if(space && t.mode==1)view.above=!view.above;
-                if(t.mode==6)
+                if(t.mode is 4 or 6 && t.stage==0 && t.Sealed(seat))
+                    n=kb?.backspaceKey.wasPressedThisFrame==true?27:-1;
+                else if(t.mode==6)
                 {
                     if(view.compare<6 && !t.Sitting(view.compare))view.compare=6;
                     if(t.stage==0)
@@ -418,10 +434,10 @@ namespace BelowTheSurface.Multiplayer
                     else
                     {
                         if(space)do{view.compare=(view.compare+1)%7;}while(view.compare<6 && !t.Sitting(view.compare));
-                        n=kb?.eKey.wasPressedThisFrame==true?view.compare:-1;
+                        n=seat==t.starter && kb?.eKey.wasPressedThisFrame==true?view.compare:-1;
                     }
                 }
-                if(n>=0)Order(119,n,t.mode,t.version);
+                if(n>=0)Order(119,n,t.mode,t.version,view.visit);
             }
             ledger.Q<Label>("inhabitant").text=view.Update(t,seat,researchLens);
             bool waiting=t.mode is 0 or 1 or 2 or 5 && t.turn!=seat;
@@ -436,16 +452,18 @@ namespace BelowTheSurface.Multiplayer
                 benchHelp.text=TableView.HatchHelp(t);
                 return;
             }
-            benchHelp.text=t.End?"Back to the lodge to set up again":waiting?"Waiting for seat "+(t.turn+1):t.mode switch
+            benchHelp.text=t.End?"Back to the lodge to set up again":waiting?"Waiting for seat "+(t.turn+1):
+                t.mode is 4 or 6 && t.stage==0 && t.Sealed(seat)?"Backspace   Take back your entry before the last seal":t.mode switch
             {
                 0=>"1 – 3   Port / mid / starboard   ·   Space before first frame   Share path",
                 1=>"Space   Scope / tube   ·   1 – 3   Mark or steer",
                 2=>"1   Mirror   ·   2   Shutter   ·   3   Bell",
                 3=>"1   Hose   ·   2   Ballast   ·   3   Patch",
-                4=>t.stage==0?"1   Pass   ·   2   One token   ·   3   Two tokens":"1 – 3   Connect drive",
+                4=>t.stage==0?"1   Pass   ·   2   One token   ·   3   Two tokens":
+                    t.equipment[seat]==0?"Waiting for a builder":"1 – 3   Connect drive",
                 5=>"1 – 3   Port / mid / starboard   ·   "+(t.Count==1?SignalTable.Mate(t.layout):"Pass the last sounding"),
                 6=>PilotBook.Loads[t.Load]+"   ·   Shelter "+CodeWord(t.Pilot)+(t.stage==0?
-                    "   ·   1 – 3 headings   ·   Space seals":"   ·   Space compares   ·   E selects"),
+                    "   ·   1 – 3 headings   ·   Space seals":"   ·   Space compares   ·   "+(seat==t.starter?"E selects":"Seat "+(t.starter+1)+" picks")),
                 _=>"Back to the lodge"
             };
             if(t.mode==0)benchHelp.text=view.WreckHelp(t,seat);

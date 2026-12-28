@@ -247,8 +247,7 @@ namespace BelowTheSurface.Multiplayer
             var port=berths[b.dock];
             pierGames??=new SpratView(transform,c,port);
             float clock=TideClock;
-            if(school.Replica)SwimPermit(local,Training(b,c) && c.game!=Basket && clock>=c.go &&
-                clock<c.end && Time.unscaledTime-lastWorldAt<.8f);
+            if(school.Replica)SwimPermit(local,PoolOpenFor(b,c,clock) && Time.unscaledTime-lastWorldAt<.8f);
             pierGames.Run(this,c,b,port,clock);
         }
         string PlayCue(Berth b)
@@ -269,7 +268,15 @@ namespace BelowTheSurface.Multiplayer
             var c=AtMeet(b);
             if(c==null || !c.Running)return null;
             float now=TideClock;
-            if(!Training(b,c))return c.Title+(now<c.go?"   ·   Join from M at the pier":"   ·   Spectating");
+            if(!Training(b,c))
+            {
+                if(now<c.go)return c.Title+"   ·   Join from M at the pier";
+                int racing=0;
+                foreach(var other in berths.Values)if(Training(other,c) && other.dock==b.dock)racing++;
+                string result=Entered(b,c) && b.back?c.game==Hide?"Tagged":c.game==Relay?
+                    $"Finished   ·   {b.split*.01f:0.00} s":"Finished   ·   "+b.swimScore+" points":"Spectating";
+                return result+"   ·   "+racing+" still playing   ·   "+Mathf.Max(0,Mathf.CeilToInt(c.end-now))+" s";
+            }
             if(now<c.go)return $"Stay on the pier   ·   {c.Title}   ·   {Mathf.CeilToInt(c.go-now)}";
             var port=berths[b.dock];
             string left=$"{Mathf.CeilToInt(c.end-now)} s   ·   ";

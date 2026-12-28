@@ -16,6 +16,7 @@
             <ui:Button name="activities" text="Harbor menu" class="action"/>
             <ui:Button name="stay" text="Stay at sea" class="action"/>
         </ui:VisualElement>
+        <ui:VisualElement name="fieldbook"/>
         <!-- Same mast, preview, action rail and page controls as the boat outfitter. -->
         <ui:VisualElement name="house-shop" class="sheet">
             <ui:VisualElement class="mast">
@@ -36,6 +37,7 @@
                 <ui:Button name="house-decor" text="Visits &amp; decor" class="action"/>
                 <ui:Button name="marine" text="Marine lab" class="action"/>
                 <ui:Button name="house-ships" text="Shipwright" class="action"/>
+                <ui:Button name="field-open" text="Field guide" class="action"/>
             </ui:VisualElement>
             <ui:VisualElement name="harbor-tabs" class="strip"/>
             <ui:VisualElement class="body">

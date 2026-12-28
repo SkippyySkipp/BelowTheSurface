@@ -71,7 +71,7 @@ namespace BelowTheSurface.Player
                     {
                         r.GetPropertyBlock(block);
                         block.SetVector("_Petrel",new Vector4(0,0,0,38));
-                        r.SetPropertyBlock(block);
+                        SaltglassFinish.Apply(r,block);
                     }
                     return hinge;
                 }

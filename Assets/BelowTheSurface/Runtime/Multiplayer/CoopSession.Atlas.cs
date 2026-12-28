@@ -43,6 +43,8 @@ namespace BelowTheSurface.Multiplayer
             ledger.Q("house-shop").style.display=DisplayStyle.None;
             ledger.Q<Label>("inhabitant").text=pages.Started?ChartAuthor+"   /   "+FieldAtlas.Ports[pages.first]+"   ·   "+
                 FieldAtlas.Ports[pages.middle]+(pages.second==0?"":"   ·   "+FieldAtlas.Ports[pages.last]):"Landmarks   /   Departure ports in red";
+            if(pages.Joined && pages.witnessed && pages.cover>0 && pages.target==default)
+                ledger.Q<Label>("inhabitant").text=FieldAtlas.Title(pages.cover)+"   ·   "+pages.Profile;
             ledger.Q<Button>("leave-pool").text="Back to the atlas";
             var pane=ledger.Q<Image>("basin");
             pane.scaleMode=ScaleMode.ScaleToFit;

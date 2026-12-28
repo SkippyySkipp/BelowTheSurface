@@ -99,6 +99,24 @@ namespace BelowTheSurface.Ocean
         internal bool Station=>kind==1;
         internal bool Landed=>flood==7 && dropped==0;
         internal bool Moving=>flood==7 && dropped>0;
+        // A system clock reset between sessions can strand the packet in
+        // mid-water. Recheck occupancy on the host even after a clock reset.
+        internal bool Due(long now)=>Station && Moving && now>0 && (now-dropped>=Seconds || dropped-now>Seconds);
+        internal static bool InHullZone(Vector3 q)=>Mathf.Abs(q.x)<7 && Mathf.Abs(q.z)<8.1f && q.y is > -8f and <7f;
+        internal static bool InWorkZone(Vector3 d)=>d.y is >=-3f and <=7.5f &&
+            (Mathf.Abs(d.x+7.65f)<2.13f && Mathf.Abs(d.z)<3.37f ||
+             Mathf.Abs(d.x-7.41f)<2.27f && Mathf.Abs(d.z+.621f)<3.78f);
+        internal string Clearance(Vector3 position,long now)
+        {
+            if(!Station || !Moving)return null;
+            var d=position-bed;
+            if(InHullZone(position-Pivot) || InWorkZone(d))
+            {
+                var part=InHullZone(position-Pivot)?Bays[d.z< -2?0:d.z>2?2:1]:d.x<0?"Reef":"Mill";
+                return part+"   ·   Swim south past the stern or rise above the keel to clear the landing.";
+            }
+            return Due(now)?"Landing paused   ·   Clear the hull, coral frames and channel.":null;
+        }
         internal Quaternion Angle=>Quaternion.Euler(0,0,roll);
         internal Vector3 Point(Vector3 local)=>Pivot+Angle*local;
         internal static readonly string[] Bays={"Stern","Waist","Bow"};

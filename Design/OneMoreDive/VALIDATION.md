@@ -1,5 +1,45 @@
 # Local validation on 27–28 December 2026
 
+## The field guide, Long voyage and expedition districts · follow-up to 0c6ae37
+
+**179 active IDs across 18 categories have local evidence.** The [index of 411 observations](../../ArtSource/Haven/LocalCoverage.tsv) links each ID to named assertions. Matching the index requires successful Voyage, Restore, Marine, Collection, Reef and Shipwright logs. The checker rejected three altered copies with a missing catch, an explicit failure and a missing completion line. The original logs stayed intact. Test steps use controlled data, time changes, simulated input and QA access. They cover only portions of each specification. See [open checks for every ID](REMAINING.md).
+
+| Area | Local result on Unity 6000.7.0f1 |
+|---|---|
+| Main scenario and persistence | 11,944 checks passed, then 78 in a new editor process after saving. Checks include route planning, air and retracing, access restrictions, borrowing, crossing records, retry and replay. |
+| Expansion districts | 30 districts and 120 routes across ten campaigns. 157 checks in an additional focused run, including entering and withdrawing from practice through the title controls in all ten trials. |
+| Crew | A local host and five successive visitor launches passed 199, 14, 12, 21, 57 and 39 checks, 342 in total. The Signal room run includes five explicit checkpoints for the shared chart, sealed choice, departure and clean rejoin. The harness binds the disposable copies to loopback, skips discovery and restores the source afterward. |
+| Fleet and networking | Fleet 6,283, crews 3,414 and rejoin 10 checks passed. The simulated network suite passed. Live Steam transport, ownership and different computers remain open. |
+| Lodge and lab | Housing 262, menus 170, locker views 44, collection 84, lab 91 and lab restart 6 passed. The housing test follows specimen IDs through redistribution. The Pavilion locker clears the turned post. Signs now update from the actual capture point before each locker shot. |
+| Other checks | Title 70, dialogue 276, mist 214, lamp coverage 49 on 11 hulls, terrain 252. Reef, garden, harbor and neighbors passed. A separate standalone collision player passed all 21 fixtures, including the Gannet gallery and cart and the Morrow cut. |
+| Models and scenes | The import survey covered 797 assets, 1,718 meshes and 14,741,938 triangles. No missing normals, tangents or UVs in the survey. The Foundry subset covers 440 models and 880 meshes. The specimen run produced 2,017 entries with zero weak normals. The local gallery holds 131 game views and two angles for each model and specimen, with 123 earlier comparisons. |
+| Paint shop | 23 hulls, 69 moving examples and eight pages passed. The moving sweep produced 46,000 sampled images for 23,000 hull and design combinations. Within each hull and pose, all 1,000 image hashes were distinct. Each hull used one of the three light settings in that sweep. The three-light examples are a separate sample. Art review across every angle and light remains open. |
+| Build | Strict Windows client and Linux server builds succeeded. The executables, managed assemblies and credits were checked. The client logged zero C# warnings. Linux logged three CS0414 warnings for rendering fields on KelpForest. Windows reported six possible uninitialized PetrelFinish warnings across DX11 and DX12 and two TextMeshPro surface shader deprecations. No shader compilation errors in the passing runs. |
+| Story and services | No new recorded performances. The human queue has 69 Dad and 10 Son lines. Caption fallback remains available. Live checkout, entitlements, refunds, account restoration and two-PC compatibility remain unverified. |
+
+The first fleet run exposed winter shading hiding the Blood Moon marks. Rechecked the surface and underwater combinations after preserving the markings. Separate passes caught a water shader compile error, a locker touching the Pavilion post, a stale menu path and a growth test that assumed three orders always shared the same second. The new test measures time spent at each light level. The ship gallery now times its setup and first frames separately. A cold compile on the development machine previously took over 30 seconds. The timeout allows that startup and the Saltglass shader now splits its finish families. A warm rerun cannot establish cold startup cost for players.
+
+### Repeatable timing sample
+
+These are **editor frame intervals in milliseconds** on the same machine. Direct3D 11, 1600 × 900, quality index 0, seed −1499002291. Each run sampled 128 frames in each of 20 views using PassageBench.Run with `-nearPetrel -deck -glide`. The figures include a camera render and an editor frame. The first two rows summarize the 20 individual view statistics.
+
+| Measurement | Before | After A | After B |
+|---|---:|---:|---:|
+| Median of view medians | 6.08 | 5.95 | 6.22 |
+| Median of view p95s | 7.65 | 7.55 | 8.30 |
+| Stations p95 | 14.84 | 13.42 | 16.81 |
+| Night p95 | 8.95 | 10.50 | 9.31 |
+| Port p95 | 8.15 | 12.29 | 7.53 |
+| Peak in any measured view | 18.42 | 18.70 | 29.29 |
+| Glide peak after first six frames | 13.51 | 13.23 | 12.51 |
+| Highest allocated memory sample in MiB | 1,415 | 1,400 | 1,398 |
+
+The port spike did not repeat. The second pass had an isolated 29.29 ms ledger frame. Night had one collection in each repeat. Managed bytes per frame were unavailable because the allocation probe failed its control. The samples show variation and leave station, night and menu profiling open in the standalone client. No general frame-rate improvement is claimed.
+
+### Repeat the local checks
+
+Use [Run-UnchartedChecks.ps1](../../ArtSource/Haven/Run-UnchartedChecks.ps1) with `-Suite All -AllFinishes` and the installed Unity executable. The additional home, marine, restart and menu fixtures now run as part of All. A successful run writes Coverage.tsv. To check saved results again, pass their directory to [Confirm-UnchartedCoverage.ps1](../../ArtSource/Haven/Confirm-UnchartedCoverage.ps1) with `-Results`. For split runs, supply a `-LogPaths` hashtable keyed by suite. This report combines individual isolated runs and targeted reruns. Some unchanged areas were tested before the last Pavilion placement adjustment. Use the [art guide](../../ArtSource/Haven/ART_DIRECTION.md) to reproduce the gallery.
+
 ## Guest performances and pressure routes · follow-up to f460837
 
 [Guest cue in the edit](Review/GuestDouble.png) · [Unbalanced carriages](Review/PressureJunction.png) · [Glass works bypass](Review/PressureDoor.png) · [Controls](PLAYTEST.md) · [Open checks](REMAINING.md)

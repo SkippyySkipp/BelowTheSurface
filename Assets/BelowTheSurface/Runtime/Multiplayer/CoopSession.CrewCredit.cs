@@ -12,26 +12,47 @@ namespace BelowTheSurface.Multiplayer
         sealed class CatchRun
         {
             readonly HashSet<string> specimens=new(),species=new();
-            readonly HashSet<int> hands=new();
+            readonly System.WeakReference<Peer>[] hands=new System.WeakReference<Peer>[Capacity];
             readonly Queue<string> landed=new();
-            internal bool Contributed(int id)=>hands.Contains(id);
+            internal bool Contributed(Peer p)=>p.Seat is >=0 and <Capacity && hands[p.Seat]!=null &&
+                hands[p.Seat].TryGetTarget(out var contributor) && contributor==p;
+            // The seat index and network ID can both be reused. Never give
+            // credit for someone else's fish to the new occupant.
+            internal void CheckCrew(Dictionary<int,Peer> crew,BoatPrefab boat)
+            {
+                foreach(var hand in hands)
+                {
+                    if(hand==null)continue;
+                    if(hand.TryGetTarget(out var p) && crew.TryGetValue(p.Harbor.card.id,out var current) &&
+                        current==p && p.Harbor.arrived && p.Diver.Profile.Boat==boat && !p.Diver.Profile.AtHarbor)continue;
+                    ClearRun();
+                    return;
+                }
+            }
+            void ClearRun()
+            {
+                System.Array.Clear(hands,0,hands.Length);
+                species.Clear();count=contributors=0;
+            }
+            int contributors;
             internal int count;
             internal float ends,awardAfter;
-            internal bool Add(int id,string kind,string key,bool solo,float clock,out bool prize)
+            internal bool Add(Peer angler,string kind,string key,bool solo,float clock,out bool prize)
             {
                 prize=false;
-                if(string.IsNullOrEmpty(key) || string.IsNullOrEmpty(kind) || !specimens.Add(key))return false;
+                if(angler.Seat is <0 or >=Capacity || string.IsNullOrEmpty(key) || string.IsNullOrEmpty(kind) || !specimens.Add(key))return false;
                 landed.Enqueue(key);
                 if(landed.Count>256)specimens.Remove(landed.Dequeue());
-                if(clock>=ends || count>=6)
+                if(clock>=ends || count>=6)ClearRun();
+                if(!Contributed(angler))
                 {
-                    hands.Clear();species.Clear();count=0;
+                    hands[angler.Seat]=new System.WeakReference<Peer>(angler);
+                    contributors++;
                 }
                 species.Add(kind);
-                hands.Add(id);
                 count++;
                 ends=clock+(solo?31:21);
-                if(count>=3 && species.Count>=(solo?3:2) && (solo || hands.Count>1) && clock>=awardAfter)
+                if(count>=3 && species.Count>=(solo?3:2) && (solo || contributors>1) && clock>=awardAfter)
                 {
                     awardAfter=clock+84;
                     prize=true;
@@ -52,7 +73,9 @@ namespace BelowTheSurface.Multiplayer
                 if(d.Profile==p)id=pair.Key;
                 active++;
             }
-            if(id==0 || !streak.Add(id,item.ItemId,fish.specimenId,active==1,Time.time,out var prize))return;
+            if(id==0)return;
+            streak.CheckCrew(peers,p.Boat);
+            if(!streak.Add(peers[id],item.ItemId,fish.specimenId,active==1,Time.time,out var prize))return;
             foreach(var pair in peers)
             {
                 var d=pair.Value.Diver;
@@ -60,7 +83,7 @@ namespace BelowTheSurface.Multiplayer
                 var b=pair.Value.Harbor.card;
                 b.runCount=streak.count;
                 b.runUntil=streak.ends;
-                if(!prize || !streak.Contributed(pair.Key) || !d.Profile.CrewPoint())continue;
+                if(!prize || !streak.Contributed(pair.Value) || !d.Profile.CrewPoint())continue;
                 Tell(pair.Key,"Mixed catch   ·   +1 XP for your crew run",null);
             }
             nextHarbor=0;

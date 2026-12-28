@@ -11,6 +11,8 @@ namespace BelowTheSurface.Multiplayer
             readonly Transform root;
             readonly bool server;
             Transform hull,door,skate;
+            BoxCollider irisStop;
+            readonly Transform[] wrasse=new Transform[9];
             readonly Transform[] strakes=new Transform[3],mirrors=new Transform[3],taps=new Transform[3];
             readonly Transform[] fins=new Transform[4];
             readonly LineRenderer[] rays=new LineRenderer[4];
@@ -76,10 +78,13 @@ namespace BelowTheSurface.Multiplayer
                     Block(hull,new Vector3(0,3.806f,z),new Vector3(6.831f,.318f,.252f));
                 door=NewPart("Sun door",hull,DivePlot.Panel);
                 Block(door,Vector3.zero,new Vector3(1.602f,1.573f,.203f));
+                irisStop=door.GetComponent<BoxCollider>();
                 Block(hull,DivePlot.Panel+Vector3.forward*1.144f,new Vector3(1.742f,1.978f,.16f));
                 for(int i=-1;i<=1;i+=2)
                 {
-                    Block(hull,DivePlot.Panel+new Vector3(.946f*i,0,.534f),new Vector3(.15f,2.26f,1.32f));
+                    // A side-resting hull must admit a 1.8 m upright diver
+                    // through the same opening as an upright one.
+                    Block(hull,DivePlot.Panel+new Vector3(1.073f*i,0,.534f),new Vector3(.15f,2.26f,1.32f));
                     for(int j=0;j<3;j++)
                         Block(hull,new Vector3((i<0?-2.118f:2.118f),(j-1)*2.52f,-5.76f),new Vector3(.456f,2.413f,.452f));
                     Block(hull,new Vector3(i*2.415f,1.127f,6.701f),new Vector3(.276f,5.04f,1.212f));
@@ -167,6 +172,37 @@ namespace BelowTheSurface.Multiplayer
                 glow.color=tint;
                 beam.SetColor("_Tint",tint);
             }
+            // One shoal per cut, running across the belt. The centre lane
+            // stays aft of the mirror. Shorten the stroke on a steep roll so
+            // the bottom of the arc never reaches the seabed.
+            void WindowFish(DivePlot site,bool visible,float time)
+            {
+                float reach=Mathf.Abs(site.roll)>45?3.886f:4.927f;
+                for(int i=0;i<wrasse.Length;i++)
+                {
+                    int bay=i/3,lane=i%3;
+                    bool show=visible && (site.holes&(1<<bay))!=0;
+                    var fish=wrasse[i];
+                    if(!show)
+                    {
+                        if(fish && fish.gameObject.activeSelf)fish.gameObject.SetActive(false);
+                        continue;
+                    }
+                    if(!fish)
+                    {
+                        fish=wrasse[i]=FoundryPart("ChorusShoal",hull,Vector3.zero);
+                        fish.localScale=Vector3.one*(.626f+.097f*lane);
+                    }
+                    if(!fish.gameObject.activeSelf)fish.gameObject.SetActive(true);
+                    float a=time*.429f+bay*2.17f-lane*.311f+site.seed%19;
+                    float side=.21f*(lane-1);
+                    float s=Mathf.Sin(a),c=Mathf.Cos(a);
+                    fish.localPosition=new Vector3(reach*s,.081f*Mathf.Sin(3*a)+side,
+                        (bay-1)*3.981f-.313f+.501f*c-side);
+                    var tangent=new Vector3(reach*c,.243f*Mathf.Cos(3*a),-.501f*s);
+                    fish.localRotation=Quaternion.LookRotation(tangent)*Quaternion.Euler(0,4.7f*Mathf.Sin(a*14+i),0);
+                }
+            }
             internal void Show(DivePlot site,float range,float time)
             {
                 if(!server && site.kind==2)Reserve(time+site.seed%41,range);
@@ -180,6 +216,7 @@ namespace BelowTheSurface.Multiplayer
                 if(!hull.gameObject.activeSelf)hull.gameObject.SetActive(true);
                 if(last!=site.revision)
                 {
+                    bool snap=last<0 || !solid || server;
                     last=site.revision;
                     for(int i=0;i<3;i++)
                     {
@@ -188,13 +225,19 @@ namespace BelowTheSurface.Multiplayer
                     }
                     solid=site.Landed;
                     foreach(var obstacle in hull.GetComponentsInChildren<Collider>(true))obstacle.enabled=solid;
+                    // This is a retracting screen, never a moving collider
+                    // that can pin a swimmer against the port wall. The fixed
+                    // mural and jambs behind it remain solid on both peers.
+                    irisStop.enabled=solid && !site.opened;
+                    if(snap || !site.opened)door.localPosition=DivePlot.Panel+(site.opened?Vector3.left*1.52f:Vector3.zero);
                     if(!server)SetRays(site);
                     if(solid)hull.SetPositionAndRotation(site.Pivot,site.Angle);
                 }
                 if(!solid)
                 {
-                    var timeLeft=(System.DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()-site.dropped*1000)*.001f;
-                    float t=site.Moving?Mathf.SmoothStep(0,1,timeLeft/DivePlot.Seconds):0;
+                    var clock=System.DateTimeOffset.UtcNow;
+                    float timeLeft=(float)(clock.ToUnixTimeMilliseconds()*.001-site.dropped);
+                    float t=site.Due(clock.ToUnixTimeSeconds())?1:site.Moving?Mathf.SmoothStep(0,1,timeLeft/DivePlot.Seconds):0;
                     var sea=OceanRenderer.Active.Settings.waterLevel;
                     var high=site.Pivot;high.y=sea-4.817f+.086f*Mathf.Sin(time*1.24f);
                     hull.position=Vector3.Lerp(high,site.Pivot,t);
@@ -202,6 +245,7 @@ namespace BelowTheSurface.Multiplayer
                     hull.rotation=Quaternion.Euler(pitch,0,Mathf.Lerp(site.trim*5,site.roll,t));
                 }
                 if(server)return;
+                WindowFish(site,solid && range<37*37,time);
                 bool highDetail=range<(full?72*72:58*58);
                 if(highDetail!=full)
                 {

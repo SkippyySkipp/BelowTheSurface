@@ -24,7 +24,7 @@ namespace BelowTheSurface.Multiplayer
                     name is "LacewingGold" or "LacewingRose"?25:name is "DemitasseHead" or "DemitasseArm"?18:name=="MatchbookTooth"?23:name=="MatchbookLens"?24:name=="DemitasseEye"?19:name=="DemitasseCup"?20:
                     name is "FulmarCrag" or "ParallaxNeedle" or "ParallaxSpit" or "ParallaxSpire"?21:3;
                 block.SetVector("_Petrel",new Vector4(name.StartsWith("Regatta",System.StringComparison.Ordinal)?2:0,name=="TrestlePilot"?-2:0,name is "TidepoolReeds" or "DrifterBed"?-1:0,finish));
-                r.SetPropertyBlock(block);
+                SaltglassFinish.Apply(r,block);
             }
             return t;
         }

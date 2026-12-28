@@ -7,12 +7,19 @@ Shader "Haven/Slack water"
         {
             Cull Off ZWrite Off Blend SrcAlpha OneMinusSrcAlpha
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            float _Lake, _Chart, _Gale;
+            float _Lake, _Chart, _Gale, _Caldera;
+            float Shore(float2 at,float4 shelf)
+            {
+                float2 radius=max(.15,shelf.zw);
+                return (length((at-shelf.xy)/radius)-1)*min(radius.x,radius.y);
+            }
             float4 _ReefA, _ReefB, _ReefC;
-            float4 _CurrentRule, _CurrentGates;
+            float4 _CurrentRule, _CurrentGates, _Inlet;
+            float4 _Islets[14];
             float Bank(float2 uv,float4 rock)
             {
                 return length(uv-rock.xy)-rock.z;
@@ -68,6 +75,31 @@ Shader "Haven/Slack water"
                     water=lerp(water,half3(.085,.389,.368),sand*.79);
                     half surf=pow(saturate(1-abs(wash-.397)),4)*saturate(.491+2.79*swell.y);
                     water+=half3(.37,.57,.574)*surf;
+                    if(_Caldera>.5)
+                    {
+                        // A shallow shelf seen through the top 2 m of water.
+                        // The different bank widths match the flight map scales.
+                        float beach=Shore(surface,_ReefA);
+                        if(_Chart>1.5)
+                        {
+                            beach=min(beach,min(Shore(surface,_ReefB),Shore(surface,_ReefC)));
+                            beach=min(beach,length(surface-float2(-3.2,-13.51))-2.08);
+                        }
+                        float w=beach+.13*sin(dot(surface,float2(2.31,3.07)))+.28*sin(surface.x*1.18-surface.y*.65)
+                            +.18*sin(surface.x*.834+surface.y*1.09)+.117*cos(surface.y*4.39);
+                        half basin=smoothstep(-.23,4.17,w+.52*swell.x);
+                        half ledge=saturate(.38+.72*swell.x+1.32*swell.y+.116*sin(surface.x*2.24-surface.y));
+                        half3 shoal=lerp(half3(.022,.197,.207),half3(.132,.509,.386),ledge);
+                        half3 sea=lerp(half3(.007,.067,.113),half3(.019,.156,.193),saturate(.58+1.07*swell.y+.53*swell.x));
+                        half wind=sin(surface.x*2.37+surface.y*3.93+_Time.y*.74);
+                        float swash=w+.071*wind+.49*swell.y+.27*sin(_Time.y*.88+surface.y*.57);
+                        half lace=1-smoothstep(.024,.23,abs(swash-.58));
+                        half outer=1-smoothstep(.04,.39,abs(swash-1.207+.063*wind));
+                        half crest=saturate(.119+2.13*swell.x+.29*wind+.21*cos(surface.x*2.1+surface.y*.64));
+                        half contact=1-smoothstep(-1.31,.613,w);
+                        water=lerp(shoal,sea,basin)*(1-.79*contact);
+                        water+=half3(.48,.66,.59)*crest*(.86*lace+.29*outer);
+                    }
                     if(_Chart>1.5)
                     {
                         half wall=saturate(1-smoothstep(-1.63,1.46,surface.y-_Gale+sin(surface.x*1.51)*.218+.417*swell.y));
@@ -75,6 +107,38 @@ Shader "Haven/Slack water"
                     }
                     return half4(water+half3(.128,.293,.35)*facing+half3(1,.754,.414)*streak,
                         _Chart>1.5?1:1-smoothstep(.736,.994,length(i.uv)));
+                }
+                if(_Inlet.z>.5 && _Inlet.z<2.5)
+                {
+                    // Sample the nearby part of this seeded course. Coasts
+                    // travel past the fixed camera, the skiff stays at z=0.
+                    float2 here=i.uv*24+float2(0,3.5);
+                    float2 route=here+float2(0,3.41*_Inlet.y);
+                    int nearest=clamp((int)round((route.y+.88)/1.053),0,13);
+                    float d=4;
+                    [unroll]
+                    for(int island=-2;island<=2;island++)
+                        d=min(d,Shore(route,_Islets[clamp(nearest+island,0,13)]));
+                    float shelved=d+.081*sin(route.x*11+2*route.y)+.052*sin(13*route.y+4*route.x)+.174*swell.x;
+                    half inletLine=1-smoothstep(.06,.74,shelved);
+                    float reach=1-smoothstep(9.5,19.8,here.y);
+                    float2 behind=float2(here.x-_Inlet.x,here.y);
+                    float wake=abs(behind.x)-.131+.214*behind.y+.052*swell.x;
+                    half curve=saturate(1-abs(wake)*10);
+                    half split=curve*curve*smoothstep(-1.7,-.25,behind.y)*(1-smoothstep(-.21,.057,behind.y))*_Inlet.w;
+                    half drag=1-smoothstep(.54,1.13,length(behind*float2(4.24,1.56)));
+                    half lapping=saturate(.35+2.41*swell.y+.112*sin(route.y*14.17+_Time.y*1.61));
+                    half lace=1-smoothstep(.013,.118,abs(shelved-.15-.021*sin(route.x*3.4+_Time.y)));
+                    half3 tone=lerp(half3(.62,.759,.762),half3(1,.61,.494),_Inlet.z-1);
+                    deep*=.63+.26*reach;
+                    deep=lerp(deep,half3(.105,.386,.312),.7*inletLine);
+                    deep*=.68+.32*smoothstep(-.1,.083,d);
+                    deep*=1-.63*drag;
+                    deep+=half3(.53,.728,.739)*(lace*lapping+split*(.35+.53*lapping));
+                    deep=lerp(half3(.268,.419,.529),deep,.38+.62*reach);
+                    deep*=tone;
+                    streak*=.59;
+                    coast=lerp(.1,1,1-smoothstep(15.4,22.9,here.y));
                 }
                 if(_CurrentRule.x>.5)
                 {
@@ -105,7 +169,7 @@ Shader "Haven/Slack water"
                         deep+=half3(.12,.217,.218)*rib*saturate(1-length(rel)*1.06)*saturate(abs(_CurrentRule.y)*11);
                     }
                 }
-                return half4(deep+half3(.16,.406,.524)*facing+half3(1,.754,.414)*streak,(.77+.2*facing)*coast);
+                return half4(deep+half3(.16,.406,.524)*facing+half3(1,.754,.414)*streak,(_Inlet.z>.5?.984:(.77+.2*facing))*coast);
             }
             ENDHLSL
         }

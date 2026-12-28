@@ -5,7 +5,26 @@ Main at d492e9116cbe354117bc9d53663580280f0ddd0b, even with fetched origin/main.
 
 [Complete brief and per-ID acceptance steps](Design/OneMoreDive/BelowTheSurface_180_Features.txt). Earlier player trading proposals are retired. IDs are stable. Each row records the local result and the remaining work. No row implies a Steam test.
 
-## Current playtest · Guest performances and pressure routes
+## Current playtest · From the first dive to the last district
+
+**Local coverage reached 179 of 179 active updates across 18 categories.** The [evidence list](ArtSource/Haven/LocalCoverage.tsv) maps each ID to specific observations in the test logs. All 411 matched. This means at least one part of each update has a passing local check. The project still has 178 prototypes and one aquarium extension. No update has completed every acceptance step in the full brief. Player trading (61) remains retired.
+
+[Playtest route](Design/OneMoreDive/PLAYTEST.md) · [Validation and timings](Design/OneMoreDive/VALIDATION.md) · [Outstanding work by ID](Design/OneMoreDive/REMAINING.md)
+
+| Start here | What to check together |
+|---|---|
+| [K → Field guide](Design/OneMoreDive/Review/FirstOuting.png) | Pin three outings. Move a stop to the top, follow its link and reload at the lodge. The host keeps the route with this voyage. Visitor plans end with the visit. |
+| A return dive | Try the return computer at a kelp arch. Recent strokes can lead out around a bend. A blocked segment invalidates that path. At a flooded wreck, watch the cut window as the hull rolls. |
+| [K → Shipwright → Paint shop → Cases → Sea trial](Design/OneMoreDive/KEELMARKS.md) | Preview all 23 hulls under three lights. Freeze the swell, turn the boat and switch finish. A preview uses no Keelmarks. |
+| [M → Signal room](Design/OneMoreDive/SIGNAL_ROOM.md) | Compare routes, seal a bid and leave a round. Verify private choices, unanimous agreement for the wreck performance and the empty seat on rejoin. |
+| [K → Shipwright → Voyages → Long voyage](Design/OneMoreDive/LONG_VOYAGES.md) | Chart four linked crossings. Pick a record or open water. See how a rig, borrowed tool or promise changes the supplies at the next island. Check the record, then try a different approach. |
+| [Title → Expansions → Try voyage](Design/OneMoreDive/REGIONS.md) | Finish the three stops. Use **6 Practice** and **V** to play the first district in 3D. The ten campaigns have 30 districts between them. Practice leaves ownership and saved records alone. |
+
+[Lanterns on the water](Design/OneMoreDive/Review/SeaTrial.png) · [A long crossing](Design/OneMoreDive/Review/LongVoyage.png) · [Foldwater](Design/OneMoreDive/Review/Foldwater.png) · [The rail district](Design/OneMoreDive/Review/RailDistrict.png)
+
+Windows client and Linux dedicated server builds passed. Use matching revisions. The [human recording queue](ArtSource/LastSignal/Session/Missing.md) still needs 69 Dad and 10 Son takes. Captions work without a recording. Live Steam ownership, purchases, independent devices, extended play and the remaining art reviews are open.
+
+## Previous playtest · Guest performances and pressure routes
 
 All **179 active IDs** have local implementations. There are **178 prototypes and one aquarium extension**. Complete release sign-off remains at **0 of 179**. ID 61 is retired. Use the [controls guide](Design/OneMoreDive/PLAYTEST.md), [test report](Design/OneMoreDive/VALIDATION.md) and [remaining work by ID](Design/OneMoreDive/REMAINING.md) together.
 

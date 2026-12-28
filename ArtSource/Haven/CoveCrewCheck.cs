@@ -103,6 +103,7 @@ public partial class HousingCheck
             Place(visitor,fore);
             Check(Traverse(visitor,aft) && Traverse(visitor,fore),"visitor controller crosses the mature tunnel in both directions");
             Check(Safe(plot),"visitor exits leave construction clear");
+            VerifyWindowCrew(plot,view);
             // Use the production server colliders far above the fixture. The
             // vertical offset isolates the rotational geometry from the seabed.
             var isolated=plot.bed+Vector3.up*270;
@@ -135,21 +136,21 @@ public partial class HousingCheck
                 valid&=!Clear(r.Pivot);
                 Place(visitor,r.Pivot+Vector3.up*11);
                 valid&=Clear(r.Pivot);
-                r.dropped=0;r.revision=++revision;Sync(r);
+                VerifyShipyardCrew(r,visitor,Place,now);
+                r.revision=++revision;Sync(r);
                 valid&=r.Landed && Quaternion.Angle(hull.rotation,r.Angle)<.1f && shell.All(c=>c.enabled);
                 var axis=r.Angle*Vector3.right;
                 valid&=Physics.Raycast(r.Point(new Vector3(-4.61f,-.13f,0)),axis,2,BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore);
                 for(int bay=0;bay<3;bay++)valid&=r.Wheel(1,bay,now);
                 r.revision=++revision;Sync(r);
-                if(reverse==0)
                 {
                     for(int bay=0;bay<3;bay++)
                     {
                         float z=(bay-1)*3.981f;
                         var a=r.Point(new Vector3(-4.66f,-.13f,z));
                         var b=r.Point(new Vector3(4.66f,-.13f,z));
-                        Place(visitor,a);
-                        bool cross=Traverse(visitor,b);
+                        Place(visitor,reverse==0?a:b);
+                        bool cross=Traverse(visitor,reverse==0?b:a);
                         Check(cross,"cut belt crossing, roll "+expected+", bay "+bay+", stopped "+hull.InverseTransformPoint(Centre(visitor)));
                         valid&=cross;
                     }
@@ -157,6 +158,21 @@ public partial class HousingCheck
                 Place(visitor,r.Point(new Vector3(0,-.13f,reverse==0?-7.9f:7.9f)));
                 valid&=Traverse(visitor,r.Point(new Vector3(0,-.13f,reverse==0?7.9f:-7.9f)));
                 Check(valid,"sinking, occupancy, solid roll and longitudinal entrance "+expected+" / order "+reverse);
+                if(reverse==0)
+                {
+                    var entrance=r.Point(DivePlot.Panel+Vector3.back*1.27f);
+                    var pocket=r.Point(DivePlot.Panel+Vector3.forward*.39f);
+                    Place(visitor,entrance);
+                    Check(!Traverse(visitor,pocket),"sealed iris blocks the viewing recess at "+expected);
+                    Place(visitor,entrance);
+                    for(int i=0;i<3;i++)for(int n=0;n<r.Required(i);n++)r.Wheel(4,i,now);
+                    for(int i=0;i<r.Pigment;i++)r.Wheel(5,0,now);
+                    Check(r.Wheel(8,0,now) && !r.Wheel(8,0,now),"a single release per sun iris");
+                    r.revision=++revision;Sync(r);
+                    Check(Traverse(visitor,pocket) && Traverse(visitor,entrance),"visitor can enter and leave the server iris at "+expected);
+                    Check(Physics.Raycast(entrance,Vector3.forward,out var back,3,BoatTestPlayer.EnvironmentMask,
+                        QueryTriggerInteraction.Ignore) && back.distance>2,"fixed mural stays solid at "+expected);
+                }
             }
             Check(rolls.Count==9,"all nine Plover attitudes and eighteen valve sequences");
             bool traversed=true;

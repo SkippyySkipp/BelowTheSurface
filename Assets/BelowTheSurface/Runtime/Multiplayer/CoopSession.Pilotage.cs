@@ -12,6 +12,18 @@ namespace BelowTheSurface.Multiplayer
             internal int serial,proposal,winner;
             internal float deadline,again;
             internal readonly int[] tally=new int[5];
+            readonly Peer[] voters=new Peer[Capacity];
+            readonly int[] slips=new int[Capacity];
+            internal void Cast(Peer peer,int choice)
+            {
+                voters[peer.Seat]=peer;
+                slips[peer.Seat]=choice;
+            }
+            internal int Read(Peer peer)=>voters[peer.Seat]==peer?slips[peer.Seat]:0;
+            internal void Retire(int present)
+            {
+                for(int i=0;i<Capacity;i++)if((present&(1<<i))==0){voters[i]=null;slips[i]=0;}
+            }
             internal int Result()
             {
                 int best=proposal;
@@ -35,19 +47,21 @@ namespace BelowTheSurface.Multiplayer
                 default:return false;
             }
         }
-        static bool CanPlan(Peer p)
+        bool CanPlan(Peer p)
         {
             var d=p.Diver;
-            return p.Harbor.arrived && d.Profile.Boat && !d.Health.IsDead && !d.Health.Critical &&
+            return p.Harbor.arrived && !Training(p.Harbor.card,AtMeet(p.Harbor.card)) &&
+                d.Profile.Boat && !d.Health.IsDead && !d.Health.Critical && !d.Motor.RaftSeat &&
+                !d.Motor.Carried && !d.Motor.Carrying && !d.Motor.Struggling && !d.Motor.InGuardianAttack &&
                 !d.Motor.IsSwimming && !d.Motor.Hooked && !d.Motor.Pulling && !d.Motor.Climbing &&
                 (d.Profile.AtHarbor || d.Motor.DeckFrame==d.Profile.Boat.transform);
         }
         void CourseOrder(int id,Peer peer,CoopInput input)
         {
-            if(Race || !CanPlan(peer))return;
+            if(Race || peer.Seat is <0 or >=Capacity || !CanPlan(peer))return;
             var crew=CrewFor(peer.Seat/Seats);
             var b=peer.Harbor.card;
-            if(peer.Diver.Profile.Boat!=crew.boat || b.id!=id)return;
+            if(crew==null || peer.Diver.Profile.Boat!=crew.boat || b.id!=id)return;
             var poll=crew.poll;
             float now=Time.time;
             int n=input.specimen;
@@ -55,6 +69,7 @@ namespace BelowTheSurface.Multiplayer
             if(input.slot==11)
             {
                 if(n==0 || poll.deadline>0 || now<poll.again)return;
+                poll.Retire(0);
                 poll.serial++;poll.proposal=n;
                 poll.deadline=now+30;poll.winner=0;
                 foreach(var entry in peers)
@@ -66,6 +81,7 @@ namespace BelowTheSurface.Multiplayer
                 }
             }
             else if(input.slot!=12 || poll.deadline<=now || b.pollSerial!=poll.serial)return;
+            poll.Cast(peer,n);
             b.vote=n;
             nextHarbor=0;
         }
@@ -75,17 +91,22 @@ namespace BelowTheSurface.Multiplayer
             var poll=crew.poll;
             bool live=poll.deadline>0;
             System.Array.Clear(poll.tally,0,poll.tally.Length);
-            int ready=0,total=0;
+            int ready=0,total=0,present=0;
             foreach(var peer in peers.Values)
             {
-                if(!peer.Harbor.arrived || peer.Diver.Profile.Boat!=crew.boat)continue;
+                if(!peer.Harbor.arrived || peer.Seat is <0 or >=Capacity || peer.Diver.Profile.Boat!=crew.boat)continue;
+                present|=1<<peer.Seat;
                 total++;
                 var b=peer.Harbor.card;
                 b.readyToSail=CanPlan(peer) && (!peer.Diver.Profile.AtHarbor || AtPier(b,peer.Diver));
                 if(b.readyToSail)ready++;
+                // A card reports a selection. Only a vote cast by this
+                // connection on this hull is counted, even after seat reuse.
+                b.vote=live?poll.Read(peer):0;
                 if(live && RouteMark(Wreck,b.vote,out _))poll.tally[b.vote]++;
             }
             bool finished=live && now>=poll.deadline;
+            poll.Retire(live && !finished?present:0);
             if(finished)
             {
                 poll.winner=poll.Result();

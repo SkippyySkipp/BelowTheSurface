@@ -117,11 +117,12 @@ Shader "BelowTheSurface/Pelagic"
                 // Preserve the protruding eyes and pupil highlights over the lit cheek.
                 half cover = pattern==0 ? 1-smoothstep(.108,.128,i.local.z)*smoothstep(.001,.016,i.local.y) : 1;
                 color=SpecimenColor(color,i.local);
-                color=lerp(color,color*half3(.31,.095,.22),_PelagicWeather.w)+StormVeins(i.local,cover);
+                color=lerp(color,color*half3(.31,.095,.22),_PelagicWeather.w);
                 float field=saturate((1-distance(i.world,_BTS_Tide.xyz)*_BTS_Tide.w)*5);
                 color+=field*(.24+.64*rim)*(max(0,_BTS_Eddy.w)*half3(.71,.083,.01)
                     +max(0,-_BTS_Eddy.w)*half3(.49,.73,.94)*smoothstep(_BTS_Tide.y+.51,_BTS_Tide.y+1.8,i.world.y));
                 color=WinterScales(i.local,color);
+                color=StormVeins(i.local,cover,color);
                 if(_Silver.x>0)
                 {
                     float grain=.5+.5*sin(i.local.z*344+sin(i.local.y*116));

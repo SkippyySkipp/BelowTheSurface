@@ -1,5 +1,24 @@
 # Uncharted Depths playtest
 
+## A short route for two players
+
+Use the same revision on both machines. Keep a backup of an older voyage before testing migration. For a first run, start a fresh Story or Cooperative slot.
+
+1. **Plan a dive.** Press **K → Field guide → First outings → First dives → Plan a trip**. Pick a stop to read the clue. Use **Go first** to reorder the route or **Remove** to free a space. The first stop’s **Open** button takes you to the related ledger page. Select **Track** there if the activity offers it. **Esc** goes back. The host’s three stops are saved locally with this voyage. A visitor’s list lasts for the visit. These links leave permits and equipment requirements in place.
+2. **Visit the wreck.** Track the Petrel, follow the kelp lantern and surface under the arch. The diver’s eyes have to clear the water. A single low-air cue can name a reachable cache and the escape direction. With the return computer fitted, look for **Retrace** when an obstacle blocks a more direct route. The computer checks a short stretch of your recent swim against obstacles and flow. Allow air for steering, buddy pace and moving hazards.
+3. **Try a finish.** Open **K → Shipwright → Paint shop → Cases → Sea trial**. Compare the same finish on a skiff and a large hull. Press **Light** for daylight, lanterns or a squall. **Turn** cycles eight angles. **Pause** freezes the swell. No roll, equipment change or purchase is needed. [Shipwright details](KEELMARKS.md)
+4. **Meet in the lodge.** Open **M → Signal room**. Make a private choice, leave a round and rejoin. Check that a hidden decision stays private and the vacant seat works again. For the wreck performance, every seated player has to agree. [Crew games and controls](SIGNAL_ROOM.md)
+
+[Route planner](Review/FirstOuting.png) · [Solstice in lantern light](Review/SeaTrial.png)
+
+## Set out again
+
+**Link four crossings.** From the lodge choose **K → Shipwright → Voyages**. Page to **Long voyage**. Choose a source, then **Chart**. Sail the wreck, draft, charter and reef legs. File a landfall with **E** before leaving. Reopen the menu after a restart and follow the next forecast. A completed route can be kept and replayed. At **Shipwright → Tackle → Cast**, press **Q** to try a saved law or **P** to replay a filed study. [Long voyages and law controls](LONG_VOYAGES.md)
+
+**Walk a district.** On the title screen choose **Expansions → Try voyage**. Complete all three stops, then **6 Practice**. Visit A and B, look for the optional discovery and reach OUT. Switch between the overhead chart and 3D traversal with **V**. In 3D use **WASD** to travel, **Q/E** to orbit, **Left Shift** to zoom, **R** to center and **Space** to use the local tool. **6 Log → Withdraw** returns to the trial. Practice is temporary. Saved campaigns require verified access. [District rules and controls](REGIONS.md)
+
+[The draft crossing](Review/LongVoyage.png) · [Foldwater](Review/Foldwater.png) · [Midnight Express](Review/RailDistrict.png)
+
 ## The ferry, lodge and new routes
 
 Use the same revision on both machines. A new local co-op slot is a good starting point. The longer routes below assume permits, discoveries or an existing catch. Keep a copy of an older save for migration checks.

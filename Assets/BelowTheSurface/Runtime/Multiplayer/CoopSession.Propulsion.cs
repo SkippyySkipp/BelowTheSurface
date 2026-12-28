@@ -15,7 +15,11 @@ namespace BelowTheSurface.Multiplayer
             !d.Motor.Seating && !d.Motor.InGuardianAttack && !d.Motor.MenuOpen && !d.Profile.UsingVacuum &&
             !d.Profile.VacuumInHand && !Boats.DivingBell.Sheltered(d.Motor.View.position);
 
-        bool ClearAscent(Diver d,float distance)=>FreeStroke(d) && !Ocean.WinterLead.Overhead(d.Motor.View.position) && d.Motor.ClearAbove(distance) &&
+        internal static bool VestUnbound(Berth b)=>!b.flying && !b.pilot && !(Linked(b) && b.link.agreed);
+        static bool VestHandsFree(Diver d)=>!d.Motor.ChamberLine && !d.Motor.RaftSeat && !d.Motor.Pressurized &&
+            !d.Motor.PoweredGrip && !d.Motor.SailOpen && d.Inventory.SelectedSlot is not {IsEmpty:false,Item:{IsFish:true}};
+        bool ClearAscent(Diver d,float distance)=>FreeStroke(d) && VestHandsFree(d) &&
+            !Ocean.WinterLead.Overhead(d.Motor.View.position) && d.Motor.ClearAbove(distance) &&
             !school.Obstructed(d.Motor.View,Vector3.up*distance);
 
         void VentLifeVest(int id,Peer peer,bool blocked)
@@ -48,7 +52,8 @@ namespace BelowTheSurface.Multiplayer
             var m=peer.Harbor;
             var b=m.card;
             var d=peer.Diver;
-            if(Race || !m.arrived || b.book==null || b.jacketRevision!=input.revision || b.book!=d.Profile.Harbor)return;
+            if(Race || !m.arrived || b.id!=id || !peers.TryGetValue(id,out var actor) || actor!=peer ||
+                b.book==null || b.jacketRevision!=input.revision || b.book!=d.Profile.Harbor)return;
             if(input.slot==0)
             {
                 m.pullingTab=-1;
@@ -56,6 +61,13 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             if(!b.book.cartridge || !b.book.jacket || b.lifting || input.slot is <1 or >2)return;
+            if(!VestUnbound(b) || !VestHandsFree(d))
+            {
+                m.pullingTab=-1;
+                if(input.slot==1)Tell(id,Linked(b) && b.link.agreed?"[Y] Release your buddy before inflating. Charge kept.":
+                    b.flying?"[,] Fold the wing first. Charge kept.":"Release cargo, gear and lines first. Charge kept.",null);
+                return;
+            }
             if(!ClearAscent(d,1.32f))
             {
                 if(input.slot==1)Tell(id,"No clearance   ·   Charge kept.",null);
@@ -66,6 +78,8 @@ namespace BelowTheSurface.Multiplayer
             float elapsed=Time.time-m.pullingTab;
             if(m.pullingTab<0 || elapsed<PullDuration-.08f || elapsed>3)return;
             m.pullingTab=-1;
+            // An unsolicited invitation must not block an emergency ascent.
+            if(Linked(b))Detach(b.link);
             b.book.cartridge=false;
             b.lifting=true;
             m.ventAt=Time.time+24;
@@ -89,11 +103,12 @@ namespace BelowTheSurface.Multiplayer
                 motor.SailOpen=motor.PoweredGrip=motor.LifeVest=false;
                 return;
             }
-            if(m.pullingTab>=0 && (Time.time-m.pullingTab>3 || !ClearAscent(d,1.32f)))m.pullingTab=-1;
+            if(m.pullingTab>=0 && (Time.time-m.pullingTab>3 || !VestUnbound(b) || !ClearAscent(d,1.32f)))m.pullingTab=-1;
             if(b.lifting)
             {
-                bool blocked=FreeStroke(d) && !ClearAscent(d,.89f);
-                if(Time.time>=m.ventAt || blocked || !FreeStroke(d))VentLifeVest(id,peer,blocked);
+                bool free=VestUnbound(b) && VestHandsFree(d) && FreeStroke(d);
+                bool blocked=free && !ClearAscent(d,.89f);
+                if(Time.time>=m.ventAt || !free || blocked)VentLifeVest(id,peer,blocked);
             }
             if(use>0 && h.battery>0 && d.Profile.Expedition.scooter)
             {
@@ -143,7 +158,7 @@ namespace BelowTheSurface.Multiplayer
             if(b.lifting)
             {
                 localPull=-1;
-                if(accept && key.wasPressedThisFrame)SendPull(0);
+                if(key!=null && Application.isFocused && key.wasPressedThisFrame)SendPull(0);
             }
             else if(localPull>=0 && (!accept || !key.isPressed || !b.book.cartridge))
             {
@@ -175,7 +190,7 @@ namespace BelowTheSurface.Multiplayer
                 local.Motor.SailOpen=b.flying && CanGlide(local,b);
                 local.Motor.Roast=b.fed && b.book.Kitchen.meal==2;
                 local.Motor.PoweredGrip=b.book.battery>0 && CanDrive(local,b);
-                local.Motor.LifeVest=b.lifting && ClearAscent(local,.89f);
+                local.Motor.LifeVest=b.lifting && VestUnbound(b) && ClearAscent(local,.89f);
             }
             if(b.book.jacket || localPull>=0)ReadPullTab(b);
             if(Keyboard.current?.commaKey.wasPressedThisFrame==true && Application.isFocused && !ledgerOpen && (b.flying || CanGlide(local,b)))

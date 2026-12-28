@@ -113,7 +113,73 @@
 
 #house-shop #travel { background-color: #ecaa52; color: #142735; border-radius: 8px; -unity-font-style: bold; }
 #house-shop #travel:hover { background-color: #ffd98e; }
-#house-tabs .action { font-size: 19px; }
+#house-tabs .action { font-size: 18px; }
+
+/* Harbor field guide. Keep the paper size fixed when the last leaf has one entry. */
+#house-tabs #field-open { color: #8ee1cc; -unity-font-style: bold; }
+#fieldbook {
+    display: none;
+    width: 1120px;
+    height: 605px;
+    background-color: rgba(6,25,36,.98);
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: rgba(206, 229, 208, .33);
+    padding: 0 22px;
+    overflow: hidden;
+}
+#fieldbook .chart-head, #fieldbook .chart-body, #fieldbook .chart-line, #fieldbook .chart-foot {
+    flex-direction: row;
+    align-items: center;
+}
+#fieldbook .chart-head {
+    height: 78px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--hairline);
+    justify-content: space-between;
+}
+#fieldbook .chart-title { width: 257px; -unity-font-style: bold; font-size: 36px; color: var(--paper); }
+#fieldbook .chart-key {
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: transparent;
+    margin: 0;
+    padding: 0 8px;
+    height: 34px;
+    background-color: transparent;
+    font-size: 17px;
+    color: var(--quiet);
+    -unity-text-align: middle-center;
+}
+#fieldbook .chart-tab { padding: 0 16px; font-size: 19px; height: 40px; }
+#fieldbook .chart-back { width: 86px; margin-left: 60px; border-color: var(--hairline); }
+#fieldbook .chart-body { height: 461px; justify-content: space-between; }
+#fieldbook .chart-index { height: 426px; width: 212px; justify-content: space-between; }
+#fieldbook .chart-photo { width: 212px; height: 121px; margin-bottom: 8px; border-radius: 9px; overflow: hidden; }
+#fieldbook .chart-topic { height: 44px; -unity-text-align: middle-left; padding-left: 13px; font-size: 18px; }
+#fieldbook .chart-articles { width: 563px; height: 432px; }
+#fieldbook .chart-row { height: 108px; padding: 6px 0 4px; }
+#fieldbook .chart-name { font-size: 21px; -unity-font-style: bold; color: var(--paper); flex-grow: 1; }
+#fieldbook .chart-jump { color: #93ddcf; margin-right: 7px; }
+#fieldbook .chart-pin { width: 76px; background-color: #173e4c; color: var(--paper); }
+#fieldbook .chart-bodycopy { font-size: 17px; color: var(--quiet); white-space: normal; margin-top: 5px; }
+#fieldbook .chart-plan { width: 252px; height: 427px; border-radius: 9px; padding: 12px 13px; background-color: #102e3d; }
+#fieldbook .chart-heading { font-size: 24px; color: var(--menu-accent); -unity-font-style: bold; }
+#fieldbook .chart-note { font-size: 16px; color: #b2cdd1; white-space: normal; }
+#fieldbook .chart-plan .chart-note { margin-bottom: 9px; font-size: 15px; }
+#fieldbook .chart-stop { height: 94px; border-top-width: 1px; border-top-color: var(--hairline); justify-content: center; }
+#fieldbook .chart-find { padding: 0 2px; height: 46px; -unity-text-align: middle-left; color: var(--paper); white-space: normal; }
+#fieldbook .chart-empty { font-size: 17px; color: #a8bcc3; }
+#fieldbook .chart-move { color: #98e5d6; width: 106px; -unity-text-align: middle-left; }
+#fieldbook .chart-remove { min-width: 112px; -unity-text-align: middle-right; }
+#fieldbook .chart-suggest { background-color: var(--menu-accent); color: #092332; height: 39px; -unity-font-style: bold; }
+#fieldbook .chart-foot { height: 63px; border-top-width: 1px; border-top-color: var(--hairline); justify-content: space-between; }
+#fieldbook .chart-foot .chart-note { width: 284px; -unity-text-align: middle-center; }
+#fieldbook .chart-page { width: 110px; }
+#fieldbook .chart-number { font-size: 18px; color: var(--menu-accent); }
+#fieldbook .chosen { color: var(--menu-accent); background-color: #143748; -unity-font-style: bold; }
+#fieldbook .chart-key:hover, #fieldbook .chart-key:focus { background-color: #204b58; border-color: #87d6ca; color: #fff5df; }
+#fieldbook .chart-key:disabled { color: #b8ced5; opacity: .65; border-color: transparent; }
 
 #observatory { display: none; width: 1080px; padding: 20px; background-color: #092534; border-radius: 18px; align-items: center; }
 #inhabitant { font-size: 30px; -unity-font-style: bold; color: #ffedcc; }
@@ -134,6 +200,9 @@
 .shipwright .ink-view { background-color: rgba(20,60,73,.62); border-radius: 10px; padding: 5px 9px; }
 .shipwright .ink-image { flex-grow: 1; flex-basis: 0; min-height: 0; width: 100%; }
 .shipwright .ink-choice { margin-left: 18px; }
+.shipwright .ink-bay { width: 606px; align-items: stretch; justify-content: center; border-radius: 10px; overflow: hidden; }
+.shipwright .ink-top .ink-sea { height: 30px; font-size: 15px; background-color: #25565f; color: #baffeb; }
+.shipwright .ink-trial-choices .ink-title { font-size: 19px; white-space: normal; }
 .shipwright .ink-row { justify-content: space-between; min-height: 36px; }
 .shipwright .ink-key {
     border-radius: 6px; height: 34px; margin: 1px 2px; padding: 0 11px;
