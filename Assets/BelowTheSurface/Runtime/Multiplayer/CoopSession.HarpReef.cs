@@ -214,6 +214,7 @@ namespace BelowTheSurface.Multiplayer
                     nets[i]=FoundryPart("HarpSnag",root,foot+Vector3.up*.14f);
                 }
                 Finish(FoundryPart("HarpBasket",root,reef.Target(3,0)-reef.origin-Vector3.up*.7f),13);
+                SeabedApron.Harp(root,reef);
                 bottle=FoundryPart("HarpFlask",root,HarpReef.Float(0));
                 silt=NewPart("Silt",root,Vector3.up*.53f).gameObject.AddComponent<ParticleSystem>();
                 silt.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);

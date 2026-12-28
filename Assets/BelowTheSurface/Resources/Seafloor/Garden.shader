@@ -39,7 +39,7 @@ Shader "BelowTheSurface/Tidal Garden"
             CBUFFER_START(UnityPerMaterial)
                 float _Colony, _Sway, _Magma, _Planks;
                 float _FadeDistance, _LowDetail;
-                float4 _Spill;
+                float4 _Spill, _BTS_RockTint, _BTS_GannetCut, _BTS_MorrowCut, _Petrel, _BTS_Mangrove;
             CBUFFER_END
             float4 _BTS_Tide,_BTS_Eddy;
             float _BTS_DiveLight, _BTS_Underwater, _BTS_ViewerDepth;
@@ -66,6 +66,7 @@ Shader "BelowTheSurface/Tidal Garden"
             {
                 float3 positionOS : POSITION;
                 float2 uv : TEXCOORD0;
+                float2 finish : TEXCOORD1;
                 half4 tint : COLOR;
                 float3 normal : NORMAL;
                 float4 tangent : TANGENT;
@@ -81,6 +82,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 half4 tangent : TEXCOORD3;
                 float3 rest : TEXCOORD4;
                 float2 timber : TEXCOORD5;
+                half foothold : TEXCOORD6;
             };
             Varyings Vert(Input v)
             {
@@ -90,6 +92,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 // Anchor the strokes to the surface before the current bends it.
                 o.rest = o.world;
                 float3 local = v.positionOS;
+                o.foothold = 1-smoothstep(-.035,lerp(.39,.19,_Sway),local.y);
                 o.timber = _Planks>0 ? float2(local.x,local.y+local.z*.18) : float2(local.y,local.x+.63*local.z);
                 if (_Sway > .5)
                 {
@@ -113,6 +116,25 @@ Shader "BelowTheSurface/Tidal Garden"
                 o.clip = TransformWorldToHClip(o.world);
                 o.uv = v.uv;
                 o.tint = v.tint;
+                if (_BTS_RockTint.a > .5)
+                {
+                    // Imported ledges have the same strata coordinates as the
+                    // streamed bed. Red is baked cavity light on these meshes.
+                    float occlusion = smoothstep(.34,1,v.tint.r);
+                    o.tint = half4(_BTS_RockTint.rgb*(.68+.32*occlusion),0);
+                    if (v.finish.x==6 || v.finish.x==8)
+                    {
+                        float3 frond = o.world-_Petrel.xyz;
+                        float flow = smoothstep(-.35,2.4,frond.y)*smoothstep(3,4.64,-frond.z);
+                        if (_Petrel.w==1)
+                        {
+                            o.world.x += flow*.129*sin(_Time.y*.71+frond.y+frond.z*1.23);
+                            o.clip = TransformWorldToHClip(o.world);
+                        }
+                        o.tint = half4(lerp(half3(.016,.108,.082),half3(.061,.295,.176),
+                            .57*v.finish.y+.43*occlusion),-1);
+                    }
+                }
                 return o;
             }
             float4 _PelagicWeather;
@@ -128,7 +150,10 @@ Shader "BelowTheSurface/Tidal Garden"
                 // Keep sharp silhouettes at the shelf walls. Blend shared normals over the bed.
                 float3 smoothN = i.normal * (dot(i.normal,n)<0 ? -1 : 1);
                 float weight = _Colony > .5 ? .46 : .94*smoothstep(.18,.66,abs(n.y));
-                n = normalize(n + (smoothN-n)*weight*deep);
+                // Keep sculpted normals where shallow-water light used to
+                // expose each triangle of a fine bank or imported rounded stone.
+                float ledge = _Colony>.5 ? 0 : 1-saturate(i.tint.a);
+                n = normalize(lerp(n,smoothN,max(weight*deep,.84*ledge)));
                 half relief = 0;
                 float t = _Time.y;
                 float2 q = p.xz + p.y*.24;
@@ -138,10 +163,12 @@ Shader "BelowTheSurface/Tidal Garden"
                 float sun = saturate(1+p.y/55);
                 float light = lerp(1,_BTS_DiveLight,_BTS_Underwater);
                 float caustic = pow(saturate(1-abs(pool)*.72),5)*sun;
+                if(i.tint.a<-.5 && _BTS_RockTint.w<.5)caustic=0;
+                if(_BTS_Mangrove.y>.5)caustic*=1-smoothstep(-.91,-.03,p.y-_BTS_Mangrove.x);
                 half3 albedo = i.tint.rgb*(.85+.082*ripple+.028*sin(q.y*29+7*ripple)+.12*mottling);
                 half glow = 0;
                 half2 bed = 0;
-                half ground = _Colony > .5 ? 1 : i.tint.a;
+                half ground = _Colony > .5 ? 1 : saturate(i.tint.a);
                 if (_Colony > .5)
                 {
                     // Softly clear close-up leaves from the camera without a transparent pass.
@@ -191,6 +218,11 @@ Shader "BelowTheSurface/Tidal Garden"
                     albedo += (dry*.18+rim*.10+max(0,pigment.b)*.19)*lerp(sqrt(base),shell,.52);
                     glow = smoothstep(.36,.94,i.tint.a)*(1.6+.32*sin(t*1.55+p.x*.85+p.z));
                     albedo *= lerp(half3(.85,.84,1.2),half3(1.18,1.08,.97),sun);
+                    // A broken, cool seam at the planted base joins the object
+                    // to the contact shadow in the underlying sediment.
+                    half rootShade=saturate(i.foothold*(1+.16*mottling+.35*pigment.r));
+                    albedo*=lerp(half3(1,1,1),half3(.53,.64,.71),rootShade);
+                    caustic*=1-.57*rootShade;
                 }
                 else
                 {
@@ -202,13 +234,24 @@ Shader "BelowTheSurface/Tidal Garden"
                     float2 flow = float2(.86*q.x+.52*q.y,-.52*q.x+.86*q.y);
                     float wall = 1-smoothstep(.12,.62,abs(n.y));
                     float2 face = float2(.76*p.x+.85*p.z,p.y+.07*mottling);
-                    flow = lerp(flow,face,wall);
+                    // Interpolate pigments, never metre coordinates. Blending
+                    // two projections' UVs stretches a single stroke across a
+                    // rounded rock and shimmers kilometres from the origin.
                     half3 wash = SAMPLE_TEXTURE2D(_Brush,sampler_Brush,flow*.063).rgb-.5;
-                    float2 fine = lerp(q,face,wall)*.224 + .17*wash.g + .026*sin(flow.yx*1.54);
+                    float2 fine = q*.224 + .17*wash.g + .026*sin(flow.yx*1.54);
                     half3 brush = SAMPLE_TEXTURE2D(_Brush,sampler_Brush,fine).rgb-.5;
-                    float strata = flow.y*8.7 + sin(flow.x*2.14) + mottling + 4*wash.g;
-                    float lip = smoothstep(.52,.98,sin(strata)) * smoothstep(-.18,.13,brush.g);
-                    float carve = smoothstep(.61,.98,sin(strata-.94)) * smoothstep(-.2,.24,brush.g);
+                    float strata = flow.y*8.7 + sin(flow.x*2.14);
+                    if (wall>.001)
+                    {
+                        half3 side = SAMPLE_TEXTURE2D(_Brush,sampler_Brush,face*.063).rgb-.5;
+                        float2 pore = face*.224 + .17*side.g + .026*sin(face.yx*1.54);
+                        wash = lerp(wash,side,wall);
+                        brush = lerp(brush,SAMPLE_TEXTURE2D(_Brush,sampler_Brush,pore).rgb-.5,wall);
+                    }
+                    strata += mottling + 4*wash.g;
+                    float band = face.y*8.7+sin(face.x*2.14)+mottling+4*wash.g;
+                    float lip = smoothstep(.52,.98,lerp(sin(strata),sin(band),wall)) * smoothstep(-.18,.13,brush.g);
+                    float carve = smoothstep(.61,.98,lerp(sin(strata-.94),sin(band-.94),wall)) * smoothstep(-.2,.24,brush.g);
                     float grit = brush.b+.36*wash.b;
                     float stroke = brush.r+.46*wash.r;
                     relief = .25*(lip-carve)+.38*stroke+.24*grit+.34*brush.g;
@@ -227,6 +270,43 @@ Shader "BelowTheSurface/Tidal Garden"
                     albedo += (.26*fleck+.028*lip)*lerp(half3(.13,.22,.28),half3(1,.76,.43),ground);
                     albedo *= 1-.44*smoothstep(.12,.43,-grit);
                     albedo = max(albedo,0);
+                    if (ledge>.001)
+                    {
+                        // Layers follow the same inclined plane through the
+                        // boulders, the rock eyebrow and the eroded banks.
+                        float dip = p.y*1.71 + dot(p.xz,float2(.26,.13)) + .13*mottling + .24*wash.g;
+                        float seamEdge = abs(frac(dip)-.5);
+                        float footprint=clamp(fwidth(dip),.013,.23);
+                        float clear = (1-smoothstep(.082,.26,footprint))*smoothstep(-.13,.17,grit+wash.g+.061*mottling);
+                        half pocket = clear*(1-smoothstep(.017,.055+footprint,seamEdge));
+                        half rim = clear*(1-smoothstep(.008,.029+footprint,abs(seamEdge-.066)));
+                        half kelp = smoothstep(.05,.51,wash.r+.61*brush.g+.061*mottling)
+                                  * smoothstep(.02,.84,n.y)*(.45+.53*sun);
+                        half3 mineral = lerp(albedo*half3(.65,.78,.88),albedo*half3(1.16,1.07,.93),
+                            smoothstep(-.77,.75,sin(dip*1.28+wash.r)));
+                        float strataTone=sin(dip*2.24+sin(.66*p.x+.38*p.z)+1.39*brush.g);
+                        half film=smoothstep(.05,.42,wash.r+.24*mottling-.26*grit)*smoothstep(.13,.79,n.y);
+                        mineral = lerp(mineral,mineral*half3(.39,.82,.53),saturate(kelp+.73*film));
+                        albedo = lerp(albedo,mineral*(.95-.53*pocket+.16*rim+.105*strataTone),ledge);
+                        relief += (.29*rim-.56*pocket+.14*strataTone)*ledge;
+                    }
+                    if (i.tint.a<-.5)
+                    {
+                        bool bark=i.tint.r>i.tint.g;
+                        float crease=sin(dot(p.xz,float2(39,24))+.88*sin(p.y*4.25)+wash.g*6);
+                        float vein=sin(p.y*16.2+sin(p.x*18)+brush.r*7);
+                        float detail=bark?crease:vein;
+                        albedo = i.tint.rgb*(.89+.51*brush.g+.14*mottling+.105*detail);
+                        relief+=.13*detail;
+                    }
+                }
+                if (_BTS_Mangrove.y>.5)
+                {
+                    float h=p.y-_BTS_Mangrove.x+.04*mottling+.035*ripple;
+                    float wet=1-smoothstep(.08,.24,h);
+                    half moss=smoothstep(.3,1.35,mottling+.43*ripple)*smoothstep(-.09,.39,h);
+                    if(i.tint.a>=0)albedo=lerp(albedo,albedo*half3(.46,.81,.39),moss);
+                    albedo*=lerp(half3(1,1,1),half3(.41,.54,.58),wet);
                 }
                 // Derive a small surface gradient from the existing carved brush texture.
                 // Derivatives are taken before divergent light and material branches.
@@ -234,7 +314,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 float3 rx = cross(dy,n), ry = cross(n,dx);
                 float det = dot(dx,rx);
                 float3 slope = (rx*ddx(relief)+ry*ddy(relief))*sign(det)/max(abs(det),1e-7);
-                n = normalize(n - slope * (deep*nearby*.034 / (1+.075*length(slope))));
+                n = normalize(n - slope * (max(deep,ledge*.83)*nearby*.034 / (1+.075*length(slope))));
                 if (_PelagicWeather.x>.001)
                 {
                     // Broken blue glaze in recesses, white rime on upward-facing ledges.
@@ -249,7 +329,31 @@ Shader "BelowTheSurface/Tidal Garden"
                 float diffuse = .35+.65*saturate(dot(n,normalize(float3(.42,.8,.35))));
                 // Local material fill is independent of sunlight and sky shafts.
                 float pigmentLight = _BTS_WaterColumn.w>.5 ? max(.018,_BTS_WaterColumn.x) : light;
+                // Sun streaks fade beneath the two mine arms and the karst
+                // passage. The diver's own beam still illuminates the interior.
+                float shelter = 0;
+                if (_BTS_GannetCut.w>.5)
+                {
+                    float3 c = p-_BTS_GannetCut.xyz;
+                    float run = min(max(abs(c.x)-2.28,abs(c.z+5.18)-7.4),
+                                    max(abs(c.z)-2.28,abs(c.x-.53)-13.12));
+                    shelter = (1-smoothstep(-.66,.96,run))*(1-smoothstep(3.52,4.41,c.y));
+                }
+                if (_BTS_MorrowCut.w>.5)
+                {
+                    float3 c = abs(p-_BTS_MorrowCut.xyz);
+                    float recess = 1-smoothstep(-.94,.77,max(c.x-2.21,c.z-5.08));
+                    shelter = max(shelter,recess*(1-smoothstep(3.13,4.33,c.y)));
+                }
+                caustic *= 1-shelter;
                 half3 lit = albedo * diffuse * (.42+sun*.88+caustic*.83) * pigmentLight;
+                lit *= lerp(half3(1,1,1),half3(.22,.33,.41),shelter);
+                if (_BTS_RockTint.a>.5 && (_Petrel.w==8 || _Petrel.w==9))
+                {
+                    float3 lamp = p-_Petrel.xyz;
+                    half3 spill = _Petrel.w==9 ? half3(.14,.87,1) : half3(1,.48,.13);
+                    lit += albedo * spill * 1.52 / (1+dot(lamp,lamp)*2.18);
+                }
                 lit *= lerp(half3(.44,.81,1),half3(.94,1,1),sun);
                 // Retain some pigment in shadow and keep the luminous tips saturated.
                 float abyss = smoothstep(70,90,_BTS_ViewerDepth);

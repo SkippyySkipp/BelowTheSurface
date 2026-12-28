@@ -503,6 +503,10 @@ public partial class HousingCheck
         VerifyHatchCrew();
         VerifyWreckCrew();
         VerifyOffingCrew();
+        VerifyExhibitionCrew();
+        VerifyDraftCrew();
+        VerifyRelayCrew();
+        VerifyLegendCrew();
         VerifyRewildingCrew();
         VerifyCradleCrew();
         VerifyChapelCrew();
@@ -512,6 +516,7 @@ public partial class HousingCheck
         VerifyReceiptCrew();
         VerifyCastawayCrew();
         VerifyGuidanceCrew();
+        VerifyOcclusionCrew();
         VerifyArchiveCrew();
         var mock=new DockFixture();
         var shelf=new TidalShelf(mock);
@@ -1672,6 +1677,19 @@ public partial class HousingCheck
             for(int i=0;i<6;i++)yield return null;
             EndUI("Salvage");
         }
+        Call(session,"StopViewing");
+        for(int mode=2;mode<4;mode++)
+        {
+            Call(session,"OpenSide",mode,0);
+            var passage=Get(session,"sideView");
+            for(int rule=0;rule<3;rule++)
+            {
+                Call(passage,"Reset",rule);
+                for(int j=0;j<5;j++)yield return null;
+                EndUI((mode==2?"Draft":"WaterRule")+rule);
+            }
+            Call(session,"StopViewing");
+        }
         Send(voyage,before);Send(voyage,before);
         Call(session,"StopViewing");Call(session,"CloseLedger");
         Check(log.wins==1 && log.escape==2 && captain.SuitIndex==tier && captain.Harbor.fleet==fleet && Get(session,"sideView")==null,"one side outcome without touching suit and fleet");
@@ -1776,9 +1794,25 @@ public partial class HousingCheck
             !f.Mail(0) && f.Mail(1) && !f.Mail(1) && f.delivery==1,"gazette waits for next voyage");
         sample.Tackle.Tie(3,0);
         Check(f.Dispatch(sample,1,1,3,0)!=null && f.Mail(2) && f.fiber==1 && f.gig==1,"chandlery fit and fiber");
+        Check(sample.Tackle.Tie(27,0,f.fiber) && f.Dispatch(sample,2,1,27,1)==null && f.Dispatch(sample,2,1,28,0)==null &&
+            f.Dispatch(sample,2,1,30,0)==null && f.Dispatch(sample,2,1,27,0)!=null && f.kit==27 && f.Mail(3),
+            "only lend an unlocked saved weave from this chandlery");
         Check(f.Dispatch(sample,0,2,13,0)!=null && f.distortion==0 && f.Dispatch(sample,0,2,2,0)!=null &&
             f.distortion>0 && sample.Cabinet.green==1,"glass over reference scale preserves stock");
         Check(f.Dispatch(sample,0,3,6,0)!=null && f.links==2,"dinner matches two clues");
+        int[] seating={15,19,5,21,7,11};
+        for(int seat=0;seat<6;seat++)
+        {
+            int wins=0;
+            for(int key=0;key<27;key++)
+                if(SaltLoft.Seating(key%3,key/3%3,key/9,seat)==3)wins++;
+            int menu=seating[seat];
+            Check(wins==1 && SaltLoft.Seating(menu%3,menu/3%3,menu/9,seat)==3,"one supper solution for guest arrangement "+seat);
+        }
+        Check(f.Dispatch(sample,0,3,19,1)==SaltLoft.Stories[1] && f.Dispatch(sample,0,3,7,4)==SaltLoft.Stories[4] &&
+            f.Dispatch(sample,0,3,7,4)==SaltLoft.Stories[4] && f.guestBook==18 && f.lastSeat==4 &&
+            f.Dispatch(sample,0,3,0,6)==null && f.Project(false).guestBook==0 &&
+            JsonUtility.FromJson<SaltLoft>(JsonUtility.ToJson(f)).guestBook==18,"supper stories are private, saved and repeatable");
         int docked=0,working=0;
         for(int i=0;i<27;i++)
         {
@@ -1807,6 +1841,32 @@ public partial class HousingCheck
                 Set(station,"draft",2);Set(station,"elapsed",.69f);
                 for(int j=0;j<5;j++){Call(session,"LoftTick");yield return null;}
                 EndUI("Loft"+mode);
+                if(mode==5)
+                {
+                    var tour=Get(station,"tour");
+                    Call(tour,"Start",0);
+                    for(int j=0;j<8;j++){Call(session,"LoftTick");yield return null;}
+                    EndUI("TourLaunch");
+                }
+                if(mode==3)
+                {
+                    Call(station,"Change",4);Set(station,"draft",21);
+                    for(int frame=0;frame<7;frame++){Call(session,"LoftTick");yield return null;}
+                    Check((int)Get(station,"guest")==3,"seat the pilot opposite the keeper");
+                    EndUI("SupperRivals");
+                    Call(station,"Change",3);Set(station,"draft",7);
+                    for(int frame=0;frame<5;frame++){Call(session,"LoftTick");yield return null;}
+                    EndUI("SupperPilot");
+                }
+                if(mode==2)
+                {
+                    var glass=(Material)Get(station,"glass");
+                    Check(glass && !ShaderUtil.ShaderHasError(glass.shader) && glass.GetFloat("_ErrorMM")==2,"heated glass perturbs the scale");
+                    Set(station,"draft",13);
+                    for(int tick=0;tick<5;tick++){Call(session,"LoftTick");yield return null;}
+                    Check(glass.GetFloat("_ErrorMM")==0,"clear glass leaves scale true");
+                    EndUI("LoftClear");
+                }
                 Call(session,"StopViewing");Call(session,"FillLedger");
             }
         }
@@ -1815,6 +1875,28 @@ public partial class HousingCheck
         Check(office.wharf==14 && office.visit==22 && office.gleam==1<<18 && office.Nook(0)==17 && office.cam==3,"save five working pieces");
         Send(1,0,0,118);
         Check(office.archive==17 && office.Nook(0)==0 && Get(session,"loftScene")==null,"archive and leave");
+        var shared=office.Project(false);
+        Check(shared.cam==3 && shared.repair==1 && shared.kit==0 && shared.fiber==0,"pier mechanism public, tackle private");
+        for(int j=0;j<6;j++){Call(session,"HarborArt");yield return null;}
+        var island=((IDictionary)Get(session,"homesArt"))[1];
+        var exhibit=Get(island,"bird");
+        Check(exhibit!=null,"wind bird mounted at pier");
+        if(exhibit!=null)
+        {
+            var bird=(Transform)Get(exhibit,"bird");
+            var pin=(Transform)Get(exhibit,"pin");
+            var wind=OceanRenderer.Active.Settings.waves[0].direction.normalized;
+            Check(Vector3.Dot(bird.forward,new Vector3(wind.x,0,wind.y))>.99f,"wind pointer reads actual ocean");
+            VaultFrame("Swallow",pin.TransformPoint(.81f,.537f,-.726f),pin.position+Vector3.up*.215f,35);
+            float min=1,max=-1;
+            for(int tick=0;tick<64;tick++)
+            {
+                Call(exhibit,"Read",9,tick*.317f);
+                min=Mathf.Min(min,bird.forward.y);max=Mathf.Max(max,bird.forward.y);
+            }
+            Check(max-min>.04f,"tidal cam follows moving swell");
+            Call(exhibit,"Read",2,OceanRenderer.Active.WaveTime);
+        }
     }
 
     IEnumerator ChannelTrial(object sailor,CoopSession.Berth b,FishingProfile captain)
@@ -1962,6 +2044,15 @@ public partial class HousingCheck
                     int active=(int)Call(run,"Boat",ledger);
                     Check(active==(j==0?1:j==1?2:4),"radio leg "+j);
                     Advance(Gate(j),0,0,4);
+                    if(hull && j<2)
+                    {
+                        hull.position=World(Gate(j));
+                        Call(session,"DrawTrial",b,ship,hull);
+                        var next=Gate(j+1);
+                        float side=Mathf.Sign(Gate(1).x);
+                        VaultFrame(j==0?"WorkingDeck":"Breakers",World(next+new Vector3(4*side,7,-13)),
+                            World(next+Vector3.right*(j==0?3*side:0)),56);
+                    }
                 }
                 Check(h.vessel==1,"relay keeps original hull in home berth");
             }
@@ -2033,6 +2124,15 @@ public partial class HousingCheck
         Check(TackleBook.Roll(2,2)>1 && TackleBook.Roll(18,0)==0 && TackleBook.Sink(19)>.19f,"weight damps spin in a running tide");
         Submit(90,-1,0);Submit(90,1,3);Submit(90,27,1);Submit(90,0,1,null,-1);
         Check(log.saved==0,"filter malformed or stale rigs");
+        for(int thread=0;thread<3;thread++)
+        {
+            var returned=new TackleBook();
+            int number=thread+27;
+            Check(!returned.Tie(number,0,7^(1<<thread)) && returned.saved==0,"cannot use a missing fiber "+thread);
+            Check(returned.Tie(number,1,1<<thread) && returned.rig==number &&
+                JsonUtility.FromJson<TackleBook>(JsonUtility.ToJson(returned)).saved==(1<<number) &&
+                TackleBook.Sink(number)!=TackleBook.Sink(TackleBook.Blank(number)),"save a distinct weave "+thread);
+        }
         int rig=9;
         for(int j=0;j<3;j++)
         {
@@ -2290,7 +2390,12 @@ public partial class HousingCheck
             AtPost();
             Call(session,"OpenChapter",3,0);Set(session,"listingGroup",15);Call(session,"FillLedger");
             for(int j=0;j<6;j++)yield return null;
-            EndUI("Silver");Call(session,"CloseLedger");
+            EndUI("Silver");
+            VerifyFamilyCrew();
+            Set(session,"listingGroup",17);Call(session,"FillLedger");Call(session,"OpenFamilyPlate",0);
+            for(int j=0;j<5;j++)yield return null;
+            Check(Get(session,"inspection") is Texture2D,"family page contains the inherited markings");
+            EndUI("FamilyPlate");Call(session,"StopViewing");Call(session,"CloseLedger");
             AtPost();
         }
         {
@@ -2447,6 +2552,7 @@ public partial class HousingCheck
             var journal=captain.Harbor.Rails;
             var water=journal.Survey;
             var buoy=plot.bed;buoy.y=captain.SeaLevel;
+            VerifyReckoningCrew(buoy,vault.seed);
             long launched=FulmarLine.Clock;
             bool Start(int num)=>water.Act(103,0,num,buoy,launched);
             void Grab(int op,int n=0,int stale=0)
@@ -2462,6 +2568,10 @@ public partial class HousingCheck
                 Call(session,"ShowTransect");
             }
             Check(Start(vault.seed) && !Start(vault.seed),"one current study at a time");
+            Call(session,"OpenChapter",2,0);Set(session,"listingGroup",6);Call(session,"FillLedger");
+            Call(session,"SeeFix",water);
+            for(int frames=0;frames<4;frames++)yield return null;
+            EndUI("Reckoning");Call(session,"CloseLedger");
             Check(!water.Act(105,0,vault.seed+1,buoy,launched+20000) && !water.Act(105,-1,vault.seed,buoy,launched+20000),"drifter scope and depth validation");
             Go(water.Path(0,18));Grab(105,0);
             Check(water.known==0,"probe cannot surface early");
@@ -2633,6 +2743,8 @@ public partial class HousingCheck
             Leaf(3);Check(file.mistakes==1 && file.echo>0,"light initiates a repeat");
             Leaf(4);ReadAll();Use(103,file.Address(plot.seed));
             Check(file.Complete,"three sounding traces");
+            for(int frame=0;frame<6;frame++){Call(session,"UpdatePlots",vault);yield return null;}
+            VaultFrame("Leadline",basePoint+new Vector3(-.4f,1.66f,-3.55f),basePoint+new Vector3(0,1.22f,0),59);
             Leaf(5);Port(1);Use(103,3);
             Check(file.load==0 && !file.Balanced,"refuse excess mass");
             Use(105,0);Port(0);Port(1);Use(103,3);
@@ -2655,6 +2767,7 @@ public partial class HousingCheck
             Leaf(9);ReadAll();Use(103,file.Address(plot.seed));
             Check(file.Complete && file.jets==7 && file.coasts==2,"silt plan from starboard");
             Port(0);Check(file.annex==1,"silt second view");
+            for(int frame=0;frame<6;frame++){Call(session,"UpdatePlots",vault);yield return null;}
             VaultFrame("Nave",basePoint+new Vector3(-1.637f,2.846f,-3.08f),basePoint+new Vector3(0,1.817f,2.87f),53);
             Leaf(10);Use(103,2);Use(103,1);
             Check(file.decisions==2 && file.Evidence==9 && file.history==511,"choose silence without overwriting");
@@ -3285,6 +3398,23 @@ public partial class HousingCheck
     {
         if(DiveDisplay.SaveSlot>=-999999 || Application.companyName!="UnchartedIsolatedQA")
             throw new InvalidOperationException("Run only in an isolated copy with a valid negative test slot.");
+        if(Environment.GetCommandLineArgs().Contains("-terrainStudy"))
+        {
+            CheckCutBanks();
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-harborStudy"))
+        {
+            var harbor=HarborStudy();
+            while(harbor.MoveNext())yield return harbor.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-inlayStudy"))
+        {
+            var proof=PaintStudy();
+            while(proof.MoveNext())yield return proof.Current;
+            yield break;
+        }
         var sea=OceanRenderer.Active;
         var vit=motor.GetComponent<PlayerVitals>();
         var school=(FishSchool)Get(session,"school");
@@ -5082,6 +5212,8 @@ public partial class HousingCheck
                             Check(!Clear(Vector3.up*1.57f,Vector3.up*1.57f+Vector3.forward*5),"collapsed passage closed");
                             Check(Clear(Vector3.up*1.71f,Vector3.up*1.71f+Vector3.forward*1.13f),"approach to brake clear");
                             VaultFrame("Gannet",junction+new Vector3(.74f,2.17f,-16.21f),junction+Vector3.up*1.82f,62);
+                            VaultFrame("GannetCliff",junction+new Vector3(6,4,-23),junction+new Vector3(0,2,-7),69);
+                            VaultFrame("GannetWest",junction+new Vector3(-22,3.86f,-4.85f),junction+new Vector3(-9,1.87f,0),68);
                             VaultFrame("Switch",junction+new Vector3(.05f,1.71f,-4.78f),junction+new Vector3(0,1.62f,1.16f),68);
                             bool Navigate(Vector3 target)
                             {
@@ -5770,6 +5902,9 @@ public partial class HousingCheck
                     Call(session,"StorePlate",0);
                     var kept=FieldAlbum.Read(0);
                     Check(kept && FieldAlbum.Framed==0 && FieldAlbum.Condition(0)>0 && !FieldAlbum.Keep(4,firstPrint),"bounded local album");
+                    Check(PlayerPrefs.HasKey(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".plates.coast0") &&
+                        PlayerPrefs.GetInt(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".plates.coast0")==OceanRenderer.Active.FloorSeed,
+                        "journal print retained the photographed skyline");
                     if(kept)Destroy(kept);
                 }
                 VaultFrame("Hoop",b.World(new Vector3(.7f,1.97f,-13.74f)),b.World(new Vector3(4.98f,.62f,-15.51f)),53);

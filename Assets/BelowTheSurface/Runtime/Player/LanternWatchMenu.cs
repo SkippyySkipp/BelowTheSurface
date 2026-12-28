@@ -109,6 +109,8 @@ namespace BelowTheSurface.Player
             var slots=new List<int>(DiveDisplay.WorldSlots.Length);
             int page=0,pendingSlot=-1;
             int newCompetitionSlot=-1;
+            string competitionLabel=start.text;
+            int selectedPrint=0,availablePrint=0;
             bool recovering=false;
             Voyage? selection=null;
 
@@ -151,8 +153,13 @@ namespace BelowTheSurface.Player
                 if(page*3>=slots.Count)page=0;
                 int pages=(slots.Count+2)/3;
                 title.text=recovering?"Restore host save":selection.HasValue?Caption(selection.Value):"Keep playing";
-                start.EnableInClassList("hidden",!competition);
-                start.SetEnabled(newCompetitionSlot>=0);
+                bool bay=!recovering && (selection is Voyage.Story or Voyage.Cooperative) &&
+                    slots.Exists(s=>SteamDiveLobby.FreshBay(s,selection.Value)) && FieldAlbum.AccountPlate(out availablePrint);
+                if(!bay || selectedPrint!=availablePrint)selectedPrint=0;
+                if(!bay)availablePrint=0;
+                start.text=bay?(selectedPrint==0?"New bay  ·  Fresh":"New bay  ·  Postcard"):competitionLabel;
+                start.EnableInClassList("hidden",!competition && !bay);
+                start.SetEnabled(bay || newCompetitionSlot>=0);
                 worldsHeading.EnableInClassList("hidden",!competition);
                 more.EnableInClassList("hidden",pages<2);
                 more.text=$"More saves   ·   {page+1} / {pages}";
@@ -178,6 +185,8 @@ namespace BelowTheSurface.Player
                 }
                 slotStatus.text=recovering?"Pick an empty space for this backup.":
                     slots.Count==0?"No saved games yet. Choose Story Mode or Multiplayer to start.":
+                    bay?(selectedPrint==0?"Click New bay to start from your postcard. Existing saves stay the same.":
+                        "New games echo your photo. All gear and discoveries start fresh."):
                     selection.HasValue?"Each mode has its own saves. Find older worlds under Keep playing.":
                     "Right-click a world to delete it.";
             }
@@ -187,6 +196,7 @@ namespace BelowTheSurface.Player
                 saveOrigin=origin;
                 selection=mode;
                 recovering=restore;
+                selectedPrint=0;
                 page=0;
                 RefreshSaves();
                 Show(saves);
@@ -229,6 +239,12 @@ namespace BelowTheSurface.Player
             root.Q<Button>("competitive").clicked+=()=>Choose(Voyage.Competitive,freeMenu);
             start.clicked+=()=>
             {
+                if(availablePrint!=0)
+                {
+                    selectedPrint=selectedPrint==0?availablePrint:0;
+                    RefreshSaves();
+                    return;
+                }
                 if(selection!=Voyage.Competitive || newCompetitionSlot<0 || DiveDisplay.HasWorld(newCompetitionSlot))return;
                 OpenSlot(newCompetitionSlot);
             };
@@ -287,7 +303,7 @@ namespace BelowTheSurface.Player
                 if(steam.Mode==Voyage.Competitive)
                     steam.Rules=used?RaceRules.Read(PlayerPrefs.GetString(DiveDisplay.SlotKey(slot)+".rules")):new RaceRules();
                 steam.SelectedSlot=slot;
-                SteamLobbyManager.CreateLobby(steam);
+                SteamLobbyManager.CreateLobby(steam,used?0:selectedPrint);
                 launching=steam.Busy;
                 saves.SetEnabled(!launching);
                 slotStatus.text=steam.AdmissionPending?steam.Archive.Status:steam.Status;

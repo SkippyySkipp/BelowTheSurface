@@ -223,6 +223,63 @@ namespace BelowTheSurface.Ocean
             }
             return Print();
         }
+        // A field sketch of the same headland family used by OuterIsles.
+        // Only the sight and paid-out length appear before the player's fix.
+        void ShoreStudy(int style,int metres)
+        {
+            const int middle=772,water=224;
+            Vector2 Pt(int x,int y)=>new(middle+x,water+y);
+            for(int j=0;j<9;j++)
+            {
+                int x=-162+j*12,y=-8-j*7;
+                Rule(Pt(x,y),Pt(-x+8,y),j%3==0?Sea:Graph,0,5+j*2);
+            }
+            bool arch=style is 3 or 4;
+            bool ice=style>=6;
+            int peak=style switch{0=>79,1=>103,2=>141,3=>132,4=>177,5=>168,_=>121};
+            for(int x=-170;x<=170;x++)
+            {
+                float u=Mathf.Abs(x)/170f;
+                float rough=Mathf.Sin(.25f*x+style)*4+Mathf.Cos(.57f*x)*2;
+                float top=peak*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.27f,1,u)));
+                if(ice)top*=.56f+.31f*Mathf.Cos(.18f*x)+.24f*Mathf.Sin(.075f*x+style);
+                else top+=9*Mathf.Sin(.053f*x+style)+3*Mathf.Cos(.15f*x);
+                int y=Mathf.Max(1,Mathf.RoundToInt(top+rough));
+                int bottom=arch && Mathf.Abs(x)<42?(int)(peak*.68f*Mathf.Sqrt(1-x*x/1764f)):0;
+                Rule(Pt(x,bottom),Pt(x,y),ice?Light:Shade,0);
+                if(x%6==0)Rule(Pt(x,bottom),Pt(x,y*4/5),ice?Graph:Sea,0,5);
+                if(arch && bottom>0)Dab(middle+x,water+bottom,2,Ink);
+                Dab(middle+x,water+y,1,Ink);
+                if(style==1 && x%8==0 && u<.74f)
+                {
+                    Rule(Pt(x-5,y),Pt(x,y+16),Ink,2);Rule(Pt(x+4,y),Pt(x,y+16),Ink,2);
+                }
+            }
+            if(style is 0 or 4)
+            {
+                var peakPoint=Pt(0,peak+(style==0?22:6));
+                if(style==0)Landmark(peakPoint,0);
+                else
+                {
+                    Rule(peakPoint,peakPoint+Vector2.up*25,Ink,2);
+                    Dab(middle,(int)peakPoint.y+25,6,Rose);
+                }
+            }
+            if(style is 2 or 5)
+                for(int k=-1;k<=1;k+=2)
+                    for(int j=0;j<4;j++)Rule(Pt(k*38+j*3,peak-17),Pt(k*49+j*3,0),Light,j==0?2:1);
+            Rule(Pt(-185,0),Pt(185,0),Ink,2);
+            // Knots at one metre, longer lashings at five.
+            int knots=Mathf.Clamp(metres,1,24);
+            Rule(Pt(-163,-116),Pt(163,-116),Ink,2);
+            for(int k=0;k<=knots;k++)
+            {
+                int x=-163+326*k/knots;
+                int h=k%5==0?15:6;
+                Rule(Pt(x,-116-h),Pt(x,-116+h),k%5==0?Rose:Ink,2);
+            }
+        }
+
         internal Texture2D Transect(Inventory.CurrentStudy data)
         {
             Paper();
@@ -235,6 +292,21 @@ namespace BelowTheSurface.Ocean
             }
             Compass(pin);
             for(int r=60;r<=180;r+=60)Arc(pin,r,Graph);
+            if(data.Sight(data.origin,out var shore))
+            {
+                var sight=shore.position-data.origin;
+                var ray=new Vector2(sight.x,sight.z).normalized;
+                var tip=pin+ray*204;
+                Rule(pin+ray*49,tip,Shade,2,8);
+                Arc(tip,9,Ink,2);
+                Dab((int)tip.x,(int)tip.y,4,Sea);
+                for(int j=0;j<36;j++)
+                {
+                    float angle=j*Mathf.PI/18;
+                    Vector2 tick=new(Mathf.Sin(angle),Mathf.Cos(angle));
+                    Rule(pin+tick*180,pin+tick*(j%3==0?193:185),j==0?Rose:Ink,j%3==0?2:1);
+                }
+            }
             if(data.revealed)
             {
                 var guess=Locate(data.mark);var target=Locate(data.destination);
@@ -242,6 +314,11 @@ namespace BelowTheSurface.Ocean
                 Arc(target,10,Sea,3);Arc(guess,13,Rose,2);
                 Rule(guess-Vector2.one*7,guess+Vector2.one*7,Rose,2);
                 Rule(guess+new Vector2(-7,7),guess+new Vector2(7,-7),Rose,2);
+            }
+            if((data.shoal || data.known==0 && !data.revealed) && data.coastSide!=0)
+            {
+                ShoreStudy(shore.style,Mathf.RoundToInt(data.rope));
+                return Print();
             }
             var start=new Vector2(774,258);
             Compass(start);

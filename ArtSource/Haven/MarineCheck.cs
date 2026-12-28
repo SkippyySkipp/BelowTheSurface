@@ -1,3 +1,4 @@
+#if UNITY_EDITOR
 using System;
 using System.Linq;
 using System.Collections;
@@ -414,3 +415,4 @@ public partial class HousingCheck
         Destroy(lobby.gameObject);
     }
 }
+#endif

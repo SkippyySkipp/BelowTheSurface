@@ -9,6 +9,8 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         Transform railRoom,driftRoom,sled,markerStick,measured,benchmark,package;
+        LineRenderer soundingLine;
+        Material flax;
         Transform[] floats=new Transform[3];
         readonly Transform[] stations=new Transform[4];
         int selectedPad=-1,layoutShown=-1,shipShown;
@@ -23,6 +25,8 @@ namespace BelowTheSurface.Multiplayer
         void ClearGuillemot()
         {
             RemoveWatchPart(railRoom);RemoveWatchPart(driftRoom);
+            if(flax)Destroy(flax);
+            soundingLine=null;flax=null;
             railRoom=driftRoom=null;layoutShown=-1;
         }
         void RailsAtSea(BoatPrefab vessel,DeckBook journal)
@@ -94,18 +98,58 @@ namespace BelowTheSurface.Multiplayer
             }
             return true;
         }
+
+        // A short-line course never puts a deep probe into a shallow shelf.
+        // Trace the swim lane and submerged post independently of the draw LOD.
+        internal static bool ClearFix(Vector3 start,Vector3 post,Vector3 outboard)
+        {
+            var sea=OceanRenderer.Active;
+            if(!sea || !sea.HasFloor || !float.IsFinite(start.sqrMagnitude+post.sqrMagnitude))return false;
+            Vector3 finish=new(post.x,start.y,post.z);
+            var run=finish-start;
+            float length=run.magnitude;
+            if(length<8 || length>24 || Vector3.Dot(run,outboard)<0)return false;
+            int steps=Mathf.CeilToInt(length);
+            float depth=start.y-post.y;
+            if(depth<1 || depth>5)return false;
+            for(int j=0;j<=steps;j++)
+            {
+                Vector3 p=start+run*((float)j/steps);
+                float y=Seafloor.Height(p);
+                // Keep a swimmer's width of clearance on either side of the line.
+                if(!float.IsFinite(y) || start.y-y<Mathf.Max(3.5f,depth+1.4f) ||
+                    WinterLead.Overhead(p) || sea.ReefAt(p,1.3f,out var reef) && reef.crown.y>post.y-1.3f ||
+                    DeepWater.ClearStone(p-Vector3.up*depth,1.2f)!=p-Vector3.up*depth)return false;
+            }
+            var dip=Vector3.up*1.05f;
+            int mask=Player.BoatTestPlayer.EnvironmentMask;
+            return !Physics.CheckCapsule(start-dip,finish-dip,1.09f,mask,QueryTriggerInteraction.Ignore) &&
+                !Physics.CheckCapsule(finish-dip,post,.76f,mask,QueryTriggerInteraction.Ignore);
+        }
         bool SurveyTask(Diver d,DeckBook book,int op,int n)
         {
+            // CanVisit normally requires a submerged head. Taking a sight or
+            // recalling a buoy must also work with eyes above the waves.
+            var motor=d.Motor;
+            bool surface=op is 104 or 109 && motor.enabled && motor.IsSwimming && !d.Health.IsDead &&
+                !motor.Climbing && !motor.Carried && !motor.Carrying && !motor.Struggling && !motor.HaulingRam &&
+                !motor.InGuardianAttack && !motor.RaftSeat;
             if(Wreck==null || d.Profile.AtHarbor || !d.Profile.Boat ||
-                !d.Motor.OnDeck && !CanVisit(d) || d.Motor.VisitingDeck || d.Profile.OverLimit)return false;
+                !motor.OnDeck && !surface && !CanVisit(d) || motor.VisitingDeck || d.Profile.OverLimit)return false;
             var at=d.Body.position;
             if(op==103)
             {
-                if(!d.Motor.OnDeck || d.Profile.Boat.AnchorDown<1)return false;
+                if(!d.Motor.OnDeck || d.Profile.Boat.AnchorDown<1 || n is <0 or >1)return false;
                 var ship=d.Profile.Boat;
                 at=ship.RescuePoint(-1)-ship.transform.right*3.7f;
                 at.y=d.Profile.SeaLevel;
-                if(!HasSoundingRoom(at))return false;
+                var sea=OceanRenderer.Active;
+                if(!sea || !sea.HasFloor || n==0 && !HasSoundingRoom(at))return false;
+                Vector3 port=-ship.transform.right;
+                if(!book.Survey.Launch(n,Wreck.seed,at,FulmarLine.Clock,sea.FloorSeed,
+                    (buoy,post)=>ClearFix(buoy,post,port)))return false;
+                book.revision++;
+                return true;
             }
             if(op==104 && (d.Profile.SeaLevel-at.y)>4.35f)return false;
             if(!book.Survey.Act(op,n,Wreck.seed,at,FulmarLine.Clock))return false;
@@ -149,18 +193,45 @@ namespace BelowTheSurface.Multiplayer
                 if(position.y>=route.origin.y-.19f)position.y=wave.height+offset;
                 item.SetPositionAndRotation(position,Quaternion.Euler(4*Mathf.Sin(TideClock),TideClock*8,4*Mathf.Cos(TideClock*.83f)));
             }
-            for(int j=0;j<3;j++)Bob(floats[j],(route.known&(1<<j))==0,route.Path(j,elapsed));
+            for(int j=0;j<3;j++)Bob(floats[j],!route.shoal && (route.known&(1<<j))==0,
+                route.shoal?default:route.Path(j,elapsed));
             Bob(markerStick,true,route.origin);
             Bob(benchmark,route.revealed,route.destination);
             Bob(measured,route.revealed,route.mark);
-            Bob(sled,route.known==7 && !route.intercepted,route.Drift(ms));
-            Bob(package,route.inTransit!=0,route.Sample(ms),-.391f);
+            Bob(sled,!route.shoal && route.known==7 && !route.intercepted,route.shoal?default:route.Drift(ms));
+            Bob(package,!route.shoal && route.inTransit!=0,route.shoal?default:route.Sample(ms),-.391f);
+            // A visual length of flax follows the swimmer, never the hidden
+            // destination. No physics joint, inventory action or control lock.
+            Vector3 tail=local.Body.position-route.origin;
+            tail.y=0;
+            if(route.revealed || !local.Motor.IsSwimming || tail.sqrMagnitude<1f || tail.sqrMagnitude>32*32)
+            {
+                if(soundingLine)soundingLine.enabled=false;
+                return;
+            }
+            if(!soundingLine)
+            {
+                flax=ThreadColor(new Color(.83f,.58f,.19f,.76f));
+                soundingLine=FineLine(driftRoom,flax,.031f,13);
+                soundingLine.useWorldSpace=true;
+                soundingLine.name="Measured survey line";
+            }
+            soundingLine.enabled=true;
+            tail=Vector3.ClampMagnitude(tail,route.rope);
+            for(int k=0;k<=12;k++)
+            {
+                float f=k/12f;
+                var p=route.origin+tail*f;
+                p.y=WaterHeightSampler.Sample(p).height-.21f-.21f*Mathf.Sin(Mathf.PI*f);
+                soundingLine.SetPosition(k,p);
+            }
         }
         string FloatsHint(bool press)
         {
             var log=OwnBerth?.book?.rails;
             if(Race || !CanVisit(local) || !driftRoom || !driftRoom.gameObject.activeSelf ||
                 log?.survey is not {testing:true} r || r.seed!=Wreck?.seed)return null;
+            if(r.shoal)return null;
             var eye=local.Motor.View;
             long ms=FulmarLine.Clock;
             string Grab(int op,int n,string text)
@@ -177,13 +248,14 @@ namespace BelowTheSurface.Multiplayer
         }
         void SeeFix(CurrentStudy route)
         {
-            if(!ledgerOpen || !route.revealed && route.known==0)return;
+            if(!ledgerOpen || !route.revealed && route.known==0 && !route.testing)return;
             StopViewing();
             inspection=new SurveyDrawing().Transect(route);
             observing=9;
             ledger.Q("observatory").style.display=DisplayStyle.Flex;
             ledger.Q("house-shop").style.display=DisplayStyle.None;
-            ledger.Q<Label>("inhabitant").text=route.revealed?$"Red aim   ·   Blue target   ·   Error {route.error:0.0} m":"Current traces   ·   North up";
+            ledger.Q<Label>("inhabitant").text=route.revealed?$"Red fix   ·   Blue target   ·   Error {route.error:0.0} m":
+                "North up   ·   "+route.Instructions();
             ledger.Q<Button>("leave-pool").text="Back to survey";
             var pane=ledger.Q<Image>("basin");
             pane.scaleMode=ScaleMode.ScaleToFit;pane.image=inspection;

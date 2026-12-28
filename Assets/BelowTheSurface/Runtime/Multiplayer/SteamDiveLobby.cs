@@ -18,7 +18,7 @@ namespace BelowTheSurface.Multiplayer
         private const string GameMarker = "below-the-surface/2e8c1c49";
         private const string GameKey = "bts_game", ProtocolKey = "bts_protocol", ReadyKey = "bts_host";
         // Bump for incompatible gameplay or Steam message changes. Render keeps its own protocol number.
-        private const string Protocol = "62";
+        private const string Protocol = "63";
         private const int VirtualPort = 21367;
         private static readonly SteamNetworkingConfigValue_t[] RelayOptions =
         {
@@ -158,7 +158,12 @@ namespace BelowTheSurface.Multiplayer
         }
 
         internal bool AdmissionPending=>Archive && !Archive.MayEnter;
-        internal void Host()
+        (string slot,string owner,int stamp,int coast)? requestedBay;
+        internal static bool FreshBay(int slot,Voyage mode) =>
+            (mode is Voyage.Story or Voyage.Cooperative) && DiveDisplay.SupportsMode(slot,(int)mode) &&
+            !DiveDisplay.HasWorld(slot) && !PlayerPrefs.HasKey(DiveDisplay.SlotKey(slot)+".shelfSeed");
+
+        internal void Host(int postcard=0)
         {
             if (!Initialize() || Busy) return;
             if (!Ready) { Status = "Steam is offline. Reconnect and try again."; return; }
@@ -167,6 +172,13 @@ namespace BelowTheSurface.Multiplayer
                 DiveDisplay.HasWorld(SelectedSlot) && DiveDisplay.SavedMode(SelectedSlot)!=(int)Mode)
             { Status="This save belongs to another mode. Use Continue a save."; return; }
             if (HostConflict(SelectedSlot,Account) is string warning) { Status=warning; return; }
+            requestedBay=null;
+            if(postcard!=0)
+            {
+                if(!FreshBay(SelectedSlot,Mode) || !FieldAlbum.StartingBay(postcard,out int coast))
+                { Status="That postcard or empty slot is unavailable. Choose a fresh start.";return; }
+                requestedBay=(DiveDisplay.SlotKey(SelectedSlot),Account,postcard,coast);
+            }
             SteamAPICall_t call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePrivate, Limit);
             if (!Begin(call, "Creating private Steam lobby…")) return;
             createResult.Set(call);
@@ -207,6 +219,8 @@ namespace BelowTheSurface.Multiplayer
         private void OnCreated(LobbyCreated_t result, bool ioFailure)
         {
             pending = false;
+            var bay=requestedBay;
+            requestedBay=null;
             if (ioFailure || result.m_eResult != EResult.k_EResultOK)
             {
                 Status = "Steam could not create a private lobby. Try again.";
@@ -223,6 +237,18 @@ namespace BelowTheSurface.Multiplayer
                 End();
                 Status = "Steam could not set up the private lobby.";
                 return;
+            }
+            if(bay.HasValue)
+            {
+                var print=bay.Value;
+                if(!FreshBay(SelectedSlot,Mode) || print.slot!=DiveDisplay.SlotKey(SelectedSlot) ||
+                    print.owner!=Account || !FieldAlbum.StartingBay(print.stamp,out int coast) || print.coast!=coast)
+                {
+                    End();
+                    Status="The postcard or save changed. Choose a starting bay again.";
+                    return;
+                }
+                PlayerPrefs.SetInt(print.slot+".shelfSeed",Ocean.OuterIsles.BayFromPrint(coast,print.stamp,Guid.NewGuid().GetHashCode()));
             }
             PlayerPrefs.SetInt(DiveDisplay.SlotKey(SelectedSlot)+".mode",(int)Mode);
             if(Mode==Voyage.Competitive)

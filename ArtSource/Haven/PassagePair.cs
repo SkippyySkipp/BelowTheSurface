@@ -246,6 +246,10 @@ public sealed class PassagePair : MonoBehaviour
         while(!profile.AtHarbor)yield return null;
         profile.GuideRequest(FishingProfile.Lesson.Skip);
         Check(OceanRenderer.Active.FloorSeed==Key,"Unexpected floor");
+        FleetPaint.Refresh();
+        FleetPaint.Load("captain",Path.Combine("Library","Keel"+System.Guid.NewGuid().ToString("N")+".json"));
+        Check(FleetPaint.Save(new FleetPaint.Record{owner="captain",designs={823}}) && FleetPaint.Equip(823),"Captain equips private collection");
+        while(((CoopSession.Berth)((IDictionary)Get(s,"berths"))[1]).keelDesign!=823)yield return null;
         Call(s,"LeavePier",Get(s,"primary"));
         Call(s,"SetSail",peers[1]);
         while(Wreck==null)yield return null;
@@ -723,6 +727,16 @@ public sealed class PassagePair : MonoBehaviour
         while((int)Get(Get(s,"OwnBerth"),"dock")!=0 || Get(s,"wreckArt")==null)yield return null;
         Check(Get(s,"wreckArt")!=null,"Client site");
         Check(((IDictionary)Get(s,"berths")).Count==2,"Two cards");
+        var captainCard=(CoopSession.Berth)((IDictionary)Get(s,"berths"))[1];
+        Check(captainCard.keelDesign==823 && !FleetPaint.Own(823),"Borrowed hull finish without local ownership");
+        if(SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
+        {
+            var rendered=new MaterialPropertyBlock();
+            var rig=s.SharedHull(0).GetComponent<BelowTheSurface.Boats.BoatPrefab>().RiggingSource;
+            rig.GetPropertyBlock(rendered);
+            Check(rendered.GetVector("_Register").x>0 && rendered.GetTexture("_Inlay")?.name=="Plate22",
+                "Guest sees the captain’s selected plate");
+        }
         if(Stage==1)
         {
             Step("turning the wheel");

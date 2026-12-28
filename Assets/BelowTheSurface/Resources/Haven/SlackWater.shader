@@ -12,6 +12,7 @@ Shader "Haven/Slack water"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             float _Lake, _Chart, _Gale;
             float4 _ReefA, _ReefB, _ReefC;
+            float4 _CurrentRule, _CurrentGates;
             float Bank(float2 uv,float4 rock)
             {
                 return length(uv-rock.xy)-rock.z;
@@ -74,6 +75,35 @@ Shader "Haven/Slack water"
                     }
                     return half4(water+half3(.128,.293,.35)*facing+half3(1,.754,.414)*streak,
                         _Chart>1.5?1:1-smoothstep(.736,.994,length(i.uv)));
+                }
+                if(_CurrentRule.x>.5)
+                {
+                    // The offing study renders on a 48 m quad centred 3.5 m
+                    // ahead. Keep the water signal registered to its gate.
+                    float2 at=i.uv*24+float2(0,3.5+3.41*_CurrentGates.w);
+                    float leg=clamp(round(at.y/3.41)-1,0,2);
+                    float2 rel=at-float2(leg<.5?_CurrentGates.x:leg<1.5?_CurrentGates.y:_CurrentGates.z,3.41*(leg+1));
+                    if(_CurrentRule.x<1.5)
+                    {
+                        float buoy=_CurrentRule.w>.5?.73:.662;
+                        float d=length(float2(abs(rel.x)-buoy,rel.y));
+                        float rings=pow(saturate(.5+.5*cos(d*38-_Time.y*2)),4);
+                        deep+=half3(.29,.22,.114)*rings*(1-smoothstep(.06,.36,d));
+                    }
+                    else if(_CurrentRule.x<2.5)
+                    {
+                        float r=length(float2(rel.x/_CurrentRule.z,rel.y*1.43));
+                        float shade=1-smoothstep(.81,1.12,r+swell.x*.22);
+                        deep=lerp(deep,deep*half3(.21,.39,.55),shade);
+                        deep+=half3(.012,.163,.133)*pow(saturate(1-abs(r-1)),19);
+                        streak*=1-shade;
+                    }
+                    else
+                    {
+                        float drift=rel.x*_CurrentRule.y;
+                        float rib=pow(saturate(cos(drift*78-abs(rel.y)*5-_Time.y*2)),7);
+                        deep+=half3(.12,.217,.218)*rib*saturate(1-length(rel)*1.06)*saturate(abs(_CurrentRule.y)*11);
+                    }
                 }
                 return half4(deep+half3(.16,.406,.524)*facing+half3(1,.754,.414)*streak,(.77+.2*facing)*coast);
             }

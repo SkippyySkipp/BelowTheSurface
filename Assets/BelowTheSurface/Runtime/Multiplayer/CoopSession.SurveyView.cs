@@ -26,6 +26,8 @@ namespace BelowTheSurface.Multiplayer
             readonly Material steam;
             readonly MeshRenderer[] detail;
             readonly Transform[] finds=new Transform[PetrelSurvey.Count];
+            readonly SeabedApron[] deposits=new SeabedApron[PetrelSurvey.Count];
+            readonly Vector3?[] settled=new Vector3?[PetrelSurvey.Count];
             bool full=true;
             internal SurveyView(Transform parent,Vector3 point,bool heating)
             {
@@ -34,6 +36,7 @@ namespace BelowTheSurface.Multiplayer
                 root.rotation=Quaternion.identity;
                 if(!heating){detail=System.Array.Empty<MeshRenderer>();return;}
                 var vent=SoundingPart("Spring",root,Vector3.zero,true);
+                SeabedApron.Spring(root);
                 detail=System.Array.FindAll(vent.GetComponentsInChildren<MeshRenderer>(),r=>r.name.EndsWith("Trim",System.StringComparison.Ordinal));
                 steam=new Material(Resources.Load<Shader>("Haven/VaultFoam"));
                 var plume=NewPart("Mineral bubbles",root,Vector3.up*1.81f).gameObject.AddComponent<ParticleSystem>();
@@ -65,6 +68,15 @@ namespace BelowTheSurface.Multiplayer
                     var part=finds[i];
                     if(!part)continue;
                     if(visible!=part.gameObject.activeSelf)part.gameObject.SetActive(visible);
+                    var bed=deposits[i];
+                    if(visible && settled[i]!=a.marks[i])
+                    {
+                        if(bed){bed.gameObject.SetActive(false);Destroy(bed.gameObject);}
+                        bed=deposits[i]=SeabedApron.Find(root,a.marks[i]);
+                        settled[i]=a.marks[i];
+                    }
+                    if(!visible && !bed)settled[i]=null;
+                    if(bed && visible!=bed.gameObject.activeSelf)bed.gameObject.SetActive(visible);
                     if(visible)
                     {
                         var rot=Quaternion.Euler(i%3==1?72:11,52*i+19*a.pass,8);

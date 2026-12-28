@@ -64,7 +64,7 @@ namespace BelowTheSurface.Inventory
         }
     }
 
-    [Serializable] internal sealed class CurrentStudy
+    [Serializable] internal sealed partial class CurrentStudy
     {
         public int seed,round,known,casts,cargo,sent,fixes;
         public float bearing,rope,error,best;
@@ -74,7 +74,7 @@ namespace BelowTheSurface.Inventory
         internal static readonly float[] Soundings={2,8,14};
         internal static float Heading(Vector3 p)=>Mathf.Repeat(Mathf.Atan2(p.x,p.z)*Mathf.Rad2Deg,360);
         internal static Vector3 Radial(float degrees)=>Quaternion.Euler(0,degrees,0)*Vector3.forward;
-        internal static string Distance(Vector3 p)=>$"{Heading(p):000}°   ·   {new Vector2(p.x,p.z).magnitude:0.0} m";
+        internal static string Distance(Vector3 p)=>$"{Compass(p):000}°   ·   {new Vector2(p.x,p.z).magnitude:0.0} m";
         internal Vector3 Path(int layer,float seconds)
         {
             var p=origin-Vector3.up*Soundings[layer];
@@ -102,17 +102,10 @@ namespace BelowTheSurface.Inventory
         {
             if(ms<=0 || !float.IsFinite(at.sqrMagnitude) || n<0 || n>2)return false;
             if(op==103)
-            {
-                if(n!=0 || testing && world==seed)return false;
-                seed=world;round=(round+1)%100000;
-                var rand=new System.Random(world^round*113);
-                origin=at;bearing=rand.Next(24)*15;rope=rand.Next(9,19);
-                destination=at+Radial(bearing)*rope-Vector3.up*4.26f;
-                testing=true;revealed=intercepted=false;known=0;inTransit=0;released=ms;
-                return true;
-            }
+                return Launch(n,world,at,ms,OceanRenderer.Active?OceanRenderer.Active.FloorSeed:world,null);
             if(seed!=world || !testing || ms<released)return false;
-            if(op==104 && n==0 && !revealed && (at-origin).sqrMagnitude<65*65)
+            if(shoal && op is >=105 and <=108)return false;
+            if(op==104 && n==0 && !revealed && Mathf.Abs(at.y-origin.y)<=4.35f && (at-origin).sqrMagnitude<65*65)
             {
                 mark=at;revealed=true;
                 error=Vector3.ProjectOnPlane(at-destination,Vector3.up).magnitude;

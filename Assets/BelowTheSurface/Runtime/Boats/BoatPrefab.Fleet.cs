@@ -105,14 +105,12 @@ namespace BelowTheSurface.Boats
         private MaterialPropertyBlock livery;
         int harborColor;
         Color HullFinish=>Pigment(harborColor switch{1=>"168B8E",2=>"B84C37",3=>"252F48",4=>"E9C38A",_=>Current.paint});
-        internal void HarborPaint(int paint)
+        internal void HarborPaint(int paint,int design=0)
         {
-            if(harborColor==paint)return;
-            harborColor=paint;
-            if(!HasWorkDeck || livery==null)return;
-            livery.SetColor("_Paint",HullFinish);
-            foreach(var part in hullParts)
-                if(part.filter)part.filter.GetComponent<MeshRenderer>().SetPropertyBlock(livery);
+            if(!FleetPaint.Valid(design))design=0;
+            if(harborColor==paint && inlay==design)return;
+            harborColor=paint;inlay=design;
+            RefreshFinish();
         }
 
         private bool PrepareWorkDeck(int tier)

@@ -177,7 +177,34 @@ namespace BelowTheSurface.Inventory
             Credit(bonus);
             Save();
             Sold?.Invoke();
+            QuestKeelmark();
             StudyEvent("landed");
+        }
+
+        // Only the diver at this keyboard owns the local paint locker. The
+        // server simulates other divers too, including guests on a hosted boat.
+        internal void Keelmark(string source,string job,int number,int chance)
+        {
+            if(number<=0 || !motor || motor.ServerControlled || motor.RemoteAvatar || GodMode)return;
+            var sea=Ocean.OceanRenderer.Active;
+            if(!sea || !sea.HasFloor)return;
+            // Direct solo and hosted Save 1 can share terrain but have separate ledgers.
+            string world=saveKey!=null && saveKey.EndsWith(".profile.solo",System.StringComparison.Ordinal)
+                ? "solo."+Player.DiveDisplay.SaveSlot.ToString("x8") : "sea."+sea.FloorSeed.ToString("x8");
+            global::FleetPaint.Earn(source,$"{world}.{job}.{number:x8}",chance,1);
+        }
+
+        internal void QuestKeelmark()
+        {
+            // NextOrder has already drawn another card. Use the actual payout
+            // carried in the owner's expedition ledger, including the field bonus.
+            for(int band=0;band<=6;band++)
+            {
+                int cash=PairBonus+band*(20+5*band);
+                if(Expedition.lastAward!=cash && Expedition.lastAward!=cash+10)continue;
+                Keelmark("Dive quest","quest",Expedition.voyages,band>=2?12:5);
+                return;
+            }
         }
 
         // Optional supervised playtests only. Local host log, no account, voice or location data.

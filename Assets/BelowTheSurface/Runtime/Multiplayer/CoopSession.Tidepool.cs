@@ -17,7 +17,10 @@ namespace BelowTheSurface.Multiplayer
             {
                 r.GetPropertyBlock(block);
                 bool shell=name.StartsWith("Moult",System.StringComparison.Ordinal) && name!="MoultNest";
-                float finish=name=="NightwatchTendril"?16:shell?17:
+                float finish=name is "WardrobeCasing" or "WardrobeLeaf" or "WardrobeStand"?57:
+                    name.StartsWith("Supper",System.StringComparison.Ordinal)?58:
+                    name=="WayfarerIsland"?59:
+                    name=="NightwatchTendril"?16:shell?17:
                     name is "LacewingGold" or "LacewingRose"?25:name is "DemitasseHead" or "DemitasseArm"?18:name=="MatchbookTooth"?23:name=="MatchbookLens"?24:name=="DemitasseEye"?19:name=="DemitasseCup"?20:
                     name is "FulmarCrag" or "ParallaxNeedle" or "ParallaxSpit" or "ParallaxSpire"?21:3;
                 block.SetVector("_Petrel",new Vector4(name.StartsWith("Regatta",System.StringComparison.Ordinal)?2:0,name=="TrestlePilot"?-2:0,name is "TidepoolReeds" or "DrifterBed"?-1:0,finish));

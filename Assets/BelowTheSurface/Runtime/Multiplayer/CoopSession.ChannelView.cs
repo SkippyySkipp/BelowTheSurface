@@ -8,7 +8,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         // Course geometry is local to a specific launch and retired with the radio link.
-        sealed class PilotStage
+        sealed partial class PilotStage
         {
             internal readonly Transform room;
             internal readonly int course,option;
@@ -20,7 +20,8 @@ namespace BelowTheSurface.Multiplayer
             readonly Vector3 origin;
             Transform borrowed;
             int moored;
-            internal bool Same(Channel route)=>course==route.course && option==route.option && origin==route.home;
+            internal bool Same(Channel route)=>course==route.course && option==route.option && origin==route.home &&
+                (course!=5 || bill==route.manifest && room.rotation==route.Frame);
             internal PilotStage(Channel r,Transform parent)
             {
                 course=r.course;option=r.option;origin=r.home;
@@ -53,18 +54,12 @@ namespace BelowTheSurface.Multiplayer
                         var location=new Vector3(side*(r.Width+.349f),0,0);
                         var post=FoundryPart("OspreyMark",buoy,location);
                         if(side==1)pennants[i]=post;
-                        if(course is 2 or 4 or 5)
+                        if(course is 2 or 4)
                         {
                             var wall=FoundryPart("OspreyStack",room,center+location+side*Vector3.right*1.21f);
                             wall.Rotate(0,side*79+i*43,0);
                             wall.localScale=new Vector3(1,course==4 && r.option==0?1.76f:.91f,1);
                             TintStudy(wall,21);
-                        }
-                        if(course==5 && i==0)
-                        {
-                            var root=FoundryPart("CormorantKelp",room,center+location+side*Vector3.right*.587f);
-                            root.localScale=Vector3.one*1.437f;
-                            TintStudy(root,37);
                         }
                     }
                     if(course==4)
@@ -102,6 +97,7 @@ namespace BelowTheSurface.Multiplayer
                     tow=FineLine(room,hemp,.168f,13);
                 }
                 if(course==4)visitor=Haven(option==0?"Corsair":option==1?"Icebow":"Survey",room,Vector3.zero);
+                if(course==5)RigRelay(r);
             }
             internal void Release()
             {
@@ -109,6 +105,9 @@ namespace BelowTheSurface.Multiplayer
                 if(panes)Destroy(panes);
                 if(hemp)Destroy(hemp);
                 if(trail)Destroy(trail);
+                if(banks)Destroy(banks);
+                if(whitecaps)Destroy(whitecaps);
+                if(binding)Destroy(binding);
             }
             internal void Sample(Launch launch,HarborLog h,Transform ship)
             {
@@ -178,6 +177,7 @@ namespace BelowTheSurface.Multiplayer
                     if(hull!=r.first)borrowed=Haven(HarborLog.fleetNames[hull-1],room,Vector3.zero);
                 }
                 if(borrowed)borrowed.SetPositionAndRotation(ship.position,ship.rotation);
+                SampleRelay(r,ship,hull);
             }
         }
         readonly System.Collections.Generic.Dictionary<int,PilotStage> trialsAtSea=new();
@@ -207,6 +207,7 @@ namespace BelowTheSurface.Multiplayer
         readonly System.Collections.Generic.Dictionary<int,Vector3> oldScale=new();
         static string Instructions(Channel r)
         {
+            if(r.course==5)return r.RelayNote();
             if(r.done)return $"Passage complete   ·   {r.timer:0.0} s   ·   K   Moor";
             if(r.foul)return (r.error switch{1=>"Tow or course limit exceeded",2=>"Missed the turn",3=>"Rock contact",_=>"Missed the lock"})+"   ·   K   Moor and retry";
             if(r.error==7)return r.option==0?"Low overhang   ·   Keep left":"Shallow ledge   ·   Keep right";

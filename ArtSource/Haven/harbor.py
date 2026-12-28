@@ -1,4 +1,5 @@
 """Blender 5.3. Run Discoveries/patina.py --haven first. X east, +Y inland."""
+import os
 import sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'Discoveries'))
@@ -194,64 +195,9 @@ def badge():
     for z,r,c in [(0,.39,11),(.09,.353,7),(.164,.33,2)]:post(Z*z,r,.088,c,True,16)
     shell((0,0,.25),.73,14)
     hoop((0,0,.55),X*.46,Z*.46,.041,7,32)
-def ship(kind):
-    sub=kind==4
-    pirate=kind==1
-    hullcolor=[10,0,2,9,7][kind]
-    path=[-3.65,-3.43,-2.43,-.44,1.42,2.76,3.55,3.87]
-    widths=[.16,.8,1.18,1.24,1.16,.88,.38,.052]
-    if sub:
-        tube([Y*y for y in path],widths,hullcolor,24,True)
-        for y in (-1.48,.55,1.25):hoop(Y*y,X*1.245,Z*1.245,.067,11,32)
-        for j in range(5):tube([Y*(-3.59)+ring(j,5).x*X*.1,Y*(-3.96)+V((cos(j*1.257),0,sin(j*1.257)))*.71],[.15,.098],7,7)
-        tube([Y*3.49,Y*3.81,Y*3.98],[.68,.51,.17],13,24)
-        for i in range(3):
-            hoop(Y*(3.45+i*.13),X*(.77-.089*i),Z*(.77-.089*i),.038,7,32)
-        for j in range(14):
-            d=V((cos(tau*j/14),0,sin(tau*j/14)))
-            orb(Y*3.41+d*.738,.044,11,6)
-        for s in (-1,1):
-            beam((0,-1.68,.07),(s*1.87,-2.23,.04),.61,.12,2,False)
-            beam((s*.83,-1.44,.88),(s*.83,1.31,.88),.09,.09,7,False)
-        for j in range(5):
-            p=Y*(-1.5+.43*j)
-            hoop(p+Z*1.28,X*.15,Z*.15,.034,11,12)
-            beam(p+Z*1.23,p+Z*1.23+Y*.42,.066,.064,2,False)
-    else:
-        profile=[(-1,1),(-.98,.38),(-.72,-.18),(-.38,-.54),(0,-.68),(.38,-.54),(.72,-.18),(.98,.38),(1,1)]
-        def rail(w,y,x,z):return V((x*w,y,z+.053*y*y))
-        sweep([[rail(w,y,x,z) for x,z in profile] for y,w in zip(path,widths)],hullcolor,True)
-        for s in [-1,1]:
-            for h,c in [(.32,11),(.78,7),(1.03,0)]:tube([rail(w,y,s,h) for y,w in zip(path,widths)],.073,c)
-        for i in range(8):beam((-.83+i*.237,-2.38,1.37),(-.83+i*.237,2.23,1.37),.22,.093,1,False)
-    for s in [-1,1]:
-        for i in range(6):
-            y=i*.7-1.91
-            p=V((s*(1.17 if i<5 else 1.11),y,.24 if sub else .65+.053*y*y))
-            tube([p-X*s*.18,p+X*s*.12],.189,7,12)
-            tube([p+X*s*.12,p+X*s*.14],.148,13 if sub else 11,12)
-    if pirate:
-        post((0,0,1.2),.118,5.92,0,False)
-        for j in range(2):
-            h=2.38+j*2
-            w=1.67-j*.31
-            beam((-w,0,h+1.78),(w,0,h+1.78),.095,.095,0,False)
-            sweep([[V((x*w,.35*sin(t*pi)+y,h+1.78*t)) for x,y in [(-1,0),(1,0),(1,.048),(-1,.048)]] for t in [k/9 for k in range(10)]],10 if j else 9,False)
-            for s in (-1,1):tube([(s*w,0,h+1.78),(s,-2.3,1.72)],.022,3,5)
-        band(Z*6.31,.46,.38,0)
-    else:
-        for j in range(1 if sub else 2):
-            w=1.59-j*.34
-            z=1.44+j*.68
-            box((0,-.39,z),(w,2.75-j*.65,.67),hullcolor)
-            box((0,-.39,z+.17),(w+.064,2.81-j*.65,.28),11,False)
-            box((0,-.39,z+.39),(w+.23,2.92-j*.65,.1),7,False)
-        p=V((0,-.63,1.81 if sub else 2.5))
-        tube([p,p+Z*1.14,p+Z*1.23+Y*.08,p+Z*1.23+Y*.37],.081,7)
-        if kind==2:hoop(p+Z*.65,X*.48,Z*.48,.071,10,24)
-        lamp(p+Y*.71)
-    if kind==3:
-        for s in (-1,1):beam((s*1.19,1.37,.6),(0,4.15,.78),.26,.91,4,False)
+from collector import ship
+import surface_grain
+grain_samples=surface_grain.read()
 # Reuse the exact Tidefin strips, material codes, split normals and corner AO.
 # Separate the planted and mineral surfaces, which use their own Nacre relief.
 import ast
@@ -294,15 +240,7 @@ def dress(objects):
             fabrics=getattr(kit.detail,'fabrics',{}) if ob.name.endswith('Trim') else {}
             # Additional two channels identify a surface and a per-piece tonal
             # variation. Splitting per component prevents colour jumps at bevels.
-            parent=list(range(len(m.vertices)))
-            def find(a):
-                while parent[a]!=a:
-                    parent[a]=parent[parent[a]]
-                    a=parent[a]
-                return a
-            for e in m.edges:
-                a,b=e.vertices
-                parent[find(a)]=find(b)
+            grains=surface_grain.layout(m,grain_samples)
             m.uv_layers.new(name="Surface",do_init=False)
             layer=m.uv_layers[0].data
             surface=m.uv_layers[1].data
@@ -318,8 +256,7 @@ def dress(objects):
             index=int(u*4)+4*int(v*4)
             role=roles.get(index)
             if architecture:
-                component=find(f.vertices[0])
-                seed=(component*.6180339887)%1
+                seed=grains[f.vertices[0]]
                 # Keep the fleet oak, cedar, deck, bronze and cordage strips.
                 role={0:'oak',1:'deck' if f.center.z<.24 or residence else 'honey',2:'blue',3:'dark',
                     7:3,9:2,10:4,11:0,12:'rope',15:8}.get(index)
@@ -362,6 +299,12 @@ if '--housing' in sys.argv:
     build(dress)
     sys.exit(0)
 Part.make=audit
+# Load the production texture inputs first. A review build can then write
+# the selected FBXs to an isolated folder without touching their GUIDs.
+if os.getenv('BTS_VAULT_OUT') and any(flag in sys.argv for flag in
+        ('--draft','--leadline','--optical-scale','--supper','--collectors','--wardrobe')):
+    kit.out=Path(os.environ['BTS_VAULT_OUT']).resolve()
+    kit.out.mkdir(exist_ok=True,parents=True)
 if '--tidepool' in sys.argv:
     from tidepool import build_tidepool
     build_tidepool()
@@ -570,6 +513,22 @@ if '--cinch' in sys.argv:
     from cinch import build_cinch
     build_cinch()
     sys.exit(0)
+if '--draft' in sys.argv:
+    from draft import build_draft
+    build_draft()
+    sys.exit(0)
+if '--supper' in sys.argv:
+    from supper import build_supper
+    build_supper()
+    sys.exit(0)
+if '--optical-scale' in sys.argv:
+    from optics import build_optics
+    build_optics()
+    sys.exit(0)
+if '--leadline' in sys.argv:
+    from leadline import build_leadline
+    build_leadline()
+    sys.exit(0)
 if '--vesper' in sys.argv:
     from vesper import build_vesper
     build_vesper()
@@ -737,6 +696,32 @@ if '--shore' in sys.argv:
     sys.exit(0)
 pier_parts=[('WharfDeck',wharf),('WharfLight',lambda:wharf_post(True)),('WharfPost',lambda:wharf_post(False)),('WharfRail',wharf_rail)]
 models=[('Cove',cove),('Gallery',house),('Beacon',tower),('Grove',garden),('Cup',badge),('Skirt',reefwall),('Floes',iceberg),('Table',table),('Annex',annex)]+[(k,lambda i=i:ship(i)) for i,k in enumerate(['Clipper','Corsair','Survey','Icebow','Nautilus'])]
+if '--collectors' in sys.argv:
+    for j,(key,fn) in enumerate(models[9:]):
+        random.seed(8795+j)
+        kit.index=j
+        export(key,fn,0)
+    # Keep the existing spaced display transforms. Collections and materials
+    # are editor-only and must not change the launch origin in any FBX.
+    for key,fn in models[9:]:
+        group=bpy.data.collections.new(key)
+        bpy.context.scene.collection.children.link(group)
+        for suffix in ('Solid','Trim'):
+            ob=bpy.data.objects[key+suffix]
+            for link in list(ob.users_collection):
+                link.objects.unlink(ob)
+            group.objects.link(ob)
+    source=Path(__file__).resolve().with_name('CollectorFleet.blend')
+    for image in bpy.data.images:
+        if image.packed_file:
+            file=Path(bpy.path.abspath(image.filepath))
+            if not file.is_file():continue
+            image.unpack(method='REMOVE')
+            image.filepath='//'+os.path.relpath(file,source.parent).replace(chr(92),'/')
+    destination=Path(os.environ.get('BTS_HAVEN_SOURCE',source.parent)).resolve()
+    destination.mkdir(exist_ok=True,parents=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(destination/source.name),compress=True,relative_remap=False)
+    sys.exit(0)
 for j,(key,fn) in enumerate(models+pier_parts):
     if '--pier' in sys.argv and j<len(models):continue
     if j==2:

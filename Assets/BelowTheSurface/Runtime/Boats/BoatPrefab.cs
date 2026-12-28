@@ -177,6 +177,7 @@ namespace BelowTheSurface.Boats
             }
             if (!HeadlessHull && hullVisuals.TryGetComponent<LODGroup>(out var group)) group.RecalculateBounds();
             displayedHull = HullTier;
+            if(inlay>0)RefreshFinish();
         }
 
         internal bool TryUpgradeHull(int target)

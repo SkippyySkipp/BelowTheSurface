@@ -21,6 +21,7 @@ namespace BelowTheSurface.Multiplayer
             public int orderWindow,marketWindow,litter;
             public bool locker;
             public int nookInvites,nookSlot;
+            public string loanChart;
             public SignalTable theatre;
             public PackRun pack;
             [NonSerialized] internal PackVista.Airship airship;
@@ -47,6 +48,8 @@ namespace BelowTheSurface.Multiplayer
                 pack=null;offshoreMarket=false;stepUntil=0;
                 marketPoint=default;marketYaw=0;
             }
+            // Presentation only. Never load a collection, wallet or entitlement from another player.
+            public int keelDesign;
             public int dressIndex,dressLens;
             public bool simmering,fed;
             public int jacketRevision;
@@ -113,6 +116,33 @@ namespace BelowTheSurface.Multiplayer
         int raceKind=-1,catalogSize,front=-1;
         int MyBerth=>myId>0?myId:1;
         Berth OwnBerth=>berths.GetValueOrDefault(MyBerth);
+
+        // Compare the same completed jobs after a local turn-in or a guest's
+        // reliable personal update. Offers, partial trips and failed jobs never
+        // advance these saved counters. A guest's first card is only a baseline.
+        readonly struct PaidJobs
+        {
+            readonly int repairs,requests,returns,openings,crests;
+            internal PaidJobs(HarborLog h)
+            {
+                repairs=h.commissions;
+                requests=h.marine?.contracts??0;
+                returns=h.charter?.fullReturns??0;
+                openings=h.openings;
+                crests=h.crowns;
+            }
+            internal void Confirm(FishingProfile p,HarborLog h)
+            {
+                if(h.commissions==repairs+1)p.Keelmark("Stillwater light","light",h.commissions,5);
+                if(h.marine?.contracts==requests+1)p.Keelmark("Marine research","research",h.marine.contracts,5);
+                if(h.charter?.fullReturns==returns+1)p.Keelmark("Three-trace charter","charter",h.charter.fullReturns,18);
+                if(h.openings==openings+1)p.Keelmark("Drowned city","city",h.openings,18);
+                int won=h.crowns & ~crests;
+                for(int i=0;won!=0 && i<LegendHunt.All.Length;i++)
+                    if((won&(1<<i))!=0)p.Keelmark("Guardian crest","crest"+i,1,18);
+            }
+        }
+
         static long Now=>DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         static long Week=>(Now-345600)/604800;
         static int WeatherTask(OceanRenderer ocean)
@@ -266,6 +296,7 @@ namespace BelowTheSurface.Multiplayer
                     if(b.locker && !CanUseLocker(b,d.Body.position))b.locker=false;
                 }
                 b.name=d.Nickname;b.book=h;b.catalog=catalogSize;b.known=p.Journal.Count;
+                if(!server && d==local)b.keelDesign=FleetPaint.Equipped;
                 if(b.planted)SizePier(b,p.Boat);
                 b.eligible=p.StoryRewards || journal?.storyComplete==true || p.NextSuit==null || h.beyond;
                 if(b.eligible && !h.beyond){h.beyond=true;p.SaveHarbor();}
@@ -292,7 +323,12 @@ namespace BelowTheSurface.Multiplayer
                 b.remaining=Mathf.Max(0,Mathf.CeilToInt(finishCup-Time.time));
                 b.atSea=d.Motor.IsSwimming;
                 if(id==1 && p.Boat)WatchRoster(p.Boat,peers,out b.heads);
-                if(b.active>0)AdvanceSounding(peer);
+                if(b.active>0)
+                {
+                    var before=new PaidJobs(h);
+                    AdvanceSounding(peer);
+                    if(!server && d==local)before.Confirm(p,h);
+                }
                 if(!Race)FollowTag(id,peer);
                 berths[id]=b;
             }
@@ -349,6 +385,8 @@ namespace BelowTheSurface.Multiplayer
             if(b.id==MyBerth)
             {
                 var p=local.Profile;
+                if(myId>0 && world!=null && priorCard?.book!=null && priorCard.book==p.marketReplica)
+                    new PaidJobs(priorCard.book).Confirm(p,b.book);
                 p.AtHarbor=b.dock!=0;
                 p.SyncLab(b.book.Lab);
                 p.marketReplica=b.book;
@@ -417,6 +455,7 @@ namespace BelowTheSurface.Multiplayer
                     if(!StartPack(peer,b,input))return;
                     result="Expedition deck updated.";break;
                 case 120 when !Race && atHome && b.id==id && input.revision==h.Offing.revision:
+                    if(n==4 && input.aquarium!=0){if(!LegendOrder(peer,b,input,out result))return;break;}
                     if(!h.Offing.Save(h,n,b.routeSeed,input.identity))return;
                     p.SaveHarbor();
                     result="Side voyage logged. Personal best   ·   "+h.Offing.Best(n);break;
@@ -433,7 +472,10 @@ namespace BelowTheSurface.Multiplayer
                     else
                     {
                         if(h.Loft.revision!=input.revision)return;
-                        result=h.Loft.Dispatch(h,p.Expedition.voyages,input.aquarium,n%27,n/27);
+                        // The chandlery uses all 30 saved rig IDs. The other stations pack
+                        // a three-dial recipe and a separate guest, photo or hull choice.
+                        result=input.aquarium==1?h.Loft.Dispatch(h,p.Expedition.voyages,1,n,0):
+                            h.Loft.Dispatch(h,p.Expedition.voyages,input.aquarium,n%27,n/27);
                         if(result==null){Tell(id,"Check your supplies and notes in the loft.");return;}
                         p.SaveHarbor();
                     }
@@ -466,13 +508,14 @@ namespace BelowTheSurface.Multiplayer
                 case >=103 and <=109 when !Race && b.id==id && h.Rails.revision==input.revision:
                     if(!SurveyTask(d,h.Rails,input.slot,n))
                     {
-                        if(input.slot==103)Tell(id,"Anchor in open water at least eighteen metres deep.");
+                        if(input.slot==103)Tell(id,n==1?"Anchor with a clear port side in at least 3.5 m of water.":
+                            "The probes need 18 m of open water. Try a shore fix in the shallows.");
                         return;
                     }
                     p.SaveHarbor();
                     result=input.slot switch
                     {
-                        103=>"Three probes deployed off the port side.",
+                        103=>n==1?"Shore fix   ·   "+h.Rails.Survey.Instructions():"Three probes deployed off the port side.",
                         104=>$"Fix recorded   ·   {h.Rails.Survey.error:0.0} m off target.",
                         105=>"Probe read. The chart now shows its drift.",
                         106=>"Instrument recovered. Take it to the start buoy.",
@@ -490,7 +533,7 @@ namespace BelowTheSurface.Multiplayer
                     result=input.slot==96?"Site chosen. Use Release in Predators when ready.":"Rehearsal updated.";
                     break;
                 case 90 or 91 when !Race && safe && b.id==id && h.Tackle.revision==input.revision:
-                    if(input.slot==90?!h.Tackle.Tie(n,input.aquarium):!h.Tackle.File(n,input.aquarium,input.identity))return;
+                    if(input.slot==90?!h.Tackle.Tie(n,input.aquarium,h.loft?.fiber??0):!h.Tackle.File(n,input.aquarium,input.identity))return;
                     p.SaveHarbor();
                     result=input.slot==90?"Rig stored and tied to your launch.":"Kelp run recorded.";
                     break;
@@ -682,6 +725,7 @@ namespace BelowTheSurface.Multiplayer
                 case >=21 and <=23 when atHome && CanStudy(b,d.Body.position):
                     if(input.revision!=h.Lab.revision){result="The lab changed. Check the latest figures.";break;}
                     int studiesBefore=h.Lab.studies,releasedBefore=h.Lab.conservation;
+                    var beforeRequest=new PaidJobs(h);
                     result=p.ResearchOrder(input.slot,n,Resolve,input.aquarium);
                     if(!Race && h.Lab.studies>studiesBefore)
                     {
@@ -693,6 +737,7 @@ namespace BelowTheSurface.Multiplayer
                     if(input.slot is 30 or 31)b.tankRevision++;
                     h.Lab.revision++;
                     p.SaveHarbor();
+                    if(!server && d==local && input.slot==33)beforeRequest.Confirm(p,h);
                     break;
                 case 16 when atHome && b.planted:
                     result=UpgradeHouse(b,peer,n);
@@ -863,11 +908,13 @@ namespace BelowTheSurface.Multiplayer
             var p=d.Profile;
             if(won && Time.time<=m.deadline && !d.Health.IsDead)
             {
+                var before=new PaidJobs(p.Harbor);
                 int bit=1<<(int)p.trialHunt.kind;
                 p.Harbor.crowns|=bit;
                 if(!m.damaged && d.Health.CurrentHealth>=m.health)p.Harbor.perfect|=bit;
                 if(p.cupMode==5)p.cupScore=Math.Max(p.cupScore,Mathf.CeilToInt(m.deadline-Time.time));
                 p.SaveHarbor();
+                if(!server && d==local)before.Confirm(p,p.Harbor);
                 Tell(pair.Key,"Guardian crest won · "+p.trialHunt.name);
             }
             else Tell(pair.Key,"Trial over · your original relics are safe.");

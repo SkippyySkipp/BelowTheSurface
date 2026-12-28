@@ -314,6 +314,7 @@ namespace BelowTheSurface.Multiplayer
         sealed class MineSet
         {
             readonly Transform root,brake,ram;
+            readonly Mesh bank;
             readonly MeshRenderer[] trim;
             bool detail=true;
             int change;
@@ -321,6 +322,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 root=NewPart("Gannet Cut",parent,Vector3.zero);
                 root.SetPositionAndRotation(mine.crossing,Quaternion.identity);
+                bank=Seafloor.CutBank(root,true);
                 var block=new MaterialPropertyBlock();
                 void Mount(string part,Vector3 offset,float yaw,bool blue,bool collision=true)
                 {
@@ -386,7 +388,12 @@ namespace BelowTheSurface.Multiplayer
                 if(ram.gameObject.activeSelf!=shown)ram.gameObject.SetActive(shown);
             }
             internal void Hide(){if(root && root.gameObject.activeSelf)root.gameObject.SetActive(false);}
-            internal void Release(){if(root)Destroy(root.gameObject);}
+            internal void Release()
+            {
+                Hide();
+                if(root)Destroy(root.gameObject);
+                if(bank)Destroy(bank);
+            }
         }
     }
 }

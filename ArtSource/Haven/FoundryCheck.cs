@@ -59,9 +59,20 @@ public static class FoundryCheck
     {
         if(!Application.isBatchMode || PlayerSettings.companyName!="UnchartedIsolatedQA")
             throw new InvalidOperationException("Isolated batch only");
+        errors=0;
+        // These surfaces receive MeshColliders after loading. Editor access to
+        // mesh data is more permissive than the standalone PhysX cooking path.
+        foreach(string asset in new[]{
+            "Outcrop","Cove","Skirt","Gallery","Beacon","Grove","Annex","Table","Floes",
+            "MarineVaultGrotto","MarineVaultRibs","MarineVaultDrum","MarineSoundingSpring",
+            "MarineGannetGallery","MarineGannetCart","MarineGannetCrossing","MarineGannetRubble",
+            "MarineMorrowCut","MarineHarpSeal","MarineHarpSpan"})
+        {
+            var importer=AssetImporter.GetAtPath(Folder+asset+".fbx") as ModelImporter;
+            Require(importer && importer.isReadable,asset+" must be readable for player collision cooking");
+        }
         int meshes=0,vertices=0;
         long triangles=0;
-        errors=0;
         var paths=new HashSet<string>();
         foreach(string line in File.ReadLines("Library/PetrelManifest.md"))
         {

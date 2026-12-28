@@ -239,6 +239,7 @@ namespace BelowTheSurface.Multiplayer
         }
         void CloseLedger()
         {
+            CloseShipwright();
             bottlePad=false;bottleRemove=0;signOp=0;tearAt=-1;
             StopViewing();
             ledgerOpen=passagePrompt=false;
@@ -362,6 +363,8 @@ namespace BelowTheSurface.Multiplayer
         {
             var state=new HashCode();
             state.Add(HashCode.Combine(chapter,listingGroup,collectionPage,viewTank,listPage));
+            if(InShipwright)state.Add(HashCode.Combine(FleetPaint.Revision,KeelInventory.Revision,local.Profile.Boat?.HullTier));
+            if(chapter==2 && listingGroup==8)state.Add(LegendState());
             state.Add(OwnBerth!=null && OnShore(OwnBerth,local.Body.position));
             state.Add(OwnBerth?.book.Tier??0);
             if(chapter==0 && listingGroup==8 && OwnBerth is Berth resident && berths.TryGetValue(resident.dock,out var homeCard))
@@ -604,6 +607,7 @@ namespace BelowTheSurface.Multiplayer
             ledger.Q("directory").style.display=chapter>=0?DisplayStyle.Flex:DisplayStyle.None;
             rows.Clear();
             collectionTools.Clear();
+            if(!InShipwright)CloseShipwright();
             if(chapter==DeskPage)
             {
                 FillDesk(h);
@@ -669,6 +673,7 @@ namespace BelowTheSurface.Multiplayer
             int perPage=chapter is 0 or 2 || chapter==1 && collectionPage is 4 or 5?5:4;
             rows.EnableInClassList("compact",perPage==5);
             collectionTools.EnableInClassList("fish-tools",chapter==1);
+            if(InShipwright){FillShipwright(b,canManage);return;}
             int count=0;
             // Count every listing but resolve artwork and create elements only for this page.
             void Line(string title,string note,string button=null,Action click=null,Func<Sprite> portrait=null,
@@ -999,7 +1004,7 @@ namespace BelowTheSurface.Multiplayer
                                 if(confirmPrint!=-30){confirmPrint=-30;FillLedger();return;}
                                 bool ok=FieldAlbum.Promote(selectedPlate);
                                 confirmPrint=-1;
-                                HarborNotice(ok?"Postcard bay available in Shipwright.":"Unable to save this postcard.");
+                                HarborNotice(ok?"Postcard saved for new games and Shipwright voyages.":"Unable to save this postcard.");
                             });
                         }
                         if(proof)Line("Unsaved print","Keep on a plate above or discard.","Discard",()=>{Destroy(proof);proof=null;confirmPrint=-1;FillLedger();});
@@ -1381,7 +1386,22 @@ namespace BelowTheSurface.Multiplayer
                         var loft=h.Loft;
                         Guide(atHome?"Choose a station. Number keys adjust your work.":"Return to the island to use the loft.");
                         if(loft.edition>0)Line("Gazette   ·   No. "+loft.edition+"   ·   "+SaltLoft.Leads[loft.lead],loft.edition>loft.delivery?"Awaiting the next voyage.":SaltLoft.Response[loft.lead]);
-                        if(loft.fiber>0 || loft.loaned>0)Line("The return boat",loft.loaned>0?"Waiting for a captain.":"Rigging fibers received   ·   "+HarborLog.Bits(loft.fiber)+" of 3");
+                        if(loft.fiber>0 || loft.loaned>0)Line("The return boat",loft.loaned>0?"Waiting for a captain.":"Rigging fibers received   ·   "+HarborLog.Bits(loft.fiber)+" of 3   ·   Shipwright → Tackle");
+                        if(loft.guestBook!=0)
+                            for(int seat=0;seat<SaltLoft.Stories.Length;seat++)
+                                if((loft.guestBook&(1<<seat))!=0)Line("Supper log   ·   "+SaltLoft.Dishes[seat%3],SaltLoft.Stories[seat]);
+                        if(loft.cam!=0)Line("Pier display   ·   Mechanical swallow",loft.repair==1?
+                            "The beak points downwind. Look on the middle post as you walk out.":
+                            "The beak taps as the swell lifts. Look on the middle post as you walk out.");
+                        int reaction=loft.TourNote(exhibitionNote);
+                        if(reaction>=0)
+                        {
+                            Line(SaltLoft.Audience[reaction/3]+"   ·   "+SaltLoft.Models[reaction%3]+"   ·   "+loft.TourCount+"/9",
+                                ExhibitionPlan.Read(reaction),"Redesign",()=>OpenLoft(5),enabled:atHome,
+                                takeBack:loft.TourCount>1?()=>{exhibitionNote=loft.TourNote(reaction+1);FillLedger();}:null,alternate:"Next note");
+                            Line("Exhibition log   ·   Best "+loft.tourRecord,
+                                HarborLog.Bits(loft.tourLayouts)+" / 27 layouts. Earn more by meeting the request and keeping every stop visible.");
+                        }
                         for(int i=0;i<9;i++)
                         {
                             int station=i;
@@ -1684,14 +1704,14 @@ namespace BelowTheSurface.Multiplayer
                 }
                 case 2:
                     Filter("Fleet",0);
-                    Filter("Hull paint",1);
+                    Filter("Paint shop",1);
                     Filter("Figurehead",2);
                     if(!Race){Filter("Dry dock",3);Filter("Tackle",4);Filter("Deck",5);Filter("Survey",6);Filter("Courses",7);Filter("Voyages",8);}
                     if(h.vessel>0)Tool("Launch "+HarborLog.fleetNames[h.vessel-1],()=>Order(14),false,!Race && atHome,"gold");
                     Guide(Race?"Shipwright changes are unavailable in Competitive.":
                         !canManage?"Go home or board your boat to use the shipwright.":
                         listingGroup==0?"Moor a collector vessel in the side berth. Launch it from your island.":
-                        listingGroup==1?"The captain’s paint applies to work-deck hulls.":"A figurehead decorates the bow of your boat.");
+                        "A figurehead decorates the bow of your boat.");
                     if(listingGroup==0)for(int j=6;j<11;j++)Shop(j);
                     else if(listingGroup==2)Shop(5);
                     else if(!Race && listingGroup==8)
@@ -1702,9 +1722,13 @@ namespace BelowTheSurface.Multiplayer
                         {
                             int trip=i;
                             var info=!book.Allows(h,i,0)?i==0?"Appears after a close call. Always surface before running low.":"Complete a shipwright course first.":SidePass.Brief[i];
+                            if(i==2 && book.drafts>0)info=HarborLog.Bits(book.drafts)+" of 27 tool sequences logged. "+info;
+                            if(i==3 && book.experiments>0)info=HarborLog.Bits(book.experiments)+" of 9 observations logged. "+info;
+                            if(i==4 && book.Allows(h,i,0))info="Practice skiff. Retire or borrow the actual three-gate route on the next page.";
                             Line(SidePass.Names[i]+(book.Best(i)>0?"   ·   "+book.Best(i):""),info,"Sail",()=>OpenSide(trip,0),
                                 enabled:atHome && book.Allows(h,i,0));
                         }
+                        LegendLines(b,atHome,(title,note,label,run,enabled)=>Line(title,note,label,run,enabled:enabled));
                         if(book.near>0)Line("Last rehearsal",book.depth+" m   ·   "+book.air+"% air   ·   Suit "+(book.suit+1)+"   ·   Weather "+book.front);
                         if(FieldAlbum.AccountPlate(out int stamp))Line("Postcard bay","Reconstruct your account print as a new route.","Sail",()=>OpenSide(7,stamp),enabled:atHome);
                     }
@@ -1722,11 +1746,15 @@ namespace BelowTheSurface.Multiplayer
                                 2=>PilotBook.Freight[card.rig]+"    ·    Keep the stern clear of the spires.",
                                 3=>h.vessel!=5?"Moor Nautilus.":"Stop in each ring and match the signal count.",
                                 4=>PilotBook.Arrivals[card.visitor]+"    ·    Mark the turns and lead the ship.",
-                                _=>"Moor at three buoys with three different owned boats."
+                                _=>card.Allows(h,5)?"Mangroves → working deck → breakers. B brake, E moor.":"Moor one boat. Assign two different reserves below."
                             };
                             if(card.Score(i)>0)goal+=$"   ·   {card.Score(i)*.1f:0.0} s";
                             Line(PilotBook.Titles[i],goal,"Pilot",()=>PlanRadio(115,course),enabled:atHome && card.Allows(h,course));
                         }
+                        Line("Relay   ·   "+PilotBook.Loads[card.Load],PilotBook.Care[card.Load]+"   Q lash. +8 s per loss.",
+                            "Load",()=>PlanRadio(110,3+(card.Load+1)%3),enabled:atHome);
+                        if(card.lastManifest>0)Line($"Freight #{card.lastManifest:0000}   ·   {PilotBook.Loads[Mathf.Clamp(card.lastCargo,0,2)]}",
+                            $"{card.lastIntact}/3 delivered   ·   Clean runs {card.cleanLoads}");
                         var train=h.Crane;
                         Line("Bell pendulum   ·   "+train.trials+" trials","Hold the basket within 16 cm and below 0.21 m/s.","Practice",()=>OpenCrane(false),enabled:canManage);
                         Line("Loaded docking   ·   "+train.docked,train.best==0?"Practice first, then lower your diving bell.":$"Best {train.best*.1f:0.0} s   ·   Last depth {train.depth:0.0} m",
@@ -1785,13 +1813,28 @@ namespace BelowTheSurface.Multiplayer
                         bool live=s.testing && Wreck!=null && Wreck.seed==s.seed;
                         long ms=FulmarLine.Clock;
                         void Sound(int op,int layer=0)=>Order(op,layer,0,entry.revision);
-                        Guide(!live?"Anchor over 18 m of open water. Measure a compass course from the port buoy.":
+                        bool ready=field && local.Motor.OnDeck && local.Profile.Boat && local.Profile.Boat.AnchorDown>=1;
+                        Guide(!live?"Anchor with the port side clear. Sight an island from the buoy and swim the measured line.":
+                            !s.revealed?"From buoy   ·   "+s.Instructions():s.shoal?"Red marks your fix, blue the post. Return to the anchored deck for a new bearing.":
                             "North is 000°. Probe depths are 2, 8 and 14 m. The red line traces the middle current.");
-                        if(!live)Line("New transect","Winch out three reusable probes.","Deploy",()=>Sound(103),enabled:field && local.Motor.OnDeck);
-                        if(live)
+                        if(!live || s.shoal && s.revealed)
                         {
-                            Line("Start buoy   ·   "+CurrentStudy.Distance(s.origin-at),"Heading   ·   "+CurrentStudy.Heading(local.Motor.View.forward).ToString("000")+"°");
-                            if(!s.revealed)Line("Dead reckoning",$"From the buoy, follow {s.bearing:000}° for {s.rope:0} m. Mark near the surface.","Drop fix",()=>Sound(104),enabled:field);
+                            Line("Dead reckoning","Anchor in 3.5 m or deeper. One near-surface fix.","Shore fix",()=>Sound(103,1),enabled:ready);
+                            Line("New transect","18 m or deeper. Includes the fix and three probes.","Deploy",()=>Sound(103),enabled:ready);
+                        }
+                        if(live && !s.revealed)
+                        {
+                            var eye=local.Motor.View;
+                            string look=s.Sight(eye.position,out var shore)?
+                                $"   ·   {CurrentStudy.Silhouette(shore.style)} now {CurrentStudy.Compass(shore.position-eye.position):000}°":"";
+                            Line("To buoy   ·   "+CurrentStudy.Distance(s.origin-at),$"Facing {CurrentStudy.Compass(eye.forward):000}°"+look);
+                            bool level=Mathf.Abs(at.y-s.origin.y)<=4.35f && (at-s.origin).sqrMagnitude<65*65;
+                            Line("From buoy   ·   "+CurrentStudy.Distance(at-s.origin),level?"One mark only. Open the sketch to check your sight.":
+                                "Stay near the surface within 65 m of the buoy.","Drop fix",()=>Sound(104),
+                                takeBack:()=>SeeFix(s),alternate:"Sketch",enabled:field && level);
+                        }
+                        if(live && !s.shoal)
+                        {
                             if(s.known!=7)
                             {
                                 for(int i=0;i<3;i++)
@@ -1823,12 +1866,20 @@ namespace BelowTheSurface.Multiplayer
                     {
                         var book=h.Tackle;
                         Guide("Tied lures work on collector launches. At the radio helm hold G to cast, Q / E trim the line, H holds a turn.");
-                        Line("Tying bench   ·   "+HarborLog.Bits(book.saved)+" of 27","Combine shell, tail and weight. Test in three currents.","Tie",()=>OpenCast(0),enabled:canManage);
+                        Line("Tying bench   ·   "+HarborLog.Bits(book.saved)+" of 30","Combine shell, tail and weight. Test in three currents.","Tie",()=>OpenCast(0),enabled:canManage);
                         Line("Kelp arch   ·   "+book.success+" clear runs",book.saved==0?"First save a lure.":TackleBook.Description(book.rig),"Cast",()=>OpenCast(1),enabled:canManage && book.saved!=0);
                         Line("Best line",book.fastest==0?"Finish the course to see your trace.":$"{book.fastest*.1f:0.0} s   ·   "+TackleBook.Description(book.lead),
                             "Replay",()=>OpenCast(2),enabled:book.fastest>0 && canManage);
                         Line("Wake fishing",h.vessel==0?"Moor a collector ship from Fleet.":HarborLog.fleetNames[h.vessel-1]+"   ·   "+book.Landed(h.vessel)+" caught. Hold the wake for five seconds.");
-                        for(int i=0;i<27;i++)
+                        for(int i=0;i<TackleBook.Weaves.Length;i++)
+                        {
+                            int rig=TackleBook.Basic+i;
+                            if(((h.loft?.fiber??0)&(1<<i))==0)continue;
+                            bool tied=(book.saved&(1<<rig))!=0;
+                            Line(TackleBook.Weaves[i],TackleBook.WeaveNotes[i],book.rig==rig?"Fitted":tied?"Fit":"Weave",
+                                ()=>Order(90,rig,book.flow,book.revision),enabled:canManage && book.rig!=rig);
+                        }
+                        for(int i=0;i<TackleBook.Basic;i++)
                         {
                             int rig=i;
                             if((book.saved&(1<<i))!=0)Line("Recipe "+(i+1),TackleBook.Description(i),book.rig==i?"Fitted":"Fit",()=>Order(90,rig,book.flow,book.revision),enabled:canManage && book.rig!=i);
@@ -1846,15 +1897,6 @@ namespace BelowTheSurface.Multiplayer
                         }
                         Line("Pontoons","Q shifts side to side. R slides fore and aft. Each track has five positions.");
                         Line("Hydraulics","Space lifts a level hull. Inspect all three fittings and lower to finish.");
-                    }
-                    else
-                    {
-                        string[] paints={"Original","Lagoon","Vermilion","Midnight","Ivory"};
-                        for(int j=0;j<paints.Length;j++)
-                        {
-                            int n=j;
-                            Line(paints[j],"Hull finish",h.paint==j?"Applied":"Paint",h.paint==j?null:()=>Order(6,n),enabled:!Race && canManage);
-                        }
                     }
                     break;
                 case 3:
@@ -2111,13 +2153,22 @@ namespace BelowTheSurface.Multiplayer
                             }
                             else
                             {
-                                Line(Resolve(run.founder)?.DisplayName+"   ·   Family "+run.skin,"Gold bands return after two voyages. Watch just west of the post.");
+                                int drawn=HarborLog.Bits(FamilySheet.Sightings(run));
+                                var species=Resolve(run.founder);
+                                Guide("Follow the gold bands southwest of the post. Face each fish within four metres to sketch it.");
+                                Line((species?.DisplayName??"Nursery fish")+"   ·   Family "+run.skin,
+                                    drawn==3?"Three returns. Compare their lengths and paths on one sheet.":drawn+" / 3 sketches   ·   Complete the set to compare sizes.",
+                                    "Compare",()=>OpenFamilyPlate(3),portrait:()=>species?.Icon,enabled:drawn==3 && species);
                                 for(int j=0;j<3;j++)
                                 {
+                                    int page=j;
                                     float z=local.Profile.SeaLevel-site.bed.y;
                                     float depthHere=z-run.Kin(j,z,0).y;
+                                    bool filed=FamilySheet.Unlocked(run,j);
                                     Line("Generation "+(j+1)+"   ·   "+Mathf.RoundToInt(depthHere)+" m",
-                                        (run.notes&(1<<j))!=0?"Sketched in this habitat.":j<run.offspring?"Look for the inherited ribbon. Interact within four metres.":"Not seen yet.");
+                                        filed?FamilySheet.LengthCm(j)+" cm   ·   "+FamilySheet.Study(j):
+                                        j<run.offspring?FamilySheet.Location(j):"First return after "+(j+2)+" voyages from release.",
+                                        filed?"Sketch":null,filed?()=>OpenFamilyPlate(page):null);
                                 }
                             }
                             break;

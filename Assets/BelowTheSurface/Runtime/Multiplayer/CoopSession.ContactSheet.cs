@@ -7,7 +7,7 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        sealed class PlateClimate {internal int sky;}
+        sealed class PlateClimate {internal int sky,coast;}
         readonly System.Runtime.CompilerServices.ConditionalWeakTable<Texture2D,PlateClimate> printConditions=new();
         Texture2D proof,mountedPrint,inspection;
         Transform pictureStand,printDesk;
@@ -80,7 +80,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     int stamp=1+(int)((uint)sea.FloorSeed%9000)*100+Mathf.Clamp(WeatherTask(sea)+1,0,9)*10+
                         Mathf.Clamp(Mathf.FloorToInt(Mathf.Repeat(Ocean.MidnightShoal.Day(sea),1)*10),0,9);
-                    printConditions.Add(image,new PlateClimate{sky=stamp});
+                    printConditions.Add(image,new PlateClimate{sky=stamp,coast=sea.FloorSeed});
                 }
                 return image;
             }
@@ -156,7 +156,8 @@ namespace BelowTheSurface.Multiplayer
             if(!proof)return;
             if(FieldAlbum.Exists(index) && confirmPrint!=index)
             {confirmPrint=index;FillLedger();return;}
-            if(!FieldAlbum.Keep(index,proof,printConditions.TryGetValue(proof,out var climate)?climate.sky:0)){HarborNotice("Unable to keep that photo. The preview is still available.");return;}
+            printConditions.TryGetValue(proof,out var climate);
+            if(!FieldAlbum.Keep(index,proof,climate?.sky??0,climate?.coast)){HarborNotice("Unable to keep that photo. The preview is still available.");return;}
             Destroy(proof);proof=null;
             confirmPrint=-1;
             FieldAlbum.Framed=index;

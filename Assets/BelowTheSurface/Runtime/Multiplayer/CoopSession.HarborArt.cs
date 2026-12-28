@@ -11,6 +11,7 @@ namespace BelowTheSurface.Multiplayer
         sealed class Island
         {
             public Transform root,landing,props,ship,wharf,museum;
+            public int lastInlay;
             public readonly Transform[] glassRim=new Transform[3];
             public Vector2 pierSize;
             public bool pierLit;
@@ -24,6 +25,7 @@ namespace BelowTheSurface.Multiplayer
             public GalleySet kitchen;
             public Locker wardrobe;
             public Windwatch weather;
+            public PierSwallow bird;
             public Drifter shelter;
             public RectTransform deskSign,collection,ownerSign;
             public UnityEngine.UI.Text ownerName;
@@ -105,13 +107,19 @@ namespace BelowTheSurface.Multiplayer
             bool offshore=name is "TideKey" or "SeaPalm" or "OldLight" or "Breakwater";
             bool lodge=offshore || name.StartsWith("Marine",System.StringComparison.Ordinal) || name is "Cove" or "Gallery" or "Outcrop" or "Windrose" or "Seaward" or "HarborDesk" or "FishLectern" or "Pavilion" or "Manor" or "Estate";
             var skin=Resources.Load<Material>(lodge ? "Haven/Saltglass" : "Haven/Harbor");
+            // These exports keep stone and its attached marine growth in the
+            // Harbor slot. Leave the timber, bronze, glass and moving props alone.
+            Material cliff=name is "MarineGannetGallery" or "MarineGannetCrossing" or "MarineGannetRubble" or
+                "MarineMorrowCut" or "MarineHarpSpan" or "MarineHarpSeal" or "MarineHarpShelf" or
+                "MarineHarpStone" or "MarineSoundingSpring" or
+                "MarineVaultGrotto" or "MarineVaultRibs" ? Seafloor.BedMaterial : null;
             foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var slots=r.sharedMaterials;
                 for(int j=0;j<slots.Length;j++)
                 {
                     string role=slots[j]?slots[j].name:"";
-                    slots[j]=lodge ? skin : role switch
+                    slots[j]=cliff && role=="Harbor" ? cliff : lodge ? skin : role switch
                     {
                         "FleetLacquer"=>Resources.Load<Material>("Fleet/FleetLacquer"),
                         "FleetGlass"=>Resources.Load<Material>("Fleet/FleetGlass"),
@@ -127,6 +135,11 @@ namespace BelowTheSurface.Multiplayer
                     "Cup"=>new Color(.08f,.62f,.64f),
                     _=>new Color(.09f,.5f,.49f)
                 });
+                if(cliff)
+                {
+                    livery.SetVector("_BTS_RockTint",Seafloor.BedColor(t.position));
+                    livery.SetTexture("_Footprint",Texture2D.blackTexture);
+                }
                 livery.SetColor("_Brightwork",new Color(.99f,.69f,.31f));
                 livery.SetFloat("_Power",1);
                 livery.SetVector("_Dynamo",new Vector4(-100,0,0,0));
@@ -378,7 +391,11 @@ namespace BelowTheSurface.Multiplayer
             a.layout=key;
             if(a.props){a.props.gameObject.SetActive(false);Destroy(a.props.gameObject);}
             a.props=NewPart("Collection",a.root,Vector3.zero);
-            if(!Race && a.wardrobe==null)a.wardrobe=new Locker(a.root,a.plan,server);
+            if(!Race)
+            {
+                a.wardrobe??=new Locker(a.root,a.plan,server);
+                a.wardrobe.root.localPosition=LockerAnchor(a.plan);
+            }
             if(!Race && a.kitchen==null)a.kitchen=new GalleySet(a.root,a.plan,server);
             if(!Race)
             {
@@ -443,6 +460,7 @@ namespace BelowTheSurface.Multiplayer
                 if((h.events&(1<<i))!=0)Haven("Cup",a.props,trophies+new Vector3(-3.75f+i*1.25f,.56f,3.49f),.41f);
             }
             a.ship=h.vessel>0?Haven(HarborLog.fleetNames[h.vessel-1],a.props,b.Local(Dock(b))):null;
+            a.lastInlay=0;
             if(!a.exhibits)a.exhibits=NewPart("Exhibits",a.root,Vector3.zero);
             a.fish.Clear();
             h.Arrange();
@@ -542,16 +560,32 @@ namespace BelowTheSurface.Multiplayer
             return label;
         }
 
+        static readonly int RoomLight=Shader.PropertyToID("_BTS_LodgeOrigin");
+        static readonly int RoomRight=Shader.PropertyToID("_BTS_LodgeRight");
+        static readonly int RoomFoot=Shader.PropertyToID("_BTS_LockerFoot");
         void HarborArt()
         {
             float time=OceanRenderer.Active.WaveTime;
             bool visible=ViewingHarbor;
-            if(!server)DisplayMoorings();
+            if(!server)
+            {
+                DisplayMoorings();
+                var centre=Vector4.zero;
+                if(visible && berths.TryGetValue(OwnBerth.dock,out var visited) && visited.book?.Plan is HousePlan plan)
+                {
+                    Vector3 o=visited.coast;
+                    centre=new Vector4(o.x,o.y+plan.floor,o.z,plan.width);
+                    Shader.SetGlobalVector(RoomRight,visited.Rotation*Vector3.right);
+                    var at=LockerAnchor(plan);
+                    Shader.SetGlobalVector(RoomFoot,new Vector4(at.x,at.z,plan.back,Race?0:1));
+                }
+                Shader.SetGlobalVector(RoomLight,centre);
+            }
             foreach(var b in berths.Values)
             {
                 if(!server && b.seat%Seats==0 && CrewFor(b.seat/Seats)?.boat is Boats.BoatPrefab vessel && vessel)
                 {
-                    vessel.HarborPaint(b.book.paint);
+                    vessel.HarborPaint(b.book.paint,b.keelDesign);
                     SetProw(vessel,b.book.Owns(5));
                 }
                 if(b.planted)
@@ -568,6 +602,13 @@ namespace BelowTheSurface.Multiplayer
                             a.kitchen.Pose(b,time,Time.deltaTime);
                             a.kitchen.Stock(b,this);
                         }
+                        int recipe=Race?0:b.book.loft?.cam??0;
+                        if(recipe is >0 and <=27)
+                        {
+                            a.bird??=new PierSwallow(a.root);
+                            a.bird.Read(recipe-1,time);
+                        }
+                        else a.bird?.Hide();
                         if(a.nextSwim<=time || a.nextSwim>time+.3f)
                         {
                             SwimTank(a,time);
@@ -580,6 +621,17 @@ namespace BelowTheSurface.Multiplayer
                                 legendArt.Relic(b.World(new Vector3(-3.9f+1.3f*k,a.plan.tier==1?4.48f:a.plan.floor+a.plan.tanks[0].Size.y+1.13f,a.plan.tier==1?3.39f:a.plan.face-.23f)),local.Motor.View.position,time,k,(Legend)k);
                         if(a.ship)
                         {
+                            if(!server && a.lastInlay!=b.keelDesign)
+                            {
+                                var block=new MaterialPropertyBlock();
+                                foreach(var surface in a.ship.GetComponentsInChildren<MeshRenderer>(true))
+                                {
+                                    surface.GetPropertyBlock(block);
+                                    Boats.BoatPrefab.Stamp(block,b.keelDesign,0,b.book.vessel);
+                                    surface.SetPropertyBlock(block);
+                                }
+                                a.lastInlay=b.keelDesign;
+                            }
                             AnimateLaunch(b,a.ship,time);
                         }
                     }

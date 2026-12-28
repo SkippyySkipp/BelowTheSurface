@@ -17,10 +17,22 @@ namespace BelowTheSurface.Multiplayer
                 code=rig;
                 pin=NewPart("Swivel",holder,Vector3.zero);
                 pin.localScale=Vector3.one*size;
-                FoundryPart("Cormorant"+TackleBook.Heads[rig%3],pin,Vector3.zero);
+                FoundryPart("Cormorant"+TackleBook.Heads[TackleBook.Shell(rig)],pin,Vector3.zero);
                 tail=NewPart("Tinsel",pin,new Vector3(0,0,-.294f));
-                FoundryPart("Cormorant"+TackleBook.Tails[rig/3%3],tail,Vector3.zero);
-                for(int i=0;i<=rig/9;i++)
+                FoundryPart("Cormorant"+TackleBook.Tails[TackleBook.Tail(rig)],tail,Vector3.zero);
+                if(rig>=TackleBook.Basic)
+                {
+                    // Stern lashings flex with the skirt. A sinker or another fly
+                    // is never added to the inventory for this visual detail.
+                    for(int j=-1;j<=1;j+=2)
+                    {
+                        var braid=FoundryPart("Cormorant"+TackleBook.Tails[(rig-27+2)%3],tail,
+                            new Vector3(.014f*j,.008f,-.023f));
+                        braid.localRotation=Quaternion.Euler(rig==28?26:-7,j*(rig==27?18:11),j*13);
+                        braid.localScale=new Vector3(.38f,.43f,rig==28?.61f:.97f);
+                    }
+                }
+                for(int i=0;i<=TackleBook.Knot(rig);i++)
                     FoundryPart("CormorantSinker",pin,new Vector3(0,-.093f,.062f-.142f*i));
             }
             internal void Swim(float time,float roll)
@@ -53,7 +65,7 @@ namespace BelowTheSurface.Multiplayer
         static float Rim(int hull,float speed)=>1.228f+.188f*hull+.154f*speed;
         static void TrackWake(Launch launch,int hull,int code,float dt)
         {
-            float weight=TackleBook.Knot(code)*.146f;
+            float weight=code switch{27=>-.042f,28=>.383f,29=>.179f,_=>TackleBook.Knot(code)*.146f};
             float rate=launch.rudder;
             float skim=launch.speed*.326f+.108f*hull-weight;
             launch.edge=Rim(hull,launch.speed)+.131f*Mathf.Sin(launch.rolling*1.13f+hull);

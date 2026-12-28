@@ -23,35 +23,54 @@ namespace BelowTheSurface.Multiplayer
         private readonly TcpClient client;
         private readonly byte[] buffer = new byte[131076];
         private int buffered;
-        private readonly Queue<byte[]> writes = new();
+        private readonly LinkedList<byte[]> writes = new();
+        private LinkedListNode<byte[]> waitingWorld;
         private Task pending;
         public bool Finished { get; private set; }
         public bool Connected => !Finished;
         public string Error { get; private set; }
         public DiveStream(TcpClient connected) { client = connected; client.NoDelay = true; }
-        public void Send(string message)
+        public void Send(string message)=>Enqueue(message,false);
+        internal void SendWorld(string message)=>Enqueue(message,true);
+        void Enqueue(string message,bool snapshot)
         {
             if (Finished) return;
-            var body = Encoding.UTF8.GetBytes(message);
-            if (writes.Count >= 128 || body.Length > buffer.Length-4)
+            int length=Encoding.UTF8.GetByteCount(message);
+            // World samples are self-contained. Only the newest unsent sample
+            // matters. Never modify the in-flight frame or reorder two actions.
+            if(snapshot && waitingWorld!=null)
             {
-                Error=writes.Count>=128?"The LAN connection stalled.":"A LAN update exceeded the message limit.";
+                writes.Remove(waitingWorld);
+                waitingWorld=null;
+            }
+            int reliable=writes.Count-(waitingWorld==null?0:1);
+            if ((!snapshot && reliable>=128) || length>buffer.Length-4 || length==0)
+            {
+                Error=length>buffer.Length-4 || length==0?"Invalid LAN update size.":"The LAN connection stalled.";
                 Dispose();return;
             }
-            var packet = new byte[4+body.Length];
-            BitConverter.GetBytes(IPAddress.HostToNetworkOrder(body.Length)).CopyTo(packet,0);
-            body.CopyTo(packet,4);
-            writes.Enqueue(packet);
+            var packet=new byte[4+length];
+            BitConverter.GetBytes(IPAddress.HostToNetworkOrder(length)).CopyTo(packet,0);
+            Encoding.UTF8.GetBytes(message,0,message.Length,packet,4);
+            var node=writes.AddLast(packet);
+            if(snapshot)waitingWorld=node;
             Flush();
         }
         private void Flush()
         {
             try {
-                if (pending != null && !pending.IsCompleted) return;
-                pending?.GetAwaiter().GetResult();
-                if (writes.Count == 0) return;
-                var packet = writes.Dequeue();
-                pending = client.GetStream().WriteAsync(packet,0,packet.Length);
+                // Drain all immediately completed writes on this pump. Stop at
+                // the first asynchronous write and return to the Unity loop.
+                while (!Finished && (pending==null || pending.IsCompleted))
+                {
+                    pending?.GetAwaiter().GetResult();
+                    pending=null;
+                    if(writes.First==null)return;
+                    if(writes.First==waitingWorld)waitingWorld=null;
+                    var packet=writes.First.Value;
+                    writes.RemoveFirst();
+                    pending=client.GetStream().WriteAsync(packet,0,packet.Length);
+                }
             } catch (Exception e) { Error=e.Message; Dispose(); }
         }
         public bool Read(out string message)
@@ -80,7 +99,7 @@ namespace BelowTheSurface.Multiplayer
             } catch(Exception e) { Error=e.Message; Dispose(); }
             return false;
         }
-        public void Dispose() { Finished=true; client.Close(); }
+        public void Dispose() { Finished=true; waitingWorld=null; writes.Clear(); client.Close(); }
     }
 
     internal sealed class LocalDiveNetwork : IDisposable

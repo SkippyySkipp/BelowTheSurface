@@ -57,6 +57,7 @@ namespace BelowTheSurface.Multiplayer
                 }
                 trim=System.Array.FindAll(renderers,
                     r=>r.name.EndsWith("Trim",System.StringComparison.Ordinal));
+                SeabedApron.Petrel(root);
                 var surface=GameObject.CreatePrimitive(PrimitiveType.Quad);
                 surface.name="Meniscus";
                 var col=surface.GetComponent<Collider>();
