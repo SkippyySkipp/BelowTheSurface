@@ -32,6 +32,8 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
     }
     foreach ($sourcePath in @(
         "$runtime/CoopSession.Redstart.cs",
+        "$runtime/CoopSession.HarpReef.cs",
+        "$runtime/CoopSession.Server.cs",
         "$runtime/CoopSession.Harbor.cs",
         'Assets/BelowTheSurface/Runtime/Inventory/FishingProfile.SignalTable.cs'
     )) {
@@ -104,6 +106,13 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
         }
         Write-Host $lights[0].Line
         Write-Host $arch[0].Line
+    }
+    if ($Step -in @(0,5)) {
+        $handoff = if ($Step -eq 5) {'carried'} else {'returned'}
+        if (!(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR HARP $Step $handoff\s*$")) {
+            throw "Missing Harp Reef cleanup check for visit $Step in $log"
+        }
+        Write-Host "Harp Reef   $Step   $handoff"
     }
     (Select-String -LiteralPath $log -Pattern '^PAIR PASS').Line
     Wait-UnchartedClose $Directory $log

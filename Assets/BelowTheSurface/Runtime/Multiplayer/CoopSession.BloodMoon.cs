@@ -41,6 +41,8 @@ namespace BelowTheSurface.Multiplayer
             }
             biteHeard=bitten;
             if (!available || bitten || LocalTide.id==Passages.Eclipse || !OceanRenderer.BloodMoon || local.alarm!=0 ||
+                Race || OceanRenderer.Gale || local.Motor.Hooked || local.Motor.Struggling ||
+                !moonListening && OceanRenderer.Active.Climate.moon<.72f ||
                 Protected(local) || Boats.DivingBell.Sheltered(eye.position))
             {
                 if (moonListening) EndMoon();

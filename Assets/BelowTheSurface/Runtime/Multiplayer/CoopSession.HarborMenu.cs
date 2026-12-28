@@ -436,7 +436,8 @@ namespace BelowTheSurface.Multiplayer
             if(chapter==CrewPage && listingGroup==8)state.Add(AtChartDesk(local));
             if(chapter==0 && listingGroup==4 && OceanRenderer.Active)state.Add(OceanRenderer.Active.Climate.season);
             if(chapter==5 && listingGroup==2 && OceanRenderer.Active)
-                state.Add(HashCode.Combine(Mathf.FloorToInt(OceanRenderer.Active.SolarSeconds/5),OwnBerth?.book?.tideStamps));
+                state.Add(HashCode.Combine(Mathf.FloorToInt(OceanRenderer.Active.SolarSeconds/5),OwnBerth?.book?.tideStamps,
+                    OceanRenderer.Active.StationStamp));
             if(chapter==5 && listingGroup==1 && OceanRenderer.Active)
                 state.Add(HashCode.Combine(OceanRenderer.Active.StationStamp,OwnBerth?.book?.stationStage));
             state.Add(OwnBerth?.dock??0);

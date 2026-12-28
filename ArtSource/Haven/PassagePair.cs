@@ -158,7 +158,7 @@ public sealed class PassagePair : MonoBehaviour
     int archFrames;
     float worstFrame;
     DivePlot sharedWreck;
-    bool springStop,tankStop,filmStop;
+    bool springStop,tankStop,filmStop,netStop;
     Vector3 supply;
     static void AtTap(BoatTestPlayer body,Vector3 site,float side)
     {
@@ -223,11 +223,19 @@ public sealed class PassagePair : MonoBehaviour
             }
             limit=0;EditorApplication.Exit(4);return;
         }
-        if(filmStop || springStop || tankStop)
+        if(filmStop || springStop || tankStop || netStop)
         {
             var guestBody=skipper?visitor:(BoatTestPlayer)Get(Get(s,"local"),"Motor");
             if(!guestBody)return;
-            if(filmStop)
+            if(netStop)
+            {
+                var point=Wreck.reef.Target(0,0);
+                var offset=new Vector3(.13f,.78f,-1.55f);
+                guestBody.RestoreLook(Quaternion.LookRotation(new Vector3(-offset.x,0,-offset.z)),
+                    Mathf.Asin(offset.y/offset.magnitude)*Mathf.Rad2Deg);
+                Pose(guestBody,point+offset,point);
+            }
+            else if(filmStop)
             {
                 var point=Wreck.origin+CoopSession.PetrelLens;
                 var offset=new Vector3(-.606f,.757f,-1.082f);
@@ -944,7 +952,20 @@ public sealed class PassagePair : MonoBehaviour
                 while(chart.link!=null && peers.Contains(id))yield return null;
                 Check(chart.link==null && gear.link==null && visitor.BuddyOut==Vector3.zero && skipper.BuddyOut==Vector3.zero,
                     "guest detached the line at both ends");
+                Step("guest recovers drift net before leaving");
                 tankStop=false;
+                Check(v.reef is {revision:>0,landed:0} && gear.litter==0,"Harp Reef is untouched");
+                int shoreline=v.reef.revision;
+                netStop=true;
+                Update();visitor.CorrectOwner();
+                while(gear.litter==0 && peers.Contains(id))yield return null;
+                Check(gear.litter==1 && (int)Call(s,"Gathered")==1 && v.reef.revision==shoreline+1,
+                    "only the guest holds the drift net after a duplicate packet");
+                while(peers.Contains(id))yield return null;
+                netStop=false;
+                Check(gear.litter==0 && (int)Call(s,"Gathered")==0 &&
+                    v.reef.revision==shoreline+2 && v.reef.landed==0,"departure returned the snag without a delivery");
+                Debug.Log("PAIR HARP 0 returned");
             }
             while(peers.Contains(id))yield return null;
             if(visit==4)
@@ -1645,7 +1666,20 @@ public sealed class PassagePair : MonoBehaviour
             Partner(6,lineTicket);
             while(Gear().link?.Active==true || rigs.Count>0)yield return null;
             Check(body.BuddyOut==Vector3.zero && !air.InStep,"guest immediately regains free movement");
+            Step("return the snag by leaving");
             tankStop=false;
+            Check(Wreck.reef is {revision:>0,landed:0} && Gear().litter==0,"guest sees a fresh reef");
+            netStop=true;
+            Update();
+            yield return new WaitForSecondsRealtime(.91f);
+            while(Call(s,"ReefPrompt",false)==null)yield return null;
+            int coast=Wreck.reef.revision;
+            var snag=new CoopInput{type="harp",slot=0,revision=coast};
+            Call(s,"Send",snag);Call(s,"Send",snag);
+            while(Gear().litter!=1 || Wreck.reef.revision==coast)yield return null;
+            Check(Wreck.reef.revision==coast+1 && Wreck.reef.landed==0 && (int)Call(s,"Gathered")==1,
+                "guest sees one net on their card and none landed");
+            Debug.Log("PAIR HARP 5 carried");
             yield return new WaitForSecondsRealtime(.39f);
         }
         ((DiveStream)Get(s,"socket")).Dispose();

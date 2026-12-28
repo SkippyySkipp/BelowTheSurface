@@ -5,7 +5,21 @@ Main at d492e9116cbe354117bc9d53663580280f0ddd0b, even with fetched origin/main.
 
 [Complete brief and per-ID acceptance steps](Design/OneMoreDive/BelowTheSurface_180_Features.txt). Earlier player trading proposals are retired. IDs are stable. Each row records the local result and the remaining work. No row implies a Steam test.
 
-## Current playtest · Dad’s voice and the shared lodge
+## Current playtest · Living ocean
+
+**Four of 18 lists have had a deeper local pass since ea8fafd.** Diving and discovery, Tools and salvage, Homes and harbor and Living ocean contain 33 of the 179 active IDs. The other 14 lists still need a comparable review. Story voice is a separate workstream. There are 35 generated lines in this build and 44 with text only. All 179 IDs have local implementations and none has finished full release approval.
+
+| Try together | What should happen |
+|---|---|
+| [Harp Reef](Design/OneMoreDive/Review/HarpArrival.png) | At sea select **K → Uncharted Waters → Harp Reef → Track**. Untangle the two nets and pick up the drifting fuel flask. If a diver leaves with a net, it reappears on the same bed. |
+| [Salvage pot](Design/OneMoreDive/Review/HarpPot.png) | The pot fills with the actual cargo. Swim clear when the arch trembles. Leave the fan or flutes untended on one run, then compare how quickly the fish return after care. |
+| [Open arch](Design/OneMoreDive/Review/HarpRecovery.png) and [returning fish](Design/OneMoreDive/Review/HarpFan.png) | Follow the fan and flutes from small colonies to mature beds. Swim both directions through the opening after reloading. Up to four native fish return when seasonal shoals leave space. |
+| Red Tide, Blood Moon and winter | Only Rust shoal catches get the 40% bonus. Look for the crown in calm water well before dawn. On an ice sheet, approach a marked opening from below. |
+| Whirlpool | Try steering from the guest’s seat. Hold course through the foam in a boat, or swim out across the ring as a diver. A rescue protects both divers until release. |
+
+See the [local tests](Design/OneMoreDive/VALIDATION.md), [controls](Design/OneMoreDive/PLAYTEST.md) and [remaining work](Design/OneMoreDive/REMAINING.md).
+
+## Voice and home playtest · Dad’s voice and the shared lodge
 
 **35 of 79 Story lines now have generated audio.** Dad speaks in 21 film cues, three radio calls and 11 logs. The 34 remaining Dad lines and ten Son lines have text. No clip has been certified as a human performance. These are internal playtest edits. Check the [pickup list](ArtSource/LastSignal/Session/Missing.md), [rehearsal desk](ArtSource/LastSignal/Session/Rehearse.html) and [recording guide](ArtSource/LastSignal/Session/README.md).
 

@@ -603,18 +603,7 @@ namespace BelowTheSurface.Multiplayer
                 { rescueTarget = diver.id; helpers = diver.helpers; }
             }
             lastWorldAt = Time.unscaledTime;
-            if (OceanRenderer.Active)
-            {
-                OceanRenderer.Active.Front = state.front;
-                OceanRenderer.Active.ClimateOverrides = state.climate;
-                OceanRenderer.Active.packIce=state.packIce;
-                OceanRenderer.Active.Breaches = state.breaches;
-                OceanRenderer.Active.WeatherStart = state.weatherStart;
-                OceanRenderer.Active.SolarFrozen = state.solarFrozen;
-                OceanRenderer.Active.SolarOffset = state.solarOffset;
-                OceanRenderer.Active.StormStrength = state.stormStrength > 0 ? state.stormStrength : 1;
-                OceanRenderer.Active.FloorSeed = state.floorSeed;
-            }
+            ApplyVoyageClock(OceanRenderer.Active,state,playback,frames.Count==1);
             present.Clear();
             foreach (var pose in state.divers)
             {

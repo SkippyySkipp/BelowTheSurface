@@ -352,7 +352,7 @@ Shader "BelowTheSurface/Saltglass"
                     }
                     else
                     {
-                        response=PetrelFinish(i.world,base,base*(.74+.26*ao),n,view,ao,bounce,id,sun.direction,emission);
+                        PetrelFinish(i.world,base,base*(.74+.26*ao),n,view,ao,bounce,id,sun.direction,emission,response);
                         if(_Petrel.w==40 || _Petrel.w==55 || _Petrel.w==26)
                         {
                             emission+=response*.8;
@@ -385,6 +385,17 @@ Shader "BelowTheSurface/Saltglass"
                     half3 skyLight=(ambient+direct)*lerp(half3(1,1,1),water,submerged);
                     half3 incident=skyLight+room+tank+fill;
                     half3 lit=response*incident*ao;
+                    if(_Petrel.w==10 && _Petrel.x>0)
+                    {
+                        // A thin coral fan transmits the blue-green downlight
+                        // through its warm tissue. Keep it dark without a source.
+                        half size=saturate(length(TransformObjectToWorldDir(float3(1,0,0),false))*_Petrel.x);
+                        half tissue=smoothstep(.25,.97,size);
+                        half tips=saturate((i.world.y-_Petrel.y)*.73/max(.16,size));
+                        half wash=dot(incident,half3(.08,.63,.29));
+                        half back=.41+.59*saturate(-dot(n,sun.direction));
+                        lit+=half3(1.09,.079,.026)*tissue*(.36+.64*tips)*wash*ao*back;
+                    }
                     half3 horizon=lerp(SampleSH(reflected),_BTS_SkyTint.rgb,.33*_BTS_SurfaceLight.w);
                     horizon=lerp(horizon,water*ambient,submerged);
                     horizon=lerp(horizon,ambient+room+.36*fill+tank,shelter);

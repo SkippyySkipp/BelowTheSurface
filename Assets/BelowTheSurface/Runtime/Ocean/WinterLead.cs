@@ -8,7 +8,7 @@ namespace BelowTheSurface.Ocean
     {
         internal const float Radius=14;
         internal static bool Valid(Vector3 region)=>float.IsFinite(region.sqrMagnitude) &&
-            (region==Vector3.zero || region.y==Radius);
+            (region.Equals(Vector3.zero) || region.y==Radius);
         internal static float Edge(Vector3 region,Vector3 p)
         {
             if(region.y<=0)return float.PositiveInfinity;
@@ -52,7 +52,14 @@ namespace BelowTheSurface.Ocean
         }
         internal static Vector3 Limit(Vector3 ice,Vector3 eye,Vector3 motion,float water)
         {
-            if(ice.y<=0 || Edge(ice,eye+motion)>=0)return motion;
+            if(ice.y<=0 || eye.y+Mathf.Max(0,motion.y)<water-.26f)return motion;
+            // A half-metre swim step can start and end in open water
+            // while crossing a tooth of ice along the lead.
+            bool solid=Edge(ice,eye+motion)<0;
+            if(!solid && eye.y>water-.26f && motion.x*motion.x+motion.z*motion.z>.01f &&
+                Mathf.Abs(ice.x-eye.x)<18 && Mathf.Abs(ice.z-eye.z)<18)
+                for(int k=1;k<5 && !solid;k++)solid=Edge(ice,eye+motion*(k*.2f))<0;
+            if(!solid)return motion;
             if(eye.y>water-.26f && Edge(ice,eye)>=0)
             {
                 // Surface swimmers can dive beneath a lip, never clip into it sideways.

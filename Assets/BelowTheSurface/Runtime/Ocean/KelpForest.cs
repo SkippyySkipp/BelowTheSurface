@@ -7,6 +7,10 @@ namespace BelowTheSurface.Ocean
     [DisallowMultipleComponent]
     public sealed class KelpForest : MonoBehaviour
     {
+        public int VisibleSegments { get; private set; }
+        public int VisibleTriangles { get; private set; }
+
+#if UNITY_EDITOR || !UNITY_SERVER
         [SerializeField] private Camera viewer;
         [SerializeField] private Material material;
         [Tooltip("Ribbon, broad and crown, with near and distant mesh for each.")]
@@ -15,12 +19,9 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Range(8f, 28f)] private float deepestRange = 18f;
         [SerializeField, Range(5f, 20f)] private float detailedRange = 12f;
 
-        public int VisibleSegments { get; private set; }
-        public int VisibleTriangles { get; private set; }
         private static readonly int WaterLevelId = Shader.PropertyToID("_KelpWaterLevel");
         private static readonly int DrawRangeId = Shader.PropertyToID("_KelpDrawRange");
 
-#if UNITY_EDITOR || !UNITY_SERVER
         private readonly List<Matrix4x4>[] batches = new List<Matrix4x4>[6];
         private readonly int[] triangles = new int[6];
         private readonly Plane[] frustum = new Plane[6];

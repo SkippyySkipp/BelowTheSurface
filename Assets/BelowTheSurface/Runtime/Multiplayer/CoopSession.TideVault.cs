@@ -103,6 +103,11 @@ namespace BelowTheSurface.Multiplayer
             ClearMorrow();
             ClearMine();
             reefView?.Release();reefView=null;reefCheck=0;
+            if(school && !school.Replica)
+            {
+                school.VisitHarp(null);
+                foreach(var card in berths.Values)ReturnReefPiece(card,null);
+            }
             wreckArt?.Release();
             wreckArt=null;
             foreach(var prop in relics)if(prop)Destroy(prop.gameObject);

@@ -185,16 +185,21 @@ namespace BelowTheSurface.Boats
                     Mathf.Lerp(7, 21, OceanRenderer.Storm) * Mathf.Deg2Rad, 0);
                 rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend);
             }
-            if (expedition)
-            {
-                UpdatePassageSpeed(Time.fixedDeltaTime);
-                float current=OceanRenderer.Active && !expedition.Uncrewed && expedition.AllAboard &&
-                    !expedition.Bell.Out && expedition.Underway && expedition.AnchorDown==0 ?
-                    OceanRenderer.Active.HullFactor(next,Vector3.forward,Time.time):1;
-                next += Vector3.forward * (forwardSpeed * current * Time.fixedDeltaTime);
-            }
+            if (expedition)next+=PassageMotion(next,Time.fixedDeltaTime,Time.time);
             body.MovePosition(next);
             body.MoveRotation(rotation);
+        }
+
+        // Keep engine speed independent of the local resistance. The next
+        // driver receives that speed and applies the current exactly once.
+        internal Vector3 PassageMotion(Vector3 point,float dt,float now)
+        {
+            if(!enabled || !expedition || dt<=0)return Vector3.zero;
+            UpdatePassageSpeed(dt);
+            float current=OceanRenderer.Active && !expedition.Uncrewed && expedition.AllAboard &&
+                !expedition.Bell.Out && expedition.Underway && expedition.AnchorDown==0 ?
+                OceanRenderer.Active.HullFactor(point,Vector3.forward,now):1;
+            return Vector3.forward*(forwardSpeed*current*dt);
         }
 
         private void UpdatePassageSpeed(float dt)

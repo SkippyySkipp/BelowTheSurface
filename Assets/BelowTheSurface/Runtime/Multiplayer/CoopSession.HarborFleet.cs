@@ -119,13 +119,17 @@ namespace BelowTheSurface.Multiplayer
                 var heading=Quaternion.Euler(0,l.yaw,0)*Vector3.forward;
                 var q=l.point+heading*(l.speed*dt);
                 if(quiet<=.5f && l.test!=null)q+=l.test.Boost(l,heading,dt);
-                if(tide.id==Passages.Spiral && quiet<.5f && Mathf.Abs(l.speed)>.05f)
-                {
-                    var turn=Passages.Stream(tide,tides.Find(tide.id),Time.time,l.point)*(.61f*dt);
-                    if(!Physics.SphereCast(l.point,1.3f,turn.normalized,out _,turn.magnitude,
-                        Player.BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))q+=turn;
-                }
                 var sea=OceanRenderer.Active;
+                if(tide.id==Passages.Spiral && quiet<.5f && !l.brake && Mathf.Abs(l.speed)>.05f)
+                {
+                    var turn=Passages.LaunchDrift(tide,tides.Find(tide.id),Time.time,l.point,l.speed,l.brake)*dt;
+                    var candidate=q+turn;
+                    var path=candidate-l.point;
+                    if(turn.sqrMagnitude>0 && Seafloor.Height(candidate)<candidate.y-1.3f &&
+                        !sea.ReefAt(candidate,1.3f,out _) && !DivingBell.Intersects(candidate,1.3f) &&
+                        !Physics.SphereCast(l.point,1.3f,path.normalized,out _,path.magnitude,
+                            Player.BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))q=candidate;
+                }
                 float floor=Seafloor.Height(q);
                 float limit=Mathf.Clamp(sea.Settings.waterLevel-floor-2.3f,0,36);
                 l.depth=Mathf.Clamp(l.depth+(quiet>.5f?0:l.dive)*3*dt,0,limit);

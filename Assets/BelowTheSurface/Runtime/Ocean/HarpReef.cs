@@ -14,12 +14,29 @@ namespace BelowTheSurface.Ocean
         internal float Seasoned => Mathf.Max(0,age);
         internal const float Tremor=54;
         internal bool Warning=>landed==7 && !fractured && age>=Tremor-9;
+        internal float SecondsToMaturity(int bed)=>Mathf.Max(0,126+bed*31-Seasoned-((tended&(1<<bed))!=0?71:0));
         internal int Stage(int bed)
         {
+            if((uint)bed>=2)return 0;
             if((landed&(1<<bed))==0)return 0;
             float growth=Seasoned+((tended&(1<<bed))!=0?71:0);
             if(landed!=7 || growth<25+bed*14)return 1;
-            return growth>=126+bed*31?3:2;
+            return SecondsToMaturity(bed)<=0?3:2;
+        }
+        // The fan shelters pennants, then sunfins. Flutes attract butterflies
+        // and skippers. The two paths leave the central arch lane open.
+        internal int Resident(int slot)
+        {
+            if((uint)slot>=4 || landed!=7 || Stage(slot&1)<2+slot/2)return -1;
+            int family=slot switch{0=>1,1=>3,2=>0,_=>2};
+            return family*PelagicCatalog.Variants+(slot*3+3)%11;
+        }
+        internal Vector3 Forage(int slot,float time)
+        {
+            float phase=time*(.69f+.045f*slot)+slot*1.71f;
+            float wave=.5f+.5f*Mathf.Sin(phase*1.43f+slot);
+            return Target(4+(slot&1),time)+new Vector3(.84f*Mathf.Sin(phase),.31f+.56f*(slot/2)+.39f*wave,
+                -1.12f+.29f*Mathf.Cos(phase));
         }
         internal bool Recover(int item)
         {

@@ -1,5 +1,22 @@
 # Local validation on 27–28 December 2026
 
+## Living ocean · follow-up to 4564758
+
+The [coverage index](../../ArtSource/Haven/LocalCoverage.tsv) matched **600 observations for 179 IDs across 18 categories** using the latest relevant run for each suite, including prior evidence. This pass covered the eight IDs in Living ocean. Together with the three previous lists, 33 IDs have had a deeper local pass. Fourteen lists remain. Every ID still needs release review.
+
+| Test in Unity 6000.7.0f1 | What happened |
+|---|---|
+| Reef cleanup and regrowth | 44 checks. Tried all eight pot contents, contested pickups, a disconnect, a chart change, 441 trawl approaches, an open-water rescue and the route of drifting supplies. [Both beds](Review/HarpArrival.png) reached maturity without tending. The tremor preceded the [open passage](Review/HarpRecovery.png). Four native fish returned. |
+| Timing | The pictured recovery took 163.73 s over 27,554 frames. A repeat run with the final shader took 163.79 s over 17,506 frames. Both produced four native fish. The slowest measured frames were 66.5 and 118.7 ms respectively, excluding setup and PNG readback. Both editor runs used normal game speed, a fixed view and replenished air on one machine. The second overlapped shader compilation. These timings do not establish a frame budget or measure an unaided dive. |
+| Coral, seasons and whirlpools | 25, 28 and 19 observations respectively, including the starting lodge checks. Covered selective care, a catch from a mature bed, a cast in a Rust shoal, swimming through the restored arch both ways, a winter visitor, ice and thaw, predator cutoffs, diver escape and a rescue. Some cases explicitly set the world clock and player positions. |
+| Local co-op | 385 checks in one captain process and five successive visitor sessions. Both clients saw the same crest after a late join. The arch opened after 6.10 s for the host and 6.20 s for the guest. An undelivered net returned to its bed on disconnect without credit. This used local networking. |
+| Fleet | A Kraken could wind up without ever reaching an exposed diver. The original run did not record its seed. A separate reproducible case at seed 1404509632 put its old path inside Mermaid Court. With clearance restored it struck after 6 s for 50 damage. Two final fleet runs passed 6,292 and 6,301 checks. Crew and reconnect runs passed 3,420 and 10 checks. |
+| Wider regression | 11,973 voyage observations and 78 cold restore checks passed. The earlier scratch test used an obsolete Unity lookup overload, since removed. Reef and mist tests passed 232 and 214 checks, including light coverage across 11 hulls. The network format check passed. |
+| Rendering | Automated Direct3D 11 inspection returned zero issues on 440 models and 880 meshes. The [pot](Review/HarpPot.png), [fan](Review/HarpFan.png) and two arch frames are in-game captures. The fan close-up uses a staged mature bed. An individual camera and lighting review of every asset is still open. |
+| Build verification | Strict Windows and Linux dedicated builds succeeded in a separate player copy. The 23 modified runtime inputs matched the checkout after normalizing line endings and trailing spaces. The Windows player contains all 35 Dad cue names. Explicit outputs removed Saltglass warnings on Direct3D 11 and 12. All 49 material expressions and their selection conditions were unchanged. Rendering fields are excluded on the server. Unity still flags two legacy TextMesh Pro surface shaders for deprecation. The Linux server was compiled only. |
+
+These figures span development runs. The last route changes were exercised in the normal-speed reef and fleet runs. See [remaining tests](REMAINING.md) for two-PC Steam play, target performance, production audio, account and store checks.
+
 ## Dad’s voice and the shared lodge · follow-up to ea8fafd
 
 **All 179 active IDs have local evidence. Full release approval is still open for all 179.** The [index](../../ArtSource/Haven/LocalCoverage.tsv) matched 494 observations across 18 categories. This pass focused on the 25 IDs in **Diving and discovery**, **Tools and salvage** and **Homes and harbor**, plus the separate Story system. The other 15 lists still need the same depth of follow-up. Shipwright evidence includes the earlier 23,000-design test on 23 hulls. The tests use controlled profiles, inputs, time and access. A pass here covers the tested behavior only.

@@ -3878,6 +3878,30 @@ public partial class HousingCheck
     {
         if(DiveDisplay.SaveSlot>=-999999 || Application.companyName!="UnchartedIsolatedQA")
             throw new InvalidOperationException("Run only in an isolated copy with a valid negative test slot.");
+        if(Environment.GetCommandLineArgs().Contains("-cleanupStudy"))
+        {
+            var study=CleanupStudy();
+            while(study.MoveNext())yield return study.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-whirlpoolStudy"))
+        {
+            var study=WhirlpoolStudy();
+            while(study.MoveNext())yield return study.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-coralStudy"))
+        {
+            var study=CoralStudy();
+            while(study.MoveNext())yield return study.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-seasonsStudy"))
+        {
+            var study=SeasonsStudy();
+            while(study.MoveNext())yield return study.Current;
+            yield break;
+        }
         if(Environment.GetCommandLineArgs().Contains("-salvageStudy"))
         {
             var salvage=SalvageStudy(); while(salvage.MoveNext())yield return salvage.Current;

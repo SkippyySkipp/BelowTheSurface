@@ -59,6 +59,17 @@ namespace BelowTheSurface.Multiplayer
             }
             return site;
         }
+        bool TrawlClear(Vector3 spot)
+        {
+            // Aim checks alone allow a net to float across a clear doorway,
+            // or to appear inside an outcrop that has not streamed in yet.
+            if(!float.IsFinite(spot.sqrMagnitude))return false;
+            if(OverDiveSite(spot,0))return false;
+            float floor=Seafloor.Height(spot);
+            return float.IsFinite(floor) && spot.y-floor>=1.4f &&
+                !Boats.DivingBell.Intersects(spot,2) &&
+                !Physics.CheckSphere(spot,1.36f,BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore);
+        }
         void DriftNets()
         {
             var clock=OceanRenderer.Active.WaveTime;
@@ -79,7 +90,7 @@ namespace BelowTheSurface.Multiplayer
                 var v=Vector3.ProjectOnPlane(eye.forward,Vector3.up).normalized;
                 if(v.sqrMagnitude<.5f)continue;
                 var spot=eye.position+Quaternion.Euler(0,UnityEngine.Random.Range(-31,32),0)*v*UnityEngine.Random.Range(7f,13f);
-                if(!d.Profile.CanReach(spot) || Seafloor.Height(spot)>spot.y-1.4f || school.Obstructed(eye,spot-eye.position))continue;
+                if(!d.Profile.CanReach(spot) || !TrawlClear(spot) || school.Obstructed(eye,spot-eye.position))continue;
                 dive.rescue=NewRescue(spot,eye.eulerAngles.y,d.Profile.PressureDepth,SalvageAt(spot,d.Profile.PressureDepth),clock);
                 var wait=MarineRules.Current.siteWait;
                 netSearch=Time.time+UnityEngine.Random.Range(wait[0],wait[1]+1);

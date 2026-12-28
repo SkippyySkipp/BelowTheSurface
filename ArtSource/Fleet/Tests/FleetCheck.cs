@@ -2883,28 +2883,68 @@ public class FleetCheck : MonoBehaviour
                     }
                     ResetStrike();
                     float priorHealth=health.CurrentHealth;
-                    for(int trial=0;trial<site.prizes.Length;trial++)
+                    void Pursuit(int trial)
                     {
                         ResetStrike();
                         Swim(site.prizes[trial]);
                         int steps=0, tells=0;
+                        int phases=0;
+                        byte beforeRecovery=255;
                         var pilot=new GuardianPatrol(site);
                         Write(w,"pilot",pilot);
-                        Write(w,"pose",pilot.Spawn());
+                        var current=pilot.Spawn();
+                        Write(w,"pose",current);
                         Write(diver,"zone",i);
                         Write(diver,"suspicion",1f);
                         for(;steps<360 && health.CurrentHealth>=priorHealth;steps++)
                         {
                             Call(session,"Sense",diver,i,false,.05f);
                             Call(session,"AdvanceGuardian",i,steps*.05f,.05f);
-                            if(((GuardianPose)Read(w,"pose")).phase==2)tells++;
+                            var prior=current.phase;
+                            current=(GuardianPose)Read(w,"pose");
+                            phases|=1<<current.phase;
+                            if(current.phase==GuardianAttack.Telegraph)tells++;
+                            if(current.phase==GuardianAttack.Recover && prior!=current.phase)beforeRecovery=prior;
                         }
                         var endPose=(GuardianPose)Read(w,"pose");
                         var offset=site.prizes[trial]-endPose.position;
-                        Debug.Log($"PURSUIT {h.name} {trial} {steps*.05f:F1}s {priorHealth-health.CurrentHealth} damage, tell {tells} range {offset.magnitude:F1} aim {Vector3.Dot(endPose.forward,offset.normalized):F2} state {Read(diver,"alarm")}");
+                        Debug.Log($"PURSUIT {h.name} {trial} {steps*.05f:F1}s {priorHealth-health.CurrentHealth} damage, tell {tells} range {offset.magnitude:F1} aim {Vector3.Dot(endPose.forward,offset.normalized):F2} state {Read(diver,"alarm")} seed {site.seed} phases {phases:X} recovery from {beforeRecovery} relic {site.prizes[trial]}");
                         Check(steps<360 && tells>=29 && health.CurrentHealth==priorHealth*.5f,
                             "patrol reaches exposed diver "+h.name+" / "+trial);
                         health.ApplyNetworkState(priorHealth);
+                    }
+                    for(int trial=0;trial<site.prizes.Length;trial++)Pursuit(trial);
+                    if(h.kind==Legend.Kraken)
+                    {
+                        // In this chart the fifth prize used to sweep a captured
+                        // diver into the curtain of an unopened mermaid court.
+                        var original=site;
+                        var habitat=sea.HuntingGrounds;
+                        int originalSeed=sea.FloorSeed;
+                        try
+                        {
+                            sea.FloorSeed=1404509632;
+                            sea.HuntingGrounds=LegendHunt.All.Select(hunt=>new LegendGrounds(sea,hunt)).ToArray();
+                            sites[i]=site=sea.HuntingGrounds[i];
+                            var point=site.prizes[4];
+                            var ruin=Seafloor.At(sea,point.x,point.z,0);
+                            var oldFeet=point-Vector3.up*(site.center.y-sea.Settings.waterLevel+h.depth+
+                                motor.View.position.y-motor.transform.position.y);
+                            var down=Vector3.down*rig.sweep.y;
+                            Check(MermaidCourt.IsCastle(ruin) &&
+                                (MermaidCourt.Passage(profile,oldFeet,down)-down).sqrMagnitude>=.49f,
+                                "original unraised trajectory crosses a locked court");
+                            Check(point.y>ruin.position.y+MermaidCourt.Roof+2.9f,
+                                "Kraken relic keeps a held diver above the closed court");
+                            Pursuit(4);
+                        }
+                        finally
+                        {
+                            sea.FloorSeed=originalSeed;
+                            sea.HuntingGrounds=habitat;
+                            sites[i]=site=original;
+                            Write(w,"pilot",new GuardianPatrol(site));
+                        }
                     }
                     Swim(prize);
                     Write(diver,"zone",-1);

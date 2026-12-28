@@ -79,8 +79,16 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Min(60)] float seasonLength=810;
         internal float solarPeriod=1200, solarStart=9;
         internal byte ClimateOverrides;
-        internal PelagicClimate Climate=>HasFloor?new PelagicClimate(FloorSeed,SolarSeconds,
-            solarStart/24+SolarSeconds/solarPeriod,seasonLength,ClimateOverrides):default;
+        internal PelagicClimate Climate=>ClimateAt(SolarSeconds);
+        internal PelagicClimate ClimateAt(float seconds)=>HasFloor?new PelagicClimate(FloorSeed,seconds,
+            solarStart/24+seconds/Max(6,solarPeriod),seasonLength,ClimateOverrides):default;
+        internal void CatchUpDeck()
+        {
+            if(!HasFloor)return;
+            float winter=Climate.winter;
+            // Only on entry. An ongoing voyage keeps gradual icing and drying.
+            UpdateBoatWeather(winter,Storm*(1-winter),24);
+        }
         internal static bool Snowing => Active && Active.Climate.winter > .01f;
         internal static bool BloodMoon=>Active && Active.Climate.Red;
         static readonly int SkyWeather=Shader.PropertyToID("_PelagicWeather");

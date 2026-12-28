@@ -646,6 +646,7 @@ namespace BelowTheSurface.Multiplayer
             if (dive.phase == Hunt.Hold && dive.target == id) Retreat(-dive.direction);
             if (authority) authority.RemovePeer(id);
             if (!peers.Remove(id, out var peer)) return;
+            if(peer.Harbor.card.litter!=0)ReturnReefPiece(peer.Harbor.card,Wreck?.reef);
             var vessel=CrewFor(peer.Seat/Seats);
             if(vessel.mooredAt==id)LeavePier(vessel);
             screening.Remove(id);

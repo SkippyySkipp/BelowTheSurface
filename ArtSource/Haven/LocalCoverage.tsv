@@ -135,20 +135,126 @@ ID	Category	Suite	Prefix
 74	Homes and harbor	Kitchen	HOME OK kitchen fresh vacuum quote pays once, only market sale uses buyer quota
 14	Living ocean	Voyage	HOME OK warning before rust swimmers
 14	Living ocean	Voyage	HOME OK one premium per catch
+14	Living ocean	Coral	HOME OK all twelve swimmers roam inside the payout boundary in four seasons
+14	Living ocean	Coral	HOME OK no red tide on the restored arch
+14	Living ocean	Coral	HOME OK a clear and submerged bloom patch
+14	Living ocean	Coral	HOME OK no rust swimmers during advance warning
+14	Living ocean	Coral	HOME OK rust shoal and nearby resident slots remain distinct
+14	Living ocean	Coral	HOME OK a previously exhibited specimen cannot gain the bonus
+14	Living ocean	Coral	HOME OK find a real rust fish at net range
+14	Living ocean	Coral	HOME OK the actual net pays 40 percent once before mutations
+14	Living ocean	Coral	HOME OK the premium stays with the stored fish after the bloom
 41	Living ocean	Voyage	HOME OK tremor held around diver
 41	Living ocean	Voyage	HOME OK fault opens an empty lane
+41	Living ocean	Seasons	HOME OK survey placed a living arch
+41	Living ocean	Seasons	HOME OK guest in fault keeps physical plug in place
+41	Living ocean	Seasons	HOME OK last diver leaves and the arch breaks open
+41	Living ocean	Seasons	HOME OK chart with no reef retires previous collision
+41	Living ocean	Seasons	HOME OK fracture survives profile reload
+41	Living ocean	Seasons	HOME OK restored arch opens without a second rockfall
+41	Living ocean	Seasons	HOME OK physical arch crossing 1
+41	Living ocean	Seasons	HOME OK physical arch crossing -1
 42	Living ocean	Voyage	HOME OK late join retains autumn
 42	Living ocean	Voyage	HOME OK gradual seasonal switch
+42	Living ocean	Seasons	HOME OK guest sees last summer second
+42	Living ocean	Seasons	HOME OK first autumn second blends in
+42	Living ocean	Seasons	HOME OK winter starts with autumn water
+42	Living ocean	Seasons	HOME OK late join rails already frozen
+42	Living ocean	Seasons	HOME OK ordinary spring override keeps gradual thaw
+42	Living ocean	Seasons	HOME OK new spring connection starts thawed
+42	Living ocean	Seasons	HOME OK natural spring clear
 43	Living ocean	Voyage	HOME OK pruning advances fan once
 43	Living ocean	Voyage	HOME OK two mature colonies bounded
+43	Living ocean	Cleanup	HOME OK natural reef starts without pruning or a fast clock
+43	Living ocean	Cleanup	HOME OK natural reef stage advances 11
+43	Living ocean	Cleanup	HOME OK natural reef stage advances 21
+43	Living ocean	Cleanup	HOME OK natural reef stage advances 22
+43	Living ocean	Cleanup	HOME OK natural reef tremor warns before fracture
+43	Living ocean	Cleanup	HOME OK natural reef stage advances 32
+43	Living ocean	Cleanup	HOME OK natural reef stage advances 33
+43	Living ocean	Cleanup	HOME OK natural reef reaches full growth in both beds
+43	Living ocean	Cleanup	HOME OK natural reef supports returning fish at normal speed
+43	Living ocean	Coral	HOME OK a second crew member appends slots without shifting fish IDs
+43	Living ocean	Coral	HOME OK untouched reef has no restored population
+43	Living ocean	Coral	HOME OK missing flask prevents growth and phantom beds
+43	Living ocean	Coral	HOME OK one delivery per piece, no invalid clock credit
+43	Living ocean	Coral	HOME OK species-specific care and recovery
+43	Living ocean	Coral	HOME OK pruned fan attracts the first pennant
+43	Living ocean	Coral	HOME OK fan matures early while the uncared-for flutes gain a single butterfly
+43	Living ocean	Coral	HOME OK care works once and stops at maturity
+43	Living ocean	Coral	HOME OK four residents survive a held fault and a round trip
+43	Living ocean	Coral	HOME OK four native species in actual pose stream
+43	Living ocean	Coral	HOME OK 720 forage samples clear of the swim lane, bed and air
+43	Living ocean	Coral	HOME OK largest seasonal run gets all 22 swimmers and leaves two reef residents
+43	Living ocean	Coral	HOME OK handoff preserves a netted resident's cooldown
+43	Living ocean	Coral	HOME OK net a resident at the fan without a tide premium
+43	Living ocean	Coral	HOME OK crew departure preserves all prior pose indices
 44	Living ocean	Voyage	HOME OK strayed carrier returns litter
 44	Living ocean	Voyage	HOME OK delivered exactly once 0
+44	Living ocean	Cleanup	HOME OK cleanup starts on a fresh reef
+44	Living ocean	Cleanup	HOME OK host holds an undelivered piece before a chart change
+44	Living ocean	Cleanup	HOME OK full chart unload clears wildlife and returns the carry
+44	Living ocean	Cleanup	HOME OK trawls avoid all 441 sampled bearings and ranges facing Harp
+44	Living ocean	Cleanup	HOME OK open water still admits rescues away from sites
+44	Living ocean	Cleanup	HOME OK no trawl in Gannet crossing
+44	Living ocean	Cleanup	HOME OK no trawl over Morrow
+44	Living ocean	Cleanup	HOME OK invalid trawl position rejected
+44	Living ocean	Cleanup	HOME OK supply event waits for reef diver to return to open water
+44	Living ocean	Cleanup	HOME OK drifting cargo clears reef along the full route
+44	Living ocean	Cleanup	HOME OK natural reef swim lane stays clear of trawls
+44	Living ocean	Cleanup	HOME OK reloaded chart has no donated cargo
+44	Living ocean	Cleanup	HOME OK one carrier wins the snag
+44	Living ocean	Cleanup	HOME OK crew sees carried net
+44	Living ocean	Cleanup	HOME OK only the carried net leaves its colony
+44	Living ocean	Cleanup	HOME OK disconnect returns reef piece immediately
+44	Living ocean	Cleanup	HOME OK duplicate departure leaves chart stable
+44	Living ocean	Cleanup	HOME OK returned net is visible again
+44	Living ocean	Cleanup	HOME OK old seat cannot recover the returned net
+44	Living ocean	Cleanup	HOME OK two divers recover separate nets
+44	Living ocean	Cleanup	HOME OK stale delivery keeps the new carrier intact
+44	Living ocean	Cleanup	HOME OK guest delivery keeps host cargo
+44	Living ocean	Cleanup	HOME OK delivered cargo survives departure
+44	Living ocean	Cleanup	HOME OK drifting flask leaves the sea while carried
+44	Living ocean	Cleanup	HOME OK three distinct pieces delivered once
+44	Living ocean	Cleanup	HOME OK visible pot matches saved cargo 0
+44	Living ocean	Cleanup	HOME OK visible pot matches saved cargo 7
+44	Living ocean	Cleanup	HOME OK reconstructed pot matches the completed delivery
 46	Living ocean	Voyage	HOME OK capped horizontal whirl
 46	Living ocean	Voyage	HOME OK swimmer escapes
+46	Living ocean	Whirlpool	HOME OK whirlpool real hull step respects warning, lane and capped resistance
+46	Living ocean	Whirlpool	HOME OK whirlpool former driver cannot advance hull
+46	Living ocean	Whirlpool	HOME OK whirlpool guest driver on different clock inherits undiminished engine speed and applies resistance once
+46	Living ocean	Whirlpool	HOME OK whirlpool bell deployment uses ordinary braking
+46	Living ocean	Whirlpool	HOME OK whirlpool crew overboard leaves normal deceleration in control
+46	Living ocean	Whirlpool	HOME OK whirlpool anchor holds
+46	Living ocean	Whirlpool	HOME OK whirlpool empty deck holds
+46	Living ocean	Whirlpool	HOME OK whirlpool interrupted snapshot restores normal lane speed without recoil
+46	Living ocean	Whirlpool	HOME OK whirlpool tender steering survives low-speed and reverse strokes, brake cancels drift
+46	Living ocean	Whirlpool	HOME OK whirlpool both live divers inside the twisting current
+46	Living ocean	Whirlpool	HOME OK whirlpool winch only shields attached crew
+46	Living ocean	Whirlpool	HOME OK whirlpool slack rescue line stays safe
+46	Living ocean	Whirlpool	HOME OK whirlpool released tether resumes capped flow
+46	Living ocean	Whirlpool	HOME OK whirlpool real crew lift shields both helper and injured patient
+46	Living ocean	Whirlpool	HOME OK whirlpool release hands current back to both divers
+46	Living ocean	Whirlpool	HOME OK whirlpool no idle sweep
+46	Living ocean	Whirlpool	HOME OK whirlpool outward swim crosses the foam on the actual capsule
+46	Living ocean	Whirlpool	HOME OK whirlpool expiry clears hull driver and both diver currents
 47	Living ocean	Voyage	HOME OK stops under plate and surfaces in hole
 47	Living ocean	Voyage	HOME OK plate thaws
+47	Living ocean	Seasons	HOME OK automatic winter plate on a clear route
+47	Living ocean	Seasons	HOME OK guide finds an actual air hole
+47	Living ocean	Seasons	HOME OK late join recovers the identical plate
+47	Living ocean	Seasons	HOME OK controller cannot surface through solid blue ice
+47	Living ocean	Seasons	HOME OK a normal ascent leaves the sheet in place
+47	Living ocean	Seasons	HOME OK controller reaches air through the marked lead
+47	Living ocean	Seasons	HOME OK surface correction clears ice without refreezing on guest
+47	Living ocean	Seasons	HOME OK spring retires host collision
 48	Living ocean	Voyage	HOME OK crown needs moonlight
 48	Living ocean	Reef	REEF OK Blood Moon premium matches capture
+48	Living ocean	Seasons	HOME OK natural moon raises pursuit and opens the crown
+48	Living ocean	Seasons	HOME OK no crown when a storm interrupts the passage
+48	Living ocean	Seasons	HOME OK fading red night cannot start a dawn-cut visit
+48	Living ocean	Seasons	HOME OK dawn restores normal predators
 9	Horror and mysteries	Voyage	HOME OK rim contact and visor resources
 9	Horror and mysteries	Voyage	HOME OK second contact ends the pattern
 10	Horror and mysteries	Voyage	HOME OK reliable observer clock Underpass

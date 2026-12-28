@@ -624,7 +624,7 @@ namespace BelowTheSurface.Ocean
             {
                 if (f.minPlayers > population) continue;
                 if(f.prize) { DriftPrize(f,time); continue; }
-                if(f.tideSlot>0) { SwimTide(f,time,sea); continue; }
+                if(f.tideSlot!=0) { SwimTide(f,time,sea); continue; }
                 if (time < f.summonedUntil)
                 {
                     f.angle += Time.deltaTime * 1.2f;
@@ -714,9 +714,20 @@ namespace BelowTheSurface.Ocean
                 Vector3 tangent = Vector3.Cross(Vector3.up, radial) * Mathf.Sign(f.speed);
                 if(modifiers!=null && modifiers.flow>0)
                 {
-                    Vector3 flow=regional.Current(position,modifiers);
-                    position+=flow*(3.3f*Mathf.Sin((time-regional.start)*.32f));
-                    tangent+=flow*(.54f*Mathf.Cos((time-regional.start)*.32f));
+                    if(regional.id==Passages.Spiral)
+                    {
+                        // Bend the orbit, not the persistent school center. Both
+                        // position and heading ease back when the foam clears.
+                        Vector3 driftFlow=Passages.Stream(regional,modifiers,time,position);
+                        position+=driftFlow*1.75f;
+                        tangent+=driftFlow*.49f;
+                    }
+                    else
+                    {
+                        Vector3 flow=regional.Current(position,modifiers);
+                        position+=flow*(3.3f*Mathf.Sin((time-regional.start)*.32f));
+                        tangent+=flow*(.54f*Mathf.Cos((time-regional.start)*.32f));
+                    }
                 }
                 bool feeding = f.returning && time < f.feedingUntil;
                 int pull = !feeding && f.body.gameObject.activeSelf && attractors.Count > 0
@@ -1307,7 +1318,7 @@ namespace BelowTheSurface.Ocean
                 bool matches = species.SpeciesNumber > 0
                     ? fish.pelagicBand == PelagicCatalog.Band(species.SpeciesNumber-1)
                     : fish.species == species;
-                if (fish.prize || fish.tideSlot>0 || fish.minPlayers > population || fish.escort || !matches || fish.summonedUntil > Time.time) continue;
+                if (fish.prize || fish.tideSlot!=0 || fish.minPlayers > population || fish.escort || !matches || fish.summonedUntil > Time.time) continue;
                 if (!fish.body.gameObject.activeSelf) { chosen = fish; break; }
                 float distance = (fish.body.position - eye.position).sqrMagnitude;
                 if (distance <= farthest) continue;

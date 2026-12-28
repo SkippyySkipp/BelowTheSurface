@@ -57,14 +57,14 @@ Each row names the next specific gap or test. The shared work above applies to e
 
 ### D · Living ocean (8)
 
-- **14 · The Red Tide** — Test natural placement, roaming fish and remote sale.
-- **41 · Permanent Ocean Changes** — Verify a controller crossing after restart and with a guest.
-- **42 · Seasonal Ecosystems** — Test guest time change and storm return.
-- **43 · Living Coral Reefs** — Watch a full unaccelerated cycle and profile rendering.
-- **44 · Ocean Cleanup** — Test guest disconnect while carrying.
-- **46 · Underwater Whirlpools** — Check real hull and rescue handoffs over Steam.
-- **47 · Frozen Ocean Regions** — Test formation and thaw over a full winter with a crew.
-- **48 · Blood Moon** — Test one full natural event through dawn.
+- **14 · The Red Tide** — Four seasonal routes, placement, target selection, a net catch and persistence of the 40% bonus passed locally. Follow a spontaneous event to a guest sale on two PCs. Compare both wallets and confirm an ordinary fish keeps its normal value.
+- **41 · Permanent Ocean Changes** — A guest held the fracture until clear. After profile reload a controller traversed the arch both ways. Repeat across a cold host restart with an independently controlled visitor.
+- **42 · Seasonal Ecosystems** — Encoded late-join snapshots and live seasonal changes passed including rail ice and thaw. Check storm return and a delayed clock on a remote connection.
+- **43 · Living Coral Reefs** — A full normal-speed cycle produced four catchable species. Check ordinary sightings and performance across several seeds and graphics levels. Measure frame cost on target hardware without editor captures.
+- **44 · Ocean Cleanup** — Verified all eight saved delivery combinations and guest departure with a net in the loopback game. Repeat an interrupted delivery, an invitation and a host restart over Steam.
+- **46 · Underwater Whirlpools** — A local driver change, anchored and drifting states, launch steering, rescue and outward swim passed. Repeat with live remote helms, latency and independently moving divers.
+- **47 · Frozen Ocean Regions** — Automatic sheet placement, late join, ascent under solid ice, surfacing through a marked hole and thaw passed at selected clock positions. Check a whole winter with a crew.
+- **48 · Blood Moon** — Tested entry, storm interruption, dawn cutoff and normal predators at daybreak. Observe one spontaneous event from dusk to dawn without adjusting the clock.
 
 ### E · Horror and mysteries (15)
 

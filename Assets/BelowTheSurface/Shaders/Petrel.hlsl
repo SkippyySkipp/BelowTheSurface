@@ -42,8 +42,11 @@ float PetrelSalt(float2 p)
     h=frac(h*(h+33.33)*(h+3.23));
     return lerp(lerp(h.x,h.y,f.x),lerp(h.z,h.w,f.x),f.y);
 }
-half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half ao,half bounce,int id,half3 keyDir,out half3 localGlow)
+void PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half ao,half bounce,int id,half3 keyDir,out half3 localGlow,out half3 albedo)
 {
+    // Initialize both outputs before any material-specific early exit. Some
+    // D3D variants flatten the branches when computing screen derivatives.
+    albedo=lit;
     localGlow=0;
     float3 q=ws-_Petrel.xyz;
 #if defined(BTS_VISTAS)
@@ -69,7 +72,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half shards=smoothstep(.67,.94,PetrelSalt(p*13.21+swale))*saturate(1-footprint*12);
         crest=crest*(1+.37*grit)+half3(.089,.079,.057)*shards*(.6-.4*sin(angle));
         float offshore=smoothstep(3.35,10.8,length(p));
-        return lerp(crest,half3(.012,.049,.073),offshore)*(.38+.62*ao)*(.48+.652*grain.r+.126*bank);
+        albedo=lerp(crest,half3(.012,.049,.073),offshore)*(.38+.62*ao)*(.48+.652*grain.r+.126*bank);
+        return;
     }
     if(_Petrel.w==59)
     {
@@ -91,7 +95,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
             pigment=lerp(half3(.027,.048,.062),half3(.127,.118,.088),.41+.26*sin(seam)+.22*dune);
             pigment=lerp(pigment,half3(.075,.151,.074),smoothstep(.49,.96,n.y)*smoothstep(.31,.78,dune));
         }
-        return pigment*(.62+.38*ao)*(.56+.26*dune+.22*wave+.24*grain.r);
+        albedo=pigment*(.62+.38*ao)*(.56+.26*dune+.22*wave+.24*grain.r);
+        return;
     }
     if(_Petrel.w==58)
     {
@@ -106,9 +111,10 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
             id==7?half3(1,.59,.126):id==8?half3(.976,.603,.033):
             id==9?half3(.432,.134,.036):id==10?half3(.984,.856,.62):
             id==12?half3(.632,.274,.084):half3(.82,.558,.256);
-        return dye*(.72+.28*ao)*(.81+.18*relief.r+.16*scatter);
+        albedo=dye*(.72+.28*ao)*(.81+.18*relief.r+.16*scatter);
+        return;
     }
-    if(_Petrel.w==54 && id==15)return half3(.29,.44,.55)*(.7+.3*ao);
+    if(_Petrel.w==54 && id==15) { albedo=half3(.29,.44,.55)*(.7+.3*ao); return; }
     if(_Petrel.w>=51 && _Petrel.w<=53 && (id==2 || id==6))
     {
         half3 woven=DetailWeave(ws,n,.127,1.16,TEXTURE2D_ARGS(_PetrelTwill,sampler_PetrelRelief),TEXTURE2D_ARGS(_PetrelYarn,sampler_PetrelSurface));
@@ -117,7 +123,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half nap=pow(1-saturate(dot(view,n)),lerp(6,2,woven.g));
         half3 sheen=lerp(half3(.104,.117,.136),fabric,.32);
         half grain=saturate(dot(n,keyDir));
-        return fabric*thread*(.39+.27*ao+.22*grain)*woven.r+.164*lit+nap*sheen;
+        albedo=fabric*thread*(.39+.27*ao+.22*grain)*woven.r+.164*lit+nap*sheen;
+        return;
     }
     if(_Petrel.w==49 || _Petrel.w==50)
     {
@@ -127,10 +134,12 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         if(_Petrel.w==49)
         {
             half3 salt=lerp(half3(.044,.066,.063),half3(.432,.431,.322),grime);
-            return salt*(.3+.62*wear.r)+lit*.056;
+            albedo=salt*(.3+.62*wear.r)+lit*.056;
+            return;
         }
-        if(id==15 || id==10)return half3(1.62,.046,.011)*(.46+.56*wear.r);
-        return lit;
+        if(id==15 || id==10) { albedo=half3(1.62,.046,.011)*(.46+.56*wear.r); return; }
+        albedo=lit;
+        return;
     }
     if(_Petrel.w==48)
     {
@@ -146,7 +155,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         rock=lerp(rock,half3(.397,.371,.238),id==10?.9:.54*salt);
         half slope=saturate(dot(n,keyDir));
         half gleam=pow(saturate(dot(n,SafeNormalize(view+keyDir))),51)*wet;
-        return rock*(.44+1.273*slope)*(.381+.729*finish.r)+half3(.094,.212,.227)*gleam;
+        albedo=rock*(.44+1.273*slope)*(.381+.729*finish.r)+half3(.094,.212,.227)*gleam;
+        return;
     }
     if(_Petrel.w>=45 && _Petrel.w<=47)
     {
@@ -159,11 +169,12 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half3 deep=_Petrel.w==45?half3(.068,.123,.159):_Petrel.w==46?half3(.238,.039,.107):half3(.053,.074,.196);
         half3 pale=_Petrel.w==45?half3(.264,.519,.467):_Petrel.w==46?half3(.801,.338,.297):half3(.523,.223,.484);
         half3 wall=lerp(deep,pale,.52*tissue+.24*flow+.216*fiber);
-        if(id==15)return half3(.173,.877,.954)*(.637+.67*flow);
+        if(id==15) { albedo=half3(.173,.877,.954)*(.637+.67*flow); return; }
         if(id==10 || id==9)wall=lerp(pale,half3(.853,.603,.456),.31+.27*flow);
         half edge=pow(1-saturate(dot(view,n)),2);
         half sheen=pow(saturate(dot(n,SafeNormalize(view+keyDir))),56);
-        return wall*(.41+.72*ao)*(.446+.661*relief.r)+.227*edge*pale+.24*sheen;
+        albedo=wall*(.41+.72*ao)*(.446+.661*relief.r)+.227*edge*pale+.24*sheen;
+        return;
     }
     if(_Petrel.w==44)
     {
@@ -177,7 +188,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half3 hull=lit*half3(.106,.632,.782)*(.79+.32*rough.g);
         hull=lerp(hull,half3(.037,.219,.163)*(.429+.732*rough.g),scale*.873);
         hull+=half3(.042,.284,.291)*band*(.32+.68*max(0,n.y))*ao;
-        return lerp(half3(.011,.119,.181),hull,saturate(seen));
+        albedo=lerp(half3(.011,.119,.181),hull,saturate(seen));
+        return;
     }
     if(_Petrel.w==43)
     {
@@ -185,9 +197,10 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         float3 p=TransformWorldToObject(ws);
         half sun=saturate(dot(n,keyDir));
         half needle=PetrelSalt(float2(p.x+p.z*.43,p.y)*float2(126,39));
-        if(id==1)return half3(.164,.079,.042)*(.467+.877*sun)*(.71+.413*wear.r);
+        if(id==1) { albedo=half3(.164,.079,.042)*(.467+.877*sun)*(.71+.413*wear.r); return; }
         half3 pine=lerp(half3(.009,.047,.041),half3(.114,.306,.161),.48*needle+.52*sun);
-        return pine*(id==8?.758:1.04)*(.62+.694*wear.g+.11*needle);
+        albedo=pine*(id==8?.758:1.04)*(.62+.694*wear.g+.11*needle);
+        return;
     }
     if(_Petrel.w==41)
     {
@@ -215,7 +228,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half salt=1-smoothstep(.01,.18,abs(distanceToWater-.24));
         stone=lerp(stone,half3(.033,.102,.102),wet*.57);
         stone+=half3(.133,.152,.138)*salt*grain;
-        return stone*(.44+1.04*sun)*(.62+.39*wear.r+.19*layer)*lerp(.62,1,saturate(ao+.21))*(1-.26*wet);
+        albedo=stone*(.44+1.04*sun)*(.62+.39*wear.r+.19*layer)*lerp(.62,1,saturate(ao+.21))*(1-.26*wet);
+        return;
     }
     if(_Petrel.w==42)
     {
@@ -224,9 +238,10 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         spiral.x+=sin(spiral.y)*2.1+spiral.y*2;
         half vapour=PetrelSalt(spiral*float2(1.78,.94)+_Time.y*float2(2,-1));
         half surge=.5+.5*cos(p.y*14-_Time.y*9.3+p.x*17+p.z*9);
-        if(id==4)return lerp(half3(.023,.142,.206),half3(.501,.712,.773),vapour*.68+surge*.281);
+        if(id==4) { albedo=lerp(half3(.023,.142,.206),half3(.501,.712,.773),vapour*.68+surge*.281); return; }
         half mist=pow(1-saturate(dot(n,view)),2);
-        return lerp(half3(.017,.24,.351),half3(.763,.981,1.017),saturate(.26*surge+.43*mist+(id==10?.41:.025)));
+        albedo=lerp(half3(.017,.24,.351),half3(.763,.981,1.017),saturate(.26*surge+.43*mist+(id==10?.41:.025)));
+        return;
     }
     if(_Petrel.w==40 || _Petrel.w==55)
     {
@@ -234,8 +249,9 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         float phase=atan2(p.z,p.x)*5+_Time.y*2.64;
         half pulse=.5+.5*cos(phase);
         half edge=pow(1-saturate(dot(view,n)),2);
-        if(_Petrel.w==55)return lerp(half3(.92,.327,.052),half3(1.81,1.27,.415),.34+.43*pulse+.23*edge);
-        return lerp(half3(.04,.51,.72),half3(.74,1.61,1.83),.21+.55*pulse+.24*edge);
+        if(_Petrel.w==55) { albedo=lerp(half3(.92,.327,.052),half3(1.81,1.27,.415),.34+.43*pulse+.23*edge); return; }
+        albedo=lerp(half3(.04,.51,.72),half3(.74,1.61,1.83),.21+.55*pulse+.24*edge);
+        return;
     }
     if(_Petrel.w==39)
     {
@@ -250,7 +266,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         if(id==10 || id==9)wall=lerp(half3(.134,.057,.092),half3(.639,.249,.198),stria);
         if(id==15)wall=half3(.052,.677,.565)*(.49+flow);
         float gleam=pow(saturate(dot(n,SafeNormalize(view+keyDir))),41);
-        return wall*(.33+.49*ao+.29*stria)*finish.r+rim*half3(.103,.054,.072)+.241*gleam;
+        albedo=wall*(.33+.49*ao+.29*stria)*finish.r+rim*half3(.103,.054,.072)+.241*gleam;
+        return;
     }
 #elif defined(BTS_NATURAL)
     if(_Petrel.w==38 && (id==2 || id==6))
@@ -263,8 +280,9 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half stain=PetrelSalt(yarn*.15);
         half3 fabric=id==2?half3(.025,.201,.284):half3(.798,.182,.034);
         half rim=pow(1-saturate(dot(n,view)),3);
-        return fabric*(.36+.26*ao+.12*stain+.19*fiber+.16*wear.r+.07*woven+.21*n.y)
+        albedo=fabric*(.36+.26*ao+.12*stain+.19*fiber+.16*wear.r+.07*woven+.21*n.y)
             +half3(.065,.118,.153)*rim+.157*lit;
+        return;
     }
     if(_Petrel.w==56)
     {
@@ -282,7 +300,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half duneLight=saturate(dot(n,keyDir));
         half sparkle=pow(saturate(dot(n,SafeNormalize(view+keyDir))),38);
         half3 wetSand=silt*half3(.26,.392,.452)+half3(.168,.201,.19)*sparkle;
-        return lerp(silt,wetSand,damp)*(.39+.46*duneLight+.17*ao)*(.73+.47*finishBank.r);
+        albedo=lerp(silt,wetSand,damp)*(.39+.46*duneLight+.17*ao)*(.73+.47*finishBank.r);
+        return;
     }
     if(_Petrel.w==36 || _Petrel.w==37)
     {
@@ -308,7 +327,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         {
             body+=half3(.076,.132,.118)*smoothstep(.042,.231,obj.y);
         }
-        return body*(.57+.43*ao+.14*n.y+.33*beam)+half3(.012,.068,.054)*beam;
+        albedo=body*(.57+.43*ao+.14*n.y+.33*beam)+half3(.012,.068,.054)*beam;
+        return;
     }
     if(_Petrel.w==34 || _Petrel.w==35)
     {
@@ -351,8 +371,9 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         else if(id!=6)skin=id==7?ochre:coal;
         half3 cast=CastWear(ws,n);
         float gloss=pow(saturate(dot(SafeNormalize(view+keyDir),n)),41);
-        return skin*(.304+.241*cast.r+.198*ao+.24*n.y+.149*speck)+.061*lit+
+        albedo=skin*(.304+.241*cast.r+.198*ao+.24*n.y+.149*speck)+.061*lit+
             half3(.12,.084,.066)*gloss+.053*glow;
+        return;
     }
     if(_Petrel.w>=31 && _Petrel.w<=33)
     {
@@ -387,7 +408,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         }
         half diffuse=saturate(dot(n,light)*.5+.5);
         half3 wet=pigment*(.21+.24*ao+.29*wear.r+.71*diffuse*diffuse+.071*chip)+.029*lit+.087*k;
-        return lerp(wet,wet*half3(.119,.273,.475)+f*half3(.008,.053,.093),_Petrel.y);
+        albedo=lerp(wet,wet*half3(.119,.273,.475)+f*half3(.008,.053,.093),_Petrel.y);
+        return;
     }
     if(_Petrel.w>=27 && _Petrel.w<=30)
     {
@@ -403,14 +425,16 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half3 color=id==11?half3(.008,.009,.013):id==10?half3(1,.881,.692):
                     lerp(id==2?band:coat,half3(1,.748,.39),freckles*.48);
         half shine=pow(saturate(dot(n,SafeNormalize(view+keyDir))),lerp(15,79,wear.g));
-        return color*(.238+.16*ao+.143*scale+.117*wear.r+.49*saturate(dot(n,keyDir)))+.027*lit+
+        albedo=color*(.238+.16*ao+.143*scale+.117*wear.r+.49*saturate(dot(n,keyDir)))+.027*lit+
                half3(.192,.202,.177)*shine+.073*pow(1-saturate(dot(view,n)),2);
+        return;
     }
 #elif defined(BTS_CASTINGS)
     if(_Petrel.w==26)
     {
         float grid=smoothstep(.43,.498,abs(frac(ws.y*9)-.5));
-        return half3(.036,.359,.45)+half3(.16,.81,.76)*(grid+pow(1-saturate(dot(n,view)),2));
+        albedo=half3(.036,.359,.45)+half3(.16,.81,.76)*(grid+pow(1-saturate(dot(n,view)),2));
+        return;
     }
     if(_Petrel.w==25)
     {
@@ -421,8 +445,9 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half3 hue=id==2?half3(.445,.043,.132):id==6?half3(.817,.152,.035):half3(1,.671,.438);
         half3 pale=id==2?half3(.952,.274,.306):half3(1,.535,.077);
         half3 coral=lerp(hue,pale,dimple*.64);
-        return coral*(.28+.33*ao+.25*wear.r+.15*buds+.18*n.y)+.084*lit+
+        albedo=coral*(.28+.33*ao+.25*wear.r+.15*buds+.18*n.y)+.084*lit+
             half3(.132,.05,.027)*pow(1-saturate(dot(n,view)),2);
+        return;
     }
     if(_Petrel.w==22)
     {
@@ -444,7 +469,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half spec=pow(saturate(dot(n,SafeNormalize(view+keyDir))),lerp(13,69,denticle.g));
         half light=.38+.29*ao+.233*n.y+.145*grain+.167*denticle.r;
         half shear=pow(1-facing,3);
-        return colour*light+spec*.097+half3(.024,.083,.131)*shear+.075*lit;
+        albedo=colour*light+spec*.097+half3(.024,.083,.131)*shear+.075*lit;
+        return;
     }
     if(_Petrel.w==23 && (id==10 || id==13))
     {
@@ -452,13 +478,15 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half3 grain=CastWear(ws,n);
         float d=PetrelSalt(p.xy*283+p.z*161);
         half3 ivory=lerp(half3(.419,.196,.091),half3(.966,.83,.57),.52*grain.r+.29*d);
-        return ivory*(.327+.473*ao+.23*n.y+.13*dot(n,view))+.13*lit;
+        albedo=ivory*(.327+.473*ao+.23*n.y+.13*dot(n,view))+.13*lit;
+        return;
     }
     if(_Petrel.w==24 && id==2)
     {
         half3 mirror=reflect(-view,n);
         half3 surface=lerp(half3(.004,.041,.067),half3(.079,.568,.644),saturate(.45+mirror.y));
-        return surface+.31*pow(1-saturate(dot(n,view)),3)+half3(.714,.988,.977)*pow(saturate(dot(mirror,keyDir)),24);
+        albedo=surface+.31*pow(1-saturate(dot(n,view)),3)+half3(.714,.988,.977)*pow(saturate(dot(mirror,keyDir)),24);
+        return;
     }
     if(_Petrel.w==21)
     {
@@ -475,7 +503,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         if(id==8)shale=lerp(half3(.014,.122,.074),half3(.314,.575,.111),stain);
         if(id==4 || id==13)shale=lerp(shale,half3(.3,.355,.11),saturate(n.y-.21)*stain);
         float day=.38+.22*ao+.29*saturate(dot(n,keyDir))+.22*sand;
-        return shale*day*(.59+.43*relief.r)+.15*lit+half3(.04,.11,.14)*pow(1-saturate(dot(view,n)),3);
+        albedo=shale*day*(.59+.43*relief.r)+.15*lit+half3(.04,.11,.14)*pow(1-saturate(dot(view,n)),3);
+        return;
     }
     if(_Petrel.w==20 && (id==2 || id==11))
     {
@@ -489,7 +518,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         if(id==11)enamel=half3(.127,.139,.131)*(.24+.63*smoothstep(.051,.301,pot.y));
         half3 reflected=reflect(-view,n);
         float sparkle=pow(saturate(dot(reflected,keyDir)),68);
-        return enamel*(.51+.46*ao+.21*n.y)+.076*lit+edge*half3(.053,.168,.18)+sparkle*.196;
+        albedo=enamel*(.51+.46*ao+.21*n.y)+.076*lit+edge*half3(.053,.168,.18)+sparkle*.196;
+        return;
     }
     if(_Petrel.w==18 || _Petrel.w==19)
     {
@@ -519,10 +549,12 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
             half3 iris=lerp(half3(.34,.086,.01),half3(1,.677,.122),grain);
             if(id==11)iris=half3(.002,.007,.011);
             if(id==9)iris=half3(.051,.009,.012);
-            return iris*(.65+.32*n.y+.17*ao)+half3(.084,.29,.36)*rim+.54*wet;
+            albedo=iris*(.65+.32*n.y+.17*ao)+half3(.084,.29,.36)*rim+.54*wet;
+            return;
         }
         half3 tone=skin*(.29+.25*ao+.62*saturate(dot(n,sunRay))+.164*n.y)*(.62+.41*wear.r);
-        return .056*lit+tone+half3(.044,.182,.219)*rim+wet*half3(.307,.278,.226);
+        albedo=.056*lit+tone+half3(.044,.182,.219)*rim+wet*half3(.307,.278,.226);
+        return;
     }
     if(_Petrel.w==16 || _Petrel.w==17)
     {
@@ -552,7 +584,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
             tone+=patches*half3(.39,.241,.106);
             reflection=half3(.31,.042,.023)*side;
         }
-        return (.23+.61*ao+.27*n.y+.26*stipple)*tone*(.63+.48*ridges.r)+.154*lit+reflection+glint*.24;
+        albedo=(.23+.61*ao+.27*n.y+.26*stipple)*tone*(.63+.48*ridges.r)+.154*lit+reflection+glint*.24;
+        return;
     }
 #else
     if(_Petrel.w==15)
@@ -574,8 +607,9 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half3 curl=flesh*(.28+.43*ao+.19*n.y+.23*pores)*(.63+.33*wear.b)+.076*lit;
         float pulse=pow(saturate(.47+.53*sin(.524*_Time.y-.56*q.z+1.26*folds)),5);
         float veins=pow(saturate(.5+.5*sin(24*obj.y+9*folds+1.3*crypt)),11);
-        return (curl+half3(.081,.021,.093)*(bleach*.42+rim)+sharp*.21)*(.2+.8*shadow)
+        albedo=(curl+half3(.081,.021,.093)*(bleach*.42+rim)+sharp*.21)*(.2+.8*shadow)
             +half3(.71,.073,.024)*pulse*veins*(.31+.69*crypt)*smoothstep(.17,1.3,q.y);
+        return;
     }
     if((_Petrel.w==14 || _Petrel.w==14.25) && (id==3 || id==2 || id==11))
     {
@@ -585,13 +619,14 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         half edge=pow(1-saturate(dot(view,n)),3);
         half3 gloss=reflect(-view,n);
         half shimmer=pow(saturate(dot(gloss,keyDir)),64);
-        if(id==3)return half3(.003,.007,.011)+half3(.09,.27,.32)*edge+.35*shimmer+
-            half3(.013,.045,.062)*pow(saturate(gloss.y+.18),7);
+        if(id==3) { albedo=half3(.003,.007,.011)+half3(.09,.27,.32)*edge+.35*shimmer+
+            half3(.013,.045,.062)*pow(saturate(gloss.y+.18),7); return; }
         float thread=PetrelSalt(fabric*271);
         float salt=PetrelSalt(fabric*19);
         half3 oilskin=lerp(half3(.033,.082,.097),half3(.26,.35,.296),.56*salt+.33*thread);
         if(id==11)oilskin*=half3(.23,.22,.29);
-        return (.29+.29*ao+.19*n.y+.26*wear.b)*oilskin+.18*lit+.12*edge+.087*shimmer;
+        albedo=(.29+.29*ao+.19*n.y+.26*wear.b)*oilskin+.18*lit+.12*edge+.087*shimmer;
+        return;
     }
     if(_Petrel.w>9.5 && _Petrel.w<12.5)
     {
@@ -609,17 +644,27 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
             if(id==13)shale*=half3(1.24,.96,.81);
             if(id==8)shale=lerp(half3(.026,.182,.107),half3(.31,.42,.122),grain);
             float rust=smoothstep(.84,1.12,growth)*(.31+.69*grain);
-            return (shale+half3(.29,.126,.063)*rust)*light*(.64+.52*wear.b)+.24*lit+.04*rim;
+            albedo=(shale+half3(.29,.126,.063)*rust)*light*(.64+.52*wear.b)+.24*lit+.04*rim;
+            return;
         }
-        half3 stem=_Petrel.w==10?half3(.32,.019,.084):half3(.059,.066,.32);
-        half3 polyp=_Petrel.w==10?half3(1.13,.255,.087):half3(.015,.61,.56);
-        float height=saturate(obj.y*(_Petrel.w==10?.6:1.23)+.23*growth-.11);
+        // Keep the foot cool in the silt. New polyps spread colour from the
+        // tips down the branches with the same continuous scale as the mesh.
+        bool fan=_Petrel.w==10;
+        float stretch=length(TransformObjectToWorldDir(float3(1,0,0),false));
+        float scale=_Petrel.x>0?saturate(stretch*_Petrel.x):1;
+        float height=saturate((ws.y-_Petrel.y)*(fan?.61:1.15)/max(.14,scale)+.19*growth-.08);
+        half pigment=smoothstep(.25,.97,scale+.32*(height-.45));
+        half3 bark=lerp(half3(.078,.085,.091),half3(.38,.34,.247),saturate(height+.19*grain));
+        half3 stem=lerp(bark,fan?half3(.54,.035,.047):half3(.037,.132,.36),pigment);
+        half3 polyp=lerp(bark*1.14,fan?half3(1.46,.31,.094):half3(.015,.85,.615),pigment);
         float pore=smoothstep(.69,.81,PetrelSalt(uv*229))*saturate(1-length(fwidth(uv))*128);
         half3 living=lerp(stem,polyp,height);
-        if(id==10 || id==2)living=lerp(polyp,half3(1,.86,.57),.41+.38*grain);
+        if(id==10 || id==2)living=lerp(polyp,fan?half3(1.43,.77,.31):half3(.45,1,.77),
+            (.32+.41*grain)*(.26+.74*pigment));
         if(id==11)living=stem*.24;
         half shine=pow(saturate(dot(reflect(-view,n),keyDir)),26);
-        return living*(.69+.44*wear.b+.2*grain-.21*pore)*light+.12*shine+.089*lit+rim*polyp*.33;
+        albedo=living*(.69+.44*wear.b+.2*grain-.21*pore)*light+.12*shine+.089*lit+rim*polyp*.33;
+        return;
     }
     if(_Petrel.w>7.5 && _Petrel.w<12.5)
     {
@@ -649,7 +694,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
             mine+=half3(.23,.081,.027)*wear.b*smoothstep(.39,.74,PetrelSalt(obj.xy*16));
         }
         localGlow=(.27+base)*guide*pool*(.33+.71*ao);
-        return mine;
+        albedo=mine;
+        return;
     }
     if(_Petrel.w>3.5 && _Petrel.w<12.5)
     {
@@ -660,14 +706,16 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         if(_Petrel.w>6.5)
         {
             half3 fossil=lerp(half3(.33,.17,.06),half3(.94,.793,.51),.29+.63*grain);
-            return fossil*(.39+.55*ao+.23*n.y+.21*tooth)+.16*lit;
+            albedo=fossil*(.39+.55*ao+.23*n.y+.21*tooth)+.16*lit;
+            return;
         }
         half edge=pow(1-saturate(dot(n,view)),2);
         half3 glass=_Petrel.w<4.5?half3(.015,.41,.218):_Petrel.w<5.5?half3(.17,.59,.75):half3(.88,.24,.032);
         half3 r=reflect(-view,n);
         half glint=pow(saturate(dot(r,keyDir)),12);
         half3 haze=glass*(.68+.37*grain+.19*tooth+.38*n.y)+edge*half3(.21,.39,.47);
-        return haze*(.62+.39*ao)+glint*half3(.33,.32,.251)+half3(.14,.131,.098)*pow(tooth,4);
+        albedo=haze*(.62+.39*ao)+glint*half3(.33,.32,.251)+half3(.14,.131,.098)*pow(tooth,4);
+        return;
     }
 #endif
     if(_Petrel.w>2.5)q=TransformWorldToObject(ws)+float3(0,1,-2.3);
@@ -743,13 +791,15 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
             n=normalize(n+.087*half3(pores,PetrelSalt(plate*298)-.5,speckle-.5));
             half3 shine=reflect(-view,n);
             half glint=pow(saturate(dot(shine,keyDir)),39);
-            return rim*(.38+.4*ao+.27*n.y+.18*speckle)+.19*lit+.25*glint;
+            albedo=rim*(.38+.4*ao+.27*n.y+.18*speckle)+.19*lit+.25*glint;
+            return;
         }
         if(_Petrel.z<0 && (id==6 || id==2))
         {
             float stripe=PetrelSalt(local.xy*float2(28,2)+local.z*18);
             half3 leaf=lerp(half3(.021,.118,.063),half3(.39,.608,.156),stripe*.63+(id==6?.04:.32));
-            return leaf*(.46+.42*ao+.31*n.y)+.17*lit;
+            albedo=leaf*(.46+.42*ao+.31*n.y)+.17*lit;
+            return;
         }
         if(id==6)
         {
@@ -760,7 +810,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
             half3 cloth=_Petrel.x==2?half3(.753,.021,.017):half3(.84,.18,.024);
             result=cloth*(.51+.43*ao+.22*n.y)*thread+.12*lit;
         }
-        return result;
+        albedo=result;
+        return;
     }
     if(_Petrel.w>1.5)
     {
@@ -772,7 +823,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         float hot=(.058+.69*crest)*saturate(1.45-r*.64);
         result=lerp(result,result*half3(1.61,.81,.55)+half3(.082,.024,.003),mineral);
         localGlow+=half3(1.23,.192,.008)*hot*mineral*tide*(id==9?1.78:.74);
-        return result;
+        albedo=result;
+        return;
     }
     float3 lantern=float3(abs(q.x)-1.19,q.y-1.48,q.z-.13);
     float3 entrance=q-float3(-.97,1.89,-5.2);
@@ -782,5 +834,5 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
     float phase=dot(q,float3(6.1,3.1,5.3))+sin(q.y*13+_Time.y*.57)+sin(q.x*4.3+q.z*7.1);
     float caustic=pow(saturate(.5+.5*sin(phase+_Time.y*.71)),7);
     result+=half3(.033,.122,.138)*caustic*saturate(n.y+.24)*ao;
-    return result;
+    albedo=result;
 }

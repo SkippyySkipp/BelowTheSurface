@@ -31,7 +31,7 @@ namespace BelowTheSurface.Multiplayer
                     }
                 if(flowing) return;
                 tideCooldown[tide.id]=now+tides.Find(tide.id).cooldown;
-                if(tide.id==Passages.Spiral && OceanRenderer.Active)OceanRenderer.Active.eddy=default;
+                if(tide.id==Passages.Spiral && OceanRenderer.Active)OceanRenderer.Active.TrackEddy(default,null,now,now);
                 tide=default;
                 school.SetTide(default,null);
                 nextTide=now+tides.rest;
@@ -68,6 +68,19 @@ namespace BelowTheSurface.Multiplayer
 
         bool BeginTide(OceanEvents.Definition def,Diver lead,float now) => PlaceTide(def,lead,now,false);
 
+        // Keep unrelated finds out of the survey lanes. The padded footprint
+        // protects an entire orbit, including positions beyond the initial spawn.
+        bool OverDiveSite(Vector3 spot,float travel)
+        {
+            var site=Wreck;
+            if(site==null)return false;
+            float span=13+travel;
+            return (spot-site.origin).sqrMagnitude<span*span ||
+                site.reef is {revision:>0} reef && reef.UnderReef(spot,4.5f+travel) ||
+                site.gannet is {revision:>0} mine && mine.UnderTrack(spot,3+travel) ||
+                site.morrow is {revision:>0} cut && cut.Within(spot,3+travel);
+        }
+
         bool PlaceTide(OceanEvents.Definition def,Diver lead,float now,bool manual)
         {
             if(!NaturalPassage(def,lead))return false;
@@ -76,6 +89,7 @@ namespace BelowTheSurface.Multiplayer
             var catalog=BiomeCatalog.Current;
             var biome=catalog.At(sea-eye.position.y);
             if(!manual && !def.Eligible(biome.title,lead.Profile.Level) || tide.serial!=0 || !string.IsNullOrEmpty(migration.id)) return false;
+            if(!manual && def.nodes>0 && OverDiveSite(eye.position,1.5f))return false;
             float yaw=eye.eulerAngles.y+Random.Range(-45f,45f);
             var state=new OceanEvent{id=def.id,start=now,season=OceanRenderer.Active.Climate.season,seconds=def.duration,
                 band=System.Array.IndexOf(catalog.levels,biome),yaw=yaw,sites=new Vector3[def.nodes]};
@@ -112,6 +126,7 @@ namespace BelowTheSurface.Multiplayer
                     {
                         var p=state.center+Quaternion.Euler(0,yaw+137.5f*i+Random.Range(-36,36),0)*
                             Vector3.forward*Random.Range(2.4f,def.radius*(def.flow>0?.46f:.68f));
+                        if(OverDiveSite(p,def.flow>0?OceanEvent.DriftRadius:0))continue;
                         float ground=Seafloor.Height(p);
                         if(!float.IsFinite(ground)) continue;
                         p.y=def.flow>0 ? Mathf.Max(ground+.8f,p.y) : ground+.45f;
@@ -132,11 +147,7 @@ namespace BelowTheSurface.Multiplayer
             }
             state.serial=serial=serial%100000000+1;
             tide=state;
-            if(state.id==Passages.Spiral)
-            {
-                OceanRenderer.Active.eddy=state;
-                OceanRenderer.Active.eddySize=def.radius;
-            }
+            OceanRenderer.Active.TrackEddy(state,def,now,now);
             school.SetTide(tide,def);
             return true;
         }
@@ -186,7 +197,10 @@ namespace BelowTheSurface.Multiplayer
             var e=LocalTide;
             var def=tides.Find(e.id);
             if(school.Replica)
+            {
+                if(OceanRenderer.Active)OceanRenderer.Active.TrackEddy(e,def,TideClock,Time.time);
                 local.Motor.Current=e.Active(TideClock) ? TidePush(e,def,TideClock,local) : Vector3.zero;
+            }
             if(def==null || !e.Active(TideClock))
             {
                 if(tideArt!=null) { tideArt.Dispose(); tideArt=null; }
@@ -212,7 +226,8 @@ namespace BelowTheSurface.Multiplayer
             }
             if(Passages.Warned(e.id))
             {
-                local.Profile.TideReading=PassageAdvice(e,def,TideClock,delta,eye.forward);
+                local.Profile.TideReading=e.id==Passages.Spiral && local.Motor.Aboard?
+                    HullAdvice(e,def,TideClock,delta,local.Profile.Boat):PassageAdvice(e,def,TideClock,delta,eye.forward);
                 return;
             }
             float angle=Vector3.SignedAngle(Vector3.ProjectOnPlane(eye.forward,Vector3.up),

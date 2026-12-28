@@ -7,6 +7,23 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         float nextPlate;
+        // Use the same buffered clock as remote boats before the first weather
+        // update. A new connection may be hours into a winter voyage already.
+        internal static void ApplyVoyageClock(OceanRenderer sea,CoopState state,float buffered,bool first)
+        {
+            if(!sea || state==null)return;
+            if(first && float.IsFinite(buffered))sea.NetworkTimeOffset=buffered-Time.time;
+            sea.Front=state.front;
+            sea.ClimateOverrides=state.climate;
+            sea.packIce=WinterLead.Valid(state.packIce)?state.packIce:default;
+            sea.Breaches=state.breaches;
+            if(float.IsFinite(state.weatherStart))sea.WeatherStart=state.weatherStart;
+            sea.SolarFrozen=state.solarFrozen;
+            if(float.IsFinite(state.solarOffset))sea.SolarOffset=state.solarOffset;
+            sea.StormStrength=state.stormStrength>0 && float.IsFinite(state.stormStrength)?state.stormStrength:1;
+            sea.FloorSeed=state.floorSeed;
+            if(first)sea.CatchUpDeck();
+        }
         static bool HullNear(BoatPrefab boat,Vector3 center)
         {
             if(!boat || !boat.isActiveAndEnabled)return false;
@@ -35,6 +52,11 @@ namespace BelowTheSurface.Multiplayer
                 if(Vector3.ProjectOnPlane(m.View.position-center,Vector3.up).sqrMagnitude>22*22)continue;
                 if(initial || d.Health.IsDead || d.Profile.Learning || m.Pulling || m.Hooked || m.InGuardianAttack ||
                     m.Struggling || m.Carried || m.Carrying || m.LifeVest || d.Vitals.OxygenNormalized<.25f)return false;
+                // A reconnect or deck correction can put a head directly
+                // inside the surface sheet. A normal ascent stops 26 cm below.
+                var eye=m.View.position;
+                if(WinterLead.Edge(sea.packIce,eye)<0 && WaterHeightSampler.TrySample(eye,out var surface) &&
+                    eye.y>=surface.height-.08f)return false;
             }
             if(!initial)return true;
             for(int i=0;i<=16;i++)

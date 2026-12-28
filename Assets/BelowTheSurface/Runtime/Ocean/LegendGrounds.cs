@@ -144,6 +144,23 @@ namespace BelowTheSurface.Ocean
             float bed=Seafloor.Height(site);
             for(int i=0;i<12;i++)bed=Max(bed,Seafloor.Height(site+Radial(i*PI/6)*14));
             site.y=Min(level-6.5f,Max(site.y,bed+5));
+            // The Kraken swims 21 m above this shelf. A court on the same
+            // shelf has a sealed 20 m roof and taller solid towers. Keep the
+            // whole relic circuit in open water even before the palace streams.
+            if(hunt.kind==Legend.Kraken)
+            {
+                var sites=new System.Collections.Generic.List<Seafloor.Site>();
+                Seafloor.Nearby(sea,site,56,sites);
+                foreach(var ruin in sites)
+                {
+                    if(!MermaidCourt.IsCastle(ruin))continue;
+                    var delta=ruin.position-site;
+                    const float gap=MermaidCourt.Radius+11+2;
+                    if(delta.x*delta.x+delta.z*delta.z>gap*gap)continue;
+                    // 1.4 m low socket, 1.8 m capsule, 1.06 m downward grip and clearance.
+                    site.y=Min(level-6.5f,Max(site.y,ruin.position.y+MermaidCourt.Roof+4.75f));
+                }
+            }
             center=DeepWater.ClearStone(site,6f);
             float phase=((seed&255)*.023f+(int)hunt.kind*1.27f);
             for(int i=0;i<5;i++)

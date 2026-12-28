@@ -122,6 +122,10 @@ if ($gameplay) {
     Invoke-UnchartedCheck $work 'Screening' 'HousingCheck.Run' '-settleEditor -vault -screeningStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Kitchen' 'HousingCheck.Run' '-settleEditor -vault -kitchenStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Porch' 'HousingCheck.Run' '-settleEditor -vault -porchStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Cleanup' 'HousingCheck.Run' '-settleEditor -vault -cleanupStudy -reefVoyage' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Whirlpool' 'HousingCheck.Run' '-settleEditor -vault -whirlpoolStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Seasons' 'HousingCheck.Run' '-settleEditor -vault -seasonsStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Coral' 'HousingCheck.Run' '-settleEditor -vault -coralStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Dialogue' 'DialogueCheck.Run' '-quit' '^MERIDIAN PASS \d+'
     Copy-Item -LiteralPath "$PSScriptRoot/PETREL.md" -Destination "$work/Library/PetrelManifest.md"
     Invoke-UnchartedCheck $work 'Art' 'FoundryCheck.Run' '-quit' '^FOUNDRY DONE .*issues=0$'

@@ -21,6 +21,10 @@ foreach($row in $cases) {
     $seen[$row.Prefix]=$true
 }
 $endings=@{
+    Cleanup='PETREL PASS issues 0'
+    Whirlpool='PETREL PASS issues 0'
+    Seasons='PETREL PASS issues 0'
+    Coral='PETREL PASS issues 0'
     Porch='PETREL PASS issues 0'
     Kitchen='PETREL PASS issues 0'
     Exhibit='PETREL PASS issues 0'

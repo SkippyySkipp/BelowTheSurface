@@ -15,6 +15,15 @@ namespace BelowTheSurface.Multiplayer
             foreach(var b in berths.Values)if(b.litter is >=1 and <=3)mask|=1<<(b.litter-1);
             return mask;
         }
+        // A carried piece is reserved, never part of the recovered mask. A stale
+        // input from the old seat must not act on its next occupant's delivery.
+        void ReturnReefPiece(Berth b,HarpReef reef)
+        {
+            if(b==null || b.litter==0)return;
+            b.litter=0;
+            if(reef is {revision:>0})reef.revision++;
+            nextHarbor=0;
+        }
         static bool CanClean(Diver d)=>Diving(d) && !d.Motor.HaulingRam && !d.Motor.Carried &&
             !d.Motor.Carrying && !d.Profile.AtHarbor && !d.Profile.OverLimit && !d.Motor.InGuardianAttack &&
             !d.Motor.Struggling && !d.Motor.Pulling && !d.Motor.Hooked && !d.Profile.UsingVacuum;
@@ -57,7 +66,8 @@ namespace BelowTheSurface.Multiplayer
             var r=v?.reef;
             var b=peer.Harbor.card;
             int i=input.slot;
-            if(r==null || r.revision!=input.revision || (uint)i>6 || !peer.Harbor.arrived ||
+            if(r==null || !peers.TryGetValue(id,out var current) || current!=peer ||
+                r.revision!=input.revision || (uint)i>6 || !peer.Harbor.arrived ||
                 Time.unscaledTime<peer.NextDiveAction || ReefFocus(r,peer.Diver,b)!=i)return;
             peer.NextDiveAction=Time.unscaledTime+.36f;
             string message;
@@ -111,6 +121,7 @@ namespace BelowTheSurface.Multiplayer
                 reefCheck=Time.time+180;
                 bool Reserved(Vector3 p)
                 {
+                    if(dive.rescue is { } site && Vector3.ProjectOnPlane(site.spot-p,Vector3.up).sqrMagnitude<14*14)return true;
                     foreach(var who in peers.Values)
                     {
                         var b=who.Harbor.card;
@@ -122,7 +133,19 @@ namespace BelowTheSurface.Multiplayer
                 var site=HarpReef.Plot(v,Reserved);
                 if(site!=null && FaultClear(site)){v.reef=site;SaveCut();}
             }
-            if(v.reef is not {revision:>0} r)return;
+            // A loaded chart can replace the site without unloading the
+            // surrounding Petrel. Retire its colliders before making a new span.
+            if(reefView!=null && !reefView.Matches(v.seed,v.reef))
+            {
+                reefView.Release();
+                reefView=null;
+                if(host)foreach(var card in berths.Values)ReturnReefPiece(card,null);
+            }
+            if(v.reef is not {revision:>0} r)
+            {
+                if(host)school.VisitHarp(null);
+                return;
+            }
             bool near=!server && local!=null && (local.Body.position-r.origin).sqrMagnitude<4900;
             if(host)
             {
@@ -135,7 +158,7 @@ namespace BelowTheSurface.Multiplayer
                     near|=range<4900;
                     if(d.Health.IsDead || d.Profile.AtHarbor || range>625)
                     {
-                        if(b.litter!=0){b.litter=0;r.revision++;nextHarbor=0;}
+                        ReturnReefPiece(b,r);
                     }
                     if(!d.Profile.AtHarbor && !d.Health.IsDead && who.Harbor.arrived)sailing=true;
                 }
@@ -145,9 +168,10 @@ namespace BelowTheSurface.Multiplayer
                     if(change || Time.time>=reefStore){SaveCut();reefStore=Time.time+24;}
                 }
             }
+            if(host)school.VisitHarp(near?r:null);
             if(near && (reefView!=null || StartScenery(r.origin,16)))
             {
-                reefView??=new HarpView(transform,r);
+                reefView??=new HarpView(transform,r,v.seed);
                 reefView.Refresh(r,Gathered(),TideClock,server?null:local?.Motor.View);
             }
             else if(reefView!=null)reefView.Hide();
@@ -165,7 +189,13 @@ namespace BelowTheSurface.Multiplayer
             if(r.landed!=7)return "Harp Reef   ·   Waiting for the last delivery";
             for(int i=0;i<2;i++)
                 if(r.Stage(i)<3 && (r.tended&(1<<i))==0)return "Tend coral   ·   "+Bearing(eye,r.Target(i+4,TideClock));
-            return (r.Stage(1)<3 || r.Stage(0)<3?"Reef recovering":"River arch")+"   ·   "+Bearing(eye,r.Target(6,TideClock));
+            for(int i=0;i<2;i++)
+                if(r.Stage(i)<3)
+                    return (i==0?"Fan   ·   Pennants":"Flutes   ·   Butterflies")+"   ·   "+
+                        Mathf.CeilToInt(r.SecondsToMaturity(i))+" s to full growth   ·   "+Bearing(eye,r.Target(i+4,TideClock));
+            if(h.reefRead && h.reefSeed==v.seed)
+                return "Harp Reef   ·   Sunfins and skippers   ·   "+Bearing(eye,r.Target(5,TideClock));
+            return "River arch   ·   "+Bearing(eye,r.Target(6,TideClock));
         }
 
         sealed class HarpView
@@ -173,13 +203,20 @@ namespace BelowTheSurface.Multiplayer
             readonly Transform root,plug,bottle;
             readonly Transform[] nets=new Transform[2],beds=new Transform[2],rocks=new Transform[8];
             readonly Vector3[] rests=new Vector3[8];
+            readonly Vector3 basket;
+            int packed=-1;
             readonly int[] stages={-1,-1};
             readonly ParticleSystem silt;
             readonly Material sediment;
             bool open,warned;
             float fell=-100;
-            internal HarpView(Transform parent,HarpReef reef)
+            readonly int chart;
+            readonly Vector3 anchor,feet;
+            internal bool Matches(int seed,HarpReef reef)=>reef is {revision:>0} && chart==seed &&
+                anchor==reef.origin && feet==reef.footY;
+            internal HarpView(Transform parent,HarpReef reef,int seed)
             {
+                chart=seed;anchor=reef.origin;feet=reef.footY;
                 root=NewPart("Harp Reef",parent,Vector3.zero);
                 root.SetPositionAndRotation(reef.origin,Quaternion.identity);
                 var block=new MaterialPropertyBlock();
@@ -188,7 +225,15 @@ namespace BelowTheSurface.Multiplayer
                     foreach(var face in part.GetComponentsInChildren<MeshRenderer>())
                     {
                         face.GetPropertyBlock(block);
-                        block.SetVector("_Petrel",new Vector4(0,0,0,surface));
+                        // The two colonies scale uniformly from their authored foot.
+                        // Supply the original renderer scale once, before growth begins.
+                        var finish=new Vector4(0,0,0,surface);
+                        if(surface is 10 or 11)
+                        {
+                            finish.x=1f/Mathf.Max(.00001f,Mathf.Abs(face.transform.lossyScale.x));
+                            finish.y=part.position.y;
+                        }
+                        block.SetVector("_Petrel",finish);
                         face.SetPropertyBlock(block);
                     }
                 }
@@ -213,7 +258,8 @@ namespace BelowTheSurface.Multiplayer
                     Finish(beds[i],10+i);
                     nets[i]=FoundryPart("HarpSnag",root,foot+Vector3.up*.14f);
                 }
-                Finish(FoundryPart("HarpBasket",root,reef.Target(3,0)-reef.origin-Vector3.up*.7f),13);
+                basket=reef.Target(3,0)-reef.origin-Vector3.up*.7f;
+                Finish(FoundryPart("HarpBasket",root,basket),13);
                 SeabedApron.Harp(root,reef);
                 bottle=FoundryPart("HarpFlask",root,HarpReef.Float(0));
                 silt=NewPart("Silt",root,Vector3.up*.53f).gameObject.AddComponent<ParticleSystem>();
@@ -230,6 +276,27 @@ namespace BelowTheSurface.Multiplayer
                 sediment.SetFloat("_Silt",1);
                 silt.GetComponent<ParticleSystemRenderer>().sharedMaterial=sediment;
             }
+            // Reuse each loose prop. Rebuild the load from the three saved bits
+            // so a late arrival sees exactly the same hamper, in any delivery order.
+            void PackHarp(HarpReef r)
+            {
+                if(packed==r.landed)return;
+                packed=r.landed;
+                int layer=0;
+                for(int n=0;n<2;n++)
+                {
+                    bool stowed=(packed&(1<<n))!=0;
+                    var net=nets[n];
+                    net.localPosition=stowed?basket+Vector3.up*(.075f+.266f*layer):
+                        r.Target(n+4,0)-r.origin-Vector3.up*.31f;
+                    net.localRotation=Quaternion.Euler(0,stowed?(n==0?161:237):180,0);
+                    net.localScale=stowed?new Vector3(.425f+.043f*layer,.66f,.537f):Vector3.one;
+                    if(stowed)layer++;
+                }
+                if((packed&4)==0)return;
+                bottle.localPosition=basket+new Vector3(.077f,.28f+.264f*layer,-.065f);
+                bottle.localRotation=Quaternion.Euler(-16,156,-22);
+            }
             internal void Refresh(HarpReef r,int gathered,float t,Transform eye)
             {
                 if(!root.gameObject.activeSelf)root.gameObject.SetActive(true);
@@ -239,8 +306,9 @@ namespace BelowTheSurface.Multiplayer
                 {
                     open=r.fractured;
                     plug.gameObject.SetActive(!open);
-                    fell=close?t:-100;
-                    if(close)
+                    fell=close && open?t:-100;
+                    if(!open){warned=false;silt.Clear();}
+                    else if(close)
                     {
                         DiveAudio.Play("SurfThunder",.76f,r.origin);
                         silt.Emit(70);
@@ -264,12 +332,15 @@ namespace BelowTheSurface.Multiplayer
                     if(stages[i]<0)bed.localScale=Vector3.one*size;
                     stages[i]=stage;
                     if(bed.localScale.y!=size)bed.localScale=Vector3.one*Mathf.MoveTowards(bed.localScale.y,size,Time.deltaTime*.096f);
-                    bool net=((r.landed|gathered)&(1<<i))==0;
+                    int bit=1<<i;
+                    bool net=(r.landed&bit)!=0 || (gathered&bit)==0;
                     if(nets[i].gameObject.activeSelf!=net)nets[i].gameObject.SetActive(net);
                 }
-                bool drift=((r.landed|gathered)&4)==0;
-                if(bottle.gameObject.activeSelf!=drift)bottle.gameObject.SetActive(drift);
-                if(drift)
+                PackHarp(r);
+                bool stowed=(r.landed&4)!=0;
+                bool show=stowed || (gathered&4)==0;
+                if(bottle.gameObject.activeSelf!=show)bottle.gameObject.SetActive(show);
+                if(show && !stowed)
                 {
                     bottle.localPosition=HarpReef.Float(t);
                     bottle.localRotation=Quaternion.Euler(16*Mathf.Cos(t),59*t,64+16*Mathf.Sin(t));
