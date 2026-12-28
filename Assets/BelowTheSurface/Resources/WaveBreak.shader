@@ -12,6 +12,7 @@ Shader "BelowTheSurface/Wave Break"
             #pragma fragment Frag
             #pragma target 3.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../Shaders/MarineAir.hlsl"
 
             float4 _BreakOrigin[32], _BreakFlow[32], _BreakEdges[32];
             float4 _BreakImpact[32];
@@ -106,7 +107,7 @@ Shader "BelowTheSurface/Wave Break"
                 o.shape = half2(lip ? 1 : 0,mist ? 1 : 0);
                 half opacity = lip ? .84 : (mist ? .31 : .84);
                 half light = sqrt((.14+.86*_BTS_SurfaceLight.x)*(1-.46*_BTS_SurfaceLight.z));
-                float distanceFade = smoothstep(.55,2,-view.z)*(1-smoothstep(24,46,-view.z));
+                float distanceFade = smoothstep(.55,2,-view.z)*(1-smoothstep(24,46,-view.z))*MarineTransmission(view.z);
                 o.tint = half4(_Tint.rgb * light * (.8+.3*row),_Tint.a * opacity * fade *
                     distanceFade * saturate(width*3) * (1-_BTS_Underwater));
                 return o;

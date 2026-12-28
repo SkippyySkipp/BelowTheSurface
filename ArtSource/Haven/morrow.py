@@ -177,28 +177,86 @@ def socket():
         tube([q,q+v*.6+Y*.04,q+v+Y*.132],[.026,.021,.007],8,8)
 
 def camera():
-    # Bakelite shell and a cracked dome behind a protective cage.
+    # Rounded pressure shell, face seals, shutter and rewind. All axes use
+    # millimetre clearances. Recess the controls into metal rather than letting
+    # the two stems balance over a gap when seen from the deck.
     p=P(0,0)
-    for v in (-1,1):
-        beam(X*(-.176)+Z*v*.094,X*.176+Z*v*.094,.172,.042,11,True)
-        post(X*v*.157-Y*.093-Z*.114,.026,.228,9,True,14)
-    beam(-X*.193,X*.193,.152,.201,2,True)
+    def case(profile,w,h,radius,material,solid):
+        loops=[]
+        for y,inset in profile:
+            corners=[]
+            for j,(sx,sz) in enumerate(((1,1),(-1,1),(-1,-1),(1,-1))):
+                for i in range(7):
+                    a=(j+i/6)*pi/2
+                    corners.append(P(sx*(w-radius)+(radius-inset)*cos(a),y,
+                                     sz*(h-radius)+(radius-inset)*sin(a)))
+            loops.append(corners)
+        sweep(loops,material,solid,True)
+    case([(-.084,.014),(-.082,.007),(-.076,.002),(-.069,0),
+          (.058,0),(.074,.004),(.082,.013)],.195,.111,.043,2,True)
+    case([(-.089,.007),(-.087,.002),(-.081,0),(-.076,.003)],.191,.112,.041,11,True)
+    case([(.041,.004),(.044,0),(.053,0),(.056,.004)],.197,.113,.044,9,False)
     for k in (-1,1):
-        q=X*.131*k+Z*.133
-        post(q,.034,.03,9,False,22)
-        post(q+Z*.028,.029,.022,7,False,24)
-        for j in range(4):
-            lug(P(k*(.114+.018*(j%2)),-.089,(j//2*2-1)*.072),.007,9)
-    disc(p,[(-.163,.086),(-.138,.109),(-.065,.109)],11,32,True)
-    for j in range(4):rail(-Y*(.089+j*.021),.107,.008,7 if j%2 else 9,39)
-    disc(p,[(-.199,.021),(-.185,.059),(-.163,.091)],3,39)
-    rail(-.163*Y,.097,.008,7,37)
-    for j in range(3):
-        d=spoke(j*2.21)
-        tube([-Y*.199,d*.048-Y*.193,d*.089-Y*.17],[.0023,.0019,.0011],10,6)
-    q=X*.206
-    tube([q,q+X*.16+Y*.09,q+X*.191+Z*.18,q+X*.067+Z*.094,q+Z*.079],.011,1,8)
-    lug(-X*.151-Y*.105+Z*.053,.019,15)
+        railX=k*.164
+        tube([P(railX,-.078,-.101),P(railX,-.092,-.083),P(railX,-.097,-.06),
+              P(railX,-.097,.061),P(railX,-.09,.084),P(railX,-.078,.098)],
+             [.014,.022,.022,.022,.021,.014],9,16,True)
+        # Small leather ribs on the grips, recessed flathead fasteners.
+        for j in range(-3,4):
+            ring(P(railX,-.097,j*.014),.022,.0018,11,16)
+        for side in (-1,1):
+            q=P(railX,-.107,side*.074)
+            lug(q,.008,7)
+            beam(q-P(.005,.006,.002),q+P(.005,-.006,.002),.0018,.0018,11,False)
+        q=X*.122*k
+        tube([q+Z*z for z in (.098,.11,.115,.121,.124,.128)],
+             [.031,.034,.035,.032,.024,.023],11,24,True)
+        ring(q+Z*.117,.033,.002,7,24)
+        # A knurled collar and a smaller enamel shutter on the opposite side.
+        r=.032 if k<0 else .024
+        tube([q+Z*z for z in (.122,.126,.138,.144,.148)],
+             [r*.73,r,r,r*.92,r*.76],9,28)
+        for j in range(16):
+            t=q+P(cos(tau*j/16)*r,sin(tau*j/16)*r,.126)
+            post(t,.00145,.012,7,False,6)
+        post(q+Z*.145,r*.67,.006,11 if k<0 else 7,False,24)
+        post(P(.141*k,.003,-.122),.026,.018,11,True,18)
+    # Recessed front element, three eccentric fractures following the dome.
+    disc(p,[(-.166,.089),(-.141,.109),(-.077,.109),(-.071,.104)],11,40,True)
+    for j in range(4):rail(-Y*(.089+j*.021),.107,.006,7 if j%2 else 9,44)
+    disc(p,[(-.2,.009),(-.197,.033),(-.187,.059),(-.176,.074),(-.162,.091)],3,48)
+    rail(-.163*Y,.097,.008,7,44)
+    def fracture(points):
+        curve=[]
+        for x,z in points:
+            r=math.hypot(x,z)
+            for a,b,ya,yb in [(0,.033,.201,.198),(.033,.059,.198,.188),
+                              (.059,.074,.188,.177),(.074,.091,.177,.163)]:
+                if r<=b:
+                    curve.append(P(x,-ya+(ya-yb)*(r-a)/(b-a),z))
+                    break
+        assert len(curve)==len(points)
+        tube(curve,[.0017-.0012*j/(len(curve)-1) for j in range(len(curve))],10,6)
+    fracture([(.057,.067),(.05,.054),(.047,.037),(.037,.031),(.031,.011),
+              (.013,.003),(-.012,-.022),(-.025,-.027),(-.039,-.05)])
+    fracture([(.047,.037),(.062,.027),(.064,.013),(.079,.002)])
+    fracture([(.037,.031),(.014,.034),(-.007,.029),(-.014,.035),(-.029,.036)])
+    fracture([(.031,.011),(.033,-.014),(.026,-.023),(.027,-.032)])
+    # Flexible closed wrist cord around a bolted eye. The lower loop hangs
+    # below the ferrule and the two strands carry a short serving of twine.
+    eye=P(.196,.019,.028)
+    beam(eye-X*.015,eye+X*.016,.032,.046,9,False)
+    rail(eye+X*.022,.019,.0052,7,24)
+    q=eye+X*.035
+    path=[q+X*(.002+.127*sin(a)+.013*sin(3*a))+Y*(.039*sin(a*2)+.011*sin(4*a))
+          +Z*(.027*sin(a*2)-.071*sin(a)**3) for a in [pi*j/42 for j in range(43)]]
+    path[0]=q-P(.006,.014,0)
+    path[-1]=q+P(.001,.013,.002)
+    tube(path,.0064,1,10)
+    tube([path[-1],q+P(-.011,.016,0),q+P(-.013,0,0),q+P(-.011,-.016,0),path[0]],.0064,1,9)
+    for j in range(4):
+        tube([q+X*(.013+j*.004)+Y*.021*cos(tau*k/20)+Z*.013*sin(tau*k/20) for k in range(21)],.0023,9,7)
+    lug(-X*.139-Y*.095+Z*.052,.012,15)
 
 def build_morrow():
     if os.getenv('BTS_VAULT_OUT'):kit.out=Path(os.environ['BTS_VAULT_OUT'])
@@ -214,9 +272,10 @@ def build_morrow():
             assert len(m.uv_layers)==3 and m.color_attributes.get('Cove') is not None
             assert all(math.isfinite(v) for vert in m.vertices for v in vert.co)
     file=Path(__file__).resolve().with_name('Morrow.blend')
+    target=Path(os.environ.get('BTS_HAVEN_SOURCE',file.parent)).resolve()/file.name
     for image in bpy.data.images:
         if image.packed_file:
             image.unpack(method='REMOVE')
             image.filepath='//'+os.path.relpath(image.filepath,file.parent).replace('\\','/')
     bpy.context.preferences.filepaths.save_version=0
-    bpy.ops.wm.save_as_mainfile(filepath=str(file),compress=True,relative_remap=False)
+    bpy.ops.wm.save_as_mainfile(filepath=str(target),compress=True,relative_remap=False)

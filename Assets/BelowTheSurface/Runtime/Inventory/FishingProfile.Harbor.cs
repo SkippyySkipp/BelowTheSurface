@@ -63,6 +63,12 @@ namespace BelowTheSurface.Inventory
         public int spratBest,bellBest,swimBest;
         public bool sawMidnight,trackMine,trackReef,reefRead;
         public int reefSeed,morrowRecords,watches;
+        public int recoveredFilm; // Gannet and Petrel. The original Morrow puzzle keeps its own three bits.
+        internal int LostFrames=>Bits(recoveredFilm&3)+((morrowRecords&4)!=0?1:0);
+        internal string CameraHint=>(recoveredFilm&2)==0?"A lens glints on the Petrel deck, right of the three dials.":
+            (recoveredFilm&1)==0?"Follow the gold diamonds. Check the rail just before the ore cart.":
+            (morrowRecords&4)==0?"At Morrow, look for a lens wedged behind the last moving rib.":
+            "Open J → Clues. Compare the brass helmets in all three exposures.";
         public bool trackMorrow;
         public bool coil,longCoil,fineCoil;
         public const int FullBattery=90;
@@ -156,7 +162,7 @@ namespace BelowTheSurface.Inventory
         }
         public static readonly string[] titles={"Diver","Storm Chaser","Guardian Slayer","Treasure Hunter","Marine Biologist","The Untouchable","Golden Hook","King of the Deep","Ocean Legend","Regatta Champion","Keeper of the Signal"};
         public static readonly string[] fleetNames={"Clipper","Corsair","Survey","Icebow","Nautilus"};
-        public static readonly string[] styleNames={"Copper lighthouse","Hibiscus gardens","Lantern pier","Reef annex","Captain's table","Pearl figurehead"};
+        public static readonly string[] styleNames={"Copper lighthouse","Hibiscus gardens","Lantern pier","Lagoon filtration","Captain's table","Pearl figurehead"};
         public static readonly int[] costs={4500,1800,2600,12500,4200,9500,22000,42000,65000,93000,140000};
         public int Progress(int id,int count,int catalog)=>id switch
         {

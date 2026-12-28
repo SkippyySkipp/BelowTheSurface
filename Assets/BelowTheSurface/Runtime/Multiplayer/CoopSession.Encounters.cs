@@ -643,6 +643,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if(prompt==null && HitchHint(pressed) is string snag)return snag;
             if(prompt==null && PortPrompt(pressed) is string quayNote)return quayNote;
+            if(prompt==null && FilmPrompt(pressed) is string negative)return negative;
             if(prompt==null && MinePrompt(pressed) is string minePrompt)return minePrompt;
             if(prompt==null && FloatsHint(pressed) is string probeHint)return probeHint;
             if(prompt==null && VaultPrompt(pressed) is string vaultPrompt)return vaultPrompt;

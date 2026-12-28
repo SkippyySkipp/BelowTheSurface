@@ -298,9 +298,27 @@ public partial class HousingCheck
         // The study jumps 17 hulls in one frame. Give the largest vessel open water.
         vessel.transform.position+=vessel.transform.forward*70;
         Physics.SyncTransforms();
+        var lights=vessel.GetComponent<BoatLighting>();
+        var viewer=(Transform)Get(lights,"viewer");
+        var testEye=new GameObject("Deck electrical study").transform;
+        testEye.position=vessel.transform.position+Vector3.up*2;
+        Set(lights,"viewer",testEye);
+        bool switched=vessel.Storage.deckLit;
+        int rigs=0;
         for(int tier=1;tier<=18;tier++)
         {
             if(tier>1)Check(vessel.TryUpgradeHull(tier),"live refit "+tier);
+            vessel.Storage.deckLit=true;
+            Call(lights,"LateUpdate");
+            var glow=(MeshRenderer)Get(lights,"glow");
+            if(glow)
+            {
+                rigs++;
+                Check(glow.enabled && glow.GetComponent<MeshFilter>().sharedMesh.vertexCount>=4,"deck halo on "+tier);
+                vessel.Storage.deckLit=false;
+                Call(lights,"LateUpdate");
+                Check(!glow.enabled,"deck halo off "+tier);
+            }
             vessel.HarborPaint(0,1000);
             foreach(var r in new[]{source,source.transform.parent.Find("Tidefin_LOD1").GetComponent<MeshRenderer>(),
                 source.transform.parent.Find("Tidefin_LOD2").GetComponent<MeshRenderer>()})
@@ -317,6 +335,37 @@ public partial class HousingCheck
         }
         foreach(var shader in new[]{stock.shader,Resources.Load<Shader>("Fleet/PrintPlate")})
             Check(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),"valid shader "+shader.name);
+        Check(rigs==11,"eleven equipped hulls across 18 live refits");
+        int fittedBefore=vessel.Storage.propellers;
+        vessel.Storage.propellers=2;
+        Check(vessel.Installed==2,"paired stern drives supported");
+        Call(vessel,"FitDrives",2);
+        var rotors=(Transform[])Get(vessel,"screws");
+        var fixedMount=rotors[0].parent.Find("Mount");
+        var fixedPose=fixedMount.localRotation;
+        foreach(var part in new[]{rotors[0],fixedMount})
+        {
+            var mesh=part.GetComponent<MeshFilter>().sharedMesh;
+            Check(mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.TexCoord0) &&
+                  mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent),"machining coordinates "+part.name);
+            var finishes=part.GetComponent<MeshRenderer>().sharedMaterials;
+            Check(finishes.Any(m=>m.GetFloat("_Drive")>.5f) &&
+                finishes.All(m=>m.shader.isSupported && !ShaderUtil.ShaderHasError(m.shader)),"machined finish "+part.name);
+        }
+        VaultFrame("Drive",rotors[0].TransformPoint(-.75f,.22f,-1.61f),rotors[0].position,42);
+        var left=rotors[0].localRotation;
+        var right=rotors[1].localRotation;
+        Set(vessel,"spin",.41f);
+        Call(vessel,"LateUpdate");
+        var da=(Quaternion.Inverse(left)*rotors[0].localRotation)*Vector3.right;
+        var db=(Quaternion.Inverse(right)*rotors[1].localRotation)*Vector3.right;
+        Check(Mathf.Abs(da.y)>.0001f && Mathf.Abs(da.y+db.y)<.0001f && fixedMount.localRotation==fixedPose,
+            "opposed blade rotation with stationary duct");
+        vessel.Storage.propellers=fittedBefore;
+        Call(vessel,"FitDrives",vessel.Installed);
+        vessel.Storage.deckLit=switched;
+        Set(lights,"viewer",viewer);
+        Destroy(testEye.gameObject);
         Debug.Log("PAINT completed 23 hull renders and 5 shop pages, issues "+failures);
         void Proof(RenderTexture view,string file)
         {

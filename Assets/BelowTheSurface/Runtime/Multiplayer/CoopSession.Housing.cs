@@ -167,9 +167,7 @@ namespace BelowTheSurface.Multiplayer
             var reach=Quaternion.Inverse(DeskRotation)*(hand-plan.Desk);
             var edge=new Vector2(Mathf.Max(0,Mathf.Abs(reach.x)-.96f),Mathf.Max(0,reach.z-.45f));
             bool atDesk=Mathf.Abs(reach.y)<.83f && reach.z>-.48f && edge.sqrMagnitude<1.47f*1.47f;
-            // The west annex shares the corner. Let the player turn between the
-            // glass and the book without stepping away from either one.
-            if(atDesk && (plan.tier!=1 || plan.tanks.Length==1))return -1;
+            if(atDesk)return -1;
             for(int j=0;j<plan.tanks.Length;j++)
             {
                 var tank=plan.tanks[j];
@@ -180,14 +178,9 @@ namespace BelowTheSurface.Multiplayer
                     : delta.x*tank.Centre.x<0 || Mathf.Abs(delta.z)>tank.Size.z*.5f+.18f))continue;
                 var towardGlass=tank.Bounds.ClosestPoint(hand)-hand;
                 if(towardGlass.sqrMagnitude>=2.18f*2.18f)continue;
-                if(atDesk)
-                {
-                    var look=Quaternion.Inverse(b.Rotation)*local.Motor.View.forward;
-                    if(Vector3.Dot(look,(plan.Desk-hand).normalized)>=Vector3.Dot(look,towardGlass.normalized))return -1;
-                }
                 return j+1;
             }
-            return atDesk?-1:0;
+            return 0;
         }
         Island StageResidence(Berth b,HousePlan plan)
         {
@@ -216,6 +209,7 @@ namespace BelowTheSurface.Multiplayer
                 lod.RecalculateBounds();
                 var skirt=Haven("Skirt",a.root,new Vector3(0,-2.67f,(plan.back-6)*.5f));
                 skirt.localScale=new Vector3(plan.width*.115f,Mathf.Max(4,b.coast.y-Seafloor.Height(b.coast)),(plan.back+7)*.058f);
+                if(!server)PierFootings.Approach(a.root,plan.width);
                 DressRear(a);
                 var hull=NewPart("Rooms",a.root,Vector3.zero);
                 foreach(var box in plan.blocks)

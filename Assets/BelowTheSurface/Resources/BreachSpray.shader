@@ -14,6 +14,7 @@ Shader "BelowTheSurface/BreachSpray"
             #pragma multi_compile_instancing
             #pragma target 3.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../Shaders/MarineAir.hlsl"
             float4 _BTS_SurfaceLight, _PelagicWeather;
             struct Particle { float3 p:POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct V {float4 clip:SV_POSITION;float2 uv:TEXCOORD0;float fade:TEXCOORD1;};
@@ -32,7 +33,7 @@ Shader "BelowTheSurface/BreachSpray"
                                     length(TransformObjectToWorldDir(float3(0,1,0),false)));
                 o.clip=TransformWorldToHClip(center+side*p.p.x*width.x+rise*p.p.y*width.y);
                 o.uv=p.p.xy;
-                o.fade=exp2(-view.z*view.z*(.000044+.0015*_PelagicWeather.z));
+                o.fade=exp2(-view.z*view.z*(max(.000044,_BTS_WeatherAir.w)));
                 return o;
             }
             half4 Frag(V i):SV_Target

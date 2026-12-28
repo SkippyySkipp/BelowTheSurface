@@ -10,6 +10,8 @@ namespace BelowTheSurface.Multiplayer
         {
             internal readonly Vector3 origin;
             readonly Transform root,hinge,handle,latch,plan;
+            readonly LostCamera camera;
+            internal bool HasCamera=>camera.Visible;
             readonly Transform[] dials=new Transform[3];
             readonly MeshRenderer[] trim;
             readonly Material lens,foam;
@@ -28,7 +30,7 @@ namespace BelowTheSurface.Multiplayer
                 void Part(string name,Transform on,Vector3 at,bool solid=false)=>
                     Haven("MarineVault"+name,on,at,1,solid);
                 Part("Grotto",root,TideVault.Center,true);
-                Part("Ribs",root,Vector3.zero,true);
+                var deck=Haven("MarineVaultRibs",root,Vector3.zero,1,true);
                 Part("Drum",root,Vector3.zero,true);
                 hinge=NewPart("Port hinge",root,new Vector3(-.688f,1.02f,-.06f));
                 var door=NewPart("Escutcheon",hinge,new Vector3(.688f,0,.06f));
@@ -57,6 +59,7 @@ namespace BelowTheSurface.Multiplayer
                 }
                 trim=System.Array.FindAll(renderers,
                     r=>r.name.EndsWith("Trim",System.StringComparison.Ordinal));
+                camera=new LostCamera(root,PetrelLens,new Vector3(-9,-155,4),deck,new Vector3(1.19f,1.48f,.13f));
                 SeabedApron.Petrel(root);
                 var surface=GameObject.CreatePrimitive(PrimitiveType.Quad);
                 surface.name="Meniscus";
@@ -112,9 +115,10 @@ namespace BelowTheSurface.Multiplayer
                 latch.localPosition=new Vector3(Mathf.SmoothStep(0,-.126f,(stroke-.27f)/.31f),0,-.017f);
                 hinge.localRotation=Quaternion.Euler(0,Mathf.SmoothStep(0,103,(stroke-.56f)/1.21f),0);
             }
-            internal void Refresh(TideVault v,bool claimed,Transform eye)
+            internal void Refresh(TideVault v,bool claimed,Transform eye,int film)
             {
                 if(!root.gameObject.activeSelf)root.gameObject.SetActive(true);
+                camera.Refresh(eye,(film&2)!=0,Time.time);
                 bool detail=eye && (eye.position-origin).sqrMagnitude<(close?784:625);
                 if(detail!=close)
                 {

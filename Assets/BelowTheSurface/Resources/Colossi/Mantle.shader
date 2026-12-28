@@ -25,6 +25,7 @@ Shader "BelowTheSurface/Mantle"
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/MarineAir.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shaders/WaterColumn.hlsl"
             TEXTURE2D(_MainTex); SAMPLER(sampler_MainTex);
@@ -102,7 +103,7 @@ Shader "BelowTheSurface/Mantle"
                 }
                 if(_BTS_WaterColumn.w>.5)
                     result=SubmergedSurface(i.ws,n,paint,result,emission);
-                else result=lerp(unity_FogColor.rgb,result,exp2(-optical*optical));
+                else result=lerp(unity_FogColor.rgb,result,min(exp2(-optical*optical),MarineTransmission(dist)));
                 return half4(result,alpha);
             }
             ENDHLSL

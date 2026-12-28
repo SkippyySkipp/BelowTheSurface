@@ -4,10 +4,13 @@
 
 Use the same build on both machines. Let the host start a new cooperative slot, invite the other player, then try the following together.
 
-1. Open the locker beside the desk. Inspect the suit and hinges from both sides. Compare it with the timber, teal upholstery and lamp light in the lodge. Try it again after installing the west tank.
+1. Open the locker beside the desk. Inspect the suit and hinges from both sides. Compare it with the timber, teal upholstery and lamp light in the lodge. Install **Lagoon filtration** and try it again. Both window bays should stay open, with a clear path around the settee. The rear tank now has room for 18 fish.
 2. At the pier, open **K → Shipwright → Paint shop**. Preview a finish on a small and a large hull. One welcome Keelmark pays for a roll. Choose a case, confirm the roll, then open **My finishes** and equip it. Have the guest verify the captain’s paint survives a hull change. Rejoin and check that the guest’s own collection is unchanged. [Odds, storage and pricing](KEELMARKS.md) describe the offline setup. Checkout is disabled.
 3. At Gannet Cut, approach the rails from outside and dive through to the west exit. Compare the sand along the cart route, the rock above the beams and the light inside the mine. At Morrow, swim through both ends of the arch with the lamp on and off. Check for a lip that catches a fin, an exposed edge, floating vegetation or red collision errors.
 4. After a successful crossing, go home and open **K → Shipwright → Voyages**. Choose **Retire**, then **Lend**. The other player can try a three-gate replica. Use **Space** to start or pause, **A/D** to steer, **F** to slow and **R** to retry. Press **E** at the finish to record a separate entry. The captain keeps the boat and can recall the route.
+5. On a copy of an upgraded Dock Lodge save, open the fish collection. Confirm that the rear Lagoon lists the former side-tank fish. Retrieve one, put it back, then visit each other’s lodge and rejoin. Compare the names, lengths, markings and replica tags. The other homes retain their separate tanks.
+6. Walk onto a work pier at dusk and look at the flared glass, brass rims, wire ribs and eye above the cap. Switch the Tidefin’s deck light off and on, then take a larger vessel into rain. A nearby boat should remain readable. Watch the cabin windows and the stern of a departing boat disappear with the hull as the storm closes in. Check again after diving and resurfacing.
+7. Swim under the landing, the work pier and a bridge. Look up at the supports and follow them into the rock. From the first bridge, look for a broken mast, swim toward it and look underneath the cracked hull. The narrow crest of a sloping reef should catch the keel. Check a small pier, upgrade the boat and look again. Approach the stern after fitting two drives. The outer rings should stay still as the blades turn in opposite directions.
 
 ## A first dive for Jimmy and Austin
 
@@ -68,6 +71,12 @@ Use **K → Decor → Restore** inside the house. Review which salvage part the 
 - Under **K → Ocean events → Almanac**, check your four seasonal stamps, Rust scale and Pale crown. A fish from a regional shoal records the season when the event began. **Decor → Orders** also awards a seal for meeting the seasonal pairing on a valid delivery. A normal order always remains available on the same terms.
 - Red tide stains the sea orange. Only the rust shoal pays the extra 40%. The pale crown appears in calm Blood Moon water. Look for the highest swimmer. Leave a whirlpool by swimming outward across its foam. Follow the escape text. Both the thick blue winter plate and its air openings can be seen from below. Use a hole or the long gap to surface. Thin ice elsewhere still breaks apart.
 - Select **K → Uncharted Waters → Harp Reef → Track** at sea. Aim and press **E** over each snag and the drifting flask. Stow each piece separately in the pot with the blue lamp. Stay within 25 m of the arch while carrying. Tend the two colonies. When the tremor starts move at least 6 m clear of the arch. It opens for everyone. Watch the colonies grow during the voyage, then inspect the far side of the arch for a field note.
+
+## The Last Photograph
+
+Look for a cracked dive camera beside the last ore cart at Gannet Cut and another by the safe in the Petrel wreck. Get close, aim at the glass, then use **E**. The third camera is in Morrow Cut. Each diver can recover each frame once. Try collecting them in a different order from your partner.
+
+Open **J → Clues** and select a photograph to inspect it. Look for evidence of the same suit in frames 08, 12 and 17. They should appear in frame order even after quitting and rejoining. Check **K → Uncharted Waters** for a lead on a missing photograph.
 
 ## Morrow Cut
 

@@ -29,18 +29,11 @@ def binding(p,r,count=4,thick=.029):
 def lantern(p,size=1):
     # Centred on the burner. Flared, faceted glazing between two rolled caps.
     lanterns.append((*p,size))
-    def form(rows,c):
-        tube([p+Z*h*size for h,w in rows],[w*size for h,w in rows],c,8)
-    form([(-.31,.05),(-.245,.093),(-.21,.177),(-.166,.174)],11)
-    form([(-.197,.186),(-.169,.186)],7)
-    form([(-.169,.143),(.146,.175)],15)
-    form([(.134,.194),(.164,.197),(.239,.086),(.275,.074)],11)
-    form([(.145,.206),(.164,.202)],7)
-    form([(.237,.094),(.26,.094)],7)
-    for j in range(6):
-        d=direction(j,6)
-        tube([p+size*(d*.15-Z*.17),p+size*(d*.182+Z*.15)],.012*size,11,5)
-    hoop(p+Z*.309*size,X*.055*size,Z*.06*size,.014*size,11,10)
+    from saltglass_lamp import saltglass
+    def turn(o,rows,c):
+        tube([o+Z*h for h,w in rows],[w for h,w in rows],c,8)
+    def rod(a,b,r,c,n):tube([a,b],r,c,n)
+    saltglass(p,size,X,Y,Z,turn,rod,hoop,11,7,15)
 
 def bracket(p,size=1,side=0):
     arm=(X*side-Y).normalized()

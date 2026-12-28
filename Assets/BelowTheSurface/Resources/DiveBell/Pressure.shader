@@ -6,6 +6,7 @@ Shader "BelowTheSurface/Nautilus"
         _BaseMap ("Fleet colours", 2D) = "white" {}
         [Normal] _BumpMap ("Fleet relief", 2D) = "bump" {}
         _Paint ("Hull finish", Float) = 0
+        _Drive ("Machined housing", Float) = 0
         _Timber ("Planking", Float) = 0
         _Metal ("Polished metal", Float) = 0
         _Monitor ("Instrument glass", Float) = 0
@@ -33,7 +34,7 @@ Shader "BelowTheSurface/Nautilus"
                 float _Paint, _Timber, _Metal, _Pane, _Power, _House, _Monitor, _Bulb;
                 float4 _BaseColor;
                 float _Weave, _Glow, _Zip, _Pack, _Water, _Write, _Loss, _Wash;
-                float _Grade, _Line;
+                float _Grade, _Line, _Drive;
             CBUFFER_END
             float3 Fold(float3 p)
             {
@@ -136,6 +137,19 @@ Shader "BelowTheSurface/Nautilus"
                     float brushing=sin(localUV.y*346+sin(53*localUV.x+29*localUV.y));
                     base*=1+.065*brushing*_Metal*visibility;
                     polish=lerp(.21,.8,_Metal)*(1-.62*_Weave)*saturate(brush);
+                }
+                if (_Drive>.5)
+                {
+                    // Follow the blade sweep and the turned profile on the hub.
+                    // Filter out tool marks before rotation turns them into sparkle.
+                    float2 uv=v.tex;
+                    float groove=uv.x*61+.29*sin(uv.y*12.56637+uv.x*24);
+                    float fade=1-smoothstep(.14,.45,fwidth(groove));
+                    float cut=sin(groove*6.283185)*fade;
+                    float3 along=v.tangent.xyz-dot(v.tangent.xyz,n)*n;
+                    n=normalize(n+.041*cut*along);
+                    base*=.94+.034*cut+.049*cos(uv.x*23+sin(uv.y*6.283185));
+                    polish=lerp(.26,.57,_Metal)+.042*cut;
                 }
                 n *= dot(n,eye)<0 ? -1 : 1;
                 float rim = pow(1-saturate(dot(n,eye)),3);

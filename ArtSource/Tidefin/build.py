@@ -18,6 +18,9 @@ scene.unit_settings.scale_length=1
 bpy.context.preferences.filepaths.save_version=0
 X,Y,Z=V((1,0,0)),V((0,1,0)),V((0,0,1))
 def atlas(section,u,v):
+    # Reserved coordinates on the emissive submesh. Cabin windows and
+    # navigation lamps keep their regular colour chips to the right.
+    if section=='wick':return (.125+.25*u,.83+.12*v)
     if isinstance(section,int):
         i=section
         return ((1044+256*(i%4)+216*u)/2048,(1364+176*(i//4)+136*v)/2048)
@@ -383,6 +386,26 @@ def assemble(level):
     return obs
 
 
+def deck_lamp(p,size,draws):
+    # Keep the same mounting points, packed trim and separate emissive submesh
+    # at all three viewing distances. Reserve the original random samples so
+    # fitting a new cage never re-rolls the grain on the rest of a ship.
+    folder=str(here.parent/'Haven')
+    if folder not in sys.path:sys.path.insert(0,folder)
+    from saltglass_lamp import saltglass
+    state=random.getstate()
+    def turn(o,rows,c):
+        old=part
+        if c==glow:
+            group('Lantern glass')
+            rings=[[o+Z*h+r*(X*cos(j*pi/4)+Y*sin(j*pi/4)) for j in range(8)] for h,r in rows]
+            sweep(rings,'wick',offset=0,wrap=True)
+        else:lathe(o,rows,c,8)
+        group(old)
+    saltglass(V(p),size,X,Y,Z,turn,rod,loop,iron,gold,glow)
+    random.setstate(state)
+    for _ in range(draws):random.random()
+
 def lantern():
     group('03 • Lamp tree | blackened iron and brass')
     beam((0,-2.723,.84),(0,-2.771,1.936),.151,.167,'oak',.024,Y)
@@ -403,24 +426,7 @@ def lantern():
     else:
         group('03b • Swing bracket')
         rod((0,-3.24,1.51),(0,-3.24,1.72),.018,iron,5)
-    p=V((0,-3.242,1.041))
-    n=6
-    lathe(p,[(0,.078),(.018,.138),(.057,.148),(.075,.136)],iron,n)
-    lathe(p,[(.033,.15),(.052,.15)],gold,n)
-    lathe(p,[(.348,.189),(.389,.189),(.492,.08),(.506,.08)],steel,n)
-    lathe(p,[(.352,.191),(.37,.191)],bronze,n)
-    lathe(p,[(.49,.091),(.523,.091)],iron,n)
-    if not lod:
-        lathe(p,[(-.049,.039),(-.025,.07),(.003,.07)],bronze,n)
-        for j in range(6):
-            a=pi/6+j*pi/3
-            d=V((cos(a),sin(a),0))
-            studs(p+d*.166+Z*.368,d,.014,gold)
-    for k in range(n):
-        d=V((cos(k*pi/3),sin(k*pi/3),0))
-        rod(p+Z*.061+d*.126,p+Z*.361+d*.16,.019,iron,5)
-    group('Lantern glass')
-    lathe(p,[(.062,.126),(.359,.16)],glow,n)
+    deck_lamp((0,-3.242,1.278),.95,12 if lod else 19)
     # Cant the jib to starboard so the post doesn't hide the light from the helm.
     for key in ['03b • Swing bracket','Lantern glass']:
         batch=parts[key]

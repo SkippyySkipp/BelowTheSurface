@@ -6,7 +6,7 @@ Use the room or the biome as the reference. Take a player-height screenshot befo
 
 Look first at the harbor desk, couch and woven compass rug in the starter lodge. Use the desk's honey-colored edges and the darker timber of the beams to separate a door from its frame. Repeat the upholstery's teal in small recessed panels. Reserve the brightest gold for a handle, latch or compass point the diver should notice. A dry indoor fitting needs much less verdigris than an object raised from the wreck. Check the grain direction on each board, brass response from a grazing view, rolled edges, bevel width and light in the joints.
 
-Find a structural reason for each piece of furniture to stand where it does. Check the sill, nearest post, baseboard and floor. A locker should rest against a backing, leave clearance to turn at the desk, and open without trapping the player. Repeat after installing the west tank and after moving into a larger home. Inspect the floor shadow, the open cabinet and the view back toward the front door.
+Find a structural reason for each piece of furniture to stand where it does. Check the sill, nearest post, baseboard and floor. A locker should rest against a backing, leave clearance to turn at the desk, and open without trapping the player. Repeat after installing lagoon filtration and after moving into a larger home. Inspect the floor shadow, the open cabinet and the view back toward the front door.
 
 ## At sea
 
@@ -21,6 +21,24 @@ Keep the inner approach to the Petrel open. Use the lamp on the left as the foca
 Keep the central vent under the active plume. The other throats should have dark interiors. Let the outer shelf fracture along the bed. A plant needs a visible attachment, a dark foot and room for the small gill fans. Aim for groups at different heights with open sand between them. Avoid a ring of equally spaced luminous tips. Rebuild **Soundings.blend** with **--soundings** using the two output variables below. The linked texture paths are relative to the source directory.
 
 On the blocked shelf test seed, inspect the boulders at (-21.09, -7.43, 38.92) from (-17.65, -6.33, 35.42) at 52 degrees vertical FOV. From the spring, also look from each quarter turn at an elevation of 3.2 m and a distance of 6.5 m. A clear route should remain between the spring and nearby arches. The [biome source notes](../Biomes/README.md) explain the near-rock exports for all eight habitats.
+
+## The window bays and the light on the pier
+
+Keep the two long window bays in the Dock Lodge clear. The coral cabinet beside the desk is a separate detail. The rear lagoon carries the extra swimmers after the filtration upgrade. Leave room to walk around the settee and look over the water from both sides. Use the same lens from behind the seat to inspect both walls.
+
+Use **saltglass_lamp.py** for warm lanterns. The foot touches the timber. The six stays meet the rolled rims, the lifting eye meets the hanger and the glass widens toward the cap. The work pier keeps the coiled rope around each post. Rebuild the post with **harbor.py -- --lamps** in Blender with both **BTS_VAULT_OUT** and **BTS_HAVEN_SOURCE** set to the review folder. Compare the single edited model and the preserved Harbor source before promoting them. Preserve separate running lights and readable puzzle signals.
+
+**Tidefin/build.py** maps the wick to a reserved strip of the glass mesh, with pane height along U and the eight faces along V. The turned glass and the shader use the same profile as the lodge. Run **ArtSource/Fleet/deck_lamps.py -- DeckLamps.json** in Blender after exporting the hulls. It reads the actual pane centres in the editable models, checks all three distances, and converts to hull space. Review that table before copying it into **Resources/Fleet**. Test with the deck switch in both states. A full set of glows uses a single draw per active rig.
+
+Swim underneath the landing before accepting the lodge. At local (4.3, −5.4, −19.7), aim toward (1.4, −5.28, −12.3) with 66 degrees of vertical field of view. Follow the piles to the ground. Their splices should meet the old timber, and the nearest stone should carry the same weathering as the seabed. Use the lamp review folders with **harbor.py -- --skirt**. The editable rock in Harbor.blend has been aligned to the shipped collider. Compare all 1,648 triangles before replacing the FBX. The outer ledges are a separate visible mesh. Keep the original solid intact.
+
+The trial pier uses timber and iron from the fleet sheet. Piles meet the existing posts in veranda.py and residences.py, with narrow sleeves at the join. Changing the post spacing in Blender also requires checking **PierFootings.cs**. Inspect each landing from the water and below. If a rail upright sits beside a deck upright, one ferrule should cover both. Under the bridge, use the diver's view to check the rock supports under the tower, broken keel and low islets. The reef under the stern follows the ship's heading. Its highest spurs catch the keel and its stepped flanks widen below the broken ribs. Use **shoal.py -- review-folder** in Blender for the editable KeelReef source and FBX. Coordinates run from zero at the keel to below −1 at the toe. The game samples the depth under the crest and eight shoulder points. The same stone, scaled to the individual footprints, carries the tower key and low outcrops. These supports add no invisible collision.
+
+Use **harbor.py -- --key** with the same staging directory for the lighthouse island. Compare all TideKey vertices above −0.37 m to keep the upper ledge, ferns and tower seat unchanged. Below that plane the basalt narrows around the reef. In each competitive channel check the full rotated footprint of the underwater model against the hull lane and bridge. Apply any scale correction below the waterline so that the deck, mast, islet crown and actual shore seed are preserved.
+
+At the stern, check separately that the housing stays still and the two shafts turn opposite ways. **Fleet/propeller.py** wraps independent grain coordinates around the pitched blades, shaft, duct and struts. Follow the pitch across the return seam. Check at full speed for shimmer and inspect the hubs in the shadow below the hull.
+
+Use **harbor.py -- --morrow** for the three cracked cameras. Recheck the strap against its seat and the lens against the body on the cart and by the safe. Use **-printNegatives** only on an isolated housing test copy. The images are staged in the game with an authored diver pose. The journal never reads a player's personal photo album.
 
 ## Light and motion
 

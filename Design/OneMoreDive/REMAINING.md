@@ -4,7 +4,7 @@ This is the internal playtest list for Austin and Jimmy. It contains spoilers. T
 
 ## Work shared by all phases
 
-- **Visual review.** Check each prop, creature, building, interaction, menu and terrain family from the player’s camera. Compare the same shot before and after. Correct awkward silhouettes, floating pieces, obvious repeats, clearance, material scale, bevels, normals, contact shadows, fog and light spill. Exercise different seeds, graphics settings, distances, day, night and storms. Review moving parts in motion.
+- **Visual review.** Check each prop, creature, building, interaction, menu and terrain family from the player’s camera. Compare the same shot before and after. Check switched lamps and running lights on passing ships, from a second deck and after surfacing in rain, mist and snow. Correct awkward silhouettes, floating pieces, obvious repeats, clearance, material scale, bevels, normals, contact shadows, fog and light spill. Exercise different seeds, graphics settings, distances, day, night and storms. Review moving parts in motion.
 - **Player experience.** Complete the feature from ordinary progression. Check discovery, requirements, controls, prompts, success, failure, cancellation, replay and return. Include solo, host, visitor and observer when supported. Review HUD scales, keyboard and controller focus, subtitles, reduced effects, directional audio and horror settings. Record gaps against the original brief.
 - **Saves.** Compare a fresh Story slot, an upgraded old save copy, Cooperative, Competitive and supported older modes. Check crash recovery, migration, duplicate claims, ownership transfers and a cold restart. Keep slot deletion separate from permanent collections. Check backup and restore on a different PC.
 - **Multiplayer.** Test on two computers and separate Steam accounts. Repeat important routes with the roles reversed, six divers and independent boats. Check invitations, delayed packets, jitter, loss, simultaneous actions, late joins, players leaving during a claim or rescue, reconnect and server compatibility. Local loopback covers part of this work.
@@ -50,7 +50,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **28 · House Pets** — Check interaction and keyboard focus on remote client.
 - **29 · Harbor Restaurant** — Complete a full counter service with two cooks. Check the timer, displayed estimate and the stock left after delivery.
 - **30 · Harbor Restoration** — Verify all building stages at other tiers.
-- **31 · Personal Diving Locker** — Inspect every suit and locker door on the guest screen across the four home plans.
+- **31 · Personal Diving Locker** — Inspect locker clearance in each home. Reopen an upgraded Dock Lodge on two PCs and verify the rear lagoon, clear window bays and all 18 specimens.
 - **32 · Weather Station** — Check client drift, admin overrides and ice visibility.
 - **73 · Aquarium Fish Breeding** — Verify breeding and a single keeper collection with two Steam accounts, including a reconnect.
 - **74 · Dynamic Fish Economy** — Retest with two Steam accounts.
@@ -82,7 +82,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **53 · The Doppelgänger Boat** — Check the remaining hull silhouettes with a live crew in fog and changing light.
 - **54 · The Collector** — Watch a natural pickup and nest return with a guest. Check the recovery timer when the original owner leaves.
 - **55 · The Watching Reef** — Check the fourth pupil at different screen sizes and lighting settings.
-- **56 · The Last Photograph** — Extend the single photograph to several discoverable camera sites. Check clue readability and reveal order.
+- **56 · The Last Photograph** — Have two Steam players recover Gannet 08, Petrel 12 and Morrow 17 in different orders. Check personal saves, legibility and the final reveal after rejoining.
 
 ### F · Crew activities (15)
 

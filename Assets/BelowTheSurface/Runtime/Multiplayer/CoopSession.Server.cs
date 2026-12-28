@@ -425,6 +425,7 @@ namespace BelowTheSurface.Multiplayer
                 case "skyHelm": SteerAirship(id,peer,input); break;
                 case "hitch": HandleHitch(id,peer,input); break;
                 case "readPearl": ReadPearl(id,peer,input); break;
+                case "film": RecoverFilm(id,peer,input); break;
                 case "morrow": StudyMorrow(id,peer,input); break;
                 case "harp": WorkReef(id,peer,input); break;
                 case "curio": CollectCurio(id,peer,input); break;

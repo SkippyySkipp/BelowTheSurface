@@ -143,7 +143,7 @@ def outfit(f):
                 beam((w*s,y-d,h),(w*s,y+d,h),.136,.072,m)
         f.tiles(0,y,2.172,w+.255,d+.278,.277)
         for s in sides:
-            q=V((s*(w+.11),front-.17,1.616))
+            q=V((s*(w+.175),front-.256,1.616))
             f.lantern(q,.537)
             rod(q+Z*.266,q+Z*.602,.034,gold,8)
     def paddle_steamer():
@@ -251,12 +251,19 @@ def outfit(f):
                     taper(quad(p-X*k*.273-Z*.197,p+X*k*.227,p+X*k*.321+Y*s*.143+Z*.401),.137,.097,gold,Y)
                     paper(p-Z*.418,.82)
         def paper(o,size):
-            lit(lathe,o,[(z*size,r*size) for z,r in [(-.261,.105),(-.16,.214),(0,.25),(.16,.214),(.261,.105)]],paint,12)
-            for z in (-.271,.271):collar(o+Z*z*size,Z,.131*size,gold,.076*size,10)
+            # Keep the lacquer tassels, hanger and their old attachment points.
+            f.b.deck_lamp(o,size,3)
             rod(o+Z*.26*size,o+Z*.551*size,.019,copper,6)
             for i in range(3):rod(o+X*.037*(i-1)-Z*.251*size,o+X*.052*(i-1)-Z*.518*size,.022,red,5)
         for s in sides:
-            for k in sides:paper(V((s*w,y+k*d,1.746)),.943)
+            for k in sides:
+                # A bracket outboard of each carved pillar keeps the glass
+                # clear of both the window frame and the saloon pair.
+                q=V((s*(w+.312),y+k*(d-.367),1.746))
+                paper(q,.943)
+                state=f.random.getstate()
+                rod(q-X*s*.337+Z*.392,q+X*s*.041+Z*.392,.032,gold,8)
+                f.random.setstate(state)
         box((0,y,2.741),w*1.477,d*1.442,1.135,paint,.078)
         for s in sides:
             for j in range(4):

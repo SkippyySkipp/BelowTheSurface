@@ -26,6 +26,7 @@ Shader "BelowTheSurface/Legends"
             #pragma fragment frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../Shaders/MarineAir.hlsl"
             #include "../Shaders/WaterColumn.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float4 _Swim,_Socket,_Bone;
@@ -370,7 +371,7 @@ Shader "BelowTheSurface/Legends"
                 }
                 color+=paint*glow*flare;
                 float optical=dist*min(unity_FogParams.x*.69,lerp(.076,.044,saturate(glow)));
-                if(_Preview<.5)color=lerp(unity_FogColor.rgb,color,exp2(-optical*optical)*(_Species>=10?_Life:1.0));
+                if(_Preview<.5)color=lerp(unity_FogColor.rgb,color,min(exp2(-optical*optical),MarineTransmission(dist))*(_Species>=10?_Life:1.0));
                 return half4(color,1);
             }
             ENDHLSL

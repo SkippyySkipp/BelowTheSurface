@@ -25,6 +25,18 @@ def key():
         if p.y< -1.17:continue
         fern(p+Z*.958,R(.47,.76))
 
+    # Seat the lower ends in the sloped reef, not on a flat hanging disc.
+    # The top stays level for the existing tower socket and garden layout.
+    for part in (kit.body,kit.detail):
+        for p in part.v:
+            if p.z>=-.37:continue
+            u=min(1,(-p.z-.37)/3.46)
+            a=math.atan2(p.y,p.x)
+            radius=1-(.755+.079*sin(a*4.0)+.057*sin(a*7.0))*u
+            p.x*=radius
+            p.y*=radius
+            p.z-=u*(.32+.316*cos(a*3.0)+.237*sin(a*9.0))
+
 def palm():
     palm_tree(P(0,0,-.119),5.74,1.49)
     for k in range(4):fern(direction(k,4)*.449,.71)

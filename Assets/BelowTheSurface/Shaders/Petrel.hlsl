@@ -540,7 +540,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half 
         return (curl+half3(.081,.021,.093)*(bleach*.42+rim)+sharp*.21)*(.2+.8*shadow)
             +half3(.71,.073,.024)*pulse*veins*(.31+.69*crypt)*smoothstep(.17,1.3,q.y);
     }
-    if(_Petrel.w==14 && (id==3 || id==2 || id==11))
+    if((_Petrel.w==14 || _Petrel.w==14.25) && (id==3 || id==2 || id==11))
     {
         half3 wear=CastWear(ws,n);
         float3 obj=TransformWorldToObject(ws);

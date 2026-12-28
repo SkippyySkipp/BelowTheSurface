@@ -123,7 +123,7 @@ public sealed class PassagePair : MonoBehaviour
     float limit;
     bool stagePoses;
     DivePlot sharedWreck;
-    bool springStop,tankStop;
+    bool springStop,tankStop,filmStop;
     Vector3 supply;
     static void AtTap(BoatTestPlayer body,Vector3 site,float side)
     {
@@ -181,11 +181,19 @@ public sealed class PassagePair : MonoBehaviour
             Debug.LogError("PAIR TIMEOUT "+Stage+" "+phase+" "+DiveDisplay.SessionError);
             limit=0;EditorApplication.Exit(4);return;
         }
-        if(springStop || tankStop)
+        if(filmStop || springStop || tankStop)
         {
             var guestBody=skipper?visitor:(BoatTestPlayer)Get(Get(s,"local"),"Motor");
             if(!guestBody)return;
-            if(springStop)
+            if(filmStop)
+            {
+                var point=Wreck.origin+CoopSession.PetrelLens;
+                var offset=new Vector3(-.606f,.757f,-1.082f);
+                guestBody.RestoreLook(Quaternion.LookRotation(new Vector3(-offset.x,0,-offset.z)),
+                    Mathf.Asin(offset.y/offset.magnitude)*Mathf.Rad2Deg);
+                Pose(guestBody,point+offset,point);
+            }
+            else if(springStop)
             {
                 var vent=Wreck.survey.spring;
                 Pose(guestBody,vent+new Vector3(0,1.84f,-2.86f),vent+Vector3.up);
@@ -633,6 +641,13 @@ public sealed class PassagePair : MonoBehaviour
                 var patient=visitor.GetComponent<PlayerHealth>();
                 var breathing=visitor.GetComponent<PlayerVitals>();
                 var captainAir=skipper.GetComponent<PlayerVitals>();
+                Step("visitor recovers the Petrel camera");
+                Check(record.recoveredFilm==0 && book.recoveredFilm==0,"separate fresh film rolls");
+                filmStop=true;
+                Update();visitor.CorrectOwner();
+                while(record.recoveredFilm==0 && peers.Contains(id))yield return null;
+                Check(record.recoveredFilm==2 && book.recoveredFilm==0,"guest keeps Frame 12, captain still has a camera");
+                filmStop=false;
                 Step("healing across the spring boundary");
                 Check(v.survey.heater && record.springVisit==0,"unclaimed geothermal shelf");
                 patient.ApplyNetworkState(70);
@@ -1190,6 +1205,17 @@ public sealed class PassagePair : MonoBehaviour
             while(Mine.Course.favorite==0)yield return null;
             Check(Mine.Course.favorite==code && Mine.Course.Star(1)==0,"single favorite after duplicate");
             sharedWreck=null;
+            Step("guest aims at the cracked camera");
+            filmStop=true;
+            Update();
+            yield return new WaitForSecondsRealtime(.91f);
+            while(Call(s,"FilmPrompt",false)==null)yield return null;
+            Check(Mine.recoveredFilm==0,"fresh camera still in place");
+            Call(s,"FilmPrompt",true);
+            Call(s,"Send",new CoopInput{type="film",revision=Wreck.seed,slot=2});
+            while(Mine.recoveredFilm==0)yield return null;
+            Check(Mine.recoveredFilm==2 && Captain().book.recoveredFilm==0,"replica received only its own picture");
+            filmStop=false;
             Step("checking the spring allowance on the replica");
             var body=(BoatTestPlayer)Get(Get(s,"local"),"Motor");
             var patient=body.GetComponent<PlayerHealth>();

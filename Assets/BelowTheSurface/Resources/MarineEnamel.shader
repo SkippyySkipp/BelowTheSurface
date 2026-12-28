@@ -12,6 +12,7 @@ Shader "BelowTheSurface/MarineEnamel"
             #pragma multi_compile_instancing
             #pragma target 3.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../Shaders/MarineAir.hlsl"
             #include "../Shaders/WaterColumn.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             float4 _Flight; // angle, wrist, tuck, tail
@@ -82,7 +83,7 @@ Shader "BelowTheSurface/MarineEnamel"
                 float d=distance(i.ws,_WorldSpaceCameraPos);
                 float fog=_BTS_Underwater>.5?min(.185,unity_FogParams.x*.83):.004+.039*_PelagicWeather.z;
                 float3 mist=_BTS_Underwater>.5?unity_FogColor.rgb:_BTS_SkyTint;
-                return half4(lerp(mist,lit,exp2(-fog*fog*d*d)),1);
+                return half4(lerp(mist,lit,exp2(-max(fog*fog,_BTS_WeatherAir.w)*d*d)),1);
             }
             ENDHLSL
         }

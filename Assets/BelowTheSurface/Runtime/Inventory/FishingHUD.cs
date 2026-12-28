@@ -77,18 +77,40 @@ namespace BelowTheSurface.Inventory
         private bool showingSites, showingGiants, showingHunts, showingClues;
         private readonly List<(string site, string name, string text)> evidence=new();
         private int totalClues;
-        private UI.Image frame17;
-        private bool darkroom;
+        private UI.Image exposure;
+        private int darkroom=-1;
+        const int MineFrame=5, WreckFrame=6, CutFrame=2;
+        int LooseFilm=>ArchiveBook.recoveredFilm&3;
+        int FrameCount=>ArchiveBook.LostFrames;
+        bool CanInspect(int id)=>id switch
+        {
+            MineFrame=>(LooseFilm&1)!=0, WreckFrame=>(LooseFilm&2)!=0,
+            CutFrame=>(CutEvidence&4)!=0, _=>false
+        };
+        static Texture2D PlateImage(int id)=>Resources.Load<Texture2D>(id switch
+        {
+            MineFrame=>"Haven/Gannet08", WreckFrame=>"Haven/Petrel12",
+            CutFrame=>"Haven/Morrow17", _=>"LastSignal/LetterColor"
+        });
+        void InspectPlate(int id)
+        {
+            darkroom=CanInspect(id)?id:-1;
+            Refresh();
+        }
         int CutEvidence=>(profile.marketReplica??profile.Harbor).morrowRecords&7;
         HarborLog ArchiveBook=>profile.marketReplica??profile.Harbor;
         bool HasRelief=>ArchiveBook.rubbings!=0;
-        int CutCount=>HarborLog.Bits(CutEvidence)+(HasRelief?1:0)+(ArchiveBook.sounding==127?1:0);
+        int CutCount=>HarborLog.Bits(CutEvidence)+HarborLog.Bits(LooseFilm)+(HasRelief?1:0)+(ArchiveBook.sounding==127?1:0);
         int PlateAt(int index)
         {
             if(index<0)return -1;
+            // Show the exposures together, in film order even on a reverse dive.
+            if(CanInspect(MineFrame) && index--==0)return MineFrame;
+            if(CanInspect(WreckFrame) && index--==0)return WreckFrame;
+            if(CanInspect(CutFrame) && index--==0)return CutFrame;
             if(ArchiveBook.sounding==127 && index--==0)return 4;
             if(HasRelief && index--==0)return 3;
-            for(int n=2;n>=0;n--)if((CutEvidence&(1<<n))!=0 && index--==0)return n;
+            for(int n=1;n>=0;n--)if((CutEvidence&(1<<n))!=0 && index--==0)return n;
             return -1;
         }
         private System.Action<int> replayStory;
@@ -283,7 +305,7 @@ namespace BelowTheSurface.Inventory
                     showingSites = index == 2;
                     showingGiants = index == 3;
                     showingHunts = index == 4;
-                    darkroom=false;
+                    darkroom=-1;
                     showingClues = index == 5;
                     showingMap = index == 6;
                     caughtOnly = index == 1;
@@ -298,13 +320,13 @@ namespace BelowTheSurface.Inventory
             chart=new TreasureChart();
             items.parent.Add(chart);
             chart.RegisterCallback<UI.ClickEvent>(_=>CycleCharts());
-            frame17=new UI.Image{scaleMode=ScaleMode.ScaleToFit};
-            frame17.style.height=340;
-            frame17.style.marginLeft=12;
-            frame17.style.marginRight=12;
-            frame17.RegisterCallback<UI.ClickEvent>(_=>{darkroom=false;Refresh();});
-            items.parent.Add(frame17);
-            Visible(frame17,false);
+            exposure=new UI.Image{scaleMode=ScaleMode.ScaleToFit};
+            exposure.style.height=340;
+            exposure.style.marginLeft=12;
+            exposure.style.marginRight=12;
+            exposure.RegisterCallback<UI.ClickEvent>(_=>InspectPlate(-1));
+            items.parent.Add(exposure);
+            Visible(exposure,false);
             Visible(chart,false);
             listings = new StationRow[rows.Length];
             for (int i = 0; i < listings.Length; i++)
@@ -315,7 +337,7 @@ namespace BelowTheSurface.Inventory
                     if (!market)
                     {
                         int entry=page*listings.Length+row;
-                        if(showingClues && PlateAt(entry)==2){darkroom=true;Refresh();return;}
+                        if(showingClues && CanInspect(PlateAt(entry))){InspectPlate(PlateAt(entry));return;}
                         int log=storyTiers.Count-1-entry+CutCount;
                         if(showingClues && (uint)log<storyTiers.Count)replayStory?.Invoke(storyTiers[log]);
                         return;
@@ -1244,7 +1266,7 @@ namespace BelowTheSurface.Inventory
             if (inventory.IsOpen) inventory.SetOpen(false);
             Open = true;
             market = sell;
-            darkroom=false;
+            darkroom=-1;
             if (!sell) profile.GuideRequest(FishingProfile.Lesson.Journal);
             else if (profile.Focus == FishingProfile.Station.Gear) profile.GuideRequest(FishingProfile.Lesson.Gear);
             inventory.MenuOpen = true;
@@ -1395,7 +1417,7 @@ namespace BelowTheSurface.Inventory
         private void Refresh()
         {
             Visible(chart,false);
-            Visible(frame17,false);
+            Visible(exposure,false);
             Visible(Find<UI.Button>("drives"),ShopOpen && deck && page!=DrivePage);
             if (!market) { if (Open) RefreshJournal(); return; }
             shownRevision = StorageRevision;
@@ -1625,18 +1647,26 @@ namespace BelowTheSurface.Inventory
             {
                 int cut=CutCount;
                 Caption("left-key").text="CLUES FOUND";
-                Caption("left-value").text=$"{evidence.Count-storyTiers.Count+cut} / {totalClues+(cut>0?3:0)}";
-                if(darkroom && (CutEvidence&4)!=0)
+                int archiveTotal=(CutEvidence!=0 || LooseFilm!=0?5:0)+(HasRelief?1:0)+(ArchiveBook.sounding==127?1:0);
+                Caption("left-value").text=$"{evidence.Count-storyTiers.Count+cut} / {totalClues+archiveTotal}";
+                if(CanInspect(darkroom))
                 {
                     ShowPage(0,"");
                     Visible(Caption("nothing"),false);
-                    frame17.image=Resources.Load<Texture2D>("Haven/Morrow17");
-                    Visible(frame17,true);
-                    note.text="Morrow   /   Frame 17   ·   Count the eyes inside the first arch. Press the image to return.";
+                    exposure.image=PlateImage(darkroom);
+                    Visible(exposure,true);
+                    note.text=(darkroom switch
+                    {
+                        MineFrame=>"Gannet   /   08   ·   Follow the diamond lamps to the last cart.",
+                        WreckFrame=>"Petrel   /   12   ·   What drew the diver’s gaze above the wheel?",
+                        _=>"Morrow   /   17   ·   Count the eyes inside the first arch."
+                    })+" Press the image to return.";
                     return;
                 }
                 ShowPage(evidence.Count+cut,"Drop the anchor. Use the radio. Dive to the signal.");
-                note.text=HasRelief?"Oriel   ·   Read in rising pearl order.":cut>0?"Morrow Cut   ·   "+HarborLog.Bits(CutEvidence)+" of 3 recovered":"Follow the signal. Find both clues.";
+                note.text=FrameCount==3?"Three cameras. One suit. Who moved it from the safe to the cave?":
+                    FrameCount!=0?$"The last photograph   ·   {FrameCount} of 3   ·   Check Uncharted Waters for the next lens.":
+                    HasRelief?"Oriel   ·   Read in rising pearl order.":CutEvidence!=0?"Morrow Cut   ·   "+HarborLog.Bits(CutEvidence)+" of 3 recovered":"Follow the signal. Find both clues.";
                 for(int i=0;i<listings.Length;i++)
                 {
                     int index=evidence.Count-1-page*listings.Length-i+cut;
@@ -1654,12 +1684,19 @@ namespace BelowTheSurface.Inventory
                             row.icon.image=Resources.Load<Texture2D>("LastSignal/LetterColor");
                             continue;
                         }
-                        string title=plate switch {2=>"Frame 17",1=>"Shared pulse",_=>"Cuff label"};
-                        string text=plate switch {2=>"A final exposure from inside the cut.",1=>"Three eyes closed at once. A flash came from the far rib.",_=>"Inspection complete. No air line fitted."};
-                        row.Set(null,title,text,"Morrow",plate==2?"Inspect":"",plate==2);
-                        Visible(row.action,plate==2);
+                        var (title,text,site)=plate switch
+                        {
+                            MineFrame=>("Frame 08","The cart was still loaded when the flash went off.","Gannet"),
+                            WreckFrame=>("Frame 12","Someone sat beside the locked hatch.","Petrel"),
+                            CutFrame=>("Frame 17","A final exposure from inside the cut.","Morrow"),
+                            1=>("Shared pulse","Three eyes closed at once. A flash came from the far rib.","Morrow"),
+                            _=>("Cuff label","Inspection complete. No air line fitted.","Morrow")
+                        };
+                        bool inspect=CanInspect(plate);
+                        row.Set(null,title,text,site,inspect?"Inspect":"",inspect);
+                        Visible(row.action,inspect);
                         row.icon.tintColor=Color.white;
-                        row.icon.image=Resources.Load<Texture2D>(plate==2?"Haven/Morrow17":"LastSignal/LetterColor");
+                        row.icon.image=PlateImage(plate);
                         continue;
                     }
                     var clue=evidence[index];

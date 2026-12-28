@@ -17,6 +17,7 @@ Shader "Haven/PloverLight"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/MarineAir.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float4 _Tint;
             float _SeaFoam;
@@ -53,13 +54,13 @@ Shader "Haven/PloverLight"
                     float edge=saturate(1-3.37*d+.43*(lace-.87));
                     float mass=smoothstep(.14,.95,edge*(.13+birth)*lace);
                     float beads=smoothstep(.81,1.51,lace)*saturate(1-2*d);
-                    return half4(_Tint.rgb,(mass+.57*beads)*_Tint.a*(1-smoothstep(27,74,i.range)));
+                    return half4(_Tint.rgb,(mass+.57*beads)*_Tint.a*(1-smoothstep(27,74,i.range))*MarineTransmission(i.range));
                 }
                 float u=abs(2*i.uv.y-1);
                 float shaft=.16*pow(saturate(1-u),1.7)+.71*exp(-73*u*u);
                 float mote=sin(i.uv.x*113-_Time.y*1.8)*sin(i.uv.x*59+_Time.y*.55);
                 float mist=1-smoothstep(10,68,i.range);
-                return half4(_Tint.rgb,shaft*(.91+.19*mote)*mist*_Tint.w);
+                return half4(_Tint.rgb,shaft*(.91+.19*mote)*mist*_Tint.w*MarineTransmission(i.range));
             }
             ENDHLSL
         }

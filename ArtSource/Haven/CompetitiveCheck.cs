@@ -105,9 +105,8 @@ public partial class HousingCheck
         foreach(int slot in new[]{3,5,4,2})Join(slot+1,slot,slot==2?4:slot==3?3:1);
         Refresh();
         Check(Bridges()==5 && art.Count==6 && b.coast==origin,"six occupied houses, five bridges, no relocation");
-        for(int n=1;n<6;n++)
+        void CheckPassage(Transform channel,string label)
         {
-            var channel=((Transform)Get(art[n],"bridge")).Find("Channel "+(n-1));
             var bounds=channel.GetComponentsInChildren<Renderer>().Select(r=>r.bounds);
             float width=0,clearance=float.PositiveInfinity;
             foreach(var box in bounds)
@@ -118,7 +117,24 @@ public partial class HousingCheck
                 clearance=Mathf.Min(clearance,Mathf.Abs(center.z)-box.extents.x);
             }
             Check(width<12 && width>2 && clearance>1.86f,
-                $"channel {n} water clear to hulls {37-width:F2} m and walkway axis {clearance:F2} m");
+                $"{label} water clear to hulls {37-width:F2} m and walkway axis {clearance:F2} m");
+        }
+        // Exercise different island scales and bearings regardless of which
+        // five gaps appeared on this visit. Leave the actual row untouched.
+        for(int sample=0;sample<32;sample++)
+        {
+            int seed=unchecked(84761+sample*168139),gap=sample%5;
+            var bay=new GameObject("Sounding").transform;
+            bay.SetPositionAndRotation(bridge.position,bridge.rotation);
+            Call(session,"DressChannel",bay,seed,gap,first.localPosition.x);
+            CheckPassage(bay.Find("Channel "+gap),"seed "+seed);
+            bay.gameObject.SetActive(false);
+            Destroy(bay.gameObject);
+        }
+        for(int n=1;n<6;n++)
+        {
+            var channel=((Transform)Get(art[n],"bridge")).Find("Channel "+(n-1));
+            CheckPassage(channel,"channel "+n);
             Check(cards[n+1].shoreSeed==b.shoreSeed,"shared voyage scenery seed "+n);
         }
         Frame("Row",new Vector3(185,29,-214),new Vector3(185,5,-4),60,2304,1296);

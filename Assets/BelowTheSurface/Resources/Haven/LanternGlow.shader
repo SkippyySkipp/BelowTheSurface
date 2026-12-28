@@ -13,6 +13,7 @@ Shader "BelowTheSurface/Lantern Glow"
             #pragma fragment Frag
             #pragma multi_compile_fog
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/MarineAir.hlsl"
             struct Varyings { float4 clip:SV_POSITION; half2 uv:TEXCOORD0; half fade:TEXCOORD1; };
             Varyings Vert(float3 p:POSITION,float3 extent:TEXCOORD0)
             {
@@ -23,7 +24,7 @@ Shader "BelowTheSurface/Lantern Glow"
                 eye.z+=extent.z*.227;
                 o.clip=mul(UNITY_MATRIX_P,float4(eye,1));
                 o.uv=extent.xy;
-                o.fade=smoothstep(.3,1.32,d)*(1-smoothstep(30,75,d));
+                o.fade=smoothstep(.3,1.32,d)*(1-smoothstep(30,75,d))*MarineTransmission(d);
                 return o;
             }
             half4 Frag(Varyings i):SV_Target

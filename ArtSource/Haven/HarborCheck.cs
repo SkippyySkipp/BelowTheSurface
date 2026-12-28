@@ -685,7 +685,7 @@ public class HarborCheck:MonoBehaviour
             "lamp bake survived import");
         var island=((IDictionary)Get(session,"homesArt"))[1];
         var display=(IList)Get(island,"fish");
-        Check(display.Count==18,"all three banks populated");
+        Check(display.Count==18 && h.Count(1)==18 && h.Plan.tanks.Length==1,"rear lagoon fully populated");
         var lodge=(Transform)Get(island,"root");
         var desk=lodge.Find("Harbor desk");
         // The keepsake tray and the service seal have their own materials.
@@ -703,23 +703,25 @@ public class HarborCheck:MonoBehaviour
                 && hit.collider.name=="GallerySolid","curved settee on side "+side);
             Check(!Physics.CheckCapsule(home.World(new Vector3(2.98f*side,.65f,-.58f)),
                 home.World(new Vector3(2.98f*side,1.58f,-.58f)),.36f,BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore),
-                "open side aisle by upgraded aquarium "+side);
+                "open side aisle at window "+side);
         }
         var swim=typeof(CoopSession).GetMethod("SwimTank",BindingFlags.Static|BindingFlags.NonPublic);
         bool withinGlass=true;
         for(int sample=0;sample<24;sample++)
         {
             swim.Invoke(null,new object[]{island,sample*1.25f});
-            for(int j=6;j<display.Count;j++)
+            for(int j=0;j<display.Count;j++)
             {
                 var fish=(Transform)Get(display[j],"Item1");
                 var length=(float)Get(display[j],"Item3");
                 var point=fish.localPosition;
-                withinGlass &= Mathf.Abs(point.z-.21f)+length*.5f<=3.155f*.86f &&
-                    Mathf.Abs(point.x-(j<12?-4.91f:4.91f))<=1.155f;
+                var tank=h.Plan.tanks[0];
+                var delta=point-tank.Centre;
+                var margin=tank.Size*.5f-Vector3.one*length*.5f;
+                withinGlass &= Mathf.Abs(delta.x)<=margin.x && Mathf.Abs(delta.y)<=margin.y && Mathf.Abs(delta.z)<=margin.z;
             }
         }
-        Check(withinGlass,"all twelve annex swimmers stay in the two side tanks over a full cycle");
+        Check(withinGlass,"eighteen swimmers stay inside rear lagoon over a full cycle");
         var target=(Transform)Get(display[0],"Item1");
         var lens=new GameObject("QA sightline").transform;
         lens.position=home.World(Vector3.up*1.8f+Vector3.forward*2.4f);

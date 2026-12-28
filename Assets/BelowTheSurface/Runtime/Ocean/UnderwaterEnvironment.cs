@@ -134,8 +134,33 @@ namespace BelowTheSurface.Ocean
             ocean.SolarOffset = desired - (ocean.SolarFrozen ? 0 : ocean.WaveTime);
         }
 
+        static readonly int WeatherAir=Shader.PropertyToID("_BTS_WeatherAir");
+
+        // Waves, traffic, co-op boats and the shore share the air between
+        // the camera and the horizon. A rain front can arrive without mist.
+        internal static void SurfaceAir(Color horizon,float mist,float gale,float snow,
+            bool original,FogMode mode,float density)
+        {
+            float wet=Mathf.Clamp01(Mathf.Max(gale,snow*.61f));
+            float fog=Mathf.Clamp01(mist);
+            // Blend from the actual clear mode. The scene's linear fog
+            // density field is unused and must not cause a pop at onset.
+            float dry=original && mode!=FogMode.Linear?density:0;
+            float bank=Mathf.Lerp(dry,.032f,fog*(1.79f-.79f*fog));
+            float air=Mathf.Max(bank,.018f*Mathf.Sqrt(wet));
+            bool changed=wet>.0001f || fog>.0001f;
+            RenderSettings.fog=changed || original;
+            RenderSettings.fogMode=changed?FogMode.ExponentialSquared:mode;
+            RenderSettings.fogDensity=changed?air:density;
+            RenderSettings.fogColor=horizon.gamma;
+            // Unlit effects and custom scattering use exp2(-distance² * w).
+            Shader.SetGlobalVector(WeatherAir,new Vector4(horizon.r,horizon.g,horizon.b,
+                changed?air*air*1.442695f:0));
+        }
+
         private void UpdateDay(float seconds, bool submerged, float depth, int quality)
         {
+            if(submerged)Shader.SetGlobalVector(WeatherAir,Vector4.zero);
             float solar = OceanRenderer.Active ? OceanRenderer.Active.SolarSeconds : seconds;
             float angle = Mathf.Repeat(startHour / 24f + solar / (60f * Mathf.Max(.1f, dayMinutes)), 1f) * 360 - 90;
             float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
@@ -198,9 +223,7 @@ namespace BelowTheSurface.Ocean
             horizon=Color.Lerp(horizon,new Color(.215f,.022f,.036f),weather.moon*.81f);
             zenith=Color.Lerp(zenith,new Color(.049f,.002f,.017f),weather.moon);
             horizon=Color.Lerp(horizon,Color.Lerp(new Color(.078f,.104f,.14f),new Color(.55f,.698f,.70f),day),weather.mist*.65f);
-            RenderSettings.fog=initialFog || weather.mist>.001f;
-            RenderSettings.fogMode=weather.mist>.001f ? FogMode.ExponentialSquared : initialFogMode;
-            RenderSettings.fogDensity=Mathf.Lerp(initialFog?initialFogDensity:0,.032f,weather.mist);
+            SurfaceAir(horizon,weather.mist,gale,overcast,initialFog,initialFogMode,initialFogDensity);
             if (cycleSky)
             {
                 cycleSky.SetVector("_SkyClock", new Vector4(seconds, day, dusk, gale));
@@ -212,7 +235,6 @@ namespace BelowTheSurface.Ocean
             Shader.SetGlobalVector(SurfaceLight, new Vector4(day, dusk, gale, 1));
             Shader.SetGlobalVector(SkyTint, horizon);
             Shader.SetGlobalFloat(SnowCloud,overcast);
-            RenderSettings.fogColor = horizon.gamma;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientIntensity = ambientIntensity;
             RenderSettings.ambientSkyColor = Palette(new(.22f,.32f,.54f), new(.64f,.81f,1), new(.72f,.57f,.70f), new(.48f,.69f,.74f));
@@ -734,6 +756,7 @@ namespace BelowTheSurface.Ocean
 
         private void RestoreSurfaceLighting()
         {
+            Shader.SetGlobalVector(WeatherAir,Vector4.zero);
             Shader.SetGlobalColor("_BTS_Spores", Color.clear);
             Shader.SetGlobalColor("_BTS_WaterTint", Color.clear);
             Shader.SetGlobalVector(DiveSun, Vector4.zero);

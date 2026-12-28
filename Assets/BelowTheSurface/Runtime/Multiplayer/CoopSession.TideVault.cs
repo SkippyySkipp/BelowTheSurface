@@ -157,7 +157,7 @@ namespace BelowTheSurface.Multiplayer
             CheckTrips(v);
             ShowFinds(v,near);
             if(near)
-                wreckArt?.Refresh(v,OwnBerth?.book?.returnPlan==true,server?null:local?.Motor.View);
+                wreckArt?.Refresh(v,OwnBerth?.book?.returnPlan==true,server?null:local?.Motor.View,OwnBerth?.book?.recoveredFilm??0);
             else if(wreckArt!=null)wreckArt.Sleep();
         }
 

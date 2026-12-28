@@ -280,7 +280,7 @@ namespace BelowTheSurface.Multiplayer
             if(near && (cut!=null || StartScenery(mine.crossing,25)))
             {
                 cut??=new MineSet(mine,transform);
-                cut.Refresh(mine,HasPump(),server?null:local?.Motor.View);
+                cut.Refresh(mine,HasPump(),server?null:local?.Motor.View,OwnBerth?.book?.recoveredFilm??0);
             }
             else cut?.Hide();
             if(server)return;
@@ -314,6 +314,8 @@ namespace BelowTheSurface.Multiplayer
         sealed class MineSet
         {
             readonly Transform root,brake,ram;
+            readonly LostCamera camera;
+            internal bool HasCamera=>camera.Visible;
             readonly Mesh bank;
             readonly MeshRenderer[] trim;
             bool detail=true;
@@ -324,7 +326,7 @@ namespace BelowTheSurface.Multiplayer
                 root.SetPositionAndRotation(mine.crossing,Quaternion.identity);
                 bank=Seafloor.CutBank(root,true);
                 var block=new MaterialPropertyBlock();
-                void Mount(string part,Vector3 offset,float yaw,bool blue,bool collision=true)
+                Transform Mount(string part,Vector3 offset,float yaw,bool blue,bool collision=true)
                 {
                     var mount=NewPart(part,root,offset);
                     mount.localRotation=Quaternion.Euler(0,yaw,0);
@@ -337,7 +339,9 @@ namespace BelowTheSurface.Multiplayer
                         block.SetVector("_Petrel",new Vector4(lamp.x,lamp.y,lamp.z,blue?9:8));
                         r.SetPropertyBlock(block);
                     }
+                    return art;
                 }
+                Transform sleeper=null;
                 Mount("Crossing",Vector3.zero,0,true);
                 Mount("Rubble",new Vector3(0,0,3.19f),0,false);
                 Mount("Rubble",new Vector3(13.39f,0,0),90,false);
@@ -345,7 +349,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     Mount("Gallery",Vector3.back*(i*5),0,true);
                     Mount("Gallery",Vector3.left*(i*5),90,true);
-                    Mount("Gallery",Vector3.right*(i*5),90,false);
+                    sleeper=Mount("Gallery",Vector3.right*(i*5),90,false);
                     Mount("Daymark",new Vector3(-1.51f,1.71f,-i*5-1.26f),0,true,false);
                     Mount("Daymark",new Vector3(-i*5-1.26f,1.71f,1.51f),90,true,false);
                     Mount("Claim",new Vector3(i*5-1.26f,1.71f,-1.51f),90,false,false);
@@ -353,6 +357,7 @@ namespace BelowTheSurface.Multiplayer
                 Mount("Daymark",new Vector3(-1.41f,1.81f,-1.46f),90,true,false);
                 Mount("Claim",new Vector3(1.53f,1.81f,1.32f),0,false,false);
                 Mount("Cart",GannetCut.Cart,90,false);
+                camera=new LostCamera(root,GannetLens,new Vector3(-8,-67,16),sleeper,new Vector3(8.74f,1.71f,-1.51f));
                 brake=SoundingPart("Valve",root,GannetCut.Key);
                 brake.localScale=Vector3.one*2.38f;
                 brake.localRotation=Quaternion.Euler(-90,0,0);
@@ -364,9 +369,10 @@ namespace BelowTheSurface.Multiplayer
                 saddle.localRotation=Quaternion.Euler(0,90,0);
                 trim=System.Array.FindAll(root.GetComponentsInChildren<MeshRenderer>(),x=>x.name.EndsWith("Trim",System.StringComparison.Ordinal));
             }
-            internal void Refresh(GannetCut mine,bool busy,Transform eye)
+            internal void Refresh(GannetCut mine,bool busy,Transform eye,int film)
             {
                 if(!root.gameObject.activeSelf)root.gameObject.SetActive(true);
+                camera.Refresh(eye,(film&1)!=0,Time.time);
                 bool near=eye && (eye.position-mine.crossing).sqrMagnitude<(detail?1764:1444);
                 if(detail!=near)
                 {

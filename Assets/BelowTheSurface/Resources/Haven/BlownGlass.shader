@@ -15,6 +15,7 @@ Shader "BelowTheSurface/Loft glass"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../../Shaders/MarineAir.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             CBUFFER_START(UnityPerMaterial)
             float _ErrorMM;
@@ -62,7 +63,7 @@ Shader "BelowTheSurface/Loft glass"
                 half3 environment=lerp(half3(.063,.19,.234),half3(.75,.936,.978),smoothstep(-.56,.85,r.y));
                 half3 col=lerp(transmitted*half3(.886,.973,.98),environment,.061+.54*rim);
                 col+=window*half3(.5,.68,.71)+key*half3(1,.824,.463);
-                return half4(col,.89);
+                return half4(col,.89*MarineTransmission(length(i.eye)));
             }
             ENDHLSL
         }

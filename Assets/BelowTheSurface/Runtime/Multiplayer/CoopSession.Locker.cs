@@ -51,11 +51,10 @@ namespace BelowTheSurface.Multiplayer
             foreach(var c in rig.GetComponentsInChildren<Collider>(true))c.enabled=false;
             return rig;
         }
-        // The starter cabinet stands against the sill. A purchased west tank
-        // takes that floor space, so the cabinet then backs onto its end panel.
+        // Both versions of the Dock Lodge leave the west sill open.
         internal static Vector3 LockerAnchor(HousePlan plan)
         {
-            if(plan.tier==1)return new Vector3(plan.tanks.Length==1?-5.807f:-3.342f,plan.floor,-1.756f);
+            if(plan.tier==1)return new Vector3(-5.807f,plan.floor,-1.756f);
             return new Vector3(-4.756f,plan.floor,-.736f);
         }
         sealed class Locker

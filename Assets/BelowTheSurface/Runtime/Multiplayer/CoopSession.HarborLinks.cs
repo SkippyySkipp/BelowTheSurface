@@ -154,9 +154,11 @@ namespace BelowTheSurface.Multiplayer
                     float z=side*(HalfWalk-.079f);
                     var rail=Haven("WharfRail",root,new Vector3(x,.099f,z));
                     rail.localScale=new Vector3(step/3.7f,1,1);
-                    if(j>0)Haven(j%4==2?"WharfLight":"WharfPost",root,new Vector3(j*step,0,z));
+                    if(j%4==2)WharfLight(root,new Vector3(j*step,0,z));
+                    else if(j>0)Haven("WharfPost",root,new Vector3(j*step,0,z));
                 }
             }
+            PierFootings.Gangway(root);
         }
 
         // Seed each physical gap independently. A joined or departed neighbor
@@ -170,6 +172,16 @@ namespace BelowTheSurface.Multiplayer
             {
                 var t=Haven(asset,water,p,size);
                 t.localRotation=Quaternion.Euler(0,180+turn,0);
+                switch(asset)
+                {
+                    case "TideKey":SinkReef(t,Vector3.down*.97f,6.03f,5.19f,channel:true);break;
+                    case "Outcrop":SinkReef(t,Vector3.down*.74f,4.22f,3.93f,channel:true);break;
+                    case "Breakwater":
+                        // The broken keel sits in the notch between the two
+                        // high points. Leave the transom and open ribs visible.
+                        SinkReef(t,new Vector3(.24f,-1.16f,.12f),5.54f,2.94f,6,channel:true);
+                        break;
+                }
                 return t;
             }
             // Keep the 2.7 m walkway, estate wings and even the longest bows

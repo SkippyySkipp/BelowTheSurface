@@ -13,16 +13,12 @@ if '--horizon' in sys.argv:
 from nacre import *
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from lodge import lodge
-from veranda import waterfront,lanterns
+from veranda import waterfront,lanterns,lantern,binding
 random.seed(85711)
 mat.name='Harbor'
 def ring(i,n):return X*cos(i*tau/n)+Y*sin(i*tau/n)
 def band(p,r,h,c,n=16):
     tube([p+Z*z*h for z in (0,.15,.86,1)],[r*a for a in (.94,1,1,.94)],c,n)
-def lamp(p):
-    for z,r,c,h in [(0,.14,11,.11),(.09,.13,15,.31),(.38,.17,7,.08),(.455,.083,2,.095)]:
-        band(p+Z*z,r,h,c,8)
-    for i in range(4): post(p+ring(i,4)*.125,.015,.42,0,False,5)
 def palm(p,h):
     path=[p+Z*t*h+X*h*(.24*t*t-.14*t) for t in [i/10 for i in range(11)]]
     for i in range(10):
@@ -101,11 +97,13 @@ def wharf():
             for h in (-1.44,-.47):band(V((k*1.6,y,h)),.169,.088,11,9)
 def wharf_post(light):
     post((0,0,-3.8),.155,4.51,0,True,10)
-    for z,c in [(-1.64,2),(-.43,11),(.18,7),(.625,7)]:
+    for z,c in [(-1.64,2),(-.43,11),(.18,7),(.625,11 if light else 7)]:
         band(Z*z,.169,.076,c,10)
-    for j in range(4):band(Z*(.34+j*.053),.178,.053,10,10)
-    if light:lamp(Z*.70)
+    if light:
+        binding(Z*.438,.166,3,.026)
+        lantern(Z*(.71+.301*1.03),1.03)
     else:
+        for j in range(4):band(Z*(.34+j*.053),.178,.053,10,10)
         band(Z*.694,.18,.064,3,10)
         band(Z*.755,.155,.041,7,10)
         band(Z*.795,.094,.022,2,10)
@@ -177,6 +175,10 @@ def table():
     for s in (-1,1):
         box((1.53*s,0,.47),(.48,1.57,.15),1)
         for y in (-.56,.56):post((1.53*s,y,.01),.129,.42,0)
+def legacy_cap(p):
+    for z,r,c,h in [(0,.14,11,.11),(.09,.13,15,.31),(.38,.17,7,.08),(.455,.083,2,.095)]:
+        band(p+Z*z,r,h,c,8)
+    for i in range(4): post(p+ring(i,4)*.125,.015,.42,0,False,5)
 def annex():
     for z,c in [(0,0),(.23,1),(2.87,2),(3.11,7)]:
         box((0,0,z),(6.54,2.54,.24),c)
@@ -186,7 +188,7 @@ def annex():
             p=X*(3.16*s)+Y*(1.16*t)
             post(p,.114,3.17,0)
             for z in (.37,2.7):band(p+Z*z,.15,.14,7)
-            lamp(p+Z*3.23)
+            legacy_cap(p+Z*3.23)
     for i in range(21):
         p=V((R(-2.94,2.94),R(-.91,.91),.27))
         rock(p,R(.086,.27),R(.12,.54),4,False)
@@ -235,7 +237,7 @@ def dress(objects):
         layer=m.uv_layers.active.data
         model=ob.name.removesuffix('Solid').removesuffix('Trim')
         residence=model in ('Pavilion','Manor','Estate')
-        architecture=residence or model.startswith('Marine') or model in ('Cove','Gallery','Seaward','Windrose','Outcrop','HarborDesk','FishLectern','TideKey','SeaPalm','OldLight','Breakwater')
+        architecture=residence or model.startswith('Marine') or model in ('WharfLight','Cove','Gallery','Seaward','Windrose','Outcrop','HarborDesk','FishLectern','TideKey','SeaPalm','OldLight','Breakwater')
         if architecture:
             fabrics=getattr(kit.detail,'fabrics',{}) if ob.name.endswith('Trim') else {}
             # Additional two channels identify a surface and a per-piece tonal
@@ -282,7 +284,52 @@ def dress(objects):
         bounce(objects,lanterns)
 
 oldmake=Part.make
+def ledges(mesh):
+    # Thin stone beds follow the actual outside facets, even when the shelf
+    # stretches down to a deeper seabed. Only the old solid cooks collision.
+    from mathutils.bvhtree import BVHTree
+    tree=BVHTree.FromPolygons([v.co for v in mesh.vertices],[p.vertices[:] for p in mesh.polygons])
+    rng=random.Random(8321)
+    beds=0
+    for face in mesh.polygons:
+        pts=[mesh.vertices[v].co.copy() for v in face.vertices]
+        top=max(v.z for v in pts)
+        if top<-.43 or top>-.09 or face.normal.z<.24:continue
+        side=V((face.normal.x,face.normal.y,0))
+        if side.length<.08:continue
+        side.normalize()
+        if side.dot(face.center)<8.9:continue
+        pts.sort(key=lambda p:p.z)
+        if abs(pts[1].z-pts[0].z)<1e-5:pts.reverse()
+        a,b,c=pts
+        if abs(b.z-c.z)>.0001 or abs(a.z-b.z)<.15:continue
+        if rng.random()<.43:continue
+        u=rng.uniform(.51,.78)
+        left,right=a.lerp(b,u),a.lerp(c,u)
+        if (right-left).length<.69:continue
+        # Bury the back of the ledge in the face. Skip facets already buried
+        # under another basalt column at the same point.
+        center=left.lerp(right,.5)
+        if tree.ray_cast(center+side*7,-side)[2]!=face.index:continue
+        half=rng.uniform(.033,.066)
+        reach=rng.uniform(.062,.117)
+        rings=[]
+        for t,width in [(.08,.24),(.23,.81),(.57,1),(.81,.72),(.94,.18)]:
+            chord=b.lerp(c,t)
+            k=u+(t-.45)*.038
+            p=a.lerp(chord,k)
+            down=(chord-a)*half*width
+            nose=side*reach*width
+            root=p-side*.061
+            rings.append([root-down,p-down,p+nose*.94-down*.36,
+                          p+nose+down*.31,p+nose*.56+down,root+down])
+        sweep(rings,4 if beds%4 else 5,False,True)
+        beds+=1
+    assert beds>=16,beds
+    print('BASALT',beds,'inset ledges')
+
 def audit(self,name):
+    if name=='SkirtTrim' and not self.v:ledges(bpy.data.objects['SkirtSolid'].data)
     ob=oldmake(self,name)
     mesh=ob.data
     assert all(p.area>0 for p in mesh.polygons)
@@ -302,7 +349,7 @@ Part.make=audit
 # Load the production texture inputs first. A review build can then write
 # the selected FBXs to an isolated folder without touching their GUIDs.
 if os.getenv('BTS_VAULT_OUT') and any(flag in sys.argv for flag in
-        ('--draft','--leadline','--optical-scale','--supper','--collectors','--wardrobe')):
+        ('--key','--skirt','--lamps','--draft','--leadline','--optical-scale','--supper','--collectors','--wardrobe')):
     kit.out=Path(os.environ['BTS_VAULT_OUT']).resolve()
     kit.out.mkdir(exist_ok=True,parents=True)
 if '--tidepool' in sys.argv:
@@ -670,6 +717,13 @@ if '--marine' in sys.argv:
     from marine import wall_chart
     export('MarineStudy',wall_chart,0)
     sys.exit(0)
+if '--key' in sys.argv:
+    from headlands import key
+    kit.index=0
+    lanterns.clear()
+    random.seed(9301)
+    export('TideKey',key,0)
+    sys.exit(0)
 if '--crossing' in sys.argv:
     from headlands import key, palm, light, wreck
     for j,(name,build_prop) in enumerate([('TideKey',key),('SeaPalm',palm),('OldLight',light),('Breakwater',wreck)]):
@@ -722,6 +776,73 @@ if '--collectors' in sys.argv:
     destination.mkdir(exist_ok=True,parents=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(destination/source.name),compress=True,relative_remap=False)
     sys.exit(0)
+def fit_lamps():
+    # Keep unrelated meshes, custom data, transforms and packed images.
+    import tempfile
+    target=Path(os.environ['BTS_HAVEN_SOURCE']).resolve()
+    source=Path(__file__).resolve().with_name('Harbor.blend')
+    assert target!=source.parent and kit.out!=out,"Review in a separate output folder"
+    kit.index=len(models)+1
+    random.seed(18491)
+    kit.body,kit.detail=Part(),Part()
+    wharf()
+    lanterns.clear()
+    export('WharfLight',lambda:wharf_post(True),0)
+    assert len(lanterns)==1
+    names=['WharfLightSolid','WharfLightTrim']
+    with tempfile.TemporaryDirectory() as folder:
+        library=str(Path(folder)/'Lamps.blend')
+        bpy.data.libraries.write(library,{bpy.data.objects[n].data for n in names})
+        bpy.ops.wm.open_mainfile(filepath=str(source),load_ui=False,use_scripts=False)
+        with bpy.data.libraries.load(library) as (data,items):
+            assert set(names)<=set(data.meshes)
+            items.meshes=names[:]
+        for name,mesh in zip(names,items.meshes):
+            ob=bpy.data.objects[name]
+            old=ob.data
+            assert old.users==1 and len(mesh.materials)==len(old.materials)
+            for i,material in enumerate(old.materials):mesh.materials[i]=material
+            ob.data=mesh
+            bpy.data.meshes.remove(old)
+            mesh.name=name
+        bpy.ops.outliner.orphans_purge(do_recursive=True)
+        bpy.ops.wm.save_as_mainfile(filepath=str(target/source.name),compress=True)
+if '--skirt' in sys.argv:
+    # Refit the same solid used in the game. Rebuilding every model before
+    # it would also advance the old procedural layout's random stream.
+    target=Path(os.environ['BTS_HAVEN_SOURCE']).resolve()
+    source=Path(__file__).resolve().with_name('Harbor.blend')
+    assert target!=source.parent and kit.out!=out,"Review in a separate output folder"
+    bpy.ops.wm.open_mainfile(filepath=str(source),load_ui=False,use_scripts=False)
+    a,b=[bpy.data.objects['Skirt'+part] for part in ('Solid','Trim')]
+    kit.mat=a.data.materials[0]
+    kit.detail=Part()
+    ledges(a.data)
+    temp=oldmake(kit.detail,'NewLedges')
+    for slot in list(a.data.materials)[1:]:temp.data.materials.append(slot)
+    finish([temp],0)
+    old,b.data=b.data,temp.data
+    bpy.data.objects.remove(temp,do_unlink=True)
+    assert old.users==0
+    bpy.data.meshes.remove(old)
+    b.data.name='SkirtTrim'
+    bpy.ops.object.select_all(action='DESELECT')
+    at=a.location.copy()
+    assert at==b.location
+    for ob in (a,b):
+        ob.location=(0,0,0)
+        ob.select_set(True)
+    bpy.context.view_layer.objects.active=a
+    bpy.context.view_layer.update()
+    bpy.ops.export_scene.fbx(filepath=str(kit.out/'Skirt.fbx'),use_selection=True,bake_anim=False,
+        apply_scale_options='FBX_SCALE_UNITS',bake_space_transform=True,axis_forward='-Z',axis_up='Y',
+        use_triangles=True,mesh_smooth_type='OFF')
+    for ob in (a,b):ob.location=at
+    bpy.ops.wm.save_as_mainfile(filepath=str(target/source.name),compress=True,relative_remap=False)
+    sys.exit(0)
+if '--lamps' in sys.argv:
+    fit_lamps()
+    sys.exit(0)
 for j,(key,fn) in enumerate(models+pier_parts):
     if '--pier' in sys.argv and j<len(models):continue
     if j==2:
@@ -736,6 +857,7 @@ for j,(key,fn) in enumerate(models+pier_parts):
             scratch=tempfile.TemporaryDirectory()
             kit.out=Path(scratch.name)
     if j==len(models): random.seed(18491)
+    if key=='WharfLight':lanterns.clear()
     kit.index=j
     export(key,fn,0)
     for ob in bpy.context.selected_objects:

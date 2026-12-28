@@ -147,6 +147,8 @@ namespace BelowTheSurface.Ocean
             if(t> -1 && t<4)Burst(Spray(root,t,order.species+2,side,0));
         }
 
+        internal static float HorizonFade(float range)=>SmoothStep(0,1,InverseLerp(121,195,range));
+
         internal void Draw(OceanRenderer sea,Vector3 eye,float cycle,float calm)
         {
             float now=sea.WaveTime;
@@ -206,6 +208,9 @@ namespace BelowTheSurface.Ocean
                 props.SetColor("_Brightwork",new Color(.92f,.63f,.31f));
                 props.SetColor("_Signal",new Color(1,.58f,.21f));
                 props.SetFloat("_Power",sink>.19f?0:1);
+                // Fade unplayable shipping into the sky before its 195 m
+                // draw boundary. A player's boat has no such range limit.
+                props.SetFloat("_PassageHaze",HorizonFade(range));
                 var matrix=Matrix4x4.TRS(p,q,Vector3.one*1.3f);
                 if(range<60 && sea.RailIce>0)sea.DrawRailIce(iceTier[model],matrix);
                 for(int j=0;j<paint[model].Length;j++)

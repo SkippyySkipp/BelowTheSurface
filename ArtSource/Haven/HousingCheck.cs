@@ -547,7 +547,7 @@ public partial class HousingCheck:MonoBehaviour
             book.decor=31;
             for(int j=0;j<18;j++)book.tank.Add(new Exhibit(species[j%6].ItemId,Catch(j)));
             book.Arrange();
-            Check(book.capacity==18 && book.Count(3)==6 && book.tank.Select(e=>e.fish.exhibitId).Distinct().Count()==18,"legacy annex recovered");
+            Check(book.capacity==18 && book.Count(1)==18 && book.Plan.tanks.Length==1 && book.tank.Select(e=>e.fish.exhibitId).Distinct().Count()==18,"full lagoon recovered");
             Call(session,"BuildHome",b);
             HarborFit();
             Frame("Back",new Vector3(5,2.44f,23),new Vector3(0,2.31f,6.73f),54);
@@ -659,15 +659,9 @@ public partial class HousingCheck:MonoBehaviour
         Check(desk && desk.GetComponent<BoxCollider>() && desk.Find("HarborDesk(Clone)") &&
             root.GetComponentsInChildren<Transform>().Count(t=>t.name=="HarborDesk(Clone)")==1,"one solid writing desk "+plan.tier);
         Check(interact.PierAction?.Contains("Harbor desk")==true && pos.x< -2,"walk to the desk "+plan.tier+" "+pos+" "+interact.PierAction);
-        if(plan.tier==1 && plan.tanks.Length==3)
-        {
-            motor.View.LookAt(b.World(plan.tanks[1].Centre));
-            Call(session,"DisplayHarbor");
-            Check(interact.PierAction?.Contains("West annex")==true,"turn to west annex");
-            motor.View.LookAt(b.World(plan.Desk));
-            Call(session,"DisplayHarbor");
-            Check(interact.PierAction?.Contains("Harbor desk")==true,"turn back to desk");
-        }
+        if(plan.tier==1)
+            Check(plan.tanks.Length==1 && !root.GetComponentsInChildren<Transform>(true).Any(t=>t.name=="Annex(Clone)"),
+                "unobstructed window bays on both sides of the lodge");
         interact.SetSail();
         var ledger=(VisualElement)Get(session,"ledger");
         Check((bool)Get(session,"ledgerOpen") && ledger.Q("desk-sheet").style.display.value==DisplayStyle.Flex &&

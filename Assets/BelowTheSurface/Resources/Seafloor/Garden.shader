@@ -327,9 +327,23 @@ Shader "BelowTheSurface/Tidal Garden"
                         // Layers follow the same inclined plane through the
                         // boulders, the rock eyebrow and the eroded banks.
                         float dip = p.y*1.71 + dot(p.xz,float2(.26,.13)) + .13*mottling + .24*wash.g;
+                        // In the splash zone the exposed runs are short, with
+                        // irregular shoulders and mineral stains on the joints.
+                        bool cove=_BTS_RockTint.a>1.5;
+                        if(cove)
+                        {
+                            float stain=brush.g+.46*wash.r+.18*mottling;
+                            dip+=.41*sin(.87*p.z+.69*p.x+.43*p.y)+.52*wash.b+.19*sin(1.7*p.y+stain*5);
+                            float erosion=smoothstep(-.28,.38,stain+.147*sin(4.1*p.y+2.7*p.x));
+                            half3 slate=lerp(half3(.33,.51,.62),half3(.86,.93,.95),erosion);
+                            half3 growth=half3(.267,.63,.49);
+                            albedo*=lerp(slate,growth,smoothstep(.065,.62,stain-grit*.4)*saturate(.24+n.y));
+                            relief+=.147*(erosion+grit);
+                        }
                         float seamEdge = abs(frac(dip)-.5);
                         float footprint=clamp(fwidth(dip),.013,.23);
                         float clear = (1-smoothstep(.082,.26,footprint))*smoothstep(-.13,.17,grit+wash.g+.061*mottling);
+                        if(cove)clear*=.56*smoothstep(-.18,.19,stroke+.33*wash.r+.093*mottling);
                         half pocket = clear*(1-smoothstep(.017,.055+footprint,seamEdge));
                         half rim = clear*(1-smoothstep(.008,.029+footprint,abs(seamEdge-.066)));
                         half kelp = smoothstep(.05,.51,wash.r+.61*brush.g+.061*mottling)

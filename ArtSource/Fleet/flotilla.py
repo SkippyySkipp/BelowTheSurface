@@ -119,16 +119,8 @@ def taper(path,width,thick,c,normal):
     run(path,[width*(.075+max(0,sin(pi*i/(len(path)-1)))**.73) for i in range(len(path))],thick,c,normal,.006)
 def lantern(p,k):
     p=V(p)
-    def body(pro,c): lathe(p,[(h*k,r*k) for h,r in pro],c,8,pi/8)
-    body([(-.51,.023),(-.391,.094),(-.335,.074),(-.26,.211),(-.195,.207)],copper)
-    lit(lathe,p,[(-.213*k,.173*k),(.005*k,.229*k),(.22*k,.243*k)],glow,8,pi/8)
-    body([(.193,.283),(.255,.314),(.31,.245),(.41,.148),(.468,.085),(.544,.044)],night)
-    for z,r in [(-.243,.219),(.249,.321),(.445,.132)]:
-        collar(p+k*z*Z,Z,k*r,gold,.042*k,12)
-    for j in range(8 if detail else 4):
-        d=X*cos(j*pi/4+pi/8)+Y*sin(j*pi/4+pi/8)
-        rod(p+k*(d*.178-Z*.219),p+k*(d*.267+Z*.205),k*.022,copper,6)
-    if detail:ring(p+Z*.606*k,Y,Z,.089*k,.02*k,gold,14)
+    # The upper eye meets the old hook at .65 k, including hanging booms.
+    b.deck_lamp(p+Z*.028*k,1.68*k,15 if detail else 10)
 
 # Fair the silhouette independently above and below the waterline. The waist
 # and both winch stations keep the full beam. See BoatPrefab.Fleet.cs.

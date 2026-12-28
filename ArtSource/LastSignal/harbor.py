@@ -107,6 +107,31 @@ for a in [-1,1]:
 
 cyl('Ink',(x+1.6,y,z+4.4),.405,2.1)
 cyl('Gold',(x+1.6,y,z+5.36),.49,.087)
+def quay_lantern(at):
+ import sys
+ from pathlib import Path
+ sys.path.insert(0,str(Path('ArtSource/Haven').resolve()))
+ from saltglass_lamp import saltglass
+ east,north,up=(Vector(v) for v in ((1,0,0),(0,1,0),(0,0,1)))
+ def turn(p,rows,metal):
+  vs=[p+up*z+r*(east*cos(i*tau/8)+north*sin(i*tau/8)) for z,r in rows for i in range(8)]
+  fs=[(j+i,j+(i+1)%8,j+(i+1)%8+8,j+i+8) for j in range(0,len(vs)-8,8) for i in range(8)]
+  fs+=[tuple(reversed(range(8))),tuple(range(len(vs)-8,len(vs)))]
+  surface(metal,vs,fs,False)
+ def stile(a,d,r,metal,n):
+  rod(metal,a,d,r*2)
+ def handle(p,u,v,r,metal,n):
+  vs=[]
+  for j in range(n):
+   angle=j*tau/n
+   mid=p+u*cos(angle)+v*sin(angle)
+   radial=(mid-p).normalized()
+   for k in range(6):
+    vs.append(mid+r*(radial*cos(k*tau/6)+north*sin(k*tau/6)))
+  fs=[(j*6+k,j*6+(k+1)%6,(j+1)%n*6+(k+1)%6,(j+1)%n*6+k) for j in range(n) for k in range(6)]
+  surface(metal,vs,fs)
+ saltglass(Vector(at),.576,east,north,up,turn,stile,handle,'Ink','Gold','Lamp')
+
 for i in range(7):box('Teak',(0,i*1.47-4.74,-.16),(2.6,.16,.188))
 for a in [-1,1]:
  box('Teak',(a*.814,-.38,-.25),(.18,9.55,.31))
@@ -115,10 +140,7 @@ for a in [-1,1]:
  for j in range(5):
   cyl('Gold',(a,2*j-4,.655),.24,.052)
   if j in (0,4):
-   cyl('Ink',(a,2*j-4,.81),.154,.264)
-   cyl('Lamp',(a,2*j-4,.867),.16,.204)
-   cyl('Ink',(a,2*j-4,.983),.214,.051)
-   for i in [-1,1]:cyl('Gold',(a+i*.079,2*j-4,.85),.016,.213)
+   quay_lantern((a,2*j-4,.855))
 # Quay supplies, staves and iron hoops
 for x,y in [(-.57,-2.64),(-.58,-3.31),(-.61,2.55)]:
  cyl('Oak',(x,y,.458),.534,.712)

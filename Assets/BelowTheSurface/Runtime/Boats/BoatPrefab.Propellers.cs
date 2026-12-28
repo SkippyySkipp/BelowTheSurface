@@ -57,6 +57,8 @@ namespace BelowTheSurface.Boats
                 driveFinish[i]=new Material(shader);
                 driveFinish[i].SetColor("_BaseColor",finish[i]);
                 driveFinish[i].SetFloat("_Glow",i==4 ? .42f : 0);
+                driveFinish[i].SetFloat("_Drive",i==4 ? 0 : 1);
+                driveFinish[i].SetFloat("_Metal",i==2 || i==3 ? 1 : 0);
             }
             for(int i=0;i<count;i++)
             {

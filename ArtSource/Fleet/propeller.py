@@ -15,16 +15,29 @@ for name in ['Enamel_154554','Iron_253047','Brass_E5A052','Edge_FFE2A2','Seal_51
     m.roughness = .32
     pigments.append(m)
 
-verts, faces, colors = [], [], []
+verts, faces, colors, grain = [], [], [], []
+def travel(sections):
+    # Use actual arc lengths, including the return to the seam. A brass lip
+    # should not get as many brush strokes as the entire side of the duct.
+    runs=[0.]
+    for a,c in zip(sections,sections[1:]):
+        runs.append(runs[-1]+sum((Vector(p)-Vector(q)).length for p,q in zip(a,c))/len(a))
+    assert runs[-1]>1e-6
+    return [t/runs[-1] for t in runs]
+
 def grid(rows, color, closed=False):
     n = len(rows[0])
     base = len(verts)
     verts.extend((-x,-z,y) for row in rows for x,y,z in row)
+    u=travel(rows)
+    columns=list(zip(*rows))
+    v=travel(columns+columns[:1] if closed else columns)
     for i in range(len(rows)-1):
         for j in range(n if closed else n-1):
             a = base+i*n+j
             c = base+i*n+(j+1)%n
             faces.append((a,c,c+n,a+n))
+            grain.extend(((u[i],v[j]),(u[i],v[j+1]),(u[i+1],v[j+1]),(u[i+1],v[j])))
             colors.append(color[i] if isinstance(color,list) else color)
 
 def lathe(profile, color, at=(0,0), sides=32):
@@ -43,18 +56,31 @@ def finish(name):
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(verts,[],faces)
     for m in pigments: mesh.materials.append(m)
+    # Repeating machined finish per part. Write before welding the spindle
+    # poles so we can retain both sides of the UV seam.
+    mesh.uv_layers.new(name="Machining").data.foreach_set('uv',[t for uv in grain for t in uv])
     for f,c in zip(mesh.polygons,colors): f.material_index=c
     bm=bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.remove_doubles(bm,verts=list(bm.verts),dist=.00001)
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    bm.normal_update()
+    for f in bm.faces:f.smooth=True
+    for e in bm.edges:e.smooth=e.is_manifold and e.calc_face_angle()<math.radians(42)
     bm.to_mesh(mesh)
     bm.free()
+    mesh.update()
+    mesh.calc_loop_triangles()
+    uv=mesh.uv_layers.active.data
+    for tri in mesh.loop_triangles:
+        a,p,q=[uv[i].uv for i in tri.loops]
+        assert abs((p-a).cross(q-a))>1.e-10, (name,tri.index)
     obj=bpy.data.objects.new(name,mesh)
     bpy.context.collection.objects.link(obj)
     verts.clear()
     faces.clear()
     colors.clear()
+    grain.clear()
 
 # Scimitar blades. Each radial station sweeps a closed, pitched foil.
 for blade in range(4):

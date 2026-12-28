@@ -83,6 +83,72 @@ public partial class HousingCheck
         Destroy(probe);
     }
 
+    // Stage the two earlier exposures in the game's own dive scene. Only the
+    // scratch editor renders these plates. No live player or album is sampled.
+    void Negative(Vector3 origin,bool cart)
+    {
+        if(!Environment.GetCommandLineArgs().Contains("-printNegatives"))return;
+        var actor=new GameObject("Oilskin on the earlier roll").transform;
+        var camera=Get(Get(session,cart?"cut":"wreckArt"),"camera");
+        var device=(Transform)Get(camera,"body");
+        var deck=(Transform)Get(camera,"receiver");
+        var surfaces=deck.GetComponentsInChildren<MeshRenderer>(true);
+        var saved=new MaterialPropertyBlock[surfaces.Length];
+        bool wasLive=device.gameObject.activeSelf;
+        device.gameObject.SetActive(false);
+        try
+        {
+            var load=typeof(CoopSession).GetMethod("Haven",BindingFlags.NonPublic|BindingFlags.Static);
+            Transform Part(string name,Vector3 pos)
+            {
+                var art=(Transform)load.Invoke(null,new object[]{"MarineMorrow"+name,actor,pos,1f,false});
+                var props=new MaterialPropertyBlock();
+                foreach(var mesh in art.GetComponentsInChildren<MeshRenderer>())
+                {
+                    mesh.GetPropertyBlock(props);
+                    props.SetVector("_Petrel",new Vector4(origin.x,origin.y,origin.z,14));
+                    mesh.SetPropertyBlock(props);
+                }
+                return art;
+            }
+            Part("Suit",Vector3.zero);
+            var hood=Part("Hood",new Vector3(.038f,.76f,-.17f));
+            hood.localRotation=Quaternion.Euler(-17,164,14);
+            Part("Hose",new Vector3(.26f,.92f,-.13f));
+            Vector3 hip=origin+(cart?new Vector3(7.843f,-.007f,-.22f):new Vector3(.94f,-.115f,-.514f));
+            actor.SetPositionAndRotation(hip,Quaternion.Euler(cart?0:7.3f,cart?105:119,0));
+            var spot=new GameObject("Last flash").AddComponent<Light>();
+            spot.transform.SetParent(actor,false);
+            spot.transform.position=hip+(cart?new Vector3(-.177f,1.52f,-.967f):new Vector3(.088f,1.46f,.418f));
+            spot.color=new Color(1,.519f,.236f);
+            spot.range=2.28f;spot.intensity=1.31f;
+            for(int i=0;i<surfaces.Length;i++)
+            {
+                var r=surfaces[i];
+                r.GetPropertyBlock(saved[i]=new MaterialPropertyBlock());
+                var mask=new MaterialPropertyBlock();
+                r.GetPropertyBlock(mask);
+                mask.SetVector("_BTS_CameraSeat",new Vector4(hip.x-.147f,hip.y+.067f,hip.z,2.17f));
+                r.SetPropertyBlock(mask);
+            }
+            if(cart)
+            {
+                VaultFrame("Gannet08",origin+new Vector3(5.91f,.91f,.62f),origin+new Vector3(8.16f,.862f,-.34f),52);
+            }
+            else
+            {
+                VaultFrame("Petrel12",origin+new Vector3(-.734f,.43f,-2.32f),origin+new Vector3(.315f,.878f,-.12f),53);
+            }
+        }
+        finally
+        {
+            device.gameObject.SetActive(wasLive);
+            for(int i=0;i<surfaces.Length;i++)if(saved[i]!=null)surfaces[i].SetPropertyBlock(saved[i]);
+            actor.gameObject.SetActive(false);
+            Destroy(actor.gameObject);
+        }
+    }
+
     void VaultFrame(string label,Vector3 from,Vector3 to,float fov=63)
     {
         var old=cam.transform;
@@ -3414,10 +3480,179 @@ public partial class HousingCheck
         captain.EquipSuit(jacket);captain.SaveHarbor();
     }
 
+    // Keep the lens and both vessel transforms fixed while the weather rolls in.
+    IEnumerator QuayStudy()
+    {
+        var sky=FindAnyObjectByType<UnderwaterEnvironment>();
+        var ocean=OceanRenderer.Active;
+        ocean.SolarFrozen=true;
+        sky.SetHour(ocean,18.9f);
+        ocean.SetGale(false);
+        b.book.decor|=12;
+        for(int j=0;j<18;j++)
+        {
+            var specimen=Catch(j);
+            specimen.exhibitId=771+j;
+            specimen.Identify();
+            b.book.tank.Add(new Exhibit(species[j%6].ItemId,specimen){aquarium=j/6+1,replica=j==7});
+        }
+        var original=b.book.tank.Select(e=>JsonUtility.ToJson(e.fish)).ToArray();
+        bool Recovered(HarborLog h)=>h.Plan.tanks.Length==1 && h.capacity==18 && h.Count(1)==18 &&
+            h.Available()==0 && h.Available(2)==0 && h.tank[7].replica &&
+            h.tank.Select(e=>JsonUtility.ToJson(e.fish)).SequenceEqual(original);
+        var packet=JsonUtility.ToJson(b);
+        var reload=JsonUtility.FromJson<CoopSession.Berth>(packet).book;
+        reload.Arrange();
+        Check(Recovered(reload),"legacy fish keep IDs, data and replica in the rear lagoon");
+        reload=JsonUtility.FromJson<HarborLog>(JsonUtility.ToJson(reload));
+        reload.Arrange();
+        Check(Recovered(reload),"second load stable without additional fish");
+        Call(session,"ReadHarbor","!"+ExpeditionArchive.Pack(packet));
+        var seats=(IDictionary)Get(session,"berths");
+        Check(Recovered(((CoopSession.Berth)seats[b.id]).book),"guest decodes both old side banks");
+        seats[b.id]=b;
+        b.book.Arrange();
+        Call(session,"BuildHome",b);
+        var home=((IDictionary)Get(session,"homesArt"))[1];
+        var island=(Transform)Get(home,"root");
+        Vector3 At(float x,float y,float z)=>b.World(new Vector3(x,y,z));
+        for(int j=0;j<8;j++)yield return null;
+        // The host periodically resizes the pier to the active boat.
+        void Fit()
+        {
+            b.pierWidth=12;
+            b.pierDepth=5;
+            Call(session,"FitWharf",home,b);
+            Check(((Transform)Get(home,"wharf")).gameObject.activeInHierarchy,"test pier active");
+        }
+        Fit();
+        var posts=island.GetComponentsInChildren<Transform>().Where(o=>o.name=="WharfLight(Clone)").ToArray();
+        Check(posts.Length==4,"four work lights");
+        Check(!island.GetComponentsInChildren<Transform>(true).Any(o=>o.name=="Annex(Clone)"),"both side tanks retired");
+        Physics.SyncTransforms();
+        foreach(int side in new[]{-1,1})
+            Check(!Physics.CheckCapsule(At(side*4.91f,.86f,.21f),At(side*4.91f,1.68f,.21f),.31f,
+                BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore),"side walkway clear "+side);
+        var display=(IList)Get(home,"fish");
+        Check(display.Count==18,"all 18 fish rendered in one lagoon");
+        var swim=typeof(CoopSession).GetMethod("SwimTank",BindingFlags.Static|BindingFlags.NonPublic);
+        var glassBox=b.book.Plan.tanks[0];
+        bool safe=true;
+        for(int i=0;i<48;i++)
+        {
+            swim.Invoke(null,new object[]{home,i*.86f});
+            foreach(var item in display)
+            {
+                var model=(Transform)Get(item,"Item1");
+                var size=(float)Get(item,"Item3");
+                var p=model.localPosition-glassBox.Centre;
+                var extent=glassBox.Size*.5f-Vector3.one*size*.5f;
+                safe&=Mathf.Abs(p.x)<=extent.x && Mathf.Abs(p.y)<=extent.y && Mathf.Abs(p.z)<=extent.z;
+            }
+        }
+        Check(safe,"all legacy swimmers inside rear glass through 48 samples");
+        foreach(var fitting in posts)
+        {
+            var lamp=fitting.Find("Lantern glow");
+            Check(lamp && lamp.GetComponent<MeshFilter>().sharedMesh.vertexCount==4,"one burner "+fitting.name);
+            var glass=fitting.GetComponentsInChildren<MeshRenderer>().SelectMany(x=>x.sharedMaterials).ToArray();
+            Check(glass.Any(m=>m.name=="Saltglass"),"lamp materials "+fitting.name);
+        }
+        var post=posts.OrderBy(t=>(t.position-At(5.82f,0,-23.2f)).sqrMagnitude).First();
+        var burner=post.position+Vector3.up*1.02f;
+        var eye=At(4.6f,1.77f,-22.3f);
+        var view=At(4.6f,.8f,-136);
+        var across=(At(1,0,0)-At(0,0,0)).normalized;
+        var vessels=new List<GameObject>();
+        for(int i=0;i<2;i++)
+        {
+            string id=PassingFleet.Hulls[i];
+            var hull=Instantiate(Resources.Load<GameObject>("Fleet/"+id).transform.Find(id+"_LOD0").gameObject);
+            hull.transform.position=At(i==0?-16:28,.12f,i==0?-132:-174);
+            hull.transform.rotation=Quaternion.LookRotation(across*(i==0?-1:1));
+            hull.transform.localScale=Vector3.one*1.3f;
+            var props=new MaterialPropertyBlock();
+            props.SetFloat("_Power",1);
+            props.SetColor("_Signal",new Color(1,.58f,.21f));
+            props.SetColor("_Paint",new Color(.135f,.348f,.54f));
+            props.SetColor("_Brightwork",new Color(.92f,.63f,.31f));
+            hull.GetComponent<MeshRenderer>().SetPropertyBlock(props);
+            vessels.Add(hull);
+        }
+        VaultFrame("PierClear",eye,view,36);
+        VaultFrame("QuayBlue",burner+At(-.42f,.29f,1.14f)-At(0,0,0),burner,52);
+        ocean.SetGale(true);
+        for(int j=0;j<15;j++)yield return null;
+        Fit();
+        Check(OceanRenderer.Storm>.9f,"storm underway on the pier");
+        VaultFrame("PierGale",eye,view,36);
+        VaultFrame("QuayRain",burner+At(-.42f,.29f,1.14f)-At(0,0,0),burner,52);
+        Check(RenderSettings.fogMode==FogMode.ExponentialSquared && Shader.GetGlobalVector("_BTS_WeatherAir").w>0,"storm in scene and custom materials");
+        VaultFrame("BelowQuay",At(3,-3,-24),At(3,-3,-31),55);
+        Check(Shader.GetGlobalVector("_BTS_WeatherAir").w==0,"surface fog clears under water");
+        foreach(var vessel in vessels)Destroy(vessel);
+        ocean.SetGale(false);
+        sky.SetHour(ocean,11);
+        for(int j=0;j<9;j++)yield return null;
+        Fit();
+        VaultFrame("QuayDay",burner+At(-.42f,.29f,1.14f)-At(0,0,0),burner,52);
+        var baseRock=island.GetComponentsInChildren<MeshFilter>().Single(o=>o.name=="SkirtSolid");
+        var beds=island.GetComponentsInChildren<MeshFilter>().Single(o=>o.name=="SkirtTrim");
+        Check(baseRock.GetComponent<MeshCollider>().sharedMesh==baseRock.sharedMesh &&
+            baseRock.sharedMesh.triangles.Length==1648*3,"original island collider");
+        Check(beds.sharedMesh.vertexCount>0 && !beds.GetComponent<Collider>(),"basalt ledges outside collision");
+        var piles=island.GetComponentsInChildren<PierFootings>();
+        Check(piles.Length>=2 && piles.All(p=>p.Count>0 && p.GetComponent<MeshRenderer>().sharedMaterial &&
+            !p.GetComponent<Collider>()),"landing and work pier seated");
+        Check(baseRock.GetComponent<MeshRenderer>().sharedMaterial==Seafloor.BedMaterial &&
+            beds.GetComponent<MeshRenderer>().sharedMaterial==Seafloor.BedMaterial,"island uses seabed strata");
+        VaultFrame("ShoreWide",At(-7.2f,-5.21f,-25.3f),At(-2.1f,-4.9f,-16.74f),65);
+        VaultFrame("ShoreRock",At(4.3f,-5.4f,-19.7f),At(1.4f,-5.28f,-12.3f),66);
+        VaultFrame("SideAfter",At(.22f,1.815f,.812f),At(-3.91f,2.605f,.21f),71);
+        VaultFrame("SideRight",At(-.22f,1.815f,.812f),At(3.91f,2.605f,.21f),71);
+        // The sign faces the player's camera, not this secondary QA lens.
+        var label=(RectTransform)Get(home,"collection");
+        bool active=label && label.gameObject.activeSelf;
+        if(label)label.gameObject.SetActive(false);
+        VaultFrame("School",At(0,1.81f,.55f),At(0,2.15f,5.38f),72);
+        if(label)label.gameObject.SetActive(active);
+        VaultFrame("QuayWalk",At(2.14f,1.67f,-19.42f),At(5.41f,1,-22.71f),61);
+        Check(Shader.GetGlobalVector("_BTS_WeatherAir").w==0,"clear air after surfacing");
+        Call(session,"BuildBridge",home,b,b.seat+1);
+        var bridge=(Transform)Get(home,"bridge");
+        var linked=bridge.GetComponentInChildren<PierFootings>();
+        Check(linked && linked.Count>10 && !linked.GetComponent<Collider>(),"bridge piles seated");
+        var wreck=bridge.GetComponentsInChildren<Transform>().First(t=>t.name=="Breakwater(Clone)");
+        var rockFeet=bridge.GetComponentsInChildren<Transform>().Where(t=>t.name=="Reef foot").ToArray();
+        Check(rockFeet.Length==4 && wreck.Find("Reef foot") && rockFeet.All(t=>!t.GetComponent<Collider>() &&
+            t.TransformPoint(0,-1,0).y<Seafloor.Height(t.position)),"skerries and keel reach seabed");
+        VaultFrame("KeelStone",wreck.TransformPoint(-4,-3.46f,-8.52f),wreck.TransformPoint(0,-1.77f,0),59);
+        VaultFrame("BridgeLook",bridge.TransformPoint(24,1.79f,0),wreck.position+Vector3.up*1.23f,63);
+        var islet=bridge.GetComponentsInChildren<Transform>().First(t=>t.name=="TideKey(Clone)");
+        VaultFrame("LampKey",islet.TransformPoint(-4,-4.44f,-10.78f),islet.TransformPoint(0,-3.14f,0),61);
+        var channel=bridge.TransformPoint(32,-4.7f,-7.2f);
+        VaultFrame("Piling",channel,bridge.TransformPoint(39,-4.2f,0),59);
+        foreach(int tier in new[]{2,3,4})
+        {
+            b.book.house=tier;
+            Call(session,"BuildHome",b);
+            home=((IDictionary)Get(session,"homesArt"))[1];
+            var larger=(Transform)Get(home,"root");
+            Check(larger!=island && larger.GetComponentsInChildren<PierFootings>().Any(o=>o.transform.parent==larger &&
+                o.Count>0 && o.GetComponent<MeshFilter>().sharedMesh.bounds.size.y>0),"supported residence "+tier);
+        }
+    }
+
     IEnumerator VaultRun()
     {
         if(DiveDisplay.SaveSlot>=-999999 || Application.companyName!="UnchartedIsolatedQA")
             throw new InvalidOperationException("Run only in an isolated copy with a valid negative test slot.");
+        if(Environment.GetCommandLineArgs().Contains("-quayStudy"))
+        {
+            var quay=QuayStudy();
+            while(quay.MoveNext())yield return quay.Current;
+            yield break;
+        }
         if(Environment.GetCommandLineArgs().Contains("-terrainStudy"))
         {
             CheckCutBanks();
@@ -3444,15 +3679,30 @@ public partial class HousingCheck
             hud.Show(false);
             Set(hud,"showingClues",true);
             Set(hud,"showingMap",false);
-            Set(hud,"darkroom",true);
             Call(hud,"Refresh");
-            var frame17=(UnityEngine.UIElements.Image)Get(hud,"frame17");
-            Check(hud.Open && frame17.image && frame17.image.width>=1024,"journal photograph"+(restart?" on restart":""));
+            var picture=(UnityEngine.UIElements.Image)Get(hud,"exposure");
+            int row=0;
+            foreach(var plate in new[]{(5,"Gannet08"),(6,"Petrel12"),(2,"Morrow17")})
+            {
+                Check((int)Call(hud,"PlateAt",row++)==plate.Item1,"chronological frame "+plate.Item2);
+                Call(hud,"InspectPlate",plate.Item1);
+                Check(hud.Open && picture.image && picture.image.width>=1024 && picture.image.name==plate.Item2 &&
+                    picture.style.display.value!=UnityEngine.UIElements.DisplayStyle.None,
+                    "journal photograph "+plate.Item2+(restart?" on restart":""));
+                Call(hud,"InspectPlate",-1);
+            }
+            Check((int)Call(hud,"PlateAt",999)==-1 && (int)Get(hud,"darkroom")==-1,"return from archived images");
             var panel=(UnityEngine.UIElements.VisualElement)Get(hud,"view");
             BeginUI(FindObjectsByType<UnityEngine.UIElements.UIDocument>().First(x=>x.rootVisualElement==panel ||
                 x.rootVisualElement.Contains(panel)).rootVisualElement);
             for(int frameIdx=0;frameIdx<8;frameIdx++)yield return null;
-            EndUI(restart?"MorrowRestored":"Morrow");
+            EndUI(restart?"RollRestored":"Roll");
+            foreach(var id in new[]{5,6,2})
+            {
+                Call(hud,"InspectPlate",id);
+                for(int frameIdx=0;frameIdx<5;frameIdx++)yield return null;
+                EndUI((id==5?"GannetFilm":id==6?"PetrelFilm":"Morrow")+(restart?"Restored":""));
+            }
             hud.Close();
         }
         if(Environment.GetCommandLineArgs().Contains("-restoreVault"))
@@ -3470,6 +3720,7 @@ public partial class HousingCheck
             Check(book.jacket && !book.cartridge && !b.lifting,"spent cartridge stays spent after restart");
             Check(!book.petrel.survey.heater || book.springVisit>0,"spring visit receipt after restart");
             Check(book.stationStage==2,"windwatch rebuilt on restart");
+            Check(book.recoveredFilm==3,"both earlier negatives persisted");
             Check(book.morrowRecords==7 && book.petrel.morrow is {revision:>0,seat:1},"Morrow seat and clues after restart");
             Check((book.watches&160)==160 && b.watch==null,"mason and louse records without temporary locks");
             Check((book.tideStamps&52)==52,"almanac restored");
@@ -3652,6 +3903,48 @@ public partial class HousingCheck
             body.GetComponent<PlayerVitals>().ApplyNetworkState(31,p.SeaLevel-body.View.position.y);
             Physics.SyncTransforms();
         }
+        void TryLens(int reel,Vector3 point,Vector3 station)
+        {
+            Vector3 from=motor.View.position-o,aim=from+motor.View.forward;
+            int before=book.recoveredFilm;
+            var unit=Get(Get(session,reel==1?"cut":"wreckArt"),"camera");
+            var model=(Transform)Get(unit,"body");
+            Check(model.gameObject.activeInHierarchy && (model.position-o-point).sqrMagnitude<.00001f,"lens matches the reach test "+reel);
+            void Claim(int bit,int seed)
+            {
+                Set(peer,"NextDiveAction",0f);
+                Call(session,"RecoverFilm",1,peer,new CoopInput{slot=bit,revision=seed});
+            }
+            var delta=(station-point).normalized;
+            Dive(motor,point+delta*3.07f,point);
+            Claim(reel,v.seed);
+            Dive(motor,station,station+delta);
+            Claim(reel,v.seed);
+            Check(before==book.recoveredFilm,"film rejects distance and wrong direction "+reel);
+            Dive(motor,station,point);
+            var screen=new GameObject("Temporary shutter").AddComponent<BoxCollider>();
+            screen.transform.position=o+Vector3.Lerp(station,point,.5f);
+            screen.size=Vector3.one*.24f;
+            Physics.SyncTransforms();
+            Claim(reel,v.seed);
+            Check(before==book.recoveredFilm,"film cannot pass through rock "+reel);
+            screen.enabled=false;Destroy(screen.gameObject);Physics.SyncTransforms();
+            Claim(0,v.seed);Claim(3,v.seed);Claim(3-reel,v.seed);Claim(reel,v.seed+1);
+            Check(before==book.recoveredFilm,"bad packet cannot take film "+reel);
+            Check(((string)Call(session,"FilmPrompt",false))?.Contains("camera")==true,"visible camera prompt "+reel);
+            Claim(reel,v.seed);
+            Check(book.recoveredFilm==(before|reel) && before!=book.recoveredFilm,"recovered just this frame "+reel);
+            Check(Call(session,"FilmPrompt",false)==null,"no duplicate prompt "+reel);
+            Claim(reel,v.seed);
+            Check((float)Get(peer,"NextDiveAction")==0,"replayed camera request rejected "+reel);
+            Call(unit,"Refresh",motor.View,true,1f);
+            Check(model.gameObject.activeSelf && (float)Get(unit,"lift")>=0,"camera starts the lift "+reel);
+            Call(unit,"Refresh",motor.View,true,1.28f);
+            Check(model.gameObject.activeSelf && (model.position-o-point).sqrMagnitude>.015f,"camera in hand "+reel);
+            Call(unit,"Refresh",motor.View,true,1.7f);
+            Check(!model.gameObject.activeSelf && model.position==o+point,"recovered body stowed "+reel);
+            Dive(motor,from,aim);
+        }
         Vector3 air=TideVault.Center+Vector3.up*3.36f;
         Vector3 dryFace=new(0,3.34f,-.57f);
         Vector3 view=new(0,1.46f,-1.86f);
@@ -3723,6 +4016,12 @@ public partial class HousingCheck
         Check(vit.HeadUnderwater && v.Air(o+air)>.95f && v.Air(o+air+Vector3.right*2.2f)==0,"pocket volume sides");
         Check(v.Air(center+Vector3.up*TideVault.Waterline)==0 && v.Air(center+Vector3.up*4.8f)==0,"exact surface and ceiling");
         VaultFrame("Approach",o+new Vector3(-.81f,1.48f,-9.42f),o+new Vector3(0,1.73f,-3.9f));
+        Call(session,"UpdateTideVault");
+        Check(((Transform)Get(Get(art,"camera"),"body")).gameObject.activeInHierarchy,"visible Petrel camera on the deck");
+        VaultFrame("PetrelLens",o+new Vector3(.482f,.528f,-1.235f),o+CoopSession.PetrelLens,53);
+        VaultFrame("PetrelRoom",o+new Vector3(.17f,1.147f,-2.62f),o+new Vector3(.42f,.697f,-.29f),58);
+        Negative(o,false);
+        TryLens(2,CoopSession.PetrelLens,new Vector3(.34f,.894f,-1.56f));
         VaultFrame("Face",o+view,o+new Vector3(0,.91f,0),61);
         var keyLight=new GameObject("QA rake").AddComponent<Light>();
         keyLight.type=LightType.Point;keyLight.range=2.5f;keyLight.intensity=1.11f;
@@ -5285,6 +5584,15 @@ public partial class HousingCheck
                             Work(0,revision);Work(0,revision);
                             Check(mine.stage==1 && mine.revision==revision+1,"one brake release");
                             SwimTo(new Vector3(7.71f,1.93f,.34f),mine.Find-junction);
+                            Call(session,"UpdateMine",v);
+                            Check(((Transform)Get(Get(Get(session,"cut"),"camera"),"body")).gameObject.activeInHierarchy,
+                                "visible Gannet camera by the rail");
+                            VaultFrame("GannetLens",junction+new Vector3(7.059f,.62f,-.071f),junction+CoopSession.GannetLens,51);
+                            VaultFrame("GannetRoom",junction+new Vector3(5.833f,1.31f,.531f),junction+new Vector3(8.241f,.623f,-.142f),57);
+                            Negative(junction,true);
+                            TryLens(1,junction-o+CoopSession.GannetLens,junction-o+new Vector3(6.83f,1.11f,.07f));
+                            Check(other.Harbor.recoveredFilm==0 && book.recoveredFilm==3 && book.morrowRecords==7,
+                                "independent film and unchanged Morrow puzzle");
                             VaultFrame("Cart",junction+new Vector3(6.72f,1.94f,.87f),junction+GannetCut.Cart+Vector3.up,59);
                             Work(1,mine.revision);
                             Check(b.carryingPump && motor.HaulingRam,"ram is carried");

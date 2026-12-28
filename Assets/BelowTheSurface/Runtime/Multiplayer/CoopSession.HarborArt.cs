@@ -105,14 +105,14 @@ namespace BelowTheSurface.Multiplayer
             t.localRotation=Quaternion.Euler(0,180,0);
             t.localPosition=pos;t.localScale=Vector3.one*scale;
             bool offshore=name is "TideKey" or "SeaPalm" or "OldLight" or "Breakwater";
-            bool lodge=offshore || name.StartsWith("Marine",System.StringComparison.Ordinal) || name is "Cove" or "Gallery" or "Outcrop" or "Windrose" or "Seaward" or "HarborDesk" or "FishLectern" or "Pavilion" or "Manor" or "Estate";
+            bool lodge=offshore || name.StartsWith("Marine",System.StringComparison.Ordinal) || name is "WharfLight" or "Cove" or "Gallery" or "Outcrop" or "Windrose" or "Seaward" or "HarborDesk" or "FishLectern" or "Pavilion" or "Manor" or "Estate";
             var skin=Resources.Load<Material>(lodge ? "Haven/Saltglass" : "Haven/Harbor");
             // These exports keep stone and its attached marine growth in the
             // Harbor slot. Leave the timber, bronze, glass and moving props alone.
             Material cliff=name is "MarineGannetGallery" or "MarineGannetCrossing" or "MarineGannetRubble" or
                 "MarineMorrowCut" or "MarineHarpSpan" or "MarineHarpSeal" or "MarineHarpShelf" or
                 "MarineHarpStone" or "MarineSoundingSpring" or
-                "MarineVaultGrotto" or "MarineVaultRibs" ? Seafloor.BedMaterial : null;
+                "MarineVaultGrotto" or "MarineVaultRibs" or "Skirt" ? Seafloor.BedMaterial : null;
             foreach(var r in model.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var slots=r.sharedMaterials;
@@ -137,7 +137,9 @@ namespace BelowTheSurface.Multiplayer
                 });
                 if(cliff)
                 {
-                    livery.SetVector("_BTS_RockTint",Seafloor.BedColor(t.position));
+                    var stone=Seafloor.BedColor(t.position);
+                    if(name=="Skirt")stone.a=2; // Wave-cut column below the landing.
+                    livery.SetVector("_BTS_RockTint",stone);
                     livery.SetTexture("_Footprint",Texture2D.blackTexture);
                 }
                 livery.SetColor("_Brightwork",new Color(.99f,.69f,.31f));
@@ -182,45 +184,30 @@ namespace BelowTheSurface.Multiplayer
         [System.Serializable]
         sealed class Lamps { public Wick[] lamps=System.Array.Empty<Wick>(); }
         Material lanternGlow;
-        readonly Mesh[] housingGlow=new Mesh[5];
-        void LightLanterns(Transform parent,HousePlan plan=null)
+        const int PierGlow=5;
+        const float PierWick=.71f+.301f*1.03f;
+        readonly Mesh[] housingGlow=new Mesh[PierGlow+1];
+        void WharfLight(Transform parent,Vector3 at)
         {
-            // The Blender export supplies the actual burner centres. All lamps
-            // on the island share one depth-tested draw and one reusable mesh.
-            int index=plan?.tier??1;
+            var post=Haven("WharfLight",parent,at);
+            if(!server)LightLanterns(post,fixture:PierGlow);
+        }
+        void LightLanterns(Transform parent,HousePlan plan=null,int fixture=0)
+        {
+            // The lodge and each repeated fitting share a depth-tested mesh
+            // across islands. Positions are local to the exported fixture.
+            int index=fixture!=0 ? fixture : plan?.tier??1;
             var lanternMesh=housingGlow[index];
             if(!lanternMesh)
             {
-                var wicks=JsonUtility.FromJson<Lamps>(Resources.Load<TextAsset>(plan==null?"Haven/Lanterns":"Haven/"+plan.asset+"Plan").text).lamps;
-                var vertices=new Vector3[wicks.Length*4];
-                var offsets=new Vector3[vertices.Length];
-                var indices=new int[wicks.Length*6];
-                for(int i=0;i<wicks.Length;i++)
-                {
-                    var p=wicks[i];
-                    int v=i*4,j=i*6;
-                    for(int k=0;k<4;k++)
-                    {
-                        vertices[v+k]=new Vector3(p.x,p.y,p.z);
-                        offsets[v+k]=new Vector3((k&1)==0?-1:1,k<2?-1:1,p.size);
-                    }
-                    indices[j]=v;indices[j+1]=v+2;indices[j+2]=v+1;
-                    indices[j+3]=v+1;indices[j+4]=v+2;indices[j+5]=v+3;
-                }
-                lanternMesh=new Mesh{name="Saltglass lamp centres",vertices=vertices,triangles=indices};
-                lanternMesh.SetUVs(0,offsets);
-                var bounds=lanternMesh.bounds;
-                bounds.Expand(2.6f);
-                lanternMesh.bounds=bounds;
-                lanternMesh.UploadMeshData(true);
+                Wick[] wicks;
+                if(index==PierGlow)wicks=new[]{new Wick{y=PierWick,size=1.03f}};
+                else wicks=JsonUtility.FromJson<Lamps>(Resources.Load<TextAsset>(plan==null?"Haven/Lanterns":"Haven/"+plan.asset+"Plan").text).lamps;
+                lanternMesh=LanternBatch.Build(wicks.Select(p=>new Vector4(p.x,p.y,p.z,p.size)).ToArray());
                 housingGlow[index]=lanternMesh;
                 if(!lanternGlow)lanternGlow=new Material(Resources.Load<Shader>("Haven/LanternGlow"));
             }
-            var root=NewPart("Lantern glow",parent,Vector3.zero).gameObject;
-            root.AddComponent<MeshFilter>().sharedMesh=lanternMesh;
-            var renderer=root.AddComponent<MeshRenderer>();
-            renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            renderer.sharedMaterial=lanternGlow;
+            LanternBatch.Attach(parent,lanternMesh,lanternGlow);
         }
         void FitWharf(Island a,Berth b)
         {
@@ -266,8 +253,8 @@ namespace BelowTheSurface.Multiplayer
                 var rear=new Vector3((half-.18f)*side,0,-.18f);
                 var front=new Vector3(rear.x,0,.18f-depth);
                 var cleat=new Vector3(MooringX(b)*side,0,front.z);
-                Haven("WharfLight",root,rear);
-                Haven("WharfLight",root,front);
+                WharfLight(root,rear);
+                WharfLight(root,front);
                 Haven("WharfPost",root,cleat);
                 RailRun(new Vector3(1.71f*side,0,.18f),rear);
                 RailRun(rear,front);
@@ -275,13 +262,65 @@ namespace BelowTheSurface.Multiplayer
                 // Keep both the shore approach and the middle of the boarding edge open.
                 if(lit && !server)
                 {
-                    var glow=NewPart("Berth light",root,front+Vector3.up*1.34f).gameObject.AddComponent<Light>();
+                    var glow=NewPart("Berth light",root,front+Vector3.up*PierWick).gameObject.AddComponent<Light>();
                     glow.range=6.7f;glow.intensity=4.8f;glow.color=new Color(1,.62f,.24f);
                 }
             }
+            if(!server)PierFootings.Gangway(root);
         }
 
-        static void DressRear(Island island)
+        // Seat the keel on a sloping crest of basalt. Each outlying
+        // rock has its own seabed sample. The tower, palms and waterline are
+        // kept in place when a different coast rolls under them.
+        static void SinkReef(Transform model,Vector3 socket,float x,float z,float yaw=0,bool channel=false)
+        {
+            if(!Seafloor.BedMaterial)return;
+            var top=model.TransformPoint(socket);
+            var turn=Quaternion.Euler(0,yaw,0);
+            var source=Resources.Load<GameObject>("Haven/KeelReef").GetComponentInChildren<MeshFilter>();
+            if(channel)
+            {
+                // Account for the model's bearing AND the asymmetric toe of
+                // the reef. Limit only its underwater footprint. The mast,
+                // palms and deck stay at the original network coordinates.
+                var bounds=source.sharedMesh.bounds;
+                var center=model.localPosition+model.localRotation*Vector3.Scale(model.localScale,socket);
+                float fit=1;
+                for(int k=0;k<4;k++)
+                {
+                    float u=(k%2==0?bounds.min.x:bounds.max.x)*x;
+                    float v=(k<2?bounds.min.z:bounds.max.z)*z;
+                    var reach=model.localRotation*Vector3.Scale(model.localScale,turn*new Vector3(u,0,v));
+                    float edge=11.68f-Mathf.Sign(reach.x)*center.x;
+                    if(Mathf.Abs(reach.x)>.001f)fit=Mathf.Min(fit,edge/Mathf.Abs(reach.x));
+                    if(center.z*reach.z<0)fit=Mathf.Min(fit,(Mathf.Abs(center.z)-2.12f)/Mathf.Abs(reach.z));
+                }
+                if(fit<=0)return;
+                x*=fit;z*=fit;
+            }
+            float floor=Seafloor.Height(top);
+            for(int i=0;i<8;i++)
+            {
+                float a=i*Mathf.PI*.25f;
+                var shoulder=new Vector3(x*Mathf.Cos(a),0,z*Mathf.Sin(a));
+                floor=Mathf.Min(floor,Seafloor.Height(model.TransformPoint(socket+turn*shoulder)));
+            }
+            if(!float.IsFinite(floor) || floor>=top.y)return;
+            var foot=NewPart("Reef foot",model,socket);
+            foot.localRotation=turn;
+            foot.localScale=new Vector3(x,(top.y-floor+.72f)/model.lossyScale.y,z);
+            foot.gameObject.AddComponent<MeshFilter>().sharedMesh=source.sharedMesh;
+            var renderer=foot.gameObject.AddComponent<MeshRenderer>();
+            Seafloor.UseBedMaterial(renderer);
+            var block=new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            var color=Seafloor.BedColor(top);
+            color.a=2;
+            block.SetVector("_BTS_RockTint",color);
+            renderer.SetPropertyBlock(block);
+        }
+
+        void DressRear(Island island)
         {
             var plan=island.plan;
             bool starter=plan.tier==1;
@@ -297,6 +336,7 @@ namespace BelowTheSurface.Multiplayer
                 var ledge=Haven("Outcrop",island.root,new Vector3(x,y,z),scale,true);
                 ledge.localRotation=Quaternion.Euler(0,turn,0);
                 ledge.localScale=new Vector3(scale,Mathf.Max(1,scale),scale);
+                if(!server)SinkReef(ledge,Vector3.down*.74f,4.22f,3.93f);
             }
             if(starter)
             {
@@ -319,9 +359,6 @@ namespace BelowTheSurface.Multiplayer
             Block(island.root,at+new Vector3(0,2*height,.21f),new Vector3(12.91f*span,4*height,.47f));
         }
 
-        // Leave the front window bays open for the coral cabinet and tackle.
-        // Scale the display's patrol length with the glass, keeping catch sizes intact.
-        const float AnnexSpan=.86f, AnnexZ=.21f, AnnexX=4.91f;
         static readonly Vector3 CoralCentre=new(-5.72f,1.44f,-3.79f);
         static readonly Vector3 ChartTable=new(3.34f,.193f,-3.425f);
 
@@ -342,6 +379,7 @@ namespace BelowTheSurface.Multiplayer
                 a.root=NewPart("Saltglass • "+b.name,transform,b.coast);
                 a.root.rotation=b.Rotation;
                 Haven("Cove",a.root,Vector3.zero,1,true);
+                if(!server)PierFootings.Approach(a.root);
                 var skirt=Haven("Skirt",a.root,Vector3.down*2.67f,1,true);
                 skirt.localScale=new Vector3(1.32f,Mathf.Max(3,b.coast.y-Seafloor.Height(b.coast)),1.32f);
                 Haven("Gallery",a.root,Vector3.zero,1,true);
@@ -418,16 +456,6 @@ namespace BelowTheSurface.Multiplayer
             var trophies=original?Vector3.zero:new Vector3(0,plan.floor-.185f,plan.face-3.77f);
             if(h.Owns(0))Haven("Beacon",a.props,watch,1,true);
             if(h.Owns(1))Haven("Grove",a.props,garden,1,true);
-            if(original && h.Owns(3))
-                for(int side=-1;side<=1;side+=2)
-                {
-                    var at=new Vector3(side*AnnexX,.235f,AnnexZ);
-                    var tank=Haven("Annex",a.props,at,1,true);
-                    tank.localRotation=Quaternion.Euler(0,90,0);
-                    tank.localScale=new Vector3(AnnexSpan,1,1);
-                    Block(tank,new Vector3(0,1.6f,0),new Vector3(6.36f,3,2.35f));
-                    Glaze(tank,new Vector3(0,1.56f,0),new Vector3(6.31f,2.46f,2.31f));
-                }
             if(h.Owns(4))Haven("Table",a.props,table,.61f,true);
             if(server)return;
             if(h.Owns(0))
@@ -465,6 +493,9 @@ namespace BelowTheSurface.Multiplayer
             a.fish.Clear();
             h.Arrange();
             var unused=new HashSet<int>(a.models.Keys);
+            // Above ten animals, reserve turning room for a second and
+            // third row. Only the display scale of oversized fish changes.
+            float lagoonLimit=Mathf.SmoothStep(2.55f,1.5f,Mathf.InverseLerp(10,18,h.tank.Count));
             int outdoors=0;
             int[] lanes=new int[a.plan.tanks.Length];
             foreach(var jar in h.tank)
@@ -485,7 +516,7 @@ namespace BelowTheSurface.Multiplayer
                 }
                 unused.Remove(id);
                 var model=cached.model;
-                float limit=original?(tank==0?2.55f:1.84f):a.plan.tanks[tank].Fit;
+                float limit=original?lagoonLimit:a.plan.tanks[tank].Fit;
                 float shown=Mathf.Min(jar.fish.length,limit);
                 model.localScale=Vector3.one*FishSchool.ModelScale(shown);
                 var label=jar.replica?$"{kind.DisplayName}   ·   Journal display   ·   {jar.fish.length*100:0} cm":
@@ -512,6 +543,7 @@ namespace BelowTheSurface.Multiplayer
                 // Fish in the same horizontal lane keep their spacing through the
                 // turns. Adjacent lanes swim at different rates and offsets.
                 int rows=tank.slots>=24?4:tank.slots>=10?3:2;
+                bool school=a.plan.tier==1 && tank.slots==18;
                 int row=j%rows;
                 int count=(tank.slots+rows-1-row)/rows;
                 float phase=t*(.173f+.025f*row+.004f*f.tank)+
@@ -528,6 +560,15 @@ namespace BelowTheSurface.Multiplayer
                 float depth=(side?margin.x:margin.z)*(.68f+.059f*row);
                 float layer=Mathf.Lerp(-.498f,.771f,(float)row/(rows-1));
                 float y=margin.y*(layer+.067f*Mathf.Sin(phase*1.74f+j));
+                if(school)
+                {
+                    // Move faster through the tight ends of the oval. Keep
+                    // neighbouring schools on separate levels at the glass.
+                    phase-=.243f*Mathf.Sin(phase*2);
+                    span=Mathf.Min(margin.x*.964f,3.72f);
+                    depth=margin.z*.91f;
+                    y=margin.y*((row-1)*.817f+.063f*Mathf.Sin(phase*1.74f+j));
+                }
                 float dx=span*Mathf.Sin(phase),dz=depth*Mathf.Cos(phase);
                 var forward=new Vector3(span*Mathf.Cos(phase),margin.y*.117f*Mathf.Cos(phase*1.74f+j),-depth*Mathf.Sin(phase));
                 f.model.localPosition=tank.Centre+(side?new Vector3(dz,y,dx):new Vector3(dx,y,dz));

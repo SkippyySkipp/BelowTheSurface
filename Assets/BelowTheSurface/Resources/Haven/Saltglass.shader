@@ -34,12 +34,14 @@ Shader "BelowTheSurface/Saltglass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shaders/DiveBeams.hlsl"
             #include "../../Shaders/Petrel.hlsl"
+            #include "../../Shaders/SaltglassLamp.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
             TEXTURE2D(_Garden); SAMPLER(sampler_Garden);
             TEXTURE2D(_Relief); SAMPLER(sampler_Relief);
             float _Habitat;
             float4 _BTS_LodgeOrigin, _BTS_LodgeRight, _BTS_LockerFoot;
+            float4 _BTS_CameraSeat;
             float4 _BTS_SkyTint, _BTS_WaterColumn;
             half3 _BTS_WaterTint;
             float2 PlanPoint(float3 rel)
@@ -159,10 +161,8 @@ Shader "BelowTheSurface/Saltglass"
                     // Scale the wick along each pane so the brass frame stays legible.
                     half y=saturate((uv.x*2048-1044)/216);
                     half x=frac(8*(uv.y*2048-1716)/136);
-                    half glow=sin(3.14159*y)*(.65+.35*saturate(dot(view,face)));
-                    half burner=saturate(1-abs(y-.43)*2.29-abs(x-.5)*1.05);
-                    half3 lens=lerp(half3(1.27,.226,.006),half3(3.94,1.38,.171),glow*glow);
-                    lens+=half3(4.71,3.25,1.94)*burner*burner;
+                    half glow,burner;
+                    half3 lens=SaltglassLamp(y,x,saturate(dot(view,face)),glow,burner);
                     if(_Petrel.w>8.5 && _Petrel.w!=57)
                         lens=half3(.024,.68,1.28)+half3(.36,1.12,1.31)*(glow+.64*burner);
                     // Frosted storm glass around the market telegraph.
@@ -246,6 +246,15 @@ Shader "BelowTheSurface/Saltglass"
                     base*=.55+.79*grain.r+.43*wear;
                     if(id==1 && p.y>.25) base*=.71;
                     if(id==3) base*=1.33;
+                }
+                if(_Offshore==1 && mineral)
+                {
+                    // The sea scours the pale rock below the lichen line.
+                    // Match the darker wet bed and vary its edge over each face.
+                    half tide=1-smoothstep(-1.47,-.12,p.y+.24*tint+.137*detail.x);
+                    half sponge=smoothstep(.23,.82,.51*tint+.55*value+.11*detail.y);
+                    half3 wash=lerp(half3(.66,.78,.71),half3(.31,.61,.46),sponge);
+                    base=lerp(base,value*wash,tide);
                 }
                 if(_Offshore==2)
                 {
@@ -370,6 +379,23 @@ Shader "BelowTheSurface/Saltglass"
                     half3 alloy=metal?lerp(half3(.69,.65,.53),response,.68):half3(.87,.93,1);
                     lit+=alloy*(gloss*hot+(gloss+.23*fresnel)*horizon)*ao;
                     lit+=emission+base*half3(2.52,1.18,.338)*bounce*(.45+.55*ao);
+                    // Local spill from the same lantern that lights the cart or the safe.
+                    if(_Petrel.w==14.25)
+                    {
+                        float3 shaft=_Petrel.xyz-i.world;
+                        half3 lamp=normalize(shaft);
+                        half reflection=pow(saturate(dot(lamp,reflected)),id==3?91:42);
+                        half decay=1/(1+.65*dot(shaft,shaft));
+                        lit+=half3(1,.479,.171)*decay*(response*(.13+1.67*saturate(dot(n,lamp)))*ao+
+                            (id==3?2.46:metal?.78:.061)*reflection);
+                    }
+                    // Only the sleeper and deck beneath the loose housing receive this mark.
+                    if(_BTS_CameraSeat.w>0 && face.y>.28)
+                    {
+                        float3 offset=(i.world-_BTS_CameraSeat.xyz)*_BTS_CameraSeat.w;
+                        offset.y*=1.87;
+                        lit*=1-.78*saturate(face.y*1.41)*exp2(-dot(offset,offset));
+                    }
                     lit/=1+.27*max(0,lit-.52);
                     return half4(MixFog(lit,i.fog),1);
                 }

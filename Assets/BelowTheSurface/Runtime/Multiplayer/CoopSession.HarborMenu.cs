@@ -405,7 +405,7 @@ namespace BelowTheSurface.Multiplayer
             if(chapter==3)state.Add(CanStudy(OwnBerth,local.Body.position));
             if(chapter==3 && OwnBerth?.book is HarborLog refit)
                 state.Add(HashCode.Combine(refit.coil,refit.longCoil,refit.fineCoil,refit.haul.Count,refit.haulSerial,Wreck?.survey?.depleted,confirmPart));
-            if(chapter==3)state.Add(HashCode.Combine(OwnBerth?.book?.morrowRecords,OwnBerth?.book?.trackMorrow,Wreck?.morrow?.revision,OwnBerth?.book?.watches,ActiveWatch?.version,ActiveWatch?.sign));
+            if(chapter==3)state.Add(HashCode.Combine(OwnBerth?.book?.recoveredFilm,OwnBerth?.book?.morrowRecords,OwnBerth?.book?.trackMorrow,Wreck?.morrow?.revision,OwnBerth?.book?.watches,ActiveWatch?.version,ActiveWatch?.sign));
             if(chapter==3)state.Add(HashCode.Combine(OwnBerth?.book?.Cabinet.revision??0,Wreck?.gannet?.revision,OwnBerth?.book?.trackMine,Wreck?.reef?.revision,OwnBerth?.book?.trackReef,OwnBerth?.book?.reefRead));
             if(chapter==3)state.Add(HashCode.Combine(OwnBerth?.canRevision??0,OwnBerth?.book?.battery,OwnBerth?.book?.cartridge,local.Profile.Expedition.scooter));
             state.Add(local.Profile.CanRefit);
@@ -719,7 +719,7 @@ namespace BelowTheSurface.Multiplayer
                 bool owned=h.Owns(n);
                 bool chosen=n>=6 && h.vessel==n-5;
                 string name=n<6?HarborLog.styleNames[n]:HarborLog.fleetNames[n-6];
-                string note=n switch{0=>"Striped stone tower and copper lantern",1=>"Palms and flowering shrubs",2=>"Warm lights along the pier",3=>"Expand from 6 to 18 fish",4=>"Chart table and a model ship",5=>"Shell crest at the bow",6=>"Ivory yacht",7=>"Square-rigged pirate ship",8=>"Ocean research tender",9=>"Reinforced icebreaker",_=>"Brass exploration submersible"};
+                string note=n switch{0=>"Striped stone tower and copper lantern",1=>"Palms and flowering shrubs",2=>"Warm lights along the pier",3=>"Rear lagoon    ·    6 to 18 fish",4=>"Chart table and a model ship",5=>"Shell crest at the bow",6=>"Ivory yacht",7=>"Square-rigged pirate ship",8=>"Ocean research tender",9=>"Reinforced icebreaker",_=>"Brass exploration submersible"};
                 Line(name,note,!owned?$"Buy   ${HarborLog.costs[n]:N0}":n<6?"Built":chosen?"Moored":"Moor",
                     !owned?()=>Order(4,n):n>=6 && !chosen?()=>Order(5,n):null,model:n,
                     enabled:canManage && (n<5 || !Race) && (owned || local.Profile.Balance>=HarborLog.costs[n]));
@@ -2801,6 +2801,8 @@ namespace BelowTheSurface.Multiplayer
                             Line($"Morrow Cut   /   {HarborLog.Bits(h.morrowRecords&7)} of 3 clues",
                                 (h.morrowRecords&4)!=0?"Open the photograph in J under Clues.":"Find the weighted suit. Stay in the middle of the breathing passage.",
                                 h.trackMorrow?"Unpin":"Track",()=>Order(71));
+                        if(wreck!=null || h.LostFrames>0)
+                            Line($"The last photograph   /   {h.LostFrames} of 3",h.CameraHint);
                         for(int n=1;n<=8;n++)
                             if((h.watches&(1<<(n-1)))!=0)Line("Night watch   /   "+n,
                                 Ocean.NightWatch.Entry((Ocean.NightWatch.Sign)n));

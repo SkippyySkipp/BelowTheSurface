@@ -36,17 +36,18 @@ namespace BelowTheSurface.Inventory
         public int Capacity=>tanks.Sum(t=>t.slots);
         public string Preview=>"Haven/"+asset+"View";
         public static Vector3 Point(float[] pos)=>new(pos[0],pos[1],pos[2]);
-        static readonly Tank lagoon=new(){name="Lagoon",slots=6,at=new[]{0f,2.15f,5.38f},size=new[]{9.37f,3.22f,3.13f}};
-        static Tank Annex(int side)=>new(){name=side<0?"West annex":"East annex",slots=6,
-            at=new[]{side*4.91f,1.795f,.21f},size=new[]{2.31f,2.46f,5.4266f}};
-        static HousePlan Starter(params Tank[] list)=>new(){name="Dock Lodge",asset="Gallery",tier=1,
-            floor=.185f,width=7,back=7.6f,desk=new[]{-3.82f,1.125f,-4.04f},tanks=list};
-        static readonly HousePlan basic=Starter(lagoon), expanded=Starter(lagoon,Annex(-1),Annex(1));
+        // The original upgrade used tank IDs 2 and 3 beside the settee.
+        // Keep the same unlock and capacity. HarborLog.Arrange folds both
+        // legacy assignments into the rear lagoon without changing fish IDs.
+        static HousePlan Starter(int slots)=>new(){name="Dock Lodge",asset="Gallery",tier=1,
+            floor=.185f,width=7,back=7.6f,desk=new[]{-3.82f,1.125f,-4.04f},
+            tanks=new[]{new Tank{name="Lagoon",slots=slots,at=new[]{0f,2.15f,5.38f},size=new[]{9.37f,3.22f,3.13f}}}};
+        static readonly HousePlan basic=Starter(6), expanded=Starter(18);
         static readonly HousePlan[] plans=new HousePlan[5];
         static readonly string[] names={null,null,"Pavilion","Manor","Estate"};
-        public static HousePlan Get(int id,bool annex=false)
+        public static HousePlan Get(int id,bool upgraded=false)
         {
-            if(id<=1)return annex?expanded:basic;
+            if(id<=1)return upgraded?expanded:basic;
             if(id>4)return null;
             if(plans[id]!=null)return plans[id];
             var file=Resources.Load<TextAsset>("Haven/"+names[id]+"Plan");

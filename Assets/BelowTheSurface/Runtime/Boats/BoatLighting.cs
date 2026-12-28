@@ -10,7 +10,41 @@ namespace BelowTheSurface.Boats
     {
         private BoatPrefab boat;
         internal readonly DeckPrecipitation Weather = new();
-        private void OnDestroy() => Weather.Dispose();
+        [System.Serializable]
+        sealed class Fittings
+        {
+            public string name="";
+            public Vector4[] lamps=System.Array.Empty<Vector4>();
+        }
+        [System.Serializable]
+        sealed class Catalog { public Fittings[] boats=System.Array.Empty<Fittings>(); }
+        static Catalog catalog;
+        private Material burnerMaterial;
+        private Mesh burners;
+        private MeshRenderer glow;
+        void OnDestroy()
+        {
+            Weather.Dispose();
+            if(burners)Destroy(burners);
+            if(burnerMaterial)Destroy(burnerMaterial);
+        }
+        Vector4[] FitLamps()
+        {
+            if(burners)Destroy(burners);
+            glow=null;
+            catalog??=JsonUtility.FromJson<Catalog>(Resources.Load<TextAsset>("Fleet/DeckLamps").text);
+            string name=BoatPrefab.HullName(tier);
+            foreach(var row in catalog.boats)
+            {
+                if(row.name!=name || row.lamps.Length==0)continue;
+                burners=LanternBatch.Build(row.lamps);
+                if(!burnerMaterial)burnerMaterial=new Material(Resources.Load<Shader>("Haven/LanternGlow"));
+                glow=LanternBatch.Attach(rig,burners,burnerMaterial);
+                glow.enabled=false;
+                return row.lamps;
+            }
+            return System.Array.Empty<Vector4>();
+        }
         private Transform viewer, rig;
         private MaterialPropertyBlock lanternTint;
         private bool wasLit, wasFlooded, deckReady;
@@ -106,6 +140,7 @@ namespace BelowTheSurface.Boats
             rig = new GameObject("Marine electrical").transform;
             rig.SetParent(transform,false);
             deck = Control(false);
+            var fittings=FitLamps();
             for (int i=0; i < (crown ? 3 : 1); i++)
             {
                 // Use the authored swing lantern and Crownfin's two stern cages.
@@ -114,6 +149,9 @@ namespace BelowTheSurface.Boats
                 if (generator)
                     point = i == 0 ? new Vector3(0,1.535f,boat.BowLength-.34f) :
                         new Vector3((i == 1 ? -1 : 1)*boat.CabinLampOffset,1.596f,-2.823f);
+                // Retain the existing light budget. Where a ship has several
+                // lamps, the bow and the two cabin lamps lead the table.
+                if(i<fittings.Length)point=fittings[i];
                 var mount = new GameObject("Lantern bounce").transform;
                 mount.SetParent(rig,false);
                 mount.localPosition = point;
@@ -225,8 +263,10 @@ namespace BelowTheSurface.Boats
                 wasLit = lit;
                 wasFlooded = boat.Storage.floodLit;
                 lanternTint.SetColor("_BaseColor",lit ? new Color(1.4f,1.13f,.63f) : new Color(.19f,.13f,.08f));
+                lanternTint.SetFloat("_Power",lit ? 1 : 0);
                 boat.TintLanternGlass(lanternTint);
             }
+            if(glow)glow.enabled=lit && near;
             deck.Illuminate(Amber,lit ? 2 : 0);
             for (int i=0; i<(crown ? 3 : 1); i++)
             {

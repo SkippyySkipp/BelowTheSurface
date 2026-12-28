@@ -133,13 +133,7 @@ def sail():
         p=V((s*1.044,2.52,1.892))
         group('17 • Stern lanterns')
         rod(p+Z*.265,p+Z*.56,.016,iron,6)
-        b.lathe(p,[(0,.081),(.033,.115),(.069,.109)],bronze,6)
-        b.lathe(p,[(.241,.128),(.278,.139),(.352,.041)],iron,6)
-        for j in range(6):
-            v=V((cos(j*pi/3),sin(j*pi/3),0))
-            rod(p+v*.096+Z*.054,p+v*.117+Z*.256,.012,iron,5)
-        group('Lantern glass')
-        b.lathe(p,[(.056,.091),(.249,.112)],b.glow,6)
+        b.deck_lamp(p+Z*.177,.57,9)
         group('16 • Spar caps and stays')
 
 def rig():

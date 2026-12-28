@@ -11,6 +11,7 @@ Shader "BelowTheSurface/OuterIsles"
             #pragma fragment Frag
             #pragma target 3.5
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../Shaders/MarineAir.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             // Near coast flag, passage progress, visibility, variation.
@@ -262,10 +263,9 @@ Shader "BelowTheSurface/OuterIsles"
                     color=lerp(color,float3(.48,.66,.85)*(.71+.63*warm)*(.14+.86*day),drift*_PelagicWeather.x);
                 }
                 air=lerp(air,horizon,_PelagicWeather.z);
-                fog=max(fog,1-exp2(-range*range*.00145*_PelagicWeather.z*_PelagicWeather.z));
                 color=lerp(color,air,fog);
                 color+=beacon*float3(1.95,.785,.127)*(1-storm);
-                return half4(lerp(horizon,color,smoothstep(.02,.81,_Island.z)),1);
+                return half4(MarineHorizon(lerp(horizon,color,smoothstep(.02,.81,_Island.z)),range),1);
             }
             ENDHLSL
         }

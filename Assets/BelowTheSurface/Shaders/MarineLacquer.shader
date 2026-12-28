@@ -11,6 +11,7 @@ Shader "BelowTheSurface/Marine Lacquer"
         _Brightwork ("Brightwork", Color) = (1,.69,.32,1)
         [HDR] _Signal ("Lens colour", Color) = (.12,.94,1,1)
         _Power ("Deck lamps", Float) = 1
+        [HideInInspector] _PassageHaze ("Distant shipping", Float) = 0
         _Astral ("Astral finish", Float) = 0
         [HideInInspector] _Reactor ("Orbital core", Vector) = (0,0,0,0)
         [HideInInspector] _Dynamo ("Dynamo face and load", Vector) = (0,0,0,0)
@@ -49,11 +50,13 @@ Shader "BelowTheSurface/Marine Lacquer"
             CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
             half _BumpScale, _Fleet, _Power, _Astral;
+            half _PassageHaze;
             half4 _Paint, _Brightwork, _Signal;
             float4 _Dynamo, _Reactor, _Register;
             half4 _HullInk, _StripeInk, _FoilInk;
             CBUFFER_END
             #include "FleetInlay.hlsl"
+            #include "SaltglassLamp.hlsl"
             struct Varyings
             {
                 float4 clip : SV_POSITION;
@@ -114,6 +117,16 @@ Shader "BelowTheSurface/Marine Lacquer"
                 {
                     half facing=saturate(dot(normalize(i.normal),GetWorldSpaceNormalizeViewDir(i.world)));
                     half rim=pow(1-facing,2);
+                    // The octagonal burner occupies a separate part of the glass
+                    // UV sheet. A cold lens still reflects the storm when switched off.
+                    if(i.uv.x<.49 && i.uv.y>.815)
+                    {
+                        half burn,heat;
+                        half3 lens=SaltglassLamp(saturate((i.uv.x-.125)*4),frac(8*(i.uv.y-.83)/.12),facing,heat,burn);
+                        half3 cold=half3(.029,.024,.019)+_BTS_SkyTint.rgb*(.032+.23*rim+.082*heat);
+                        half3 glassColor=lerp(cold,lens,saturate(_Power));
+                        return half4(lerp(MixFog(glassColor,i.aoFog.y),unity_FogColor.rgb,_PassageHaze),1);
+                    }
                     // Separate UV chips for coloured running lights and switched cabin glass.
                     half accent = step(.736,i.uv.x);
                     half3 honey = lerp(half3(1,.294,.041),_Signal.rgb,_Astral);
@@ -155,7 +168,7 @@ Shader "BelowTheSurface/Marine Lacquer"
                             }
                         }
                     }
-                    return half4(MixFog(litGlass,i.aoFog.y),1);
+                    return half4(lerp(MixFog(litGlass,i.aoFog.y),unity_FogColor.rgb,_PassageHaze),1);
                 }
                 // Match ArtSource/Tidefin's trim sheet. Timber, rope and canvas use the long strips.
                 float2 chip=floor((i.uv*2048-float2(1024,1344))/float2(256,176));
@@ -341,7 +354,7 @@ Shader "BelowTheSurface/Marine Lacquer"
                 }
                 // Gentle roll-off protects ivory panels in clear noon sun.
                 lit/=1+.23*max(0,lit-.562);
-                return half4(MixFog(lit,i.aoFog.y),1);
+                return half4(lerp(MixFog(lit,i.aoFog.y),unity_FogColor.rgb,_PassageHaze),1);
             }
             ENDHLSL
         }

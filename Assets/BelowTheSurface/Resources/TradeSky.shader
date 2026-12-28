@@ -11,6 +11,7 @@ Shader "BelowTheSurface/TradeSky"
             #pragma vertex Vert
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "../Shaders/MarineAir.hlsl"
             TEXTURE2D(_Banks); SAMPLER(sampler_Banks);
             float4 _SkyClock; // seconds, daylight, twilight, storm
             float3 _ToSun;
@@ -135,8 +136,12 @@ Shader "BelowTheSurface/TradeSky"
                 cloud += bank.b*(.08+.55*pow(s,4))*sunlight*day*(1-storm)*(1-snow);
                 cloud = lerp(cloud,_Horizon,.21*(1-bank.g));
                 sky = lerp(sky,cloud,bank.a);
-                sky=lerp(sky,_Horizon,_PelagicWeather.z*(1-smoothstep(0,.68,h)));
-                return half4(lerp(_Horizon,sky*(1-.52*storm),smoothstep(-.008,.075,d.y)),1);
+                // The sea and distant islands both scatter toward _Horizon.
+                // Let the weather close over the low cloud bank as well, so
+                // a fully obscured mountain cannot cut a silhouette into it.
+                float sheet=smoothstep(0,.00027,_BTS_WeatherAir.w);
+                float edge=lerp(smoothstep(-.008,.075,d.y),smoothstep(.26,.58,d.y),sheet);
+                return half4(lerp(_Horizon,sky*(1-.52*storm),edge),1);
             }
             ENDHLSL
         }

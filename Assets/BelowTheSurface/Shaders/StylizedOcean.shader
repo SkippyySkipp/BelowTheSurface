@@ -598,8 +598,8 @@ Shader "BelowTheSurface/StylizedOcean"
                     half gleam=exp2(-across*across*1.16-.19*max(0,advance))*smoothstep(.56,2,advance);
                     color+=half3(3.06,1.77,.38)*ripple*gleam*(1-_BTS_Phantom.z)*_BTS_Phantom.w;
                 }
+                // SurfaceAir already includes the mist bank and the rain front.
                 color = MixFog(color, input.fogFactor);
-                color=lerp(color,haze,1-exp2(-eyeDistance*eyeDistance*.00145*_PelagicWeather.z*_PelagicWeather.z));
                 half alpha = lerp(_SurfaceParams.x, 1.0h, saturate(0.90h * (1 - shallow) + fresnel + foam));
                 return half4(color, max(alpha,frost));
             }
