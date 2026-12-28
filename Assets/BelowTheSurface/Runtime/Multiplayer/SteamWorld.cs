@@ -341,7 +341,7 @@ namespace BelowTheSurface.Multiplayer
             if (s.front>4 || !float.IsFinite(s.boltAt) || !float.IsFinite(s.bolt.sqrMagnitude) ||
                 stream.Position != size || s.divers.Length == 0 || !float.IsFinite(s.time) ||
                 !float.IsFinite(s.boatPoint.sqrMagnitude) || !float.IsFinite(Quaternion.Dot(s.boatRotation, s.boatRotation)) ||
-                s.dive.hunter > CoopSession.Hunter.Lure || s.dive.phase > CoopSession.Hunt.Guard)
+                s.dive.hunter > CoopSession.Hunter.Lure || s.dive.phase > CoopSession.Hunt.Restraining)
                 throw new InvalidDataException();
             foreach (var p in s.divers)
                 if (p.armament>5 || p.forgeMask>3 || !float.IsFinite(p.spearPoint.sqrMagnitude) || !float.IsFinite(p.spearDir.sqrMagnitude) ||

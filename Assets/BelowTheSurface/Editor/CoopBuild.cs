@@ -24,7 +24,7 @@ namespace BelowTheSurface.Editor
                 Path.GetFullPath("Builds/CoopClient/BelowTheSurface.exe"));
         }
 
-        private static void Build(BuildTarget target, StandaloneBuildSubtarget subtarget, string output)
+        internal static void Build(BuildTarget target, StandaloneBuildSubtarget subtarget, string output, BuildOptions extra = BuildOptions.None)
         {
             if (!BuildPipeline.IsBuildTargetSupported(BuildTargetGroup.Standalone, target))
                 throw new BuildFailedException($"Install Unity Build Support for {target} before building.");
@@ -33,7 +33,7 @@ namespace BelowTheSurface.Editor
             var scenes = subtarget == StandaloneBuildSubtarget.Server ? new[] { Ocean }
                 : new[] { "Assets/Scenes/LoadingScreen.unity", Ocean };
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, target = target,
-                subtarget = (int)subtarget, locationPathName = output, options = BuildOptions.StrictMode });
+                subtarget = (int)subtarget, locationPathName = output, options = BuildOptions.StrictMode | extra });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException($"Co-op build failed: {report.summary.result}.");
             File.Copy("Assets/CreditsNProof/Credits.txt", Path.Combine(destination, "Credits.txt"), true);

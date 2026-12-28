@@ -218,7 +218,8 @@ namespace BelowTheSurface.Multiplayer
                 !SteamMatchmaking.SetLobbyData(lobby, GameKey, GameMarker) ||
                 !SteamMatchmaking.SetLobbyData(lobby, "bts_mode",Mode.ToString()) ||
                 Mode==Voyage.Competitive && !SteamMatchmaking.SetLobbyData(lobby,"bts_rules",JsonUtility.ToJson(Rules)) ||
-                !SteamMatchmaking.SetLobbyData(lobby, ProtocolKey, Protocol))
+                !SteamMatchmaking.SetLobbyData(lobby, ProtocolKey, Protocol) ||
+                (BetaSaves.Release.Length != 0 && !SteamMatchmaking.SetLobbyData(lobby, "bts_beta", BetaSaves.Release)))
             {
                 End();
                 Status = "Steam could not set up the private lobby.";
@@ -248,6 +249,9 @@ namespace BelowTheSurface.Multiplayer
                 Status = "This invitation is for a different game.";
             else if (SteamMatchmaking.GetLobbyData(lobby, ProtocolKey) != Protocol)
                 Status = "Update BelowTheSurface on every computer before joining this lobby.";
+            else if (SteamMatchmaking.GetLobbyData(lobby, "bts_beta") is string beta &&
+                     !string.IsNullOrEmpty(beta) && BetaSaves.Release.Length != 0 && beta != BetaSaves.Release)
+                Status = "Different beta builds. Close the game and update both copies in the itch app.";
             else if(!Enum.TryParse<Voyage>(SteamMatchmaking.GetLobbyData(lobby,"bts_mode"),out var mode) ||
                 !Enum.IsDefined(typeof(Voyage),mode)) Status="Unrecognized game mode.";
             else if (!owner.IsValid() || owner == SteamUser.GetSteamID() ||

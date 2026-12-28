@@ -46,7 +46,9 @@ namespace BelowTheSurface.Player
             SceneManager.MoveGameObjectToScene(menu, scene);
             menu.SetActive(false);
             var controller = menu.AddComponent<LanternWatchMenu>();
-            controller.panel = ScriptableObject.CreateInstance<PanelSettings>();
+            // Keep ICU data in player builds while giving each menu its own disposable panel.
+            var template = Resources.Load<PanelSettings>("LanternWatchPanel");
+            controller.panel = template ? Instantiate(template) : ScriptableObject.CreateInstance<PanelSettings>();
             controller.panel.themeStyleSheet = Resources.Load<ThemeStyleSheet>("LanternWatchTheme");
             controller.panel.scaleMode = PanelScaleMode.ScaleWithScreenSize;
             controller.panel.referenceResolution = new Vector2Int(1280, 720);
