@@ -12,7 +12,7 @@ public partial class HousingCheck
         FishingProfile owner,FishingProfile guest,Action<int,int,int> send)
     {
         var plan=lodge.book.Plan;
-        var spot=lodge.World(new Vector3(-2.559f,plan.floor+.05f,plan.tier==1?-2.092f:-.719f));
+        var spot=lodge.World(CoopSession.LockerAnchor(plan)+new Vector3(.72f,.05f,0));
         var look=lodge.Rotation*Vector3.left;
         bool Allowed(Vector3 at)=>(bool)Call(session,"CanUseLocker",visitor,at);
         Check(Allowed(spot) && CoopSession.FacingLocker(lodge,spot,look) &&

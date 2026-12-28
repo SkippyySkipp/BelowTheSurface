@@ -244,14 +244,62 @@ def rift():
                     v=P(R(-.082,.082),R(-.085,.085),R(.069,.186))
                     tube([b,b+v*.71,b+v],[.016,.022,.012],8,7)
                     if q==1:orb(b+v,.016,15,9)
-    # Leaves at the lip draw the eye to the channel. Path width > 2 m.
+    # Feathered sugar kelp. Short new leaves bend over the holdfast.
+    # The outer mature blades twist with the current and frame the lamp.
+    # Reserve the two metres between them for the crew and their sightline.
+    def blade(p,side,h,span,lean,drift,spin,angle,color):
+        rings=[]
+        for row in range(21):
+            t=row/20
+            arch=sin(t*pi)
+            bend=(.5-.5*cos(t*pi))*.8+.2*t
+            x=side*(lean*bend+.111*arch*sin(6.5*t+spin)+.09*arch)
+            along=drift*bend+.153*arch*sin(4.5*t+spin)
+            height=h*(t+.047*arch)+.07*arch*sin(6*t+angle)
+            center=p+P(x,along,height)
+            yaw=angle+.79*sin(t*5.6+spin)+t*.9
+            width=span*(.075+(.38+.83*t)*max(0,arch)**.65)
+            curl=.47*sin(9*t+spin)+.31*t
+            across=P(cos(yaw),sin(yaw),.28*sin(6.1*t+spin))
+            facing=P(-sin(yaw),cos(yaw),0)
+            ring=[]
+            for j in range(12):
+                f=tau*j/12
+                u=cos(f)
+                edge=u*u
+                ripple=.18*sin(t*28+spin+u*1.92)+.073*sin(t*38-u*2.04)
+                w=u*width*(1+edge*ripple*.48)
+                rib=.082+.117*max(0,1-abs(u)*2)
+                camber=width*(edge*(curl+ripple)+rib*sin(f))
+                ring.append(center+across*w+facing*camber)
+            rings.append(ring)
+        sweep(rings,color,False,True)
     for side in (-1,1):
-        for k in range(10):
-            p=P(side*R(1.38,2.86),R(-4.56,-3.04),-1.09)
-            h=R(1.55,4.36)
-            for i in range(3):
-                path=[p+P(.16*sin(t*4+i),.29*sin(t*5+k)+.17*t,.84*t*h+i*t*.18) for t in [a/8 for a in range(9)]]
-                tube(path,[(.023+.098*sin(a*pi/8),.019) for a in range(9)],6 if i==1 else 8,6)
+        group=((-1.86,-4.04,1.45),(-2.31,-4.39,2.93),(-2.89,-3.99,2.14),
+               (-3.51,-3.26,1.53),(-3.94,-2.61,1.78)) if side<0 else (
+               (1.69,-4.2,1.17),(2.17,-4.05,2.12),(2.69,-4.36,2.74),
+               (3.12,-4.11,1.65),(3.67,-3.15,2.08))
+        for k,(x,y,h) in enumerate(group):
+            p=P(x,y,-.61)
+            for i in range(4):
+                a=i*2.4+k*.74
+                r=(.65,1,.48,.84)[i]
+                leaf=p+P(.127*cos(a),.115*sin(a),-.07)
+                lean=.086+.41*cos(a)
+                if abs(x)<1.92:lean=max(.14,lean)
+                blade(leaf,side,.64+h*r,R(.085,.164),lean,.51*sin(a)-.055,a,side*R(-.96,.96),6 if i%3 else 8)
+            if k%2:
+                # Pairs of little floats on a slender waving stipe.
+                trail=[p+P(.09*sin(i*.63+k),-.21+.105*cos(i*.46),i*.161) for i in range(14)]
+                tube(trail,[.019-.00068*j for j in range(14)],8,8)
+                for j in (6,8,9,11,13):
+                    tip=trail[j]+P((1 if j%2 else -1)*.068,0,.081)
+                    tube([trail[j],tip],.009,8,7)
+                    orb(tip,.039,6,10)
+            # A fan of worn fragments breaks up the root/sediment line.
+            for chip in range(3):
+                q=p+P(R(-.22,.25),-.12-chip*.16,.18)
+                stone(q,.32-chip*.059,.35-chip*.071,.61-chip*.061,13,False,side*k+chip*.92)
         for k in range(6):
             p=P(side*(1.96+.122*k),-3.86+.16*sin(k),-.45)
             for i in range(3):
@@ -323,4 +371,6 @@ def build_vault():
             image.unpack(method='REMOVE')
             image.filepath='//'+os.path.relpath(image.filepath,scene_path.parent).replace('\\','/')
     bpy.context.preferences.filepaths.save_version=0
-    bpy.ops.wm.save_as_mainfile(filepath=str(scene_path),compress=True,relative_remap=False)
+    destination=Path(os.environ.get('BTS_HAVEN_SOURCE',scene_path.parent)).resolve()
+    destination.mkdir(exist_ok=True,parents=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(destination/scene_path.name),compress=True,relative_remap=False)

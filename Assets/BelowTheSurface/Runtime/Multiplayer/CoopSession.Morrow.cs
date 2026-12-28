@@ -200,6 +200,7 @@ namespace BelowTheSurface.Multiplayer
         sealed class MorrowView
         {
             readonly Transform root,suit,umbilical,lung,device;
+            readonly Mesh bank;
             readonly Transform[] ribs=new Transform[7],eyes=new Transform[4],lids=new Transform[4],buds=new Transform[3];
             readonly Light eyeshine;
             internal bool lamp;
@@ -210,6 +211,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 root=NewPart("Morrow Cut",parent,Vector3.zero);
                 root.SetPositionAndRotation(c.center,Quaternion.identity);
+                bank=Seafloor.CutBank(root,false);
                 var props=new MaterialPropertyBlock();
                 Transform Load(string part,Transform mount,Vector3 p,int mode,bool walls=false)
                 {
@@ -342,7 +344,12 @@ namespace BelowTheSurface.Multiplayer
                 previous=phase;
             }
             internal void Sleep(){if(root.gameObject.activeSelf)root.gameObject.SetActive(false);}
-            internal void Release(){Sleep();Object.Destroy(root.gameObject);}
+            internal void Release()
+            {
+                Sleep();
+                Object.Destroy(root.gameObject);
+                if(bank)Object.Destroy(bank);
+            }
         }
     }
 }

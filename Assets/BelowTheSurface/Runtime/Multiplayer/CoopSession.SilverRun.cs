@@ -71,7 +71,9 @@ namespace BelowTheSurface.Multiplayer
             else if(op==68)
             {
                 if(n<0 || n>=run.offspring || (run.notes&(1<<n))!=0 || KinFocus(d,plot)!=n)return;
-                run.notes|=1<<n;note="Family sketch   ·   "+(n+1);
+                run.notes|=1<<n;
+                note=FamilySheet.Unlocked(run,3)?"Three generations sketched. Compare them in Families.":
+                    "Generation "+(n+1)+" sketched. Open Families for the field drawing.";
             }
             else
             {
@@ -106,7 +108,7 @@ namespace BelowTheSurface.Multiplayer
             float height=local.Profile.SeaLevel-site.bed.y;
             if(kin>=0)
             {
-                if((run.notes&(1<<kin))!=0)return "Ribbon family   ·   Sketch "+(kin+1)+" filed";
+                if((run.notes&(1<<kin))!=0)return "Ribbon family   ·   "+FamilySheet.LengthCm(kin)+" cm   ·   See Families for the sketch";
                 if(pressed)PlotCommand(key.index,site,68,kin);
                 return interact+"Sketch returning family "+(kin+1);
             }

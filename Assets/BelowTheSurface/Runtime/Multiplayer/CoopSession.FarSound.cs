@@ -192,7 +192,13 @@ namespace BelowTheSurface.Multiplayer
             if(input.slot>=24){PacketOrder(id,p,input,site);return;}
             if(input.slot>=20){SightOrder(id,p,input,site);return;}
             if(input.slot>=11){ChartOrder(id,p,input,site);return;}
-            if(input.slot>=3){CharterOrder(id,p,input,site);return;}
+            if(input.slot>=3)
+            {
+                var before=new PaidJobs(h);
+                CharterOrder(id,p,input,site);
+                if(!server && d==local && input.slot==7)before.Confirm(d.Profile,h);
+                return;
+            }
             if(n<0 || n>30 || QuayFocus(d,site)!=n || Time.unscaledTime<p.NextDiveAction)return;
             p.NextDiveAction=Time.unscaledTime+.43f;
             string response;
@@ -213,7 +219,13 @@ namespace BelowTheSurface.Multiplayer
                     response=d.Profile.SaltLine(site,n-10);
                     if(!wasOpen && site.lifted)SaveCut();
                 }
-                else response=n>=5?d.Profile.ReadRecorder(n-5):d.Profile.RebuildLight(n,Now);
+                else if(n>=5)response=d.Profile.ReadRecorder(n-5);
+                else
+                {
+                    var before=new PaidJobs(h);
+                    response=d.Profile.RebuildLight(n,Now);
+                    if(!server && d==local && response!=null)before.Confirm(d.Profile,h);
+                }
                 if(response==null)return;
             }
             else if(input.slot==2 && n is 2 or 4)

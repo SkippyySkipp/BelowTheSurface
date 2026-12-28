@@ -738,8 +738,17 @@ namespace BelowTheSurface.Multiplayer
                 else socket.Send(envelope);
                 return;
             }
-            if (!steam) { SendTo(0, state); return; }
+            if (!steam && lan==null) { SendTo(0, state); return; }
             var snapshot = SteamWorld.Pack(SteamWorld.Encode(state));
+            if (!steam)
+            {
+                // The LAN client already decodes the compact, independent
+                // world frame. Keep harbor receipts on the reliable channel.
+                string wire=CoopSocket.WorldPrefix+Convert.ToBase64String(snapshot);
+                foreach(var entry in lan.Guests)
+                    if(peers.ContainsKey(entry.Key))entry.Value.SendWorld(wire);
+                return;
+            }
             foreach (var entry in steam.Guests)
                 if (peers.ContainsKey(entry.Key)) entry.Value.Send(snapshot, true);
         }

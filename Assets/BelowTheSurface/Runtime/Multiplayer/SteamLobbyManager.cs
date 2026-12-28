@@ -7,7 +7,7 @@ namespace BelowTheSurface.Multiplayer
     // This scene-scoped coordinator starts NGO only for admitted Steam players.
     public sealed class SteamLobbyManager : MonoBehaviour
     {
-        internal static void CreateLobby(SteamDiveLobby lobby) => lobby.Host();
+        internal static void CreateLobby(SteamDiveLobby lobby,int postcard=0) => lobby.Host(postcard);
         internal static void JoinLobby(SteamDiveLobby lobby) => lobby.JoinInvitation();
         internal static bool Listen(SteamDiveLobby lobby) => lobby.Hosting && lobby.OpenHost();
         internal static IDiveChannel Connect(SteamDiveLobby lobby) => lobby.OpenGuest();
@@ -39,7 +39,7 @@ namespace BelowTheSurface.Multiplayer
             var net=manager.Net=root.AddComponent<NetworkManager>();
             net.NetworkConfig=new NetworkConfig {
                 NetworkTransport=manager.Relay, PlayerPrefab=player,
-                ProtocolVersion=55, TickRate=30, EnableSceneManagement=false,
+                ProtocolVersion=CoopSession.SteamProtocol, TickRate=30, EnableSceneManagement=false,
                 ConnectionApproval=false, ForceSamePrefabs=true,
                 EnableTimeResync=true
             };

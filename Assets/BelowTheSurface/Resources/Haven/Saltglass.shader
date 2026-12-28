@@ -39,6 +39,14 @@ Shader "BelowTheSurface/Saltglass"
             TEXTURE2D(_Garden); SAMPLER(sampler_Garden);
             TEXTURE2D(_Relief); SAMPLER(sampler_Relief);
             float _Habitat;
+            float4 _BTS_LodgeOrigin, _BTS_LodgeRight, _BTS_LockerFoot;
+            float4 _BTS_SkyTint, _BTS_WaterColumn;
+            half3 _BTS_WaterTint;
+            float2 PlanPoint(float3 rel)
+            {
+                float2 u=_BTS_LodgeRight.xz;
+                return float2(dot(rel.xz,u),dot(rel.xz,float2(-u.y,u.x)));
+            }
             float4 _BTS_Phantom, _BTS_SurfaceLight, _CoralCentre, _Residence, _ShoreRight;
             float _Offshore; // 0 lodge, 1 islet, 2 stranded timber, 3 lighthouse
             float2 Shore(float2 v)
@@ -155,7 +163,7 @@ Shader "BelowTheSurface/Saltglass"
                     half burner=saturate(1-abs(y-.43)*2.29-abs(x-.5)*1.05);
                     half3 lens=lerp(half3(1.27,.226,.006),half3(3.94,1.38,.171),glow*glow);
                     lens+=half3(4.71,3.25,1.94)*burner*burner;
-                    if(_Petrel.w>8.5)
+                    if(_Petrel.w>8.5 && _Petrel.w!=57)
                         lens=half3(.024,.68,1.28)+half3(.36,1.12,1.31)*(glow+.64*burner);
                     // Frosted storm glass around the market telegraph.
                     if(_Petrel.w==3 && _Petrel.y==-2)
@@ -250,6 +258,14 @@ Shader "BelowTheSurface/Saltglass"
                 if(_Offshore==3 && id==9)base*=half3(1.39,.36,.26);
                 base*=variance;
                 half3 n=normalize(detail.x*i.t.xyz+detail.y*cross(face,i.t.xyz)*i.t.w+detail.z*face);
+                // A prop has its own pivot. Use the visited room's axes for
+                // the window falloff, aquarium spill and hull of the building.
+                float3 rel=i.world-_BTS_LodgeOrigin.xyz;
+                float2 floorPoint=PlanPoint(rel);
+                half shelter=0;
+                if(_BTS_LodgeOrigin.w>0 && rel.y>-.45 && rel.y<10)
+                    shelter=(1-smoothstep(_BTS_LodgeOrigin.w-.72,_BTS_LodgeOrigin.w+.08,abs(floorPoint.x)))*
+                        smoothstep(-8,-5.8,floorPoint.y)*(1-smoothstep(_BTS_LockerFoot.z-.1,_BTS_LockerFoot.z+.43,floorPoint.y));
                 half3 reflected=reflect(-view,n);
                 half fresnel=pow(1-saturate(dot(n,view)),4);
                 Light sun=GetMainLight(i.shadow);
@@ -269,6 +285,61 @@ Shader "BelowTheSurface/Saltglass"
                 if(_Offshore>.5)inside=0;
                 half sky=1-inside*.68;
                 half daylight=saturate(_BTS_SurfaceLight.x);
+                bool marine=_Petrel.w>0;
+                bool furniture=_Petrel.w==57;
+                half3 emission=0;
+                half3 response=base;
+                half submerged=saturate(_BTS_WaterColumn.w);
+                half3 specular=0;
+                half gloss=metal?.31:.039;
+                if(marine)
+                {
+                    // Separate material colour, relief and light. In particular a
+                    // patina texture cannot contribute direct light in the dark.
+                    sky=1-.59*shelter;
+                    if(furniture)
+                    {
+                        if(metal)
+                        {
+                            half3 wear=DetailWeave(i.world,n,.184,.57,TEXTURE2D_ARGS(_PetrelRelief,sampler_PetrelRelief),TEXTURE2D_ARGS(_PetrelSurface,sampler_PetrelSurface));
+                            response=(id==7?half3(.914,.503,.139):id==9?half3(.638,.297,.073):half3(.045,.079,.078))*(.65+.37*wear.r);
+                        }
+                        else
+                        {
+                            // A continuous, metre-scaled cut through the timber
+                            // avoids stretching one texel over a broad end panel.
+                            float3 board=TransformWorldToObject(i.world);
+                            float u=board.x+.73*board.z+tint*.23;
+                            float v=board.y;
+                            float knot=PetrelSalt(float2(u*6.17,v*1.62));
+                            float growth=u+.026*knot+.007*sin(4.02*v+13.57*u);
+                            float vein=PetrelSalt(float2(growth*49,v*3.47));
+                            float grainPhase=growth*318+6*vein;
+                            float ripple=sin(grainPhase)*saturate(1-.35*fwidth(grainPhase));
+                            float along=frac(.442*v+tint);
+                            float2 stave=float2(.079+.84*along,.019+.052*frac(growth*.89));
+                            half3 cut=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,stave).rgb;
+                            half grain=clamp(.57+dot(cut,half3(.57,.39,.12))+.37*knot+.35*vein+.065*ripple,.43,1.39);
+                            half3 finish=id==2?half3(.022,.217,.188):id==0?half3(.269,.113,.056):
+                                id==1?half3(.203,.071,.034):half3(.39,.162,.065);
+                            response=finish*grain*(.9+.2*tint);
+                            half3 bump=TransformObjectToWorldDir(half3(.085*ripple,.053*(vein-.5),.041*ripple),false);
+                            n=normalize(n+bump-n*dot(n,bump));
+                        }
+                    }
+                    else
+                    {
+                        response=PetrelFinish(i.world,base,base*(.74+.26*ao),n,view,ao,bounce,id,sun.direction,emission);
+                        if(_Petrel.w==40 || _Petrel.w==55 || _Petrel.w==26)
+                        {
+                            emission+=response*.8;
+                            response*=.2;
+                        }
+                    }
+                    reflected=reflect(-view,n);
+                    fresnel=pow(1-saturate(dot(n,view)),4);
+                    gloss=metal?(furniture?.32:.18):mineral || foliage?.013:.038;
+                }
                 half3 ambient=(SampleSH(n)+half3(.018,.024,.044))*sky;
                 half3 direct=sun.color*shade*(.04+.86*saturate(dot(n,sun.direction)))*sky;
                 half3 lamps=DiverFill(i.world,n);
@@ -278,8 +349,30 @@ Shader "BelowTheSurface/Saltglass"
                 uint count=GetAdditionalLightsCount();
                 LIGHT_LOOP_BEGIN(count)
                     Light light=GetAdditionalLight(lightIndex,i.world);
-                    lamps+=light.color*light.distanceAttenuation*(.12+.88*saturate(dot(n,light.direction)));
+                    half3 beam=light.color*light.distanceAttenuation*light.shadowAttenuation;
+                    lamps+=beam*(.12+.88*saturate(dot(n,light.direction)));
+                    if(marine)specular+=beam*pow(saturate(dot(reflected,light.direction)),metal?61:29);
                 LIGHT_LOOP_END
+                if(marine)
+                {
+                    half3 fill=lamps/(1+.49*lamps);
+                    half3 tank=shelter*half3(.014,.061,.072)*smoothstep(-3.9,3.8,floorPoint.y)*saturate(.48+n.z*.41);
+                    half3 room=shelter*half3(.162,.085,.038)*(.6+.4*saturate(n.y));
+                    half3 water=lerp(half3(.46,.78,.85),saturate(_BTS_WaterTint*2.1),.23);
+                    half3 skyLight=(ambient+direct)*lerp(half3(1,1,1),water,submerged);
+                    half3 incident=skyLight+room+tank+fill;
+                    half3 lit=response*incident*ao;
+                    half3 horizon=lerp(SampleSH(reflected),_BTS_SkyTint.rgb,.33*_BTS_SurfaceLight.w);
+                    horizon=lerp(horizon,water*ambient,submerged);
+                    horizon=lerp(horizon,ambient+room+.36*fill+tank,shelter);
+                    half beamPeak=pow(saturate(dot(reflected,sun.direction)),metal?89:48)*shade*sky;
+                    half3 hot=specular/(1+.39*specular)+sun.color*beamPeak;
+                    half3 alloy=metal?lerp(half3(.69,.65,.53),response,.68):half3(.87,.93,1);
+                    lit+=alloy*(gloss*hot+(gloss+.23*fresnel)*horizon)*ao;
+                    lit+=emission+base*half3(2.52,1.18,.338)*bounce*(.45+.55*ao);
+                    lit/=1+.27*max(0,lit-.52);
+                    return half4(MixFog(lit,i.fog),1);
+                }
                 half3 lit=base*(ambient+direct+lamps/(1+.64*lamps))*ao;
                 if(_Residence.x>0)
                 {
@@ -338,7 +431,16 @@ Shader "BelowTheSurface/Saltglass"
                     half path=saturate((-p.z-5)*.37)/(1+axis*axis*4.4);
                     lit+=half3(.67,.225,.048)*grainGloss*path*fresnel*ao;
                 }
-                if(_Petrel.w>0)lit=PetrelFinish(i.world,base,lit,n,view,ao,bounce,id);
+                // Analytic contact under the plinth and feet also works when
+                // the directional shadow map is disabled or faces away.
+                if(_BTS_LockerFoot.w>0 && shelter>0 && abs(rel.y)<.16 && face.y>.65)
+                {
+                    float2 q=abs(floorPoint-_BTS_LockerFoot.xy);
+                    float2 edge=max(q-float2(.29,.566),0);
+                    float2 feet=q-float2(.25,.496);
+                    half contact=.57*exp2(-dot(edge,edge)*27)+.28*exp2(-dot(feet,feet)*91);
+                    lit*=1-contact*(1-smoothstep(.045,.16,abs(rel.y)));
+                }
                 return half4(MixFog(lit,i.fog),1);
             }
             ENDHLSL

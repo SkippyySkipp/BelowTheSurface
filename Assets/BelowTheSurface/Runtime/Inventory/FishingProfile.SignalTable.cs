@@ -14,6 +14,17 @@ namespace BelowTheSurface.Inventory
     {
         public int clear,best,plans,layout,ship,question,proven,repairs,record,pattern,shipping;
         public string tracing;
+        // Zero means an older voyage kept only its winning headings.
+        // New votes also save the actual current and load used in the comparison.
+        public int planLee,planLoad,planTrips,planLast,planBest;
+        internal bool Charted=>plans is >=1 and <=27 && planLee is >=1 and <=27 && planLoad is >=0 and <=2;
+        internal int Prediction=>Charted?SignalTable.Forecast(plans-1,planLee-1,planLoad):0;
+        internal void Land(int used)
+        {
+            planTrips=Math.Min(99999,planTrips+1);
+            planLast=used;
+            if(planBest==0 || used<planBest)planBest=used;
+        }
         [Serializable] internal sealed class HatchCard
         {
             public int layout,solo,team;
@@ -59,7 +70,11 @@ namespace BelowTheSurface.Inventory
                 case 2:question=t.layout+1;break;
                 case 3:repairs=Math.Max(repairs,t.score);break;
                 case 5:shipping=t.samples;break;
-                case 6:plans=t.choice+1;break;
+                case 6:
+                    if(plans!=t.choice+1 || planLee!=t.Pilot+1 || planLoad!=t.Load)
+                        planTrips=planBest=planLast=0;
+                    plans=t.choice+1;planLee=t.Pilot+1;planLoad=t.Load;
+                    break;
                 case 7:
                     pattern=t.layout;proven=1;
                     if(best==0 || t.presses<best)best=t.presses;
@@ -77,8 +92,8 @@ namespace BelowTheSurface.Inventory
             "Set a timed illusion or take the inspector’s chair. Name the trick behind each cue.",
             "Route a hose, trim and patch the listed leaks. Wrong fittings tip the hull.",
             "Use six rehearsal tokens. Bid for each part, then connect what you won to a working drive.",
-            "Take a heading. Pass to the next seat or a pilot who hugs the sheltered side.",
-            "Write three headings, compare every route in the same current and elect a plan.",
+            "Pass the last sounding to the next seat. The first setup dial selects a solo pilot.",
+            "Seal three headings. Elect a route, then sail it in Shipwright under Courses.",
             "Set tide, load and lens with the three dials. Prove the room solo, then invite a crew."
         };
         internal static readonly string[] Lanes={"Port","Mid","Starboard"};
@@ -95,6 +110,14 @@ namespace BelowTheSurface.Inventory
         [NonSerialized] string hatchTrail;
         internal SignalTable ForVisitor()
         {
+            if(mode==5 && !End)
+            {
+                var handoff=(SignalTable)MemberwiseClone();
+                handoff.samples=0;
+                handoff.score=0;
+                handoff.route=step==0?"":new string('0',step-1)+route[step-1];
+                return handoff;
+            }
             if(mode!=7)return this;
             var view=(SignalTable)MemberwiseClone();
             view.route="";
@@ -109,16 +132,36 @@ namespace BelowTheSurface.Inventory
         internal int Fault(int i)=>(seed/5+i+Digit(layout,i%3))%3;
         internal int Signal(int i)=>(seed/11+i*2)%3;
         internal int Pilot=>Safe(0)+3*Safe(1)+9*Safe(2);
-        internal int Rate(int plan)
+        internal int Load=>seed%3;
+        internal int Rate(int plan)=>Forecast(plan,Pilot,Load);
+        internal static int Forecast(int plan,int lee,int load)
         {
-            int gas=0,last=1;
+            // Twelve units per stretch in open water. The weather side
+            // needs more throttle, and a heavier cargo slows each change.
+            int gas=36,last=1;
             for(int i=0;i<3;i++)
             {
                 int x=Digit(plan,i);
-                gas+=Math.Abs(x-Safe(i))*7+Math.Abs(last-x)*(1+seed%3);
+                gas+=Math.Abs(x-Digit(lee,i))*7+Math.Abs(last-x)*(1+load);
                 last=x;
             }
             return gas;
+        }
+        internal static string Mate(int layout)=>Digit(layout,0) switch
+        {
+            0=>"Steady helm repeats your heading",
+            1=>"Harbor pilot seeks shelter",
+            _=>"Lookout favors the outer lanes"
+        };
+        int NextLeg(int from)
+        {
+            int shelter=Safe(step);
+            return Digit(layout,0) switch
+            {
+                0=>from,
+                1=>shelter,
+                _=>shelter!=1?shelter:from==2?2:0
+            };
         }
         internal bool Sitting(int seat)=>seat is >=0 and <6 && (crew&(1<<seat))!=0;
         internal int Count=>HarborLog.Bits(crew);
@@ -304,7 +347,7 @@ namespace BelowTheSurface.Inventory
                         Record(d);
                     }
                     Leg(n);
-                    if(Count==1 && step<6)Leg(Safe(step));
+                    if(Count==1 && step<6)Leg(NextLeg(n));
                     if(step==6)won=true;
                     turn=Next(turn);return true;
                 case 6:

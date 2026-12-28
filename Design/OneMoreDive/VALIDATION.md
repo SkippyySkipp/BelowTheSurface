@@ -2,6 +2,14 @@
 
 Unity 6000.7.0f1 and Direct3D 11 in graphics-enabled batch mode. The starting checkout at d492e91 already had local Marine Lab work. These results include that work. Test setups run on copies. A pass is an assertion count for that particular fixture. Many repeated runs cover the same behavior.
 
+## Fitted terrain and the Shipwright
+
+Run the gameplay suite to exercise the shelf, new profiles, relay and cold restore before the separate Shipwright study. The study checks the 1,000 IDs, loads the 100 linear relief plates, draws the 23 supported hulls and five shop pages, opens earned cases and tests a damaged file and slot deletion. It deliberately keeps the Steam adapter disabled. The postcard checks compare the silhouettes used by the ocean renderer on 24 newly chosen seabeds, both sides of each launch. They also cover occupied and wrong-mode slots. The title fixture runs with Steam disabled, so an actual account postcard and live lobby creation still need separate testing.
+
+For collision regression, use a separate scratch copy named **UnchartedGuestQA** in company settings. Include ArtSource/Haven/PlayerCollisionCheck.cs only there. Run the editor with **-batchmode -quit -executeMethod PlayerCollisionCheck.Build** and launch the resulting **Builds/Collision/Check.exe -batchmode -logFile Physical.log** from that project. Look for **COLLISION PASS 21** and no unreadable mesh warnings. This loads the packaged meshes and casts against their actual geometry outside the editor.
+
+See [the art direction checks](../../ArtSource/Haven/ART_DIRECTION.md) for the fixed camera views and [Keelmarks](KEELMARKS.md) for the split between local rolls and Steam. These checks use synthetic test accounts and cannot verify a real license or sale.
+
 ## How to repeat
 
 From the repository root, run the following in PowerShell. Set the editor path to the version in ProjectSettings/ProjectVersion.txt.
@@ -11,13 +19,13 @@ $editor='C:/Program Files/Unity/Hub/Editor/6000.7.0f1/Editor/Unity.exe'
 & .\ArtSource\Haven\Run-UnchartedChecks.ps1 -Unity $editor -Suite Gameplay
 ~~~
 
-Use **Preview** for the title at four sizes, **Gameplay** for dialogue, art, network, voyage and restart, **Pair** for two local editors, **Standalone** for the strict Windows client and Linux server builds or **All** to include the older Reef, Fleet and Harbor checks. **-PrepareOnly** copies the inputs without launching Unity. The script creates new sibling directories, uses isolated QA company names and writes logs and a timing sheet there. Run one suite at a time. Review the first failure before continuing. The setup path and parser have been exercised. The end-to-end wrapper still needs a full run. The individual commands below are also available for focused checks.
+Use **Preview** for the title at four sizes, **Gameplay** for dialogue, art, network, voyage and restart, **Pair** for two local editors, **Standalone** for the strict Windows client and Linux server builds or **All** to include the older Reef, Fleet and Harbor checks. **-PrepareOnly** copies the inputs without launching Unity. The script creates new sibling directories, uses isolated QA company names and writes logs and a timing sheet there. Run one suite at a time. Review the first failure before continuing. The setup path, parser and recognition of all three fleet log formats have been exercised. The end-to-end wrapper still needs a full run. The individual commands below are also available for focused checks.
 
 Use a new disposable copy of Assets, Packages and ProjectSettings. Close the copy's editor. Set its company name to **UnchartedIsolatedQA** before first launch. Do this only on the copy. The fixtures generate their own slot IDs. Keep the same Library and preferences when running a cold restore. Use the matching runtime and art from the same revision for every peer.
 
 Place the following test sources in the root of the scratch Assets folder.
 
-- From ArtSource/Haven use HousingCheck.cs, HarborCheck.cs, CompetitiveCheck.cs, HarborGalleryCheck.cs, MarineCheck.cs, TideVaultCheck.cs, OwnershipCheck.cs, WildCrewCheck.cs, KeeperCrewCheck.cs, FilmCrewCheck.cs, CityCrewCheck.cs, ParkCrewCheck.cs, RailCrewCheck.cs, TownCrewCheck.cs, LakeCrewCheck.cs, HatchCrewCheck.cs, WreckCrewCheck.cs, OffingCrewCheck.cs, RewildingCrewCheck.cs, CradleCrewCheck.cs, ChapelCrewCheck.cs, BasinCrewCheck.cs, SpratCrewCheck.cs, ReefCrewCheck.cs, ReceiptCrewCheck.cs, CastawayCrewCheck.cs, GuidanceCrewCheck.cs, TransferCrewCheck.cs, ArchiveCrewCheck.cs, LockerCrewCheck.cs, PhotoCrewCheck.cs, TitleCheck.cs, PassageBench.cs, PassagePair.cs and FoundryCheck.cs. Place a copy of ArtSource/Haven/PETREL.md at Library/PetrelManifest.md in the scratch project for the model audit.
+- From ArtSource/Haven use HousingCheck.cs, HarborCheck.cs, CompetitiveCheck.cs, HarborGalleryCheck.cs, MarineCheck.cs, TideVaultCheck.cs, OwnershipCheck.cs, PaintCheck.cs, all files matching *CrewCheck.cs, TitleCheck.cs, PassageBench.cs, PassagePair.cs and FoundryCheck.cs. Copy ArtSource/Haven/PETREL.md to Library/PetrelManifest.md in the scratch project for the model audit.
 - From ArtSource/LastSignal use DialogueCheck.cs.
 - From ArtSource/Fleet/Tests use FleetCheck.cs, ReefCheck.cs and NetworkCheck.cs.
 
@@ -160,6 +168,41 @@ Unity.exe -projectPath <scratch> -batchmode -force-d3d11 -screen-width 1600 -scr
 
 For the recording session, run `python -B ArtSource/LastSignal/dialogue.py --check` from the game root. Follow the [recording handoff](../../ArtSource/LastSignal/Session/README.md). Keep private masters, permissions and performer details outside Git.
 
+## Terrain and Shipwright results
+
+| Check | Local result |
+| --- | --- |
+| Crew 272 | 315 checks across one host (185) and five guest launches (14, 12, 21, 47, 36) on loopback. Verified the guest's spring allowance with the revised vent and the sealed chart vote. Two separate Steam accounts still need a live test. |
+| Voyage 272 | 3,860 gameplay checks and 70 on cold restore. The Shipwright study added 192, including plate bindings, all 23 hull renders and five shop pages. The near and far counters read the surviving batches after occlusion. |
+| Terrain 270 and 272 | Each passed 252 assertions, including 24 fresh spring surveys, 48 mine and arch sites, 1,440 clear lane probes and 1,920 roof probes. Widened shelter clearance to the outer edge of the actual 3.8 m healing band. Sampled 32 directions per spring just inside the boundary. Retained existing survey coordinates. |
+| Standalone 272 | Strict Windows client and Linux server builds succeeded. The Linux build reports the same three unused KelpForest fields. The packaged Windows collision probe passed all 21 meshes including the rebuilt spring. |
+| Art 272 | Unity loaded the 17 revised stone meshes from the eight habitat definitions. Their GUIDs, mesh IDs and bounds matched the originals at six decimal places. The 11 crags and six arches contain 67,824 near triangles in total. Tested normals, tangent data, paint, exposure, sheltered and open surfaces. The separate Haven audit passed 440 models and 880 meshes with 4,552,880 vertices and 5,257,576 triangles. |
+| Soundings 269 and 272 | The first Blender rebuild changed the material samples on unrelated gear. Restored their original component samples. Only SpringSolid and SpringTrim changed in a comparison of 110 position, UV and color arrays across 22 source meshes. Reviewed the remodeled spring, the near rock and four wider views on the fixed shelf. |
+| Shipwright 272 | The two 96-view runs exercised different scenery. The revised run tested 112,671 candidates, culled 17,560 and skipped 3,830,582 triangles. All 23 hulls and five pages rendered. See the matched mesh calculation below. |
+| Petrel 266 | Foundry inspected 440 models, 880 meshes, 4,565,378 vertices and 5,266,502 triangles. Zero audit issues. Reviewed the new grotto at the lamp, the spring approach and the course in Unity. |
+| Terrain 264 and 267 | Each run passed 228 checks. All 24 fresh surveys kept the tested 2.6 m spring footprint clear of arch shelters. The 48 tested mine and arch sites passed all 1,440 swim lane and 1,920 roof probes. At a negative tile corner, four separate contact maps survived unloading, cell reuse and reactivation without leaving a shadow from the wrong site. |
+| Voyage 265–267 | Run 265 caught a fixture that supplied a completed chart with no turns played. It now plays all six legs, checks that the visitor sees only the latest sounding and verifies that the full chart appears at docking. Runs 266 and 267 each passed 3,860 checks and 70 on cold restore. The chart tests include 2,187 forecasts, 27 steering routes, three solo mates and a saved fuel comparison. |
+| Crew 267 | 185 host checks plus 14, 12, 21, 47 and 36 across five guest launches. All 315 passed in two editors on one machine. The guest submitted a sealed route. Both editors agreed on the winner and forecast, and the visitor kept a separate log. Separate Steam accounts still need a live test. |
+| Standalone 267 | Strict Windows client and Linux dedicated server builds succeeded. The server still reports the three unused KelpForest fields. |
+| Packaged collision 267 | The Windows collision player hit all 21 meshes. No CollisionMeshData errors appeared. |
+| Foundry 254 | 440 imported models, 880 meshes, 4,546,261 vertices and 5,240,062 triangles across the export set. 15 Haven shaders, 48 requested passes. Zero audit issues. These are asset totals, not a frame budget. |
+| Standalone collision 243 | The Windows player hit all 21 exports including MarineGannetGallerySolid, MarineGannetCartSolid and MarineMorrowCutSolid. |
+| Dialogue and title 255 | 276 dialogue checks with text fallback and 70 title checks at four resolutions. Zero new voice clips. |
+| Voyage 257 | 3,834 gameplay assertions and 69 on cold restore. Includes the eight-point support test, postcard metadata and the relay. |
+| Shipwright 257 | 192 assertions including 1,000 finish IDs against 23 hull bindings, a render per hull, five shop pages, restore and saved-world deletion. Each binding was checked in code. Only selected designs were visually inspected. |
+| Occlusion 257 | 96 camera views tested 108,370 scenery instances, culled 5,703 submissions and skipped 1,315,612 triangles in total. Counts depend on world, camera path and level of detail. Frame rate on target PCs remains unmeasured. |
+| Network 258 | Completed split TCP frames, a held writer and latency and loss simulation. One current world and four ordered commands survived 512 queued snapshots. Excess reliable traffic still trips the original 128-message limit. |
+| Crew 258 | 181 host checks plus 14, 12, 21, 44 and 36 across five guest visits. Total 308. Two separate Unity processes used loopback on one computer. |
+| Terrain 260 | 194 checks over 24 surveyed worlds. All 24 Gannet mines and 24 Morrow arches shared their visible and collision geometry. 1,440 lane rays cleared both approaches and 1,920 roof rays found cover. All sampled peaks were underwater. |
+| Reef and Harbor 258 | 232 reef and 390 harbor checks. |
+| Fleet 258 | 6,288 fleet, 3,425 crew and 10 rejoin checks. The suite script now expects CREWS and REJOIN for their respective methods. |
+| Blender 5.3 review | All six generators rebuilt into isolated folders. Compared mesh positions, UVs and vertex colors in the editable sources and checked external texture paths. The grain table stabilizes connected part variation across different Blender worker counts. |
+| Standalone 258 | Both the strict Windows client and Linux dedicated build succeeded. The server reports the three existing unused KelpForest distance fields. No release or deployment. |
+
+For a separate terrain pass use **HousingCheck.Run -diveStudy -settleEditor -vault -terrainStudy** in the isolated editor. Run 259 returned the first child renderer, which belonged to the vegetation. Run 260 resolves the renderer on the actual mesh collider. Ray checks and seeds stayed the same. These checks cover the bank collider only. Use the controller route in the gameplay suite to exercise rails and equipment as well.
+
+Run 257 disconnected the fourth visitor during nursery inspection. The host's LAN queue hit its limit. World updates now use the existing compact world format. An unsent sample can be superseded. In-flight data, receipts and action order are preserved. The repeat passed through parent inspection, denial of the visitor’s collection and a single hatch for the owner. Match Steam lobby 63, gameplay 56, LAN 50 and dedicated 44 on both ends.
+
 ## Two local players
 
 Copy PassagePair.cs from ArtSource/Haven into the root of Assets in two separate, already imported and closed test projects. Set the host company to **UnchartedIsolatedQA** and the guest company to **UnchartedGuestQA** before the initial imports. Use matching project code. With the Unity executable and both paths assigned, run from the repository root.
@@ -220,6 +263,17 @@ Runs 176–180 isolated the first turn by timing individual player-loop stages. 
 Runs 213–216 tracked a recurring delay 16.5 m south of the quay. With the phase timer active, 21.18 ms of the 26.07 ms frame was in script updates. A temporary trace in the isolated test copy found 18.19 ms in OuterBanks. The submerged Brine End railway was 95.64 m away and entered its full 96 m range. Run 216 read a single railway asset at a time starting 144 m away. The same frame took 14.49 ms. The peak moved to 73.5 m where the detailed quay arrived in a 24.50 ms frame. These are manual camera timings in the Editor, with no frame rate guarantee.
 
 Run 219 built the chart room separately on the way into port and kept it hidden until the first diver reached 74 m. On the same 237-frame approach with the timer active, the maximum was 13.00 ms at 16.5 m. The staffed station median was 10.45 ms and 95th percentile 13.02 ms. Petrel was 5.93 / 8.22 ms and the port 6.42 / 8.55 ms. Check other seeds and simultaneous approaches before generalizing.
+
+## Measuring the cost of the rock pass
+
+In the Shipwright study, collect the 96 views and record the total visible scenery triangles and the number of near draws for each rock model. For each draw list, hold every transform and visible instance fixed. Replace only the triangles for each rock with its triangle count in the earlier FBX. The two columns therefore measure the same selection within each row. Every original count was cross-checked against the corresponding Unity total. The totals cover the garden batches only. The terrain mesh, spring, characters, boats and water are separate.
+
+| 96-view selection | Near rock instances | Using previous meshes | Using new meshes | Increase |
+| --- | ---: | ---: | ---: | ---: |
+| PaintBefore272 | 1,018 | 76,609,660 | 78,865,612 | 2.94% |
+| Paint272 | 1,246 | 72,610,858 | 75,279,922 | 3.68% |
+
+The average extra geometry was about 23,500 and 27,803 triangles per view respectively. Occlusion was active in both selections. These figures do not establish any change in GPU time or frame rate. Recheck moving cameras, low quality and the switch to distant meshes on target hardware.
 
 ## What the checks cover
 

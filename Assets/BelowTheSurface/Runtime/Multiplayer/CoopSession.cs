@@ -13,8 +13,10 @@ namespace BelowTheSurface.Multiplayer
     [DefaultExecutionOrder(50)]
     public sealed partial class CoopSession : MonoBehaviour
     {
-        // Hosts and divers must agree on equipment ranks, movement and inventory space.
-        private int Version => steam ? 55 : lanGuest || lan != null ? 49 : 43;
+        // Older guests reconstruct different relay gates, hulls and cargo.
+        // Reject them before moving a boat or applying an inventory revision.
+        internal const ushort SteamProtocol=56;
+        private int Version => steam ? SteamProtocol : lanGuest || lan != null ? 50 : 44;
         private bool Race => steam && steam.Mode==SteamDiveLobby.Voyage.Competitive;
         private int Seats => Race ? 1 : Capacity;
         internal const int Capacity = 6;
@@ -301,6 +303,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void Update()
         {
+            if(!server)TickShipwright();
             if(steam && steam.Archive && steam.Archive.Suspended)
             {
                 SaveRace();
@@ -416,6 +419,8 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnDestroy()
         {
+            CloseShipwright();
+            if(!server)KeelInventory.Close();
             ClearTows();
             CloseSprat();
             PackCamera();

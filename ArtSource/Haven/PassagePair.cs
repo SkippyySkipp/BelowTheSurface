@@ -246,6 +246,10 @@ public sealed class PassagePair : MonoBehaviour
         while(!profile.AtHarbor)yield return null;
         profile.GuideRequest(FishingProfile.Lesson.Skip);
         Check(OceanRenderer.Active.FloorSeed==Key,"Unexpected floor");
+        FleetPaint.Refresh();
+        FleetPaint.Load("captain",Path.Combine("Library","Keel"+System.Guid.NewGuid().ToString("N")+".json"));
+        Check(FleetPaint.Save(new FleetPaint.Record{owner="captain",designs={823}}) && FleetPaint.Equip(823),"Captain equips private collection");
+        while(((CoopSession.Berth)((IDictionary)Get(s,"berths"))[1]).keelDesign!=823)yield return null;
         Call(s,"LeavePier",Get(s,"primary"));
         Call(s,"SetSail",peers[1]);
         while(Wreck==null)yield return null;
@@ -474,6 +478,24 @@ public sealed class PassagePair : MonoBehaviour
                 Study(31);
                 Check(nursery.Lab.hatched==1 && nursery.Lab.Broods.Count==0 && nursery.kept.Count==keptCount+1 &&
                     nursery.kept.Last().fish.specimenId==hatch,"captain receives the recorded fish exactly once");
+                Step("collecting two sealed routes",45);
+                void Charts(int action)=>Call(s,"HarborOrder",1,peers[1],new CoopInput{
+                    slot=119,aquarium=6,specimen=action,revision=home.theatre?.version??0});
+                yield return new WaitForSecondsRealtime(.4f);
+                Charts(116);
+                Check(home.theatre is { mode:6, stage:0 },"captain prepares the chart comparison");
+                int proposer=card.seat;
+                while(home.theatre.submitted==0 && peers.Contains(id))yield return null;
+                Check(peers.Contains(id) && home.theatre.submitted==(1<<proposer) && home.theatre.marks[proposer]==0,
+                    "guest route received without revealing its headings");
+                Charts(7);
+                Check(home.theatre.stage==1 && home.theatre.marks[proposer]==19 &&
+                    home.theatre.marks[home.seat]==7,"both plans revealed against the same conditions");
+                yield return new WaitForSecondsRealtime(.56f);
+                Charts(proposer);
+                Check(home.theatre.won && nursery.Theatre.Charted && nursery.Theatre.plans==20 &&
+                    nursery.Theatre.Prediction==home.theatre.Rate(19) && !record.Theatre.Charted,
+                    "captain files the guest route without overwriting a guest log");
                 Step("crew ready for trial");
                 void Choose(int title,int key)
                 {
@@ -723,6 +745,16 @@ public sealed class PassagePair : MonoBehaviour
         while((int)Get(Get(s,"OwnBerth"),"dock")!=0 || Get(s,"wreckArt")==null)yield return null;
         Check(Get(s,"wreckArt")!=null,"Client site");
         Check(((IDictionary)Get(s,"berths")).Count==2,"Two cards");
+        var captainCard=(CoopSession.Berth)((IDictionary)Get(s,"berths"))[1];
+        Check(captainCard.keelDesign==823 && !FleetPaint.Own(823),"Borrowed hull finish without local ownership");
+        if(SystemInfo.graphicsDeviceType!=UnityEngine.Rendering.GraphicsDeviceType.Null)
+        {
+            var rendered=new MaterialPropertyBlock();
+            var rig=s.SharedHull(0).GetComponent<BelowTheSurface.Boats.BoatPrefab>().RiggingSource;
+            rig.GetPropertyBlock(rendered);
+            Check(rendered.GetVector("_Register").x>0 && rendered.GetTexture("_Inlay")?.name=="Plate22",
+                "Guest sees the captain’s selected plate");
+        }
         if(Stage==1)
         {
             Step("turning the wheel");
@@ -941,6 +973,21 @@ public sealed class PassagePair : MonoBehaviour
             yield return new WaitForSecondsRealtime(.39f);
             Check((int)Get(s,"observing")!=2 && Mine.kept.Count==stock && House().book.Lab.hatched==1,"owner collection closes guest inspection");
             Call(s,"CloseLedger");
+            Step("a sealed route from the visitor",45);
+            while(House()?.theatre is not {mode:6})yield return null;
+            void Submit(int value)=>Call(s,"Send",new CoopInput{type="harbor",slot=119,specimen=value,
+                aquarium=6,revision=House().theatre.version});
+            int guestSeat=Own().seat;
+            Submit(28);
+            while(!House().theatre.Sitting(guestSeat))yield return null;
+            Check(House().theatre.Count==2 && House().theatre.stage==0,"visitor shares the table before either vote");
+            yield return new WaitForSecondsRealtime(.41f);
+            Submit(19);
+            while(!House().theatre.won)yield return null;
+            var ballot=House().theatre;
+            Check(ballot.choice==19 && ballot.marks[guestSeat]==19 && ballot.marks[ballot.starter]==7 &&
+                ballot.score==ballot.Rate(19),"guest sees the captain select the right channel and fuel forecast");
+            Check(!Mine.Theatre.Charted && !House().book.Theatre.Charted,"visitor retains a private log and only sees the shared result");
             Step("steering from the guest desk",48);
             while(House()?.pack is not {game:2,SkyReady:true})yield return null;
             var rigged=House().pack;

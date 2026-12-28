@@ -14,6 +14,11 @@ Shader "BelowTheSurface/Marine Lacquer"
         _Astral ("Astral finish", Float) = 0
         [HideInInspector] _Reactor ("Orbital core", Vector) = (0,0,0,0)
         [HideInInspector] _Dynamo ("Dynamo face and load", Vector) = (0,0,0,0)
+        [HideInInspector] _Inlay ("Pigment and relief", 2D) = "gray" {}
+        [HideInInspector] _Register ("Scale, elevation, vessel, cell", Vector) = (0,0,0,0)
+        [HideInInspector] _HullInk ("Hull", Color) = (1,1,1,1)
+        [HideInInspector] _StripeInk ("Stripe", Color) = (1,1,1,1)
+        [HideInInspector] _FoilInk ("Inlay", Color) = (1,1,1,1)
         _Cutoff ("Alpha cutoff", Float) = 0.5
         [HideInInspector] _Cull ("Cull", Float) = 2
         [HideInInspector] _ZWrite ("Depth", Float) = 1
@@ -45,8 +50,10 @@ Shader "BelowTheSurface/Marine Lacquer"
             half4 _BaseColor;
             half _BumpScale, _Fleet, _Power, _Astral;
             half4 _Paint, _Brightwork, _Signal;
-            float4 _Dynamo, _Reactor;
+            float4 _Dynamo, _Reactor, _Register;
+            half4 _HullInk, _StripeInk, _FoilInk;
             CBUFFER_END
+            #include "FleetInlay.hlsl"
             struct Varyings
             {
                 float4 clip : SV_POSITION;
@@ -228,6 +235,13 @@ Shader "BelowTheSurface/Marine Lacquer"
                             }
                         }
                     }
+                }
+                if(_Register.x>0 && PaintedPanel(i.uv,code,i.local))
+                {
+                    Engrave(i.local,i.normal,col,n,metal);
+                    enamel=1;gold=0;
+                    r=reflect(-eye,n);
+                    edge=pow(1-saturate(dot(n,eye)),3);
                 }
                 Light sun=GetMainLight(i.shadow);
                 half ao=lerp(.21,1,saturate(i.aoFog.x));

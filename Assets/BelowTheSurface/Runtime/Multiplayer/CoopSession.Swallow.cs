@@ -1,8 +1,10 @@
 using BelowTheSurface.Inventory;
 using BelowTheSurface.Player;
+using BelowTheSurface.Ocean;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using UnityEngine.Rendering.Universal;
 
 namespace BelowTheSurface.Multiplayer
 {
@@ -81,6 +83,109 @@ namespace BelowTheSurface.Multiplayer
             return true;
         }
 
+        // The unlit bollard on the original landing survives every pier upgrade.
+        // Only the chosen mechanism is public. The sea clock drives it on each peer.
+        sealed class PierSwallow
+        {
+            public readonly Transform pin,ratchet,bird;
+            public PierSwallow(Transform landing)
+            {
+                pin=NewPart("Clockwork swallow",landing,new Vector3(-1.71f,.805f,-15.134f));
+                ratchet=FoundryPart("SwallowWheel",pin,Vector3.up*.034f);
+                ratchet.localScale=Vector3.one*.528f;
+                bird=FoundryPart("SwallowBird",pin,new Vector3(0,.249f,-.014f));
+                bird.localScale=Vector3.one*.562f;
+            }
+            public void Hide(){if(pin.gameObject.activeSelf)pin.gameObject.SetActive(false);}
+            public void Read(int key,float time)
+            {
+                if(!pin.gameObject.activeSelf)pin.gameObject.SetActive(true);
+                var setting=OceanRenderer.Active.Settings;
+                Vector2 wind=setting && setting.waves is {Length:>0}?setting.waves[0].direction:Vector2.right;
+                float bearing=Mathf.Atan2(wind.x,wind.y)*Mathf.Rad2Deg;
+                int gear=key%3,cam=key/3%3,link=key/9;
+                var sample=OceanWaveMath.Sample(setting,pin.position,time);
+                float lift=Mathf.Clamp01((sample.height-(setting?setting.waterLevel:0)+.21f)*2.4f);
+                float rise=Mathf.Clamp01(sample.velocity.y*2.7f);
+                float impulse=link==1?Mathf.SmoothStep(0,1,rise)*lift:lift*lift;
+                float pitch=link==0?0:impulse*(16+3*gear);
+                float yaw=link==0?bearing:-90+cam*8;
+                // Rotate about the feet to keep them in contact with the wheel.
+                var turn=Quaternion.Euler(pitch,yaw,0);
+                bird.rotation=turn;
+                bird.position=pin.position+Vector3.up*.067f+turn*new Vector3(0,.182f,-.039f);
+                ratchet.rotation=Quaternion.Euler(0,yaw+(link==0?0:impulse*15*(1+cam)),0);
+            }
+        }
+
+        sealed class SupperTable
+        {
+            readonly Transform[] courses=new Transform[3],finds=new Transform[3],visitors=new Transform[3],heads=new Transform[3];
+            readonly Transform journal;
+            readonly Transform[] markers=new Transform[3];
+            int last=-1;
+            float turn;
+            internal SupperTable(Transform root,Camera lens,Light lamp)
+            {
+                lens.transform.localPosition=new Vector3(.057f,1.607f,-2.942f);
+                lens.transform.LookAt(root.position+Vector3.up*.435f);
+                lamp.color=new Color(1,.834f,.638f);
+                lamp.intensity=2.428f;
+                var coursesArt=new[]{"SupperChowder","SupperSmoke","SupperCrab"};
+                var proofs=new[]{"SupperKey","SupperFluke","SupperBottle"};
+                var tools=new[]{"SiskinCook","SiskinGuide","SiskinDiver"};
+                journal=FoundryPart("SupperBook",root,new Vector3(.783f,.001f,-.133f));
+                for(int i=0;i<3;i++)
+                {
+                    var meal=courses[i]=FoundryPart(coursesArt[i],root,new Vector3(0,.003f,-.243f));
+                    meal.localScale=Vector3.one*1.152f;
+                    var item=finds[i]=FoundryPart(proofs[i],root,new Vector3(-.816f,.002f,-.097f));
+                    item.localScale=Vector3.one*1.219f;
+                    var bookmark=markers[i]=NewPart("Log illustration",journal,Vector3.zero);
+                    var token=FoundryPart(proofs[i],bookmark,Vector3.zero);
+                    token.localScale=Vector3.one*.361f;
+                    bookmark.localPosition=new Vector3(-.144f,.162f,-.065f);
+                    bookmark.localRotation=Quaternion.Euler(90,0,0);
+                    var visitor=visitors[i]=NewPart(SaltLoft.Guests[i],root,Vector3.zero);
+                    FoundryPart("StillwaterKeeper",visitor,Vector3.zero);
+                    heads[i]=FoundryPart("StillwaterHelmet",visitor,Vector3.up*1.47f);
+                    FoundryPart(tools[i],visitor,Vector3.zero);
+                    visitor.localScale=Vector3.one*.803f;
+                    TintStudy(visitor,51+i);
+                }
+            }
+            internal void Seat(int dish,int find,int page,int seat,float time)
+            {
+                int key=dish+find*3+page*9+seat*27;
+                int guest=seat%3;
+                bool pair=seat>=3;
+                if(last!=key)
+                {
+                    last=key;turn=time;
+                    for(int i=0;i<3;i++)
+                    {
+                        courses[i].gameObject.SetActive(i==dish);
+                        finds[i].gameObject.SetActive(i==find);
+                        markers[i].gameObject.SetActive(i==page);
+                        bool main=i==guest;
+                        var sitter=visitors[i];
+                        sitter.gameObject.SetActive(main || pair && i==(guest+1)%3);
+                        sitter.localPosition=new Vector3(pair?(main?-.463f:.463f):0,-.686f,1.247f);
+                        sitter.localRotation=Quaternion.Euler(0,pair?(main?-28:28):0,0);
+                    }
+                    journal.localRotation=Quaternion.Euler(0,160+page*6,0);
+                }
+                for(int i=0;i<3;i++)
+                {
+                    if(!visitors[i].gameObject.activeSelf)continue;
+                    float listening=Mathf.Exp(-2*(time-turn))*Mathf.Sin(8*(time-turn));
+                    float nod=SaltLoft.Seating(dish,find,page,seat)==3?14:4;
+                    heads[i].localRotation=Quaternion.Euler(0,180,0)*Quaternion.Euler(13+nod*listening,
+                        (pair?(i==guest?-19:19):0)+9*Mathf.Sin(time*1.2f+i),0);
+                }
+            }
+        }
+
         sealed class LoftRoom
         {
             internal readonly int station,seat,version;
@@ -89,8 +194,10 @@ namespace BelowTheSurface.Multiplayer
             internal float elapsed;
             internal bool testing,retrieved;
             internal BasinBoard basin;
+            readonly SupperTable supper;
+            internal ExhibitionLaunch tour;
             readonly Transform space,carriage,model;
-            readonly Transform[] pieces=new Transform[3],toys=new Transform[3];
+            readonly Transform[] pieces=new Transform[3];
             readonly Light light;
             readonly Material glass,waterSkin;
             readonly Image illustration;
@@ -106,15 +213,22 @@ namespace BelowTheSurface.Multiplayer
                 existing=loft.Nook(nook);
                 draft=which switch
                 {
-                    1=>log.Tackle.rig,2=>Mathf.Max(0,loft.glass-1),3=>Mathf.Max(0,loft.meal-1),
+                    1=>TackleBook.Legal(log.Tackle.rig)?log.Tackle.rig:0,2=>Mathf.Max(0,loft.glass-1),3=>Mathf.Max(0,loft.meal-1),
                     4=>Mathf.Max(0,loft.wharf-1),5=>Mathf.Max(0,loft.visit-1),6=>Mathf.Max(0,loft.regatta-1),
                     7=>solve?(existing+8)%27:Mathf.Max(0,existing-1),8=>Mathf.Max(0,loft.cam-1),_=>0
                 };
+                if(which==3)guest=Mathf.Clamp(loft.lastSeat,0,5);
                 mesh=NewPart("Exhibit",space,Vector3.zero);
                 var table=FoundryPart("SwallowBasin",room,Vector3.zero);
                 table.localScale=Vector3.one;
                 carriage=NewPart("Course",mesh,Vector3.zero);
                 model=NewPart("Model",mesh,Vector3.zero);
+                if(which==5)
+                {
+                    table.gameObject.SetActive(false);
+                    tour=new ExhibitionLaunch(room,cam,loft,draft);
+                    return;
+                }
                 light=NewPart("Window",room,new Vector3(-.76f,1.84f,-1.19f)).gameObject.AddComponent<Light>();
                 light.intensity=1.871f;light.range=5;
                 cam.transform.localPosition=which is 4 or 6?new Vector3(0,3.652f,-.56f):new Vector3(.991f,1.658f,-2.62f);
@@ -132,7 +246,11 @@ namespace BelowTheSurface.Multiplayer
                 if(which==2)
                 {
                     pieces[0]=Piece("SwallowDome",model,Vector3.zero,1.51f);
-                    glass=new Material(Resources.Load<Shader>("Haven/Glazing"));
+                    cam.GetUniversalAdditionalCameraData().requiresColorTexture=true;
+                    cam.transform.localPosition=new Vector3(0,.789f,-2.39f);
+                    cam.transform.LookAt(room.position+Vector3.up*.405f);
+                    Piece("OpticalScale",mesh,new Vector3(0,.002f,.747f),.968f);
+                    glass=new Material(Resources.Load<Shader>("Haven/BlownGlass"));
                     foreach(var renderer in pieces[0].GetComponentsInChildren<MeshRenderer>())
                     {
                         if(!renderer.name.Contains("Solid"))continue;
@@ -140,7 +258,9 @@ namespace BelowTheSurface.Multiplayer
                         for(int i=0;i<slots.Length;i++)slots[i]=glass;
                         renderer.sharedMaterials=slots;
                     }
-                    for(int i=0;i<9;i++)Piece("VesperPlumb",mesh,new Vector3(.154f*(i-4),.021f,.409f),i%2==0?.933f:.673f);
+                    for(int s=-1;s<=1;s+=2)
+                    for(int i=0;i<3;i++)
+                        Piece("VesperPlumb",mesh,new Vector3(s*(.862f+.191f*i),.017f,.218f-.116f*i),.942f-.18f*i);
                 }
                 if(which is 4 or 6)
                 {
@@ -162,26 +282,19 @@ namespace BelowTheSurface.Multiplayer
                     pieces[2]=Piece("SwallowBird",model,Vector3.zero,1);
                     model.localPosition=new Vector3(.25f,.477f,0);
                 }
-                if(which is 3 or 5 or 6 or 7)
+                if(which==3)supper=new SupperTable(mesh,cam,light);
+                if(which is 6 or 7)
                 {
                     for(int i=0;i<3;i++)
                     {
                         var basePoint=new Vector3((i-1)*.772f,0,0);
                         if(which!=6)Piece("VesperTile",mesh,basePoint,.752f);
-                        if(which==3)
-                        {
-                            pieces[i]=Piece("SwallowDome",mesh,basePoint+Vector3.up*.17f,.782f);
-                            toys[i]=Piece("VesperPlumb",mesh,basePoint+Vector3.up*.297f,.457f);
-                        }
-                        else
-                        {
-                            pieces[i]=NewPart("Loan",carriage,basePoint);
-                            var part=Piece(which==6 || i==0?"SwallowFloat":i==1?"SwallowBird":"NacreFan",pieces[i],Vector3.zero,
-                                which==6?.39f:i==2?.533f:.765f);
-                            if(i==1 && which!=6)part.localRotation=Quaternion.Euler(0,-114,0);
-                        }
+                        pieces[i]=NewPart("Loan",carriage,basePoint);
+                        var part=Piece(which==6 || i==0?"SwallowFloat":i==1?"SwallowBird":"NacreFan",pieces[i],Vector3.zero,
+                            which==6?.39f:i==2?.533f:.765f);
+                        if(i==1 && which!=6)part.localRotation=Quaternion.Euler(0,-114,0);
                     }
-                    if(which==5)Haven("Clipper",model,Vector3.zero,.049f);
+
                 }
             }
             readonly Transform mesh;
@@ -196,6 +309,7 @@ namespace BelowTheSurface.Multiplayer
             internal void Dispose()
             {
                 basin?.Dispose();
+                tour?.Dispose();
                 if(glass)Destroy(glass);
                 if(waterSkin)Destroy(waterSkin);
                 illustration?.RemoveFromHierarchy();
@@ -203,9 +317,20 @@ namespace BelowTheSurface.Multiplayer
             }
             internal void Change(int index)
             {
-                if(index==3)guest=(guest+1)%(station==0?4:3);
+                if(station==3 && index==4)guest=(guest+3)%6;
+                else if(station==3 && index==3)guest=guest/3*3+(guest+1)%3;
+                else if(index==3)guest=(guest+1)%(station==0?4:3);
                 else draft=TackleBook.Cycle(draft,index);
                 elapsed=0;retrieved=testing=false;
+            }
+            internal void NextFly(TackleBook book)
+            {
+                for(int n=1;n<=TackleBook.Patterns;n++)
+                {
+                    int next=(draft+n)%TackleBook.Patterns;
+                    if((book.saved&(1<<next))==0)continue;
+                    draft=next;return;
+                }
             }
             internal int Key=>station==0?draft%9:draft;
             internal int Auxiliary=>station==7?seat:guest;
@@ -220,7 +345,7 @@ namespace BelowTheSurface.Multiplayer
                     2=>SaltLoft.Fact(h,2)>0,
                     3=>SaltLoft.Fact(h,b)>0 && SaltLoft.Fact(h,c)>0,
                     4=>basin?.Finished==true,
-                    5=>elapsed>=1,
+                    5=>tour.Finished,
                     6=>retrieved,
                     7=>!puzzle,
                     _=>SaltLoft.Mesh(a,b,c)
@@ -252,23 +377,18 @@ namespace BelowTheSurface.Multiplayer
                         fly.Swim(t,TackleBook.Roll(draft,log.gig));
                         return SaltLoft.Captains[log.gig]+"   ·   "+TackleBook.Description(draft)+"   ·   "+(SaltLoft.Fits(log.gig,draft)?"Promising":"Poor fit");
                     case 2:
+                        model.gameObject.SetActive(Keyboard.current?.spaceKey.isPressed!=true);
+                        glass.SetFloat("_ErrorMM",SaltLoft.Blur(a,b,c));
                         model.localRotation=Quaternion.Euler(0,t*(b+1)*39,0);
                         model.localScale=new Vector3(.757f+.248f*c,.946f+.189f*a,.757f+.248f*c);
                         light.color=Color.Lerp(Color.white,new Color(1,.381f,.162f),a*.44f);
                         return "Heat "+(a+1)+"   ·   Turn "+(b+1)+"   ·   Air "+(c+1)+"   ·   Scale error "+SaltLoft.Blur(a,b,c)+" mm";
                     case 3:
-                        for(int i=0;i<3;i++)toys[i].localScale=Vector3.one*(i==guest?.821f:.408f);
-                        return SaltLoft.Dishes[a]+"   ·   "+SaltLoft.Leads[b]+"   ·   "+SaltLoft.Leads[c]+"   ·   "+SaltLoft.Guests[guest]+"   ·   "+SaltLoft.Seating(a,b,c,guest)+" / 3";
+                        supper.Seat(a,b,c,guest,t);
+                        string head=SaltLoft.Guests[guest%3]+(guest>=3?" + "+SaltLoft.Guests[(guest+1)%3]:"");
+                        return head+"   ·   "+SaltLoft.Dishes[a]+"   ·   "+SaltLoft.Keepsakes[b]+"   ·   "+SaltLoft.Logs[c]+"   ·   "+SaltLoft.Seating(a,b,c,guest)+"/3";
                     case 4:return basin.Caption;
-                    case 5:
-                        int turn=Mathf.Min(2,(int)(elapsed*3));
-                        model.localPosition=new Vector3((turn-1)*.772f,.039f,-.536f);
-                        for(int i=0;i<3;i++)
-                        {
-                            int which=(i+b)%3;
-                            pieces[which].localPosition=new Vector3((i-1)*.772f,which==1?.451f:.183f,(i-c)*.174f);
-                        }
-                        return SaltLoft.Audience[a]+"   ·   First "+SaltLoft.Models[b]+"   ·   Screen "+(c+1)+"   ·   Stop "+(turn+1)+" for "+SaltLoft.Dwell(a,b,c,turn)+" s";
+                    case 5:return tour.Caption;
                     case 6:
                         for(int i=0;i<3;i++)
                         {
@@ -523,6 +643,16 @@ namespace BelowTheSurface.Multiplayer
             var h=view.station==7?berths[b.dock].book:b.book;
             if(h.Loft.revision!=view.version){CloseStudy();return;}
             var kb=Application.isFocused?Keyboard.current:null;
+            if(view.station==5)
+            {
+                var tour=view.tour;
+                tour.Tick(kb);
+                ledger.Q<Label>("inhabitant").text=tour.Caption;
+                benchHelp.text=tour.Help;
+                if(tour.Finished && kb?.eKey.wasPressedThisFrame==true)
+                    Order(117,tour.Key+27*tour.Arrival,5,view.version);
+                return;
+            }
             if(view.station==4)
             {
                 var basin=view.basin;
@@ -536,22 +666,36 @@ namespace BelowTheSurface.Multiplayer
             if(kb!=null)
             {
                 int pick=kb.digit1Key.wasPressedThisFrame?0:kb.digit2Key.wasPressedThisFrame?1:kb.digit3Key.wasPressedThisFrame?2:kb.digit4Key.wasPressedThisFrame?3:-1;
-                if(pick>=0 && (pick!=3 || view.station==3))
+                if(pick==3 && view.station==1)
+                {
+                    view.NextFly(h.Tackle);DiveAudio.Play("Click",.23f);
+                }
+                else if(pick>=0 && (pick!=3 || view.station==3))
                 {
                     if(view.station==0 && pick==2)pick=3;
                     view.Change(pick);DiveAudio.Play("Click",.23f);
                 }
                 if(kb.spaceKey.wasPressedThisFrame)
                 {
-                    if(view.station==6 && view.elapsed>=1)view.retrieved=true;
+                    if(view.station==3){view.Change(4);DiveAudio.Play("Click",.23f);}
+                    else if(view.station==6 && view.elapsed>=1)view.retrieved=true;
                     else{view.testing=true;view.elapsed=0;view.retrieved=false;}
                 }
             }
             ledger.Q<Label>("inhabitant").text=view.Draw(h);
             bool ready=view.Ready(h);
-            benchHelp.text=(view.station==3?"1 – 4": "1 – 3")+"   Adjust   ·   "+
-                (view.station is 4 or 5 or 6?"Space   Run   ·   ":"")+(ready?"E   "+(view.station==0?"Print":view.station==1?"Lend":view.station==2?"Pinch rim":"Save"):
+            benchHelp.text=(view.station==1?"1 – 3   Adjust   ·   4   Next saved rig   ·   ":
+                (view.station==3?"1 – 4":"1 – 3")+"   Adjust   ·   ")+
+                (view.station==2?"Hold Space   See scale   ·   ":view.station is 4 or 5 or 6?"Space   Run   ·   ":"")+(ready?"E   "+(view.station==0?"Print":view.station==1?"Lend":view.station==2?"Pinch rim":"Save"):
                     view.station is 4 or 5 or 6?"Finish the trial":view.puzzle?"Find the welcome sequence":view.station==1?"Tie and save this fly first":"Check your materials and settings");
+            if(view.station==3)
+            {
+                int course=view.draft%3,find=view.draft/3%3,page=view.draft/9;
+                string reply=ready?SaltLoft.DinnerClue(course,find,page,view.guest):
+                    "Need "+SaltLoft.Leads[SaltLoft.Fact(h,find)<1?find:page];
+                benchHelp.text="1–3  Set table   ·   4  Host   ·   Space  "+(view.guest<3?"Rivals":"Solo")+
+                    (ready?"   ·   E  Serve":"")+"     /     "+reply;
+            }
             if(ready && kb?.eKey.wasPressedThisFrame==true)Order(117,view.Key+view.Auxiliary*27,view.station,view.version);
         }
     }

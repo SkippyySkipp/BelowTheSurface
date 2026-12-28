@@ -7,6 +7,9 @@ namespace BelowTheSurface.Ocean
     [Serializable] internal sealed class PetrelSurvey
     {
         internal const int Count=6, Full=(1<<Count)-1;
+        // Keep the entire thermal band clear of a neighbouring arch. The
+        // landing footprint itself has a stricter, smaller slope check.
+        internal const float SpringReach=3.8f;
         public int depleted,pass;
         public Vector3 spring;
         public Vector3[] marks;
@@ -64,11 +67,18 @@ namespace BelowTheSurface.Ocean
                 }
                 if(!placed)return null;
             }
+            if(v.survey?.heater==true)
+            {
+                result.spring=v.survey.spring;
+                result.heater=true;
+                return result;
+            }
+            var floor=sea.GetComponent<Seafloor>();
             for(int i=0;i<92;i++)
             {
                 float angle=(i+1)*2.4f;
                 var at=v.origin+TideVault.Center+new Vector3(Mathf.Sin(angle),0,Mathf.Cos(angle))*(i<20?18:17.5f+i%7);
-                if(!Locate(at,2.6f,out result.spring))continue;
+                if(!Locate(at,2.6f,out result.spring) || floor && floor.OverlapsArch(result.spring,SpringReach))continue;
                 bool clear=true;
                 foreach(var mark in result.marks)
                     if((mark-result.spring).sqrMagnitude<20.25f){clear=false;break;}

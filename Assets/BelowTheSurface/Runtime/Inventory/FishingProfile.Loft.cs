@@ -8,7 +8,7 @@ namespace BelowTheSurface.Inventory
         public SaltLoft loft;
         internal SaltLoft Loft=>loft??=new SaltLoft();
     }
-    [Serializable] internal sealed class SaltLoft
+    [Serializable] internal sealed partial class SaltLoft
     {
         internal static readonly string[] Titles={"Saltglass Gazette","Chandlery","Glassblowing","A supper at sea","Tabletop harbor","Exhibition launch","Lantern regatta","Crew quarters","Mechanical swallow"};
         internal static readonly string[] Tasks={
@@ -20,12 +20,23 @@ namespace BelowTheSurface.Inventory
             "Pick an audience, rotate the exhibit order and slide the screens to clear the sightlines.",
             "Try a fin angle, stagger and current. Release three lanterns, then bring them in.",
             "Mount a replica, choose lighting and set a welcome combination. Guest work needs an invitation.",
-            "Trace the brass cam. Keep a working wind pointer or tidal knocker."
+            "Trace the brass cam. Save a working bird to mount it on the pier."
         };
         internal static readonly string[] Leads={"The sealed rooms","Naturalist at the flukes","New sea glass"};
         internal static readonly string[] Captains={"Tangles in kelp","A lure that sinks","Steady in fast water"};
         internal static readonly string[] Dishes={"Chowder","Smoked fillet","Pepper crab"};
         internal static readonly string[] Guests={"Keeper","Pilot","Diver"};
+        internal static readonly string[] Keepsakes={"Hatch key","Fluke casting","Old bottle"};
+        internal static readonly string[] Logs={"Seal log","Calf log","Glass log"};
+        internal static readonly string[] Stories={
+            "Keeper   ·   The calf circles back. Wait at the flukes after a quiet dive.",
+            "Pilot   ·   The glass is older than the wreck. Try a lens on the loft scale.",
+            "Diver   ·   A fluke mark hides a seam. Study the wheel in the sealed rooms.",
+            "Keeper and pilot   ·   Same bottle, two tides. Try the glass scale in the loft.",
+            "Pilot and diver   ·   They split the watch. Bring a second lamp to the vault hatch.",
+            "Diver and keeper   ·   Both saw the calf. Return to the flukes in the reserve."
+        };
+        public int guestBook,lastSeat;
         internal static readonly string[] Audience={"School","Salvagers","Naturalists"};
         internal static readonly string[] Models={"Lantern","Swallow","Sea fan"};
         internal static readonly string[] Lamps={"Gold","Blue","Coral"};
@@ -54,7 +65,18 @@ namespace BelowTheSurface.Inventory
         };
         internal static int Blur(int heat,int turn,int breath)=>Math.Abs(heat-1)*2+Math.Abs(turn-breath);
         internal static int Seating(int dish,int find,int log,int guest)
-            =>(dish==guest?1:0)+(find==(guest+2)%3?1:0)+(log==(guest+1)%3?1:0);
+        {
+            int host=guest%3,other=guest>=3?2:1;
+            return (dish==host?1:0)+(find==(host+3-other)%3?1:0)+(log==(host+other)%3?1:0);
+        }
+        internal static string DinnerClue(int dish,int find,int log,int seat)
+        {
+            int host=seat%3,other=seat>=3?2:1;
+            if(dish!=host)return "I came for "+Dishes[host].ToLowerInvariant()+".";
+            if(find!=(host+3-other)%3)return "Show me the "+Keepsakes[(host+3-other)%3].ToLowerInvariant()+".";
+            if(log!=(host+other)%3)return "Read the "+Logs[(host+other)%3].ToLowerInvariant()+".";
+            return "I know that story.";
+        }
         internal static int Dwell(int group,int order,int screens,int stop)
             =>(stop+order)%3==(group+1)%3?6-2*Math.Abs(stop-screens):1+Math.Abs(stop-screens);
         internal static int Interest(int group,int order,int screens)
@@ -79,7 +101,7 @@ namespace BelowTheSurface.Inventory
         internal int Nook(int slot)=>berths!=null && slot>=0 && slot<berths.Length?berths[slot]:0;
         internal SaltLoft Project(bool own)
         {
-            if(!own)return new SaltLoft{revision=revision,berths=berths,wharf=wharf,wharfHull=wharfHull};
+            if(!own)return new SaltLoft{revision=revision,berths=berths,wharf=wharf,wharfHull=wharfHull,cam=cam,repair=repair};
             var copy=(SaltLoft)MemberwiseClone();
             copy.nookOwners=null;
             return copy;
@@ -115,7 +137,7 @@ namespace BelowTheSurface.Inventory
         }
         internal string Dispatch(HarborLog h,int voyage,int type,int key,int aux)
         {
-            if(type is <0 or >8 || key is <0 or >=27 || aux is <0 or >5)return null;
+            if(type is <0 or >8 || key<0 || key>=(type==1?TackleBook.Patterns:27) || aux is <0 or >5)return null;
             int a=key%3,b=key/3%3,c=key/9;
             string note;
             switch(type)
@@ -125,16 +147,18 @@ namespace BelowTheSurface.Inventory
                     lead=a;stat=b;figure=Fact(h,b);plate=aux;edition++;issueDay=voyage;
                     note="Issue "+edition+"   ·   Look for a response next voyage.";break;
                 case 1:
-                    if((h.Tackle.saved&(1<<key))==0 || loaned>0)return null;
+                    if(aux!=0 || (h.Tackle.saved&(1<<key))==0 || loaned>0 ||
+                        key>=TackleBook.Basic && (fiber&(1<<(key-TackleBook.Basic)))==0)return null;
                     kit=key;loaned=voyage+1;note="Prototype sent. Return after another voyage.";break;
                 case 2:
                     if(Fact(h,2)==0)return null;
                     glass=key+1;distortion=Blur(a,b,c);
                     note=distortion==0?"A clear survey lens.":"A rippled habitat dome.";break;
                 case 3:
-                    if(aux>2 || Fact(h,b)==0 || Fact(h,c)==0)return null;
-                    meal=key+1;links=Seating(a,b,c,aux);
-                    note=links==3?"The keeper knows another light below the pier.":"Connections   ·   "+links+" of 3";break;
+                    if(Fact(h,b)==0 || Fact(h,c)==0)return null;
+                    meal=key+1;lastSeat=aux;links=Seating(a,b,c,aux);
+                    if(links==3)guestBook|=1<<aux;
+                    note=links==3?Stories[aux]:DinnerClue(a,b,c,aux);break;
                 case 4:
                     if(aux>3)return null;
                     // Save the design only. A visitor can borrow it without editing the owner's log.
@@ -142,15 +166,17 @@ namespace BelowTheSurface.Inventory
                     note=aux>0?BasinRun.Hulls[aux-1]+" challenge saved. Visitors can borrow it at the basin.":
                         Pass(a,b,c)?"Model docked. Course saved.":"Shoal contact. Challenge saved for another attempt.";break;
                 case 5:
-                    visit=key+1;scenes++;attention=Interest(a,b,c);
-                    note=Audience[a]+" stopped at the "+Models[attention].ToLowerInvariant()+".";break;
+                    note=HostTour(key,aux);
+                    if(note==null)return null;
+                    break;
                 case 6:
                     regatta=key+1;gleam|=1<<key;note="Lanterns recovered. Pattern saved.";break;
                 case 7:
                     return Furnish(aux,key,false)?"Welcome puzzle mounted.":null;
                 default:
                     if(!Mesh(a,b,c))return null;
-                    cam=key+1;repair=c==0?1:2;note=repair==1?"Wind pointer repaired.":"Wave knocker repaired.";break;
+                    cam=key+1;repair=c==0?1:2;
+                    note=repair==1?"Wind pointer mounted on the pier.":"Wave knocker mounted on the pier.";break;
             }
             revision++;
             return note;

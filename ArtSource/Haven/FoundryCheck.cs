@@ -55,13 +55,77 @@ public static class FoundryCheck
         }
         Debug.Log($"FOUNDRY SHADERS {shaders} passes requested={variants} graphics={SystemInfo.graphicsDeviceType}");
     }
+    static void CheckBedding()
+    {
+        // Read the catalog's actual references. A good file on disk can
+        // still have an obsolete mesh reference in an existing biome.
+        var targets=new HashSet<Mesh>();
+        int bands=0,triangles=0;
+        foreach(var level in BelowTheSurface.Ocean.BiomeCatalog.Current.levels)
+        {
+            bool rock=false;
+            foreach(var table in new[]{level.structures,level.landmarks})
+            foreach(var entry in table)
+            {
+                var mesh=entry.mesh;
+                Require(mesh,"missing patch in "+level.title);
+                if(!mesh)continue;
+                bool arch=mesh.name.Contains("Vault");
+                if(!arch && !mesh.name.Contains("Crag"))continue;
+                rock=true;
+                if(!targets.Add(mesh))continue;
+                string name=mesh.name;
+                Require(mesh.HasVertexAttribute(VertexAttribute.Color) &&
+                    mesh.HasVertexAttribute(VertexAttribute.Normal) && mesh.HasVertexAttribute(VertexAttribute.Tangent) &&
+                    mesh.HasVertexAttribute(VertexAttribute.TexCoord0) && mesh.HasVertexAttribute(VertexAttribute.TexCoord1),
+                    name+" missing relief data");
+                using var data=MeshUtility.AcquireReadOnlyMeshData(mesh);
+                using var mask=new NativeArray<Vector2>(mesh.vertexCount,Allocator.Temp);
+                using var normals=new NativeArray<Vector3>(mesh.vertexCount,Allocator.Temp);
+                data[0].GetUVs(1,mask);
+                data[0].GetNormals(normals);
+                int stone=0,free=0,pockets=0,chips=0,cups=0;
+                for(int j=0;j<mesh.vertexCount;j++)
+                {
+                    Vector2 sample=mask[j];
+                    float length=normals[j].sqrMagnitude;
+                    Require(length>.96f && length<1.04f,name+" invalid normal");
+                    if(sample.x==0)continue;
+                    if(sample.x==3){chips++;continue;}
+                    if(sample.x==4){cups++;continue;}
+                    Require(Mathf.Abs(sample.x-2)<.001f && sample.y>=0 && sample.y<=1,name+" mineral exposure");
+                    stone++;
+                    if(sample.y>.9f)free++;
+                    if(sample.y<.7f)pockets++;
+                }
+                Require(free>0 && pockets>0 && (arch?stone<mesh.vertexCount && chips+cups==0:
+                    chips>0 && cups>0 && stone+chips+cups==mesh.vertexCount),
+                    name+" distinct sheltered stone and exposed ledges");
+                triangles+=(int)mesh.GetIndexCount(0)/3;
+            }
+            if(rock)bands++;
+        }
+        Require(targets.Count==17 && bands==8,"rock library references");
+        Debug.Log($"FOUNDRY STONE habitats={bands} rocks={targets.Count} triangles={triangles}");
+    }
     public static void Run()
     {
         if(!Application.isBatchMode || PlayerSettings.companyName!="UnchartedIsolatedQA")
             throw new InvalidOperationException("Isolated batch only");
+        errors=0;
+        // These surfaces receive MeshColliders after loading. Editor access to
+        // mesh data is more permissive than the standalone PhysX cooking path.
+        foreach(string asset in new[]{
+            "Outcrop","Cove","Skirt","Gallery","Beacon","Grove","Annex","Table","Floes",
+            "MarineVaultGrotto","MarineVaultRibs","MarineVaultDrum","MarineSoundingSpring",
+            "MarineGannetGallery","MarineGannetCart","MarineGannetCrossing","MarineGannetRubble",
+            "MarineMorrowCut","MarineHarpSeal","MarineHarpSpan"})
+        {
+            var importer=AssetImporter.GetAtPath(Folder+asset+".fbx") as ModelImporter;
+            Require(importer && importer.isReadable,asset+" must be readable for player collision cooking");
+        }
         int meshes=0,vertices=0;
         long triangles=0;
-        errors=0;
         var paths=new HashSet<string>();
         foreach(string line in File.ReadLines("Library/PetrelManifest.md"))
         {
@@ -111,6 +175,7 @@ public static class FoundryCheck
         Require(paths.Count>=424,"incomplete manifest");
         var finish=Resources.Load<Material>("Haven/Saltglass");
         CompileHaven();
+        CheckBedding();
         Require(finish && finish.shader.isSupported && !ShaderUtil.ShaderHasError(finish.shader),"Saltglass shader");
         foreach(string map in new[]{"PetrelRelief","PetrelSurface","PetrelRose","PetrelRoseWear","PetrelTwill","PetrelYarn"})
         {

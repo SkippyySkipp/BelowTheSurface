@@ -23,6 +23,7 @@ namespace BelowTheSurface.Ocean
         readonly List<Vector3> footprints = new(192);
         Material sand, glaze, foliage, abyss, fronds, wisps, finds, tufts;
         readonly Dictionary<Patch,Material> finishes = new();
+        readonly HashSet<Patch> crags = new();
         Mesh sparks;
         Material wreck, wreckRibs, salvage;
         enum Detail { Bed, Colonies, Full }
@@ -54,6 +55,7 @@ namespace BelowTheSurface.Ocean
         sealed class Tile
         {
             public readonly Mesh mesh = new Mesh { name = "Ocean bed" };
+            public readonly float[] bed = new float[Surface];
             public readonly List<(Patch kind, Matrix4x4 pose)> garden = new(192);
             public readonly MaterialPropertyBlock lighting = new();
             public readonly Texture2D footprint = new(Resolution,Resolution,TextureFormat.RGBA32,false,true)
@@ -154,6 +156,7 @@ namespace BelowTheSurface.Ocean
                 finishes[patch] = low ? (patch.sways ? tufts : finds) :
                     patch.abyss ? (patch.sways ? fronds : abyss) : (patch.sways ? foliage : glaze);
                 string model = patch.mesh.name;
+                if (model.Contains("Crag")) crags.Add(patch);
                 if (model.StartsWith("GalleonSpire")) finishes[patch] = wreck;
                 if (model.StartsWith("CanopyCrown")) finishes[patch] = wreckRibs;
                 if (model=="Salvage") finishes[patch] = salvage;
@@ -289,6 +292,7 @@ namespace BelowTheSurface.Ocean
                 float x = corner.x + i%Row*Step;
                 float z = corner.z + i/Row*Step;
                 float y = ocean.Discoveries.VertexHeight(ocean,x,z);
+                tile.bed[i] = y;
                 points[i] = new Vector3(x,y,z);
                 float t = book.Blend(sea-y,out var a,out var b);
                 colors[i] = Color.Lerp(a.sediment,b.sediment,t).linear * mineral;
@@ -349,6 +353,7 @@ namespace BelowTheSurface.Ocean
                 Plant(tile,key,corner,sea,endless,current,relics);
             tile.footprint.SetPixels32(irradiance);
             tile.footprint.Apply(false);
+            RefreshBankLight(tile);
         }
 
         void PlaceVault(Tile tile, Vector3 corner, float sea, bool endless, BiomeCatalog.Biome relics,
@@ -376,10 +381,8 @@ namespace BelowTheSurface.Ocean
         Tile surveyTile;
         readonly Dictionary<Vector2Int,Matrix4x4> vaults=new();
         int vaultSeed;
-        internal bool UnderArch(Vector3 eye)
+        Matrix4x4 ArchFrame(Vector2Int key)
         {
-            if(!ocean || !book || eye.y-Height(eye)>7)return false;
-            var key=new Vector2Int(Mathf.FloorToInt(eye.x/Width),Mathf.FloorToInt(eye.z/Width));
             if(vaultSeed!=ocean.FloorSeed || vaults.Count>256)
             {
                 vaults.Clear();
@@ -406,6 +409,32 @@ namespace BelowTheSurface.Ocean
                 if(tile.garden.Count>0 && IsVault(tile.garden[0].kind))inverse=tile.garden[0].pose.inverse;
                 vaults[key]=inverse;
             }
+            return inverse;
+        }
+
+        // Use the authority's shelter survey even when the client has not
+        // streamed the cell. The shoulder can overhang a neighbouring cell.
+        internal bool OverlapsArch(Vector3 site,float clearance)
+        {
+            if(!ocean || !book)return false;
+            float reach=clearance+1;
+            var lo=BedCell(site.x-reach,site.z-reach);
+            var hi=BedCell(site.x+reach,site.z+reach);
+            for(int z=lo.y;z<=hi.y;z++)for(int x=lo.x;x<=hi.x;x++)
+            {
+                var inverse=ArchFrame(new Vector2Int(x,z));
+                if(inverse.m33==0)continue;
+                var p=inverse.MultiplyPoint3x4(site);
+                float pad=clearance*inverse.MultiplyVector(Vector3.right).magnitude;
+                if(Mathf.Abs(p.x)<4.05f+pad && Mathf.Abs(p.z)<1.89f+pad)return true;
+            }
+            return false;
+        }
+
+        internal bool UnderArch(Vector3 eye)
+        {
+            if(!ocean || !book || eye.y-Height(eye)>7)return false;
+            var inverse=ArchFrame(BedCell(eye.x,eye.z));
             if(inverse.m33==0)return false;
             var p=inverse.MultiplyPoint3x4(eye);
             return Mathf.Abs(p.x)<1.43f && Mathf.Abs(p.z)<1.32f && p.y>.08f && p.y<2.9f;
@@ -509,6 +538,44 @@ namespace BelowTheSurface.Ocean
             }
         }
 
+        // A single face normal can leave the far side of a boulder in the air
+        // where two triangles meet. Sample the support ring in the existing
+        // tile. This changes no random draws, reservations or site locations.
+        float Seat(float x,float z,float y,float radius,bool plant,ref Vector3 normal)
+        {
+            float r=radius*(plant?.39f:.79f),d=r*.70710678f;
+            float H(float dx,float dz)=>TileHeight(x+dx,z+dz,out _)-y;
+            var cardinals=new Vector4(H(r,0),H(-r,0),H(0,r),H(0,-r));
+            var corners=new Vector4(H(d,d),H(-d,d),H(d,-d),H(-d,-d));
+            return FitRoots(cardinals,corners,r,ref normal);
+        }
+
+        internal static float FitRoots(Vector4 axis,Vector4 corners,float r,ref Vector3 normal)
+        {
+            if(r<.001f)return 0;
+            float a=(corners.x-corners.w)*.70710678f,b=(corners.z-corners.y)*.70710678f;
+            float dx=(axis.x-axis.y+a+b)*.25f,dz=(axis.z-axis.w+a-b)*.25f;
+            var average=new Vector3(-dx,r,-dz).normalized;
+            // Do not tip a colony over the edge of a trench on account of
+            // a single very low sample. The original contact remains primary.
+            float trust=Mathf.InverseLerp(.47f,.91f,Vector3.Dot(normal,average));
+            normal=Vector3.Lerp(normal,average,trust*.88f).normalized;
+            dx=-normal.x*r/Mathf.Max(.1f,normal.y);
+            dz=-normal.z*r/Mathf.Max(.1f,normal.y);
+            a=(dx+dz)*.70710678f;b=(dx-dz)*.70710678f;
+            var gaps=new Vector4(dx,-dx,dz,-dz)-axis;
+            var other=new Vector4(a,-b,b,-a)-corners;
+            // The second largest unsupported edge ignores an isolated nick.
+            float high=0,next=0;
+            for(int i=0;i<8;i++)
+            {
+                float gap=i<4?gaps[i]:other[i-4];
+                if(gap>high){next=high;high=gap;}
+                else if(gap>next)next=gap;
+            }
+            return Mathf.Min(r*.34f,Mathf.Lerp(next,high,.24f)*.91f);
+        }
+
         bool Place(Tile tile, Vector3 p, Patch item, ref Stream rng, bool landmark, bool low = false)
         {
             if (item == null) return false;
@@ -551,12 +618,26 @@ namespace BelowTheSurface.Ocean
                 }
                 p.y = bed;
             }
+            if(!landmark)
+            {
+                float bury=Seat(x,z,p.y,radius,item.sways,ref n);
+                p.y-=Mathf.Min(bury,size*(item.sways?.079f:low?.085f:.29f));
+            }
             var align = landmark ? Quaternion.identity : Quaternion.FromToRotation(Vector3.up,n);
             var rotation = align * Quaternion.Euler(0,yaw,0);
             p -= n * ((low ? .026f : .065f)*size);
             var pose = Matrix4x4.TRS(p,rotation,Vector3.one*size);
             tile.garden.Add((item,pose));
             if (landmark && item.abyss) tile.beacon = pose;
+            if (crags.Contains(item))
+            {
+                // Cast the silt shadow from the actual spread of the cluster.
+                // The spacing radius is usually narrower than the outer stones.
+                var extent=item.mesh.bounds;
+                var drift=pose.MultiplyVector(new Vector3(extent.center.x,0,extent.center.z));
+                float spread=(extent.extents.x+extent.extents.z)*.55f*size;
+                Stamp(x+drift.x,z+drift.z,Mathf.Max(radius,spread),false);
+            }
             Stamp(x,z,radius,item.spill);
             footprints.Add(new Vector3(x,radius,z));
             return true;
@@ -572,6 +653,8 @@ namespace BelowTheSurface.Ocean
             Vector3 eye = streamingEye = camera.transform.position;
             var center = new Vector2Int(Mathf.FloorToInt(eye.x/Width),Mathf.FloorToInt(eye.z/Width));
             GeometryUtility.CalculateFrustumPlanes(camera,frustum);
+            relief.Begin(eye,frustum[4],!camera.orthographic && !camera.stereoEnabled &&
+                (camera.cullingMask&1)!=0 && camera.worldToCameraMatrix.MultiplyPoint3x4(eye).sqrMagnitude<.000001f);
             foreach (var batch in batches.Values) batch.Clear();
             foreach (var batch in distant.Values) batch.Clear();
             var draw = new RenderParams(sand) { camera = camera, shadowCastingMode = ShadowCastingMode.Off };
@@ -597,6 +680,15 @@ namespace BelowTheSurface.Ocean
             float wispRange = low ? 19 : high ? 52 : 29;
             wisps.SetFloat("_WispRange",wispRange);
             sand.SetFloat("_LowDetail",low ? 1 : 0);
+            // A single canopy projects onto the native sediment, the banks and
+            // imported stone, including where an old save moved the expedition.
+            static Vector4 Cut(Vector3 p)=>new Vector4(p.x,p.y,p.z,1);
+            sand.SetVector("_BTS_GannetCut",ocean.vault?.gannet is {revision:>0} g?Cut(g.crossing):Vector4.zero);
+            sand.SetVector("_BTS_MorrowCut",ocean.vault?.morrow is {revision:>0} m?Cut(m.center):Vector4.zero);
+            Vector3 grotto=ocean.vault!=null?ocean.vault.origin+TideVault.Center:default;
+            sand.SetVector("_BTS_BellRoof",ocean.vault!=null && (eye-grotto).sqrMagnitude<72*72?Cut(grotto):Vector4.zero);
+            sand.SetVector("_BTS_WarmVent",ocean.vault?.survey is {heater:true} bath &&
+                (eye-bath.spring).sqrMagnitude<49*49?Cut(bath.spring):Vector4.zero);
             int budget = low ? 2 : 3;
             const int layer=0;
             for (int ring = 0; ring <= radius; ring++)
@@ -612,7 +704,7 @@ namespace BelowTheSurface.Ocean
                         float dz = Mathf.Max(0,Mathf.Abs((key.y+.5f)*Width-eye.z)-Width*.5f);
                         if (dx*dx+dz*dz > 44*44) continue;
                     }
-                    int slot = (key.x%Side+Side)%Side + Side*((key.y%Side+Side)%Side);
+                    int slot = BedSlot(key);
                     var tile = pool[slot];
                     bool missing = tile == null || tile.key != key || tile.layer != layer || tile.seed != ocean.FloorSeed;
                     // Keep displaying valid terrain while the budget catches up with
@@ -631,6 +723,7 @@ namespace BelowTheSurface.Ocean
                     if (!GeometryUtility.TestPlanesAABB(frustum,bounds)) continue;
                     draw.matProps = tile.lighting;
                     Graphics.RenderMesh(draw,tile.mesh,0,Matrix4x4.identity);
+                    if (ring<=1) relief.Submit(key.x,key.y,tile.bed);
                     if (low && tileDistance > LowRange*LowRange) continue;
                     if (tile.beacon is Matrix4x4 beacon && ((Vector3)beacon.GetColumn(3)-eye).sqrMagnitude < (wispRange+7)*(wispRange+7))
                     {
@@ -648,12 +741,47 @@ namespace BelowTheSurface.Ocean
                         if (d >= range*range) continue;
                         // Clip only the rendered plants and loose rocks. Keep the random
                         // stream and existing site coordinates intact on older voyages.
+                        if(ocean.vault is { } petrel)
+                        {
+                            // Keep wild colonies on the shoulders. The inner
+                            // swim channel and the vent have authored growth.
+                            Vector3 pos=pose.GetColumn(3);
+                            Vector3 offset=pos-petrel.origin-TideVault.Center;
+                            bool nearSill=Mathf.Abs(offset.x)<6 && Mathf.Abs(offset.z)<9;
+                            var survey=petrel.survey;
+                            bool nearSpring=survey is {heater:true} &&
+                                Mathf.Abs(pos.x-survey.spring.x)<7 && Mathf.Abs(pos.z-survey.spring.z)<7;
+                            if((nearSpring || nearSill) && !IsVault(kind))
+                            {
+                                float pad=kind.radius*((Vector3)pose.GetColumn(1)).magnitude+(kind.sways?.19f:0);
+                                if(nearSpring)
+                                {
+                                    float dx=pos.x-survey.spring.x,dz=pos.z-survey.spring.z;
+                                    float height=kind.mesh.bounds.max.y*((Vector3)pose.GetColumn(1)).magnitude;
+                                    float reach=height>1.2f?PetrelSurvey.SpringReach:1.64f;
+                                    if(dx*dx+dz*dz<(reach+pad)*(reach+pad))continue;
+                                }
+                                if(nearSill && Mathf.Abs(offset.x)<1.26f+pad && Mathf.Abs(offset.z)<5.36f+pad)continue;
+                            }
+                        }
                         if(ocean.vault?.sound?.gorge is {revision:>0} gorge && gorge.Overlap(pose.GetColumn(3),kind.radius))continue;
                         if(ocean.studyBeds.Count!=0 && ocean.InsideStudy(pose.GetColumn(3),kind.radius+(kind.sways?.85f:0)))continue;
                         if(ocean.workBeds.Count!=0 && ocean.InsideWorkshop(pose.GetColumn(3),kind.radius+(kind.sways?.85f:0)))continue;
-                        if(ocean.vault?.morrow is {revision:>0} mouth && mouth.Within(pose.GetColumn(3),kind.radius))continue;
+                        if(ocean.vault?.morrow is {revision:>0} mouth && mouth.Within(pose.GetColumn(3),kind.radius+2.4f))continue;
                         if(ocean.vault?.reef is {revision:>0} harp && harp.UnderReef(pose.GetColumn(3),kind.radius))continue;
-                        if(ocean.vault?.gannet is {revision:>0} mine && mine.UnderTrack(pose.GetColumn(3),kind.radius))continue;
+                        if(ocean.vault?.gannet is {revision:>0} mine)
+                        {
+                            Vector3 spot=pose.GetColumn(3);
+                            if(mine.UnderTrack(spot,kind.radius))continue;
+                            // The two approaches flare out beyond the rails.
+                            // Suppress only loose garden props at the portal,
+                            // where the cut has its own bank, scree and growth.
+                            Vector3 p=spot-mine.crossing;
+                            float pad=kind.radius*kind.scale.y+(kind.sways?.52f:0);
+                            bool Gully(float run,float across)=>run>9-pad && run<19.8f+pad &&
+                                Mathf.Abs(across)<4.1f+.26f*(run-9)+pad;
+                            if(Gully(-p.x,p.z) || Gully(-p.z,p.x))continue;
+                        }
                         if (liftOut)
                         {
                             var extent=kind.mesh.bounds;
@@ -678,6 +806,11 @@ namespace BelowTheSurface.Ocean
             {
                 var group = entry.Value;
                 if (group.Count == 0) continue;
+                Mesh model=far ? lod[entry.Key] : entry.Key.mesh;
+                // Only stable scenery is eligible. Animated foliage, landmarks'
+                // drifting lights and the original planting data are untouched.
+                if (!entry.Key.sways) relief.Cull(group,model);
+                if (group.Count == 0) continue;
                 draw.material = finishes[entry.Key];
                 if (quality == 0)
                 {
@@ -685,7 +818,7 @@ namespace BelowTheSurface.Ocean
                     draw.matProps = fade;
                 }
                 for (int first = 0; first < group.Count; first += 500)
-                    Graphics.RenderMeshInstanced(draw, far ? lod[entry.Key] : entry.Key.mesh, 0, group,
+                    Graphics.RenderMeshInstanced(draw, model, 0, group,
                         Mathf.Min(500,group.Count-first), first);
             }
         }

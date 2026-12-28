@@ -1,5 +1,14 @@
 # Uncharted Depths playtest
 
+## New in this playtest
+
+Use the same build on both machines. Let the host start a new cooperative slot, invite the other player, then try the following together.
+
+1. Open the locker beside the desk. Inspect the suit and hinges from both sides. Compare it with the timber, teal upholstery and lamp light in the lodge. Try it again after installing the west tank.
+2. At the pier, open **K → Shipwright → Paint shop**. Preview a finish on a small and a large hull. One welcome Keelmark pays for a roll. Choose a case, confirm the roll, then open **My finishes** and equip it. Have the guest verify the captain’s paint survives a hull change. Rejoin and check that the guest’s own collection is unchanged. [Odds, storage and pricing](KEELMARKS.md) describe the offline setup. Checkout is disabled.
+3. At Gannet Cut, approach the rails from outside and dive through to the west exit. Compare the sand along the cart route, the rock above the beams and the light inside the mine. At Morrow, swim through both ends of the arch with the lamp on and off. Check for a lip that catches a fin, an exposed edge, floating vegetation or red collision errors.
+4. After a successful crossing, go home and open **K → Shipwright → Voyages**. Choose **Retire**, then **Lend**. The other player can try a three-gate replica. Use **Space** to start or pause, **A/D** to steer, **F** to slow and **R** to retry. Press **E** at the finish to record a separate entry. The captain keeps the boat and can recall the route.
+
 ## A first dive for Jimmy and Austin
 
 Use a fresh solo or shared voyage. Competitive keeps its own rules. At your home, open **K → Uncharted Waters**. Select **Track** next to The Petrel. Walk to the end of the pier and set sail. At sea, tap K and choose Activities to return to the listings. The route appears once the ship leaves the pier. A midnight trip adds a luminous school when the weather and other events allow. Move to the rail and look for turquoise streaks in the waves. You can visit the site at any hour.
@@ -17,7 +26,7 @@ Open **K → Uncharted Waters** and use the page arrows. Fitting the computer un
 - Choose **Equip**, put away the item in your hand and sweep the seabed around the Petrel. Follow the pulse and needle. Hold the interact key on the signal until it clears. The six shared marks disappear as the crew recovers them.
 - Inside the shared lodge or your home, review the first part on your rack. Sell it or spend it on a longer coil or better sensitivity. The second click confirms. After the crew clears all six marks, the host can choose **New survey** at home.
 - Look for sea glass and three different pale fossils near the wreck. Interact with each. Back inside, choose **Inspect** or **Snap in** on a bone. Use **Next preset**, **Preview** and **Fit glass** for the inlay. During preview, choose **Left**, **Centre** or **Right** to cycle just that stone. **See detail** follows your last selection. **Whole mount** pulls back. Try all 27 designs without spending any glass until you fit the mount. Removing it returns the stones. Open **Case** to see your own fitted pieces. A guest can use the shared workbench without changing the captain’s display.
-- Follow **Amber spring** when available. Rest at the edge to recover a few health points. The core hurts. Keep checking depth and air.
+- Follow **Amber spring** when available. Stay about 2 to 3.8 metres from the bubbling chimney to recover health. Inside 1.5 metres the core hurts. Swim out when the heat warning appears. Keep checking depth and air.
 - Choose **Prepare** on Crew oxygen cache. With at least 70 air, aim down at clear, level sand. Interact when the canister appears to move 40 air out of your tank. A diver with room can take up to 20 at a time. The cache is retired when empty or when its owner leaves the voyage.
 
 ### The scooter and vest
@@ -104,7 +113,9 @@ Walk midway along the pier with empty hands before the boarding prompt appears. 
 
 Open **M → Camera** and choose wide or cropped framing. Set a three or eight second shutter. Aim while the timer runs. Press M again to cancel. Each player can opt into future photographs for this session. Photos exclude the photographer’s own body, unapproved crew and name panels.
 
-Return to **M → Camera** to preview the contact print and choose one of four plates. Replacing an occupied plate takes a second click. Select a print to display on your desk. Printing and previews happen locally. Your images stay on this device and are removed with the corresponding voyage slot.
+Return to **M → Camera** to preview the contact print and choose one of four plates. Replacing an occupied plate takes a second click. Select a print to display on your desk. The four plates stay on this device. Deleting the voyage clears its contact sheet.
+
+With a Steam account connected, choose **Postcard from plate → Copy → Confirm** to keep one favorite separately on this computer. This replaces your previous postcard. It survives deleting the original save. From the title, choose Story or Cooperative and click **New bay** to switch from **Fresh** to **Postcard**. Select an empty slot. Look for familiar headlands at the start and different sites underwater. Gear, territory, money and progress start fresh. Existing saves and competitive games ignore this choice. Shipwright voyages also offer a shorter Postcard bay route.
 
 ## Emergency launch
 
@@ -275,7 +286,7 @@ From your own lodge choose K → Shipwright → Courses. Set up on subsequent pa
 - Tow the greenhouse between the rock stacks. Use Q or R for the tow eye and E to deploy the drogue. A second launch can hold B near the stern. Try the mast or uneven load.
 - Moor Nautilus and use Ctrl or Space to adjust depth. Count orange signals inside the hoops. Slow down, match with Q, then E to open. Turn individual tunnel segments from the lodge.
 - Mark the turns for a visitor with E. Clear each buoy so the visitor can pass. Keep left for the tall mast, right for the keel and go slowly with an anxious crew.
-- Choose two other owned boats on the last page. Approach each relay buoy at a crawl and press E. The manifest number stays with you.
+- Choose two other owned boats on the last page. Protect three cargo cases. Clear the mangrove gap, approach the transfer deck slowly and line up with the floating marks. **Q** toggles the lashings, **B** brakes and **E** moors when alongside. Watch the moving foam and slow down before crossing the breakers. The manifest number stays with the cargo.
 - Start Bell pendulum in practice. Space runs or pauses. A and D tighten side lines. S lowers, W raises and R resets. Ease off above the three posts and wait for the lateral motion to settle. E records a soft landing. Lower a diving bell and stop the winch for the loaded exercise.
 
 ## West shelf investigations
@@ -290,13 +301,19 @@ For The answering light switch a headlamp on three times, leave it on and use th
 
 From the home island use K → Visits & decor → Loft. Press 1, 2 or 3 to vary the displayed options, 4 for the supper guest. Space runs the course, tour or lanterns. Press Space again to reclaim the lights. E saves when eligible. Leave the loft for an immediate exit. The table uses replicas.
 
+At supper choose the dish, two memories and the guest. Use **Space** to change the pairing. Compare the reactions and file the story. At the exhibition choose an audience, order and screen. **F** shows detail. Use **Space** to sail, then **A/D** to steer into a lit slip. The left slip visits the first exhibit first, the right visits the third first. **Q/T** request a guided tow. **Space** advances stops and **E** files the tour. Use **R** to redesign.
+
 For a paper, take and keep an in-game photograph first, then choose a lead and record with positive totals. Only the local player sees the photograph. The paper and loaned gear receive replies on your next voyage. Save a fly at Shipwright first. Collect glass for the bowl. Try a slipping cam then change just one gear. The shared home keeper can invite an on-site crewmate to arrange a light welcome in their seat. Invitations expire on departure. Guests may view the puzzle. The host can archive it.
 
 ## Signal room and light painting
 
 At the shared home, M → Signal room. The keeper turns one of three setup dials and selects Set up. Choose View, or Sit then View as a guest. 1–3 select a lane, fitting or bid. Back returns to the menu. Leave releases the seat. Leaving the island or disconnecting clears the connection. Only solved patterns and records persist.
 
-Open a cove wreck to enable its miniature. Sharing a path requires Space before the first frame. For Periscope press Space to switch views, mark the lit lane, then advance by the tube count and wrap after three. Compare the shutters to the listed symptoms. Start the dummy drill with the listed tool. Salvage bids are zero, one or two from six practice tokens and every round resets. No money or items change hands. In Six plans enter three headings and seal with Space, then compare against the pilot. The keeper picks with E. Prove an escape setup solo before opening it to guests.
+Open a cove wreck to enable its miniature. Sharing a path requires Space before the first frame. For Periscope press Space to switch views, mark the lit lane, then advance by the tube count and wrap after three. Compare the shutters to the listed symptoms. Start the dummy drill with the listed tool. Salvage bids are zero, one or two from six practice tokens and every round resets. No money or items change hands. Prove an escape setup solo before opening it to guests.
+
+**Pass the expedition** uses six headings. Press **1** for port, **2** for mid-channel or **3** for starboard. A visitor sees the latest sounding when the helm changes hands. Five lights and the boat’s final position on the brass scale show the whole route after docking. For solo play, change the first setup dial before the round. At **1** the mate repeats your last heading, at **2** the harbor pilot follows shelter and at **3** the lookout favors the outer lanes.
+
+**Six plans** lets each seated player enter three headings. Read the cargo and shelter numbers before you start. Press **Space** to seal your route. When everyone has submitted, tap **Space** to compare the plans with the harbor pilot’s and press **E** as keeper to save the favorite. To try it at sea, moor a collector boat at your own lodge. Open **K → Shipwright → Courses → Six plans → Sail**. Use **WASD** to cross all three gates in order. A cross-current pushes you away from the sheltered lane. Ease off the throttle before a tight turn. Heavy cargo, waves and hard steering cost fuel. The finish compares your result with the forecast. Press **K** to recall the launch. Try the same chart again to improve your best. Changing the route, load or current starts a new comparison. Older saves with only the winning headings need a fresh vote to set the conditions.
 
 M → Camera → Long exposure. Paint with your lit headlamp for six seconds. Return your aim to frame the final shot. Layer adds your last personal trace. M cancels. Only current, opted-in crew lights are composited. Keep a plate separately to save the image.
 

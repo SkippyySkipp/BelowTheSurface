@@ -15,7 +15,7 @@ namespace BelowTheSurface.Multiplayer
 
         internal static bool FacingLocker(Berth lodge,Vector3 position,Vector3 look)
         {
-            var cabinet=Locker.At(lodge.book.Plan)-lodge.Local(position);
+            var cabinet=LockerAnchor(lodge.book.Plan)-lodge.Local(position);
             return (cabinet+Vector3.right*.72f).sqrMagnitude<.79f &&
                 Vector3.Dot(Quaternion.Inverse(lodge.Rotation)*look,(cabinet+Vector3.up*.21f).normalized)>.85f;
         }
@@ -51,21 +51,32 @@ namespace BelowTheSurface.Multiplayer
             foreach(var c in rig.GetComponentsInChildren<Collider>(true))c.enabled=false;
             return rig;
         }
+        // The starter cabinet stands against the sill. A purchased west tank
+        // takes that floor space, so the cabinet then backs onto its end panel.
+        internal static Vector3 LockerAnchor(HousePlan plan)
+        {
+            if(plan.tier==1)return new Vector3(plan.tanks.Length==1?-5.807f:-3.342f,plan.floor,-1.756f);
+            return new Vector3(-4.756f,plan.floor,-.736f);
+        }
         sealed class Locker
         {
-            internal static Vector3 At(HousePlan plan)=>new(-3.279f,plan.floor,plan.tier==1?-2.092f:-.719f);
             internal readonly Transform root,left,right;
             internal Transform suit;
+            readonly Light workLight;
             float open;
             int lastSuit=-1,lastOptic;
             internal Locker(Transform parent,HousePlan plan,bool server)
             {
-                root=NewPart("Diving locker",parent,At(plan));
+                root=NewPart("Diving locker",parent,LockerAnchor(plan));
                 root.localRotation=Quaternion.Euler(0,-90,0);
-                Block(root,new Vector3(0,1.15f,0),new Vector3(1.23f,2.3f,.713f));
+                Block(root,new Vector3(0,1.15f,0),new Vector3(1.269f,2.3f,.754f));
                 if(server)return;
                 FoundryPart("WardrobeCasing",root,Vector3.zero);
                 FoundryPart("WardrobeStand",root,Vector3.up*.222f);
+                workLight=NewPart("Opal work lamp",root,new Vector3(0,1.954f,-.218f)).gameObject.AddComponent<Light>();
+                workLight.range=1.833f;
+                workLight.color=new Color(1,.797f,.559f);
+                workLight.enabled=false;
                 left=NewPart("Port door",root,new Vector3(-.56f,0,-.339f));
                 right=NewPart("Starboard door",root,new Vector3(.56f,0,-.339f));
                 FoundryPart("WardrobeLeaf",left,Vector3.zero);
@@ -81,6 +92,8 @@ namespace BelowTheSurface.Multiplayer
                 {
                     if(open==0 || open==1)DiveAudio.Play("Click",.21f,root.position);
                     open=Mathf.MoveTowards(open,target,dt*1.44f);
+                    workLight.enabled=open>.02f;
+                    workLight.intensity=1.227f*Mathf.SmoothStep(0,1,open);
                     float yaw=Mathf.SmoothStep(0,112,open);
                     left.localRotation=Quaternion.Euler(0,yaw,0);
                     right.localRotation=Quaternion.Euler(0,-yaw,0);

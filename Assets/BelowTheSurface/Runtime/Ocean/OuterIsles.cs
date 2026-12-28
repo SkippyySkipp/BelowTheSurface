@@ -34,6 +34,71 @@ namespace BelowTheSurface.Ocean
             return h^(h>>16);
         }
 
+        // Match the two nearest ridgelines and the islands visible from the
+        // launch. Use the real render inputs. A separate floor seed keeps new
+        // survey sites, legends and wrecks independent of the photographed trip.
+        internal static int BayFromPrint(int source,int weatherStamp,int variation)
+        {
+            var rng=new System.Random(unchecked(weatherStamp*196613 ^ variation));
+            int chosen=~source;
+            float best=float.PositiveInfinity;
+            for(int i=0;i<4096;i++)
+            {
+                int candidate=unchecked(rng.Next() ^ (i%2==0?int.MinValue:0));
+                if(candidate==source)continue;
+                float score=0;
+                for(int k=0;k<=1 && score<best;k++)
+                for(int sign=-1;sign<=1;sign+=2)
+                {
+                    uint a=Stamp(source,k,sign),b=Stamp(candidate,k,sign);
+                    bool left=Shore(a,k,sign,Vector3.zero,out var there);
+                    bool right=Shore(b,k,sign,Vector3.zero,out var here);
+                    if(left!=right || left && there.style!=here.style){score+=100;continue;}
+                    if(left)
+                    {
+                        float d=there.size-here.size;
+                        score+=(there.position-here.position).sqrMagnitude*(k==0?.00063f:.00011f)+d*d*48;
+                    }
+                    if((a>>24)%3!=(b>>24)%3)score+=k==0?9:1;
+                    score+=Abs((int)((a>>16)&255)-(int)((b>>16)&255))*.006f;
+                }
+                if(score<best){best=score;chosen=candidate;}
+            }
+            return chosen;
+        }
+
+        // Navigation and rendering must agree even outside the central 90 m
+        // of the passage, where the distant coastline follows the viewer.
+        internal readonly struct Headland
+        {
+            internal readonly Vector3 position;
+            internal readonly int style;
+            internal readonly float size,fade,variation;
+            internal Headland(Vector3 at,int art,float width,float opacity,float tint)
+            {position=at;style=art;size=width;fade=opacity;variation=tint;}
+        }
+        internal static bool Shore(int seed,int k,int side,Vector3 eye,out Headland shore)
+            =>Shore(Stamp(seed,k,side),k,side,eye,out shore);
+        static bool Shore(uint h,int k,int side,Vector3 eye,out Headland shore)
+        {
+            shore=default;
+            if(k!=1 && side==(k%2==0?1:-1) && (h&3)!=0)return false;
+            float a=(h&255)/255f,b=((h>>8)&255)/255f,c=((h>>16)&255)/255f;
+            float z=(k+.22f+b*.5f)*400;
+            float scale=Passage(eye.z*.78f+z*.22f);
+            float shoreZ=z+(side>0?80:15);
+            float fade=1-SmoothStep(0,1,InverseLerp(780,1140,Abs(shoreZ-eye.z)));
+            if(fade<=0)return false;
+            int style=k==1 ? (side<0?0:1)
+                : k>=7 && (k%3!=0 || side<0) ? 6+(int)(h&1)
+                : k%6==3 && side>0 ? 3 : k%6==2 && side<0 ? 4
+                : (h&1)==0 ? 1 : (h&2)==0 ? 2 : 5;
+            float size=(.78f+.35f*a)*(.79f+scale*.38f);
+            float x=eye.x-Clamp(eye.x,-45,45)+side*(128+46*c+size*52);
+            shore=new Headland(new Vector3(x,eye.y,shoreZ),style,size,fade,b);
+            return true;
+        }
+
         internal void Draw(Transform viewer, OceanRenderer sea)
         {
             if (!lens || lens.transform!=viewer) lens = viewer.GetComponent<Camera>();
@@ -94,21 +159,10 @@ namespace BelowTheSurface.Ocean
                 // Leave the channel open. The foothills are part of the range
                 // so a separate fading pass can't mask them near the water.
                 // Shore placement stays independent of the ridgeline.
-                float z = (k+.22f+b*.5f)*400;
-                float scale = Passage(eye.z*.78f+z*.22f);
-                float shoreZ = z+(side>0?80:15);
-                float shoreFade = 1-SmoothStep(0,1,InverseLerp(780,1140,Abs(shoreZ-eye.z)));
-                if (shoreFade<=0) continue;
-                if (k!=1 && side==(k%2==0?1:-1) && (h&3)!=0) continue;
-                int style = k==1 ? (side<0?0:1)
-                    : k>=7 && (k%3!=0 || side<0) ? 6+(int)(h&1)
-                    : k%6==3 && side>0 ? 3 : k%6==2 && side<0 ? 4
-                    : (h&1)==0 ? 1 : (h&2)==0 ? 2 : 5;
-                float size = (.78f+.35f*a)*(.79f+scale*.38f);
-                float coastX = side*(128+46*c+size*52);
-                block.SetVector(Island,new Vector4(1,passage,shoreFade,b));
-                Graphics.RenderMesh(draw,shores[style],0,Matrix4x4.TRS(new Vector3(x+coastX,y,shoreZ),
-                    Quaternion.Euler(0,side*(18+b*29),0),new Vector3(size,size*shoreFade,size)));
+                if(!Shore(h,k,side,eye,out var head))continue;
+                block.SetVector(Island,new Vector4(1,passage,head.fade,b));
+                Graphics.RenderMesh(draw,shores[head.style],0,Matrix4x4.TRS(new Vector3(head.position.x,y,head.position.z),
+                    Quaternion.Euler(0,side*(18+head.variation*29),0),new Vector3(head.size,head.size*head.fade,head.size)));
             }
         }
 

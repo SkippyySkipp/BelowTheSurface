@@ -90,6 +90,8 @@ namespace BelowTheSurface.Ocean
             public Zone zone;
             public Vector3 centre, food, dart;
             public float feedingUntil, foodSpeed;
+            public int reefMeal;
+            public float reefUntil;
             public bool returning;
             public float response, zoneEnd;
             public int shoalSlot;
@@ -143,6 +145,40 @@ namespace BelowTheSurface.Ocean
 
         // Only the host redirects fish. Their normal snapshots carry the result.
         internal System.Action<Vector3> FoodScattered;
+        int reefSerial;
+        float reefEnd;
+        internal bool ReefFeeding=>!Replica && Time.time<reefEnd;
+
+        // Host eyes use the same swimmer and food point that drive the visible bite.
+        // Predator dispersal and other redirects also set feedingUntil, but are not meals.
+        internal void FollowReef(Transform eye,float sea,ReefSequence series)
+        {
+            int locked=series.Subject;
+            int end=locked<0?school.Count:Mathf.Min(school.Count,locked+1);
+            int found=-1;
+            float aim=locked<0?.972f:.93f;
+            float now=Time.time;
+            for(int i=Mathf.Max(0,locked);i<end;i++)
+            {
+                var f=school[i];
+                if(f.reefMeal==0 || f.reefUntil<=now || f.feedingUntil!=f.reefUntil ||
+                    !f.returning || f.returnAt>0 || f.dazed>now || f.summonedUntil>now ||
+                    !f.body.gameObject.activeSelf || !f.species || f.falseBait ||
+                    locked<0 && (f.reefMeal==series.Meal || f.reefUntil-now<=feedingSeconds*.6f))continue;
+                var pos=f.body.position;
+                if(sea-pos.y<0 || sea-pos.y>=f.zoneEnd || sea-f.food.y<0 || sea-f.food.y>=f.zoneEnd)continue;
+                var delta=pos-eye.position;
+                if(delta.sqrMagnitude<1 || delta.sqrMagnitude>6.5f*6.5f)continue;
+                float dot=Vector3.Dot(eye.forward,delta.normalized);
+                if(dot<aim || Obstructed(eye,delta))continue;
+                found=i;aim=dot;
+            }
+            if(found<0){series.Break();return;}
+            var fish=school[found];
+            var target=fish.body.position;
+            series.Observe(found,fish.reefMeal,1-(fish.reefUntil-now)/feedingSeconds,now,eye.position,
+                aim,(target-eye.position).magnitude,(target-fish.food).magnitude);
+        }
 
         // A passing predator scatters the shoal before the diver sees it.
         internal void ScatterFrom(Vector3 predator) => ScatterFrom(predator,4.5f,Vector3.zero);
@@ -155,6 +191,7 @@ namespace BelowTheSurface.Ocean
                 if (away.sqrMagnitude > radius*radius || fish.summonedUntil>Time.time) continue;
                 if(beam!=Vector3.zero && Vector3.Dot(away.normalized,beam)<.945f) continue;
                 fish.food = fish.body.position + Vector3.ProjectOnPlane(away, Vector3.up).normalized * 3f;
+                fish.reefMeal = 0;
                 fish.foodSpeed = radius>10 ? 4.7f : 2.1f;
                 fish.feedingUntil = Time.time + (radius>10 ? 1.8f : .85f);
                 fish.returning = true;
@@ -166,6 +203,7 @@ namespace BelowTheSurface.Ocean
             var point = eye.position + eye.forward * 1.9f;
             point.y = Mathf.Min(point.y, WaterHeightSampler.Sample(point).height - .9f);
             FoodScattered?.Invoke(point);
+            reefSerial=reefSerial==int.MaxValue?1:reefSerial+1;
             foreach (var fish in school)
             {
                 if (!fish.body.gameObject.activeSelf || fish.returnAt > 0 ||
@@ -174,6 +212,11 @@ namespace BelowTheSurface.Ocean
                 fish.foodSpeed = speed;
                 fish.feedingUntil = Time.time + feedingSeconds;
                 fish.returning = true;
+                if(fish.zone==zones[0] && !fish.prize && !fish.escort && fish.tideSlot==0 && !fish.falseBait)
+                {
+                    fish.reefMeal=reefSerial;
+                    fish.reefUntil=reefEnd=fish.feedingUntil;
+                }
             }
             return point;
         }
@@ -681,7 +724,12 @@ namespace BelowTheSurface.Ocean
                 if (pull > 0) f.returning = true;
                 if (f.returning && f.body.gameObject.activeSelf)
                 {
-                    if (feeding) position = f.food + radial * .65f + Vector3.up * (.28f * bob);
+                    if (feeding)
+                    {
+                        float bite=f.reefMeal>0 && f.feedingUntil==f.reefUntil?
+                            ReefSequence.Bite(1-(f.reefUntil-time)/feedingSeconds):0;
+                        position=f.food+radial*(.65f-.42f*bite)+Vector3.up*((.28f-.21f*bite)*bob);
+                    }
                     var delta = position - f.body.position;
                     if (delta.sqrMagnitude > .001f) tangent = delta.normalized;
                     float step = Mathf.Max(feedingSpeed, Mathf.Abs(f.speed) * 1.5f) * Time.deltaTime;

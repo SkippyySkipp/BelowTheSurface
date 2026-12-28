@@ -25,7 +25,7 @@ Write-Host "Results in $out"
 $results=Join-Path $out 'runs.tsv'
 "Start UTC`tDuration seconds`tRun`tExit`tResult" | Set-Content -LiteralPath $results -Encoding UTF8
 $fixtureNames=@('OwnershipCheck','HousingCheck','MarineCheck','HarborCheck','HarborGalleryCheck',
-    'CompetitiveCheck','TitleCheck','TideVaultCheck','PassageBench','PassagePair','FoundryCheck')
+    'CompetitiveCheck','TitleCheck','TideVaultCheck','PaintCheck','PassageBench','PassagePair','FoundryCheck')
 $fixtureNames+=@(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*CrewCheck.cs' | Select-Object -ExpandProperty BaseName)
 function New-UnchartedCopy([string]$Name,[string]$Company,[bool]$Tests) {
     $target=Join-Path $out $Name
@@ -105,12 +105,16 @@ if ($gameplay) {
     Invoke-UnchartedCheck $work 'Voyage' 'HousingCheck.Run' '-settleEditor -vault -blockedShelf' '^PETREL PASS issues 0'
     if (!(Test-Path -LiteralPath "$work/Library/Vault.receipt")) { throw 'No voyage receipt for the cold restore.' }
     Invoke-UnchartedCheck $work 'Restore' 'HousingCheck.Run' '-settleEditor -restoreVault' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Terrain' 'HousingCheck.Run' '-settleEditor -vault -terrainStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Shipwright' 'HousingCheck.Run' '-settleEditor -vault -inlayStudy' '^PAINT completed 23 hull renders and 5 shop pages, issues 0$'
 }
 if ($Suite -eq 'All') {
     Invoke-UnchartedCheck $work 'Reef' 'ReefCheck.Run' '' '^REEF PASS'
     Invoke-UnchartedCheck $work 'Harbor' 'HarborCheck.Run' '' '^HARBOR PASS'
-    foreach ($test in 'Run','RunCrews','RunRejoin') {
-        Invoke-UnchartedCheck $work "Fleet$test" "FleetCheck.$test" '' '^FLEET DONE \d+ checks, 0 failed\.'
+    $markers=[ordered]@{Run='FLEET';RunCrews='CREWS';RunRejoin='REJOIN'}
+    foreach ($test in $markers.Keys) {
+        $marker='^'+$markers[$test]+' DONE \d+ checks, 0 failed\.'
+        Invoke-UnchartedCheck $work "Fleet$test" "FleetCheck.$test" '' $marker
     }
 }
 if ($pair) {

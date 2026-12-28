@@ -185,9 +185,61 @@ public static class NetworkCheck
         }
         finally{listener.Stop();}
     }
+    // Simulate a slow reader without relying on CPU load, OS buffer sizes
+    // or sleeps. Only hold the first write. Use real TCP for the full drain.
+    static void DelayedWorld()
+    {
+        var listener=new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback,0);
+        listener.Start(1);
+        try
+        {
+            using var client=new System.Net.Sockets.TcpClient();
+            client.Connect(System.Net.IPAddress.Loopback,((System.Net.IPEndPoint)listener.LocalEndpoint).Port);
+            using var receiver=new DiveStream(client);
+            using var sender=new DiveStream(listener.AcceptTcpClient());
+            var blocked=new System.Threading.Tasks.TaskCompletionSource<bool>();
+            typeof(DiveStream).GetField("pending",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .SetValue(sender,blocked.Task);
+            sender.Send("guest arrived");
+            for(int k=0;k<512;k++)
+            {
+                sender.SendWorld("sea "+k);
+                if(k==166)sender.Send("parent identities");
+                if(k==264)sender.Send("owner receipt");
+            }
+            sender.Send("guest acknowledged");
+            Require(!sender.Finished,"world samples never starve the reliable queue");
+            blocked.SetResult(true);
+            var timer=System.Diagnostics.Stopwatch.StartNew();
+            foreach(string expected in new[]{"guest arrived","parent identities","owner receipt","sea 511","guest acknowledged"})
+            {
+                string got=null;
+                do
+                {
+                    sender.Read(out _);
+                    if(receiver.Read(out got))break;
+                    System.Threading.Thread.Yield();
+                }while(timer.ElapsedMilliseconds<5000 && !sender.Finished && !receiver.Finished);
+                Require(got==expected,"order after stall, expected "+expected+" got "+got);
+            }
+            Require(!receiver.Read(out _) && !sender.Finished,"no stale backlog after resume");
+            var hold=new System.Threading.Tasks.TaskCompletionSource<bool>();
+            typeof(DiveStream).GetField("pending",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)
+                .SetValue(sender,hold.Task);
+            for(int k=0;k<128;k++)sender.Send("grant "+k);
+            sender.SendWorld("sea 512");
+            Require(!sender.Finished,"world retains its own bounded slot");
+            sender.Send("over limit");
+            Require(sender.Finished && sender.Error.Contains("stalled"),"backpressure still limits reliable commands");
+            hold.SetResult(true);
+            Debug.Log("WIRE delivered ordered receipts and one current world after 512 paused snapshots");
+        }
+        finally{listener.Stop();}
+    }
     public static void Run()
     {
         FramedStream();
+        DelayedWorld();
         Sample(2,45,false);Sample(4,90,false);Sample(4,90,true);Sample(4,380,true);Sample(4,650,true);Sample(6,150,true);Sample(6,3900,true);
         var input=new CoopInput{type="move",sequence=1678,jump=true,x=.735f,z=-.55f,yaw=223.233f,pitch=-4.672f,airlock=true,winch=true,weights=true};
         var packed=SteamWorld.Movement(input);

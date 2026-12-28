@@ -2,6 +2,14 @@
 
 Open [Gallery.html](Gallery.html) locally for Unity captures, the in-game shop portraits, and a closer look at the electrical and rescue equipment. The original Tidefin prefab carries all 18 hulls. A purchase refits its three renderers, deck colliders and existing equipment on the same rigidbody. Enter Play Mode to see a purchased hull.
 
+## Shipwright finishes
+
+Use **K → Shipwright → Paint shop** at the pier or aboard a moored boat. [Keelmarks](../../Design/OneMoreDive/KEELMARKS.md) describes the ten cases, the preview controls, the local save and the inactive Steam adapter.
+
+Run `python ArtSource/Fleet/inlays.py` from the project root with NumPy and OpenCV to rebuild the 100 tileable 1024 × 512 plates. The four linear channels carry two paint masks and two signed tangent components. Retain mipmaps, alpha and the importer settings. [FleetInlay.hlsl](../../Assets/BelowTheSurface/Shaders/FleetInlay.hlsl) combines each plate with ten paint and metal palettes. The projection uses hull coordinates so a single finish can move from a skiff to a tall ship. The relief and grain of the original hull remain visible.
+
+The five collection hulls have their own editable [CollectorFleet.blend](../Haven/CollectorFleet.blend) and [generator](../Haven/collector.py). Use Blender 5.3 with `blender -b --factory-startup --python-exit-code 1 --python ArtSource/Haven/harbor.py -- --collectors`. Preserve existing FBX metadata and review the bows, rail joints, stern and waterline at the pier. Use the Shipwright test in [validation](../../Design/OneMoreDive/VALIDATION.md) to compare the 18 progression vessels and five collection vessels.
+
 ## Rebuild Tidefin and Crownfin
 
 Run Blender 5.2 from the project root. The script loads the base models from the Tidefin and Crownfin generators, adds scrollwork, trim and lights, bakes ambient occlusion into the mesh colors, then exports three levels of detail, a water mask and a portrait per boat.

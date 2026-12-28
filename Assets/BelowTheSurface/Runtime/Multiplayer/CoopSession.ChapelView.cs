@@ -13,6 +13,9 @@ namespace BelowTheSurface.Multiplayer
             Material gauze,echoTrace,powder;
             ParticleSystem dust;long puff;
             LineRenderer borrowed;
+            readonly LineRenderer[] probeLines=new LineRenderer[3];
+            readonly float[] probeAt=new float[3];
+            int probeRead;
             int caseID,caseCycle,caseDecision;
             bool mapping;
             Transform galleryDeck,cabinDeck;
@@ -90,6 +93,8 @@ namespace BelowTheSurface.Multiplayer
                 nave=transept=understudy=fulcrum=lectern=null;
                 lastTable=minuteHand=foundering=looseLoad=surveyPin=otherVessel=null;
                 borrowed=null;
+                probeRead=0;
+                for(int i=0;i<3;i++)probeLines[i]=null;
                 for(int i=0;i<3;i++)shutters[i]=apparitions[i]=sight[i]=null;
                 caseID=0;
             }
@@ -289,7 +294,19 @@ namespace BelowTheSurface.Multiplayer
                         if(n==1)Relic("PloverRail",show,Vector3.zero,.19f);
                         if(n==2)Haven("Clipper",show,Vector3.zero,.065f);
                     }
-                    else if(page==9)Relic("OspreyTube",show,Vector3.zero,.129f);
+                    else if(page==4)
+                    {
+                        if(!echoTrace)echoTrace=ThreadColor(new Color(.71f,.531f,.273f,1));
+                        probeLines[n]=FineLine(fulcrum,echoTrace,.012f,10);
+                        Relic(n==0?"LeadChalk":n==1?"LeadCage":"LeadPlate",show,Vector3.zero,1.25f);
+                        probeAt[n]=float.NegativeInfinity;
+                    }
+                    else if(page==9)
+                    {
+                        Relic("LeadYoke",fulcrum,q,1);
+                        Relic("LeadVent",show,Vector3.zero,1);
+                        show.localRotation=Quaternion.Euler(-12,0,0);
+                    }
                     else if(page==10 && c.decisions==1)Relic("PloverPost",show,Vector3.down*.708f,.822f);
                     else
                     {
@@ -349,6 +366,36 @@ namespace BelowTheSurface.Multiplayer
                     if(caseID==10)on=c.decisions==1;
                     if(caseID==1 || caseID==3)
                         shutters[i].localRotation=Quaternion.RotateTowards(shutters[i].localRotation,caseID==1?Quaternion.Euler(on?111:0,0,0):Quaternion.Euler(0,on?108:0,0),Time.deltaTime*122);
+                    if(caseID==4)
+                    {
+                        // Observe the host's clue bits. A late observer sees
+                        // the same tool on its way back to the cable stop.
+                        int bit=1<<i;
+                        if(on && (probeRead&bit)==0)probeAt[i]=time;
+                        if(on)probeRead|=bit;else probeRead&=~bit;
+                        float phase=Mathf.Clamp01((time-probeAt[i])/2.8f);
+                        float drop=Mathf.Sin(phase*Mathf.PI);
+                        var head=c.Target(p.seed,i);
+                        float tide=Mathf.Sin(time*1.36f+i*1.7f);
+                        var hook=apparitions[i];
+                        hook.localPosition=head+new Vector3(tide*(.033f+.036f*drop),-.786f*drop+.032f*tide,-.178f);
+                        hook.localRotation=Quaternion.Euler(6*drop,11*tide,4*tide);
+                        var stop=head+Vector3.up*.858f;
+                        var eye=hook.localPosition+hook.localRotation*Vector3.up*.312f;
+                        var line=probeLines[i];
+                        for(int k=0;k<10;k++)
+                        {
+                            float a=k/9f;
+                            line.SetPosition(k,Vector3.Lerp(stop,eye,a)+
+                                new Vector3(.015f*tide,0,-.038f)*Mathf.Sin(a*Mathf.PI));
+                        }
+                        sight[i].localPosition=hook.localPosition+Vector3.back*.21f;
+                    }
+                    if(caseID==9)
+                    {
+                        float swivel=on?Mathf.Sin(time*3+i)*8:0;
+                        apparitions[i].localRotation=Quaternion.Euler(-12+swivel,0,0);
+                    }
                     if(caseID==5)apparitions[i].gameObject.SetActive(!on);
                     if(caseID==2 && i==0)apparitions[i].localRotation=Quaternion.Euler(0,0,c.Lost(p.seed)==0?-44:0);
                     if(caseID==7 && i==c.Address(p.seed))on=false;

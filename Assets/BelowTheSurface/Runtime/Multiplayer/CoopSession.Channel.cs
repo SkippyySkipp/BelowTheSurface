@@ -8,18 +8,23 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        [Serializable] sealed class Channel
+        [Serializable] sealed partial class Channel
         {
             public int course,gate,option,first,symbol,boosts,hitch,error,leg;
             public Vector3 home,barge,heading,guest;
             public Vector3 buoy0,buoy1,buoy2;
             public int manifest;
+            public int lee,freight;
+            public float fuel;
+            internal int Forecast=>SignalTable.Forecast(option,lee,freight);
+            internal int Used=>Mathf.Max(1,Mathf.RoundToInt(fuel));
             internal Vector3 Buoy(int index)=>index==0?buoy0:index==1?buoy1:buoy2;
             public float bearing,timer,drift,rush,visitorYaw;
             public bool drogue,done,foul,armed;
             [NonSerialized] internal float stamp,trailAt;
             [NonSerialized] internal Vector3 inertial;
             [NonSerialized] internal List<Vector2> path;
+            [NonSerialized] int legendTurns;
             internal Quaternion Frame=>Quaternion.Euler(0,bearing,0);
             internal Vector3 Spot(Vector3 world)=>Quaternion.Inverse(Frame)*(world-home);
             internal Vector3 World(Vector3 along)=>home+Frame*along;
@@ -35,19 +40,28 @@ namespace BelowTheSurface.Multiplayer
                     2=>new Vector3(x*1.8f,0,12+13*k),
                     3=>new Vector3((Part(k)-1)*1.93f,-2.71f-.81f*Code(k),8.4f+9.7f*k),
                     4=>new Vector3((option==0?-1:option==1?1:x)*3.816f,0,11+12*k),
-                    _=>new Vector3(x*3.43f,0,10+14*k)
+                    6=>new Vector3((Part(k)-1)*2.72f,0,14*(k+1)),
+                    _=>RelayGate(k)
                 };
             }
-            internal float Width=>course switch {1=>4.21f,2=>option==2?3.53f:3.97f,3=>1.786f,4=>2.91f,_=>3.3f};
+            internal float Width=>course switch {1=>4.21f,2=>option==2?3.53f:3.97f,3=>1.786f,4=>2.91f,6=>2.37f,_=>3.3f};
             internal void Start(int mode,HarborLog book,Vector3 from,float yaw)
             {
                 home=from;bearing=yaw;course=mode;first=book.vessel;
                 option=mode==2?book.Pilot.rig:mode==3?book.Pilot.tunnel:mode==4?book.Pilot.visitor:0;
                 manifest=mode==5?1+(book.Pilot.visits*71+book.vessel*173+book.Pilot.third*23)%9999:0;
+                if(mode==5)LoadRelay(book.Pilot);
+                if(mode==6)
+                {
+                    var chart=book.Theatre;
+                    option=chart.plans-1;
+                    lee=chart.planLee-1;
+                    freight=chart.planLoad;
+                }
                 heading=Vector3.forward;barge=Vector3.back*6.47f;guest=Vector3.back*6;
                 path=mode==1?new List<Vector2>(120):null;
             }
-            internal int Boat(PilotBook book)=>course!=5 || gate==0?first:gate==1?book.second:book.third;
+            internal int Boat(PilotBook book)=>course!=5 || gate==0?first:gate==1?middleHull:lastHull;
             internal void Fail(int reason){foul=true;error=reason;}
             internal void Control(Launch l,int keys)
             {
@@ -66,10 +80,20 @@ namespace BelowTheSurface.Multiplayer
                 else if(course==4 || course==5)
                 {
                     if((keys&4)!=0)armed=true;
+                    if(course==5)RelayKeys(keys);
                 }
             }
             internal Vector3 Boost(Launch l,Vector3 bow,float dt)
             {
+                if(course==5 && !done && !foul)return RelayCurrent(l,dt);
+                if(course==6 && !done && !foul && !l.brake)
+                {
+                    // The sheltered lane has no cross-current. The other
+                    // lanes are pushed toward the exposed side of the gate.
+                    float offset=Spot(l.point).x/2.72f+1-SignalTable.Digit(lee,gate);
+                    float sweep=Mathf.Clamp(offset,-2,2)*(.31f+.047f*freight);
+                    return Frame*Vector3.right*(sweep*dt);
+                }
                 if(foul || done || course!=1 || rush<=0)return Vector3.zero;
                 rush=Mathf.Max(0,rush-dt);
                 return bow*(Mathf.Min(1,rush)*4.27f*dt);
@@ -165,17 +189,51 @@ namespace BelowTheSurface.Multiplayer
                     }
                     if(leg<3)return false;
                 }
-                else if(course==5 && use && (at-goal).sqrMagnitude<Width*Width)
+                else if(course==5)RelayStep(l,at,goal,use,dt,slope);
+                else if(course==6)
                 {
-                    if(Mathf.Abs(l.speed)>1.174f){error=6;return false;}
-                    gate++;
-                    l.speed=0;
+                    // Measure the voyage as sailed. Flat water at cruising
+                    // speed costs 12 per leg. Corrections and chop cost extra.
+                    float speed=Mathf.Abs(l.speed);
+                    float load=1+freight;
+                    float excess=Mathf.Max(0,speed-4.75f);
+                    fuel+=dt*(.19f+speed*(.805f+.61f*Mathf.Abs(slope))+
+                        .054f*excess*excess+.68f*load*Mathf.Abs(l.rudder));
+                    if(at.z>=goal.z)
+                    {
+                        float miss=Mathf.Abs(at.x-goal.x);
+                        if(miss>Width || at.z>goal.z+2.1f || l.speed<=0){Fail(8);return false;}
+                        float lane=at.x/2.72f+1;
+                        fuel+=Mathf.Abs(lane-SignalTable.Digit(lee,i))*7;
+                        gate++;
+                    }
                 }
-                if(gate!=i)error=0;
+                if(gate!=i)
+                {
+                    error=0;
+                    if(at.x>=goal.x)legendTurns|=1<<i;
+                }
                 if(gate<3 || foul)return false;
                 done=true;
-                h.Pilot.Finish(course,timer,path?.ToArray());
+                if(course==6)
+                {
+                    var log=h.Theatre;
+                    if(log.plans==option+1 && log.planLee==lee+1 && log.planLoad==freight)
+                        log.Land(Used);
+                    h.Pilot.revision++;
+                    return true;
+                }
+                if(course==5)Deliver(h.Pilot);
+                h.Pilot.Finish(course,course==5?RelayTime:timer,path?.ToArray());
                 h.Offing.legacy=1+h.vessel*103+course*11+option+Mathf.RoundToInt(timer*10);
+                // Harbor pilot can place all three buoys before the visitor catches up.
+                if(course==4)
+                {
+                    legendTurns=0;
+                    for(int k=0;k<3;k++)if(Buoy(k).x>=Gate(k).x)legendTurns|=1<<k;
+                }
+                h.Offing.Milestone(first,course,option,timer,legendTurns,Gate(0).x,Gate(1).x,Gate(2).x,
+                    Width,course==5?middleHull:first,course==5?lastHull:first);
                 h.Offing.revision++;
                 return true;
             }
@@ -227,7 +285,7 @@ namespace BelowTheSurface.Multiplayer
             float slope=Vector3.Dot(sea.normal,CurrentStudy.Radial(l.yaw));
             if(!r.Step(l,peer.Diver.Profile.Harbor,dt,slope,assist))return;
             peer.Diver.Profile.SaveHarbor();nextHarbor=0;
-            Tell(l.id,PilotBook.Titles[r.course]+"   ·   "+r.timer.ToString("0.0")+" s");
+            Tell(l.id,r.course==6?Instructions(r):r.course==5?r.RelayNote():PilotBook.Titles[r.course]+"   ·   "+r.timer.ToString("0.0")+" s");
         }
     }
 }

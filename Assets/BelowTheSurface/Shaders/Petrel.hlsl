@@ -42,9 +42,47 @@ float PetrelSalt(float2 p)
     h=frac(h*(h+33.33)*(h+3.23));
     return lerp(lerp(h.x,h.y,f.x),lerp(h.z,h.w,f.x),f.y);
 }
-half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,half bounce,int id)
+half3 PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half ao,half bounce,int id,half3 keyDir,out half3 localGlow)
 {
+    localGlow=0;
     float3 q=ws-_Petrel.xyz;
+    if(_Petrel.w==59)
+    {
+        float3 shoalPos=TransformWorldToObject(ws);
+        float2 plane=shoalPos.xz+shoalPos.y*float2(.46,-.28);
+        half dune=PetrelSalt(plane*8.313);
+        half wave=PetrelSalt(plane*28.94);
+        half3 grain=DetailWeave(ws,n,.56,.59,TEXTURE2D_ARGS(_PetrelRelief,sampler_PetrelRelief),TEXTURE2D_ARGS(_PetrelSurface,sampler_PetrelSurface));
+        half3 pigment;
+        if(id==10)
+        {
+            half dry=smoothstep(.041,.183,shoalPos.y+.024*dune);
+            pigment=lerp(half3(.102,.084,.052),half3(.498,.331,.164),dry);
+            pigment=lerp(pigment,half3(.056,.127,.092),smoothstep(.143,.227,shoalPos.y)*smoothstep(.52,.84,dune+.124*wave));
+        }
+        else
+        {
+            float seam=shoalPos.y*19+.63*shoalPos.x+.81*dune;
+            pigment=lerp(half3(.027,.048,.062),half3(.127,.118,.088),.41+.26*sin(seam)+.22*dune);
+            pigment=lerp(pigment,half3(.075,.151,.074),smoothstep(.49,.96,n.y)*smoothstep(.31,.78,dune));
+        }
+        return pigment*(.62+.38*ao)*(.56+.26*dune+.22*wave+.24*grain.r);
+    }
+    if(_Petrel.w==58)
+    {
+        // Restrained grain on the glaze, stronger relief on the shell and
+        // charred skin. Colours are linear. Work in the moving plate's frame.
+        half3 relief=DetailWeave(ws,n,.091,id==2?.21:.58,TEXTURE2D_ARGS(_PetrelRelief,sampler_PetrelRelief),TEXTURE2D_ARGS(_PetrelSurface,sampler_PetrelSurface));
+        float3 m=TransformWorldToObject(ws);
+        half scatter=PetrelSalt(m.xz*63.2+m.y*14.13);
+        half3 dye=id==0?half3(.85,.064,.019):id==1?half3(.926,.242,.091):
+            id==2?half3(.014,.139,.132):id==3?half3(.072,.027,.016):
+            id==5?half3(.03,.412,.348):id==6?half3(.124,.351,.033):
+            id==7?half3(1,.59,.126):id==8?half3(.976,.603,.033):
+            id==9?half3(.432,.134,.036):id==10?half3(.984,.856,.62):
+            id==12?half3(.632,.274,.084):half3(.82,.558,.256);
+        return dye*(.72+.28*ao)*(.81+.18*relief.r+.16*scatter);
+    }
     if(_Petrel.w==54 && id==15)return half3(.29,.44,.55)*(.7+.3*ao);
     if(_Petrel.w>=51 && _Petrel.w<=53 && (id==2 || id==6))
     {
@@ -53,7 +91,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half thread=lerp(.849,1.151,woven.b);
         half nap=pow(1-saturate(dot(view,n)),lerp(6,2,woven.g));
         half3 sheen=lerp(half3(.104,.117,.136),fabric,.32);
-        half grain=saturate(dot(n,normalize(half3(.38,.77,-.44))));
+        half grain=saturate(dot(n,keyDir));
         return fabric*thread*(.39+.27*ao+.22*grain)*woven.r+.164*lit+nap*sheen;
     }
     if(_Petrel.w==49 || _Petrel.w==50)
@@ -81,8 +119,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half wet=saturate(.61-local.y+.226*sin(_Time.y*1.189+local.x));
         half3 rock=lerp(half3(.019,.029,.051),half3(.127,.119,.096),.271*grit+.42*band);
         rock=lerp(rock,half3(.397,.371,.238),id==10?.9:.54*salt);
-        half slope=saturate(dot(n,normalize(half3(-.56,.72,-.33))));
-        half gleam=pow(saturate(dot(n,normalize(view+half3(.3,.86,-.38)))),51)*wet;
+        half slope=saturate(dot(n,keyDir));
+        half gleam=pow(saturate(dot(n,SafeNormalize(view+keyDir))),51)*wet;
         return rock*(.44+1.273*slope)*(.381+.729*finish.r)+half3(.094,.212,.227)*gleam;
     }
     if(_Petrel.w>=45 && _Petrel.w<=47)
@@ -99,7 +137,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         if(id==15)return half3(.173,.877,.954)*(.637+.67*flow);
         if(id==10 || id==9)wall=lerp(pale,half3(.853,.603,.456),.31+.27*flow);
         half edge=pow(1-saturate(dot(view,n)),2);
-        half sheen=pow(saturate(dot(n,normalize(view+half3(.3,.76,-.11)))),56);
+        half sheen=pow(saturate(dot(n,SafeNormalize(view+keyDir))),56);
         return wall*(.41+.72*ao)*(.446+.661*relief.r)+.227*edge*pale+.24*sheen;
     }
     if(_Petrel.w==44)
@@ -120,7 +158,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
     {
         half3 wear=CastWear(ws,n);
         float3 p=TransformWorldToObject(ws);
-        half sun=saturate(dot(n,normalize(half3(-.41,.71,-.38))));
+        half sun=saturate(dot(n,keyDir));
         half needle=PetrelSalt(float2(p.x+p.z*.43,p.y)*float2(126,39));
         if(id==1)return half3(.164,.079,.042)*(.467+.877*sun)*(.71+.413*wear.r);
         half3 pine=lerp(half3(.009,.047,.041),half3(.114,.306,.161),.48*needle+.52*sun);
@@ -141,7 +179,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         stone+=half3(.133,.112,.091)*edge;
         stone=lerp(stone,half3(.051,.146,.079)*(.43+.72*grain),moss);
         stone=lerp(stone,half3(.347,.31,.213),id==10?.67:.0);
-        half sun=saturate(dot(n,normalize(half3(-.53,.76,-.35))));
+        half sun=saturate(dot(n,keyDir));
         half wet=1-smoothstep(-.14,.24,p.y+.146*fold);
         return stone*(.38+1.11*sun)*(.57+.49*wear.r+.23*layer)*(1-.36*wet);
     }
@@ -177,7 +215,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half3 wall=lerp(half3(.093,.015,.046),half3(.441,.083,.078),ridge*.4+flow*.42);
         if(id==10 || id==9)wall=lerp(half3(.134,.057,.092),half3(.639,.249,.198),stria);
         if(id==15)wall=half3(.052,.677,.565)*(.49+flow);
-        float gleam=pow(saturate(dot(n,normalize(view+half3(.51,.84,.12)))),41);
+        float gleam=pow(saturate(dot(n,SafeNormalize(view+keyDir))),41);
         return wall*(.33+.49*ao+.29*stria)*finish.r+rim*half3(.103,.054,.072)+.241*gleam;
     }
     if(_Petrel.w==38 && (id==2 || id==6))
@@ -206,8 +244,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half striation=.5+.5*sin(localBank.z*27+4*patchiness+1.3*sin(localBank.x*3));
         half3 silt=lerp(half3(.411,.238,.127),half3(.935,.755,.493),.51*grit+.34*patchiness+.15*striation);
         if(id==10 || id==9)silt=lerp(half3(.177,.123,.09),half3(.426,.344,.237),patchiness);
-        half duneLight=saturate(dot(n,normalize(half3(-.517,.849,-.241))));
-        half sparkle=pow(saturate(dot(n,normalize(view+half3(-.28,.62,.43)))),38);
+        half duneLight=saturate(dot(n,keyDir));
+        half sparkle=pow(saturate(dot(n,SafeNormalize(view+keyDir))),38);
         half3 wetSand=silt*half3(.26,.392,.452)+half3(.168,.201,.19)*sparkle;
         return lerp(silt,wetSand,damp)*(.39+.46*duneLight+.17*ao)*(.73+.47*finishBank.r);
     }
@@ -277,7 +315,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         }
         else if(id!=6)skin=id==7?ochre:coal;
         half3 cast=CastWear(ws,n);
-        float gloss=pow(saturate(dot(normalize(view+normalize(half3(-.35,.737,.21))),n)),41);
+        float gloss=pow(saturate(dot(SafeNormalize(view+keyDir),n)),41);
         return skin*(.304+.241*cast.r+.198*ao+.24*n.y+.149*speck)+.061*lit+
             half3(.12,.084,.066)*gloss+.053*glow;
     }
@@ -289,7 +327,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         float chip=PetrelSalt(s*186);
         float grain=PetrelSalt(s*362);
         half3 wear=CastWear(ws,n);
-        half3 light=normalize(half3(-.452,.94,.427));
+        half3 light=keyDir;
         half k=pow(saturate(dot(n,normalize(view+light))),33);
         half f=pow(1-saturate(dot(n,view)),2);
         half3 stone=lerp(half3(.038,.079,.103),half3(.194,.274,.272),.32*m+.61*wear.r);
@@ -329,8 +367,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
                    _Petrel.w==29?half3(.028,.543,.527):half3(.248,.035,.334);
         half3 color=id==11?half3(.008,.009,.013):id==10?half3(1,.881,.692):
                     lerp(id==2?band:coat,half3(1,.748,.39),freckles*.48);
-        half shine=pow(saturate(dot(n,normalize(view+normalize(half3(-.31,.717,.47))))),lerp(15,79,wear.g));
-        return color*(.238+.16*ao+.143*scale+.117*wear.r+.49*saturate(dot(n,normalize(half3(-.21,.94,.533)))))+.027*lit+
+        half shine=pow(saturate(dot(n,SafeNormalize(view+keyDir))),lerp(15,79,wear.g));
+        return color*(.238+.16*ao+.143*scale+.117*wear.r+.49*saturate(dot(n,keyDir)))+.027*lit+
                half3(.192,.202,.177)*shine+.073*pow(1-saturate(dot(view,n)),2);
     }
     if(_Petrel.w==26)
@@ -367,7 +405,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         if(id==10)colour=half3(.86,.861,.739);
         if(id==9)colour=half3(.687,.339,.071);
         float facing=saturate(dot(n,view));
-        half spec=pow(saturate(dot(n,normalize(view+normalize(half3(-.43,.779,-.53))))),lerp(13,69,denticle.g));
+        half spec=pow(saturate(dot(n,SafeNormalize(view+keyDir))),lerp(13,69,denticle.g));
         half light=.38+.29*ao+.233*n.y+.145*grain+.167*denticle.r;
         half shear=pow(1-facing,3);
         return colour*light+spec*.097+half3(.024,.083,.131)*shear+.075*lit;
@@ -384,7 +422,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
     {
         half3 mirror=reflect(-view,n);
         half3 surface=lerp(half3(.004,.041,.067),half3(.079,.568,.644),saturate(.45+mirror.y));
-        return surface+.31*pow(1-saturate(dot(n,view)),3)+half3(.714,.988,.977)*pow(saturate(dot(mirror,normalize(half3(.24,.59,-.46)))),24);
+        return surface+.31*pow(1-saturate(dot(n,view)),3)+half3(.714,.988,.977)*pow(saturate(dot(mirror,keyDir)),24);
     }
     if(_Petrel.w==21)
     {
@@ -400,7 +438,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         if(id==10)shale=half3(.606,.636,.54);
         if(id==8)shale=lerp(half3(.014,.122,.074),half3(.314,.575,.111),stain);
         if(id==4 || id==13)shale=lerp(shale,half3(.3,.355,.11),saturate(n.y-.21)*stain);
-        float day=.38+.22*ao+.29*saturate(dot(n,normalize(half3(-.3,.81,-.34))))+.22*sand;
+        float day=.38+.22*ao+.29*saturate(dot(n,keyDir))+.22*sand;
         return shale*day*(.59+.43*relief.r)+.15*lit+half3(.04,.11,.14)*pow(1-saturate(dot(view,n)),3);
     }
     if(_Petrel.w==20 && (id==2 || id==11))
@@ -414,7 +452,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half3 enamel=lerp(half3(.011,.049,.074),half3(.023,.13,.157),.31*spots+.49*tide);
         if(id==11)enamel=half3(.127,.139,.131)*(.24+.63*smoothstep(.051,.301,pot.y));
         half3 reflected=reflect(-view,n);
-        float sparkle=pow(saturate(dot(reflected,normalize(half3(-.7,.49,-.38)))),68);
+        float sparkle=pow(saturate(dot(reflected,keyDir)),68);
         return enamel*(.51+.46*ao+.21*n.y)+.076*lit+edge*half3(.053,.168,.18)+sparkle*.196;
     }
     if(_Petrel.w==18 || _Petrel.w==19)
@@ -437,7 +475,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         if(id==9)skin*=half3(.48,.67,.78);
         skin*=1-sharp*chromatophore*(.37+.48*grain);
         n=normalize(lerp(prev,n,.264)+sharp*half3((grain-.5)*.116,0,.063*(chromatophore-grain)));
-        half3 sunRay=normalize(half3(-.46,.71,-.53));
+        half3 sunRay=keyDir;
         half rim=pow(1-saturate(dot(n,view)),3);
         half wet=pow(saturate(dot(n,normalize(view+sunRay))),36);
         if(_Petrel.w==19)
@@ -468,7 +506,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half3 tone=lerp(cold,warm,saturate(.94*mottling+.29*row));
         half3 spots=lerp(warm,half3(.925,.61,.299),.42);
         tone=lerp(tone,spots,patches*(id==11?.07:.64));
-        half3 halfRay=normalize(view+normalize(half3(-.71,.85,.31)));
+        half3 halfRay=SafeNormalize(view+keyDir);
         half glint=pow(saturate(dot(n,halfRay)),lerp(19,58,ridges.g));
         half side=pow(1-saturate(dot(view,n)),3);
         half3 reflection=half3(.024,.14,.153)*side;
@@ -492,7 +530,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         if(id==8)flesh=half3(.24,.087,.16);
         if(id==10)flesh=half3(.61,.34,.168);
         if(id==9)flesh=half3(.53,.227,.14);
-        half sharp=pow(saturate(dot(reflect(-view,n),normalize(half3(.36,.73,-.64)))),21);
+        half sharp=pow(saturate(dot(reflect(-view,n),keyDir)),21);
         half rim=pow(1-saturate(dot(n,view)),2.8);
         float shadow=smoothstep(.1,1.13,q.y)*(.72+.28*smoothstep(1.2,3.2,abs(q.z)));
         float crypt=PetrelSalt(skin*23+folds);
@@ -509,7 +547,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         float2 fabric=obj.xy+obj.z*float2(.22,.681);
         half edge=pow(1-saturate(dot(view,n)),3);
         half3 gloss=reflect(-view,n);
-        half shimmer=pow(saturate(dot(gloss,normalize(half3(-.53,.59,-.38)))),64);
+        half shimmer=pow(saturate(dot(gloss,keyDir)),64);
         if(id==3)return half3(.003,.007,.011)+half3(.09,.27,.32)*edge+.35*shimmer+
             half3(.013,.045,.062)*pow(saturate(gloss.y+.18),7);
         float thread=PetrelSalt(fabric*271);
@@ -525,7 +563,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half3 wear=CastWear(ws,n);
         float grain=PetrelSalt(uv*26);
         float growth=PetrelSalt(uv*4)+.23*grain;
-        half light=.38+.29*ao+.33*saturate(dot(n,normalize(half3(-.53,.65,-.28))))+.14*n.y;
+        half light=.38+.29*ao+.33*saturate(dot(n,keyDir))+.14*n.y;
         half rim=pow(1-saturate(dot(n,view)),2);
         if(_Petrel.w==12)
         {
@@ -543,7 +581,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half3 living=lerp(stem,polyp,height);
         if(id==10 || id==2)living=lerp(polyp,half3(1,.86,.57),.41+.38*grain);
         if(id==11)living=stem*.24;
-        half shine=pow(saturate(dot(reflect(-view,n),normalize(half3(.48,.71,-.52)))),26);
+        half shine=pow(saturate(dot(reflect(-view,n),keyDir)),26);
         return living*(.69+.44*wear.b+.2*grain-.21*pore)*light+.12*shine+.089*lit+rim*polyp*.33;
     }
     if(_Petrel.w>7.5 && _Petrel.w<12.5)
@@ -570,10 +608,11 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
             half pitting=PetrelSalt(obj.xy*197+obj.z*float2(173,157));
             mine*=.47+.29*pitting+.43*wear.b;
             mine+=half3(.041,.083,.077)*smoothstep(.32,.79,PetrelSalt(obj.xy*19+obj.z*float2(12,17)))*wear.r;
-            mine+=wear.r*pow(saturate(dot(r,normalize(half3(.51,.62,-.42)))),lerp(84,11,wear.g))*half3(.45,.51,.43);
+            mine+=wear.r*pow(saturate(dot(r,keyDir)),lerp(84,11,wear.g))*half3(.45,.51,.43);
             mine+=half3(.23,.081,.027)*wear.b*smoothstep(.39,.74,PetrelSalt(obj.xy*16));
         }
-        return mine+(.27+base)*guide*pool*(.33+.71*ao);
+        localGlow=(.27+base)*guide*pool*(.33+.71*ao);
+        return mine;
     }
     if(_Petrel.w>3.5 && _Petrel.w<12.5)
     {
@@ -589,7 +628,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half edge=pow(1-saturate(dot(n,view)),2);
         half3 glass=_Petrel.w<4.5?half3(.015,.41,.218):_Petrel.w<5.5?half3(.17,.59,.75):half3(.88,.24,.032);
         half3 r=reflect(-view,n);
-        half glint=pow(saturate(dot(r,normalize(half3(.34,.21,-.48)))),12);
+        half glint=pow(saturate(dot(r,keyDir)),12);
         half3 haze=glass*(.68+.37*grain+.19*tooth+.38*n.y)+edge*half3(.21,.39,.47);
         return haze*(.62+.39*ao)+glint*half3(.33,.32,.251)+half3(.14,.131,.098)*pow(tooth,4);
     }
@@ -607,7 +646,8 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half3 press=UnpackNormalScale(SAMPLE_TEXTURE2D(_PetrelRose,sampler_PetrelRelief,st),1.06);
         half3 layer=SAMPLE_TEXTURE2D(_PetrelRoseWear,sampler_PetrelSurface,st).rgb;
         half3 normal=normalize(n*press.z+press.x*x+press.y*y);
-        half3 light=normalize(half3(-.54,.71,-.42));
+        n=normal;
+        half3 light=keyDir;
         half3 eye=reflect(-view,normal);
         half sun=pow(saturate(dot(eye,light)),lerp(124,22,layer.g));
         half polish=layer.b;
@@ -630,19 +670,9 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         half tarnish=smoothstep(.48,.79,crust+.2*(1-ao)+.059*pits);
         float2 micro=float2(PetrelSalt(uv*18+1),pits)-.5;
         n=normalize(n+half3(micro*(.12+tarnish*.29)*worn,0));
-        half3 r=reflect(-view,n);
-        half3 rim=half3(.92,.52,.19)*pow(saturate(1-abs(r.y+.33)*3.9),2);
-        rim+=half3(.51,.82,.91)*smoothstep(.18,.82,r.y);
-        half3 bronze=id==11?half3(.109,.16,.157):id==7?half3(.87,.43,.117):half3(.43,.17,.054);
-        half3 cast=lerp(bronze,half3(.018,.138,.113),.89*tarnish);
-        half polish=(1-.73*tarnish)*(.64+.45*ao)*(.56+.76*finish.b);
-        half spec=pow(saturate(dot(r,normalize(float3(.51,.37,-.69)))),lerp(112,19,finish.g));
-        spec+=pow(saturate(dot(r,normalize(float3(-.8,.21,-.61)))),lerp(156,26,finish.g));
-        half3 polished=cast*(.13+.36*ao+rim*(.92+.79*polish));
-        polished+=spec*half3(1.36,.91,.47)*polish;
-        result=(result*.19+polished*(.36+.64*ao))*(.76+.29*crust+.26*worn*(grains-.5));
-        result+=half3(.16,.28,.29)*pow(1-saturate(dot(n,view)),3)*polish;
-        result*=finish.r;
+        half3 bronze=id==11?half3(.102,.144,.146):id==7?half3(.87,.458,.136):half3(.44,.19,.064);
+        half3 cast=lerp(bronze,half3(.018,.138,.113),.74*tarnish);
+        result=(.12*result+cast*(.75+.25*finish.b))*(.81+.2*crust+.19*worn*(grains-.5))*finish.r;
     }
     else if(id==4 || id==13 || id==5)
     {
@@ -674,7 +704,7 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
             }
             n=normalize(n+.087*half3(pores,PetrelSalt(plate*298)-.5,speckle-.5));
             half3 shine=reflect(-view,n);
-            half glint=pow(saturate(dot(shine,normalize(half3(-.41,.6,-.55)))),39);
+            half glint=pow(saturate(dot(shine,keyDir)),39);
             return rim*(.38+.4*ao+.27*n.y+.18*speckle)+.19*lit+.25*glint;
         }
         if(_Petrel.z<0 && (id==6 || id==2))
@@ -703,14 +733,14 @@ half3 PetrelFinish(float3 ws,half3 base,half3 lit,half3 n,half3 view,half ao,hal
         float mineral=saturate(.28+.26*ripple+.4*ao);
         float hot=(.058+.69*crest)*saturate(1.45-r*.64);
         result=lerp(result,result*half3(1.61,.81,.55)+half3(.082,.024,.003),mineral);
-        result+=half3(1.23,.192,.008)*hot*mineral*tide*(id==9?1.78:.74);
+        localGlow+=half3(1.23,.192,.008)*hot*mineral*tide*(id==9?1.78:.74);
         return result;
     }
     float3 lantern=float3(abs(q.x)-1.19,q.y-1.48,q.z-.13);
     float3 entrance=q-float3(-.97,1.89,-5.2);
     float3 clue=q-float3(0,3.96,-.62);
     float light=1/(1+5*dot(lantern,lantern))+1.27/(1+3*dot(entrance,entrance))+.88/(1+6*dot(clue,clue));
-    result+=half3(.53,.206,.043)*light*(.27+.73*ao)*(.19+base);
+    localGlow+=half3(.53,.206,.043)*light*(.27+.73*ao)*(.19+base);
     float phase=dot(q,float3(6.1,3.1,5.3))+sin(q.y*13+_Time.y*.57)+sin(q.x*4.3+q.z*7.1);
     float caustic=pow(saturate(.5+.5*sin(phase+_Time.y*.71)),7);
     result+=half3(.033,.122,.138)*caustic*saturate(n.y+.24)*ao;

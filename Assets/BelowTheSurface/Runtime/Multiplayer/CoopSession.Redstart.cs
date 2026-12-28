@@ -68,6 +68,7 @@ namespace BelowTheSurface.Multiplayer
                     if(t.won)
                     {
                         book.File(t);
+                        if(t.mode==6)home.book.Pilot.revision++;
                         host.Diver.Profile.SaveHarbor();
                     }
                 }
@@ -262,7 +263,8 @@ namespace BelowTheSurface.Multiplayer
                         3=>game.Fault(i+game.step)==n,
                         4=>i<3 && n<=game.tokens[seat]/3,
                         5=>i<game.step && (game.End || i==game.step-1) && game.route[i]-'1'==n,
-                        _=>i<3 && n==SignalTable.Digit(game.stage==1?(compare==6?game.Pilot:game.marks[compare]):plan,i)
+                        _=>i<3 && n==SignalTable.Digit(game.won?game.choice:
+                            game.stage==1?(compare==6?game.Pilot:game.marks[compare]):plan,i)
                     };
                     pieces[i,n].gameObject.SetActive(on);
                 }
@@ -277,9 +279,21 @@ namespace BelowTheSurface.Multiplayer
                         signals[i].localRotation=Quaternion.Euler(0,180+(i==game.step?Mathf.Sin(time*(2+value))*68:0),0);
                     }
                 }
-                ship.localPosition=Cell(mode==5?game.step%5:step,game.mark>=0?game.mark:1)+Vector3.up*(.127f+.022f*Mathf.Sin(time*2));
+                var position=Cell(step,game.mark>=0?game.mark:1);
+                if(mode==5)
+                {
+                    // The five lantern pins record the intermediate soundings.
+                    // The sixth heading fixes the boat at the brass dock scale.
+                    int lane=game.step==0?1:game.route[game.step-1]-'1';
+                    position=Cell(Mathf.Clamp(game.step-1,0,4),lane);
+                    if(game.won)position.x=1.231f;
+                    else if(game.step==0)position.x=-1.231f;
+                    else position.x+=.157f;
+                }
+                ship.localPosition=position+Vector3.up*(.127f+.022f*Mathf.Sin(time*2));
                 table.localRotation=Quaternion.Euler(0,0,mode==3?-game.tilt*2.37f:0);
-                if(game.End)return game.won?"Solved   ·   "+(mode==6?"Fuel ":mode==5?"Chart "+game.route+"   ·   ":"Score ")+game.score+"   ·   "+game.presses+" actions":"Round ended safely";
+                if(game.won && mode==6)return "Route "+CodeWord(game.choice)+"   ·   Fuel "+game.score+"   ·   Shipwright → Courses";
+                if(game.End)return game.won?"Solved   ·   "+(mode==5?"Chart "+game.route+"   ·   ":"Score ")+game.score+"   ·   "+game.presses+" actions":"Round ended safely";
                 bool me=game.turn==seat;
                 string clock=game.until==0?"":"   ·   "+Mathf.Max(0,(game.until-FulmarLine.Clock)/1000)+" s";
                 bool waiting=(game.submitted&(1<<seat))!=0;
@@ -292,7 +306,8 @@ namespace BelowTheSurface.Multiplayer
                     3=>"Leak "+(game.step+1)+" / 7   ·   "+SignalTable.Repairs[game.Fault(game.step)]+"   ·   List "+(game.tilt*2)+"°"+clock,
                     4=>game.stage==1?"Parts "+HarborLog.Bits(game.equipment[seat])+"   ·   Drive "+(1+(game.equipment[seat]+game.seed)%3):
                         (waiting?"Sealed":"Lot "+(game.step+1))+"   ·   "+game.tokens[seat]+" tokens",
-                    5=>"Leg "+(game.step+1)+"   ·   Sheltered "+SignalTable.Lanes[game.Safe(game.step)]+"   ·   Seat "+(game.turn+1),
+                    5=>(game.step==0?"Cast off":"From "+SignalTable.Lanes[game.route[game.step-1]-'1'])+
+                        "   ·   Leg "+(game.step+1)+"   ·   Shelter "+SignalTable.Lanes[game.Safe(game.step)]+"   ·   Seat "+(game.turn+1),
                     6=>game.stage==0?waiting?"Awaiting plans":CodeWord(plan)+"   ·   Choose leg "+(planStep+1):
                         (compare==6?"Pilot":"Seat "+(compare+1))+"   ·   Fuel "+game.Rate(compare==6?game.Pilot:game.marks[compare]),
                     _=>"Back to the lodge"
@@ -382,6 +397,7 @@ namespace BelowTheSurface.Multiplayer
                 if(space && t.mode==1)view.above=!view.above;
                 if(t.mode==6)
                 {
+                    if(view.compare<6 && !t.Sitting(view.compare))view.compare=6;
                     if(t.stage==0)
                     {
                         if(n>=0){view.plan=SignalTable.Add(view.plan,view.planStep,n);view.planStep=(view.planStep+1)%3;}
@@ -410,8 +426,9 @@ namespace BelowTheSurface.Multiplayer
                 2=>"1   Mirror   ·   2   Shutter   ·   3   Bell",
                 3=>"1   Hose   ·   2   Ballast   ·   3   Patch",
                 4=>t.stage==0?"1   Pass   ·   2   One token   ·   3   Two tokens":"1 – 3   Connect drive",
-                5=>"1 – 3   Port / mid / starboard   ·   Solo pilot favors shelter",
-                6=>t.stage==0?"1 – 3   Headings   ·   Space   Seal plan":"Space   Compare   ·   E   Keeper selects",
+                5=>"1 – 3   Port / mid / starboard   ·   "+(t.Count==1?SignalTable.Mate(t.layout):"Pass the last sounding"),
+                6=>PilotBook.Loads[t.Load]+"   ·   Shelter "+CodeWord(t.Pilot)+(t.stage==0?
+                    "   ·   1 – 3 headings   ·   Space seals":"   ·   Space compares   ·   E selects"),
                 _=>"Back to the lodge"
             };
             if(t.mode==0)benchHelp.text=view.WreckHelp(t,seat);

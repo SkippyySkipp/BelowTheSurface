@@ -757,6 +757,10 @@ namespace BelowTheSurface.Multiplayer
             if (state.slots == null || (initialInventory && state.revision < inventoryRevision)) return;
             var journal = state.ReadJournal();
             if (journal == null) return;
+            // Initial sync restores an existing ledger. Only a new personal
+            // payout on a later inventory revision can earn a Keelmark.
+            bool questPaid=initialInventory && world!=null && state.revision>inventoryRevision &&
+                state.expedition.voyages==local.Profile.Expedition.voyages+1;
             var slots = new List<InventorySlot>();
             foreach (var slot in state.slots)
                 slots.Add(new InventorySlot(Resolve(slot.item), slot.count, slot.catches ?? Array.Empty<FishCatch>()));
@@ -786,6 +790,7 @@ namespace BelowTheSurface.Multiplayer
             local.Profile.ReceiveRelics(state.relics);
             inventoryRevision = state.revision;
             initialInventory = true;
+            if(questPaid)local.Profile.QuestKeelmark();
             local.Root.GetComponent<FishingHUD>().RefreshOnline();
         }
 

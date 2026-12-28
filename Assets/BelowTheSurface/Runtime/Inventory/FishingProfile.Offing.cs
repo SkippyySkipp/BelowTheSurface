@@ -8,7 +8,7 @@ namespace BelowTheSurface.Inventory
         public OffingBook offing;
         internal OffingBook Offing=>offing??=new OffingBook();
     }
-    [Serializable] internal sealed class OffingBook
+    [Serializable] internal sealed partial class OffingBook
     {
         public int revision,wins,taken,escape,terms,parts,front,suit,depth,air,hull,near,seed,legacy,log,chart;
         public int safeAir,safeDepth,reserve,burden,bellBest,ventBest;
@@ -17,7 +17,16 @@ namespace BelowTheSurface.Inventory
         public Vector3[] track;
         public int[] best;
         public int shoreWins,shoreRoutes,shoreFinds;
+        public int drafts,experiments;
         internal int Best(int mode)=>best?.Length==8?best[mode]:0;
+        // The skiff tops out at 1,154. Live observations share the old score slot.
+        internal int ReefBest=>Best(5)>=ReefSequence.BaseScore?Best(5):0;
+        internal bool FileReef(ReefSequence series)
+        {
+            if(series==null || !series.Develop(out int score))return false;
+            Record(5,score);
+            return true;
+        }
         internal int VoyageSeed(int mode,int place,int plate)
         {
             int basis=mode switch{0=>seed,1=>unchecked(escape*17+place+shoreWins*10139),4=>legacy,7=>plate,_=>place};
@@ -72,6 +81,7 @@ namespace BelowTheSurface.Inventory
                 photo is <0 or >999999 || !Allows(book,mode,photo))return false;
             for(int i=1;i<7;i++)if(tape[i] is <'0' or >'9')return false;
             if(mode==1 && (kit>2 || shore!=null && shore.kit!=kit))return false;
+            if((mode==2 || mode==3) && kit>2)return false;
             var sea=new SidePass(mode,VoyageSeed(mode,place,photo),kit,shore);
             for(int i=7;i<tape.Length;i++)
             {
@@ -89,7 +99,12 @@ namespace BelowTheSurface.Inventory
                 }
                 escape=kit+1;
             }
-            if(mode==2)parts|=1<<sea.toolbox;
+            if(mode==2)
+            {
+                parts|=sea.tried;
+                drafts|=1<<sea.recipe;
+            }
+            if(mode==3)experiments|=sea.observed<<(sea.Rule*3);
             if(mode==4)log|=1<<sea.turns;
             if(mode==6)terms|=1<<kit;
             if(mode==7)chart=photo;
@@ -296,6 +311,64 @@ namespace BelowTheSurface.Inventory
         }
     }
 
+    // One continuous sighting per diver. Only a completed field score reaches the save.
+    internal sealed class ReefSequence
+    {
+        internal const int BaseScore=1200;
+        internal int Subject{get;private set;}=-1;
+        internal int Meal{get;private set;}
+        internal int Frames{get;private set;}
+        internal int Score{get;private set;}
+        internal bool Tracking=>Subject>=0;
+        internal float next;
+        Vector3 previous;
+        float last,quality;
+        int samples;
+        bool filed;
+
+        internal static float Bite(float t)=>Mathf.InverseLerp(.32f,.45f,t)*Mathf.InverseLerp(.74f,.61f,t);
+        internal void Break()
+        {
+            Subject=-1;Frames=Score=samples=0;quality=0;filed=false;
+        }
+        internal void Observe(int fish,int meal,float t,float time,Vector3 eye,float aim,float distance,float reach)
+        {
+            if(fish<0 || meal<=0 || !float.IsFinite(time) || !(t>=0 && t<1 && aim>=.93f && aim<=1.001f &&
+                distance>=1 && distance<=6.5f && reach>=0 && reach<=11 && float.IsFinite(eye.sqrMagnitude)))
+            {Break();return;}
+            float speed=0;
+            if(Tracking)
+            {
+                float dt=time-last;
+                if(fish!=Subject || meal!=Meal || !(dt>0 && dt<=1.4f)){Break();return;}
+                speed=(eye-previous).magnitude/dt;
+                if(speed>1.8f){Break();return;}
+            }
+            else
+            {
+                if(Meal==meal || t>=.4f || aim<.972f)return;
+                Break();Subject=fish;Meal=meal;Frames=1;
+            }
+            last=time;previous=eye;
+            quality+=Mathf.InverseLerp(.93f,1,aim)*.65f+Mathf.InverseLerp(1.8f,0,speed)*.35f;
+            samples++;
+            if(Frames==1 && t>=.4f && t<=.67f && reach<=.43f)Frames=2;
+            if(Frames==1 && t>.67f){Break();return;}
+            if(Frames==2 && t>=.75f && reach>=.51f && reach<=.93f)
+            {
+                Frames=3;Subject=-1;
+                Score=BaseScore+Mathf.RoundToInt(300*quality/samples);
+            }
+        }
+        internal bool Develop(out int score)
+        {
+            score=Score;
+            if(Frames!=3 || filed)return false;
+            filed=true;
+            return true;
+        }
+    }
+
     // One step is a tenth of a second. Water and equipment come from the scenario, never the live inventory.
     internal sealed class SidePass
     {
@@ -306,7 +379,7 @@ namespace BelowTheSurface.Inventory
             "Borrow a tool each leg. Use it, then keep it or draw a replacement.",
             "Try floating metal, sheltering shadows or reversing tides. Tap the bell to change the flow.",
             "Pilot your recorded boat through three crossings. Keep a second outcome.",
-            "Frame three feeding moments. Settle the skiff first. Gear levels have no effect.",
+            "Practise on the skiff. At Sunlit Reef, scatter fish food and keep one fish centred from 1–6 m through its bite and turn.",
             "Choose any combination of quiet, live return and final glide. Only true promises count.",
             "Sail an empty bay or borrow conditions from an account print. Only the scenery follows."
         };
@@ -318,19 +391,44 @@ namespace BelowTheSurface.Inventory
         internal readonly int shoreBonus;
         internal readonly bool charted;
         internal int ticks,leg,shots,fail,used,turns,toolbox,precision;
+        internal int recipe,tried,previous=-1,observed;
+        internal bool choosing,trim;
+        internal float Eddy=>Mathf.Cos(ticks*.041f+seed%23)*.147f;
+        internal float HavenRadius=>trim?.63f:.41f;
+        internal bool Sheltered=>mode==3 && Rule==1 && Mathf.Abs(x-Gate(leg))<HavenRadius;
+        internal float Drift=>mode!=3?0:Rule switch
+        {
+            0=>trim?.14f:-.14f,
+            1=>Sheltered?0:Mathf.Sign(x-Gate(leg))*.23f,
+            _=>(reversed?-1:1)*Eddy*1.41f
+        };
+        internal float FishHeight=>Rule==0?(trim?.19f:.092f):Sheltered?.14f:.067f;
+        internal bool CloseEnough=>Mathf.Abs(x-Gate(leg)-Drift)<.242f;
+        internal static readonly string[] Effects={"cuts drift","stops fast","long reach"};
+        internal static readonly string[] Questions={"Q  Lift iron bait","Q  Trim shade","Q  Ring bell"};
+        internal string Setup(int which)=>Loan[which]+"  "+Effects[which]+(previous<0?"":previous==which?
+            "   ·   Familiar grip":previous==0?"   ·   Less drift":previous==1?"   ·   Fast stop":"   ·   Extra reach");
         internal float x,speed,travel;
         internal bool lost,home,reversed,fired;
         internal int Score=>Mathf.Max(1,900+shoreBonus+precision+(mode==6?HarborLog.Bits(kit)*150:0)+shots*75-ticks-fail*23);
         internal int Rule=>kit%3;
         internal float Gate(int index)=>Mathf.Sin((seed%421)*.315f+index*2.21f)*(mode==5?.456f:.734f);
-        internal float Width=>mode switch{1=>(Rule==1?.61f:.54f)+(charted?.086f:0),2=>toolbox==2?.72f:.47f,3=>Rule==0?.662f:.498f,5=>.274f,6=>.513f+.042f*HarborLog.Bits(kit),_=>.505f};
+        internal float Width=>mode switch
+        {
+            1=>(Rule==1?.61f:.54f)+(charted?.086f:0),
+            2=>(toolbox==2?.72f:.47f)+(previous==2 && toolbox!=2?.103f:0),
+            3=>Rule==0?(trim?.73f:.662f):Rule==1 && trim?.63f:.498f,
+            5=>.274f,6=>.513f+.042f*HarborLog.Bits(kit),_=>.505f
+        };
         internal float Flow
         {
             get
             {
-                float wave=Mathf.Cos(ticks*.041f+seed%23)*.147f;
+                float wave=Eddy;
                 if(mode==1 && Rule==2 || mode==2 && toolbox==0)return wave*.34f;
-                if(mode==3 && Rule==1 && Mathf.Abs(x-Gate(leg))<.41f)return 0;
+                if(mode==2 && previous==0)return wave*.63f;
+                if(Sheltered)return 0;
+                if(mode==3 && Rule==0 && trim)return wave*1.29f;
                 return reversed?-wave:wave;
             }
         }
@@ -345,21 +443,48 @@ namespace BelowTheSurface.Inventory
         }
         internal bool Move(int input)
         {
-            if(input is <0 or >11 || lost || home || ticks>=360)return false;
+            if(input<0 || input>(mode==2 && choosing?17:11) || lost || home || ticks>=360)return false;
             int paddle=input%3-1;
             bool action=(input/3&1)!=0,change=input>=6;
-            if(change && mode==2 && !fired)toolbox=(toolbox+1)%3;
-            if(change && mode==3 && Rule==2)reversed=!reversed;
+            if(mode==2)
+            {
+                // Store the draw in the first steering sample of the leg. A
+                // replay cannot switch to the paddle just before a hard gate.
+                if(change && !choosing)return false;
+                toolbox=(toolbox+input/6)%3;
+                choosing=false;
+            }
+            if(change && mode==3)
+            {
+                if(Rule==2)reversed=!reversed;
+                else trim=!trim;
+            }
             if(mode==6 && (kit&1)!=0 && change){lost=true;return true;}
             float drive=(NoMotor?.247f:mode==1 && Rule==0?.47f:.381f)*paddle;
-            speed=Mathf.Lerp(speed,drive+Flow,mode==2 && toolbox==1?.86f:.44f);
+            speed=Mathf.Lerp(speed,drive+Flow,mode==2 && toolbox==1?.86f:mode==2 && previous==1?.65f:.44f);
             x=Mathf.Clamp(x+speed*.123f,-1.248f,1.248f);
             if(action && !fired)
             {
                 if(Window && (mode!=5 || Mathf.Abs(speed)<.226f))
                 {
-                    fired=true;shots++;used|=1<<leg;
-                    precision+=Mathf.RoundToInt(85*(1-Mathf.Abs(x-Gate(leg))/Width));
+                    if(mode==3 && !CloseEnough)
+                    {
+                        // A missed observation can still be lined up before
+                        // leaving the gate. It does not strand a new sailor.
+                        fail++;
+                    }
+                    else
+                    {
+                        fired=true;shots++;used|=1<<leg;
+                        if(mode==3){observed|=1<<leg;precision+=45;}
+                        if(mode==2)
+                        {
+                            tried|=1<<toolbox;
+                            recipe+=toolbox*(leg==0?1:leg==1?3:9);
+                            if(previous==toolbox)precision+=16;
+                        }
+                        precision+=Mathf.RoundToInt(85*(1-Mathf.Abs(x-Gate(leg))/Width));
+                    }
                 }
                 else fail++;
             }
@@ -371,7 +496,7 @@ namespace BelowTheSurface.Inventory
                 if(Mathf.Abs(x-Gate(leg))>Width || must && !fired){lost=true;return true;}
                 if(x>Gate(leg))turns|=1<<leg;
                 if(++leg==3)home=true;
-                if(mode==2 && leg!=3 && change)toolbox=(toolbox+1)%3;
+                if(mode==2 && !home){previous=toolbox;choosing=true;}
                 fired=false;
             }
             if(ticks==360 && !home)lost=true;

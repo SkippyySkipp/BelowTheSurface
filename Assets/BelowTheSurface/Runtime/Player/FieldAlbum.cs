@@ -26,7 +26,7 @@ namespace BelowTheSurface.Player
         internal static void Clear(int slot)
         {
             string root=Key(slot);
-            for(int i=0;i<Capacity;i++){PlayerPrefs.DeleteKey(root+i);PlayerPrefs.DeleteKey(root+"sky"+i);}
+            for(int i=0;i<Capacity;i++){PlayerPrefs.DeleteKey(root+i);PlayerPrefs.DeleteKey(root+"sky"+i);PlayerPrefs.DeleteKey(root+"coast"+i);}
             PlayerPrefs.DeleteKey(root+"framed");
             Revision++;
         }
@@ -35,6 +35,7 @@ namespace BelowTheSurface.Player
             if((uint)index>=Capacity)return;
             PlayerPrefs.DeleteKey(Root+index);
             PlayerPrefs.DeleteKey(Root+"sky"+index);
+            PlayerPrefs.DeleteKey(Root+"coast"+index);
             if(Framed==index)Framed=-1;
             else Revision++;
             PlayerPrefs.Save();
@@ -56,6 +57,15 @@ namespace BelowTheSurface.Player
             stamp=path!=null?PlayerPrefs.GetInt(path+"sky",0):0;
             return stamp>0 && stamp<=999999 && PlayerPrefs.HasKey(path+"print");
         }
+        // An opt-in copy stores two numbers and the print on this computer.
+        // Old prints only retained the low digits of the shelf and sky.
+        internal static bool StartingBay(int stamp,out int coast)
+        {
+            coast=0;
+            if(!AccountPlate(out int saved) || saved!=stamp)return false;
+            coast=PlayerPrefs.GetInt(LocalAccount+"coast",(stamp-1)/100);
+            return true;
+        }
         internal static bool Promote(int index)
         {
             string path=LocalAccount;
@@ -67,11 +77,13 @@ namespace BelowTheSurface.Player
             try
             {
                 PlayerPrefs.SetString(path+"print",PlayerPrefs.GetString(Root+index));
-                PlayerPrefs.SetInt(path+"sky",stamp);PlayerPrefs.Save();return true;
+                PlayerPrefs.SetInt(path+"sky",stamp);
+                PlayerPrefs.SetInt(path+"coast",PlayerPrefs.GetInt(Root+"coast"+index,(stamp-1)/100));
+                PlayerPrefs.Save();return true;
             }
             catch(PlayerPrefsException){return false;}
         }
-        internal static bool Keep(int index,Texture2D plate,int conditions=0)
+        internal static bool Keep(int index,Texture2D plate,int conditions=0,int? coast=null)
         {
             if((uint)index>=Capacity || !plate || plate.width!=Width || plate.height!=Height)return false;
             try
@@ -82,6 +94,8 @@ namespace BelowTheSurface.Player
                 PlayerPrefs.SetString(Root+index,Convert.ToBase64String(bytes));
                 Revision++;
                 PlayerPrefs.SetInt(Root+"sky"+index,conditions);
+                if(coast.HasValue)PlayerPrefs.SetInt(Root+"coast"+index,coast.Value);
+                else PlayerPrefs.DeleteKey(Root+"coast"+index);
                 PlayerPrefs.Save();
                 return true;
             }
