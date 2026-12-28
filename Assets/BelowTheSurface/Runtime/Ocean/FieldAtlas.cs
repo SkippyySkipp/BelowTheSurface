@@ -21,6 +21,40 @@ namespace BelowTheSurface.Ocean
             "One of the carvings keeps going below the edge of the slab.",
             "Two sets of tracks lead under the keel. Only one comes back."
         };
+        static readonly string[] PortNotes={
+            "See those pale circles out to port? They line up with the old pier.",
+            "An empty rung on the rig. I think a pot used to hang there.",
+            "That curl on the left rail is a spur. Where did the wagons go?",
+            "Under the port wing, a trail of shells leads to the float.",
+            "The left slab has a notch just wide enough for a sounding line.",
+            "The port anchor left two furrows. Who moved it the second time?"
+        };
+        static readonly string[] StarboardNotes={
+            "A second, smaller lantern shines under the eastern stairs.",
+            "Look under the rig’s right brace. Something tucked a nest in there.",
+            "The right rail has teeth on the inside. A brake for a steep grade?",
+            "Those dents on the right float match the claws of a roosting bird.",
+            "Tip the drawing right. The carving becomes a chain of islands.",
+            "See that pale line on the right? The rudder dragged a long way."
+        };
+        internal string Margin(bool returning)
+        {
+            int start=returning?middle:first;
+            int sweep=returning?second-1:bow;
+            if((uint)start>=6 || (uint)sweep>=3 || readings<(returning?10:5))return null;
+            return (sweep==0?PortNotes:sweep==1?Margins:StarboardNotes)[start];
+        }
+        // Carry the final landmark and the actual deepest cast forward, even
+        // while the next survey is still a blank sheet. No extra save fields.
+        internal string Afterword(int seed)
+        {
+            var old=Volume(false);
+            if(old==null || old.world!=seed)return null;
+            int mark=Steps;
+            for(int k=Steps+1;k<Steps*2;k++)if(old.depths[k]>old.depths[mark])mark=k;
+            string note=(old.second==1?PortNotes:old.second==2?Margins:StarboardNotes)[old.last];
+            return $"{Ports[old.last]} at mark {mark-Steps+1}, {old.depths[mark]*.1f:0.0} m. "+note;
+        }
         internal const int Steps=5;
         public int revision,world,first,middle,last,bow,second,readings,bound,archive,plate,reveals;
         public bool seam,witnessed;

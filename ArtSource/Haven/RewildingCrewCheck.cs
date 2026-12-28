@@ -51,6 +51,15 @@ public partial class HousingCheck
         var saved=JsonUtility.FromJson<ReleaseStudy>(JsonUtility.ToJson(lab));
         Check(saved.Find(animal) is {layout:1,feeding:1,avoids:3,site:1,attempts:4} &&
             saved.Find(animal).flawless==37,"reload restores per-animal layout, evidence and clean passes");
+        var held=saved.Find(animal);
+        Check(held.Act(2,1,1,clock) && !saved.Return(animal,12) && saved.Find(animal)==held &&
+            held.Pending && held.site==1 && saved.site==0 && held.Act(5,0,1,clock+1),
+            "closing a guided rehearsal cannot lose the animal, its release plan or its in-progress pass");
+        held.site=2;
+        Check(!saved.Return(animal,12) && saved.Find(animal)==held && !held.CanChoose(32) &&
+            held.Act(4,0,1,clock+2),"a stale destination cannot borrow evidence from another reef");
+        Check(new ReleaseStudy{site=4,kind=2,fieldTested=true}.Telemetry(8)=="No transmitter in the water",
+            "an unavailable legacy site cannot fabricate transmitter data");
         saved.Return(animal,12);
         Check(saved.Find(animal)==null && saved.fieldTested && !saved.Telemetry(12).Contains("Independent") &&
             saved.Telemetry(13).Contains("Independent") && saved.Telemetry(14)!=saved.Telemetry(15),

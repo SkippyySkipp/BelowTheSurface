@@ -191,6 +191,7 @@ public partial class HousingCheck
                 }
             }
             Check(traversed,"arch, stair and tunnel with every pruning pattern");
+            VerifyFulmarVisitors(owner,visitor,isolated+Vector3.up*107,Place,Traverse);
         }
         finally
         {
@@ -203,6 +204,71 @@ public partial class HousingCheck
             if(other){other.gameObject.SetActive(false);Destroy(other.gameObject);}
             Physics.SyncTransforms();
         }
+    }
+    void VerifyFulmarVisitors(CharacterController host,CharacterController guest,Vector3 at,
+        Action<CharacterController,Vector3> place,Func<CharacterController,Vector3,bool> cross)
+    {
+        var line=new FulmarLine{at=at,revision=1,marks=7,links=3,arrived=3};
+        var type=typeof(CoopSession).GetNestedType("FulmarView",flags);
+        var view=Activator.CreateInstance(type,flags,null,new object[]{session.transform,line,true},null);
+        void Refresh()
+        {
+            Call(view,"Show",line,0f,0f);
+            Physics.SyncTransforms();
+        }
+        Vector3 Body(CharacterController c)=>c.transform.TransformPoint(c.center);
+        bool Blocks(int op,int n)=>line.ConstructionBlocked(op,n,guest.transform.position,
+            guest.GetComponent<BoatTestPlayer>().View.position);
+        try
+        {
+            bool clear=true;
+            for(int leg=0;leg<=1;leg++)
+            {
+                var atWheel=line.Fairlead(leg);
+                int slot=leg*2+1;
+                foreach(float depth in new[]{1.1f,7f,25f,57f})
+                {
+                    place(guest,atWheel+Vector3.down*depth);
+                    clear&=Blocks(29,slot) && !Blocks(29,3-slot+1);
+                }
+                place(guest,atWheel+Vector3.back*3+Vector3.down*12);
+                clear&=!Blocks(29,slot) && line.Action(29,slot,leg,1200);
+                Refresh();
+                clear&=!cross(guest,atWheel+Vector3.forward*3+Vector3.down*12);
+            }
+            Check(clear,"both switchbacks protect a visitor down to the base of each physical fairlead");
+            bool walk=true;
+            for(int route=0;route<2;route++)
+            {
+                line=new FulmarLine{at=at,revision=19+route,marks=7,links=3,safe=3,arrived=3,
+                    pillars=31,route=route,bay=route+1,loads=12,mouldings=9};
+                Refresh();
+                var aisle=line.Aisle+Vector3.up*1.14f;
+                place(guest,aisle);
+                walk&=Blocks(38,0) && line.Action(37,0,0,3000);
+                place(guest,aisle+Vector3.right*19.7f+Vector3.forward*.51f);
+                place(host,aisle+Vector3.left*19.7f+Vector3.back*.51f);
+                walk&=!Blocks(38,0) && line.Action(38,0,0,3100);
+                line=JsonUtility.FromJson<FulmarLine>(JsonUtility.ToJson(line));
+                Refresh();
+                var span=(Transform)Get(view,"span");
+                walk&=span && span.gameObject.activeSelf && span.position==line.Aisle;
+                walk&=cross(host,aisle+Vector3.back*.51f) && cross(guest,aisle+Vector3.forward*.51f);
+                walk&=line.Inside(Body(host)) && line.Inside(Body(guest));
+                walk&=cross(host,aisle+Vector3.right*19.7f+Vector3.back*.51f) &&
+                    cross(guest,aisle+Vector3.left*19.7f+Vector3.forward*.51f);
+                walk&=!line.Inside(Body(host)) && !line.Inside(Body(guest));
+                // A snapshot from before assembly must retire the same-anchor
+                // span synchronously, including all four physical barriers.
+                line.open=false;
+                Refresh();
+                walk&=span && !span.gameObject.activeSelf && Get(view,"span")==null;
+                place(guest,aisle+Vector3.back*2.74f);
+                walk&=cross(guest,aisle+Vector3.forward*2.74f);
+            }
+            Check(walk,"two controllers can pass, leave opposite ends and swim across a restored unbuilt gallery on both routes");
+        }
+        finally{Call(view,"Remove");}
     }
     void VerifyCodeFork(DivePlot site)
     {

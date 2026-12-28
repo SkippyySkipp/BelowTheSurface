@@ -22,6 +22,9 @@ foreach($row in $cases) {
 }
 $endings=@{
     Cleanup='PETREL PASS issues 0'
+    Night='PETREL PASS issues 0'
+    Districts='PETREL PASS issues 0'
+    Lantern='PETREL PASS issues 0'
     Whirlpool='PETREL PASS issues 0'
     Seasons='PETREL PASS issues 0'
     Coral='PETREL PASS issues 0'
@@ -56,8 +59,13 @@ $summary=foreach ($group in ($cases | Group-Object Category)) {
             $index=$lines[$row.Suite]
             # The first line at or after the prefix is the first possible match.
             $i=[array]::BinarySearch($index,$row.Prefix,[StringComparer]::Ordinal)
-            if($i -lt 0){$i=-bnot $i}
-            $found=$i -lt $index.Length -and $index[$i].StartsWith($row.Prefix,[StringComparison]::Ordinal)
+            # Refits and districts have fixed, numbered labels. Hull 11 must
+            # never stand in for hull 1 if an entire test iteration is skipped.
+            $found=$i -ge 0
+            if(!$found -and $row.Suite -notin 'Night','Districts','Lantern') {
+                $i=-bnot $i
+                $found=$i -lt $index.Length -and $index[$i].StartsWith($row.Prefix,[StringComparison]::Ordinal)
+            }
             if(!$found) {
                 Write-Warning ("Missing ID {0} in {1} for {2}" -f $row.ID,$row.Suite,$row.Prefix)
                 $ok=$false

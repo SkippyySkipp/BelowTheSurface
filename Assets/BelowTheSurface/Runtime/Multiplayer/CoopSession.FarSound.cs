@@ -309,6 +309,11 @@ namespace BelowTheSurface.Multiplayer
             }
             if(n>=10)
             {
+                if(n==10 && !site.lifted && h.railPass is 3 or 4)
+                {
+                    if(pressed)PortCommand(1,n,h.quayRevision);
+                    return $"[{local.Interaction.InteractKey}] Clock   ·   Present punched ticket to reopen grille";
+                }
                 if(h.railPass==4)return "Brine End   ·   Route logged";
                 if(pressed)PortCommand(1,n,h.quayRevision);
                 return $"[{local.Interaction.InteractKey}] "+SaltLabels[n-10];
@@ -378,22 +383,23 @@ namespace BelowTheSurface.Multiplayer
             if(h.passagePin==5 && site.strip!=default)
             {
                 int index=Mathf.Clamp(h.mail,0,3);
-                return "Halcyon   ·   "+MailLabels[index]+"   ·   "+Bearing(eye,site.strip+Mail[index]);
+                var point=MailApproach(eye.position-site.strip,index,out var label);
+                return "Halcyon   ·   "+label+"   ·   "+SignalBearing(eye,site.strip+point);
             }
             if(h.passagePin==4 && site.railway!=default)
             {
-                bool handle=site.lifted || h.railPass>=3;
-                int stop=handle?3:h.railPass;
-                return "Brine End   ·   "+(handle?"Through tunnel":stop==0?"Clock":"Punch long, then short")+"   ·   "+
-                    Bearing(eye,site.railway+SaltStops[stop]);
+                int stop=site.lifted?3:h.railPass is 1 or 2?h.railPass:0;
+                string task=stop==3?"Through tunnel":stop>0?"Punch long, then short":h.railPass>=3?"Show ticket at clock":"Clock";
+                return "Brine End   ·   "+task+"   ·   "+SignalBearing(eye,site.railway+SaltStops[stop]);
             }
             if(h.passagePin==3 && site.derrick!=default)
             {
                 int side=eye.position.x<site.derrick.x?-1:1;
                 bool onTop=eye.position.y>site.derrick.y;
                 bool read=h.plateRead!=0;
-                var point=!read?PumpTargets[side<0?0:1]:onTop?PumpTargets[3]:Ladder(side);
-                return "Kestrel   ·   "+(!read?"Pump":onTop?"Recorder   "+h.Frequency:"Face ladder, hold W")+"   ·   "+Bearing(eye,site.derrick+point);
+                int nextDial=(h.recorder+(h.plateRead==1?2:1))%3;
+                var point=!read?PumpTargets[side<0?0:1]:onTop?PumpTargets[2+nextDial]:Ladder(side);
+                return "Kestrel   ·   "+(!read?"Pump":onTop?"Recorder   "+h.Frequency:"Face ladder, hold W")+"   ·   "+SignalBearing(eye,site.derrick+point);
             }
             if(h.passagePin==2)return site.alongside?"Foxglove   ·   "+Bearing(eye,site.quay+Stops[4]):
                 $"Foxglove due in {Period-Now%Period} s";

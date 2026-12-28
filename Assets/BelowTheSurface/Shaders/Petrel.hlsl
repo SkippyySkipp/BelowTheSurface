@@ -71,7 +71,9 @@ void PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half a
         half grit=(PetrelSalt(p*29+bank)-.5)*saturate(1-footprint*28);
         half shards=smoothstep(.67,.94,PetrelSalt(p*13.21+swale))*saturate(1-footprint*12);
         crest=crest*(1+.37*grit)+half3(.089,.079,.057)*shards*(.6-.4*sin(angle));
-        float offshore=smoothstep(3.35,10.8,length(p));
+        // Districts extend past the smaller film set. Keep the beach under
+        // the outer reef visible until its last row of broken stone.
+        float offshore=_Petrel.x>.5?smoothstep(7.2,17.6,length(p)):smoothstep(3.35,10.8,length(p));
         albedo=lerp(crest,half3(.012,.049,.073),offshore)*(.38+.62*ao)*(.48+.652*grain.r+.126*bank);
         return;
     }

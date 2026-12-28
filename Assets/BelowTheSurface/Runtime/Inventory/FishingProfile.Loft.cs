@@ -18,7 +18,7 @@ namespace BelowTheSurface.Inventory
             "Match a course, a recovered piece and a log entry to the guest at the head.",
             "Move the wall, trim the wind and steer for three lanterns. Save a course or borrow your host’s.",
             "Pick an audience, rotate the exhibit order and slide the screens to clear the sightlines.",
-            "Try a fin angle, stagger and current. Release three lanterns, then bring them in.",
+            "Test fins, stagger and flow. Bring all three back to launch the show beside the pier.",
             "Mount a replica, choose lighting and set a welcome combination. Guest work needs an invitation.",
             "Trace the brass cam. Save a working bird to mount it on the pier."
         };
@@ -101,7 +101,7 @@ namespace BelowTheSurface.Inventory
         internal int Nook(int slot)=>berths!=null && slot>=0 && slot<berths.Length?berths[slot]:0;
         internal SaltLoft Project(bool own)
         {
-            if(!own)return new SaltLoft{revision=revision,berths=berths,wharf=wharf,wharfHull=wharfHull,cam=cam,repair=repair};
+            if(!own)return new SaltLoft{revision=revision,berths=berths,wharf=wharf,wharfHull=wharfHull,cam=cam,repair=repair,regatta=regatta};
             var copy=(SaltLoft)MemberwiseClone();
             copy.nookOwners=null;
             return copy;
@@ -170,7 +170,7 @@ namespace BelowTheSurface.Inventory
                     if(note==null)return null;
                     break;
                 case 6:
-                    regatta=key+1;gleam|=1<<key;note="Lanterns recovered. Pattern saved.";break;
+                    regatta=key+1;gleam|=1<<key;note="Pattern saved. Watch the regatta from the pier.";break;
                 case 7:
                     return Furnish(aux,key,false)?"Welcome puzzle mounted.":null;
                 default:

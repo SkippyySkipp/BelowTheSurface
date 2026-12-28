@@ -1,5 +1,10 @@
 Shader "Haven/Slack water"
 {
+    Properties
+    {
+        [HideInInspector] _DistrictReefs ("District shallow water", 2D) = "black" {}
+        [HideInInspector] _District ("Local chart", Float) = 0
+    }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -11,7 +16,9 @@ Shader "Haven/Slack water"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            float _Lake, _Chart, _Gale, _Caldera;
+            float _Lake, _Chart, _Gale, _Caldera, _District;
+            TEXTURE2D(_DistrictReefs);
+            SAMPLER(sampler_DistrictReefs);
             float Shore(float2 at,float4 shelf)
             {
                 float2 radius=max(.15,shelf.zw);
@@ -67,6 +74,24 @@ Shader "Haven/Slack water"
                 // must mask the sky. The ridge pools still show the submerged lip.
                 if(_Chart>.5 && _Lake<.5)
                 {
+                    if(_District>.5)
+                    {
+                        // Local XY maps to the horizontal plane after the 90 degree rotation.
+                        float2 here=i.uv*24.5;
+                        float2 tide=here+.18*swell+.071*sin(here.yx*3.3+_Time.y*.59);
+                        half bed=SAMPLE_TEXTURE2D(_DistrictReefs,sampler_DistrictReefs,.5+tide/32).r;
+                        half shoal=smoothstep(.02,.73,bed);
+                        half glint=saturate(.52+1.18*swell.x+.83*swell.y);
+                        half3 blue=lerp(half3(.006,.047,.09),half3(.021,.192,.234),glint);
+                        half3 shallows=lerp(half3(.023,.202,.195),half3(.103,.471,.381),glint);
+                        half3 channel=lerp(blue,shallows,shoal);
+                        half wave=sin(59*bed+_Time.y*2.37+swell.y*6.1);
+                        half surf=smoothstep(.38,.81,bed)*(1-smoothstep(.77,.92,bed));
+                        half flecks=smoothstep(.13,.78,wave+.43*sin(7.39*here.x+4.16*here.y));
+                        channel+=half3(.43,.61,.56)*surf*(.15+.62*flecks);
+                        channel+=half3(.21,.31,.36)*facing+half3(.83,.67,.432)*streak;
+                        return half4(channel,1-smoothstep(.716,.986,length(i.uv)));
+                    }
                     float2 surface=i.uv*(_Chart>1.5?46:24.5);
                     float d=_Chart>1.5?min(Bank(surface,_ReefA),min(Bank(surface,_ReefB),Bank(surface,_ReefC))):(_ReefA.z>.1?Bank(surface,_ReefA):length(surface)-5.18);
                     float wash=d+.23*sin(surface.x*2+_Time.y*1.3)+swell.x*.52;

@@ -9,11 +9,25 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         // The caller is a successful host-side wild catch, never a transfer or an inventory event.
+        sealed class CatchReceipts
+        {
+            readonly HashSet<string> specimens=new();
+            readonly Queue<string> landed=new();
+            internal bool First(string key)
+            {
+                if(string.IsNullOrEmpty(key) || !specimens.Add(key))return false;
+                landed.Enqueue(key);
+                if(landed.Count>256)specimens.Remove(landed.Dequeue());
+                return true;
+            }
+        }
         sealed class CatchRun
         {
-            readonly HashSet<string> specimens=new(),species=new();
+            readonly HashSet<string> species=new();
+            readonly CatchReceipts receipts;
+            internal CatchRun():this(new CatchReceipts()){}
+            internal CatchRun(CatchReceipts shared){receipts=shared;}
             readonly System.WeakReference<Peer>[] hands=new System.WeakReference<Peer>[Capacity];
-            readonly Queue<string> landed=new();
             internal bool Contributed(Peer p)=>p.Seat is >=0 and <Capacity && hands[p.Seat]!=null &&
                 hands[p.Seat].TryGetTarget(out var contributor) && contributor==p;
             // The seat index and network ID can both be reused. Never give
@@ -40,9 +54,7 @@ namespace BelowTheSurface.Multiplayer
             internal bool Add(Peer angler,string kind,string key,bool solo,float clock,out bool prize)
             {
                 prize=false;
-                if(angler.Seat is <0 or >=Capacity || string.IsNullOrEmpty(key) || string.IsNullOrEmpty(kind) || !specimens.Add(key))return false;
-                landed.Enqueue(key);
-                if(landed.Count>256)specimens.Remove(landed.Dequeue());
+                if(angler.Seat is <0 or >=Capacity || string.IsNullOrEmpty(kind) || !receipts.First(key))return false;
                 if(clock>=ends || count>=6)ClearRun();
                 if(!Contributed(angler))
                 {
@@ -60,7 +72,20 @@ namespace BelowTheSurface.Multiplayer
                 return true;
             }
         }
-        readonly CatchRun streak=new();
+        // The same specimen cannot count on a second hull, but its crew's
+        // streak, time window and award cooldown belong to that hull alone.
+        sealed class FishingCrews
+        {
+            readonly CatchReceipts receipts=new();
+            readonly System.Runtime.CompilerServices.ConditionalWeakTable<BoatPrefab,CatchRun> runs=new();
+            internal CatchRun Aboard(BoatPrefab boat)
+            {
+                if(runs.TryGetValue(boat,out var run))return run;
+                runs.Add(boat,run=new CatchRun(receipts));
+                return run;
+            }
+        }
+        readonly FishingCrews fishingCrews=new();
         void LandedForCrew(FishingProfile p,ItemDefinition item,FishCatch fish)
         {
             if(Race || !p || !item || !school || school.Replica || fish.origin!=0 || fish.exhibitId!=0 ||
@@ -74,6 +99,7 @@ namespace BelowTheSurface.Multiplayer
                 active++;
             }
             if(id==0)return;
+            var streak=fishingCrews.Aboard(p.Boat);
             streak.CheckCrew(peers,p.Boat);
             if(!streak.Add(peers[id],item.ItemId,fish.specimenId,active==1,Time.time,out var prize))return;
             foreach(var pair in peers)
@@ -124,7 +150,10 @@ namespace BelowTheSurface.Multiplayer
         }
         void CreditEffort(Peer helper,Peer target,float dt)
         {
-            if(Race || target==null || helper==target || !target.rescue.atRisk || helper.Diver.Health.IsDead ||
+            if(Race || target==null || helper==null || helper==target || !target.rescue.atRisk ||
+                !peers.TryGetValue(helper.Harbor.card.id,out var activeHelper) || activeHelper!=helper ||
+                !peers.TryGetValue(target.Harbor.card.id,out var patient) || patient!=target ||
+                target.rescue.vessel!=target.Diver.Profile.Boat || helper.Diver.Health.IsDead ||
                 helper.Diver.Profile.AtHarbor || target.Diver.Profile.Boat!=helper.Diver.Profile.Boat ||
                 !helper.Harbor.arrived || !target.Harbor.arrived || !float.IsFinite(dt) || dt<=0)return;
             var log=target.rescue.assistance;

@@ -29,6 +29,17 @@ namespace BelowTheSurface.Multiplayer
             if(state==0 && !report)return;
             site.revision++;
             d.Profile.SaveHarbor();nextHarbor=0;
+            if(report && hunt.observers!=null)
+            {
+                foreach(int observer in hunt.observers)
+                {
+                    if(!peers.TryGetValue(observer,out var guest) || observer==id || !guest.Harbor.arrived ||
+                        !CanVisit(guest.Diver) || (guest.Diver.Body.position-site.bed).sqrMagnitude>20*20)continue;
+                    int pick=hunt.Prediction(observer);
+                    Tell(observer,$"West {hunt.left}   ·   East {hunt.right}   ·   "+
+                        (pick<=0?"Study witnessed.":pick==(hunt.left>hunt.right?1:2)?"Prediction confirmed.":"The other reef drew more visits."));
+                }
+            }
             Tell(id,state switch
             {
                 1=>"Broadclub cuttlefish. Watch the skin change at the seam.",
@@ -44,7 +55,8 @@ namespace BelowTheSurface.Multiplayer
             long ms=FulmarLine.Clock;
             if(hunt.Found)
             {
-                if(Aimed(eye,hunt.Animal(plot,ms),5.35f,.962f))return 6;
+                var animal=hunt.Animal(plot,ms);
+                if(Aimed(eye,animal,5.35f,.962f) && !school.Obstructed(eye,(animal-eye.position)*.71f))return 6;
                 return -1;
             }
             for(int j=hunt.marks*2;j<hunt.marks*2+2;j++)
@@ -57,7 +69,8 @@ namespace BelowTheSurface.Multiplayer
         }
         void SepiaOrder(int id,Peer peer,DivePlot site,CoopInput input)
         {
-            if(site.kind!=2 || !CanVisit(peer.Diver) || !peers.TryGetValue(input.rescueTarget,out var curator))return;
+            if(site.kind!=2 || !CanVisit(peer.Diver) || !peers.TryGetValue(input.rescueTarget,out var curator) ||
+                !curator.Harbor.arrived || curator.Diver.Profile.Harbor.Cove(input.aquarium)!=site)return;
             int op=input.slot,n=input.specimen;
             bool own=id==input.rescueTarget && peer.Diver.Profile.Harbor.Cove(input.aquarium)==site;
             if(!own && op!=77)return;
@@ -93,7 +106,7 @@ namespace BelowTheSurface.Multiplayer
             }
             else if(op==75 && n==hunt.Design)
             {
-                if(ShellFocus(d,site)!=6 || school.Obstructed(eye,(hunt.Animal(site,ms)-eye.position)*.71f) || !hunt.Snap(ms))return;
+                if(ShellFocus(d,site)!=6 || !hunt.Snap(ms))return;
                 note="Split disguise   ·   "+HarborLog.Bits(hunt.prints)+" of 12";
             }
             else if(op==76 && n is >=0 and <8)
@@ -101,10 +114,9 @@ namespace BelowTheSurface.Multiplayer
                 if(hunt.west!=hunt.east || !hunt.BeginTest(n/2,n%2,ms))return;
                 note=TrialName(hunt.factor)+"   ·   Prediction "+BankName(hunt.predict*2-1);
             }
-            else if(op==77 && !own && hunt.Running(ms) && ShellFocus(d,site)==6 && n==0 && hunt.witness!=id)
+            else if(op==77 && !own && ShellFocus(d,site)==6 && hunt.Witness(id,n,ms))
             {
-                hunt.witness=id;hunt.replications++;
-                note="Second diver observing.";
+                note=hunt.Prediction(id) switch{1=>"West predicted.",2=>"East predicted.",_=>"Study witnessed."};
             }
             else return;
             site.revision++;
@@ -120,10 +132,21 @@ namespace BelowTheSurface.Multiplayer
             long ms=FulmarLine.Clock;
             if(hunt.Running(ms))
             {
-                if(key.owner!=MyBerth && hunt.witness!=MyBerth)
+                if(key.owner!=MyBerth)
                 {
-                    if(press)PlotCommand(key.index,site,77,0,key.owner);
-                    return action+"Witness two-reef study";
+                    int prediction=hunt.Prediction(MyBerth);
+                    if(prediction<0)
+                    {
+                        // Aim to either side of the mantle. No secondary key
+                        // or movement is required while hovering underwater.
+                        var eye=local.Motor.View;
+                        int vote=!hunt.Predicting(ms)?0:Vector3.Dot(hunt.Animal(site,ms)-eye.position,eye.right)>0?1:2;
+                        if(press)PlotCommand(key.index,site,77,vote,key.owner);
+                        return action+(vote==0?"Witness two-reef study":
+                            "Predict "+(vote==1?"west":"east")+"   ·   Aim left or right");
+                    }
+                    return TrialName(hunt.factor)+(prediction==1?"   ·   You picked west":
+                        prediction==2?"   ·   You picked east":"   ·   Observing");
                 }
                 return TrialName(hunt.factor)+"   ·   Counting visits";
             }

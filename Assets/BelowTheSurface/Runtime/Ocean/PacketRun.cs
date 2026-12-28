@@ -41,7 +41,7 @@ namespace BelowTheSurface.Ocean
         internal bool Escort=>follow==1;
         internal bool Helping=>follow is 1 or 2;
         internal bool Revisit=>first>0 && first!=follow;
-        internal int InStorm(FarSound s)=>lastStorm==s.galeSerial?weather:0;
+        internal int InStorm(FarSound s)=>s!=null && world==s.seed && lastStorm==s.galeSerial?weather:0;
         internal bool Secured(FarSound s)=>(InStorm(s)&1)!=0;
         internal string Instruction=>follow switch
         {
@@ -76,7 +76,7 @@ namespace BelowTheSurface.Ocean
         }
         internal bool Sample(FarSound s,int observed,int serial)
         {
-            if(observed is <1 or >3 || serial!=s.galeSerial || serial<=0)return false;
+            if(s==null || world!=s.seed || (sailed&1)==0 || observed is <1 or >3 || serial!=s.galeSerial || serial<=0)return false;
             int bit=1<<(observed-1);
             if((InStorm(s)&bit)!=0)return false;
             if(lastStorm!=serial){weather=0;lastStorm=serial;fronts++;}

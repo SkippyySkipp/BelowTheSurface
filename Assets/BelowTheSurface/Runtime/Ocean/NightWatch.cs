@@ -18,6 +18,11 @@ namespace BelowTheSurface.Ocean
         internal bool Live(float now)=>sign!=Sign.Quiet && version>0 && now<finish;
         internal float Age(float now)=>Max(0,now-start);
         internal float Opening(float now)=>reveal<=0?0:SmoothStep(0,1,(now-reveal)/.83f);
+        internal float Submerge(float now)
+        {
+            float wet=reveal<=0?0:Clamp01((now-reveal)/3.7f);
+            return wet*wet;
+        }
         internal int Dial(float now,int present)=>sign==Sign.Roll && Live(now) && present==aboard &&
             Age(now)>=1.15f && now<finish-1 ? present+1:present;
         internal float Signal(float now)
@@ -39,10 +44,10 @@ namespace BelowTheSurface.Ocean
                     float u=reveal<=0?0:Clamp01((now-reveal-1.37f)/2.75f);
                     return point+Vector3.up*(.029f*Sin(t*2.7f)+Opening(now)*.32f)+escape*(u*u);
                 case Sign.Twin:
-                    float r=reveal<=0?0:Clamp01((now-reveal)/3.7f);
-                    return point+escape*(r*r)+Vector3.up*(.16f*Sin(t*1.58f)-r*r*5.9f);
+                    float depth=Submerge(now);
+                    return point+escape*depth+Vector3.up*(.16f*Sin(t*1.58f)-depth*5.9f);
                 case Sign.Beacon:
-                    return point-Vector3.up*(10.83f*SmoothStep(0,1,reveal<=0?0:(now-reveal)/4.3f));
+                    return point-Vector3.up*(12.95f*SmoothStep(0,1,reveal<=0?0:(now-reveal)/4.3f));
                 default:return point;
             }
         }

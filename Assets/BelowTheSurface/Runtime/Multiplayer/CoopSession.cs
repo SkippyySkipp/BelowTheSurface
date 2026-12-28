@@ -420,7 +420,11 @@ namespace BelowTheSurface.Multiplayer
         private void OnDestroy()
         {
             CloseShipwright();
-            if(!server)KeelInventory.Close();
+            if(!server)
+            {
+                KeelInventory.Close();
+                Shader.SetGlobalVector(LanternCourse.Area,Vector4.zero);
+            }
             ClearTows();
             CloseSprat();
             PackCamera();

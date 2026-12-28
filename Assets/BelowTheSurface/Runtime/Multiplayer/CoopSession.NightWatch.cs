@@ -89,8 +89,11 @@ namespace BelowTheSurface.Multiplayer
                 case NightSign.Underpass:
                     var drive=vessel.GetComponent<BoatController>();
                     if(!drive || !vessel.Underway || vessel.AnchorDown>.01f || (w.speed=drive.TransitSpeed)<1.2f)return false;
-                    for(float offset=0;offset<=12;offset+=.67f)
-                        if(!ClearTransit(w,now+offset))return false;
+                    // Check the swept length too on faster hulls. The last point of the
+                    // dive used to sit outside the sampled interval.
+                    int steps=CeilToInt(12*Max(1.5f,(w.speed+3.55f)/2.4f));
+                    for(int i=0;i<=steps;i++)
+                        if(!ClearTransit(w,now+12f*i/steps))return false;
                     w.finish=now+12;
                     return true;
                 case NightSign.Beacon:
@@ -101,7 +104,7 @@ namespace BelowTheSurface.Multiplayer
                     float breadth=Max(1.2f,beam*v.lossyScale.x);
                     w.point+=new Vector3(side*((tower?7.3f:11.4f)+2*breadth),0,tower?66:57);
                     w.escape=new Vector3(side*16,0,7);
-                    if(!OpenRun(w.point,tower?4:8) || school.Obstructed(lead.Motor.View,w.point+Vector3.up*3-lead.Motor.View.position))return false;
+                    if(!OpenRun(w.point,tower?5.45f:8) || school.Obstructed(lead.Motor.View,w.point+Vector3.up*3-lead.Motor.View.position))return false;
                     if(!tower)
                     {
                         float half=Max(3,vessel.HasWorkDeck?Max(vessel.BowLength,vessel.SternLength)*v.lossyScale.z:4);

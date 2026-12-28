@@ -10,11 +10,38 @@ namespace BelowTheSurface.Ocean
         public bool open;
         public int factor,predict,left,right,papers,repeat,correct,witness,replications;
         public long began;
+        // Session numbers only, scoped to one comparison. Five guests fit
+        // alongside the owner. Each gets one observation and optional vote.
+        public int[] observers;
+        public int predictions;
         internal bool Found=>open && emerged>0;
         internal bool Waiting=>open && !Found && sitting>0;
         internal int Trail(int row)=>(track>>row)&1;
         internal int Landing=>Trail(2);
-        internal bool Running(long ms)=>began>0 && ms-began<12500;
+        internal bool Running(long ms)=>began>0 && ms>=began && ms-began<12500;
+        internal bool Predicting(long ms)=>Running(ms) && ms-began<4800;
+        internal int Prediction(int id)
+        {
+            if(id<=0)return -1;
+            int i=observers==null?-1:Array.IndexOf(observers,id);
+            if(i<0 || i>=5)return id==witness?0:-1;
+            return predictions>>(2*i)&3;
+        }
+        internal bool Witness(int id,int vote,long ms)
+        {
+            if(!Found || !Running(ms) || id<=0 || vote is <0 or >2 || Prediction(id)>=0)return false;
+            // A late message still confirms the visit without awarding an
+            // after-the-fact prediction. Retain the old single witness too.
+            if(!Predicting(ms))vote=0;
+            if((observers?.Length??0)==0 && witness>0)observers=new[]{witness};
+            int n=observers?.Length??0;
+            if(n>=5)return false;
+            Array.Resize(ref observers,n+1);
+            observers[n]=witness=id;
+            predictions|=vote<<(2*n);
+            if(replications<int.MaxValue)replications++;
+            return true;
+        }
         internal static string Stone(int tile)=>tile switch {0=>"Pebble",1=>"Leopard",2=>"Reeds",_=>"Shell"};
         internal static Vector3 Bed(DivePlot site)
         {
@@ -57,6 +84,7 @@ namespace BelowTheSurface.Ocean
             visits=visits%10000+1;
             track=new System.Random(unchecked(seed^visits*17437)).Next(8);
             marks=0;stake=0;emerged=sitting=0;open=true;
+            witness=predictions=0;observers=null;began=0;
             if(west==east)east=(west+1)%4;
             return true;
         }
@@ -87,9 +115,13 @@ namespace BelowTheSurface.Ocean
         }
         internal bool BeginTest(int variable,int side,long ms)
         {
-            if(!Found || Running(ms) || variable is <0 or >3 || side is <0 or >1)return false;
+            if(!Found || west!=east || ms<=0 || Running(ms) || variable is <0 or >3 || side is <0 or >1)return false;
+            // A delayed final update cannot let the next command erase the
+            // fourteen visits which have just finished.
+            if(began>0 && ms>=began && left+right==0)Measure(ms);
             if(factor!=variable)repeat=0;
             factor=variable;predict=side;began=ms;
+            witness=predictions=0;observers=null;
             left=right=0;
             return true;
         }

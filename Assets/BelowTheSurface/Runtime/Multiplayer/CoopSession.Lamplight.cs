@@ -55,9 +55,37 @@ namespace BelowTheSurface.Multiplayer
         LampStroke currentStroke,previousStroke;
         readonly Dictionary<int,LampStroke> partnerStrokes=new();
         readonly List<int> withdrawnPens=new(Capacity);
-        bool CanPrint(int id,Diver author)=>author!=null && id!=MyBerth && berths.TryGetValue(id,out var card) &&
-            card.portrait && (!school.Replica || Time.unscaledTime-lastWorldAt<=.8f) &&
-            Source(id)==author && author.Health && !author.Health.IsDead;
+        // Bind the shutter to the people who opted in at the start. A new
+        // occupant of the same seat cannot inherit an invitation or a trail.
+        readonly Dictionary<int,Diver> exposureGuests=new();
+        bool timedExposure;
+        bool CanPrint(int id,Diver author)=>author!=null && author!=local && id!=MyBerth &&
+            berths.TryGetValue(id,out var card) && card.id==id && card.portrait &&
+            (school.Replica ? Time.unscaledTime-lastWorldAt<=.8f :
+                peers.TryGetValue(id,out var peer) && peer.Harbor.arrived && peer.Harbor.card==card) &&
+            Source(id)==author && author.Health && !author.Health.IsDead &&
+            (!timedExposure || exposureGuests.TryGetValue(id,out var invited) && invited==author);
+        void StartExposure()
+        {
+            foreach(var entry in berths)
+            {
+                var author=Source(entry.Key);
+                if(CanPrint(entry.Key,author))exposureGuests[entry.Key]=author;
+            }
+            timedExposure=true;
+        }
+        void ReviewExposure()
+        {
+            // Check every frame, even between samples of a moving lamp.
+            withdrawnPens.Clear();
+            foreach(var pair in exposureGuests)
+                if(!CanPrint(pair.Key,pair.Value))withdrawnPens.Add(pair.Key);
+            foreach(int id in withdrawnPens)
+            {
+                exposureGuests.Remove(id);
+                partnerStrokes.Remove(id);
+            }
+        }
         float nextStroke;
         bool doublePrint;
         void PaintLight(bool layer)
@@ -70,6 +98,7 @@ namespace BelowTheSurface.Multiplayer
         void CancelLight()
         {
             currentStroke=null;partnerStrokes.Clear();doublePrint=false;
+            exposureGuests.Clear();withdrawnPens.Clear();timedExposure=false;
         }
         void TraceLamps()
         {
@@ -85,10 +114,6 @@ namespace BelowTheSurface.Multiplayer
                 line.Ink(eye.position+eye.forward*length);
             }
             Trace(local,currentStroke);
-            withdrawnPens.Clear();
-            foreach(var pair in partnerStrokes)
-                if(!CanPrint(pair.Key,pair.Value.author))withdrawnPens.Add(pair.Key);
-            foreach(int id in withdrawnPens)partnerStrokes.Remove(id);
             foreach(var pair in berths)
             {
                 if(pair.Key==MyBerth || !pair.Value.portrait)continue;
@@ -100,7 +125,7 @@ namespace BelowTheSurface.Multiplayer
         }
         void DevelopLights(Texture2D image,Camera basis)
         {
-            if(currentStroke==null)return;
+            if(currentStroke==null){CancelLight();return;}
             if(image)
             {
                 var pixels=image.GetPixels32();

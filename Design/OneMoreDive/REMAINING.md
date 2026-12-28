@@ -74,12 +74,12 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **12 · The Empty Suit** — Review the passage from both ends and check movement interpolation with two independent observers.
 - **13 · Parasitic Creatures** — Inspect glove contact in Steam.
 - **15 · Sudden Silence** — Verify in-headset loudness with live crew.
-- **16 · False Lighthouse** — Confirm the misleading light and water reflection remain legible from every hull.
-- **49 · The Extra Diver** — Verify triggers and mounting across the fleet.
-- **50 · Something Attached** — Test grip, access and sound on larger hulls.
+- **16 · False Lighthouse** — On 18 playable hulls the false beacon had a pulse, lingering reflection and a clear descent. Repeat at sea during a storm and compare a guest’s view from the stern.
+- **49 · The Extra Diver** — The false count appeared and recovered on all 18 playable hulls. Repeat with people joining and leaving while the counter changes.
+- **50 · Something Attached** — The shell stayed on the starboard mounting during the roll test on all 18 playable hulls. Check glove reach and sound with another player on a moving deck.
 - **51 · The Breathing Cave** — Verify with multiple live bodies and low air.
 - **52 · Helmet Hallucinations** — Play a real low-air episode through recovery. Check headset levels and confirm effects stop when safe.
-- **53 · The Doppelgänger Boat** — Check the remaining hull silhouettes with a live crew in fog and changing light.
+- **53 · The Doppelgänger Boat** — Eleven hulls used to leave rigging above water. All 18 now submerge in the refit test. Try the encounter in live fog from two vessels with different liveries.
 - **54 · The Collector** — Watch a natural pickup and nest return with a guest. Check the recovery timer when the original owner leaves.
 - **55 · The Watching Reef** — Check the fourth pupil at different screen sizes and lighting settings.
 - **56 · The Last Photograph** — Have two Steam players recover Gannet 08, Petrel 12 and Morrow 17 in different orders. Check personal saves, legibility and the final reveal after rejoining.
@@ -94,34 +94,34 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **22 · Crew Portraits** — Check permission changes, the shutter, desk and postcard images with two players looking at separate screens.
 - **23 · Diving Competitions** — Confirm ties with live players on each dock size.
 - **24 · Team Fishing Streaks** — Exercise live net and real account saves.
-- **57 · Diving Buddies** — Follow the buddy across boat and transport changes. Check separation, rejoin and latency.
+- **57 · Diving Buddies** — Local checks cover steering under tension and breaking the line before pressure transfer. Retest while a partner disconnects in strong current.
 - **58 · Shared Cargo Recovery** — Recover the same load with separate boats. Disconnect one diver during a contested handoff and check who retains the item.
 - **59 · Crew Roles** — Take, release and change duties on independent clients. Verify their effects after reconnect.
-- **60 · Rescue Compensation** — Test complete carry and winch rescues on independent clients.
+- **60 · Rescue Compensation** — A late rescue tick now rejects a replacement helper on the same seat. Repeat a genuine rescue under packet loss.
 - **62 · Underwater Hide-And-Seek** — Recheck late joins, HUD and all weather.
 - **63 · Crew Expedition Voting** — Test a rejoining voter and a second boat with a different vote. Keep each crew’s choice separate.
-- **64 · Emergency Lifeboat** — Verify controls in two actual clients and rough weather.
+- **64 · Emergency Lifeboat** — The skiff rejects delayed relaunches and a replacement helm locally. Repeat a lifeboat transfer in a live crew.
 
 ### G · Destinations and vehicles (8)
 
 - **65 · Floating Civilization** — Check heavy waves, docking and crowds.
-- **66 · Black Market Submarine** — Validate true last-item contention and approach/departure in a live crew.
-- **67 · Abandoned Oil Rig** — Compare the cable and wind on headphones during simultaneous climbs with a live crew.
-- **68 · Underwater Train System** — Join a moving trip late. Check exits, fog and lighting on low graphics settings.
-- **69 · Personal Submarine** — Check tight navigation, damage recovery and Steam.
-- **70 · Sunken Airport** — Inspect approaches on more seeds and measure performance on lower-end hardware.
-- **71 · Ancient Underwater Civilization** — Test old Siren saves and guest chart sync.
-- **72 · The Bottomless Pit** — Check rescue under lag and fog at other quality levels.
+- **66 · Black Market Submarine** — Simultaneous last-unit purchases and a departed merchant on a clock rollback passed locally. Recheck with independent buyers on separate machines.
+- **67 · Abandoned Oil Rig** — Four supports reach the bed on a deep local shelf. Visit more seabeds and review the rig at a distance and from below.
+- **68 · Underwater Train System** — A two-punch register can reopen the flooded grille after an interrupted save without another reward. Check the clock, return route and lighting with a late visitor on low settings.
+- **69 · Personal Submarine** — A new diver receives the cradle state. Local checks release a distant passenger on lost signal and reject an earlier pose after docking. Repeat with real connection loss.
+- **70 · Sunken Airport** — The pinned route enters the broken rear of the cabin. Check cabin and cockpit access with another diver on several seeds.
+- **71 · Ancient Underwater Civilization** — Local checks cover borrowed rubbings, old charts, guardian eligibility and reopened chests. Verify that crew clearance stays personal after a live reconnect.
+- **72 · The Bottomless Pit** — Low-air guidance now respects the suit limit. Check the route at the pressure boundary during a real rescue.
 
 ### H · Endgame and progression (8)
 
-- **39 · Equipment Specializations** — Check full equipment combinations.
+- **39 · Equipment Specializations** — Interrupted specialty writes restored the original profile and receipt in the local test. Check full equipment combinations.
 - **40 · Deep Current Headquarters** — Check visitors in networked play.
-- **75 · Player Reputation** — Test visiting a promoted Steam host.
-- **76 · Expedition Insurance** — Check disconnect close to deadline.
-- **77 · Legendary Equipment** — Review shelf and remote rig.
+- **75 · Player Reputation** — Local tests paid a rank once after two failed writes. Test the promotion screen with both crew members present.
+- **76 · Expedition Insurance** — The isolated save test covers premiums, duplicate seals, an interrupted recovery and a single insured loss. Test process termination during settlement and reload on another PC.
+- **77 · Legendary Equipment** — The Starling fitting survived interrupted local saves. Try every coil on a moving boat in poor visibility.
 - **78 · Extraction Expeditions** — Check concurrent crews and clock skew.
-- **79 · Community Expeditions** — Verify contributions and single payouts on live crew accounts. Global progress depends on an optional trusted service.
+- **79 · Community Expeditions** — A retry pays the stipend and research together. Recheck the objective with a new captain and one crew member rejoining.
 - **80 · The Ocean Has A Secret** — Review the Story screening, skip, replay and final performances. Confirm other modes stay separate.
 
 ### 11 · Charts and voyages (10)
@@ -129,12 +129,12 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **81 · Dad’s Half Of The Map** — Verify that each visited site and chosen route changes the note on the next trip. Check the non-Story byline.
 - **82 · Through The Ring** — Check with actual boat controls and a second account.
 - **83 · Claim The Fourth Stop** — Place and change stations and reserves on different terrain. Confirm guest visibility and retained buildings.
-- **84 · A Map With Two Futures** — Follow both ferry directions in a storm. Rejoin with cargo still aboard and compare signatures on two machines.
+- **84 · A Map With Two Futures** — The ferry retained its crossing and unsigned load on a new clock. Test arrival and signing over a delayed link.
 - **85 · Find The Place From Memory** — Check additional FOVs.
 - **86 · A Voyage In A Matchbox** — Verify timing of all six sequences for a guest and confirm the intended scene after reloading.
 - **87 · The Thing We Left Behind** — Check additional seabeds.
 - **88 · Survey The Blank Between Dives** — Confirm clearance in additional worlds.
-- **89 · Follow The Same Storm Home** — Verify natural weather transitions and latency.
+- **89 · Follow The Same Storm Home** — A matching serial from another world no longer qualifies. Follow the same storm through a live shared return.
 - **90 · A Sea Worth Naming** — Verify remote visitor reporting.
 
 ### 12 · Building and engineering (10)
@@ -147,7 +147,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **96 · A Reef You Can Walk Through** — Walk and swim through rotated arches, stairs and a mature tunnel on varied beds. Check headroom on both machines.
 - **97 · The Floating Dry Dock** — Check the gauges with a controller.
 - **98 · A Living Circuit Board** — Compare visitor latency.
-- **99 · The Glass Mile** — Check exits with a second player.
+- **99 · The Glass Mile** — Two local controllers crossed both switchbacks and left from opposite ends. Repeat on separate machines at different frame rates.
 - **100 · Bottle An Entire Build** — Exchange plans on different devices and inspect placement, editing rights and access after a restart.
 
 ### 13 · Fishing (10)
@@ -155,50 +155,50 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **101 · The Perfect Scoop** — Test sweep timing, net sound and ordinary catches on a guest, including a full pack.
 - **102 · Herd The Silver Wall** — Compare school movement and the shade-sail fork on two screens, including diver pressure and photography.
 - **103 · Tie A Lure From The Dive** — Check all hull cameras in motion.
-- **104 · The Fish That Remembers You** — Check that another player can read the recognition behavior without acquiring the first diver’s history.
+- **104 · The Fish That Remembers You** — The local check distinguishes another diver’s near miss. Have both divers try the same fish again after leaving the area.
 - **105 · The Underwater Tracking Hunt** — Confirm a visiting diver can follow both fresh and false trails through to the actual emergence.
 - **106 · Thread The Cast** — Check hand control on slow machines.
-- **107 · The Hitchhiker** — Play through shell transfer and host tracking with different net weaves and a guest.
+- **107 · The Hitchhiker** — A stale passenger can be replaced locally. Verify handoff on a moving rim with a second diver.
 - **108 · The Shell Game** — Check latency and photo timing.
 - **109 · Wake Fishing** — Check guest helm movement at sea.
-- **110 · Bring Home The Set** — Build complete exhibits from ordinary catches. Verify missing shapes, eligibility and visitor views after reload.
+- **110 · Bring Home The Set** — Only displayed fish count toward gallery eligibility. Compare an older overfilled collection on two accounts after moving a fish.
 
 ### 14 · Wildlife and aquariums (10)
 
-- **111 · The Family That Came Back** — Verify distant approaches with a second observer.
+- **111 · The Family That Came Back** — An interrupted founder release restores the individual and its nursery. Check a new family through a live season change.
 - **112 · A Giant With A Name** — Check longer routes beyond the reserve.
 - **113 · Borrow A Cleaner’s Job** — Check timing in poor visibility and with another observer.
 - **114 · Build A Migration Corridor** — Watch the school choose both forks through natural growth and a predator crossing. Compare counts with a guest.
 - **115 · The Octopus Next Door** — Test different octopus preferences, puzzle memory and a return visit. Keep player trading excluded.
-- **116 · The Two-Reef Experiment** — Compare both players’ predictions, interventions and observed visits at the two reefs.
+- **116 · The Two-Reef Experiment** — The visitor’s early left or right prediction survives a snapshot. Test the first 4.8 seconds together and let a second visitor arrive late.
 - **117 · The Night Shift In Your Tank** — Walk around the occupied tank at each home tier. Compare the visitor’s normal light with the keeper’s moonlight. Try different-sized sleepers.
 - **118 · A Food Chain In Motion** — Check surface effects and the timing of each food-chain stage from a second boat.
 - **119 · Carry A Garden On A Shell** — Test the full voyage loop and camera on each shore.
-- **120 · The Rewilding Rehearsal** — Check every species on a real release.
+- **120 · The Rewilding Rehearsal** — A live rehearsal keeps the animal and plan intact. Check the eventual release and return visit in another crew’s world.
 
 ### 15 · Boats and piloting (10)
 
 - **121 · Glide The Thermocline** — Check a complete wreck run and guest prediction.
 - **122 · A Different Deck For Every Job** — Check the work decks and guest use across the fleet.
 - **123 · Dead Reckoning** — Check the instruments on a rolling deck with a second crew.
-- **124 · Ride The Breaker** — Check a full unpowered chain against moving waves.
-- **125 · The Impossible Tow** — Check second launch access and loaded handling.
-- **126 · Pocket Pilot** — Verify hand steering and low-speed stop with a guest.
+- **124 · Ride The Breaker** — Braking cancels the stored push and releasing the brake leaves it cancelled. Try rapid inputs with network delay.
+- **125 · The Impossible Tow** — A stale or distant tender cannot help the tow. Repeat with two live hulls at the limits of the assist radius.
+- **126 · Pocket Pilot** — The radio model and control state clear on disconnect in the local test. Verify the steering response with a controller and delayed packets.
 - **127 · The Harbor Pilot’s Book** — Sail the buoy route on different actual hulls. Verify deep and overhead clearance and delivery controls.
 - **128 · Dive Bell Pendulum** — Test actual bell docking.
-- **129 · Find The River In The Sea** — Repeat the drifter and field cast with different crews, currents and biomes. Test late arrival at the capsule.
+- **129 · Find The River In The Sea** — Dry-head readouts, a raft and a late capsule pickup passed locally. Try other currents, equipment and biomes.
 - **130 · The Fleet Relay** — Playtest clarity in storms.
 
 ### 16 · Mysteries (10)
 
 - **131 · The Wreck In The Wrong Order** — Check visibility in low water settings.
 - **132 · The Tide Pool That Shows Tomorrow** — Visit the nursery in each outcome from ordinary progression. Reload with another crew member and compare the case records.
-- **133 · The Light That Learns** — Test automatic lamp overrides and network timing in water.
+- **133 · The Light That Learns** — All eight rhythms survived a reload. Check sound direction and the repeat window on headphones with another diver.
 - **134 · The Anchor That Won’T Touch Bottom** — Check operation at the darkest depth on other displays.
 - **135 · A Room That Listens To Weight** — Swim under both sides while a teammate changes the weights. Test reset under latency and check footing and prompts at different tides.
 - **136 · Wreck Investigators** — Test the shared chart.
 - **137 · The Vanishing Color** — Have a player solve the ribs and tilts without color in reduced effects mode and poor visibility.
-- **138 · Something Borrowed Your Route** — Follow a saved trace across sessions. Check marker order, withdrawal and deletion.
+- **138 · Something Borrowed Your Route** — The local test followed the same markers after a saved turn and erased the trail on withdrawal. Check privacy from another account.
 - **139 · The Cathedral Of Silt** — Review the approach from multiple viewing heights.
 - **140 · Choose What Stays Unexplained** — Verify both aftermaths, evidence and reopening the case on a later visit.
 
@@ -211,7 +211,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **145 · Build A Working Scale Harbor** — Test further with a second account.
 - **146 · The Traveling Exhibition** — Visit all three piers in rough weather with a remote spectator. Check the stored souvenir display after a cold restart.
 - **147 · Paint With A Living Palette** — Testing on a second account remains.
-- **148 · The Island Regatta Of Lanterns** — Check reflections from the balcony later.
+- **148 · The Island Regatta Of Lanterns** — Tested 27 patterns at all four lodge tiers in a gale. A local visitor saw the compass and kept a separate collection. Check the full launch, recovery and reflections in a storm on two machines with delayed packets.
 - **149 · A Home For The Crew** — Tested archive, reconnect with real guests pending.
 - **150 · The Cabinet Of Impossible Repairs** — Check storm and late-join views.
 
@@ -221,25 +221,25 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **152 · Borrow My Wreck** — Test a real visitor changing seats and declining a recording.
 - **153 · The Two Ends Of The Periscope** — Verify real guest perspective.
 - **154 · Practical Hauntings** — Test consent, opting out and the optional fourth diver from two machines on a qualifying seed. Check reduced horror controls.
-- **155 · The Long Exposure** — Verify real guest withdrawal.
+- **155 · The Long Exposure** — Withdrawing consent clears a timed portrait. Test revocation and seat reuse with live guests while the exposure is running.
 - **156 · Deck Under Pressure** — Run the seven leaks with a live crew. Compare tilt, tools, deadlines and supply counts during handoffs.
-- **157 · The Silent Salvage Auction** — Test hidden bids and building from the winning parts with a live crew. Check reset and keep the tokens temporary.
+- **157 · The Silent Salvage Auction** — Tie priority rotated through three lots in the local test. Check concurrent offers during a delayed auction.
 - **158 · Pass The Expedition** — Verify timing with people joining mid-round.
-- **159 · One Captain, Six Plans** — Test secret submissions, guest selection and sailing the result with two Steam accounts.
+- **159 · One Captain, Six Plans** — A practice chart cannot erase the captain’s course or records. Verify the six sealed choices after a live captain change.
 - **160 · The Great Escape Hatch** — Verify guest handoff during the countdown.
 
 ### 19 · Endless mode (10)
 
 - **161 · The Dive You Almost Made** — Gather natural low-air returns. Replay the alternative route and verify that ordinary inventory and records stay intact.
-- **162 · Shipwreck Start** — Review camera and navigation with new players.
+- **162 · Shipwreck Start** — The local test built the beacon before launching and compared the skiff and shore record. Review the route with a first-time player.
 - **163 · The Captain’s Draft** — Balance the sailing draft across long runs. Verify the rescue and retries on each controller layout.
 - **164 · A World With One Strange Law** — Test a saved law across voyages and independent visitors, including Kelp arch studies and wake fishing. Try the permit instrument, school, wreck and field cast together. Continue testing possible uses outside those activities.
 - **165 · Retire A Boat Into Legend** — Visit a Steam host’s retired boat. Complete the training run and check that the replica gives no duplicate ownership.
 - **166 · The Shallow-Water Endgame** — Check visibility across water quality settings.
 - **167 · The Hand You Deal Yourself** — Check rule combinations against late-game hulls and remote crews, including a failed gate and a completed rescue.
-- **168 · A New World From An Old Photograph** — Create a new world from a real account postcard. Test lobby creation, cancellation, missing images and slot protection.
+- **168 · A New World From An Old Photograph** — An ordinary lap preserves the last postcard bay. Revisit a long-lived save across different devices.
 - **169 · The Unfinished Atlas** — Complete the joined survey with visitors. Bind the volume, reopen it after a restart and compare each chart.
-- **170 · A Challenge That Answers Your Solution** — Revisit a saved course with another diver after changing law. Review difficulty of each lift, escort and kelp variant.
+- **170 · A Challenge That Answers Your Solution** — The last crossing and favorite both recovered after a failed write. Compare replay difficulty with a second player.
 
 ### 20 · Expansion campaigns (10)
 

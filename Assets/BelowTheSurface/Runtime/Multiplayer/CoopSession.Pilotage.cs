@@ -32,6 +32,10 @@ namespace BelowTheSurface.Multiplayer
                 return tally[best]==0?0:best;
             }
         }
+        // Cards use the ticket as the public poll identifier. Two boats
+        // opening their first vote must not share either a tally or a command.
+        int courseTicket;
+        int NextCourseTicket()=>courseTicket=courseTicket==int.MaxValue?1:courseTicket+1;
         static readonly string[] Courses={"No preference","The Petrel","Gannet Cut","Harp Reef","Morrow Cut"};
         static readonly string[] Cautions={"","Hatch and overhead beams","Flooded passages","Aftershocks at the arch","Moving walls"};
         static bool RouteMark(TideVault v,int n,out Vector3 point)
@@ -58,7 +62,8 @@ namespace BelowTheSurface.Multiplayer
         }
         void CourseOrder(int id,Peer peer,CoopInput input)
         {
-            if(Race || peer.Seat is <0 or >=Capacity || !CanPlan(peer))return;
+            if(Race || peer.Seat is <0 or >=Capacity || !peers.TryGetValue(id,out var active) ||
+                active!=peer || !CanPlan(peer))return;
             var crew=CrewFor(peer.Seat/Seats);
             var b=peer.Harbor.card;
             if(crew==null || peer.Diver.Profile.Boat!=crew.boat || b.id!=id)return;
@@ -70,7 +75,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(n==0 || poll.deadline>0 || now<poll.again)return;
                 poll.Retire(0);
-                poll.serial++;poll.proposal=n;
+                poll.serial=NextCourseTicket();poll.proposal=n;
                 poll.deadline=now+30;poll.winner=0;
                 foreach(var entry in peers)
                 {
@@ -89,6 +94,7 @@ namespace BelowTheSurface.Multiplayer
         {
             if(Race || crew==null || !crew.boat)return;
             var poll=crew.poll;
+            if(poll.serial==0 && crew!=primary)poll.serial=NextCourseTicket();
             bool live=poll.deadline>0;
             System.Array.Clear(poll.tally,0,poll.tally.Length);
             int ready=0,total=0,present=0;

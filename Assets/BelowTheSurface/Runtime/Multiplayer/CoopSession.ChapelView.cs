@@ -334,8 +334,8 @@ namespace BelowTheSurface.Multiplayer
                 }
                 if(caseID==8)
                 {
-                    borrowed.positionCount=c.swim.Count;
-                    for(int k=0;k<c.swim.Count;k++)borrowed.SetPosition(k,c.swim[k]);
+                    borrowed.positionCount=Mathf.Min(12,c.swim?.Count??0);
+                    for(int k=0;k<borrowed.positionCount;k++)borrowed.SetPosition(k,c.swim[k]);
                     for(int k=0;k<3;k++)
                     {
                         sight[k].gameObject.SetActive(!c.recording);
@@ -365,7 +365,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     bool on=c.Read(i);
                     if(caseID==6 && c.clues==7)on=c.WreckMatches(p.seed,i);
-                    if(caseID==3)on=i==0?c.Echoing(ms):i==1?c.shining:c.flashes>=3 || c.repeat;
+                    if(caseID==3)on=i==0?c.ReplyPulse(ms) || c.Echoing(ms):i==1?c.shining:c.selection>0 || c.Echoing(ms);
                     if(caseID==9)on=haze && (c.jets&(1<<i))!=0;
                     if(caseID==10)on=c.decisions==1;
                     if(caseID==1 || caseID==3)

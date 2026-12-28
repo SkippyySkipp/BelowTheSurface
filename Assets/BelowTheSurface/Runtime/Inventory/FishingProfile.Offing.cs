@@ -80,9 +80,10 @@ namespace BelowTheSurface.Inventory
                 {
                     if(escape is >=1 and <=3)shoreRoutes|=1<<((escape-1)*3+kit);
                     if(shore.Chart)shoreFinds|=1<<kit;
-                    shoreWins++;
+                    if(shoreWins<int.MaxValue)shoreWins++;
+                    // Old skiff-only practice earns a score, never the next island's rig.
+                    escape=kit+1;
                 }
-                escape=kit+1;
             }
             if(mode==2)
             {
@@ -94,7 +95,9 @@ namespace BelowTheSurface.Inventory
             if(mode==4)log|=1<<sea.turns;
             if(mode==6){terms|=1<<kit;contracts=NextPass(contracts);}
             if(mode!=3 && sea.HasLaw && sea.observed==7)lawVoyages|=1<<(sea.LawIndex*8+mode);
-            if(mode==7)chart=int.Parse(tape.AsSpan(1,6));
+            // A plain skiff lap has an all-zero plate. Keep the last actual
+            // postcard bay available for a long voyage after practice.
+            if(mode==7 && int.TryParse(tape.AsSpan(1,6),out int plate) && plate>0)chart=plate;
             Record(mode,sea.Score);
             return true;
         }

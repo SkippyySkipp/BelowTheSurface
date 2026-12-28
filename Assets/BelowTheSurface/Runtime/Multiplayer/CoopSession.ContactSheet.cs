@@ -22,6 +22,7 @@ namespace BelowTheSurface.Multiplayer
                 local.Motor.InGuardianAttack || Training(OwnBerth,AtMeet(OwnBerth)))return;
             if(ledgerOpen)CloseLedger();
             CancelLight();
+            StartExposure();
             shutter=Time.unscaledTime+Mathf.Clamp(delay,1,9);
             confirmPrint=-1;
         }
@@ -51,9 +52,9 @@ namespace BelowTheSurface.Multiplayer
                 var permitted=new HashSet<FirstPersonBodyVisuals>();
                 foreach(var member in berths.Values)
                 {
-                    if(!member.portrait || member.id==MyBerth || school.Replica && Time.unscaledTime-lastWorldAt>.8f)continue;
+                    if(!member.portrait || member.id==MyBerth)continue;
                     var avatar=Source(member.id);
-                    if(avatar?.Visuals)permitted.Add(avatar.Visuals);
+                    if(CanPrint(member.id,avatar) && avatar.Visuals)permitted.Add(avatar.Visuals);
                 }
                 foreach(var rig in FindObjectsByType<FirstPersonBodyVisuals>())
                     if(!permitted.Contains(rig))
@@ -125,6 +126,7 @@ namespace BelowTheSurface.Multiplayer
             if(local==null || ledgerOpen || panel || stage!=null || local.Health.IsDead || !local.Motor.enabled ||
                 local.Motor.InGuardianAttack || local.Inventory.IsOpen || local.Motor.MenuOpen || local.Vitals.OxygenNormalized<.22f)
             {shutter=0;CancelLight();return;}
+            ReviewExposure();
             TraceLamps();
             if(Time.unscaledTime<shutter)return;
             shutter=0;

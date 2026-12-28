@@ -26,6 +26,7 @@ namespace BelowTheSurface.Multiplayer
             public Locker wardrobe;
             public Windwatch weather;
             public PierSwallow bird;
+            public LanternCourse lanterns;
             public Drifter shelter;
             public MoonTank night;
             public RectTransform deskSign,collection,ownerSign;
@@ -615,6 +616,7 @@ namespace BelowTheSurface.Multiplayer
             if(!server)
             {
                 DisplayMoorings();
+                Shader.SetGlobalVector(LanternCourse.Area,Vector4.zero);
                 var centre=Vector4.zero;
                 if(visible && berths.TryGetValue(OwnBerth.dock,out var visited) && visited.book?.Plan is HousePlan plan)
                 {
@@ -638,6 +640,13 @@ namespace BelowTheSurface.Multiplayer
                     BuildHome(b);
                     if(visible && homesArt.TryGetValue(b.id,out var home))ShowHomeMarkers(b,home);
                     var a=homesArt[b.id];
+                    if(visible && !Race && b.id==OwnBerth.dock && b.book.loft?.regatta is >0 and <=27 &&
+                       (local.Body.position-b.coast).sqrMagnitude<60*60)
+                    {
+                        a.lanterns??=new LanternCourse(a.root);
+                        a.lanterns.Read(b.book.loft.regatta-1,time);
+                    }
+                    else a.lanterns?.Hide();
                     if(visible && (b.pilot || Vector3.SqrMagnitude(local.Body.position-b.coast)<10000))
                     {
                         if(!Race && a.kitchen!=null)

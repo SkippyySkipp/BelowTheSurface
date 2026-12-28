@@ -49,7 +49,9 @@ namespace BelowTheSurface.Ocean
         }
         internal bool Step(float push,long ms)
         {
-            if(start<=0 || counted || ms<start)return false;
+            // A frame after loading an expired crossing cannot award an
+            // unattended migration or change the result of the next season.
+            if(counted || !Current(ms) || ms<updated || !float.IsFinite(push))return false;
             float elapsed=Mathf.Clamp((ms-updated)*.001f,0,.33f);
             updated=ms;
             if(Flow(ms)<.529f)
@@ -77,7 +79,7 @@ namespace BelowTheSurface.Ocean
             if(age<16)return 1;
             if(age<33)return 2;
             if(age<43)return 3;
-            return choice==0 && passed>=9?4:5;
+            return counted && choice==0 && passed>=9?4:5;
         }
         internal Vector3 Bloom(float height,long ms)
         {
@@ -92,6 +94,7 @@ namespace BelowTheSurface.Ocean
                 season=season%10000+1;
                 branch=((seed^season)&1)==0?-1:1;
                 start=updated=ms;counted=false;turn=0;choice=0;result=0;
+                west=east=passed=0;
                 return true;
             }
             if(op==61 && n is >=0 and <=3 && (!Current(ms) || !counted && Flow(ms)<.48f))
@@ -120,14 +123,22 @@ namespace BelowTheSurface.Ocean
             return true;
         }
         internal static bool Fry(Exhibit e)=>e!=null && !e.replica && !e.outdoors && e.fish.origin==2 && !e.fish.parent &&
-            e.fish.exhibitId>0 && !string.IsNullOrEmpty(e.fish.specimenId) && !e.fish.corrupted && e.fish.condition is 0 or 3;
+            e.fish.exhibitId>0 && !string.IsNullOrEmpty(e.species) && !string.IsNullOrEmpty(e.fish.specimenId) &&
+            e.fish.length>0 && float.IsFinite(e.fish.length) && e.fish.depth>=0 && float.IsFinite(e.fish.depth) &&
+            !e.fish.corrupted && e.fish.condition is 0 or 3;
         internal bool Release(HarborLog h,int id,int voyage,int depth)
         {
-            if(!string.IsNullOrEmpty(founder) || h.kept==null || id<=0 || voyage<0)return false;
-            var fry=h.kept.Find(e=>e.fish.exhibitId==id);
+            if(!string.IsNullOrEmpty(founder) || !string.IsNullOrEmpty(ancestor) || h?.kept==null || h.tank==null ||
+                id<=0 || voyage<0 || (uint)depth>3 || offspring!=0 || notes!=0)return false;
+            var fry=h.kept.Find(e=>e?.fish.exhibitId==id);
             if(!Fry(fry) || h.Lab.Nursing(id) || MarineLog.HomeZone(fry.fish)>depth)return false;
             string key=fry.fish.specimenId;
-            if(h.kept.FindAll(x=>x.fish.specimenId==key).Count!=1 || h.tank.Exists(x=>x.fish.specimenId==key))return false;
+            // Both the local slot and the travelling specimen tag must be
+            // unambiguous. A previous founder can never be released again.
+            bool Conflict(Exhibit e)=>e!=null && (e.fish.exhibitId==id || e.fish.specimenId==key);
+            if(h.kept.FindIndex(Conflict)!=h.kept.FindLastIndex(Conflict) || h.tank.Exists(Conflict) ||
+                h.Lab.Broods.Exists(b=>b?.fry?.fish.specimenId==key) ||
+                h.coves?.Exists(plot=>plot?.run?.ancestor==key)==true)return false;
             zone=MarineLog.HomeZone(fry.fish);
             founder=fry.species;ancestor=key;launched=voyage;
             markings=fry.fish.Appearance;
@@ -149,6 +160,42 @@ namespace BelowTheSurface.Ocean
             return new Vector3(-5.12f+2.16f*i+1.36f*Mathf.Sin(phase),
                 Mathf.Clamp(height-depth+i*1.21f,1.61f,height-1.53f)+.218f*Mathf.Cos(phase*2),
                 -4.62f+1.219f*Mathf.Cos(phase));
+        }
+    }
+}
+
+namespace BelowTheSurface.Inventory
+{
+    using BelowTheSurface.Ocean;
+
+    public sealed partial class FishingProfile
+    {
+        internal bool ReleaseFry(DivePlot plot,int id,string tag,float depth,out string note)
+        {
+            note=null;
+            var h=Harbor;
+            if(FixedMarket || OnlineGearPurchase!=null || OnlineCargo!=null || plot?.kind!=2 ||
+                h.coves?.Contains(plot)!=true || !float.IsFinite(depth) || depth<1 || h.kept==null)return false;
+            int index=h.kept.FindIndex(e=>e?.fish.exhibitId==id);
+            if(index<0 || h.kept[index].fish.specimenId!=tag)return false;
+            var child=h.kept[index];
+            var run=plot.Silver;
+            var before=(run.zone,run.founder,run.ancestor,run.launched,run.markings,run.skin);
+            if(!run.Release(h,id,Expedition.voyages,MarineLog.Zone(depth-1)))return false;
+            plot.revision++;
+            h.Lab.revision++;
+            if(!CommitVoyage(()=>
+            {
+                h.kept.Insert(index,child);
+                (run.zone,run.founder,run.ancestor,run.launched,run.markings,run.skin)=before;
+                plot.revision--;h.Lab.revision--;
+            }))
+            {
+                note="Could not save the release. Your fish is still in Kept.";
+                return false;
+            }
+            note="Released. Look west after two more voyages.";
+            return true;
         }
     }
 }

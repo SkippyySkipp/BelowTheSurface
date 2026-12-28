@@ -117,7 +117,8 @@ namespace BelowTheSurface.Multiplayer
                 }
                 gate=Put("Gate",Vector3.forward*9);
                 Block(gate,Vector3.up*2.386f,new Vector3(5.31f,4.28f,.195f));
-                rise=site.lifted?1:0;
+                rise=site.LiftAt(FulmarLine.Clock);
+                gate.localPosition=new Vector3(0,Mathf.SmoothStep(0,4.084f,rise),9);
                 if(!server)
                 {
                     var wheel=SoundingPart("Valve",root,FarSound.SaltStops[3]);
@@ -132,7 +133,10 @@ namespace BelowTheSurface.Multiplayer
             }
             internal void Show(FarSound site,float dt,float d)
             {
-                rise=Mathf.MoveTowards(rise,site.lifted?1:0,dt*.691f);
+                // An open grille is permanent on this railway. Catch up to
+                // a late snapshot without ever closing on an exiting diver.
+                if(site.lifted && rise<1)
+                    rise=Mathf.Max(site.LiftAt(FulmarLine.Clock),Mathf.MoveTowards(rise,1,Mathf.Max(0,dt)*.691f));
                 gate.localPosition=new Vector3(0,Mathf.SmoothStep(0,4.084f,rise),9);
                 if(fine==null)return;
                 bool show=d<(close?59*59:52*52);

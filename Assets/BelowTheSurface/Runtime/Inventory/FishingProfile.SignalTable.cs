@@ -62,7 +62,7 @@ namespace BelowTheSurface.Inventory
         }
         internal void File(SignalTable t)
         {
-            if(!t.won || t.mode==7 && !KeepRoom(t))return;
+            if(!t.won || t.GuestChart || t.mode==7 && !KeepRoom(t))return;
             clear|=1<<t.mode;
             switch(t.mode)
             {
@@ -131,6 +131,9 @@ namespace BelowTheSurface.Inventory
             return view;
         }
         internal bool End=>won || lost;
+        // Leaving the captain's chair locks the existing course record.
+        // The crew may still finish comparing and choosing a practice route.
+        internal bool GuestChart=>mode==6 && locked;
         internal static int Digit(int code,int i)=>(code/(i==0?1:i==1?3:9))%3;
         internal static int Cycle(int code,int i)=>TackleBook.Cycle(code,i);
         internal static int Add(int code,int i,int value)=>code+(value-Digit(code,i))*(i==0?1:i==1?3:9);
@@ -198,6 +201,8 @@ namespace BelowTheSurface.Inventory
         {
             if(!Sitting(seat))return false;
             int mask=1<<seat;
+            if(!End && mode==6 && seat==starter)locked=true;
+            if(!End && stage==0 && mode is 4 or 6 && Sealed(seat))presses=Math.Max(0,presses-1);
             crew&=~mask;submitted&=~mask;
             arrivals[seat]=0;
             if(mode==2)hauntVotes&=~mask;
@@ -235,10 +240,22 @@ namespace BelowTheSurface.Inventory
                 return -1;
             }
         }
+        internal int TieSeat
+        {
+            get
+            {
+                int seat=starter,count=Count;
+                if(count<2)return seat;
+                for(int skip=(seed+step)%count;skip>0;skip--)seat=Next(seat);
+                return seat;
+            }
+        }
         void RevealBids()
         {
             int highest=0,winner=-1;
-            for(int i=0;i<6;i++)if(Sitting(i))
+            // Rotate first refusal among occupied seats. Delivery order and
+            // host seat do not decide a tie on every lot.
+            for(int i=TieSeat,left=Count;left>0;left--,i=Next(i))
             {
                 tokens[i]-=bids[i];
                 if(bids[i]>highest){highest=bids[i];winner=i;}
@@ -407,9 +424,12 @@ namespace BelowTheSurface.Inventory
                     if(mode is not (4 or 6) || stage!=0 || !Sealed(chair))return false;
                     bids[chair]=0;
                     submitted&=~(1<<chair);
+                    presses=Math.Max(0,presses-1);
                 }
                 else if(!Rehearse(chair,n,now))return false;
-                presses++;
+                // Consent controls are not actions in a puzzle. Withdrawing
+                // a seal also removes its provisional action from the budget.
+                else if(!(mode==0 && n==3 || mode==2 && n is 4 or 6))presses++;
                 if(presses>=128 && !won)lost=true;
             }
             version++;return true;

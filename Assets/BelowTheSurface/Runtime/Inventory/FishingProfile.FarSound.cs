@@ -13,9 +13,9 @@ namespace BelowTheSurface.Inventory
         internal string MailJob=>mail switch
         {
             0=>"Find the cream label on the terminal counter.",
-            1=>"Enter the broken tail. Check the gap in the seats.",
+            1=>"Enter the open rear of the cabin. Check the gap in the right seats.",
             2=>"Look for the pilot’s gauge at the nose.",
-            3=>"Exit behind the cockpit. Deliver to the control tower.",
+            3=>"Use either side opening behind the cockpit. Deliver to the tower.",
             _=>"Halcyon registered mail delivered."
         };
         internal string RailTask=>railPass switch
@@ -111,7 +111,18 @@ namespace BelowTheSurface.Inventory
         internal string SaltLine(FarSound bank,int stop)
         {
             var h=Harbor;
-            if(h.railPass>=4 || OnlineGearPurchase!=null)return null;
+            if(bank==null || (uint)stop>3 || OnlineGearPurchase!=null)return null;
+            // The ticket saves on the diver before the chart saves on the
+            // captain. Present an existing punch if the second write was lost.
+            if(h.railPass is 3 or 4 && !bank.lifted && stop==0)
+            {
+                bank.ReleaseGrille();
+                h.quayRevision++;
+                if(h.railPass==3)h.Pin(4);
+                SaveHarbor();
+                return "Clock   ·   Ticket recognised. The maintenance grille is opening again.";
+            }
+            if(h.railPass>=4)return null;
             if(stop==3)
             {
                 if(!bank.lifted)return "Grille secured. Read the clock on the platform.";
@@ -126,7 +137,7 @@ namespace BelowTheSurface.Inventory
             else if(stop is 1 or 2 && h.railPass is 1 or 2)
             {
                 h.railPass=h.railPass==stop?h.railPass+1:1;
-                if(h.railPass==3){bank.lifted=true;bank.revision++;}
+                if(h.railPass==3)bank.ReleaseGrille();
             }
             else return bank.lifted?"The maintenance tunnel is open.":"Read the clock first.";
             h.quayRevision++;SaveHarbor();
@@ -184,8 +195,9 @@ namespace BelowTheSurface.Inventory
         internal bool QuaySupplies(FarSound site,bool traveling,long now,int quote,int rate,FishingProfile captain=null)
         {
             var h=Harbor;
-            if(OnlineCargo!=null || site==null || h.haul.Count>=6 || quote!=(traveling?site.serial:h.quayRevision) || rate!=site.market ||
+            if(OnlineCargo!=null || site==null || now<0 || h.haul.Count>=6 || quote!=(traveling?site.serial:h.quayRevision) || rate!=site.market ||
                 now/FarSound.Period!=site.market)return false;
+            if(traveling && (!captain || captain.Harbor.petrel?.sound!=site))return false;
             int cost=traveling?site.Cost:270;
             if(Balance<cost || traveling && (!site.alongside || now%FarSound.Period>=FarSound.Trading ||
                 site.Stock==0 || h.orderSlip==site.market || h.commissions<=0))return false;

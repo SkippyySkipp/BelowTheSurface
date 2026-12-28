@@ -17,6 +17,13 @@ namespace BelowTheSurface.Multiplayer
             public Vector3 point;
             public float yaw,speed,rudder,released;
             [NonSerialized] internal float lastInput,nextSend,turn,power;
+            // Seat numbers are public for rendering. On the host a seat
+            // belongs to the same live connection for the entire rescue.
+            [NonSerialized] internal Peer helm,swimmer;
+            internal bool Assigned(int id,Peer peer)=>peer!=null && id>0 &&
+                (pilot==id?helm==peer:(rider==id || distress==id) && swimmer==peer);
+            internal bool Current(int previous,bool stowed)=>serial>0 && serial>=previous &&
+                !(stowed && pilot>0 && serial==previous) && float.IsFinite(point.sqrMagnitude+speed+yaw+rudder+released);
             internal bool Occupied(int id)=>id>0 && (id==pilot || id==rider);
             internal bool Active=>serial>0;
             internal Vector3 Heading=>Quaternion.Euler(0,yaw,0)*Vector3.forward;
@@ -47,11 +54,13 @@ namespace BelowTheSurface.Multiplayer
         }
         static bool CanTakeSeat(Diver d)=>!d.Health.IsDead && !d.Profile.InCabin && !d.Profile.AtHarbor &&
             !d.Motor.Carried && !d.Motor.Carrying && !d.Motor.InGuardianAttack && !d.Motor.Climbing &&
-            !d.Motor.HaulingRam && !d.Motor.Struggling && !d.Motor.Hooked && !d.Motor.Pulling;
+            !d.Motor.HaulingRam && !d.Motor.Struggling && !d.Motor.Hooked && !d.Motor.Pulling &&
+            !d.Motor.Pressurized && !d.Motor.Seating && !d.Motor.ChamberLine && !d.Motor.ChamberEmergency;
         // Coordinates are only accepted from the authoritative simulation, never from the helm.
         void WrenOrder(int id,Peer p,CoopInput input)
         {
-            if(Race || !p.Harbor.arrived || p.Harbor.card.id!=id || primary==null || !primary.boat ||
+            if(Race || !peers.TryGetValue(id,out var sender) || sender!=p || !p.Harbor.arrived ||
+                p.Harbor.card.id!=id || primary==null || !primary.boat ||
                 p.Diver.Profile.Boat!=primary.boat || school.Replica)return;
             var homeBoat=primary.boat;
             var d=p.Diver;
@@ -68,14 +77,14 @@ namespace BelowTheSurface.Multiplayer
                 float meters=SeaRange(slip,distress.Diver.Body.position);
                 if(meters>105 || meters<2 || !WrenClear(slip) || !WrenClear(slip+homeBoat.transform.forward*1.26f))
                 {Tell(id,"Wren   ·   Need open water and a diver 2–105 m from the cradle.",null);return;}
-                rescueBoat=boatNow=new Wren{serial=++launchNumber,pilot=id,distress=input.specimen,
+                rescueBoat=boatNow=new Wren{serial=++launchNumber,pilot=id,distress=input.specimen,helm=p,swimmer=distress,
                     point=slip,yaw=homeBoat.transform.eulerAngles.y,released=Time.time,lastInput=Time.unscaledTime};
                 d.Motor.CorrectOwner();
                 Tell(input.specimen,"The Wren is coming. Surface and open M to board when alongside.",null);
                 PublishWren(boatNow);
                 return;
             }
-            if(boatNow==null || input.revision!=boatNow.serial)return;
+            if(boatNow==null || input.revision!=boatNow.serial || !boatNow.Assigned(id,p))return;
             if(input.slot==2 && id==boatNow.pilot && float.IsFinite(input.x+input.z))
             {
                 boatNow.turn=Mathf.Clamp(input.x,-1,1);
@@ -116,13 +125,13 @@ namespace BelowTheSurface.Multiplayer
         {
             if(Race || !school.Replica || string.IsNullOrEmpty(data))return;
             var w=JsonUtility.FromJson<Wren>(data);
-            if(w==null || w.serial<launchNumber || !float.IsFinite(w.point.sqrMagnitude+w.speed+w.yaw))return;
+            if(w==null || !w.Current(launchNumber,rescueBoat==null))return;
             launchNumber=w.serial;skiffAt=Time.unscaledTime;
             rescueBoat=w.pilot>0?w:null;
         }
         void FreeWrenSeat(int id,bool aboard)
         {
-            if(id==0 || !peers.TryGetValue(id,out var peer))return;
+            if(id==0 || !peers.TryGetValue(id,out var peer) || rescueBoat?.Assigned(id,peer)!=true)return;
             var d=peer.Diver;
             d.Motor.RaftSeat=false;
             if(!d.Health.IsDead && !d.Profile.AtHarbor && !d.Profile.InCabin)
@@ -145,7 +154,8 @@ namespace BelowTheSurface.Multiplayer
             rescueBoat=null;
             nextLaunchAt=Time.time+20;
             PublishWren(new Wren{serial=w.serial});
-            if(aboard)Tell(w.pilot,"Wren aboard   ·   Allow 20 s to reset the cradle.",null);
+            if(aboard && peers.TryGetValue(w.pilot,out var pilot) && w.Assigned(w.pilot,pilot))
+                Tell(w.pilot,"Wren aboard   ·   Allow 20 s to reset the cradle.",null);
         }
         void StepWren(float dt)
         {
@@ -154,16 +164,24 @@ namespace BelowTheSurface.Multiplayer
             var hull=primary.boat;
             if(Race || !hull || primary.mooredAt!=0)
             {StowWren(false);return;}
-            if(!peers.TryGetValue(w.pilot,out var helm) || !CanTakeSeat(helm.Diver) || helm.Diver.Health.Critical && w.distress!=0)
+            bool Present(int id,out Peer who)=>peers.TryGetValue(id,out who) && w.Assigned(id,who) &&
+                who.Harbor.arrived && who.Diver.Profile.Boat==hull;
+            if(w.distress!=0 && !Present(w.distress,out _))
             {
-                if(w.rider==0 || !peers.TryGetValue(w.rider,out var replacement) || !CanTakeSeat(replacement.Diver))
+                FreeWrenSeat(w.rider,false);
+                w.rider=w.distress=0;w.swimmer=null;w.nextSend=0;
+            }
+            if(!Present(w.pilot,out var helm) || !CanTakeSeat(helm.Diver) || helm.Diver.Health.Critical && w.distress!=0)
+            {
+                if(w.rider==0 || !Present(w.rider,out var replacement) || !CanTakeSeat(replacement.Diver))
                 {StowWren(false);return;}
                 if(helm!=null)FreeWrenSeat(w.pilot,false);
+                w.helm=replacement;w.swimmer=null;
                 w.pilot=w.rider;w.rider=0;w.distress=0;w.speed=w.power=w.turn=0;w.nextSend=0;
                 w.lastInput=Time.unscaledTime;
                 Tell(w.pilot,"You have the helm. Return to the lit cradle.",null);
             }
-            if(w.rider>0 && (!peers.TryGetValue(w.rider,out var guest) || !CanTakeSeat(guest.Diver)))
+            if(w.rider>0 && (!Present(w.rider,out var guest) || !CanTakeSeat(guest.Diver)))
             {FreeWrenSeat(w.rider,false);w.rider=0;w.nextSend=0;}
             var home=WrenDock(hull);
             float range=SeaRange(home,w.point);
@@ -197,7 +215,7 @@ namespace BelowTheSurface.Multiplayer
                 if(d?.Motor==null)return;
                 if(!aboard || !w.Occupied(id))
                 {
-                    if(d.Motor.RaftSeat)d.Motor.ReleaseRaft();
+                    if(d.Motor.RaftSeat && !d.Motor.Pressurized)d.Motor.ReleaseRaft();
                     return;
                 }
                 var point=visual && wrenRoot?wrenRoot.position:w.point;

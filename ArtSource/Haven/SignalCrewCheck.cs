@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections;
 using System.Reflection;
 using BelowTheSurface.Inventory;
 using BelowTheSurface.Multiplayer;
@@ -102,6 +103,33 @@ public partial class HousingCheck
         for(int i=0;i<3;i++){bids.Act(0,0,1030);bids.Act(1,2,1040);}
         Check(bids.stage==1 && bids.Builder==1 && bids.tokens[1]==0 && !bids.Act(1,27,1050) &&
             bids.Remove(1) && bids.lost,"a departing sole builder cannot strand the other bidders");
+        var ties=Open(4);
+        int winners=0;
+        bool fair=ties.Act(4,28,1012);
+        for(int lot=0;lot<3;lot++)
+        {
+            int priority=ties.TieSeat;
+            foreach(int bidder in new[]{4,1,0})fair&=ties.Act(bidder,1,1020+lot);
+            fair&=ties.selected==priority;
+            winners|=1<<priority;
+        }
+        Check(fair && winners==19 && ties.tokens[0]==3 && ties.tokens[1]==3 && ties.tokens[4]==3,
+            "all three tied lots rotate across occupied chairs even with identical arrival order");
+
+        var haunting=Open(2);
+        var ballots=Open(6);
+        var permission=Open(0);
+        bool changed=true;
+        for(int i=0;i<80;i++)
+        {
+            long tick=1020+2*i;
+            changed&=haunting.Act(0,4,tick) && haunting.Act(0,6,tick+1);
+            changed&=ballots.Act(1,15,tick) && ballots.Act(1,27,tick+1);
+            changed&=permission.Act(0,3,tick) && permission.Act(0,3,tick+1);
+        }
+        Check(changed && !haunting.End && !permission.End && !ballots.End && haunting.hauntVotes==0 &&
+            ballots.submitted==0 && permission.wreckVotes==0 && haunting.presses+ballots.presses+permission.presses==0,
+            "revising consent or withdrawing a secret plan cannot spend the crew's turn budget");
 
         var plans=Open(6);
         Check(plans.Act(1,26,1020) && !JsonUtility.ToJson(plans.ForVisitor()).Contains("bids") &&
@@ -109,6 +137,16 @@ public partial class HousingCheck
             plans.starter==1 && plans.stage==1 && plans.marks[1]==19 && !plans.Act(1,0,1023) &&
             plans.Act(1,1,1024) && plans.won && plans.choice==19,
             "an amended plan stays private until the last seal, then only the new captain can choose");
+        var saved=new Playbill{plans=9,planLee=3,planTrips=11,planLast=37,planBest=29};
+        string prior=JsonUtility.ToJson(saved);
+        saved.File(plans);
+        Check(plans.GuestChart && JsonUtility.ToJson(saved)==prior,
+            "choosing a practice chart after the captain leaves cannot erase a saved course or its records");
+        var leader=Open(6);
+        leader.Act(1,12,1050);leader.Act(0,15,1051);leader.Act(0,1,1052);
+        saved.File(leader);
+        Check(!leader.GuestChart && saved.plans==13 && saved.planTrips==0,
+            "the original captain may still adopt a crew member's plan and start a new record");
         var relay=Open(5);
         relay.Act(0,2,1020);relay.Act(1,0,1021);relay.Act(0,1,1022);
         Check(relay.Remove(1) && relay.turn==0 && relay.ForVisitor().route=="002" && relay.ForVisitor().samples==0 &&
@@ -157,6 +195,105 @@ public partial class HousingCheck
         Invoke(pen,"Leave");Invoke(pen,"Ink",Vector3.zero);
         var points=(System.Collections.ICollection)pen.GetType().GetField("points",methods).GetValue(pen);
         Check(points.Count<=128,"the last stroke break also fits the exposure budget");
+
+        var fleet=Record("FishingCrews");
+        var reserve=Get(session,"reserve");
+        var one=Invoke(fleet,"Aboard",p.Boat);
+        var two=Invoke(fleet,"Aboard",reserve);
+        bool Land(object run,object actor,string species,string key,bool expectedPrize)
+        {
+            object[] args={actor,species,key,true,50f,false};
+            return (bool)Invoke(run,"Add",args) && (bool)args[5]==expectedPrize;
+        }
+        Check(one!=two && one==Invoke(fleet,"Aboard",p.Boat) &&
+            Land(one,original,"sprat","one",false) && !Land(two,replacement,"sprat","one",false) &&
+            Land(two,replacement,"sprat","two",false) && Land(one,original,"eel","three",false) &&
+            Land(two,replacement,"eel","four",false) && Land(two,replacement,"cod","five",true) &&
+            Land(one,original,"cod","six",true) && (int)Get(two,"count")==3 && (int)Get(one,"count")==3,
+            "two hulls can earn a mixed catch simultaneously while a specimen still counts only once");
+
+        var roster=typeof(CoopSession).GetNestedType("Crew",nested);
+        object Hull()=>Activator.CreateInstance(roster,methods,null,new[]{reserve},null);
+        object a=Hull(),c=Hull();
+        object counter=Get(session,"courseTicket");
+        try
+        {
+            Call(session,"CountCourses",a,Time.time);
+            Call(session,"CountCourses",c,Time.time);
+            int ticket=(int)Get(Get(a,"poll"),"serial");
+            Call(session,"CountCourses",a,Time.time);
+            Check(ticket>0 && ticket!=(int)Get(Get(c,"poll"),"serial") && ticket==(int)Get(Get(a,"poll"),"serial"),
+                "idle course tickets identify a hull and stay stable through the next roster update");
+        }
+        finally{Set(session,"courseTicket",counter);}
+
+        // Transient guest identities share the test motor for one synchronous
+        // frame. No photos are taken and no peer packets are sent.
+        var peers=(IDictionary)Get(session,"peers");
+        var cards=(IDictionary)Get(session,"berths");
+        var lines=(IDictionary)Get(session,"partnerStrokes");
+        const int guest=9001;
+        var activeWren=Get(session,"rescueBoat");
+        var activePump=Get(session,"pumpCarrier");
+        var courier=Get(session,"courier");
+        bool pressure=motor.Pressurized,raft=motor.RaftSeat;
+        if(peers.Contains(guest) || cards.Contains(guest) || (bool)Get(session,"timedExposure") || lines.Count>0)
+            throw new InvalidOperationException("Signal crew fixture requires an idle shutter and a free test seat.");
+        object Seat(object who)
+        {
+            var diver=Activator.CreateInstance(Get(session,"local").GetType(),new object[]{motor});
+            Set(who,"Id",guest);Set(who,"Diver",diver);
+            var harbor=Get(who,"Harbor");
+            Set(harbor,"arrived",true);
+            var card=(CoopSession.Berth)Get(harbor,"card");
+            card.id=guest;card.portrait=card.carryingPump=true;
+            cards[guest]=card;peers[guest]=who;
+            return diver;
+        }
+        bool Allowed(object actor)=>(bool)Call(session,"CanPrint",guest,actor);
+        try
+        {
+            motor.Pressurized=true;
+            Check(CoopSession.PairStationBusy(motor),"a pressure transfer must break a buddy attachment");
+            motor.Pressurized=pressure;
+            var actor=Seat(original);
+            Set(session,"courier",guest);Set(session,"pumpCarrier",original);
+            var skiff=Record("Wren");
+            Set(skiff,"serial",17);Set(skiff,"pilot",guest);Set(skiff,"helm",original);
+            Check((bool)Invoke(skiff,"Current",16,true) && !(bool)Invoke(skiff,"Current",17,true) &&
+                (bool)Invoke(skiff,"Current",17,false) && !(bool)Invoke(skiff,"Current",18,false) &&
+                !JsonUtility.ToJson(skiff).Contains("\"helm\""),
+                "a delayed skiff update cannot relaunch a stowed boat or serialize the helm connection");
+            Check((bool)Call(session,"HoldsPump",original,false) && (bool)Invoke(skiff,"Assigned",guest,original),
+                "the live connection can hold a ram and owns its assigned rescue seat");
+            Call(session,"StartExposure");
+            Check(Allowed(actor),"a willing diver can join a timed exposure");
+            lines[guest]=Record("LampStroke");
+            var card=(CoopSession.Berth)cards[guest];
+            card.portrait=false;Call(session,"ReviewExposure");card.portrait=true;
+            Check(!Allowed(actor) && !lines.Contains(guest),"withdrawing portrait permission erases the stroke for this whole shot");
+            Call(session,"CancelLight");
+            Call(session,"StartExposure");
+            Check(Allowed(actor),"a new exposure honors fresh portrait permission");
+            var substitute=Seat(replacement);
+            Call(session,"ReviewExposure");
+            Check(!Allowed(actor) && !Allowed(substitute),"a replacement cannot inherit a timed portrait invitation");
+            Check(!(bool)Call(session,"HoldsPump",original,false) && !(bool)Call(session,"HoldsPump",replacement,false),
+                "a stale carrier or replacement cannot claim the previous connection's ram");
+            Set(session,"rescueBoat",skiff);
+            motor.RaftSeat=true;
+            Call(session,"WrenOrder",guest,replacement,new CoopInput{slot=2,revision=17,z=1});
+            Call(session,"FreeWrenSeat",guest,false);
+            Check(!(bool)Invoke(skiff,"Assigned",guest,replacement) && (float)Get(skiff,"power")==0 && motor.RaftSeat,
+                "a replacement helmsman cannot steer or be moved by another diver's launch");
+        }
+        finally
+        {
+            Call(session,"CancelLight");
+            motor.Pressurized=pressure;motor.RaftSeat=raft;
+            Set(session,"rescueBoat",activeWren);Set(session,"courier",courier);Set(session,"pumpCarrier",activePump);
+            cards.Remove(guest);peers.Remove(guest);
+        }
     }
 }
 #endif

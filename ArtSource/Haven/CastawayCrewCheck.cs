@@ -97,7 +97,7 @@ public partial class HousingCheck
         }
         Check(possible,"all three rigs can leave every opening without the optional chart or extra salvage");
         var practice=new OffingBook();
-        Check(practice.Save(book,1,port,departure.Substring(split+1)) && practice.wins==1 && practice.shoreWins==0 &&
+        Check(practice.Save(book,1,port,departure.Substring(split+1)) && practice.wins==1 && practice.shoreWins==0 && practice.escape==0 &&
             practice.shoreFinds==0 && practice.Best(1)<log.Best(1),"the original skiff practice cannot claim shore bonuses");
     }
 }

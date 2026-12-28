@@ -35,14 +35,16 @@ namespace BelowTheSurface.Multiplayer
             if(blocked)Tell(id,"Vest vented   ·   Check overhead before ascending.",null);
         }
 
-        static bool CanGlide(Diver d,Berth b)=>!b.lifting && !d.Profile.OverLimit && FreeStroke(d) && EmptyGrip(d) &&
+        static bool CanGlide(Diver d,Berth b)=>!b.lifting && !b.pilot && d.Motor.FoilClear && !d.Profile.OverLimit && FreeStroke(d) && EmptyGrip(d) &&
             !d.Inventory.IsOpen && !d.Health.Critical && d.Vitals.OxygenNormalized>.24f;
         void OpenFoil(int id,Peer peer,CoopInput input)
         {
             var b=peer.Harbor.card;
             var d=peer.Diver;
-            if(Race || !peer.Harbor.arrived || b.book==null || b.book!=d.Profile.Harbor || b.wingRevision!=input.revision ||
-                input.slot is <0 or >1 || b.flying==(input.slot==1) || input.slot==1 && !CanGlide(d,b))return;
+            if(Race || !peer.Harbor.arrived || b.id!=id || !peers.TryGetValue(id,out var owner) || owner!=peer ||
+                b.book==null || b.book!=d.Profile.Harbor || b.wingRevision!=input.revision ||
+                input.slot is <0 or >1 || b.flying==(input.slot==1) ||
+                input.slot==1 && (peer.TransferStage!=0 || !CanGlide(d,b)))return;
             b.flying=input.slot==1;
             b.wingRevision++;
             d.Motor.SailOpen=b.flying;
@@ -142,7 +144,7 @@ namespace BelowTheSurface.Multiplayer
                     if(InOpenWater(d))BroadcastNoise(id,d);
                 }
             }
-            if(b.flying && !CanGlide(d,b))
+            if(b.flying && (peer.TransferStage!=0 || !CanGlide(d,b)))
             {
                 b.flying=false;
                 b.wingRevision++;

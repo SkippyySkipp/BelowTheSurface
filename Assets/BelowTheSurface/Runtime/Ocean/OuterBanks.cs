@@ -14,7 +14,45 @@ namespace BelowTheSurface.Ocean
         internal static readonly Vector3[] Mail={new(-12.71f,1.913f,-6.242f),new(1.06f,2.026f,-3.049f),
             new(0,2.723f,6.957f),new(-13.4f,7.406f,6.821f)};
         internal static readonly string[] MailLabels={"Terminal bag","Cabin bag","Flight recorder","Dispatch case"};
+        // The broken tail lies beside the fuselage. Guide the diver through
+        // a real opening before pointing at a bag through the cabin wall.
+        internal static Vector3 MailApproach(Vector3 eye,int stage,out string label)
+        {
+            stage=Mathf.Clamp(stage,0,3);
+            bool inside=Mathf.Abs(eye.x)<1.8f && eye.y is >1.7f and <4.38f && eye.z is >-7.48f and <7.42f;
+            if(stage==1 && !inside && !(Mathf.Abs(eye.x)<1.1f && eye.z< -7 && eye.y is >2.3f and <3.8f))
+            {
+                label="Open cabin rear";
+                return new Vector3(0,2.92f,-8.13f);
+            }
+            if(stage==2 && !inside)
+            {
+                label="Side opening";
+                return new Vector3(0,2.92f,5.25f);
+            }
+            if(stage==3 && inside)
+            {
+                label="Exit behind cockpit";
+                return Mathf.Abs(eye.z-5.25f)>.58f?new Vector3(0,2.92f,5.25f):
+                    new Vector3(eye.x>.4f?2.8f:-2.8f,2.92f,5.25f);
+            }
+            label=MailLabels[stage];
+            return Mail[stage];
+        }
         public bool lifted;
+        public long raisedAt;
+        internal void ReleaseGrille()
+        {
+            if(lifted)return;
+            lifted=true;raisedAt=FulmarLine.Clock;revision++;
+        }
+        internal float LiftAt(long now)
+        {
+            if(!lifted)return 0;
+            // Pre-timestamp saves represent a fully raised grille.
+            if(raisedAt<=0 || now-raisedAt>=1450)return 1;
+            return Mathf.Clamp01((now-raisedAt)*.000691f);
+        }
         internal static readonly Vector3[] SaltStops={new(4.32f,3.17f,-5.644f),new(1.761f,2.438f,-2.952f),
             new(1.761f,2.438f,-10.352f),new(-2.163f,2.24f,14.5f)};
         internal static readonly string[] SaltLabels={"Read platform clock","Punch coach 2","Punch coach 7","Pull maintenance handle"};
@@ -65,6 +103,22 @@ namespace BelowTheSurface.Ocean
                 }
                 if(!clear)continue;
                 if(air<0 && p.y-high>Mathf.Max(26,depth*1.86f) && i<92)continue;
+                if(tag is 3 or 4 or 5)
+                {
+                    // The broad survey can miss a peak between probes. Check
+                    // all vertices of the real 2 m terrain triangles, including
+                    // those crossing the footprint edges, before fixing a site.
+                    var map=water.Discoveries;
+                    int xmax=Mathf.CeilToInt((p.x+halfX)*.5f),zmax=Mathf.CeilToInt((p.z+halfZ)*.5f);
+                    for(int x=Mathf.FloorToInt((p.x-halfX)*.5f);x<=xmax && clear;x++)
+                    for(int z=Mathf.FloorToInt((p.z-halfZ)*.5f);z<=zmax;z++)
+                    {
+                        float h=map.VertexHeight(water,x*2,z*2);
+                        if(!float.IsFinite(h) || h>p.y-depth){clear=false;break;}
+                        high=Mathf.Max(high,h);
+                    }
+                    if(!clear)continue;
+                }
                 p.y=air>0?p.y+air:high-air;
                 return p;
             }

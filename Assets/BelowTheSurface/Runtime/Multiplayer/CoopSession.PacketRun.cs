@@ -26,32 +26,35 @@ namespace BelowTheSurface.Multiplayer
             var sea=OceanRenderer.Active;
             return site.FrontPoint(stage,sea.SquallTime,sea.SquallDuration,s.Secured(site));
         }
+        // Keep the shared clock running even when every diver is outside
+        // the view distance. Otherwise returning at the same phase reuses a storm.
+        void AdvancePacket(FarSound site,int front)
+        {
+            if(front>0 && (site.galeSerial<=0 || stormState==0 || stormState>front))
+            {
+                site.galeSerial=Mathf.Max(1,site.galeSerial+1);
+                SaveCut();
+            }
+            stormState=front;
+            long now=FulmarLine.Clock;
+            foreach(var pair in peers)
+            {
+                var d=pair.Value.Diver;
+                if(!pair.Value.Harbor.arrived || d?.Profile?.Harbor?.pilotBook is not PilotSketch b || b.world!=site.seed)continue;
+                if(b.ResumeFerry(site,now,TideClock) || b.Arrive(site,now,TideClock))
+                {b.revision++;d.Profile.Harbor.quayRevision++;d.Profile.SaveHarbor();nextHarbor=0;}
+                if(b is not {first:>0,returning:0,safe:1 or 2} || b.Helping ||
+                    d.Health.IsDead || !d.Profile.AtHarbor && SeaRange(d.Body.position,site.teeth)<42)continue;
+                b.returning=1;b.revision++;d.Profile.SaveHarbor();nextHarbor=0;
+            }
+        }
         void UpdatePacket(FarSound site)
         {
-            int front=PhaseOfFront();
-            if(!school.Replica)
-            {
-                if(front>0 && (site.galeSerial<=0 || stormState==0 || stormState>front))
-                {
-                    site.galeSerial=Mathf.Max(1,site.galeSerial+1);
-                    SaveCut();
-                }
-                stormState=front;
-                foreach(var pair in peers)
-                {
-                    var d=pair.Value.Diver;
-                    var b=d.Profile.Harbor.pilotBook;
-                    if(b!=null && b.Arrive(site,FulmarLine.Clock,TideClock))
-                    {b.revision++;d.Profile.Harbor.quayRevision++;d.Profile.SaveHarbor();nextHarbor=0;}
-                    if(b is not {first:>0,returning:0,safe:1 or 2} || b.Helping || b.world!=site.seed ||
-                        d.Health.IsDead || !d.Profile.AtHarbor && SeaRange(d.Body.position,site.teeth)<42)continue;
-                    b.returning=1;b.revision++;d.Profile.SaveHarbor();nextHarbor=0;
-                }
-            }
             if(server || local==null || OwnBerth?.book==null)return;
+            int front=PhaseOfFront();
             var h=OwnBerth.book;
             var path=h.Sketch;
-            bool show=!local.Profile.AtHarbor && (path.sailed>0 || h.passagePin==12) &&
+            bool show=!local.Profile.AtHarbor && path.world==site.seed && (path.sailed>0 || h.passagePin==12) &&
                 (local.Body.position-site.teeth).sqrMagnitude<121*121;
             if(!show)
             {
@@ -66,7 +69,7 @@ namespace BelowTheSurface.Multiplayer
             if(d==null || d.Health.IsDead || d.Profile.AtHarbor || d.Profile.OverLimit ||
                d.Motor.IsSwimming && d.Vitals.OxygenNormalized<.19f ||
                d.Motor.InGuardianAttack || d.Motor.Carried || d.Motor.Carrying ||
-               d.Motor.Struggling || !d.Motor.enabled || s.teeth==default)return 0;
+               d.Motor.Struggling || !d.Motor.enabled || s.teeth==default || trail.world!=s.seed)return 0;
             var eye=d.Motor.View;
             if(d.Profile.Harbor.passagePin==12)
             {
@@ -109,7 +112,7 @@ namespace BelowTheSurface.Multiplayer
             string outcome;
             if(input.slot==24)
             {
-                if(which is not (12 or 13 or 16) || s.sailed==0 || which==16 && !s.FerryOpen(site))return;
+                if(which is not (12 or 13 or 16) || s.sailed==0 || s.world!=site.seed || which==16 && !s.FerryOpen(site))return;
                 h.Pin(h.passagePin==which?0:which);
                 outcome=h.passagePin==0?"Bearing cleared.":which==12?"Now tracking the weather at Ship’s Teeth.":
                     which==16?"Gull Cut   ·   Oystercatcher service.":"Two calls on the shoal.";

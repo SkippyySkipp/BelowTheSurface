@@ -93,8 +93,9 @@ namespace BelowTheSurface.Multiplayer
                     var prop=Skyline[CurrentMap];
                     float width=pack==4?3.12f:2.66f;
                     if(pack==0 || i%2==1 && pack is 1 or 6 or 8)prop="CinchWall";
-                    if(pack is 2 or 5 && prop is not "OspreyStack")SetPiece("WayfarerIsland",at,3.25f,yaw,.05f);
-                    if(Floating)at.y+=pack==7?.35f:.65f;
+                    if(pack is 2 or 5 && prop is not "OspreyStack")
+                        at.y=SeatIslet(at,3.49f,yaw);
+                    else if(Floating)at.y=-Floor(at)-(pack==7?.21f:.18f);
                     var cliff=SetPiece(prop,at,width,pack is 3 or 9?9:yaw,pack is 0 or 1?.17f:.03f,prop=="CinchWall"?32:0);
                     MonitorSight(i,cliff,at,width);
                     if(pack is 0 or 1 or 4 or 6 or 8)
@@ -104,32 +105,89 @@ namespace BelowTheSurface.Multiplayer
                         SetPiece("NacreFan",at+new Vector3(.92f,0,-.73f),1.09f,29,.12f,33);
                     }
                 }
+                // Base the water line on the exported central saddle (Wayfarer, 0.25 m).
+                // The seven outcrops around that saddle are taller and should flank
+                // the building, never be used as the floor of its doorway.
+                readonly System.Collections.Generic.List<Vector3> reefs=new(42);
+                Texture2D shallows;
+                float SeatIslet(Vector3 at,float width,float turn)
+                {
+                    var stone=SetPiece("WayfarerIsland",at,width,turn,0);
+                    float s=stone.localScale.x;
+                    stone.localPosition=new Vector3(at.x,-.043f,at.z);
+                    reefs.Add(new Vector3(at.x,at.z,s*.79f));
+                    return .20f*s-.043f-Floor(at);
+                }
+
+                // Bake the actual island footprints once on entry. Dynamic waves
+                // sample one channel instead of walking every reef at every pixel.
+                void BakeBanks()
+                {
+                    const int size=256;
+                    const float unit=32f/size;
+                    var data=new byte[size*size];
+                    foreach(var reef in reefs)
+                    {
+                        float reach=reef.z+2.1f;
+                        int left=Mathf.Max(0,Mathf.FloorToInt((reef.x-reach+16)/unit));
+                        int right=Mathf.Min(size-1,Mathf.CeilToInt((reef.x+reach+16)/unit));
+                        int lower=Mathf.Max(0,Mathf.FloorToInt((reef.y-reach+16)/unit));
+                        int upper=Mathf.Min(size-1,Mathf.CeilToInt((reef.y+reach+16)/unit));
+                        for(int z=lower;z<=upper;z++)
+                        for(int x=left;x<=right;x++)
+                        {
+                            float dx=(x+.5f)*unit-16-reef.x,dz=(z+.5f)*unit-16-reef.y;
+                            float dist=Mathf.Sqrt(dx*dx+dz*dz)-reef.z;
+                            int cell=z*size+x;
+                            data[cell]=(byte)Mathf.Max(data[cell],Mathf.RoundToInt(255*Mathf.Clamp01((2.1f-dist)/3f)));
+                        }
+                    }
+                    shallows=new Texture2D(size,size,TextureFormat.R8,false,true)
+                        {name="Expedition shallows",wrapMode=TextureWrapMode.Clamp,filterMode=FilterMode.Bilinear};
+                    shallows.SetPixelData(data,0);
+                    shallows.Apply(false,true);
+                    pool.SetTexture("_DistrictReefs",shallows);
+                    pool.SetFloat("_District",1);
+                }
+
                 void Shore()
                 {
                     for(int i=0;i<22;i++)
                     {
-                        float u=i*2*Mathf.PI/22;
-                        var at=new Vector3(12.39f*Mathf.Cos(u),0,10.82f*Mathf.Sin(u));
-                        bool skyline=i%3==0;
+                        float u=(i+.19f*Mathf.Sin(i*2.07f+site))*2*Mathf.PI/22;
+                        float shelf=.38f*Mathf.Sin(i*1.77f+CurrentMap);
+                        var at=new Vector3((12.39f+shelf)*Mathf.Cos(u),0,(10.82f+shelf)*Mathf.Sin(u));
+                        bool skyline=(i+site)%4==0 || i==6;
                         string stone=skyline?Skyline[CurrentMap]:Floating?"WayfarerIsland":"HarpStone";
                         float width=(skyline?4.54f:2.58f)+.72f*Mathf.Sin(i+site);
-                        if(skyline && Floating && pack!=7)
+                        if(Floating)
                         {
-                            SetPiece("WayfarerIsland",at,4.87f,i*57,.07f);
-                            at.y=1.09f;
+                            if(!skyline)
+                            {
+                                if(i%3!=1)SeatIslet(at,width,i*47);
+                                continue;
+                            }
+                            at.y=pack==7?-Floor(at)-.37f:SeatIslet(at,5.38f,i*57);
                         }
                         var shore=SetPiece(stone,at,width,pack==3 || pack==9?i%2*90:i*47,
                             skyline?.13f:.21f,stone=="HarpStone"?32:0);
                         MonitorSight(30+i,shore,at,width);
                         if(Floating)continue;
+                        // Let the upper silhouettes break into smaller pieces at
+                        // the foot instead of forming an evenly spaced picket.
+                        if(skyline)
+                        {
+                            var apron=at*.92f+new Vector3(-Mathf.Sin(u),0,Mathf.Cos(u))*(width*.29f);
+                            SetPiece("HarpStone",apron,1.46f+.21f*Mathf.Sin(i),i*23,.28f,32);
+                        }
                         at*=.888f;
                         SetPiece(i%2==0?"NacreFan":"CormorantKelp",at,1.64f+Mathf.Sin(i*4.27f)*.59f,i*31,.1f,i%2==0?33:37);
                     }
                     if(pack is 2 or 5)
                     {
                         var p=new Vector3(-4.41f,0,12.54f);
-                        SetPiece("WayfarerIsland",p,6.6f,17,.07f);
-                        var tower=SetPiece("ShrikeTower",p+Vector3.up*1.155f,3.94f,-26,.11f);
+                        p.y=SeatIslet(p,6.6f,17);
+                        var tower=SetPiece("ShrikeTower",p,3.94f,-26,.055f);
                         MonitorSight(52,tower,p,3.94f);
                     }
                 }
@@ -151,13 +209,13 @@ namespace BelowTheSurface.Multiplayer
                     {
                         // The sand undulates below the water. Keep the
                         // surrounding crown of the islet just above the waves.
-                        shoulder.y=-Floor(shoulder)-.302f;
-                        SetPiece("WayfarerIsland",shoulder,1.98f,28,.015f);
-                        shoulder.y+=.402f;
+                        shoulder.y=SeatIslet(shoulder,2.29f,28);
                     }
                     else if(afloat)shoulder.y=-Floor(shoulder)-.086f;
                     float size=target || tile=='E'?1.41f:tile=='?'?.795f:1.08f;
-                    var placed=pin[i]=SetPiece(id,shoulder,size,tile=='G'?0:19,.025f);
+                    var placed=pin[i]=SetPiece(id,shoulder,size,tile=='G'?0:19,.041f);
+                    if(!Floating && tile!='?' && tile!='G' && !(target && pack==8))
+                        shadePads.Add(new Vector4(shoulder.x,shoulder.z,size*.73f,size*.64f));
                     var bounds=BoundsOf(placed);
                     offsets[i]=placed.localPosition-at;
                     tags[i]=root.InverseTransformPoint(bounds.center+Vector3.up*bounds.extents.y)+Vector3.up*.19f;

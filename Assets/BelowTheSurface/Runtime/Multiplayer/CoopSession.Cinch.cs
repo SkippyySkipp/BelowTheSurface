@@ -14,8 +14,11 @@ namespace BelowTheSurface.Multiplayer
         {
             var boat=d.Profile.Boat;
             if(!boat || !boat.HasBell || !boat.Bell.Ready || d.Profile.AtHarbor || d.Health.IsDead || d.Motor.IsSwimming ||
-                d.Motor.VisitingDeck || d.Motor.Hooked || d.Motor.Pulling || d.Motor.Carried || d.Motor.InGuardianAttack)return false;
-            return d.Motor.OnDeck || boat.Bell.Local(boat,d.Body.position).sqrMagnitude<22;
+                d.Motor.VisitingDeck || d.Motor.Hooked || d.Motor.Pulling || d.Motor.Carried || d.Motor.InGuardianAttack ||
+                d.Motor.Carrying || d.Motor.HaulingRam || d.Motor.Struggling || PairStationBusy(d.Motor))return false;
+            // A transfer lock can be within reach of the instrument but the
+            // controls are available only on the deck or in the dry cabin.
+            return d.Motor.OnDeck || Boats.DivingBell.Room(boat.Bell.Local(boat,d.Body.position));
         }
 
         sealed class Cinch

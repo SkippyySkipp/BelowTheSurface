@@ -10,7 +10,7 @@ namespace BelowTheSurface.Multiplayer
     {
         Transform plummet;
         int chartStart,chartEnd=1,chartArc=1,tearAt=-1;
-        string ChartAuthor=>ExpeditionMode && journal is {storyComplete:true} && journal.completed.Contains("finale")?"Dad":"Pilot";
+        string ChartAuthor=>ExpeditionMode && journal is {storyComplete:true} && journal.completed?.Contains("finale")==true?"Dad":"Pilot";
         static bool AtFlag(Diver d,FieldAtlas pages)
         {
             if(d.Profile.AtHarbor || d.Health.IsDead || d.Profile.OverLimit || d.Motor.InGuardianAttack || d.Motor.Struggling ||

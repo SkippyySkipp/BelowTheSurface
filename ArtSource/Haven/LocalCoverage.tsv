@@ -267,15 +267,213 @@ ID	Category	Suite	Prefix
 15	Horror and mysteries	Voyage	HOME OK ambience falls for first contact
 15	Horror and mysteries	Voyage	HOME OK interruption restores ambience without changing preferences
 16	Horror and mysteries	Voyage	HOME OK second lamp follows inverted signal
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 1
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 1
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 1
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 1
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 2
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 2
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 2
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 2
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 3
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 3
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 3
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 3
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 4
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 4
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 4
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 4
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 5
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 5
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 5
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 5
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 6
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 6
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 6
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 6
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 7
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 7
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 7
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 7
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 8
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 8
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 8
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 8
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 9
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 9
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 9
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 9
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 10
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 10
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 10
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 10
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 11
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 11
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 11
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 11
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 12
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 12
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 12
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 12
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 13
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 13
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 13
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 13
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 14
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 14
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 14
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 14
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 15
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 15
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 15
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 15
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 16
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 16
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 16
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 16
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 17
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 17
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 17
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 17
+16	Horror and mysteries	Night	HOME OK beacon and lit pulse from forecastle 18
+16	Horror and mysteries	Night	HOME OK reflection outlasts dark lamp 18
+16	Horror and mysteries	Night	HOME OK entire beacon beneath the trough 18
+16	Horror and mysteries	Night	HOME OK watch leaves no ghost or reflection 18
 49	Horror and mysteries	Voyage	HOME OK physical count starts and ends true, newcomer cancels trick
 49	Horror and mysteries	Voyage	HOME OK tally settles back to real count
+49	Horror and mysteries	Night	HOME OK false count on deck 1
+49	Horror and mysteries	Night	HOME OK correct after trick 1
+49	Horror and mysteries	Night	HOME OK false count on deck 2
+49	Horror and mysteries	Night	HOME OK correct after trick 2
+49	Horror and mysteries	Night	HOME OK false count on deck 3
+49	Horror and mysteries	Night	HOME OK correct after trick 3
+49	Horror and mysteries	Night	HOME OK false count on deck 4
+49	Horror and mysteries	Night	HOME OK correct after trick 4
+49	Horror and mysteries	Night	HOME OK false count on deck 5
+49	Horror and mysteries	Night	HOME OK correct after trick 5
+49	Horror and mysteries	Night	HOME OK false count on deck 6
+49	Horror and mysteries	Night	HOME OK correct after trick 6
+49	Horror and mysteries	Night	HOME OK false count on deck 7
+49	Horror and mysteries	Night	HOME OK correct after trick 7
+49	Horror and mysteries	Night	HOME OK false count on deck 8
+49	Horror and mysteries	Night	HOME OK correct after trick 8
+49	Horror and mysteries	Night	HOME OK false count on deck 9
+49	Horror and mysteries	Night	HOME OK correct after trick 9
+49	Horror and mysteries	Night	HOME OK false count on deck 10
+49	Horror and mysteries	Night	HOME OK correct after trick 10
+49	Horror and mysteries	Night	HOME OK false count on deck 11
+49	Horror and mysteries	Night	HOME OK correct after trick 11
+49	Horror and mysteries	Night	HOME OK false count on deck 12
+49	Horror and mysteries	Night	HOME OK correct after trick 12
+49	Horror and mysteries	Night	HOME OK false count on deck 13
+49	Horror and mysteries	Night	HOME OK correct after trick 13
+49	Horror and mysteries	Night	HOME OK false count on deck 14
+49	Horror and mysteries	Night	HOME OK correct after trick 14
+49	Horror and mysteries	Night	HOME OK false count on deck 15
+49	Horror and mysteries	Night	HOME OK correct after trick 15
+49	Horror and mysteries	Night	HOME OK false count on deck 16
+49	Horror and mysteries	Night	HOME OK correct after trick 16
+49	Horror and mysteries	Night	HOME OK false count on deck 17
+49	Horror and mysteries	Night	HOME OK correct after trick 17
+49	Horror and mysteries	Night	HOME OK false count on deck 18
+49	Horror and mysteries	Night	HOME OK correct after trick 18
 50	Horror and mysteries	Voyage	HOME OK underwater starboard shell attachment
 50	Horror and mysteries	Voyage	HOME OK grip without collision
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 1
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 1
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 2
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 2
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 3
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 3
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 4
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 4
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 5
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 5
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 6
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 6
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 7
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 7
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 8
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 8
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 9
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 9
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 10
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 10
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 11
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 11
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 12
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 12
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 13
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 13
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 14
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 14
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 15
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 15
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 16
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 16
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 17
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 17
+50	Horror and mysteries	Night	HOME OK shell mount beneath starboard 18
+50	Horror and mysteries	Night	HOME OK shell stays with rolling hull 18
 51	Horror and mysteries	Voyage	HOME OK fixed swim lane open
 51	Horror and mysteries	Voyage	HOME OK escape during full contraction
 52	Horror and mysteries	Voyage	HOME OK peripheral pulse only in low air window
 53	Horror and mysteries	Voyage	HOME OK twin uses equipped vessel
 53	Horror and mysteries	Voyage	HOME OK copy submerges
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 1
+53	Horror and mysteries	Night	HOME OK inverted wick 1
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 1
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 2
+53	Horror and mysteries	Night	HOME OK inverted wick 2
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 2
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 3
+53	Horror and mysteries	Night	HOME OK inverted wick 3
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 3
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 4
+53	Horror and mysteries	Night	HOME OK inverted wick 4
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 4
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 5
+53	Horror and mysteries	Night	HOME OK inverted wick 5
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 5
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 6
+53	Horror and mysteries	Night	HOME OK inverted wick 6
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 6
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 7
+53	Horror and mysteries	Night	HOME OK inverted wick 7
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 7
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 8
+53	Horror and mysteries	Night	HOME OK inverted wick 8
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 8
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 9
+53	Horror and mysteries	Night	HOME OK inverted wick 9
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 9
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 10
+53	Horror and mysteries	Night	HOME OK inverted wick 10
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 10
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 11
+53	Horror and mysteries	Night	HOME OK inverted wick 11
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 11
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 12
+53	Horror and mysteries	Night	HOME OK inverted wick 12
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 12
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 13
+53	Horror and mysteries	Night	HOME OK inverted wick 13
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 13
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 14
+53	Horror and mysteries	Night	HOME OK inverted wick 14
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 14
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 15
+53	Horror and mysteries	Night	HOME OK inverted wick 15
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 15
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 16
+53	Horror and mysteries	Night	HOME OK inverted wick 16
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 16
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 17
+53	Horror and mysteries	Night	HOME OK inverted wick 17
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 17
+53	Horror and mysteries	Night	HOME OK matching untouchable twin 18
+53	Horror and mysteries	Night	HOME OK inverted wick 18
+53	Horror and mysteries	Night	HOME OK all rigging clears the trough before retirement 18
 54	Horror and mysteries	Voyage	HOME OK crab takes the same part
 54	Horror and mysteries	Voyage	HOME OK nest recovery without duplication
 55	Horror and mysteries	Voyage	HOME OK the watching reef leaves low-air divers alone
@@ -301,49 +499,103 @@ ID	Category	Suite	Prefix
 24	Crew activities	Voyage	HOME OK crew credit follows the contributor, and duplicate fish stay excluded
 57	Crew activities	Voyage	HOME OK soft limit resists outward input
 57	Crew activities	Voyage	HOME OK disconnect clears pair
+57	Crew activities	Voyage	HOME OK a pressure transfer must break a buddy attachment
 58	Crew activities	Voyage	HOME OK buddy braces the orange grip
 58	Crew activities	Voyage	HOME OK deliver at second exit once
+58	Crew activities	Voyage	HOME OK a stale carrier or replacement cannot claim the previous connection's ram
 59	Crew activities	Voyage	HOME OK invalid duty blocked
 59	Crew activities	Voyage	HOME OK single assignment and cooldown
 60	Crew activities	Voyage	HOME OK winch alone earns nothing
 60	Crew activities	Voyage	HOME OK safe handoff exactly once
+60	Crew activities	Voyage	HOME OK a late rescue tick cannot restore disconnected helper credit on a reused seat
 62	Crew activities	Voyage	HOME OK head start prevents tagging
 62	Crew activities	Voyage	HOME OK one close aimed tag
 63	Crew activities	Voyage	HOME OK tie favors proposal without boarding
 63	Crew activities	Voyage	HOME OK departed votes do not count
+63	Crew activities	Voyage	HOME OK idle course tickets identify a hull and stay stable through the next roster update
 64	Crew activities	Voyage	HOME OK consenting surface pickup
 64	Crew activities	Voyage	HOME OK passenger takes helm after pilot leaves
+64	Crew activities	Voyage	HOME OK a delayed skiff update cannot relaunch a stowed boat or serialize the helm connection
+64	Crew activities	Voyage	HOME OK a replacement helmsman cannot steer or be moved by another diver's launch
 65	Destinations and vehicles	Voyage	HOME OK same hall becomes walkable at arrival
 65	Destinations and vehicles	Voyage	HOME OK cross footbridge
 66	Destinations and vehicles	Voyage	HOME OK stale price and sailing hour refused
 66	Destinations and vehicles	Voyage	HOME OK visiting stock and duplicate
+66	Destinations and vehicles	Voyage	HOME OK a detached quote cannot bill without saving actual stock
+66	Destinations and vehicles	Voyage	HOME OK first valid buyer wins the last unit in arrival order
+66	Destinations and vehicles	Voyage	HOME OK both buyer saves and empty rack survive a reconnect
+66	Destinations and vehicles	Voyage	HOME OK a departed merchant stays gone on clock rollback
 67	Destinations and vehicles	Voyage	HOME OK wrong bank trips breaker
 67	Destinations and vehicles	Voyage	HOME OK recorder latch and payout once
+67	Destinations and vehicles	Voyage	HOME OK Kestrel keeps four solid legs in contact on deep shelves
 68	Destinations and vehicles	Voyage	HOME OK register opens route
 68	Destinations and vehicles	Voyage	HOME OK two coaches and bore by controller -1
+68	Destinations and vehicles	Voyage	HOME OK clock and both punches start one shared lift
+68	Destinations and vehicles	Voyage	HOME OK re-present a punched register after an interrupted host save
+68	Destinations and vehicles	Voyage	HOME OK a completed ticket can restore the grille without another wage packet
+68	Destinations and vehicles	Voyage	HOME OK late railway collider is clear before first tick False
+68	Destinations and vehicles	Voyage	HOME OK delayed closed frame cannot trap the returning diver False
 69	Destinations and vehicles	Voyage	HOME OK navigator sets shared bearing
 69	Destinations and vehicles	Voyage	HOME OK crew protected at 48 m and battery draws
 69	Destinations and vehicles	Voyage	HOME OK helm survives disconnect
+69	Destinations and vehicles	Voyage	HOME OK one empty cradle update for each new and reused berth
+69	Destinations and vehicles	Voyage	HOME OK a late joiner can quote the current launch revision after docking
+69	Destinations and vehicles	Voyage	HOME OK duplicate seats, foreign hatch rider and unsafe depth cannot advance the frame
+69	Destinations and vehicles	Voyage	HOME OK a distant guest stays on the Pelican without streaming its shell
+69	Destinations and vehicles	Voyage	HOME OK lost Pelican signal releases even an offscreen passenger
+69	Destinations and vehicles	Voyage	HOME OK newer live signal recovers a distant occupant
+69	Destinations and vehicles	Voyage	HOME OK late pre-dock pose cannot restore a phantom seat
+69	Destinations and vehicles	Voyage	HOME OK tether limits thrust but allows steering and dive
 70	Destinations and vehicles	Voyage	HOME OK recorded mail paid once
 70	Destinations and vehicles	Voyage	HOME OK cross entire cabin
+70	Destinations and vehicles	Voyage	HOME OK the pinned Halcyon route enters the broken rear and uses both clear side exits
 71	Destinations and vehicles	Voyage	HOME OK shared archive, individual copies
 71	Destinations and vehicles	Voyage	HOME OK shared order and single payment
+71	Destinations and vehicles	Voyage	HOME OK a complete crew transcription does not substitute for guardian clearance
+71	Destinations and vehicles	Voyage	HOME OK an unvisited Siren court still blocks a borrowed set of tablets
+71	Destinations and vehicles	Voyage	HOME OK a legacy sealed Siren chart qualifies and saves all three borrowed rubbings
+71	Destinations and vehicles	Voyage	HOME OK a legacy opened chest and personal copies finish Oriel after reconnect exactly once
 72	Destinations and vehicles	Voyage	HOME OK finite descent
 72	Destinations and vehicles	Voyage	HOME OK unobstructed centre lift
+72	Destinations and vehicles	Voyage	HOME OK low-air guidance respects suit rating, the open mouth and the final turnaround
 39	Endgame and progression	Voyage	HOME OK single trained path and crew priority
 39	Endgame and progression	Voyage	HOME OK free return to generalist
+39	Endgame and progression	Voyage	HOME OK field specialty restores profile, receipt and cash before staging
+39	Endgame and progression	Voyage	HOME OK field specialty restores profile, receipt and cash after staging
 40	Endgame and progression	Voyage	HOME OK aim at map table
 40	Endgame and progression	Voyage	HOME OK single personal charter
 75	Endgame and progression	Voyage	HOME OK no duplicate rank payouts
 75	Endgame and progression	Voyage	HOME OK promotions displayed below the vitrine
+75	Endgame and progression	Voyage	HOME OK field rank restores profile, receipt and cash before staging
+75	Endgame and progression	Voyage	HOME OK field rank restores profile, receipt and cash after staging
+75	Endgame and progression	Voyage	HOME OK rank pays once after both interrupted attempts
 76	Endgame and progression	Voyage	HOME OK single exact loss, exclusion and cap 0
 76	Endgame and progression	Voyage	HOME OK save active voyage
+76	Endgame and progression	Voyage	HOME OK insured charter restores profile, receipt and cash before staging
+76	Endgame and progression	Voyage	HOME OK insured charter restores profile, receipt and cash after staging
+76	Endgame and progression	Voyage	HOME OK only a committed premium debits the charter
+76	Endgame and progression	Voyage	HOME OK a clock behind departure cannot add a trace
+76	Endgame and progression	Voyage	HOME OK first trace restores profile, receipt and cash before staging
+76	Endgame and progression	Voyage	HOME OK first trace restores profile, receipt and cash after staging
+76	Endgame and progression	Voyage	HOME OK three-trace return restores profile, receipt and cash before staging
+76	Endgame and progression	Voyage	HOME OK three-trace return restores profile, receipt and cash after staging
+76	Endgame and progression	Voyage	HOME OK interrupted return retries once with the original stake
+76	Endgame and progression	Voyage	HOME OK insured death restores profile, receipt and cash before staging
+76	Endgame and progression	Voyage	HOME OK after a failed death payment the next simulation tick waits before retrying
+76	Endgame and progression	Voyage	HOME OK insured death restores profile, receipt and cash after staging
+76	Endgame and progression	Voyage	HOME OK retry after respawn consumes the insured loss once without ranking the insurance payment
+76	Endgame and progression	Voyage	HOME OK an ambiguous seal releases both items and refunds only the premium
 77	Endgame and progression	Voyage	HOME OK Starling accepts straight signal
 77	Endgame and progression	Voyage	HOME OK re-equip special coil
+77	Endgame and progression	Voyage	HOME OK Starling fitting restores profile, receipt and cash before staging
+77	Endgame and progression	Voyage	HOME OK Starling fitting restores profile, receipt and cash after staging
 78	Endgame and progression	Voyage	HOME OK early award once
 78	Endgame and progression	Voyage	HOME OK full run once
 79	Endgame and progression	Voyage	HOME OK crew work bound to world
 79	Endgame and progression	Voyage	HOME OK one shared objective stipend
+79	Endgame and progression	Voyage	HOME OK expedition stipend restores profile, receipt and cash before staging
+79	Endgame and progression	Voyage	HOME OK expedition stipend restores profile, receipt and cash after staging
+79	Endgame and progression	Voyage	HOME OK expedition wages and research post together once
 80	Endgame and progression	Voyage	HOME OK optional playback after return
 80	Endgame and progression	Voyage	HOME OK other mode has no epilogue
 80	Endgame and progression	Voyage	HOME OK guest cannot force host playback
@@ -352,10 +604,15 @@ ID	Category	Suite	Prefix
 82	Charts and voyages	Voyage	HOME OK through ring 0 eye
 82	Charts and voyages	Voyage	HOME OK swimming does not certify sailing
 82	Charts and voyages	Voyage	HOME OK second gap and no long jump
+82	Charts and voyages	Voyage	HOME OK a replacement captain, a stale sample and an interrupted boarding cannot bridge the cut
+82	Charts and voyages	Voyage	HOME OK an uninterrupted captain crosses and charts the pass once
 83	Charts and voyages	Voyage	HOME OK no plot before fourth cache
 83	Charts and voyages	Voyage	HOME OK reserve filters owner, revision and lanes
 84	Charts and voyages	Voyage	HOME OK ferry crossing complete
 84	Charts and voyages	Voyage	HOME OK sign and unlock the return
+84	Charts and voyages	Voyage	HOME OK a new simulation epoch preserves the middle of a crossing and its unsigned load
+84	Charts and voyages	Voyage	HOME OK a clock leap cannot file early or double sign a restored manifest
+84	Charts and voyages	Voyage	HOME OK host wall clock rollback retains elapsed progress and finishes on the revised deadline
 85	Charts and voyages	Voyage	HOME OK triangulate saved lookout
 85	Charts and voyages	Voyage	HOME OK recognise personal drawing
 86	Charts and voyages	Voyage	HOME OK six physical arrangements solve
@@ -365,8 +622,10 @@ ID	Category	Suite	Prefix
 88	Charts and voyages	Voyage	HOME OK plot Stillwater to Kestrel 1 3 -1499002291
 88	Charts and voyages	Voyage	HOME OK reject remote depth
 88	Charts and voyages	Voyage	HOME OK depth mark 0
+88	Charts and voyages	Voyage	HOME OK six chart sites and three sweeps leave distinct notes and preserve real casts on return
 89	Charts and voyages	Voyage	HOME OK secured cargo changes the wake
 89	Charts and voyages	Voyage	HOME OK named storm followed to shelter
+89	Charts and voyages	Voyage	HOME OK matching serials cannot mix sketches or secure another world's storm
 90	Charts and voyages	Voyage	HOME OK invalid and guest names refused
 90	Charts and voyages	Voyage	HOME OK return request uses a new viewpoint
 91	Building and engineering	Voyage	HOME OK occupied bays, nursery and channel hold through a reload and clock correction
@@ -388,29 +647,43 @@ ID	Category	Suite	Prefix
 98	Building and engineering	Voyage	HOME OK solo sensor 0
 99	Building and engineering	Voyage	HOME OK pressure-rated gallery fitted once
 99	Building and engineering	Voyage	HOME OK controller crosses the dry gallery -1
+99	Building and engineering	Voyage	HOME OK both switchbacks protect a visitor down to the base of each physical fairlead
+99	Building and engineering	Voyage	HOME OK two controllers can pass, leave opposite ends and swim across a restored unbuilt gallery on both routes
 100	Building and engineering	Voyage	HOME OK reject incomplete, overflowing, mixed, signed and out-of-range plans
 100	Building and engineering	Voyage	HOME OK 1,024 UTF-8 plans through command serialization, fresh placement, manual flooding, fork and settled fit
 101	Fishing	Voyage	HOME OK live clean fold
 101	Fishing	Voyage	HOME OK single confirmed catch Clean fold   ·   Goldfin
 102	Fishing	Voyage	HOME OK solo sail steers full school
 102	Fishing	Voyage	HOME OK school photo once from the bowl
+102	Fishing	Voyage	HOME OK a new run cannot inherit yesterday's feeding or score an expired school
 103	Fishing	Voyage	HOME OK save a distinct weave 0
 103	Fishing	Voyage	HOME OK two rigs saved
 104	Fishing	Voyage	HOME OK hook turn, lamp and timeout
+104	Fishing	Voyage	HOME OK a second diver can distinguish another net without inheriting its near miss
 105	Fishing	Voyage	HOME OK fresh shell, fresh hinge
 105	Fishing	Voyage	HOME OK buried broadclub surfaces
 106	Fishing	Voyage	HOME OK thread all three turns
 106	Fishing	Voyage	HOME OK reject snag, extra tick and unowned rig
 107	Fishing	Voyage	HOME OK one passenger until inspection
 107	Fishing	Voyage	HOME OK material 0 and shell study
+107	Fishing	Voyage	HOME OK an impossible saved rim position can be replaced and the next real handoff records once
 108	Fishing	Voyage	HOME OK one colour cannot score a split
 108	Fishing	Voyage	HOME OK split print cannot repeat
 109	Fishing	Voyage	HOME OK wake trim reaches strike 1
 109	Fishing	Voyage	HOME OK one catch per wake strike
 110	Fishing	Voyage	HOME OK only five valid real indoor residents 0
 110	Fishing	Voyage	HOME OK single framed set 0
+110	Fishing	Voyage	HOME OK over-capacity legacy fish cannot fill an empty gallery shape
+110	Fishing	Voyage	HOME OK placing the retained fish in an actual tank restores eligibility
 111	Wildlife and aquariums	Voyage	HOME OK bounded return after two voyages
 111	Wildlife and aquariums	Voyage	HOME OK family page contains the inherited markings
+111	Wildlife and aquariums	Voyage	HOME OK a family needs its own reserve, a suitable depth and the exact specimen
+111	Wildlife and aquariums	Voyage	HOME OK injured nursery fish stay in Kept
+111	Wildlife and aquariums	Voyage	HOME OK reused exhibit numbers cannot release either fry
+111	Wildlife and aquariums	Voyage	HOME OK a duplicate of an uncollected brood cannot seed the reserve
+111	Wildlife and aquariums	Voyage	HOME OK interrupted release restores the original individual, tank and cove
+111	Wildlife and aquariums	Voyage	HOME OK retry releases exactly one individual
+111	Wildlife and aquariums	Voyage	HOME OK a returning family cannot seed another reserve or restock a tank
 112	Wildlife and aquariums	Voyage	HOME OK correct whale ID
 112	Wildlife and aquariums	Voyage	HOME OK three voyages grow the calf
 113	Wildlife and aquariums	Voyage	HOME OK dorsal cleaning 0
@@ -421,6 +694,9 @@ ID	Category	Suite	Prefix
 115	Wildlife and aquariums	Voyage	HOME OK octopus moves latch 0
 116	Wildlife and aquariums	Voyage	HOME OK two consistent trials
 116	Wildlife and aquariums	Voyage	HOME OK current changes preference
+116	Wildlife and aquariums	Voyage	HOME OK alternating visitors cannot claim a study twice or revise their guesses
+116	Wildlife and aquariums	Voyage	HOME OK the visitor snapshot retains independent guesses, late witnesses and a bounded crew
+116	Wildlife and aquariums	Voyage	HOME OK the same visitor can join a repeat and an immediate next trial preserves the prior results
 117	Wildlife and aquariums	Voyage	HOME OK night shift binds actual residents
 117	Wildlife and aquariums	Voyage	HOME OK leaving restores original tank lighting and clears the preview
 118	Wildlife and aquariums	Voyage	HOME OK swirling predators reach surface
@@ -429,24 +705,42 @@ ID	Category	Suite	Prefix
 119	Wildlife and aquariums	Voyage	HOME OK returning garden photographed
 120	Wildlife and aquariums	Marine	HOME OK predator follows a boat
 120	Wildlife and aquariums	Marine	HOME OK voyage gates telemetry after release
+120	Wildlife and aquariums	Voyage	HOME OK closing a guided rehearsal cannot lose the animal, its release plan or its in-progress pass
+120	Wildlife and aquariums	Voyage	HOME OK a stale destination cannot borrow evidence from another reef
+120	Wildlife and aquariums	Voyage	HOME OK an unavailable legacy site cannot fabricate transmitter data
+120	Wildlife and aquariums	Voyage	HOME OK release from the tank cannot discard a live rehearsal or grant conservation credit
+120	Wildlife and aquariums	Voyage	HOME OK stopping the rehearsal allows one direct release without a second credit
 121	Boats and piloting	Voyage	HOME OK convert descent into speed
 121	Boats and piloting	Voyage	HOME OK opposing layers and a rising plume
+121	Boats and piloting	Voyage	HOME OK a chamber transfer blocks both pilot instruments and foil thrust
 122	Boats and piloting	Voyage	HOME OK four fittings, 24 non-overlapping layouts
 122	Boats and piloting	Voyage	HOME OK rail mounts respect hull size
 123	Boats and piloting	Voyage	HOME OK island, compass and measured length agree
 123	Boats and piloting	Voyage	HOME OK moving coastline follows the navigation sight 0
 124	Boats and piloting	Voyage	HOME OK straight pass earns no breaker
 124	Boats and piloting	Voyage	HOME OK three diagonal crests
+124	Boats and piloting	Voyage	HOME OK braking on the breaker releases all stored surge
+124	Boats and piloting	Voyage	HOME OK releasing the brake cannot replay the surge
 125	Boats and piloting	Voyage	HOME OK drogue deployed
 125	Boats and piloting	Voyage	HOME OK barge clears three gates 0
+125	Boats and piloting	Voyage	HOME OK the tow accepts a live nearby brake but rejects a stale or distant tender
 126	Boats and piloting	Voyage	HOME OK turn one tube at a time
 126	Boats and piloting	Voyage	HOME OK wrong valve holds gate
+126	Boats and piloting	Voyage	HOME OK a retired radio cannot recall the replacement launch
+126	Boats and piloting	Voyage	HOME OK one held signal changes the wheel once
+126	Boats and piloting	Voyage	HOME OK a release allows the next signal within the same steering interval
+126	Boats and piloting	Voyage	HOME OK a fast valve pass explains the need to brake
+126	Boats and piloting	Voyage	HOME OK the tunnel uses a miniature of its own hull
+126	Boats and piloting	Voyage	HOME OK radio disconnect clears the tunnel even without another draw and restores the exact hull scale
 127	Boats and piloting	Voyage	HOME OK mast clearance refused
 127	Boats and piloting	Voyage	HOME OK visitor follows the marked channel
 128	Boats and piloting	Voyage	HOME OK pendulum instrument set
 128	Boats and piloting	Voyage	HOME OK guided landing True 1
 129	Boats and piloting	Voyage	HOME OK drifter scope and depth validation
 129	Boats and piloting	Voyage	HOME OK recover instrument and require return to buoy
+129	Boats and piloting	Voyage	HOME OK all surface readouts, raft and capsule remain accessible with a dry head
+129	Boats and piloting	Voyage	HOME OK late capsule pickup after a save has one receipt
+129	Boats and piloting	Voyage	HOME OK recalling a saved transect on an earlier clock returns the gear without claiming a delivery
 130	Boats and piloting	Voyage	HOME OK no handoff while moving
 130	Boats and piloting	Voyage	HOME OK relay keeps original hull in home berth
 131	Mysteries	Voyage	HOME OK all thirty paired ships and eight seam addresses
@@ -455,6 +749,8 @@ ID	Category	Suite	Prefix
 132	Mysteries	Voyage	HOME OK all three slip outcomes
 133	Mysteries	Voyage	HOME OK answering light opens two locks
 133	Mysteries	Voyage	HOME OK light initiates a repeat
+133	Mysteries	Voyage	HOME OK all eight lamp rhythms replay in three distinct beats after a reload
+133	Mysteries	Voyage	HOME OK only a lit right lock in the hold window counts once, each repeat alters one beat
 134	Mysteries	Voyage	HOME OK three sounding traces
 135	Mysteries	Voyage	HOME OK one and two replace three
 135	Mysteries	Voyage	HOME OK both weight combinations recorded
@@ -464,6 +760,11 @@ ID	Category	Suite	Prefix
 137	Mysteries	Voyage	HOME OK recess and reflected ribs separate without hue
 138	Mysteries	Voyage	HOME OK record real route and reject shortcut
 138	Mysteries	Voyage	HOME OK false continuation
+138	Mysteries	Voyage	HOME OK only separated local swims are retained and a short trace cannot turn
+138	Mysteries	Voyage	HOME OK unfinished route resumes and waits for a deliberate turn
+138	Mysteries	Voyage	HOME OK late reader continues the same ordered markers after the saved turn
+138	Mysteries	Voyage	HOME OK continuations stay in the west shelf and withdrawing removes positions but keeps evidence
+138	Mysteries	Voyage	HOME OK no silent recording or restored markers after erasure
 139	Mysteries	Voyage	HOME OK silt plan from starboard
 139	Mysteries	Voyage	HOME OK silt second view
 140	Mysteries	Voyage	HOME OK choose silence without overwriting
@@ -483,6 +784,29 @@ ID	Category	Suite	Prefix
 147	Harbor activities	Voyage	HOME OK journal skin repeat
 148	Harbor activities	Voyage	HOME OK save five working pieces
 148	Harbor activities	Restore	HOME OK loft work and archive after restart
+148	Harbor activities	Voyage	HOME OK visitors see the current regatta without its private catalog
+148	Harbor activities	Lantern	HOME OK working regatta on the occupied pier
+148	Harbor activities	Lantern	HOME OK 27 regatta patterns clear the floats, shore and work pier
+148	Harbor activities	Lantern	HOME OK all three lights are unoccupied water for the swimmer
+148	Harbor activities	Lantern	HOME OK lanterns follow the moving ocean with active reflections
+148	Harbor activities	Lantern	HOME OK regatta heat retrieves all three lanterns
+148	Harbor activities	Lantern	HOME OK no residual reflections once withdrawn
+148	Harbor activities	Lantern	HOME OK lantern picture at the turn 0
+148	Harbor activities	Lantern	HOME OK lantern picture at the turn 1
+148	Harbor activities	Lantern	HOME OK lantern picture at the turn 2
+148	Harbor activities	Lantern	HOME OK gale on the lantern course
+148	Harbor activities	Lantern	HOME OK one lantern course after fitting residence 1
+148	Harbor activities	Lantern	HOME OK gale leaves the swim lane clear at residence 1
+148	Harbor activities	Lantern	HOME OK all 27 designs ride the storm at residence 1
+148	Harbor activities	Lantern	HOME OK one lantern course after fitting residence 2
+148	Harbor activities	Lantern	HOME OK gale leaves the swim lane clear at residence 2
+148	Harbor activities	Lantern	HOME OK all 27 designs ride the storm at residence 2
+148	Harbor activities	Lantern	HOME OK one lantern course after fitting residence 3
+148	Harbor activities	Lantern	HOME OK gale leaves the swim lane clear at residence 3
+148	Harbor activities	Lantern	HOME OK all 27 designs ride the storm at residence 3
+148	Harbor activities	Lantern	HOME OK one lantern course after fitting residence 4
+148	Harbor activities	Lantern	HOME OK gale leaves the swim lane clear at residence 4
+148	Harbor activities	Lantern	HOME OK all 27 designs ride the storm at residence 4
 149	Harbor activities	Voyage	HOME OK a new guest can claim an empty nook but not a second one
 149	Harbor activities	Voyage	HOME OK nook assignments follow their owners across reload and a different seat
 150	Harbor activities	Voyage	HOME OK wind pointer reads actual ocean
@@ -497,20 +821,30 @@ ID	Category	Suite	Prefix
 154	Crew games	Voyage	HOME OK revocation and duplicates
 155	Crew games	Voyage	HOME OK compose a lamp stroke and retain only personal replay
 155	Crew games	Voyage	HOME OK the last stroke break also fits the exposure budget
+155	Crew games	Voyage	HOME OK a willing diver can join a timed exposure
+155	Crew games	Voyage	HOME OK withdrawing portrait permission erases the stroke for this whole shot
+155	Crew games	Voyage	HOME OK a new exposure honors fresh portrait permission
+155	Crew games	Voyage	HOME OK a replacement cannot inherit a timed portrait invitation
 156	Crew games	Voyage	HOME OK dummy timed out without a reward
 156	Crew games	Voyage	HOME OK dummy repaired on host
 157	Crew games	Voyage	HOME OK only the author can withdraw a sealed bid before reveal
 157	Crew games	Voyage	HOME OK a departing sole builder cannot strand the other bidders
+157	Crew games	Voyage	HOME OK all three tied lots rotate across occupied chairs even with identical arrival order
 158	Crew games	Voyage	HOME OK withdrawal hands only the last sounding to the remaining seat and solo mate
 158	Crew games	Voyage	HOME OK dock after six legs
+159	Crew games	Voyage	HOME OK choosing a practice chart after the captain leaves cannot erase a saved course or its records
+159	Crew games	Voyage	HOME OK the original captain may still adopt a crew member's plan and start a new record
 159	Crew games	Voyage	HOME OK a second plan cannot replace a sealed entry
 159	Crew games	Voyage	HOME OK the captain chooses the guest plan
 159	Crew games	Voyage	HOME OK all six headings revealed at the dock
+159	Crew games	Voyage	HOME OK revising consent or withdrawing a secret plan cannot spend the crew's turn budget
 160	Crew games	Voyage	HOME OK no guests before solo proof
 160	Crew games	Voyage	HOME OK guest joins proved design
 160	Crew games	Voyage	HOME OK immediate hatch exit during cooldown
 161	Endless mode	Voyage	HOME OK two drill records, original load unchanged
 161	Endless mode	Voyage	HOME OK dropping practice cargo opens the vent
+162	Endless mode	Voyage	HOME OK the beacon is assembled on shore before launching
+162	Endless mode	Voyage	HOME OK the visible skiff and the host share the complete shore and sailing record
 162	Endless mode	Voyage	HOME OK collecting the letter doesn't skip rescue
 162	Endless mode	Voyage	HOME OK one correct approach per stage after reload
 163	Endless mode	Voyage	HOME OK complete and replay tool sequence 0
@@ -525,10 +859,22 @@ ID	Category	Suite	Prefix
 167	Endless mode	Voyage	HOME OK a missed live return breaks the charter
 168	Endless mode	Shipwright	HOME OK 24 new seabeds retain 48 of 48 launch island silhouettes
 168	Endless mode	Shipwright	HOME OK postcards reject wrong mode and unavailable account
+168	Endless mode	Voyage	HOME OK a photograph bay and a plain skiff lap are both playable
+168	Endless mode	Voyage	HOME OK ordinary practice preserves the previous bay after reload, a new photograph replaces it
+168	Endless mode	Voyage	HOME OK identical weather and gates cannot hide a different originating chart
 169	Endless mode	Voyage	HOME OK after a reload the two books retain the real profiles, approaches and shoreline interpretations
 169	Endless mode	Voyage	HOME OK a reader cannot overwrite a survey or erase a volume
 170	Endless mode	Voyage	HOME OK seven unique reroutes of all 720 courses retain cargo, layout and destination
 170	Endless mode	Voyage	HOME OK reroute preserves favorite mid-run
+170	Endless mode	Voyage	HOME OK file a four-crossing route in the disposable slot
+170	Endless mode	Voyage	HOME OK persistent voyage arrival
+170	Endless mode	Voyage	HOME OK last crossing restores profile, receipt and cash before staging
+170	Endless mode	Voyage	HOME OK last crossing restores profile, receipt and cash after staging
+170	Endless mode	Voyage	HOME OK resume the saved last crossing and file the original proof once
+170	Endless mode	Voyage	HOME OK favorite restores profile, receipt and cash before staging
+170	Endless mode	Voyage	HOME OK favorite restores profile, receipt and cash after staging
+170	Endless mode	Voyage	HOME OK retry pinning after a failed write
+170	Endless mode	Voyage	HOME OK favorite survives another reload with no unfinished chart
 171	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Porcelain Steps
 171	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Barnacle Court
 171	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Six Sisters
@@ -536,6 +882,10 @@ ID	Category	Suite	Prefix
 171	Expansion campaigns	Voyage	HOME OK trial through title controls 0
 171	Expansion campaigns	Voyage	HOME OK trial 3D view 0
 171	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 0
+171	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 0
+171	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 0
+171	Expansion campaigns	Districts	HOME OK stable district 0 page 1
+171	Expansion campaigns	Districts	HOME OK stable district 0 page 2
 172	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Anemone Windows
 172	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Ribbon Shoals
 172	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Listening Wall
@@ -543,6 +893,10 @@ ID	Category	Suite	Prefix
 172	Expansion campaigns	Voyage	HOME OK trial through title controls 1
 172	Expansion campaigns	Voyage	HOME OK trial 3D view 1
 172	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 1
+172	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 1
+172	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 1
+172	Expansion campaigns	Districts	HOME OK stable district 1 page 1
+172	Expansion campaigns	Districts	HOME OK stable district 1 page 2
 173	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Pinion Sound
 173	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Copper Rain
 173	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Leeward Sea
@@ -550,6 +904,10 @@ ID	Category	Suite	Prefix
 173	Expansion campaigns	Voyage	HOME OK trial through title controls 2
 173	Expansion campaigns	Voyage	HOME OK trial 3D view 2
 173	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 2
+173	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 2
+173	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 2
+173	Expansion campaigns	Districts	HOME OK stable district 2 page 1
+173	Expansion campaigns	Districts	HOME OK stable district 2 page 2
 174	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Brass Lock
 174	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Widows' Arcade
 174	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Inverted Quay
@@ -557,6 +915,10 @@ ID	Category	Suite	Prefix
 174	Expansion campaigns	Voyage	HOME OK trial through title controls 3
 174	Expansion campaigns	Voyage	HOME OK trial 3D view 3
 174	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 3
+174	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 3
+174	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 3
+174	Expansion campaigns	Districts	HOME OK stable district 3 page 1
+174	Expansion campaigns	Districts	HOME OK stable district 3 page 2
 175	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Amber Gill
 175	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Pulse Orchard
 175	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Indigo Throat
@@ -564,6 +926,10 @@ ID	Category	Suite	Prefix
 175	Expansion campaigns	Voyage	HOME OK trial through title controls 4
 175	Expansion campaigns	Voyage	HOME OK trial 3D view 4
 175	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 4
+175	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 4
+175	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 4
+175	Expansion campaigns	Districts	HOME OK stable district 4 page 1
+175	Expansion campaigns	Districts	HOME OK stable district 4 page 2
 176	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Lantern Grave
 176	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Drowned Mile
 176	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Glass Squall
@@ -571,6 +937,10 @@ ID	Category	Suite	Prefix
 176	Expansion campaigns	Voyage	HOME OK trial through title controls 5
 176	Expansion campaigns	Voyage	HOME OK trial 3D view 5
 176	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 5
+176	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 5
+176	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 5
+176	Expansion campaigns	Districts	HOME OK stable district 5 page 1
+176	Expansion campaigns	Districts	HOME OK stable district 5 page 2
 177	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Kelp Atrium
 177	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Blue Nursery
 177	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Low Tide Theater
@@ -578,6 +948,10 @@ ID	Category	Suite	Prefix
 177	Expansion campaigns	Voyage	HOME OK trial through title controls 6
 177	Expansion campaigns	Voyage	HOME OK trial 3D view 6
 177	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 6
+177	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 6
+177	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 6
+177	Expansion campaigns	Districts	HOME OK stable district 6 page 1
+177	Expansion campaigns	Districts	HOME OK stable district 6 page 2
 178	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Clockwork Hall
 178	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Ivory Stair
 178	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Two Keels
@@ -585,6 +959,10 @@ ID	Category	Suite	Prefix
 178	Expansion campaigns	Voyage	HOME OK trial through title controls 7
 178	Expansion campaigns	Voyage	HOME OK trial 3D view 7
 178	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 7
+178	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 7
+178	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 7
+178	Expansion campaigns	Districts	HOME OK stable district 7 page 1
+178	Expansion campaigns	Districts	HOME OK stable district 7 page 2
 179	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Green Room
 179	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Weather Window
 179	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Last Reel
@@ -592,6 +970,10 @@ ID	Category	Suite	Prefix
 179	Expansion campaigns	Voyage	HOME OK trial through title controls 8
 179	Expansion campaigns	Voyage	HOME OK trial 3D view 8
 179	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 8
+179	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 8
+179	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 8
+179	Expansion campaigns	Districts	HOME OK stable district 8 page 1
+179	Expansion campaigns	Districts	HOME OK stable district 8 page 2
 180	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Salt Viaduct
 180	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route The Midnight Loop
 180	Expansion campaigns	Voyage	HOME OK Both jobs, discovery and shortest route Platform Zero
@@ -599,3 +981,7 @@ ID	Category	Suite	Prefix
 180	Expansion campaigns	Voyage	HOME OK trial through title controls 9
 180	Expansion campaigns	Voyage	HOME OK trial 3D view 9
 180	Expansion campaigns	Voyage	HOME OK trial withdrawal restores shelf 9
+180	Expansion campaigns	Districts	HOME OK district shore matches actual waterline 9
+180	Expansion campaigns	Districts	HOME OK District water rendered with a valid shader 9
+180	Expansion campaigns	Districts	HOME OK stable district 9 page 1
+180	Expansion campaigns	Districts	HOME OK stable district 9 page 2

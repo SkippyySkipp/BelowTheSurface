@@ -7,6 +7,7 @@ public partial class HousingCheck
     void VerifyFerryCrew()
     {
         var s=new FarSound{seed=77821,galeSerial=9,revision=1,quay=new Vector3(12,1,2),teeth=new Vector3(-60,.3f,0)};
+        VerifyPilotContinuity(s);
         var owner=new BelowTheSurface.Inventory.HarborLog();
         var chart=owner.Atlas;
         var privateLog=owner.Sketch;
@@ -60,6 +61,59 @@ public partial class HousingCheck
             b.ferryPhase=4;b.ferryLoad=37;
             Check(b.FerryStage(s)==0&&b.CargoAction(s,10,now+40000,6)==null&&b.FerryAction(s,6),"Invalid load returns to empty shuttle");
         }
+    }
+
+    void VerifyPilotContinuity(FarSound s)
+    {
+        var track=new BelowTheSurface.Multiplayer.CoopSession.RingCrossings();
+        var first=new object();
+        var replacement=new object();
+        var chart=new PilotSketch{world=s.seed,heading=1,found=1};
+        bool Sample(object rider,float t,float d,bool onDeck=true)=>
+            track.Sample(2,rider,chart,s,s.Gap(0)+s.Sightline*d,onDeck,t);
+        Check(!Sample(first,1,-2) && !Sample(replacement,1.1f,2) && !Sample(replacement,1.15f,-2) &&
+            !Sample(replacement,2,2) && !Sample(replacement,2.1f,-2) && !Sample(replacement,2.2f,-1,false) &&
+            !Sample(replacement,2.3f,2) && chart.sailed==0,
+            "a replacement captain, a stale sample and an interrupted boarding cannot bridge the cut");
+        Check(!Sample(replacement,3,-2) && Sample(replacement,3.25f,2) && chart.sailed==1 &&
+            !Sample(replacement,3.3f,2),"an uninterrupted captain crosses and charts the pass once");
+        var foreign=new FarSound{seed=s.seed+1,teeth=s.teeth,quay=s.quay,galeSerial=s.galeSerial};
+        var eye=foreign.MarkEye(0);
+        Check(!chart.Copy(foreign,0,eye,(foreign.Keyhole(0)-eye).normalized) &&
+            chart.Sample(s,1,s.galeSerial) && !chart.Sample(foreign,2,s.galeSerial) &&
+            chart.InStorm(foreign)==0 && chart.Secured(s),"matching serials cannot mix sketches or secure another world's storm");
+        chart.safe=1;
+        bool loaded=chart.CargoAction(s,6,100000,148)!=null && chart.Arrive(s,113000,161) &&
+            chart.CargoAction(s,9,113000,161)!=null;
+        int freight=chart.ferryLoad;
+        chart=JsonUtility.FromJson<PilotSketch>(JsonUtility.ToJson(chart));
+        Check(loaded && chart.ResumeFerry(s,121000,2) && Mathf.Abs(chart.Course(s,2)-.5f)<.001f &&
+            !chart.ResumeFerry(s,121100,2.1f) && !chart.Arrive(s,121000,2) &&
+            !chart.FerryAction(s,10+freight%3) && chart.ferryLoad==freight && chart.ferryPhase==3,
+            "a new simulation epoch preserves the middle of a crossing and its unsigned load");
+        Check(!chart.Arrive(s,128999,1000) && chart.Arrive(s,129000,10) &&
+            chart.CargoAction(s,10+freight%3,129000,10)!=null &&
+            chart.CargoAction(s,10+freight%3,129000,10)==null && chart.Stamps==1,
+            "a clock leap cannot file early or double sign a restored manifest");
+        Check(chart.CargoAction(s,8,130000,11)!=null && chart.ResumeFerry(s,99000,15) &&
+            !chart.Arrive(s,99000,15) && chart.Arrive(s,111000,27),
+            "host wall clock rollback retains elapsed progress and finishes on the revised deadline");
+        var margins=new System.Collections.Generic.HashSet<string>();
+        bool ink=true;
+        for(int port=0;port<6;port++)for(int arc=0;arc<3;arc++)
+        {
+            var pages=new FieldAtlas{first=port,middle=(port+1)%6,last=(port+2)%6,bow=arc,second=arc+1,
+                world=s.seed,seam=true,witnessed=true,readings=10,depths=new[]{5,10,20,30,40,200,190,235,170,161}};
+            margins.Add(pages.Margin(false));
+            string next=pages.Margin(true);
+            string end=FieldAtlas.Ports[pages.last];
+            ink&=pages.Close(true);
+            pages=JsonUtility.FromJson<FieldAtlas>(JsonUtility.ToJson(pages));
+            var memo=pages.Afterword(s.seed);
+            ink&=memo!=null && memo.Contains(end) && memo.Contains("mark 3") &&
+                pages.Afterword(foreign.seed)==null && pages.Volume(false)?.Margin(true)==next;
+        }
+        Check(margins.Count==18 && ink,"six chart sites and three sweeps leave distinct notes and preserve real casts on return");
     }
 }
 #endif

@@ -43,6 +43,23 @@ namespace BelowTheSurface.Multiplayer
             var q=position-bank.throat;
             return q.x*q.x+q.z*q.z<9.7f*9.7f && q.y<=4 && q.y>=-FarSound.Span-.3f;
         }
+        internal static int AirStation(Vector3 relative,float rimDepth,float rating)
+        {
+            // Prefer the surface to a longer detour. A closer ledge below
+            // the suit warning line is never safe low-air guidance.
+            int nearest=-1;
+            float depth=rimDepth-relative.y;
+            float best=depth*depth;
+            for(int i=0;i<6;i++)
+            {
+                var valve=FarSound.Rest(i);
+                if(rimDepth-valve.y+7>rating)continue;
+                float gap=(relative-valve).sqrMagnitude;
+                if(gap>=best)continue;
+                nearest=i;best=gap;
+            }
+            return nearest;
+        }
         string PressureCall(TideVault v,HarborLog h,Transform eye)
         {
             var bank=v?.sound;
@@ -51,15 +68,17 @@ namespace BelowTheSurface.Multiplayer
             float depth=local.Profile.SeaLevel-eye.position.y;
             int first=0;
             while(first<6 && (h.sounding&(1<<first))!=0)first++;
-            int nearest=0;
-            for(int i=1;i<6;i++)
-                if(Mathf.Abs(q.y+FarSound.Drops[i])<Mathf.Abs(q.y+FarSound.Drops[nearest]))nearest=i;
+            float rim=local.Profile.SeaLevel-bank.throat.y;
             if(local.Profile.DepthLimit-depth<7)
                 return "Pressure limit   ·   Turn back   /   Hold Space in the centre for lift";
             if(local.Vitals.OxygenNormalized<=.35f)
-                return "Low air   ·   Nearest valve   "+Bearing(eye,bank.throat+FarSound.Rest(nearest))+"   ·   Space in centre to rise";
+            {
+                int nearest=AirStation(q,rim,local.Profile.DepthLimit);
+                return nearest<0?"Low air   ·   Rise to the surface with Space in the centre":
+                    $"Low air   ·   Valve {nearest+1}   "+SignalBearing(eye,bank.throat+FarSound.Rest(nearest))+"   ·   Space in centre to rise";
+            }
             if(h.sounding==127)return "Sun glass recovered   ·   Ascend in the centre with Space";
-            float aim=14+FarSound.Drops[first];
+            float aim=rim+FarSound.Drops[first];
             string goal=first==6?"Sun glass":"Ledge "+(first+1);
             if(aim+2>local.Profile.DepthLimit)return $"Turn around   ·   Next shelf {aim:0} m beyond rating   ·   Rise in centre";
             return $"{goal}   ·   {aim:0} m   /   "+Bearing(eye,bank.throat+FarSound.Rest(first))+"   ·   Space in centre to rise";

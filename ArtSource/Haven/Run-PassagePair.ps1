@@ -68,7 +68,7 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
     $log = Join-Path $Directory "pair$stamp-$Step.log"
     if (!$Process.WaitForExit(250000)) { throw "Passage $Step timed out" }
     if ($Process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR PASS $Step ") -or
-        (Select-String -LiteralPath $log -Quiet -Pattern '^PAIR (FAIL|TIMEOUT|DISCONNECTED|SETUP)|^Assertion failed|^(\w+\.)*\w*Exception:|error CS\d+')) {
+        (Select-String -LiteralPath $log -Quiet -Pattern '^PAIR (FAIL|TIMEOUT|DISCONNECTED|SETUP)|^Assertion failed|^Shader error|^CollisionMeshData|^(\w+\.)*\w*Exception:|error CS\d+')) {
         throw "Passage $Step failed. Check $log"
     }
     $required = switch ($Step) {
@@ -81,6 +81,20 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
             throw "Missing Signal room check $checkpoint during passage $Step. Check $log"
         }
         Write-Host "Signal room   $Step   $checkpoint"
+    }
+    if ($Step -eq 4) {
+        $observed=@(Select-String -LiteralPath $log -Pattern '^PAIR DOCK ' | ForEach-Object Line)
+        $sent=@(Select-String -LiteralPath "$work/pair$stamp-0.log" -Pattern '^PAIR DOCK ' | ForEach-Object Line)
+        if ($sent.Count -ne 1 -or $observed.Count -ne 1 -or $sent[0] -cne $observed[0]) {
+            throw "The visitor and captain disagree on the shared pier. Compare both PAIR DOCK entries."
+        }
+    }
+    if ($Step -in 4,5) {
+        $marker=if($Step -eq 4){'compass'}else{'offshore'}
+        if (!(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR REGATTA $Step $marker$")) {
+            throw "Missing lantern regatta checkpoint in $log"
+        }
+        Write-Host "Lantern regatta   $Step   $marker"
     }
     if ($Step -in 0,1) {
         $side = if ($Step -eq 0) { 'host' } else { 'guest' }
@@ -125,7 +139,9 @@ try {
     # host clock. No gameplay state is exchanged until normal LAN admission.
     $diver = Start-PassageEditor $other 1
     $firstLog = Join-Path $other "pair$stamp-1.log"
-    $until = (Get-Date).AddMinutes(4)
+    # Only compilation and first scene setup get this allowance. Once
+    # connected, the same passage and movement timeouts still apply.
+    $until = (Get-Date).AddMinutes(10)
     $ready = $false
     while (!$diver.HasExited -and (Get-Date) -lt $until) {
         if ((Test-Path -LiteralPath $firstLog) -and
@@ -137,7 +153,7 @@ try {
     }
     if (!$ready) { throw "The first guest editor did not finish preparing. Check $firstLog" }
     $captain = Start-PassageEditor $work 0
-    $until = (Get-Date).AddMinutes(4)
+    $until = (Get-Date).AddMinutes(10)
     while (!(Test-Path -LiteralPath $beacon) -and !$captain.HasExited -and (Get-Date) -lt $until) {
         Start-Sleep -Seconds 1
     }

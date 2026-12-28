@@ -83,7 +83,7 @@ function Invoke-UnchartedCheck([string]$Project,[string]$Name,[string]$Method,[s
     $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
     $ok=$task.ExitCode -eq 0 -and (Test-Path -LiteralPath $log) -and
         (Select-String -LiteralPath $log -Pattern $Success -Quiet) -and
-        !(Select-String -LiteralPath $log -Pattern 'error CS\d+|^Shader error|^HOME MISS|^FOUNDRY FAIL|^TITLE MISS|^Assertion failed|^Build Finished, Result: (Failed|Cancelled)|^Build failed|^(\w+\.)*\w*Exception:' -Quiet)
+        !(Select-String -LiteralPath $log -Pattern 'error CS\d+|^Shader error|^HOME MISS|^FOUNDRY FAIL|^TITLE MISS|^Assertion failed|^Pre-baked collision is disabled on |^Build Finished, Result: (Failed|Cancelled)|^Build failed|^(\w+\.)*\w*Exception:' -Quiet)
     $result=if($ok){'PASS'}else{'REVIEW'}
     "$($start.ToString('o'))`t$seconds`t$Name`t$($task.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
     if (!$ok) { throw "Review $log" }
@@ -123,6 +123,9 @@ if ($gameplay) {
     Invoke-UnchartedCheck $work 'Kitchen' 'HousingCheck.Run' '-settleEditor -vault -kitchenStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Porch' 'HousingCheck.Run' '-settleEditor -vault -porchStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Cleanup' 'HousingCheck.Run' '-settleEditor -vault -cleanupStudy -reefVoyage' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Night' 'HousingCheck.Run' '-settleEditor -vault -nightStudy -blockedShelf' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Districts' 'HousingCheck.Run' '-settleEditor -vault -regionStudy -allDistricts' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Lantern' 'HousingCheck.Run' '-settleEditor -vault -lanternStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Whirlpool' 'HousingCheck.Run' '-settleEditor -vault -whirlpoolStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Seasons' 'HousingCheck.Run' '-settleEditor -vault -seasonsStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Coral' 'HousingCheck.Run' '-settleEditor -vault -coralStudy' '^PETREL PASS issues 0'
@@ -191,15 +194,24 @@ if ($standalone) {
 }
 if ($visuals) {
     Invoke-UnchartedCheck $guest 'CollisionBuild' 'PlayerCollisionCheck.Build' '-quit' '^Build Finished, Result: Success'
-    $log=Join-Path $out 'CollisionPlayer.log'
+    $pier=[guid]::NewGuid().ToString("N")
     $start=[DateTime]::UtcNow
-    $test=Start-Process -FilePath "$guest/Builds/Collision/Check.exe" -ArgumentList ('-batchmode -nographics -logFile "{0}"' -f $log) -WindowStyle Hidden -PassThru
-    if (!$test.WaitForExit(120000)) { throw "Timed out waiting for the collision test. Check $log" }
-    $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
-    $ok=$test.ExitCode -eq 0 -and (Select-String -LiteralPath $log -Pattern '^COLLISION PASS 21' -Quiet) -and
-        !(Select-String -LiteralPath $log -Pattern 'CollisionMeshData|^Assertion failed|^(\w+\.)*\w*Exception:' -Quiet)
-    $result=if ($ok) {'PASS'} else {'REVIEW'}
-    "$($start.ToString('o'))`t$seconds`tCollisionPlayer`t$($test.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
-    if (!$ok) { throw "Review $log" }
+    foreach ($case in 'CollisionPlayer','PierRestore') {
+        $log=Join-Path $out "$case.log"
+        $read=$case -eq 'PierRestore'
+        $opts='-batchmode -nographics -pierTest {0} -logFile "{1}"' -f $pier,$log
+        if($read){$opts+=' -pierRestore'}
+        $test=Start-Process -FilePath "$guest/Builds/Collision/Check.exe" -ArgumentList $opts -WindowStyle Hidden -PassThru
+        if (!$test.WaitForExit(120000)) { throw "Timed out waiting for $case. Check $log" }
+        $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
+        $expected=if($read){@("^PIER LOAD $pier$")}else{@('^PIER INPUT confirm$',"^PIER SAVE $pier$",'^COLLISION PASS 21$','^PIER DISPLAY PASS 2$','^SITE PASS 24$')}
+        $ok=$test.ExitCode -eq 0 -and (Select-String -LiteralPath $log -Quiet -Pattern '^PIER BOOT$') -and
+            !(Select-String -LiteralPath $log -Pattern 'CollisionMeshData|^Assertion failed|^(\w+\.)*\w*Exception:' -Quiet)
+        foreach($marker in $expected){$ok=$ok -and (Select-String -LiteralPath $log -Quiet -Pattern $marker)}
+        $result=if($ok){'PASS'}else{'REVIEW'}
+        "$($start.ToString('o'))`t$seconds`t$case`t$($test.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
+        if (!$ok) { throw "Review $log" }
+        $start=[DateTime]::UtcNow
+    }
 }
 Write-Host "Complete. Review $results"

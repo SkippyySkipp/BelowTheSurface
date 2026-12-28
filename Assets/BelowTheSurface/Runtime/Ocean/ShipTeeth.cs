@@ -86,7 +86,7 @@ namespace BelowTheSurface.Ocean
         }
         internal bool Record(FarSound s,int n,Vector3 eye,Vector3 sight)
         {
-            if(!Allowed(n) || Through(s,eye,sight)!=n || Known(n))return false;
+            if((found!=0 || sailed!=0) && world!=s.seed || !Allowed(n) || Through(s,eye,sight)!=n || Known(n))return false;
             world=s.seed;
             found|=1<<n;
             heading=n+1;
@@ -94,7 +94,7 @@ namespace BelowTheSurface.Ocean
         }
         internal bool Copy(FarSound s,int n,Vector3 eye,Vector3 sight)
         {
-            if(!Known(n) || !OnRail(eye,s) || Vector3.Dot((s.Keyhole(n)-eye).normalized,sight)<.9983f)return false;
+            if(world!=s.seed || !Known(n) || !OnRail(eye,s) || Vector3.Dot((s.Keyhole(n)-eye).normalized,sight)<.9983f)return false;
             sketch=eye-s.Eyepiece;
             landmark=n;custom=true;leftPier=false;world=s.seed;
             return true;

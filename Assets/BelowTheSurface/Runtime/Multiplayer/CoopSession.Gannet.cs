@@ -11,6 +11,16 @@ namespace BelowTheSurface.Multiplayer
         // 0 find the valve, 1 release the pump, 2 recover a set-down load, 3 cleared.
         // The carrier is session-only. Losing the carrier restores the last valid pickup.
         int courier,support;
+        // Network IDs can be reused before the next mine tick. Only the
+        // actual connection that took a handle may carry or release it.
+        Peer pumpCarrier,pumpHelper;
+        bool HoldsPump(Peer who,bool helping)
+        {
+            int id=helping?support:courier;
+            return id!=0 && who!=null && who==(helping?pumpHelper:pumpCarrier) &&
+                peers.TryGetValue(id,out var current) && current==who && who.Harbor.arrived &&
+                who.Harbor.card.id==id && (helping?who.Harbor.card.supportsPump:who.Harbor.card.carryingPump);
+        }
         bool Grasp(Diver helper,Diver carrier,bool take)
         {
             if(helper==carrier || !HandsFreeForPump(helper) || !HandsFreeForPump(carrier) ||
@@ -24,29 +34,33 @@ namespace BelowTheSurface.Multiplayer
         }
         void Unbrace()
         {
-            if(support!=0 && peers.TryGetValue(support,out var buddy))
+            if(pumpHelper is Peer buddy)
             {
                 buddy.Harbor.card.supportsPump=false;
                 if(buddy.Diver?.Motor)buddy.Diver.Motor.HaulingRam=buddy.Diver.Motor.BracedRam=false;
                 if(buddy.Diver?.Visuals)buddy.Diver.Visuals.SupportPump(null);
             }
-            if(courier!=0 && peers.TryGetValue(courier,out var carrier) && carrier.Diver?.Motor)
-                carrier.Diver.Motor.BracedRam=false;
-            support=0;
+            if(pumpCarrier?.Diver?.Motor)pumpCarrier.Diver.Motor.BracedRam=false;
+            support=0;pumpHelper=null;
             nextHarbor=0;
         }
         float mineAttempt;
         MineSet cut;
 
-        void ClearMine()
+        void ReleasePump()
         {
             Unbrace();
-            if(courier!=0 && peers.TryGetValue(courier,out var holder))
+            if(pumpCarrier is Peer holder)
             {
                 holder.Harbor.card.carryingPump=false;
                 if(holder.Diver?.Motor)holder.Diver.Motor.HaulingRam=false;
             }
-            courier=0;
+            courier=0;pumpCarrier=null;
+        }
+
+        void ClearMine()
+        {
+            ReleasePump();
             if(local?.Motor)local.Motor.HaulingRam=local.Motor.BracedRam=false;
             if(local?.Visuals)local.Visuals.SupportPump(null);
             if(local?.Visuals)local.Visuals.HoldPump(false);
@@ -57,7 +71,8 @@ namespace BelowTheSurface.Multiplayer
         static bool HandsFreeForPump(Diver d)=>Diving(d) && !d.Motor.Pulling && !d.Motor.Hooked &&
             !d.Motor.Carrying && !d.Motor.Carried && !d.Motor.Struggling && !d.Profile.AtHarbor &&
             !d.Motor.InGuardianAttack && !d.Profile.VacuumInHand && !d.Profile.UsingVacuum &&
-            !d.Motor.Seating && !d.Motor.LifeVest && d.Inventory.SelectedSlot is not {IsEmpty:false};
+            !d.Motor.Seating && !d.Motor.LifeVest && !d.Motor.RaftSeat && !d.Health.Critical &&
+            !d.Profile.OverLimit && d.Inventory.SelectedSlot is not {IsEmpty:false};
 
         void SaveCut()
         {
@@ -73,10 +88,10 @@ namespace BelowTheSurface.Multiplayer
 
         void DropPump(GannetCut mine,Peer carrier,bool delivered)
         {
+            if(!HoldsPump(carrier,false) || mine==null || Wreck?.gannet!=mine)return;
             var d=carrier.Diver;
             var h=d.Profile.Harbor;
             var p=d.Motor.View.position-mine.crossing;
-            Unbrace();
             bool filed=mine.stage>=3;
             if(!filed && delivered && HandsFreeForPump(d) && h.haul.Count<6 && peers.TryGetValue(1,out var captain))
             {
@@ -111,9 +126,7 @@ namespace BelowTheSurface.Multiplayer
                 mine.drop=p;
                 mine.stage=2;
             }
-            carrier.Harbor.card.carryingPump=false;
-            d.Motor.HaulingRam=false;
-            courier=0;
+            ReleasePump();
             if(filed)nextHarbor=0;
             else {mine.revision++;SaveCut();}
         }
@@ -129,7 +142,8 @@ namespace BelowTheSurface.Multiplayer
         void WorkMine(int id,Peer peer,CoopInput input)
         {
             var mine=Wreck?.gannet;
-            if(mine==null || mine.revision<=0 || input.revision!=mine.revision || !peer.Harbor.arrived ||
+            if(school.Replica || !peers.TryGetValue(id,out var sender) || sender!=peer || peer.Harbor.card.id!=id ||
+                mine==null || mine.revision<=0 || input.revision!=mine.revision || !peer.Harbor.arrived ||
                 Time.unscaledTime<peer.NextDiveAction)return;
             var d=peer.Diver;
             if(courier==id && input.slot==4)
@@ -137,16 +151,16 @@ namespace BelowTheSurface.Multiplayer
                 DropPump(mine,peer,false);
                 return;
             }
-            if(support==id && input.slot==6)
+            if(support==id && input.slot==6 && HoldsPump(peer,true))
             {
                 Unbrace();
                 mine.revision++;
                 return;
             }
             if(courier!=0 && input.slot==5 && support==0 && peers.TryGetValue(courier,out var lead) &&
-                !Linked(peer.Harbor.card) && Grasp(d,lead.Diver,true))
+                HoldsPump(lead,false) && !Linked(peer.Harbor.card) && Grasp(d,lead.Diver,true))
             {
-                support=id;
+                support=id;pumpHelper=peer;
                 peer.Harbor.card.supportsPump=true;
                 d.Motor.HaulingRam=d.Motor.BracedRam=lead.Diver.Motor.BracedRam=true;
                 mine.revision++;
@@ -163,7 +177,7 @@ namespace BelowTheSurface.Multiplayer
             else
             {
                 if(!HandsFreeForPump(d) || d.Profile.Harbor.haul.Count>=6)return;
-                courier=id;
+                courier=id;pumpCarrier=peer;
                 peer.Harbor.card.carryingPump=true;
                 d.Motor.HaulingRam=true;
                 Tell(id,"Carry the ram through either blue exit. Interact to set it down.",null);
@@ -258,17 +272,17 @@ namespace BelowTheSurface.Multiplayer
             if(!(v.gannet is {revision:>0} mine))return;
             if(host && courier!=0)
             {
-                if(!peers.TryGetValue(courier,out var carrier))
+                if(!peers.TryGetValue(courier,out var carrier) || !HoldsPump(carrier,false))
                 {
-                    Unbrace();
-                    courier=0;
+                    ReleasePump();
                     mine.revision++;
                     SaveCut();
                 }
                 else
                 {
                     var d=carrier.Diver;
-                    if(support!=0 && (!peers.TryGetValue(support,out var buddy) || !Grasp(buddy.Diver,d,false)))
+                    if(support!=0 && (!peers.TryGetValue(support,out var buddy) || !HoldsPump(buddy,true) ||
+                        !Grasp(buddy.Diver,d,false)))
                     {
                         Unbrace();
                         mine.revision++;

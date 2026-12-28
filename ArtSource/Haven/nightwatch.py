@@ -99,16 +99,11 @@ def tendril():
     tube([p-Z*size[i][0]*.72 for i,p in enumerate(path)],[r[0]*.18 for r in size],7,8)
 
 def wick():
-    # Inverted cage on the other boat, free-floating flame on the phantom tower.
-    rim(-.131,.113,.041,9)
-    rim(-.094,.084,.19,15)
-    rim(.092,.118,.038,7)
-    ring(Z*.015,.103,.006,7,20)
-    for j in range(6):
-        p=P(cos(j*tau/6),sin(j*tau/6))*.093
-        tube([p-Z*.092,p+Z*.096],.007,11,8)
-    tube([P(0,0,.11),Z*.132,Z*.18],[.106,.096,.032],9,23,True)
-    orb(Z*.176,.024,7,11)
+    # The tower and the upside-down ship carry the pier light on a stepped shoe.
+    from veranda import lantern
+    rim(-.151,.079,.03,11)
+    rim(-.138,.086,.017,7)
+    lantern(Z*.022,.47)
 
 def build_nightwatch():
     if os.getenv('BTS_VAULT_OUT'):kit.out=Path(os.environ['BTS_VAULT_OUT'])

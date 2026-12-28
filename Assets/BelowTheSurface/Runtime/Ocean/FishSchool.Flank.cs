@@ -31,11 +31,13 @@ namespace BelowTheSurface.Ocean
             return strength*(habit==1?flank*(1.17f*Mathf.Sin(beat))+forward*(.771f*Mathf.Cos(beat)-.94f):
                 Vector3.ProjectOnPlane(-toEye.normalized,Vector3.up)*1.667f+flank*(.42f*Mathf.Sin(beat)));
         }
+        static bool Recent(FishingProfile source,float age)=>source && source.isActiveAndEnabled &&
+            !source.AtHarbor && age>=0 && age<24;
         static void Remember(Fish f,float time,ref Vector3 at,ref Vector3 heading)
         {
             if(!f.wary)return;
             float age=time-f.surprised;
-            if(age>24 || f.reroll || !Wild(f) || f.wary.AtHarbor){f.wary=null;return;}
+            if(!Recent(f.wary,age) || f.reroll || !Wild(f)){f.wary=null;return;}
             if(f.dazed>time || f.returning)return;
             var observer=f.wary.transform;
             var offset=Dodge(Temper(f.shoalSlot),age,f.wary.OpticOn && f.wary.Optic>0,observer.position-at,observer.forward);
@@ -64,13 +66,22 @@ namespace BelowTheSurface.Ocean
             return Wild(f) && f.dazed<=Time.time && f.body.gameObject.activeSelf &&
                 Lead(f.body.position,f.body.forward,f.length,eye.position,eye.forward);
         }
+        internal static string Recognition(int temper,FishingProfile p,FishingProfile source,float age)
+        {
+            if(!p || p.AtHarbor || p.Learning || temper==0)return null;
+            if(Recent(source,age))
+            {
+                if(p!=source)return temper==1?"Circling another net":"Watching another lamp";
+                return temper==1?"Circling your net":"Shy of the lamp";
+            }
+            return temper==1?"Hook turn":"Lamp shy";
+        }
         internal string Habit(int index,FishingProfile p)
         {
+            if(!netTrials || (uint)index>=school.Count)return null;
             var f=school[index];
-            if(!netTrials || !p || p.Learning || !Wild(f) || Temper(index)==0)return null;
-            if(f.wary==p && Time.time-f.surprised<24)
-                return Temper(index)==1?"Circling your net":"Shy of the lamp";
-            return Temper(index)==1?"Hook turn":"Lamp shy";
+            if(!Wild(f))return null;
+            return Recognition(Temper(index),p,f.reroll?null:f.wary,Time.time-f.surprised);
         }
     }
 }

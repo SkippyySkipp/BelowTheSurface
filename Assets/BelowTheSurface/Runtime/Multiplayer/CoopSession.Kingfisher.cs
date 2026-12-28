@@ -15,7 +15,7 @@ namespace BelowTheSurface.Multiplayer
             Transform bogie,fragile,wander,span;
             readonly Transform[] posts=new Transform[5];
             readonly Inkwash[] pack=new Inkwash[3];
-            int braced=-1;
+            int braced=-1,glassRoute,glassBay,glassPillars;
             Mesh shield;
             Material pane;
 
@@ -60,7 +60,7 @@ namespace BelowTheSurface.Multiplayer
                 if(design==2)
                 {
                     var middle=lineData.Cable(i,.5f)-at;
-                    Tower(NewPart("Fairlead",section,middle+Vector3.forward*1.594f),3+i);
+                    Tower(NewPart("Fairlead",section,lineData.Fairlead(i)-at),3+i);
                     if(!headless)FoundryPart("TernGuide",section,middle);
                 }
                 if(headless)return;
@@ -98,6 +98,7 @@ namespace BelowTheSurface.Multiplayer
             }
             void Enclose(FulmarLine g)
             {
+                glassRoute=g.route;glassBay=g.bay;glassPillars=g.pillars;
                 span=NewPart("Glass Mile",origin,g.Aisle-at);
                 Block(span,new Vector3(0,-.102f,0),new Vector3(36,.204f,2.612f));
                 Block(span,new Vector3(0,2.657f,0),new Vector3(36,.165f,2.531f));
@@ -143,6 +144,10 @@ namespace BelowTheSurface.Multiplayer
             internal void Show(FulmarLine g,float range,float time)
             {
                 for(int j=0;j<2;j++)Cable(g,j);
+                // A rollback or later join can replace the proof at the
+                // same canyon anchor. Retire its old dry floor synchronously.
+                if(span && (!g.open || glassRoute!=g.route || glassBay!=g.bay || glassPillars!=g.pillars))
+                    RemoveGlass();
                 if(g.open && !span)Enclose(g);
                 if(headless)return;
                 for(int j=0;j<3;j++)flags[j].gameObject.SetActive(g.Surveyed(j));
@@ -182,11 +187,17 @@ namespace BelowTheSurface.Multiplayer
                     pack[i].Swim(q,new Vector3(20.634f*Mathf.Cos(a),2.58f*Mathf.Cos(3*a+i),-1.294f*Mathf.Sin(a)),time+.629f*i);
                 }
             }
-            internal void Remove()
+            void RemoveGlass()
             {
-                foreach(var fish in pack)fish?.Remove();
+                for(int i=0;i<pack.Length;i++){pack[i]?.Remove();pack[i]=null;}
                 if(shield)Destroy(shield);
                 if(pane)Destroy(pane);
+                if(span)RemoveWatchPart(span);
+                shield=null;pane=null;span=wander=null;
+            }
+            internal void Remove()
+            {
+                RemoveGlass();
                 RemoveWatchPart(origin);
             }
         }

@@ -85,6 +85,66 @@ namespace BelowTheSurface.Multiplayer
 
         // The unlit bollard on the original landing survives every pier upgrade.
         // Only the chosen mechanism is public. The sea clock drives it on each peer.
+        // Reuse the winning basin recipe at sea. The floats launch from under
+        // the edge of the pier and return under it before another heat starts.
+        sealed class LanternCourse
+        {
+            internal static readonly int Area=Shader.PropertyToID("_BTS_Regatta");
+            static readonly int Glints=Shader.PropertyToID("_BTS_RegattaLight");
+            readonly Transform root;
+            readonly Transform[] floats=new Transform[3];
+            readonly Vector4[] lights=new Vector4[3];
+            internal LanternCourse(Transform landing)
+            {
+                root=NewPart("Lantern regatta",landing,Vector3.zero);
+                for(int i=0;i<floats.Length;i++)
+                {
+                    floats[i]=FoundryPart("SwallowFloat",root,Vector3.zero);
+                    floats[i].localScale=Vector3.one*.83f;
+                }
+            }
+
+            internal static Vector3 Lane(int key,float phase,int i)
+            {
+                float leg=Mathf.Clamp01((phase-.16f)/.65f);
+                var lane=SaltLoft.Glow(leg,key%3,key/3%3,key/9,i);
+                float release=Mathf.SmoothStep(0,1,phase/.16f);
+                // The broad veranda ends at -11.64 m and the work deck starts
+                // at -18.38 m. Launch parallel to the approach between them.
+                float x=Mathf.Lerp(5.49f+(i-1)*1.44f,5.49f+lane.z*4.18f,release);
+                float z=Mathf.Lerp(-10.62f,-15.01f-lane.x*2.97f,release);
+                return new Vector3(x,0,z);
+            }
+
+            internal void Hide()
+            {
+                if(root.gameObject.activeSelf)root.gameObject.SetActive(false);
+            }
+
+            internal void Read(int key,float time)=>Show(key,time,Mathf.PingPong(time/(13+key/9),1));
+
+            internal void Show(int key,float time,float phase)
+            {
+                var settings=OceanRenderer.Active.Settings;
+                if(phase<.012f){Hide();return;}
+                if(!root.gameObject.activeSelf)root.gameObject.SetActive(true);
+                var centre=root.TransformPoint(5.49f,0,-15.01f);
+                for(int i=0;i<floats.Length;i++)
+                {
+                    Vector3 p=root.TransformPoint(Lane(key,phase,i));
+                    var swell=OceanWaveMath.Sample(settings,p,time);
+                    p.y=swell.height-.048f;
+                    float spin=phase*360*(1+key%3)*(i==1?-1:1)+120*i;
+                    floats[i].SetPositionAndRotation(p,Quaternion.FromToRotation(Vector3.up,swell.normal)*
+                        root.rotation*Quaternion.Euler(0,spin,0));
+                    lights[i]=new Vector4(p.x,p.z,Mathf.SmoothStep(0,1,(phase-.067f)/.05f),
+                        Mathf.SmoothStep(0,1,(phase-.68f)/.14f));
+                }
+                Shader.SetGlobalVectorArray(Glints,lights);
+                Shader.SetGlobalVector(Area,new Vector4(centre.x,centre.z,key%3+1,1));
+            }
+        }
+
         sealed class PierSwallow
         {
             public readonly Transform pin,ratchet,bird;
@@ -395,7 +455,7 @@ namespace BelowTheSurface.Multiplayer
                             pieces[i].localPosition=SaltLoft.Glow(retrieved?0:elapsed,a,b,c,i);
                             pieces[i].localRotation=Quaternion.Euler(0,(a+1)*elapsed*306,0);
                         }
-                        return "Fins "+(a+1)+"   ·   Delay "+b+"   ·   Flow "+(c+1)+(retrieved?"   ·   All aboard":elapsed>=1?"   ·   Space to retrieve":"");
+                        return (a==0?"Moon fins":a==1?"Compass fins":"Sun fins")+"   ·   Delay "+b+"   ·   Flow "+(c+1)+(retrieved?"   ·   All aboard":elapsed>=1?"   ·   Space to retrieve":"");
                     case 7:
                         light.color=b==0?new Color(1,.671f,.316f):b==1?new Color(.336f,.826f,1):new Color(1,.392f,.39f);
                         for(int i=0;i<3;i++)pieces[i].localPosition=new Vector3((i-1)*.772f,(i==1?.451f:.184f)+(i==a?.08f+.067f*Mathf.Sin((c+1)*t):0),0);

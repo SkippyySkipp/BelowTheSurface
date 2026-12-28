@@ -27,7 +27,8 @@ namespace BelowTheSurface.Multiplayer
             if(!run.counted && run.Current(ms))
             {
                 foreach(var visitor in peers.Values)
-                    if(CanVisit(visitor.Diver))pressure+=run.Force(visitor.Diver.Motor.View.position-plot.bed,ms);
+                    if(visitor.Harbor.arrived && !visitor.Diver.Health.IsDead && CanVisit(visitor.Diver))
+                        pressure+=run.Force(visitor.Diver.Motor.View.position-plot.bed,ms);
             }
             if(!run.Step(pressure,ms) && !grew)return;
             plot.revision++;
@@ -37,12 +38,20 @@ namespace BelowTheSurface.Multiplayer
         {
             var run=plot.run;
             if(run==null || run.offspring==0 || !CanVisit(d))return -1;
-            for(int j=0;j<run.offspring;j++)
+            int best=-1;
+            float score=-1;
+            var view=d.Motor.View;
+            for(int j=0;j<run.offspring && j<3;j++)
             {
                 var point=plot.bed+run.Kin(j,d.Profile.SeaLevel-plot.bed.y,TideClock);
-                if(Aimed(d.Motor.View,point,4.72f,.981f))return j;
+                var ray=point-view.position;
+                if(!Aimed(view,point,4.72f,.981f) || school.Obstructed(view,ray*.92f))continue;
+                // Overlapping siblings should not let an already sketched
+                // silhouette mask the one still missing from the journal.
+                float quality=Vector3.Dot(view.forward,ray.normalized)+((run.notes&(1<<j))==0?1:0);
+                if(quality>score){score=quality;best=j;}
             }
-            return -1;
+            return best;
         }
         void ReserveOrder(int id,Peer peer,DivePlot plot,CoopInput request)
         {
@@ -80,11 +89,17 @@ namespace BelowTheSurface.Multiplayer
                 if(FieldFocus(d,plot)!=0)return;
                 if(op==65)
                 {
-                    var kept=captain.Harbor.kept.Find(x=>x.fish.exhibitId==n);
-                    if(!SilverRun.Fry(kept) || request.identity!=kept.fish.specimenId || !Resolve(kept.species) ||
-                        !run.Release(captain.Harbor,n,captain.Expedition.voyages,MarineLog.Zone(depth-1)))return;
+                    var kept=captain.Harbor.kept?.Find(x=>x?.fish.exhibitId==n);
+                    if(!SilverRun.Fry(kept) || request.identity!=kept.fish.specimenId || !Resolve(kept.species))return;
+                    if(!captain.ReleaseFry(plot,n,request.identity,depth,out note))
+                    {
+                        if(note!=null)Tell(id,note);
+                        return;
+                    }
                     peer.Harbor.card.tankRevision++;
-                    note="Released. Look west after two more voyages.";
+                    nextHarbor=0;
+                    Tell(id,note);
+                    return;
                 }
                 else
                 {

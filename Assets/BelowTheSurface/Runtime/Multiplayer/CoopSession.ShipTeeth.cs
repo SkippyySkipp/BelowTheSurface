@@ -7,7 +7,26 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        readonly Dictionary<int,(Vector3 pos,float at)> pilotCrossings=new();
+        // A seat number can be reused between two world ticks. Never join
+        // opposite sides of the arch across a departure, chart or pilot swap.
+        internal sealed class RingCrossings
+        {
+            readonly Dictionary<int,(object rider,PilotSketch sheet,int cut,int seed,Vector3 pos,float at)> last=new();
+            internal void Clear()=>last.Clear();
+            internal bool Sample(int seat,object rider,PilotSketch sheet,FarSound site,Vector3 point,bool aboard,float now)
+            {
+                if(!aboard || rider==null || sheet==null || site==null || sheet.world!=site.seed ||
+                    sheet.heading is <1 or >2 || !float.IsFinite(point.sqrMagnitude) || !float.IsFinite(now))
+                {last.Remove(seat);return false;}
+                int cut=sheet.heading-1;
+                bool valid=last.TryGetValue(seat,out var prev) && prev.rider==rider && prev.sheet==sheet &&
+                    prev.seed==site.seed && prev.cut==cut && now>=prev.at && now-prev.at<=.61f;
+                if(valid && sheet.Cross(site,cut,prev.pos,point,true)){last.Remove(seat);return true;}
+                last[seat]=(rider,sheet,cut,site.seed,point,now);
+                return false;
+            }
+        }
+        readonly RingCrossings pilotCrossings=new();
         Transform lookout,strait;
         Vector3 archAt;
         float archCheck;
@@ -29,7 +48,8 @@ namespace BelowTheSurface.Multiplayer
                 archCheck=Time.time+51;
                 if(site.FindTeeth(v,OceanRenderer.Active,Conflict)){site.revision++;SaveCut();}
             }
-            if(site.teeth==default)return;
+            if(site.teeth==default){pilotCrossings.Clear();return;}
+            if(!school.Replica)AdvancePacket(site,PhaseOfFront());
             if(archAt!=site.teeth || Offing(site.teeth)>238*238)
             {
                 if(strait)ClearTeeth();
@@ -76,13 +96,8 @@ namespace BelowTheSurface.Multiplayer
                     s.leftPier=true;s.revision++;d.Profile.SaveHarbor();nextHarbor=0;
                 }
                 bool aboard=d.Motor.Aboard && !d.Profile.AtHarbor && !d.Health.IsDead && p.Harbor.arrived;
-                bool stepped=pilotCrossings.TryGetValue(entry.Key,out var prev);
-                if(!aboard || s==null || s.heading==0){if(stepped)pilotCrossings.Remove(entry.Key);continue;}
-                var point=d.Body.position;
-                pilotCrossings[entry.Key]=(point,Time.time);
-                if(!stepped || Time.time-prev.at>.61f)continue;
-                int cut=s.heading-1;
-                if(!s.Cross(site,cut,prev.pos,point,true))continue;
+                int cut=(s?.heading??0)-1;
+                if(!pilotCrossings.Sample(entry.Key,d,s,site,d.Body.position,aboard,Time.time))continue;
                 if(cut==0 && s.safe==0){d.Profile.Harbor.Pin(13);d.Profile.Harbor.quayRevision++;}
                 s.revision++;d.Profile.SaveHarbor();nextHarbor=0;
                 Tell(entry.Key,PilotSketch.Passes[cut]+" charted. "+(cut==0?"Two calls ahead. Ferry above, skate below.":"Two clear routes."));

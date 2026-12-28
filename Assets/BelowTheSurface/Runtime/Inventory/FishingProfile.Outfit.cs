@@ -89,7 +89,11 @@ namespace BelowTheSurface.Inventory
             if(ms<=0 || !float.IsFinite(at.sqrMagnitude) || n<0 || n>(op==107 && Rule!=0?8:2))return false;
             if(op==103)
                 return Launch(n,world,at,ms,OceanRenderer.Active?OceanRenderer.Active.FloorSeed:world,null);
-            if(seed!=world || !testing || ms<released)return false;
+            if(seed!=world || !testing)return false;
+            // A saved survey may come back on an earlier clock. A recall
+            // pays nothing and must remain possible before any other step.
+            if(op==109 && n==0){testing=false;inTransit=0;return true;}
+            if(ms<released)return false;
             if(shoal && op is >=105 and <=108)return false;
             if(op==104 && n==0 && !revealed && Mathf.Abs(at.y-origin.y)<=4.35f && (at-origin).sqrMagnitude<65*65)
             {
@@ -120,7 +124,6 @@ namespace BelowTheSurface.Inventory
                 if(MetSchool)schools|=1<<((Rule-1)*9+Habitat);
                 sent=Math.Min(99999,sent+1);testing=false;return true;
             }
-            if(op==109 && n==0){testing=false;return true;}
             return false;
         }
     }

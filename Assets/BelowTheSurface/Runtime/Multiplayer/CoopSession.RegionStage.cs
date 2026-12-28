@@ -83,8 +83,9 @@ namespace BelowTheSurface.Multiplayer
                     {
                         var p=Place(i);shoals[shoalCount++]=new Vector2(p.x,p.z);
                     }
-                    Bed();
                     Neighbourhood(run);
+                    Bed();
+                    if(Floating)BakeBanks();
                     Assemble(run);
                     source=goal=look=Place(cell=run.regionCell);
                     actor.localPosition=goal;
@@ -108,11 +109,39 @@ namespace BelowTheSurface.Multiplayer
                         float dx=shoals[i].x-x,dz=shoals[i].y-z;
                         y-=.47f*Mathf.SmoothStep(0,1,1-(dx*dx*.36f+dz*dz*.8f));
                     }
-                    return y-.076f*fall*fall;
+                    // Keep a continuous sloping shoulder below the outer stones.
+                    // The steeper drop starts behind them, beyond the swim lane.
+                    float shelf=Mathf.Max(0,fall-3.36f);
+                    return y-.064f*fall-.061f*shelf*shelf;
+                }
+                // Stamp a short contact shadow into the existing occlusion channel.
+                // Exclude the party, floating animals and all removable pickups.
+                readonly System.Collections.Generic.List<Vector4> shadePads=new(96);
+                void GroundShade(Color32[] paint,int count,float pitch)
+                {
+                    foreach(var pad in shadePads)
+                    {
+                        int left=Mathf.Max(0,Mathf.FloorToInt((pad.x-pad.z)/pitch)+count/2);
+                        int right=Mathf.Min(count,Mathf.CeilToInt((pad.x+pad.z)/pitch)+count/2);
+                        int lower=Mathf.Max(0,Mathf.FloorToInt((pad.y-pad.w)/pitch)+count/2);
+                        int upper=Mathf.Min(count,Mathf.CeilToInt((pad.y+pad.w)/pitch)+count/2);
+                        for(int z=lower;z<=upper;z++)
+                        for(int x=left;x<=right;x++)
+                        {
+                            float dx=((x-count/2)*pitch-pad.x)/pad.z;
+                            float dz=((z-count/2)*pitch-pad.y)/pad.w;
+                            float contact=Mathf.Clamp01(1-dx*dx-dz*dz);
+                            int k=z*(count+1)+x;
+                            byte shade=(byte)Mathf.Min(paint[k].r,255-93*contact*contact);
+                            paint[k]=new Color32(shade,shade,shade,255);
+                        }
+                    }
+                    shadePads.Clear();
                 }
                 void Bed()
                 {
-                    const int count=144;
+                    const int count=192;
+                    const float pitch=35.28f/count;
                     var vertices=new Vector3[(count+1)*(count+1)];
                     var uv=new Vector2[vertices.Length];
                     var blend=new Vector2[vertices.Length];
@@ -121,7 +150,7 @@ namespace BelowTheSurface.Multiplayer
                     for(int j=0,n=0;j<=count;j++)
                     for(int i=0;i<=count;i++,n++)
                     {
-                        float x=(i-count/2)*.245f,z=(j-count/2)*.245f;
+                        float x=(i-count/2)*pitch,z=(j-count/2)*pitch;
                         var p=new Vector3(x,0,z);
                         p.y=Floor(p);
                         vertices[n]=p;
@@ -135,6 +164,7 @@ namespace BelowTheSurface.Multiplayer
                         indices[k]=n;indices[k+1]=a;indices[k+2]=n+1;
                         indices[k+3]=n+1;indices[k+4]=a;indices[k+5]=a+1;
                     }
+                    GroundShade(colors,count,pitch);
                     terrain=new Mesh{name="Intertidal bars",vertices=vertices,uv=uv,uv2=blend,
                         uv3=new Vector2[vertices.Length],colors32=colors,triangles=indices};
                     terrain.RecalculateNormals();terrain.RecalculateTangents();terrain.RecalculateBounds();
@@ -142,7 +172,9 @@ namespace BelowTheSurface.Multiplayer
                     var bed=NewPart("Seabed",root,Vector3.zero);
                     bed.gameObject.AddComponent<MeshFilter>().sharedMesh=terrain;
                     bed.gameObject.AddComponent<MeshRenderer>().sharedMaterial=Resources.Load<Material>("Haven/Saltglass");
-                    TintStudy(bed,60);
+                    var tint=new MaterialPropertyBlock();
+                    tint.SetVector("_Petrel",new Vector4(1,pack,site,60));
+                    SaltglassFinish.Apply(bed.GetComponent<MeshRenderer>(),tint);
                     // SlackWater uses local XY as its wave coordinates. A
                     // radial skirt lets the far water fade into the backdrop.
                     const int sides=64;
@@ -176,6 +208,8 @@ namespace BelowTheSurface.Multiplayer
                     var localBase=root.InverseTransformPoint(new Vector3(bounds.center.x,bounds.min.y,bounds.center.z));
                     p.y=Floor(p)+p.y-sunk;
                     model.localPosition=p-(localBase-model.localPosition)*scale;
+                    if(!Floating && finish!=0 && id is "HarpStone" or "CinchWall" or "HarpFlutes" or "NacreFan" or "CormorantKelp")
+                        shadePads.Add(new Vector4(p.x,p.z,.29f+bounds.extents.x*scale,.29f+bounds.extents.z*scale));
                     if(finish!=0)TintStudy(model,finish);
                     return model;
                 }
@@ -329,7 +363,7 @@ namespace BelowTheSurface.Multiplayer
                     look=Vector3.Lerp(look,p,dt==0?1:1-Mathf.Exp(-13*dt));
                     float sight=pack switch {0=>.27f,1 or 2 or 4=>0,6 or 8=>.77f,_=>.56f};
                     var focus=look+Vector3.up*(actor.localPosition.y+sight);
-                    var offset=Quaternion.Euler(0,turn,0)*new Vector3(-3.23f,4.33f,-5.52f)*(1-.33f*zoom);
+                    var offset=Quaternion.Euler(0,turn,0)*new Vector3(-3.23f,4.33f,-5.52f)*Mathf.Lerp(pack is 2 or 5?1.32f:1.16f,.67f,zoom);
                     camera.transform.position=root.TransformPoint(focus+offset);
                     camera.transform.LookAt(root.TransformPoint(focus));
                     ClearSight(focus+offset,focus);
@@ -349,6 +383,7 @@ namespace BelowTheSurface.Multiplayer
                     if(terrain)Destroy(terrain);
                     if(waterMesh)Destroy(waterMesh);
                     if(pool)Destroy(pool);
+                    if(shallows)Destroy(shallows);
                 }
             }
         }

@@ -1111,7 +1111,7 @@ namespace BelowTheSurface.Multiplayer
                                 live?(mark==b.vote?"Your vote":"Vote"):b.reopen>TideClock?"Wait":"Propose",
                                 ()=>TeamInput(live?12:11,mark,ticket),enabled:available && (live?mark!=b.vote:b.reopen<=TideClock));
                         }
-                        foreach(var mate in berths.Values.OrderBy(x=>x.seat))
+                        foreach(var mate in berths.Values.Where(x=>x.pollSerial==ticket).OrderBy(x=>x.seat))
                             Line(mate.name,mate.readyToSail?"At the pier or aboard":"Away from the pier",live?Courses[mate.vote]:null);
                         break;
                     }
@@ -2118,7 +2118,8 @@ namespace BelowTheSurface.Multiplayer
                             }
                             if(number==8)
                             {
-                                Line("Swim log",file.EvidenceLine(salt,0),"Turn back",()=>Study(104),enabled:here && file.recording && file.swim.Count>=4);
+                                Line("Swim log",file.EvidenceLine(salt,0),"Turn back",()=>Study(104),enabled:here && file.recording && file.swim?.Count>=4);
+                                Line("Withdraw the route","Erase the markers and stop recording. Keep filed evidence.","Erase & close",()=>Study(101,1));
                                 break;
                             }
                             if(number==3){Line("The reply",file.EvidenceLine(salt,0));break;}
@@ -2559,8 +2560,10 @@ namespace BelowTheSurface.Multiplayer
                                     fieldBook.witnessed?"Bind":"Join",()=>ActionAt(fieldBook.witnessed?14:13),enabled:wall && (!fieldBook.seam || fieldBook.witnessed));
                                 if(fieldBook.seam)Line("Old shore   ·   "+FieldAtlas.Beds[fieldBook.plate],fieldBook.witnessed?"Confirmed on site.":"An unmarked contour continues beyond the fold.");
                             }
-                            if(fieldBook.readings>=5)Line(ChartAuthor+"’s margin   ·   "+FieldAtlas.Beds[fieldBook.Layer(0)],FieldAtlas.Margins[fieldBook.first]);
-                            if(fieldBook.readings==10)Line(ChartAuthor+"’s return note",FieldAtlas.Margins[fieldBook.middle]);
+                            if(fieldBook.readings<5 && wreck!=null && fieldBook.Afterword(wreck.seed) is string lastNote)
+                                Line(ChartAuthor+"’s note from the last voyage",lastNote);
+                            if(fieldBook.readings>=5)Line(ChartAuthor+"’s margin   ·   "+FieldAtlas.Beds[fieldBook.Layer(0)],fieldBook.Margin(false));
+                            if(fieldBook.readings==10)Line(ChartAuthor+"’s return note",fieldBook.Margin(true));
                             if(fieldBook.Started)Line("Discard draft","Keep every finished line. Unbound pages will be lost.",
                                 tearAt==fieldBook.revision?"Confirm":"Remove",()=>{if(tearAt==fieldBook.revision)ActionAt(15);else{tearAt=fieldBook.revision;FillLedger();}});
                             var pilot=h.Sketch;

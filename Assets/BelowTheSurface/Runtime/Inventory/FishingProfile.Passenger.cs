@@ -5,7 +5,9 @@ namespace BelowTheSurface.Inventory
     [Serializable] internal sealed class PassengerLog
     {
         public int revision,kind,level,angle,inspected,reunited;
-        internal bool Riding=>kind is >=1 and <=4;
+        // An invalid saved notch has no position on the inspection wheel.
+        // Let the next real catch replace it without awarding a study.
+        internal bool Riding=>kind is >=1 and <=4 && angle is >=2 and <=10;
         internal static string Name(int k)=>k switch
         {
             1=>"Paprika ribbon",2=>"Peacock ribbon",3=>"Glass ribbon",4=>"Orchid ribbon",_=>"Empty mesh"
@@ -22,7 +24,7 @@ namespace BelowTheSurface.Inventory
         }
         internal bool Accept(int face,int choice)
         {
-            if(!Riding || choice is <0 or >1 || face!=angle || angle is <2 or >10)return false;
+            if(!Riding || choice is <0 or >1 || face!=angle)return false;
             int bit=1<<(kind-1);
             inspected|=bit;
             if(choice==1)reunited|=bit;

@@ -19,6 +19,22 @@ namespace BelowTheSurface.Ocean
         internal static long Clock=>DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         internal Vector3 Anchor(int i)=>at+new Vector3((i-1)*18,4-i*2.29f,-4.82f);
         internal Vector3 Gauge(int i)=>Anchor(i)+new Vector3(0,-1.169f,-.567f);
+        internal Vector3 Fairlead(int i)=>Vector3.Lerp(Anchor(i),Anchor(i+1),.5f)+Vector3.back*3.816f;
+        internal bool ConstructionBlocked(int op,int n,Vector3 feet,Vector3 eye)
+        {
+            if(op==38)
+            {
+                var rel=feet-Aisle;
+                return Mathf.Abs(rel.x)<19 && Mathf.Abs(rel.z)<2.17f && rel.y<4 && eye.y>Aisle.y-4;
+            }
+            // Only a switchback adds a solid fairlead. Its submerged column
+            // reaches 58 m down, well below the upper pulley and handle.
+            if(op!=29 || n is not (1 or 3))return false;
+            var tower=Fairlead(n/2);
+            var p=feet-tower;
+            return Mathf.Abs(p.x)<2.23f && Mathf.Abs(p.z)<2.23f &&
+                p.y<.65f && eye.y>tower.y-58.8f;
+        }
         internal Vector3 Office=>Gauge(0);
         internal Vector3 Aisle=>at+new Vector3(0,-2.771f,route==0?5.67f:.871f);
         internal bool Surveyed(int i)=>(marks&(1<<i))!=0;

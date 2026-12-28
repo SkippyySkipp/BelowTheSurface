@@ -41,7 +41,7 @@ namespace BelowTheSurface.Multiplayer
             _=>"WASD or 1–4 moves   ·   Space or 5 uses the tool   ·   6 opens the log"
         };
         internal string RegionStatus=>RegionMap.Name+"   ·   "+(practice?"Practice":regionReverse?"Return":"District "+(regionPage+1)+" / 3")+
-            (InField?"   ·   "+regionTurns+" turns":"   ·   "+RegionProgress+" / 12 logged");
+            (InField?"   ·   "+regionTurns+(regionTurns==1?" turn":" turns"):"   ·   "+RegionProgress+" / 12 logged");
         internal int RegionProgress=>Inventory.HarborLog.Bits(regionBook&0x3def);
         internal string RegionGuide=>regionView switch
         {

@@ -255,10 +255,39 @@ public partial class HousingCheck
             TackleBook.WakeDrift(3,.1f)==-.1f,"fifteen independent hull studies, no second wake catch");
     }
 
+    void CheckPostcardReplay()
+    {
+        const int port=83614;
+        var h=new HarborLog();
+        bool Lap(int plate)
+        {
+            var book=h.Offing;
+            var run=new SidePass(7,book.VoyageSeed(7,port,plate),0);
+            var tape=new StringBuilder("0"+plate.ToString("D6",System.Globalization.CultureInfo.InvariantCulture));
+            while(!run.home && !run.lost && run.ticks<360)
+            {
+                float error=run.Gate(run.leg)-run.x;
+                int turn=Mathf.Abs(error)<.039f?1:error>0?2:0;
+                if(!run.Move(turn))return false;
+                tape.Append((char)('0'+turn));
+            }
+            return run.home && book.Save(h,7,port,tape.ToString());
+        }
+        Check(Lap(168243) && Lap(0),"a photograph bay and a plain skiff lap are both playable");
+        h.offing=JsonUtility.FromJson<OffingBook>(JsonUtility.ToJson(h.Offing));
+        var log=h.Offing;
+        Check(log.wins==2 && log.Origin(h,4,out int plate) && plate==168243 &&
+            log.LongOrder(h,port,4,log.revision,null,out _) && log.passage.dusk &&
+            log.LongOrder(h,port,12,log.revision,null,out _) && Lap(319187) &&
+            log.Origin(h,4,out plate) && plate==319187,
+            "ordinary practice preserves the previous bay after reload, a new photograph replaces it");
+    }
+
     void VerifyLongVoyageCrew()
     {
         BoundVolumeRoundTrip();
         VerifyTackleLaws();
+        CheckPostcardReplay();
         var photo=new SidePass(5,170,0);
         photo.x=photo.Gate(0);
         Check(!photo.Ready && photo.ApproachCue.StartsWith("Steady "),"a centred skiff counts down to the shutter window");
@@ -314,6 +343,10 @@ public partial class HousingCheck
             Send(8),"a long voyage records its own result without changing practice, career or guest books");
         Restore();
         Check(book.ActivePassage==null && book.Pinned,"a completed trip reloads without a phantom active chart");
+        int origin=book.keptPassage.source;
+        book.keptPassage.source=1;
+        Check(!book.Pinned,"identical weather and gates cannot hide a different originating chart");
+        book.keptPassage.source=origin;
         // JsonUtility represents an absent nested class this way on some
         // platforms. Exercise the same state in plain .NET fixtures.
         book.passage??=new LongVoyage();

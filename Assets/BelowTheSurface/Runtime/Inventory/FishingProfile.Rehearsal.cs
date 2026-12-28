@@ -21,7 +21,7 @@ namespace BelowTheSurface.Inventory
         internal int SiteBit=>1<<cover;
         internal int CourseBit=>1<<(cover*3+decoy);
         internal bool Ready=>(observed&5)==5 || (feeding&avoids)!=0;
-        internal bool CanChoose(int where)=>(observed&5)==5 || (feeding&avoids&1<<where)!=0;
+        internal bool CanChoose(int where)=>(uint)where<3 && ((observed&5)==5 || (feeding&avoids&1<<where)!=0);
         internal int Result(int kind)
         {
             if(decoy==2)return cover==Home(kind)?1:0;
@@ -144,7 +144,8 @@ namespace BelowTheSurface.Inventory
         public int site,kind,trip;
         public bool fieldTested;
         public string species;
-        internal Rehearsal Find(Exhibit entry)=>entry==null?null:records?.Find(x=>x.tag==entry.fish.specimenId);
+        internal Rehearsal Find(Exhibit entry)=>entry==null || string.IsNullOrEmpty(entry.fish.specimenId)?
+            null:records?.Find(x=>x?.tag==entry.fish.specimenId);
         internal bool Conduct(Exhibit e,string tag,int op,int param,int revision,long ms)
         {
             if(e==null || e.replica || string.IsNullOrEmpty(tag) || e.fish.specimenId!=tag || e.fish.origin!=3)return false;
@@ -154,20 +155,24 @@ namespace BelowTheSurface.Inventory
             if(prior==null)(records??=new List<Rehearsal>()).Add(run);
             return true;
         }
-        internal void Return(Exhibit e,int voyage)
+        internal bool Return(Exhibit e,int voyage)
         {
+            if(e==null || e.replica || e.fish.origin!=3 || e.aquarium is <1 or >3 || voyage<0)return false;
             var run=Find(e);
-            if(run==null)return;
-            if(run.Ready && run.site>0 && !run.Pending)
+            // A practice pass can be left open by closing the study window.
+            // Do not discard it, or silently credit a different saved site.
+            if(run?.Pending==true || run!=null && run.site!=0 && !run.CanChoose(run.site-1))return false;
+            if(run?.site>0)
             {
                 site=run.site;kind=e.aquarium;species=e.species;trip=voyage;
                 fieldTested=(run.feeding&run.avoids&1<<(run.site-1))!=0;
             }
-            records.Remove(run);
+            if(run!=null)records.Remove(run);
+            return true;
         }
         internal string Telemetry(int voyage)
         {
-            if(site==0)return "No transmitter in the water";
+            if(site is <1 or >3 || kind is <1 or >3 || trip<0)return "No transmitter in the water";
             if(voyage<=trip)return "Return after a voyage for the next reading.";
             if(!fieldTested)return site==1+Rehearsal.Home(kind)?
                 "Fast turns at bait depth. Independent strikes detected.":"Staying close to cover. No confirmed strikes yet.";

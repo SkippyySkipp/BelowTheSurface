@@ -5,9 +5,24 @@ Main at d492e9116cbe354117bc9d53663580280f0ddd0b, even with fetched origin/main.
 
 [Complete brief and per-ID acceptance steps](Design/OneMoreDive/BelowTheSurface_180_Features.txt). Earlier player trading proposals are retired. IDs are stable. Each row records the local result and the remaining work. No row implies a Steam test.
 
-## Current playtest · Living ocean
+## Current playtest · Lantern regatta and the night watch
 
-**Four of 18 lists have had a deeper local pass since ea8fafd.** Diving and discovery, Tools and salvage, Homes and harbor and Living ocean contain 33 of the 179 active IDs. The other 14 lists still need a comparable review. Story voice is a separate workstream. There are 35 generated lines in this build and 44 with text only. All 179 IDs have local implementations and none has finished full release approval.
+The project has a local implementation for each of the 179 active ideas. The 18 categories have all received another local pass since ea8fafd. The work ranges from fixing one route to testing an entire fleet. No update has full release approval. The [per-feature list](Design/OneMoreDive/REMAINING.md) separates remaining playtests from working behavior.
+
+| Place | What to try |
+|---|---|
+| [Loft](Design/OneMoreDive/Review/RegattaCompass.png) | Test the three lanterns in the basin. Retrieve and save them, then go out onto the veranda at dusk. A guest can see the active pattern and keep a separate collection. |
+| [Offshore](Design/OneMoreDive/Review/NightWatchKey.png) | The misleading beacon stands on its own rocks. Watch for the reflection after it goes dark. The ship with the inverted light sinks far enough to cover its own rigging. |
+| [Lantern Keepers](Design/OneMoreDive/Review/KeepersShoals.png) and [Above the Storm](Design/OneMoreDive/Review/CopperRain.png) | Use V on the crossing to see the new camera framing, shallow water, wave edges and grounded structures. |
+| Pressure and recovery | Test the moving bell, a Pelican docking or a tow with another pilot. Reopen a flooded railway grille with a completed ticket after an interruption. |
+| Crew and wildlife | Withdraw permission during a portrait. Try a second diver’s prediction in Two-Reef Experiment. Return a rehearsing animal or a nursery founder and check the collection on rejoin. |
+| Repeat voyages | Retry an interrupted charter, make a favorite from a completed crossing and take an ordinary practice lap after saving a postcard. |
+
+[Controls for the new routes](Design/OneMoreDive/PLAYTEST.md) · [Local evidence and open tests](Design/OneMoreDive/VALIDATION.md)
+
+## Earlier playtest · Living ocean
+
+**At this point four of 18 lists had received a deeper local pass since ea8fafd.** Diving and discovery, Tools and salvage, Homes and harbor and Living ocean contain 33 of the 179 active IDs. The other 14 lists still need a comparable review. Story voice is a separate workstream. There are 35 generated lines in this build and 44 with text only. All 179 IDs have local implementations and none has finished full release approval.
 
 | Try together | What should happen |
 |---|---|
@@ -126,7 +141,7 @@ A dive → B tools → C harbor → D ocean → E horror → F crew → G destin
 | 13 | E | Parasitic Creatures | Local prototype | Salt louse on sleeve, 6 s warning, 4-unit drain limit, host-timed self and buddy grip. Tested interrupted grip and solo clearance. Inspect glove contact in Steam. |
 | 14 | D | The Red Tide | Local prototype | Red plankton, surface stain, nine seconds of notice, bypass direction, stamped shoal and catch price. Test natural placement, roaming fish and remote sale. |
 | 15 | E | Sudden Silence | Local prototype | Timed mix envelope with a safety timeout. Isolated mixer restored effects and voice settings. Verify in-headset loudness with live crew. |
-| 16 | E | False Lighthouse | Local prototype | Offshore false light with a contradictory water glint and a discovery on approach. Clock and appearance tested, verify sightlines on all hulls. |
+| 16 | E | False Lighthouse | Local prototype | Offshore false light with a contradictory water glint and a discovery on approach. The tower stands on a rocky foundation. Local deck tests on all 18 playable hulls covered the pulse and its reflection. Repeat in live fog. |
 | 17 | F | Diver Basketball | Local prototype | Timed sport on the pier. Throw trajectory, tray, practice fish and duplicate scoring checked. Networked presentation needs a real guest. |
 | 18 | F | Buddy Swimming | Local prototype | Consent, expiry, voluntary release, parallel and opposing motion checked locally. Verify under packet loss. |
 | 19 | F | Rock Paper Scissors | Local prototype | Secret choices, locked throws, ties and release tested on simulated peers. Check animated scissor pose on both clients. |
@@ -163,7 +178,7 @@ A dive → B tools → C harbor → D ocean → E horror → F crew → G destin
 | 50 | E | Something Attached | Local prototype | Starboard limpet, bubbles, moving legs and manual release. Inspected placement on Tidefin. Test grip, access and sound on larger hulls. |
 | 51 | E | The Breathing Cave | Local prototype | Two exits, ribs, slow contraction, evacuation bearing and a camera to recover. Sphere probes pass during contraction. Verify with multiple live bodies and low air. |
 | 52 | E | Helmet Hallucinations | Local prototype | Local air-scaled pulse and sound. Reduced effects and suppression for critical states. Threshold tests passed. Needs a real recovery and headset check. |
-| 53 | E | The Doppelgänger Boat | Local prototype | Remote hull and livery copied without interactive components. Inverted lantern and retreat. Packet and skiff checks, additional fleet and live crew checks outstanding. |
+| 53 | E | The Doppelgänger Boat | Local prototype | Remote hull and livery copied without interactive components. Inverted lantern and retreat. All 18 playable hulls passed the local descent check. Repeat with a live crew in changing weather. |
 | 54 | E | The Collector | Local prototype | Mason crab takes only an ordinary surveyed part explicitly set down via K. Same reserved rack ticket, 30 s grace and 96 s return. Capacity, grade, nest recovery and duplicate interaction tested. |
 | 55 | E | The Watching Reef | Local prototype | After recovering the camera, the headlamp opens three sets of seven linked pupil puzzles. The team can share a pattern while each diver keeps a personal record. Check the fourth pupil at different screen sizes and lighting settings. |
 | 56 | E | The Last Photograph | Local prototype | Recover 08 by the Gannet ore cart, 12 at the Petrel safe and 17 in Morrow Cut. J → Clues orders the pictures and K → Uncharted Waters gives a lead. Verify the sequence and individual ownership on two Steam accounts. |
@@ -258,7 +273,7 @@ A dive → B tools → C harbor → D ocean → E horror → F crew → G destin
 | 145 | 17 | Build A Working Scale Harbor | Local prototype | Working model harbor with three hulls, wind, tide and a movable breakwater. Pilot a three-lantern crossing or review a collision. Borrow another puzzle and compare the best local crossing. Test further with a second account. |
 | 146 | 17 | The Traveling Exhibition | Local prototype | Keep the indoor display, take the outdoor radio helm to one pier or tour all three. Redesign between landings. Nine souvenirs and three strings of honor lights. Exercised all 27 layouts, tow, steering, return, exhibit choices and the rendered stops. |
 | 147 | 17 | Paint With A Living Palette | Local prototype | Twelve-digit lining recipe from three journal species. Nine skin motifs, three pigments and scaled thread texture. Unowned and malformed codes refused. Testing on a second account remains. |
-| 148 | 17 | The Island Regatta Of Lanterns | Local prototype | Three drift lights on closed course, fin and current control, retrieval and saved pattern. Check reflections from the balcony later. |
+| 148 | 17 | The Island Regatta Of Lanterns | Local prototype | The saved basin recipe launches three Saltglass lanterns beside the veranda. Moon, compass or sun fins shape the reflected light at the turn. All 27 patterns return to the dock. Repeat in storm conditions from each residence. |
 | 149 | 17 | A Home For The Crew | Local prototype | Six nook recipes, local welcome puzzle, visit-specific invitation and protected archival action. Tested archive, reconnect with real guests pending. |
 | 150 | 17 | The Cabinet Of Impossible Repairs | Local prototype | Wind, wave, nine engaging configurations among 27 combinations, turning gears and a bird. The pier display follows live wind and waves. Check storm and late-join views. |
 | 151 | 18 | A Course In A Bottle | Local prototype | Prove and deliver a sealed four-stamp recipe. Invalid recipes and shortcuts refused. Independent guest delivered a rising letter while the captain took a different route at the same wreck. Test skewed clocks. |

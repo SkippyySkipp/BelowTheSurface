@@ -85,7 +85,7 @@ namespace BelowTheSurface.Inventory
         // instance on load or replication. Real charts start at root one.
         internal LongVoyage ActivePassage=>passage?.root==0?null:passage;
         internal bool Pinned=>lastPassage is {Valid:true,stage:4} last && keptPassage is {Valid:true,stage:4} pin &&
-            pin.root==last.root && pin.branches==last.branches && pin.opening==last.opening && pin.law==last.law &&
+            pin.source==last.source && pin.root==last.root && pin.branches==last.branches && pin.opening==last.opening && pin.law==last.law &&
             pin.Seal==last.Seal && pin.hold==last.hold && pin.bearings==last.bearings && pin.dusk==last.dusk;
 
         // Retain the shape of the source in three left/centre/right marks.
@@ -202,6 +202,26 @@ namespace BelowTheSurface.Inventory
                 }
             }
             revision++;return true;
+        }
+    }
+
+    public sealed partial class FishingProfile
+    {
+        internal bool FileVoyage(int place,int action,int revision,string proof,out string report)
+        {
+            report=null;
+            if(FixedMarket || OnlineCargo!=null || OnlineGearPurchase!=null)return false;
+            var h=Harbor;
+            var book=h.Offing;
+            // Only the active chart changes in place. Finishing and pinning
+            // replace references, so keep the original completed charts.
+            var before=(book.passage?.Snapshot(),book.lastPassage,book.keptPassage,
+                book.revision,book.passages,book.passageBest,book.passageStarts);
+            if(!book.LongOrder(h,place,action,revision,proof,out report))return false;
+            if(CommitVoyage(()=>(book.passage,book.lastPassage,book.keptPassage,book.revision,
+                book.passages,book.passageBest,book.passageStarts)=before))return true;
+            report=LogUnwritten;
+            return false;
         }
     }
 }

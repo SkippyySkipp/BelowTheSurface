@@ -19,6 +19,7 @@ namespace BelowTheSurface.Multiplayer
             public Channel test;
             public QuayTour exhibition;
             internal bool OnCircuit=>exhibition is {dock:>0};
+            [NonSerialized] internal Berth keeper;
             [NonSerialized] internal bool brake;
             [NonSerialized] internal float nudge,bias,rolling,course,angle;
             [NonSerialized] internal int keys;
@@ -52,15 +53,18 @@ namespace BelowTheSurface.Multiplayer
         void ToggleLaunch(Berth b,bool launch)
         {
             b.pilot=launch;
-            if(launch)launches[b.id]=new Launch{id=b.id,point=Dock(b),yaw=b.heading+110,heartbeat=Time.unscaledTime};
+            if(launch)launches[b.id]=new Launch{id=b.id,keeper=b,point=Dock(b),yaw=b.heading+110,heartbeat=Time.unscaledTime};
             else launches.Remove(b.id);
             nextHarbor=0;
         }
+        bool OwnsLaunch(int id,Berth card,Launch launch)=>launch!=null && id==launch.id && card!=null &&
+            launch.keeper==card && card.id==id && card.pilot && peers.TryGetValue(id,out var skipper) &&
+            skipper.Harbor.arrived && skipper.Harbor.card==card;
         void DriveLaunch(int id,Berth b,CoopInput input)
         {
-            if(!b.pilot || !launches.TryGetValue(id,out var l) ||
-                !float.IsFinite(input.x+input.z+input.vertical))return;
+            if(!launches.TryGetValue(id,out var l) || !OwnsLaunch(id,b,l))return;
             if(input.releaseCarry){ToggleLaunch(b,false);return;}
+            if(!float.IsFinite(input.x+input.z+input.vertical))return;
             l.brake=(input.specimen&32)!=0 && !Race;
             if(l.OnCircuit)
             {
@@ -98,7 +102,8 @@ namespace BelowTheSurface.Multiplayer
                 var b=p.Harbor.card;
                 if(!b.pilot || !launches.TryGetValue(pair.Key,out var l))continue;
                 float quiet=Time.unscaledTime-l.heartbeat;
-                if(quiet>6 || p.Diver.Health.IsDead || p.Diver.Motor.IsSwimming ||
+                if(!OwnsLaunch(pair.Key,b,l) || quiet>6 || p.Diver.Health.IsDead || p.Diver.Motor.IsSwimming ||
+                    p.TransferStage!=0 || PairStationBusy(p.Diver.Motor) ||
                     (l.OnCircuit?!CircuitCrew(b,p,l.exhibition):!OnShore(b,p.Diver.Body.position)))
                 {ToggleLaunch(b,false);continue;}
                 float dt=Mathf.Min(Time.deltaTime,.1f);
@@ -114,7 +119,12 @@ namespace BelowTheSurface.Multiplayer
                 if(l.test?.course==3)top=2.62f;
                 if(l.test?.course==5)top=l.test.RelayLimit(top);
                 if(l.test?.course==2 && l.test.drogue)top=Mathf.Min(3.77f,top);
-                if(quiet>.5f)l.brake=false;
+                if(quiet>.5f)
+                {
+                    // Drop queued movement without retriggering held switches.
+                    l.brake=false;
+                    if(l.test!=null){l.test.rush=0;l.test.armed=false;}
+                }
                 l.speed=Mathf.MoveTowards(l.speed,quiet>.5f || l.brake?0:top*Mathf.Max(-.5f,l.throttle),3.5f*dt);
                 var heading=Quaternion.Euler(0,l.yaw,0)*Vector3.forward;
                 var q=l.point+heading*(l.speed*dt);
@@ -176,17 +186,20 @@ namespace BelowTheSurface.Multiplayer
             ship.SetPositionAndRotation(Vector3.Lerp(ship.position,pos,blend),Quaternion.Slerp(ship.rotation,turn,blend));
             DrawTrial(b,l,ship);
         }
+        int lastPilotButtons;
         void PilotKeys(Keyboard kb,bool end)
         {
-            bool pressed=kb!=null && (kb.eKey.wasPressedThisFrame || kb.qKey.wasPressedThisFrame || kb.rKey.wasPressedThisFrame ||
-                kb.gKey.wasPressedThisFrame || kb.hKey.wasPressedThisFrame);
-            if(!pressed && !end && controlTime>Time.unscaledTime)return;
+            // Transmit both edges immediately. Two short Q taps otherwise
+            // look like a single held switch at the 10 Hz steering cadence.
+            bool focused=kb!=null && Application.isFocused && !end;
+            int buttons=focused?(kb.gKey.isPressed?1:0)+(kb.hKey.isPressed?2:0)+(kb.eKey.isPressed?4:0)+
+                (kb.qKey.isPressed?8:0)+(kb.rKey.isPressed?16:0)+(kb.bKey.isPressed?32:0):0;
+            if(!end && buttons==lastPilotButtons && controlTime>Time.unscaledTime)return;
+            lastPilotButtons=buttons;
             controlTime=Time.unscaledTime+.1f;
-            var input=new CoopInput{type="harbor",slot=15,releaseCarry=end};
-            if(kb!=null && Application.isFocused && !end)
+            var input=new CoopInput{type="harbor",slot=15,releaseCarry=end,specimen=buttons};
+            if(focused)
             {
-                input.specimen=(kb.gKey.isPressed?1:0)+(kb.hKey.isPressed?2:0);
-                input.specimen+=(kb.eKey.isPressed?4:0)+(kb.qKey.isPressed?8:0)+(kb.rKey.isPressed?16:0)+(kb.bKey.isPressed?32:0);
                 input.aquarium=(kb.eKey.isPressed?1:0)-(kb.qKey.isPressed?1:0);
                 input.x=kb.dKey.ReadValue()-kb.aKey.ReadValue();
                 input.z=kb.wKey.ReadValue()-kb.sKey.ReadValue();
@@ -197,6 +210,7 @@ namespace BelowTheSurface.Multiplayer
         }
         void DisplayHelm()
         {
+            TrimTrials();
             var b=OwnBerth;
             var active=b!=null && b.pilot?launches.GetValueOrDefault(b.id):null;
             var ship=active?.OnCircuit==true?CircuitDeck(b.id):b!=null && homesArt.TryGetValue(b.id,out var a)?a.ship:null;
@@ -279,6 +293,7 @@ namespace BelowTheSurface.Multiplayer
             if(!piloting)return;
             FinishWake();
             piloting=false;
+            lastPilotButtons=0;controlTime=0;
             if(helmCamera)Destroy(helmCamera.gameObject);
             if(monitor){monitor.Release();Destroy(monitor);}
             screen?.RemoveFromHierarchy();

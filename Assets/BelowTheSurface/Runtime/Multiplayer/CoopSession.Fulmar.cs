@@ -25,7 +25,12 @@ namespace BelowTheSurface.Multiplayer
                 var place=site.Locate(vault,OceanRenderer.Active,Busy,46,22,13,-6.262f,14.5f);
                 if(place!=default){site.gorge=new FulmarLine{at=place,revision=1};site.revision++;SaveCut();}
             }
-            if(site.gorge is not {revision:>0} canyon)return;
+            if(site.gorge is not {revision:>0} canyon)
+            {
+                funicular?.Remove();
+                funicular=null;
+                return;
+            }
             float distance=Offing(canyon.at);
             if(funicular!=null && (funicular.at!=canyon.at || distance>172*172))
             {funicular.Remove();funicular=null;}
@@ -66,9 +71,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 foreach(var p in peers.Values)
                 {
-                    var rel=p.Diver.Body.position-line.Aisle;
-                    if(op==38 && Mathf.Abs(rel.x)<19 && Mathf.Abs(rel.z)<2.17f && rel.y is >-4 and <4 ||
-                       op==29 && n is >=0 and <4 && (p.Diver.Body.position-line.Anchor(n/2)-new Vector3(9,-1.14f,-3.816f)).sqrMagnitude<7.5f)
+                    if(p.Diver!=null && line.ConstructionBlocked(op,n,p.Diver.Body.position,p.Diver.Motor.View.position))
                     {Tell(id,"Have the crew clear the building site.");return;}
                 }
             }

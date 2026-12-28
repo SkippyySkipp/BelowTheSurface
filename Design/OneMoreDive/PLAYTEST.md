@@ -11,6 +11,20 @@ Use the same revision on both machines. Keep a backup of an older voyage before 
 
 [Route planner](Review/FirstOuting.png) · [Solstice in lantern light](Review/SeaTrial.png)
 
+## A night at the lodge
+
+- **The lantern regatta** starts in **K → Visits & decor → Loft → Lantern regatta**. Press **1** for moon, compass or sun fins, **2** for the stagger and **3** for the current. Press **Space** to run the basin. At the far end, press **Space** to recover the three lights and **E** to save.
+- Walk onto the front veranda. Face the water and look down beside the approach to the work pier. Each heat leaves the landing, draws a figure in the reflections at the far turn, then comes home. The show repeats while you stay nearby. Let a guest watch, then change the recipe. The guest should see the new pattern and keep their own collection.
+- [Watch the compass from the pier](Review/RegattaCompass.png) and [check the spacing from the rail](Review/RegattaRail.png). At sea, watch for the [false lighthouse](Review/NightWatchKey.png). The beacon fades before its reflection. An approaching second ship has an inverted lamp. Its tallest rigging should disappear below the waves before the copy vanishes.
+
+## More routes to try with a crew
+
+- **Two-Reef Experiment** lets each visitor choose independently. During the first 4.8 seconds, aim to the left or right of the moving cuttlefish and press Interact to pick west or east. Late visitors can still watch. Compare your guesses with its choice.
+- **Brine railway** lets you reopen a closed grille. With both punches on your register, interact with the platform clock. An interruption should never require another payout.
+- **Pelican** opens from **M** aboard the anchored hull. Have one diver join after docking. Check the seat count, board, disconnect during a dive and compare both views after returning.
+- **Ride the Breaker** stores a push. Brake with **B**, then release. The push should stay cancelled. For **The Impossible Tow**, bring a live tender alongside the stern and brake to help.
+- **Expansion crossings** are available from the title trials. Use **V** to switch between chart and 3D. Orbit with **Q/E**, zoom with **Shift** and centre with **R**. Compare [the lighthouse shoals](Review/KeepersShoals.png) with [the airship channel](Review/CopperRain.png). Switching views should leave the turn counter alone.
+
 ## Set out again
 
 **Link four crossings.** From the lodge choose **K → Shipwright → Voyages**. Page to **Long voyage**. Choose a source, then **Chart**. Sail the wreck, draft, charter and reef legs. File a landfall with **E** before leaving. Reopen the menu after a restart and follow the next forecast. A completed route can be kept and replayed. At **Shipwright → Tackle → Cast**, press **Q** to try a saved law or **P** to replay a filed study. [Long voyages and law controls](LONG_VOYAGES.md)

@@ -232,7 +232,8 @@ namespace BelowTheSurface.Inventory
                     return "Restraint line packed.";
                 case 28:
                     if(log.sanctuary==null || (uint)n>=log.sanctuary.Count)return "Tank empty.";
-                    log.rehearsal?.Return(log.sanctuary[n],Expedition.voyages);
+                    if(!log.Rehearsal.Return(log.sanctuary[n],Expedition.voyages))
+                        return "Reopen Rehearse. Finish the pass or press X to stop it, then check the release site.";
                     log.sanctuary.RemoveAt(n);log.artVersion++;log.conservation++;
                     return "Returned to the ocean.";
                 case 21:

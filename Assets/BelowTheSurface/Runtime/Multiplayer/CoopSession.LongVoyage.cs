@@ -85,10 +85,9 @@ namespace BelowTheSurface.Multiplayer
         {
             result=null;
             var profile=peer.Diver.Profile;
-            if(!peer.Harbor.arrived || b!=peer.Harbor.card || b.book!=profile.Harbor ||
-                !b.book.Offing.LongOrder(b.book,b.routeSeed,input.aquarium,input.revision,input.identity,out result))return false;
-            profile.SaveHarbor();
-            return true;
+            if(!peer.Harbor.arrived || b!=peer.Harbor.card || b.book!=profile.Harbor)return false;
+            // A storage failure has a retry message, a rejected command has none.
+            return profile.FileVoyage(b.routeSeed,input.aquarium,input.revision,input.identity,out result) || result!=null;
         }
         void OpenLongVoyage(int ticket)
         {

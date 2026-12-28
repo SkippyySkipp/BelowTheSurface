@@ -62,11 +62,13 @@ namespace BelowTheSurface.Inventory
         internal string InstituteOrder(FarSound board,int op,int n,int revision)
         {
             var f=Harbor.Service;
-            if(OnlineGearPurchase!=null || FixedMarket || f.revision!=revision)return null;
+            if(OnlineGearPurchase!=null || OnlineCargo!=null || FixedMarket || f.revision!=revision)return null;
             if(op==73)
             {
                 if(n<0 || n>3 || n==f.path || n>0 && f.Rank(n-1)==0)return null;
-                f.path=n;f.revision++;SaveHarbor();
+                var before=(f.path,f.revision);
+                f.path=n;f.revision++;
+                if(!CommitVoyage(()=>(f.path,f.revision)=before))return LogUnwritten;
                 return FieldService.Roles[n]+" selected. "+FieldService.Perks[n];
             }
             if(op==74 && n>=0 && n<=2)
@@ -74,15 +76,22 @@ namespace BelowTheSurface.Inventory
                 int tier=f.Pending(n);
                 if(tier<0)return null;
                 int payment=FieldService.Stipend(tier);
-                if(Balance>long.MaxValue-payment)return null;
+                if(Balance>long.MaxValue-payment || data.earned>long.MaxValue-payment)return null;
+                var before=(f.claimed,f.revision,data.balance,data.earned);
                 f.claimed|=1<<(n*3+tier);
-                f.revision++;PearlReward(payment);
+                f.revision++;Credit(payment);
+                if(!CommitVoyage(()=>(f.claimed,f.revision,data.balance,data.earned)=before))return LogUnwritten;
+                Sold?.Invoke();
                 return FieldService.Clubs[n]+"   ·   "+FieldService.Titles[tier+1]+"   +$"+payment;
             }
-            if(op!=75 || board==null || board.board<FieldService.Target || f.paid || f.share<1 ||
-                f.workedOn!=board.seed || Balance>long.MaxValue-900)return null;
-            f.paid=true;f.revision++;Harbor.Lab.Earn(5);Harbor.Lab.revision++;
-            PearlReward(900);
+            if(op!=75 || board is not {revision:>0,board:>=FieldService.Target} || f.paid || f.share<1 ||
+                f.workedOn!=board.seed || Balance>long.MaxValue-900 || data.earned>long.MaxValue-900)return null;
+            var lab=Harbor.Lab;
+            var previous=(f.paid,f.revision,data.balance,data.earned,lab.points,lab.revision);
+            f.paid=true;f.revision++;lab.Earn(5);lab.revision++;
+            Credit(900);
+            if(!CommitVoyage(()=>(f.paid,f.revision,data.balance,data.earned,lab.points,lab.revision)=previous))return LogUnwritten;
+            Sold?.Invoke();
             return "Expedition ledger   ·   +$900 and 5 RP for the home lab";
         }
     }

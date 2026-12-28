@@ -76,7 +76,7 @@ public sealed class PassagePair : MonoBehaviour
         if(Stage==1)
         {
             string file=Beacon;
-            double deadline=EditorApplication.timeSinceStartup+250, next=0;
+            double deadline=EditorApplication.timeSinceStartup+610, next=0;
             void JoinWhenReady()
             {
                 double now=EditorApplication.timeSinceStartup;
@@ -193,6 +193,12 @@ public sealed class PassagePair : MonoBehaviour
         Debug.Log("PAIR "+Stage+" "+phase);
     }
     void Check(bool ok,string why){Require(ok,why);checks++;}
+    // Report the same observed public fields on both sides, without account IDs
+    // or the private chart. The test runner compares the two independent logs.
+    static void PierSnapshot(CoopSession.Berth berth)
+    {
+        Debug.Log(FormattableString.Invariant($"PAIR DOCK {berth.seat} {berth.book.Lab.Broods.Count} {berth.book.Loft.regatta} {berth.coast.x:R} {berth.coast.y:R} {berth.coast.z:R}"));
+    }
     static void Pose(BoatTestPlayer body,Vector3 point,Vector3 aim,bool keepAir=false)
     {
         var cc=body.GetComponent<CharacterController>();
@@ -652,6 +658,10 @@ public sealed class PassagePair : MonoBehaviour
                 var dam=new Exhibit(adult.ItemId,new FishCatch(adult,.41f,10)){aquarium=1};
                 var sire=new Exhibit(adult.ItemId,new FishCatch(adult,.43f,9)){aquarium=1};
                 var nursery=profile.Harbor;
+                // Save a public light show beside the private family tank. The
+                // guest learns the current pattern, never the collection mask.
+                Check(nursery.Loft.Dispatch(nursery,0,6,22,0)!=null && nursery.Loft.regatta==23 &&
+                    (nursery.Loft.gleam&(1<<22))!=0,"host registers compass fins");
                 nursery.tank.Add(dam);
                 nursery.tank.Add(sire);
                 nursery.Arrange();
@@ -668,6 +678,7 @@ public sealed class PassagePair : MonoBehaviour
                 string hatch=cradle.fry.fish.specimenId;
                 // Advance only this synthetic fixture to the collection boundary.
                 cradle.seconds=0;home.revision++;Set(s,"nextHarbor",0f);
+                PierSnapshot(home);
                 Debug.Log("PAIR nursery ready, shared bytes "+System.Text.Encoding.UTF8.GetByteCount(home.Snapshot(false)));
                 while(record.trackPetrel==waiting && peers.Contains(id))yield return null;
                 Check(peers.Contains(id) && record.trackPetrel!=waiting,"owner waits for the observer before collecting. "+nurseryPeer.Error);
@@ -1262,6 +1273,19 @@ public sealed class PassagePair : MonoBehaviour
             Step("observe the host nursery",54);
             while(House()?.book?.Lab?.Broods.Count!=1 || House().book.Lab.Broods[0].seconds!=0)yield return null;
             Step("ready brood received at guest desk");
+            Check(House().book.loft is {regatta:23,gleam:0} && ((Mine.loft?.gleam??0)&(1<<22))==0,
+                "the guest can watch the launch without acquiring the host's pattern");
+            var island=((IDictionary)Get(s,"homesArt"))[1];
+            var show=Get(island,"lanterns");
+            for(int n=0;n<180 && (show==null || Shader.GetGlobalVector("_BTS_Regatta").w==0);n++)
+            {
+                yield return null;
+                show=Get(island,"lanterns");
+            }
+            Check(show!=null && ((Transform[])Get(show,"floats")).All(t=>t && t.gameObject.activeInHierarchy) &&
+                Shader.GetGlobalVector("_BTS_Regatta").z==2,"visiting diver sees three lamps and the compass");
+            PierSnapshot(House());
+            Debug.Log("PAIR REGATTA 4 compass");
             int stock=Mine.kept.Count;
             Call(s,"OpenChapter",9,0);
             Set(s,"listingGroup",5);
@@ -1525,6 +1549,10 @@ public sealed class PassagePair : MonoBehaviour
         if(Stage==5)
         {
             Step("using the detector after returning");
+            Check(captainCard.book.loft is {regatta:23,gleam:0} && ((Mine.loft?.gleam??0)&(1<<22))==0 &&
+                Shader.GetGlobalVector("_BTS_Regatta")==Vector4.zero,
+                "a fresh connection retains the public pattern and clears the offshore reflection");
+            Debug.Log("PAIR REGATTA 5 offshore");
             int returningSeat=((CoopSession.Berth)Get(s,"OwnBerth")).seat;
             var auction=captainCard.theatre;
             Check(auction is {mode:4,stage:0,step:0,submitted:0} && auction.Count==1 &&

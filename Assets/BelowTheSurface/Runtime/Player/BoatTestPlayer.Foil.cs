@@ -35,7 +35,8 @@ namespace BelowTheSurface.Player
     {
         internal bool SailOpen;
         internal float Incidence;
-        internal bool Soaring=>SailOpen && IsSwimming && !LifeVest && !PoweredGrip && !Hooked && !Pulling &&
+        internal bool FoilClear=>!RaftSeat && !Pressurized && !ChamberLine && !ChamberEmergency && !HasPanel;
+        internal bool Soaring=>SailOpen && IsSwimming && FoilClear && !LifeVest && !PoweredGrip && !Hooked && !Pulling &&
             !HaulingRam && !Struggling && !Carrying && !Carried && !Seating && !InGuardianAttack && !menuOpen;
         internal Vector3 FoilMotion(Vector3 face,Vector2 controls,float dt)
         {

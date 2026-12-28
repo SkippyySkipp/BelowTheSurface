@@ -15,14 +15,14 @@ namespace BelowTheSurface.Multiplayer
             if(at.sqrMagnitude>81)return;
             if(c.page==8)
             {
-                if(!c.recording)return;
+                if(!c.recording || c.swim==null)return;
                 int count=c.swim.Count;
                 c.Record(at);
                 if(count==c.swim.Count)return;
             }
             else if(!c.Listen(d.Profile.Optic>0 && d.Profile.OpticOn,FulmarLine.Clock))return;
             p.revision++;nextHarbor=0;
-            if(c.flashes==3 || c.swim?.Count>=4)d.Profile.SaveHarbor();
+            if(c.page==8 || c.flashes==3)d.Profile.SaveHarbor();
         }
         bool StudyWindow(Transform eye,DivePlot site,int n)
         {
@@ -86,6 +86,7 @@ namespace BelowTheSurface.Multiplayer
                 103 when c.page==6=>c.wreckFiled?c.ModelReport(site.seed):"Cause filed. Turn a port to reconstruct the drift.",
                 102 when c.page==6 && c.wreckTurns>0=>c.ModelReport(site.seed),
                 103 when c.Passage=>"Cabin open   ·   "+c.PassageHint(site.seed)+"   ·   Follow the lamps",
+                101 when n==1=>"Route erased. Recording stopped.",
                 101=>"Case closed. Evidence retained.",
                 100=>"West shelf   ·   Eight west, four north of the wreck centre.",
                 104=>"Backtrack the brass route. Follow the pale lights past the turn.",
@@ -116,12 +117,30 @@ namespace BelowTheSurface.Multiplayer
                 if(pressed)PlotCommand(key.index,site,106);
                 return "["+local.Interaction.InteractKey+"] Copy the last letter";
             }
-            if(c.recording)return c.EvidenceLine(site.seed,0)+(c.swim.Count>=4?"   ·   Turn back in Cases":"   ·   Keep moving");
+            if(c.recording)return c.EvidenceLine(site.seed,0)+(c.swim?.Count>=4?"   ·   Turn back in Cases":"   ·   Keep moving");
+            // Consecutive markers can line up in the same sight cone. Test
+            // the active one first so a previous float cannot steal the input.
+            if(c.page==8)
+            {
+                if(c.copyIndex>=3)return "Stolen course   ·   All three false markers filed.";
+                int next=c.copyIndex;
+                if(!StudyWindow(eye,site,next))return "Follow the pale lights in order   ·   "+(next+1)+" of 3";
+                if(pressed)PlotCommand(key.index,site,102,next);
+                return "["+local.Interaction.InteractKey+"] Trace the copy   ·   "+(next+1)+" of 3";
+            }
             for(int i=0;i<3;i++)
             {
                 if(!StudyWindow(eye,site,i))continue;
-                if(c.page==3 && (i!=2 || !c.Echoing(FulmarLine.Clock)))
-                    return c.heard?(FulmarLine.Clock>c.echo+3000?"Reset in Cases":"Watch the left light. Face the right lock."):"Flash headlamp   ·   "+c.flashes+" / 3";
+                if(c.page==3)
+                {
+                    long now=FulmarLine.Clock;
+                    if(c.selection==1)return "Both locks are lit. Signal filed.";
+                    if(!c.heard)return "Flash headlamp   ·   "+c.flashes+" / 3";
+                    if(now>=c.echo+3000)return "Signal faded. Reset in Cases.";
+                    if(!c.Echoing(now))return c.EvidenceLine(site.seed,0)+"   /   Watch the left light.";
+                    if(i!=2)return "Left lock held. Aim at the right lock.";
+                    if(!local.Profile.OpticOn || local.Profile.Optic<=0)return "Shine your headlamp on the right lock.";
+                }
                 if(c.page==7 && (!local.Profile.OpticOn || local.Profile.Optic<=0))return "Use your headlamp";
                 if(c.page==6 && c.clues==7)
                 {
@@ -130,13 +149,12 @@ namespace BelowTheSurface.Multiplayer
                     return "["+local.Interaction.InteractKey+"] "+c.ModelHint(site.seed,i);
                 }
                 if(c.page is 1 or 4 or 6 or 7 && c.Read(i))return c.EvidenceLine(site.seed,i);
-                if(c.page==8 && i!=c.copyIndex)return "Follow the pale lights in order";
                 var label=c.page switch
                 {
                     1=>"Open port "+(i+1),2=>i==0?"Read reflection":i==1?"Divert current":"Restore flow",
                     3=>"Light both locks",4=>"Lower "+LowChapel.Tests[i],5=>(c.Read(i)?"Return ":"Lift ")+LowChapel.Things[i],
                     6=>i==0?"Read stopped clock":i==1?"Inspect rail":"Trace debris",
-                    7=>LowChapel.Patterns[i],8=>"Trace the copy",_=>"Clear silt"
+                    7=>LowChapel.Patterns[i],_=>"Clear silt"
                 };
                 if(pressed)PlotCommand(key.index,site,102,i);
                 return "["+local.Interaction.InteractKey+"] "+label;

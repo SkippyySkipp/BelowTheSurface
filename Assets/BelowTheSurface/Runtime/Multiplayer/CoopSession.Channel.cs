@@ -85,6 +85,9 @@ namespace BelowTheSurface.Multiplayer
             }
             internal Vector3 Boost(Launch l,Vector3 bow,float dt)
             {
+                // A crest supplies forward travel independently of throttle.
+                // Braking releases it, including after the player lets go.
+                if(course==1 && l.brake){rush=0;return Vector3.zero;}
                 if(course==5 && !done && !foul)return RelayCurrent(l,dt);
                 if(course==6 && !done && !foul && !l.brake)
                 {
@@ -130,7 +133,7 @@ namespace BelowTheSurface.Multiplayer
                     if(timer>=trailAt && path.Count<300){trailAt=timer+.232f;path.Add(new Vector2(at.x,at.z));}
                     float turn=Mathf.DeltaAngle(bearing,l.yaw);
                     float angle=turn*(i==0?1:Side(i));
-                    if(Mathf.Abs(at.z-goal.z)<3.31f && Mathf.Abs(at.x-goal.x)<Width && (l.speed>1.34f || rush>.16f) &&
+                    if(!l.brake && Mathf.Abs(at.z-goal.z)<3.31f && Mathf.Abs(at.x-goal.x)<Width && (l.speed>1.34f || rush>.16f) &&
                         Mathf.Abs(turn)>10 && Mathf.Abs(turn)<58 && (slope>.003f || angle>13 && Mathf.Abs(l.rudder)>.21f))
                     {
                         rush=4.85f;boosts++;gate++;
@@ -163,6 +166,7 @@ namespace BelowTheSurface.Multiplayer
                         if(symbol==Code(i)){gate++;symbol=0;}
                         else error=5;
                     }
+                    else if(use)error=Mathf.Abs(l.speed)>=1.18f?6:9;
                     if(gate==i && at.z>goal.z+2.03f)Fail(4);
                 }
                 else if(course==4)
@@ -176,8 +180,9 @@ namespace BelowTheSurface.Multiplayer
                         if(gate==0)buoy0=turnAt;
                         else if(gate==1)buoy1=turnAt;
                         else buoy2=turnAt;
-                        gate++;
+                        gate++;error=0;
                     }
+                    else if(gate<3 && use)error=9;
                     if(leg<gate)
                     {
                         var dest=Buoy(leg);
@@ -270,6 +275,16 @@ namespace BelowTheSurface.Multiplayer
             }
             return false;
         }
+        bool TenderBraking(Launch partner,Vector3 stern,float now)
+        {
+            if(partner==null || partner.OnCircuit || partner.test!=null || !partner.brake ||
+                partner.depth>=.46f || Mathf.Abs(partner.speed)>=1.36f || now-partner.heartbeat>.5f ||
+                (partner.point-stern).sqrMagnitude>=4.51f*4.51f ||
+                !OwnsLaunch(partner.id,partner.keeper,partner))return false;
+            var pilot=peers[partner.id];
+            return !pilot.Diver.Health.IsDead && !pilot.Diver.Motor.IsSwimming && pilot.TransferStage==0 &&
+                !PairStationBusy(pilot.Diver.Motor) && OnShore(partner.keeper,pilot.Diver.Body.position);
+        }
         void ChannelStep(Peer peer,Launch l,float dt)
         {
             var r=l.test;
@@ -277,9 +292,9 @@ namespace BelowTheSurface.Multiplayer
             bool assist=false;
             if(r.course==2)
             {
+                Vector3 stern=r.World(r.barge-r.heading*2.71f);
                 foreach(var partner in launches.Values)
-                    if(partner!=l && partner.depth<.46f && Mathf.Abs(partner.speed)<1.36f && partner.brake &&
-                        (partner.point-r.World(r.barge-r.heading*2.71f)).sqrMagnitude<4.51f*4.51f){assist=true;break;}
+                    if(partner!=l && TenderBraking(partner,stern,Time.unscaledTime)){assist=true;break;}
             }
             var sea=WaterHeightSampler.Sample(l.point);
             float slope=Vector3.Dot(sea.normal,CurrentStudy.Radial(l.yaw));

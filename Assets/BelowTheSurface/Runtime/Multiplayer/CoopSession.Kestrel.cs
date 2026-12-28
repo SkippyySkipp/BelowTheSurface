@@ -86,13 +86,15 @@ namespace BelowTheSurface.Multiplayer
                     {
                         Vector3 foot=new(5*s,0,5*end);
                         float bed=Seafloor.Height(at+foot);
-                        float height=Mathf.Clamp(at.y-bed+.72f,10,70);
+                        float height=float.IsFinite(bed)?Mathf.Clamp(at.y-bed+.72f,10,720):70;
                         var column=NewPart("Standpipe",root,foot);
                         var body=column.gameObject.AddComponent<CapsuleCollider>();
                         body.radius=.81f;body.height=height+.77f;body.center=Vector3.down*(height*.5f+.21f);
                         if(!server)
                         {
-                            int joints=Mathf.CeilToInt(height/5);
+                            // Extend the same fourteen sections to the actual
+                            // bed on a deep shelf without multiplying draws.
+                            int joints=Mathf.Min(14,Mathf.CeilToInt(height/5));
                             for(int i=0;i<joints;i++)
                             {
                                 var leg=Put("Leg",foot+Vector3.down*(height*i/joints));

@@ -56,9 +56,11 @@ namespace BelowTheSurface.Multiplayer
         int pairTicket,localPick,pickTicket,releasedTicket;
         float deckWarning;
         static bool Linked(Berth b)=>b?.link?.Active==true;
+        internal static bool PairStationBusy(BoatTestPlayer motor)=>!motor || motor.RaftSeat || motor.Seating ||
+            motor.Pressurized || motor.ChamberLine || motor.ChamberEmergency || motor.HasPanel;
         static bool CanPair(Diver d,PairKind kind)
         {
-            if(!d.Motor || d.Motor.RaftSeat || d.Health.IsDead || d.Health.Critical || d.Motor.LifeVest || d.Motor.InGuardianAttack ||
+            if(PairStationBusy(d.Motor) || d.Health.IsDead || d.Health.Critical || d.Motor.LifeVest || d.Motor.InGuardianAttack ||
                 d.Motor.Struggling || d.Motor.Carried || d.Motor.Carrying || d.Motor.Climbing || d.Motor.Pulling ||
                 d.Motor.Hooked || d.Motor.HaulingRam || d.Profile.InCabin || d.Profile.OverLimit || d.Profile.PredatorNearby)return false;
             if(kind==PairKind.Hands)return EmptyGrip(d) && !d.Motor.IsSwimming && !d.Profile.Learning;
@@ -117,7 +119,7 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             if(input.slot is >=13 and <=15){SpratOrder(id,peer,input);return;}
-            if(Training(b,AtMeet(b)))return;
+            if(peer.TransferStage!=0 || Training(b,AtMeet(b)))return;
             if(input.slot==11 || input.slot==12){CourseOrder(id,peer,input);return;}
             if(input.slot==10)
             {
@@ -130,7 +132,8 @@ namespace BelowTheSurface.Multiplayer
             if(input.slot is >=1 and <=4)
             {
                 if(Linked(b) || id==input.specimen || now<m.offerAfter || !peers.TryGetValue(input.specimen,out var other) ||
-                    !other.Harbor.arrived || Linked(other.Harbor.card) || Training(other.Harbor.card,AtMeet(other.Harbor.card)))return;
+                    !other.Harbor.arrived || other.TransferStage!=0 || Linked(other.Harbor.card) ||
+                    Training(other.Harbor.card,AtMeet(other.Harbor.card)))return;
                 var kind=(PairKind)input.slot;
                 if(!Compatible(peer.Diver,other.Diver,kind,true))
                 {Tell(id,kind==PairKind.Hands?"Stand nearby with empty hands.":"Dive closer and check both tanks and lines.",null);return;}
@@ -145,7 +148,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if(!Linked(b) || link.ticket!=input.revision || now>=link.until ||
                 !peers.TryGetValue(link.Other(id),out var partner) || partner.Harbor.card.link!=link ||
-                !partner.Harbor.arrived || Training(partner.Harbor.card,AtMeet(partner.Harbor.card)))return;
+                !partner.Harbor.arrived || partner.TransferStage!=0 || Training(partner.Harbor.card,AtMeet(partner.Harbor.card)))return;
             if(input.slot==5 && id==link.to && !link.agreed)
             {
                 if(!Compatible(partner.Diver,peer.Diver,link.kind,true)){Detach(link);return;}
@@ -217,9 +220,9 @@ namespace BelowTheSurface.Multiplayer
                 var deck=a.Harbor.card;
                 if(!Linked(deck))continue;
                 var link=deck.link;
-                if(Race || now>=link.until || !a.Harbor.arrived || Training(deck,AtMeet(deck)) ||
+                if(Race || now>=link.until || !a.Harbor.arrived || a.TransferStage!=0 || Training(deck,AtMeet(deck)) ||
                     !peers.TryGetValue(link.Other(pair.Key),out var other) || !other.Harbor.arrived ||
-                    other.Harbor.card.link!=link || Training(other.Harbor.card,AtMeet(other.Harbor.card))){Detach(link);continue;}
+                    other.TransferStage!=0 || other.Harbor.card.link!=link || Training(other.Harbor.card,AtMeet(other.Harbor.card))){Detach(link);continue;}
                 if(pair.Key!=link.from)continue;
                 if(!Compatible(a.Diver,other.Diver,link.kind,!link.agreed)){Detach(link);continue;}
                 if(!link.agreed)continue;

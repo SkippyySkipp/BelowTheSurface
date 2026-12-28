@@ -25,6 +25,16 @@ namespace BelowTheSurface.Multiplayer
             internal bool Stopped=>Mathf.Abs(speed)<.45f && Mathf.Abs(vertical)<.27f && Mathf.Abs(rate)<4;
             internal bool Fault=>battery<=0 || integrity<=0;
             internal const float Rating=48;
+            internal bool Sane()
+            {
+                if(serial<1 || frame<1 || owner<0 || pilot<0 || observer<0 || navigator<0 || cycling<0 ||
+                    !float.IsFinite(center.sqrMagnitude+mark.sqrMagnitude+yaw+rate+speed+vertical+depth+battery+integrity+hatch) ||
+                    hatch is <0 or >1 || battery is <0 or >100 || integrity is <0 or >100)return false;
+                if(owner==0)return Count==0 && cycling==0;
+                return depth is >=.69f and <=Rating && (pilot!=0 || Count==0) &&
+                    (observer==0 || observer!=pilot) && (navigator==0 || navigator!=pilot && navigator!=observer) &&
+                    (cycling==0 || Seat(cycling)>=0);
+            }
             internal void Remove(int id)
             {
                 if(id==observer)observer=0;
@@ -44,6 +54,8 @@ namespace BelowTheSurface.Multiplayer
         Pelican capsule;
         int pressureNumber,pressureFrame;
         float recharge,receivedPressure;
+        bool placedPressureCrew;
+        readonly System.Collections.Generic.List<Peer> dockWitnesses=new();
         static Vector3 BerthPoint(BoatPrefab hull)
         {
             var p=WrenDock(hull)+Quaternion.Euler(0,hull.transform.eulerAngles.y,0)*Vector3.right*3.34f;
@@ -226,15 +238,44 @@ namespace BelowTheSurface.Multiplayer
         void BroadcastPressure(Pelican c)
         {
             c.frame=++pressureFrame;c.report=Time.time+.111f;
+            dockWitnesses.Clear();
             if(!server && peers.Count<2)return;
             var msg=new CoopState{type="pelican",feedback=JsonUtility.ToJson(c)};
-            foreach(var pair in peers)if(server || pair.Value.Diver!=local)SendTo(pair.Key,msg);
+            foreach(var pair in peers)if(server || pair.Value.Diver!=local)
+            {
+                SendTo(pair.Key,msg);
+                if(c.owner==0 && pair.Value.Harbor.arrived)dockWitnesses.Add(pair.Value);
+            }
+        }
+        // A diver connecting after a retrieval missed its final frame. Send
+        // the current empty cradle once to each new connection so the very
+        // first launch uses the right revision, even on a reused berth.
+        void SyncEmptyCradle()
+        {
+            if(pressureNumber==0)return;
+            for(int i=dockWitnesses.Count-1;i>=0;i--)
+                if(!dockWitnesses[i].Harbor.arrived || !peers.ContainsValue(dockWitnesses[i]))dockWitnesses.RemoveAt(i);
+            if(!steam && lan==null && socket==null)return;
+            foreach(var pair in peers)
+            {
+                if(!server && pair.Value.Diver==local)continue;
+                if(ArrivalCradle(pair.Value) is string frame)
+                    SendTo(pair.Key,new CoopState{type="pelican",feedback=frame});
+            }
+        }
+        string ArrivalCradle(Peer member)
+        {
+            if(capsule!=null || pressureNumber==0 || !member.Harbor.arrived || dockWitnesses.Contains(member))return null;
+            dockWitnesses.Add(member);
+            return JsonUtility.ToJson(new Pelican{serial=pressureNumber,frame=++pressureFrame});
         }
         void AcceptPressure(string data)
         {
             if(!school.Replica || Race || string.IsNullOrEmpty(data))return;
-            var c=JsonUtility.FromJson<Pelican>(data);
-            if(c==null || c.serial<pressureNumber || c.frame<=pressureFrame || !float.IsFinite(c.center.sqrMagnitude+c.yaw))return;
+            Pelican c;
+            try{c=JsonUtility.FromJson<Pelican>(data);}
+            catch(ArgumentException){return;}
+            if(c==null || c.serial<pressureNumber || c.frame<=pressureFrame || !c.Sane())return;
             pressureNumber=c.serial;pressureFrame=c.frame;receivedPressure=Time.unscaledTime;
             capsule=c.owner!=0?c:null;
         }
@@ -267,7 +308,7 @@ namespace BelowTheSurface.Multiplayer
         void StepPressure(float delta)
         {
             var c=capsule;
-            if(c==null)return;
+            if(c==null){SyncEmptyCradle();return;}
             var boat=primary.boat;
             if(!boat || Race || primary.mooredAt!=0 || !OceanRenderer.Active){DockPressure(boat);return;}
             void Validate(int id)
@@ -283,7 +324,11 @@ namespace BelowTheSurface.Multiplayer
                 if(c.cycleTime<=0 && peers.TryGetValue(c.cycling,out var passenger))
                 {
                     if(SafeLock(c,passenger.Diver,out var exit))LeavePressure(c,c.cycling,false,exit);
-                    else Tell(c.cycling,"Hatch obstructed. Cycle cancelled.",null);
+                    else
+                    {
+                        c.serial=++pressureNumber;c.report=0;
+                        Tell(c.cycling,"Hatch obstructed. Cycle cancelled.",null);
+                    }
                     c.cycling=0;
                 }
             }
@@ -349,6 +394,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if(visual)
             {
+                placedPressureCrew=c!=null && c.Count>0;
                 Place(MyBerth,local);
                 foreach(var pair in avatars)if(pair.Value!=local)Place(pair.Key,pair.Value);
             }

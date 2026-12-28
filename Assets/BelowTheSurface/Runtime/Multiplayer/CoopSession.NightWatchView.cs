@@ -11,6 +11,7 @@ namespace BelowTheSurface.Multiplayer
     {
         Transform tallyBase,tallyHand,mirage,glow;
         Light lantern;
+        float spareDive;
         readonly Transform[] valves=new Transform[8], feelers=new Transform[8];
         AbyssFigure underpass;
         int watchShown,lastHands=-1;
@@ -32,6 +33,7 @@ namespace BelowTheSurface.Multiplayer
             if(dial)
             {
                 RemoveWatchPart(tallyBase);
+                tallyBase=tallyHand=null;
                 lastHands=-1;
             }
             if(watchShown==0)return;
@@ -42,6 +44,7 @@ namespace BelowTheSurface.Multiplayer
             underpass?.Dispose();
             underpass=null;
             mirage=glow=null;
+            spareDive=0;
             watchShown=0;
             audibleReveal=false;
         }
@@ -86,12 +89,28 @@ namespace BelowTheSurface.Multiplayer
             r.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             var appearance=new MaterialPropertyBlock();
             skin.GetPropertyBlock(appearance);
+            // Preserve the owner's paint but extinguish the ordinary running lights.
+            // The only light on the copy is the inverted storm glass.
+            appearance.SetFloat("_Power",0);
             r.SetPropertyBlock(appearance);
+            // Course supplies the canonical keel trajectory. A tall sail or an
+            // aft wheel must clear the trough before its renderer is retired.
+            Bounds span=r.bounds;
+            float top=span.max.y-mirage.position.y;
+            float bank=span.extents.x*.053f+span.extents.z*.032f;
+            spareDive=Max(0,top+bank+1.28f-5.9f);
             float length=vessel.HasWorkDeck?vessel.BowLength:2.85f;
             var lamp=NewPart("Inverted rider",mirage,Vector3.Scale(new Vector3(0,1.38f,length-.34f),vessel.transform.lossyScale));
             glow=FoundryPart("NightwatchWick",lamp,Vector3.zero);
             lamp.localRotation=Quaternion.Euler(180,0,0);
-            glow.localScale=Vector3.one*2.55f;
+            glow.localScale=Vector3.one*(vessel.HasWorkDeck?3.18f:2.55f);
+            var glass=new MaterialPropertyBlock();
+            foreach(var pane in glow.GetComponentsInChildren<MeshRenderer>())
+            {
+                pane.GetPropertyBlock(glass);
+                glass.SetVector("_Petrel",new Vector4(0,0,0,16));
+                SaltglassFinish.Apply(pane,glass);
+            }
             var point=lamp.gameObject.AddComponent<Light>();
             point.type=LightType.Point;
             point.range=3.7f;point.intensity=4.5f;
@@ -107,8 +126,14 @@ namespace BelowTheSurface.Multiplayer
                     underpass=new AbyssFigure(mirage,OceanSign.Keel,w.version+134);
                     break;
                 case NightSign.Beacon:
-                    Haven("OldLight",mirage,Vector3.zero);
-                    glow=NewPart("Prism",mirage,new Vector3(0,7.42f,-.86f));
+                    // Same tidal ledge and level socket as the harbour towers.
+                    // A false landmark has no landing marker or physical colliders.
+                    const float ledge=.756f;
+                    var foot=Haven("TideKey",mirage,Vector3.down*.09f,ledge);
+                    foot.localRotation=Quaternion.Euler(0,202f,0);
+                    float crown=1.068f*ledge-.09f;
+                    Haven("OldLight",mirage,Vector3.up*crown);
+                    glow=NewPart("Prism",mirage,new Vector3(0,7.42f+crown,-.86f));
                     lantern=glow.gameObject.AddComponent<Light>();
                     lantern.type=LightType.Point;lantern.range=6.8f;lantern.color=new Color(.91f,.55f,.25f);
                     break;
@@ -159,6 +184,7 @@ namespace BelowTheSurface.Multiplayer
                     underpass.Draw(now,dissolve,.42f+.18f*Sin(t*1.73f));
                     break;
                 case NightSign.Twin:
+                    mirage.position-=Vector3.up*(spareDive*w.Submerge(now));
                     mirage.rotation=Quaternion.Euler(1.8f*Sin(t*1.24f),180-62*Sign(w.escape.x)*w.Opening(now),3*Sin(t*.94f));
                     break;
                 case NightSign.Beacon:

@@ -66,14 +66,30 @@ namespace BelowTheSurface.Ocean
             if(stage==3)t=Mathf.Clamp01((t-.125f)/.75f);
             return Mathf.Lerp(ferryFrom,ferrySide,t*t*(3-2*t));
         }
+        // A restored session can have a new simulation epoch but the same
+        // cargo. Rebase the animation without treating a clock reset as arrival.
+        internal bool ResumeFerry(FarSound s,long now,float time)
+        {
+            if(FerryStage(s) is not (1 or 3) || now<=0 || !float.IsFinite(time))return false;
+            long elapsed=now-ferryStart;
+            if(elapsed>=ferryDuration)return false;
+            if(elapsed<0)
+            {
+                // The wall clock moved backwards. Preserve plausible progress
+                // on a continuous voyage, otherwise replay the crossing.
+                elapsed=(long)Mathf.Clamp((time-ferryTime)*1000,0,ferryDuration);
+                if(elapsed==ferryDuration || elapsed>=now)elapsed=0;
+                ferryStart=now-elapsed;
+            }
+            else if(Mathf.Abs(time-ferryTime-elapsed*.001f)<.75f)return false;
+            ferryTime=time-elapsed*.001f;
+            return true;
+        }
         internal bool Arrive(FarSound s,long now,float time)
         {
             int stage=FerryStage(s);
             if(stage!=1 && stage!=3)return false;
-            // The UTC deadline survives a restart. A fresh simulation clock
-            // or a backwards system clock must never strand the boat.
-            if(now>=ferryStart && now-ferryStart<ferryDuration && time>=ferryTime &&
-                time-ferryTime<ferryDuration*.001f)return false;
+            if(now<=0 || !float.IsFinite(time) || now-ferryStart<ferryDuration)return false;
             ferryPhase++;
             return true;
         }

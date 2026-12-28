@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using System;
+using System.Collections;
 using System.Reflection;
 using BelowTheSurface.Inventory;
 using BelowTheSurface.Multiplayer;
@@ -9,6 +10,7 @@ public partial class HousingCheck
 {
     void VerifyRelayCrew()
     {
+        VerifyPilotSafety();
         var route=typeof(CoopSession).GetNestedType("Channel",BindingFlags.NonPublic);
         var craft=typeof(CoopSession).GetNestedType("Launch",BindingFlags.NonPublic);
         var launch=Activator.CreateInstance(craft,true);
@@ -170,6 +172,94 @@ public partial class HousingCheck
             Call(run,"Step",launch,owner,.1f,0f,false);
         }
         Check((bool)Get(run,"done") && chart.planTrips==0 && chart.planBest==0,"a new vote cannot inherit the previous trial");
+    }
+
+    void VerifyPilotSafety()
+    {
+        var study=new CurrentStudy{testing=true,origin=new Vector3(36,0,41),seed=19,round=2,released=1000};
+        bool surfaced=!CoopSession.SurfaceSurvey(103);
+        for(int i=104;i<=109;i++)surfaced&=CoopSession.SurfaceSurvey(i);
+        for(int i=0;i<3;i++)
+            surfaced&=study.Act(105,i,19,study.Path(i,18),21000);
+        Check(surfaced && study.Act(106,0,19,study.Drift(22000),22000) &&
+            study.Act(107,2,19,study.origin,23000),"all surface readouts, raft and capsule remain accessible with a dry head");
+        var restored=JsonUtility.FromJson<CurrentStudy>(JsonUtility.ToJson(study));
+        Check(!restored.Act(108,0,19,restored.Sample(42000),22000) && restored.Act(108,0,19,restored.Sample(42000),42000) &&
+            !restored.Act(108,0,19,restored.Sample(42000),43000) && restored.sent==1,"late capsule pickup after a save has one receipt");
+        Check(!study.Act(109,0,20,study.origin,900) && study.Act(109,0,19,study.origin,900) &&
+            !study.testing && study.inTransit==0 && study.sent==0 && study.CanLaunch(19),
+            "recalling a saved transect on an earlier clock returns the gear without claiming a delivery");
+
+        bool prior=motor.ChamberLine;
+        try
+        {
+            motor.ChamberLine=true;
+            Check(!motor.FoilClear && CoopSession.PairStationBusy(motor),"a chamber transfer blocks both pilot instruments and foil thrust");
+        }
+        finally{motor.ChamberLine=prior;}
+
+        var roster=(IDictionary)Get(session,"peers");
+        var owner=(CoopSession.Berth)Get(Get(roster[1],"Harbor"),"card");
+        var launches=(IDictionary)Get(session,"launches");
+        var trials=(IDictionary)Get(session,"trialsAtSea");
+        if(owner.pilot || launches.Contains(1) || trials.Contains(1))
+            throw new InvalidOperationException("VerifyPilotSafety needs an idle launch.");
+        var hull=new GameObject("QA channel hull");
+        var scale=new Vector3(1.1f,.9f,1.2f);
+        hull.transform.localScale=scale;
+        var priorUpdate=Get(session,"nextHarbor");
+        try
+        {
+            Call(session,"ToggleLaunch",owner,true);
+            var ship=launches[1];
+            var retired=new CoopSession.Berth{id=1,pilot=true,book=owner.book};
+            Call(session,"DriveLaunch",1,retired,new CoopInput{slot=15,releaseCarry=true});
+            Check(launches[1]==ship && (bool)Call(session,"OwnsLaunch",1,owner,ship) &&
+                !(bool)Call(session,"OwnsLaunch",1,retired,ship),"a retired radio cannot recall the replacement launch");
+            void Keys(int bits)=>Call(session,"DriveLaunch",1,owner,new CoopInput{slot=15,specimen=bits});
+            Keys(32);
+            var stern=(Vector3)Get(ship,"point");
+            float stamp=(float)Get(ship,"heartbeat");
+            Check((bool)Call(session,"TenderBraking",ship,stern,stamp+.1f) &&
+                !(bool)Call(session,"TenderBraking",ship,stern,stamp+.51f) &&
+                !(bool)Call(session,"TenderBraking",ship,stern+Vector3.forward*6,stamp),
+                "the tow accepts a live nearby brake but rejects a stale or distant tender");
+            object Course(int mode)
+            {
+                var test=Activator.CreateInstance(typeof(CoopSession).GetNestedType("Channel",BindingFlags.NonPublic),true);
+                Call(test,"Start",mode,new HarborLog{vessel=5,fleet=31},stern,0f);
+                Set(ship,"test",test);
+                return test;
+            }
+            var crest=Course(1);
+            Set(crest,"rush",4.5f);
+            Check((Vector3)Call(crest,"Boost",ship,Vector3.forward,.1f)==Vector3.zero && (float)Get(crest,"rush")==0,
+                "braking on the breaker releases all stored surge");
+            Keys(0);
+            Check((Vector3)Call(crest,"Boost",ship,Vector3.forward,.1f)==Vector3.zero,
+                "releasing the brake cannot replay the surge");
+            var tunnel=Course(3);
+            Keys(8);Keys(8);
+            Check((int)Get(tunnel,"symbol")==1,"one held signal changes the wheel once");
+            Keys(0);Keys(8);
+            Check((int)Get(tunnel,"symbol")==2,"a release allows the next signal within the same steering interval");
+            Set(ship,"point",stern+(Vector3)Call(tunnel,"Gate",0));
+            Set(ship,"speed",2f);Keys(4);
+            Call(tunnel,"Step",ship,owner.book,.1f,0f,false);
+            Check((int)Get(tunnel,"error")==6 && (int)Get(tunnel,"gate")==0,"a fast valve pass explains the need to brake");
+            Call(session,"DrawTrial",owner,ship,hull.transform);
+            Check(hull.transform.localScale==scale*.293f && trials.Contains(1),"the tunnel uses a miniature of its own hull");
+            Call(session,"DriveLaunch",1,owner,new CoopInput{slot=15,releaseCarry=true});
+            Call(session,"TrimTrials");
+            Check(!trials.Contains(1) && hull.transform.localScale==scale && !owner.pilot && !launches.Contains(1),
+                "radio disconnect clears the tunnel even without another draw and restores the exact hull scale");
+        }
+        finally
+        {
+            if(owner.pilot)Call(session,"ToggleLaunch",owner,false);
+            Call(session,"TrimTrials");Set(session,"nextHarbor",priorUpdate);
+            UnityEngine.Object.Destroy(hull);
+        }
     }
 }
 #endif

@@ -54,6 +54,10 @@ namespace BelowTheSurface.Ocean
         }
         public long began,lit,silt,echo;
         public bool heard,shining,repeat,recording;
+        public bool unfinishedTrace;
+        // Zero keeps pre-signal saves valid. The first genuine lock stores
+        // a three-beat phrase as 1..8, separate from the live demonstration.
+        public int taught;
         public List<Vector3> swim;
         // Optional reconstructions in Last minutes. Two bitsets store the
         // 27 chart settings and those reached without extra turns.
@@ -242,6 +246,22 @@ namespace BelowTheSurface.Ocean
         internal int Native(int seed)=>Key(seed)%3;
         internal int Lost(int seed)=>(Native(seed)+forecast)%3;
         internal bool Echoing(long ms)=>echo>0 && ms>=echo && ms-echo<3000;
+        internal bool ReplyPulse(long ms)
+        {
+            if(page!=3 || !heard || echo<=0)return false;
+            long at=ms-echo+2190;
+            if(at<0 || at>=2100)return false;
+            int beat=(int)(at/700);
+            return at%700<((lamps&(4>>beat))==0?230:510);
+        }
+        internal string Phrase
+        {
+            get
+            {
+                string Beat(int mask)=>(lamps&mask)==0?"short":"long";
+                return Beat(4)+" · "+Beat(2)+" · "+Beat(1);
+            }
+        }
         internal bool Haze(long ms)=>silt>0 && ms>=silt && ms-silt<11300;
         internal bool Open(int seed,int book,long ms)
         {
@@ -260,19 +280,25 @@ namespace BelowTheSurface.Ocean
                 wreckAt=0;
                 wreckDials=InitialModel(seed);
             }
-            if(book==3 && repeat){heard=true;echo=ms+2730;mistakes++;}
+            if(book==3 && repeat)
+            {
+                heard=true;echo=ms+2730;
+                // It begins on its own and misremembers a different beat each visit.
+                int remembered=taught is >=1 and <=8?taught-1:0;
+                mistakes=Mathf.Clamp(mistakes,0,999999)+1;
+                lamps=remembered^(4>>((mistakes-1)%3));
+            }
             if(book==8)
             {
-                if(swim==null || swim.Count<4)
-                {
-                    swim=new List<Vector3>();recording=true;
-                }
+                if(swim==null || swim.Count>12 || swim.Exists(p=>!InSurvey(p)))swim=new List<Vector3>();
+                recording=unfinishedTrace=unfinishedTrace || swim.Count<4;
             }
             return true;
         }
+        static bool InSurvey(Vector3 p)=>float.IsFinite(p.sqrMagnitude) && p.sqrMagnitude<=36 && p.x<=3 && p.y>=.62f;
         internal void Record(Vector3 relative)
         {
-            if(page!=8 || !recording || !float.IsFinite(relative.sqrMagnitude) || relative.magnitude>6 || relative.x>3 || relative.y<.62f || swim.Count>=12)return;
+            if(page!=8 || !recording || !InSurvey(relative) || swim==null || swim.Count>=12)return;
             if(swim.Count==0 || (swim[^1]-relative).sqrMagnitude>=2.24f*2.24f)swim.Add(relative);
         }
         internal Vector3 Extrapolate(int seed,int which)
@@ -282,7 +308,8 @@ namespace BelowTheSurface.Ocean
             if(last.sqrMagnitude<.4f)last=Vector3.forward;
             var via=Quaternion.Euler(0,37*(Solution(seed,0)-1),0)*last;
             // Bend a continuation back toward the open column, away from the wreck.
-            if(Vector3.Dot(end,via)>0 && (end+via*5).magnitude>6)via=Vector3.ProjectOnPlane(-end,Vector3.up).normalized;
+            var far=end+via*4.314f;
+            if(far.x>3 || far.x*far.x+far.z*far.z>36)via=Vector3.ProjectOnPlane(-end,Vector3.up).normalized;
             if(via.sqrMagnitude<.4f)via=Vector3.forward;
             var point=end+via*(1.79f+which*1.262f);
             point.y=Mathf.Clamp(point.y+.22f,1.3f,6f);
@@ -296,11 +323,12 @@ namespace BelowTheSurface.Ocean
         internal bool Listen(bool on,long ms)
         {
             if(page!=3 || ms<began || ms-lit<210 || on==shining)return false;
+            long pause=ms-(lit==0?began:lit);
             shining=on;lit=ms;
             if(on && flashes<3 && !heard)
             {
                 flashes++;
-                lamps=(lamps<<1)|((ms-began)%1200>=600?1:0);
+                lamps=((lamps<<1)|(pause>=750?1:0))&7;
                 if(flashes==3){heard=true;echo=ms+2430;}
             }
             return true;
@@ -335,7 +363,9 @@ namespace BelowTheSurface.Ocean
                     else return false;
                     break;
                 case 3:
-                    if(!heard || !Echoing(ms) || !light || n!=2)return false;
+                    if(!heard || !Echoing(ms) || !light || n!=2 || selection!=0)return false;
+                    selection=1;
+                    if(!repeat)taught=1+(lamps&7);
                     repeat=true;
                     return Solve();
                 case 5:
@@ -405,7 +435,7 @@ namespace BelowTheSurface.Ocean
                     if(answer==0 && decisions>0 && (Evidence>reason || annex==1 || mistakes>0))
                     {
                         decisions=0;cycle++;solved=coasts=annex=forecast=mistakes=0;
-                        swim=null;
+                        swim=null;unfinishedTrace=false;
                         return true;
                     }
                     return false;
@@ -422,13 +452,18 @@ namespace BelowTheSurface.Ocean
         {
             if(command==100)return Open(seed,value,ms);
             if(page==0)return false;
+            if(command==101 && value==1 && page==8)
+            {
+                swim=null;copyIndex=0;recording=unfinishedTrace=false;page=0;
+                return true;
+            }
             if(command==101 && value==0){page=0;recording=false;return true;}
             if(command==103)return Decide(value,seed,ms);
-            if(command==104 && value==0 && page==8 && recording && swim.Count>=4){recording=false;return true;}
+            if(command==104 && value==0 && page==8 && recording && swim?.Count>=4){recording=unfinishedTrace=false;return true;}
             if(command==105 && value==0)
             {
                 int saved=page;page=0;
-                if(saved==8)swim=null;
+                if(saved==8){swim=null;unfinishedTrace=false;}
                 return Open(seed,saved,ms);
             }
             return false;
@@ -438,7 +473,7 @@ namespace BelowTheSurface.Ocean
             "Open a file to bring its instruments to the west shelf.",
             "Read three windows. Compare each view with the A and B landmarks in your notes.",
             "Read the left pool. Divert or restore the flow. Reread the pool, file the result and visit the slip north of the arches.",
-            "Flash a headlamp three times near the windows. Use the right lock when the left answers.",
+            "Flash three times. Wait longer in the dark for a long beat. Use the lit right lock when the left light holds.",
             "Take all three soundings. Identify what lies below.",
             "Lift 3 kg and return 3 kg in Cases. Try a pair or one weight. Check the open alcove behind the ports. Reset frees the floor.",
             "Read all three traces. Try a cause, or use the ports again to match the chart before filing.",
@@ -456,7 +491,7 @@ namespace BelowTheSurface.Ocean
             {
                 case 1:return "Port "+(n+1)+"   ·   "+Marks[Window(seed,n)];
                 case 2:return flowRead?Futures[Lost(seed)]:"Reread the pool at the left port.";
-                case 3:return "Flashes   ·   "+flashes+" of 3";
+                case 3:return heard?(repeat?"It changed one beat. ":"It copied you. ")+Phrase:"Flashes   ·   "+flashes+" of 3";
                 case 4:
                     set=Address(seed)==0?new[]{"Saw teeth","A great dorsal shadow","Forked tail"}:Address(seed)==1?
                         new[]{"Spiral groove","A silver opening","Coiled shell"}:new[]{"Soot line","An orange eye","An iron hatch"};

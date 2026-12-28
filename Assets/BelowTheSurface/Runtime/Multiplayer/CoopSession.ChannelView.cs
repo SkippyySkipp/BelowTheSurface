@@ -19,6 +19,13 @@ namespace BelowTheSurface.Multiplayer
             readonly LineRenderer tow,foam;
             readonly Vector3 origin;
             Transform borrowed;
+            internal Transform hull;
+            Vector3 priorScale;
+            internal void Bind(Transform vessel)
+            {
+                hull=vessel;priorScale=vessel.localScale;
+                if(course==3)vessel.localScale=priorScale*.293f;
+            }
             int moored;
             internal bool Same(Channel route)=>course==route.course && option==route.option && origin==route.home &&
                 (course!=5 || bill==route.manifest) && (course is not (5 or 6) || room.rotation==route.Frame);
@@ -101,6 +108,11 @@ namespace BelowTheSurface.Multiplayer
             }
             internal void Release()
             {
+                if(hull)
+                {
+                    if(course==3)hull.localScale=priorScale;
+                    if(course==5)hull.gameObject.SetActive(true);
+                }
                 RemoveWatchPart(room);
                 if(panes)Destroy(panes);
                 if(hemp)Destroy(hemp);
@@ -181,30 +193,44 @@ namespace BelowTheSurface.Multiplayer
             }
         }
         readonly System.Collections.Generic.Dictionary<int,PilotStage> trialsAtSea=new();
+        readonly System.Collections.Generic.List<int> endedTrials=new();
+        void TrimTrials()
+        {
+            // DrawTrial is no longer reached when a guest leaves or the
+            // ship model disappears. Retire its private course as well.
+            if(trialsAtSea.Count==0)return;
+            endedTrials.Clear();
+            foreach(var pair in trialsAtSea)
+                if(!ViewingHarbor || !pair.Value.hull || !berths.TryGetValue(pair.Key,out var card) ||
+                    !card.pilot || !launches.TryGetValue(pair.Key,out var launch) || launch.test==null)
+                    endedTrials.Add(pair.Key);
+            foreach(int id in endedTrials)
+            {
+                trialsAtSea[id].Release();
+                trialsAtSea.Remove(id);
+            }
+        }
         void EndTrials()
         {
             foreach(var stage in trialsAtSea.Values)stage.Release();
-            trialsAtSea.Clear();oldScale.Clear();
+            trialsAtSea.Clear();endedTrials.Clear();
         }
         void DrawTrial(Berth b,Launch launch,Transform ship)
         {
             var r=launch?.test;
             bool live=!Race && r is {course:>=1 and <=6};
-            if(trialsAtSea.TryGetValue(b.id,out var old) && (!live || !old.Same(r)))
+            if(trialsAtSea.TryGetValue(b.id,out var old) && (!live || old.hull!=ship || !old.Same(r)))
             {
                 old.Release();trialsAtSea.Remove(b.id);old=null;
-                ship.gameObject.SetActive(true);
-                if(oldScale.Remove(b.id,out var normal))ship.localScale=normal;
             }
             if(!live)return;
             if(old==null)
             {
                 trialsAtSea[b.id]=old=new PilotStage(r,transform);
-                if(r.course==3){oldScale[b.id]=ship.localScale;ship.localScale*=.293f;}
+                old.Bind(ship);
             }
             old.Sample(launch,b.book,ship);
         }
-        readonly System.Collections.Generic.Dictionary<int,Vector3> oldScale=new();
         static string Instructions(Channel r)
         {
             if(r.course==5)return r.RelayNote();
@@ -218,12 +244,14 @@ namespace BelowTheSurface.Multiplayer
             if(r.done)return $"Passage complete   ·   {r.timer:0.0} s   ·   K   Moor";
             if(r.foul)return (r.error switch{1=>"Tow or course limit exceeded",2=>"Missed the turn",3=>"Rock contact",_=>"Missed the lock"})+"   ·   K   Moor and retry";
             if(r.error==7)return r.option==0?"Low overhang   ·   Keep left":"Shallow ledge   ·   Keep right";
-            if(r.error==6)return "Slow to a crawl. Press E again.";
+            if(r.error==6)return "B   Brake below 1.2 m/s, then press E again.    K   Recall";
+            if(r.error==9)return r.course==3?"Center the tube at the valve. Q sets signal, E opens.    K   Recall":
+                "Steer between the posts before setting a buoy.    E   Set    K   Recall";
             string act=r.course switch
             {
-                1=>"Cross the foam at an angle   ·   "+(r.rush>0?"Riding":"Turn through the crest"),
+                1=>"Cross the foam at an angle   ·   "+(r.rush>0?"Riding   ·   B   Brake":"Turn through the crest"),
                 2=>"Q / R   Tow eye   "+(r.hitch<0?"Port":r.hitch>0?"Starboard":"Centre")+"    E   Drogue "+(r.drogue?"out":"in"),
-                3=>"Ctrl / Space   Depth    Q   Signals "+(r.symbol+1)+"    E   "+(r.error==5?"Try again":"Open"),
+                3=>"Ctrl / Space  Depth    B  Brake    Q  Signal "+(r.symbol+1)+"    E  "+(r.error==5?"Try again":"Open"),
                 4=>r.gate>r.leg?"Stand clear of the marked turn":"E   Set buoy in channel",
                 _=>"E   Moor at low speed   ·   Manifest "+r.manifest.ToString("0000")
             };

@@ -1789,7 +1789,9 @@ public partial class HousingCheck
             Call(session,"StopViewing");Call(session,"CloseLedger");
             captain.Harbor.offing=log;
         }
-        var voyage=Cross(1,log.VoyageSeed(1,b.routeSeed,0),1,0);
+        // Practice earns a skiff score only. Carry a rig forward by really
+        // crossing the sandbar, gathering both pieces and solving the bench.
+        var voyage=CastawayEscape(log,b.routeSeed,1,false,true);
         void Send(string tape,int serial)
         {
             Set(Get(sailor,"Harbor"),"orderAt",0f);
@@ -1806,8 +1808,16 @@ public partial class HousingCheck
         {
             for(int i=0;i<7;i++)yield return null;
             EndUI("Offing");
+            var beach=Get(scene,"beach");
+            int split=voyage.IndexOf('.');
+            bool ashore=true;
+            foreach(char key in voyage.Substring(1,split-1))ashore&=(bool)Call(beach,"Step",key);
+            Check(ashore && ((CastawayRun)Get(beach,"run")).Built,"the beacon is assembled on shore before launching");
+            Set(beach,"launched",true);
             Call(scene,"Reset",1);
-            foreach(var key in voyage.Skip(7))Call(scene,"Step",key-'0');
+            foreach(var key in voyage.Skip(split+8))Call(scene,"Step",key-'0');
+            Check(Get(scene,"tape").ToString()==voyage && ((SidePass)Get(scene,"run")).home,
+                "the visible skiff and the host share the complete shore and sailing record");
             for(int i=0;i<6;i++)yield return null;
             EndUI("Salvage");
         }
@@ -1827,7 +1837,7 @@ public partial class HousingCheck
         yield return VerifyLongVoyageView(b);
         Send(voyage,before);Send(voyage,before);
         Call(session,"StopViewing");Call(session,"CloseLedger");
-        Check(log.wins==1 && log.escape==2 && captain.SuitIndex==tier && captain.Harbor.fleet==fleet && Get(session,"sideView")==null,"one side outcome without touching suit and fleet");
+        Check(log.wins==1 && log.escape==2 && log.shoreWins==1 && captain.SuitIndex==tier && captain.Harbor.fleet==fleet && Get(session,"sideView")==null,"one side outcome without touching suit and fleet");
     }
 
     IEnumerator SignalTrial(object sailor,CoopSession.Berth b,FishingProfile captain)
@@ -1972,6 +1982,56 @@ public partial class HousingCheck
         finally { Call(display,"Dispose"); }
     }
 
+    void CheckRegatta(object island,SaltLoft office)
+    {
+        var course=Get(island,"lanterns");
+        Check(course!=null,"working regatta on the occupied pier");
+        if(course==null)return;
+        var root=(Transform)Get(course,"root");
+        var lamps=(Transform[])Get(course,"floats");
+        var lane=course.GetType().GetMethod("Lane",BindingFlags.Static|BindingFlags.NonPublic);
+        float minimum=float.MaxValue;
+        float edge=float.MaxValue;
+        for(int key=0;key<27;key++)
+        for(int step=0;step<=160;step++)
+        {
+            Vector3 last=default;
+            for(int i=0;i<3;i++)
+            {
+                var p=(Vector3)lane.Invoke(null,new object[]{key,step/160f,i});
+                if(i!=0)minimum=Mathf.Min(minimum,Vector3.Distance(p,last));
+                if(step>=26)edge=Mathf.Min(edge,Mathf.Min(Mathf.Min(p.z+18.38f,-p.z-11.64f),p.x-1.85f));
+                last=p;
+            }
+        }
+        Check(minimum>.88f && edge>.79f,"27 regatta patterns clear the floats, shore and work pier");
+        Check(lamps.Length==3 && !root.GetComponentInChildren<Collider>(true),"all three lights are unoccupied water for the swimmer");
+        int design=office.regatta;
+        Call(course,"Read",design-1,8.7f);
+        bool contact=root.gameObject.activeSelf;
+        for(int i=0;i<lamps.Length;i++)
+        {
+            var sample=OceanWaveMath.Sample(OceanRenderer.Active.Settings,lamps[i].position,8.7f);
+            contact&=Mathf.Abs(sample.height-lamps[i].position.y-.048f)<.003f && Vector3.Dot(sample.normal,lamps[i].up)>.999f;
+        }
+        Check(contact && Shader.GetGlobalVector("_BTS_Regatta").w==1,"lanterns follow the moving ocean with active reflections");
+        Debug.Log("REGATTA 27 courses • nearest "+minimum.ToString("0.000")+" m • end clearance "+edge.ToString("0.000")+" m");
+        // Capture with the current wave clock and full release, no edit to the save.
+        Call(course,"Show",design-1,OceanRenderer.Active.WaveTime,.513f);
+        VaultFrame("LanternCourse",root.TransformPoint(2.13f,1.65f,-17.07f),lamps[1].position+Vector3.up*.21f,49);
+        VaultFrame("LanternRail",root.TransformPoint(5.06f,1.67f,-11.29f),lamps[1].position+Vector3.up*.18f,41);
+        VaultFrame("LanternBerth",root.TransformPoint(4.29f,10.51f,-14.78f),root.TransformPoint(4.49f,0,-14.81f),48);
+        Call(course,"Read",design-1,0f);
+        Check(!root.gameObject.activeSelf,"regatta heat retrieves all three lanterns");
+        try
+        {
+            office.regatta=0;
+            Call(session,"HarborArt");
+            Check(!root.gameObject.activeSelf && Shader.GetGlobalVector("_BTS_Regatta")==Vector4.zero,"no residual reflections once withdrawn");
+        }
+        finally{office.regatta=design;Call(session,"HarborArt");}
+    }
+
     IEnumerator LoftTrial(object sailor,CoopSession.Berth b,FishingProfile captain)
     {
         var h=captain.Harbor;
@@ -2070,6 +2130,8 @@ public partial class HousingCheck
         Check(shared.cam==3 && shared.repair==1 && shared.kit==0 && shared.fiber==0,"pier mechanism public, tackle private");
         for(int j=0;j<6;j++){Call(session,"HarborArt");yield return null;}
         var island=((IDictionary)Get(session,"homesArt"))[1];
+        Check(shared.regatta==19 && shared.gleam==0,"visitors see the current regatta without its private catalog");
+        CheckRegatta(island,office);
         var exhibit=Get(island,"bird");
         Check(exhibit!=null,"wind bird mounted at pier");
         if(exhibit!=null)
@@ -3874,10 +3936,94 @@ public partial class HousingCheck
         }
     }
 
+    IEnumerator RegattaGale(OceanRenderer ocean)
+    {
+        ocean.SetGale(true);
+        for(int j=0;j<18;j++)yield return null;
+        Check(OceanRenderer.Storm>.9f,"gale on the lantern course");
+        var hits=new Collider[16];
+        Transform prior=null;
+        for(int tier=1;tier<=4;tier++)
+        {
+            b.book.house=tier;
+            for(int j=0;j<5;j++){Call(session,"HarborArt");yield return null;}
+            var home=((IDictionary)Get(session,"homesArt"))[b.id];
+            var pier=(Transform)Get(home,"root");
+            var race=Get(home,"lanterns");
+            var lamps=(Transform[])Get(race,"floats");
+            Check(b.book.Plan.tier==tier && (tier==1 || !prior) && lamps.All(t=>t.IsChildOf(pier)) &&
+                pier.GetComponentsInChildren<Transform>(true).Count(t=>t.name=="Lantern regatta")==1,
+                "one lantern course after fitting residence "+tier);
+            Physics.SyncTransforms();
+            string blocked=null;
+            float error=0,tilt=1;
+            float start=ocean.WaveTime;
+            for(int key=0;key<27;key++)
+            for(int tick=4;tick<=24;tick++)
+            {
+                float phase=tick/24f;
+                float time=start+phase*(13+key/9);
+                Call(race,"Show",key,time,phase);
+                foreach(var lamp in lamps)
+                {
+                    var sample=OceanWaveMath.Sample(ocean.Settings,lamp.position,time);
+                    error=Mathf.Max(error,Mathf.Abs(lamp.position.y+.048f-sample.height));
+                    tilt=Mathf.Min(tilt,Vector3.Dot(lamp.up,sample.normal));
+                    int found=Physics.OverlapSphereNonAlloc(lamp.position+lamp.up*.15f,.29f,hits,
+                        Physics.AllLayers,QueryTriggerInteraction.Ignore);
+                    for(int i=0;i<found && blocked==null;i++)
+                        if(hits[i].transform.IsChildOf(pier))
+                            blocked=hits[i].name+" in pattern "+key+" at "+tick;
+                }
+            }
+            if(blocked!=null)Debug.Log("REGATTA obstruction "+tier+" "+blocked);
+            Check(blocked==null,"gale leaves the swim lane clear at residence "+tier);
+            Check(tilt>.999f && error<.003f,"all 27 designs ride the storm at residence "+tier);
+            Call(race,"Show",22,ocean.WaveTime,.9f);
+            VaultFrame("GaleLodge"+tier,pier.TransformPoint(4.08f,1.72f,-11.09f),
+                lamps[1].position+pier.forward*1.3f,61);
+            prior=pier;
+        }
+    }
+
     IEnumerator VaultRun()
     {
         if(DiveDisplay.SaveSlot>=-999999 || Application.companyName!="UnchartedIsolatedQA")
             throw new InvalidOperationException("Run only in an isolated copy with a valid negative test slot.");
+        if(Environment.GetCommandLineArgs().Contains("-lanternStudy"))
+        {
+            Move(new Vector3(3.76f,.19f,-10.92f));
+            book.Loft.regatta=19;
+            for(int n=0;n<6;n++){Call(session,"HarborArt");yield return null;}
+            var entry=((IDictionary)Get(session,"homesArt"))[1];
+            CheckRegatta(entry,book.Loft);
+            var course=Get(entry,"lanterns");
+            var pier=(Transform)Get(entry,"root");
+            var regattaSea=OceanRenderer.Active;
+            regattaSea.SolarFrozen=true;
+            FindAnyObjectByType<UnderwaterEnvironment>().SetHour(regattaSea,20.2f);
+            for(int n=0;n<6;n++)yield return null;
+            for(int fin=0;fin<3;fin++)
+            {
+                Call(course,"Show",21+fin,regattaSea.WaveTime,.9f);
+                var lamps=(Transform[])Get(course,"floats");
+                var centre=lamps[1].position+pier.forward*1.46f;
+                var area=Shader.GetGlobalVector("_BTS_Regatta");
+                Check(area.w==1 && area.z==fin+1 && Shader.GetGlobalVectorArray("_BTS_RegattaLight")[1].w>.99f,
+                    "lantern picture at the turn "+fin);
+                VaultFrame("LanternTurn"+fin,pier.TransformPoint(5.01f,3.53f,-10.88f),centre,39);
+                VaultFrame("LanternPier"+fin,pier.TransformPoint(2.16f,1.66f,-16.04f),centre,53);
+            }
+            var gale=RegattaGale(regattaSea);
+            while(gale.MoveNext())yield return gale.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-nightStudy"))
+        {
+            var study=NightStudy();
+            while(study.MoveNext())yield return study.Current;
+            yield break;
+        }
         if(Environment.GetCommandLineArgs().Contains("-cleanupStudy"))
         {
             var study=CleanupStudy();

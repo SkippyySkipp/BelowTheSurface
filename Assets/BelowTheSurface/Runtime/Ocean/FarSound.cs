@@ -23,12 +23,15 @@ namespace BelowTheSurface.Ocean
         internal const int Period=600,Trading=480;
         internal int Part=>(int)((uint)(seed^market)%3);
         internal int Cost=>325+Part*130;
-        internal int Stock=>Mathf.Max(0,2-sold);
+        internal int Stock=>sold is >=0 and <2?2-sold:0;
         internal bool Clock(long time)
         {
+            if(time<0 || time/Period>int.MaxValue)return false;
             int current=(int)(time/Period);
             bool here=time%Period<Trading;
-            if(market==current && alongside==here || current<market)return false;
+            // The departure is final even if the host clock is corrected
+            // backwards into this visit. Only a new period can restock.
+            if(current<market || current==market && (alongside==here || !alongside && serial>0))return false;
             if(current>market){market=current;sold=0;}
             alongside=here;serial++;
             return true;

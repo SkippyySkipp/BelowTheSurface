@@ -38,7 +38,10 @@ namespace BelowTheSurface.Inventory
             }
             return (index%9) switch {0=>0,1=>1,2=>2,3=>3,8=>4,_=>-1};
         }
+        // Legacy overflow remains retrievable in the collection, but does
+        // not occupy an actual indoor aquarium until an opening is available.
         internal static bool Indoor(HarborLog h,Exhibit e)=>e!=null && !e.replica && !e.outdoors &&
+            e.aquarium>0 && e.aquarium<=h.Plan.tanks.Length &&
             e.fish.exhibitId>0 && !string.IsNullOrEmpty(e.fish.specimenId) && !h.Lab.Nursing(e.fish.exhibitId);
         internal static bool Night(ItemDefinition kind)
         {

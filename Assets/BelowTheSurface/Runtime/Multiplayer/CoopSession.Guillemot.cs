@@ -128,16 +128,18 @@ namespace BelowTheSurface.Multiplayer
             return !Physics.CheckCapsule(start-dip,finish-dip,1.09f,mask,QueryTriggerInteraction.Ignore) &&
                 !Physics.CheckCapsule(finish-dip,post,.76f,mask,QueryTriggerInteraction.Ignore);
         }
+        internal static bool SurfaceSurvey(int op)=>op is >=104 and <=109;
         bool SurveyTask(Diver d,DeckBook book,int op,int n)
         {
-            // CanVisit normally requires a submerged head. Taking a sight or
-            // recalling a buoy must also work with eyes above the waves.
+            // Reading a surfaced probe, intercepting the raft and handling
+            // the capsule must all work with eyes above the waves.
             var motor=d.Motor;
-            bool surface=op is 104 or 109 && motor.enabled && motor.IsSwimming && !d.Health.IsDead &&
+            bool surface=SurfaceSurvey(op) && motor.enabled && motor.IsSwimming && !d.Health.IsDead &&
                 !motor.Climbing && !motor.Carried && !motor.Carrying && !motor.Struggling && !motor.HaulingRam &&
                 !motor.InGuardianAttack && !motor.RaftSeat;
             if(Wreck==null || d.Profile.AtHarbor || !d.Profile.Boat ||
-                !motor.OnDeck && !surface && !CanVisit(d) || motor.VisitingDeck || d.Profile.OverLimit)return false;
+                !motor.OnDeck && !surface && !CanVisit(d) || motor.VisitingDeck || d.Profile.OverLimit ||
+                PairStationBusy(motor) || motor.Pulling || motor.Hooked)return false;
             var at=d.Body.position;
             if(op==103)
             {

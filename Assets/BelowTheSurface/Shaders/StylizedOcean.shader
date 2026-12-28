@@ -55,6 +55,7 @@ Shader "BelowTheSurface/StylizedOcean"
             float _BTS_SnowCloud;
             float4 _PelagicWeather, _IceHulls[6], _IceTiming;
             float4 _BTS_Passage, _BTS_Tide, _BTS_Lead, _BTS_Phantom;
+            float4 _BTS_Regatta, _BTS_RegattaLight[3];
             float4 _BTS_LanternWake, _BTS_LanternTail;
             // Same three breathing holes and permanently open slot as WinterLead.Edge.
             float iceDistance(float2 p)
@@ -585,6 +586,54 @@ Shader "BelowTheSurface/StylizedOcean"
                         color+=plankton*energy*(.13+.29*light+.83*mote*mote)*_BTS_LanternWake.w*
                             (1-frost)*(1-.72*foam)*(1-smoothstep(34,58,eyeDistance));
                     }
+                }
+                // The three surface reflections stay attached to their burners as
+                // the floats turn. Stretch towards the eye and break on wavelets.
+                [branch] if(_BTS_Regatta.w>0 && distance(xz,_BTS_Regatta.xy)<12 && eyeDistance<56)
+                {
+                    half glints=0;
+                    [unroll] for(int k=0;k<3;k++)
+                    {
+                        float4 bulb=_BTS_RegattaLight[k];
+                        float2 toEye=GetCameraPositionWS().xz-bulb.xy;
+                        float2 along=toEye*rsqrt(max(.001,dot(toEye,toEye)));
+                        float2 dp=xz-bulb.xy;
+                        float reach=dot(dp,along);
+                        float across=dot(dp,float2(-along.y,along.x))+.14*broad.x+.071*chop.y;
+                        half wave=saturate(.49+.57*sin(reach*15+fine.x*6+k*2.0944+_OceanTime*2.3));
+                        half fleck=exp2(-across*across*20-1.34*max(0,reach))*smoothstep(.02,.34,reach);
+                        glints+=bulb.z*(.18*exp2(-dot(dp,dp)*3.9)+wave*fleck);
+                    }
+                    // At the turn, the outer two lights frame the figure made by
+                    // the fin setting. Measure from the row itself, not world north.
+                    float reveal=_BTS_RegattaLight[1].w;
+                    [branch] if(reveal>0)
+                    {
+                        float2 axis=_BTS_RegattaLight[2].xy-_BTS_RegattaLight[0].xy;
+                        float2 toMark=xz-_BTS_RegattaLight[1].xy;
+                        axis*=rsqrt(max(.001,dot(axis,axis)));
+                        float2 p=float2(dot(toMark,axis),dot(toMark,float2(-axis.y,axis.x)))-float2(0,1.64);
+                        [branch] if(dot(p,p)<3.3)
+                        {
+                            p+=.051*broad.xy+.028*chop.xy;
+                            float radius=length(p);
+                            float2 v=abs(p);
+                            float contourDistance;
+                            if(_BTS_Regatta.z<1.5)
+                                contourDistance=abs(max(radius-.97,.85-length(p-float2(.37,.13)))); // moon
+                            else if(_BTS_Regatta.z<2.5)
+                                contourDistance=min(abs(radius-1.13),abs(max(v.x,v.y)+2.45*min(v.x,v.y)-1.16)); // compass
+                            else
+                            {
+                                float2 diag=abs(float2(p.x+p.y,p.x-p.y))*.707107;
+                                float spoke=min(min(v.x,v.y),min(diag.x,diag.y));
+                                contourDistance=min(abs(radius-.62),max(spoke,abs(radius-.97)-.17)); // sun
+                            }
+                            half glitter=saturate(.48+.51*chop.x+.27*fine.y+.26*sin(27*p.x+fine.r*2.3+_OceanTime*1.65));
+                            glints+=reveal*glitter*(.62*exp2(-contourDistance*contourDistance*158)+.12*exp2(-contourDistance*contourDistance*21));
+                        }
+                    }
+                    color+=half3(2.58,1.09,.19)*glints*(1-frost)*(1-.74*foam)*(1-smoothstep(38,56,eyeDistance));
                 }
                 // The reflection disagrees with the lantern. Break it up along the wave normals.
                 [branch] if(_BTS_Phantom.w>0 && distance(xz,_BTS_Phantom.xy)<21)

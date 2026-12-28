@@ -75,7 +75,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     if(!t.Act(chair,value,now))return false;
                     if(value==28)stools[chair]=p;
-                    if(t.won)
+                    if(t.won && !t.GuestChart && (t.mode!=6 || host==p))
                     {
                         book.File(t);
                         if(t.mode==6)home.book.Pilot.revision++;
@@ -310,7 +310,8 @@ namespace BelowTheSurface.Multiplayer
                 }
                 ship.localPosition=position+Vector3.up*(.127f+.022f*Mathf.Sin(time*2));
                 table.localRotation=Quaternion.Euler(0,0,mode==3?-game.tilt*2.37f:0);
-                if(game.won && mode==6)return "Route "+CodeWord(game.choice)+"   ·   Fuel "+game.score+"   ·   Shipwright → Courses";
+                if(game.won && mode==6)return "Route "+CodeWord(game.choice)+"   ·   Fuel "+game.score+
+                    (game.GuestChart?"   ·   Practice only. Captain's chart unchanged.":"   ·   Shipwright → Courses");
                 if(game.End)return game.won?"Solved   ·   "+(mode==5?"Chart "+game.route+"   ·   ":"Score ")+game.score+"   ·   "+game.presses+" actions":
                     mode==4 && game.stage==1 && game.Builder<0?"No parts left aboard   ·   Set up another auction":"Round ended safely";
                 bool me=game.turn==seat;
@@ -325,7 +326,8 @@ namespace BelowTheSurface.Multiplayer
                     3=>"Leak "+(game.step+1)+" / 7   ·   "+SignalTable.Repairs[game.Fault(game.step)]+"   ·   List "+(game.tilt*2)+"°"+clock,
                     4=>game.stage==1?game.equipment[seat]==0?"Seat "+(game.Builder+1)+" has parts to connect":
                         "Parts "+HarborLog.Bits(game.equipment[seat])+"   ·   Drive "+(1+(game.equipment[seat]+game.seed)%3):
-                        "Lot "+(game.step+1)+"   ·   "+game.tokens[seat]+" tokens   ·   "+HarborLog.Bits(game.submitted)+"/"+game.Count+" sealed",
+                        "Lot "+(game.step+1)+"   ·   "+game.tokens[seat]+" tokens   ·   "+HarborLog.Bits(game.submitted)+"/"+game.Count+
+                        " sealed"+(game.Count>1?"   ·   Ties start at seat "+(game.TieSeat+1):""),
                     5=>(game.step==0?"Cast off":"From "+SignalTable.Lanes[game.route[game.step-1]-'1'])+
                         "   ·   Leg "+(game.step+1)+"   ·   Shelter "+SignalTable.Lanes[game.Safe(game.step)]+"   ·   Seat "+(game.turn+1),
                     6=>game.stage==0?waiting?"Plans sealed "+HarborLog.Bits(game.submitted)+"/"+game.Count:CodeWord(plan)+"   ·   Choose leg "+(planStep+1):

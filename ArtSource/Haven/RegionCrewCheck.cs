@@ -180,6 +180,8 @@ public partial class HousingCheck
             EndUI("RegionFilm");
             string[] approaches={"","22223313","223333","0110033433","30332222","0","23433","332323342","33333","33210"};
             for(int game=1;game<10;game++)yield return TraverseDistrict(cabin,game,approaches[game]);
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-allDistricts")>=0)
+                for(int game=0;game<10;game++)yield return AdditionalDistricts(cabin,game);
             for(int game=0;game<10;game++)
             {
                 cabin.Select(game);
@@ -199,6 +201,46 @@ public partial class HousingCheck
                 Check(trial.OffersPractice && trial.regionBook==0 && Get(cabin,"expedition")==null &&
                     ((Camera)Get(cabin,"camera")).enabled,"trial withdrawal restores shelf "+game);
             }
+        }
+    }
+    System.Collections.IEnumerator AdditionalDistricts(BelowTheSurface.Player.ExpansionCabin cabin,int game)
+    {
+        cabin.Select(game);
+        var trip=RegionVoyage(game);
+        RegionMove(trip,5);
+        for(int page=0;page<3;page++)
+        {
+            RegionMove(trip,0);
+            var path=RegionPath(trip,1);
+            for(int j=0;j<path.Length;j++)
+            {
+                if(page!=0 && j==path.Length/2)
+                {
+                    var state=JsonUtility.ToJson(trip);
+                    Call(cabin,"Show",trip,true);
+                    Call(cabin,"ChangeDistrictCamera");
+                    var scene=(CoopSession.PackVista)Get(cabin,"scene");
+                    var stage=Get(scene,"expeditionStage");
+                    var lens=(Camera)Get(cabin,"camera");
+                    var map=(Mesh)Get(stage,"terrain");
+                    var set=(Transform)Get(stage,"root");
+                    for(int n=0;n<8;n++){scene.DrawDistrict(trip,.07f);yield return null;}
+                    Check(trip.regionPage==page && lens.enabled && cameraReady(lens,set) && map &&
+                        map.vertexCount>20000 && JsonUtility.ToJson(trip)==state,"stable district "+game+" page "+page);
+                    EndUI("District"+game+"Page"+page);
+                    Call(cabin,"ChangeDistrictCamera");
+                    yield return null;
+                    Check(!set && !map && !scene.Traversing,"disposed district "+game+" page "+page);
+                }
+                RegionMove(trip,path[j]-'0');
+                if(path[j]=='5')RegionMove(trip,1);
+            }
+            RegionMove(trip,0);
+        }
+        bool cameraReady(Camera eye,Transform stage)
+        {
+            Vector3 p=stage.InverseTransformPoint(eye.transform.position);
+            return float.IsFinite(p.sqrMagnitude) && p.y>1 && eye.targetTexture && eye.targetTexture.IsCreated();
         }
     }
     System.Collections.IEnumerator TraverseDistrict(BelowTheSurface.Player.ExpansionCabin cabin,int game,string approach)
@@ -221,6 +263,11 @@ public partial class HousingCheck
         var sheet=(UnityEngine.UIElements.VisualElement)Get(stage,"markers");
         var mesh=(Mesh)Get(stage,"terrain");var water=(Mesh)Get(stage,"waterMesh");
         var material=(Material)Get(stage,"pool");
+        var banks=(Texture2D)Get(stage,"shallows");
+        bool surface=game is 2 or 5 or 7;
+        Check(surface?banks && banks.width==256 && material.GetTexture("_DistrictReefs")==banks &&
+            !banks.isReadable && material.GetFloat("_District")==1:!banks,
+            "district shore matches actual waterline "+game);
         Check(lens.enabled && scene.Traversing && state==JsonUtility.ToJson(trip) && sheet.parent!=null,"Local camera only "+game);
         var start=lens.transform.localPosition;
         RegionMove(trip,approach[approach.Length-1]-'0');
@@ -234,7 +281,7 @@ public partial class HousingCheck
             state==JsonUtility.ToJson(trip),"Follow the moving party without advancing the tide "+game);
         Call(cabin,"ChangeDistrictCamera");
         yield return null;yield return null;
-        Check(!lens.enabled && !scene.Traversing && !group && !mesh && !water && !material && sheet.parent==null &&
+        Check(!lens.enabled && !scene.Traversing && !group && !mesh && !water && !material && !banks && sheet.parent==null &&
             lens.targetTexture==target && lens.transform.localPosition==before && Quaternion.Angle(lens.transform.localRotation,facing)<.1f,
             "Restored chart, camera and targets "+game);
     }

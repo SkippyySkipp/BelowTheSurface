@@ -71,7 +71,9 @@ public partial class HousingCheck
         {
             peers.Remove(2);
             Call(session,"ResolveRescues",now+.1f);
-            Check((bool)Get(risk,"atRisk") && !effort.Contains(helper),"a disconnected helper cannot leave credit on a reused seat");
+            Call(session,"CreditEffort",helper,patient,.15f);
+            Check((bool)Get(risk,"atRisk") && !effort.Contains(helper),
+                "a late rescue tick cannot restore disconnected helper credit on a reused seat");
         }
         finally{peers[2]=helper;}
         for(int i=0;i<10;i++)Call(session,"CreditEffort",helper,patient,.15f);

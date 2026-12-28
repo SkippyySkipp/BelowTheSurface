@@ -114,9 +114,10 @@ namespace BelowTheSurface.Multiplayer
             bool stale=school.Replica && Time.unscaledTime-receivedPressure>4;
             if(c==null || stale || Race || local==null)
             {
-                if(pressureRoot || local?.Motor && local.Motor.Pressurized)
+                if(stale)capsule=null;
+                if(pressureRoot || placedPressureCrew || local?.Motor && local.Motor.Pressurized)
                 {
-                    if(school.Replica && local!=null)RidePressure(null,true);
+                    if(school.Replica || placedPressureCrew)RidePressure(null,true);
                     HidePressure();
                 }
                 return;
