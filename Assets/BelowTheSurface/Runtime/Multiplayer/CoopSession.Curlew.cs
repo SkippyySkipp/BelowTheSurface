@@ -10,7 +10,7 @@ namespace BelowTheSurface.Multiplayer
         {
             readonly Transform[] hoists=new Transform[3],plating=new Transform[3],drains=new Transform[3];
             Transform overhead,works,ratchet,dock,quay,brace,mark,strap,fall;
-            float hoistTime;
+            float hoistTime,slingDrift,slingLift;
             int lastShift=-1,lastDock=-1;
             const float Salon=-.201f;
             static float RailX(int n)=>(n-1)*1.16f;
@@ -166,10 +166,10 @@ namespace BelowTheSurface.Multiplayer
                     PlaceLiner(r.YardHull);
                     if(OnLiner && !MayInspect(r))InspectBay(r,false);
                     sky.SetFloat("_Grade",r.Style==0?-.381f:r.Style==1?.212f:.696f);
-                    if(lastShift!=r.phase){spin=0;hoistTime=0;lastShift=r.phase;}
+                    if(lastShift!=r.phase){spin=0;hoistTime=slingDrift=slingLift=0;lastShift=r.phase;}
                     dock.gameObject.SetActive(r.phase is 3 or 4 or 5 or 6 || sculpture);
                     works.gameObject.SetActive(!sculpture);
-                    mark.gameObject.SetActive(r.phase is 1 or 2 or 3 or 7 && !sculpture);
+                    mark.gameObject.SetActive(r.Balancing || r.phase is 1 or 2 or 3 or 7 && !sculpture);
                     brace.gameObject.SetActive(r.phase is 2 or 3 or 7);
                     quay.gameObject.SetActive(sculpture);
                     strap.gameObject.SetActive(geared && !sculpture);
@@ -180,6 +180,11 @@ namespace BelowTheSurface.Multiplayer
                 float u=Mathf.Clamp01(hoistTime*.299f);
                 float height=lifting?1.15f*(Mathf.SmoothStep(0,1,u*3)-Mathf.SmoothStep(0,1,u*3-2)):0;
                 float z=lifting?-2.841f*Mathf.SmoothStep(0,1,u*3-1):0;
+                float response=dt==0?1:1-Mathf.Exp(-8*dt);
+                slingDrift=Mathf.Lerp(slingDrift,r.Balancing?r.SlingOffset*.228f:0,response);
+                slingLift=Mathf.Lerp(slingLift,r.Balancing?1:0,response);
+                height=Mathf.Lerp(height,.924f,slingLift);
+                z=Mathf.Lerp(z,-2.841f,slingLift);
                 overhead.localPosition=new Vector3(0,-1.518f,z);
                 int seam=r.NextSeam;
                 float beam=RailX(r.Keel),flood=RailX(r.Signal);
@@ -188,6 +193,7 @@ namespace BelowTheSurface.Multiplayer
                 brace.localScale=Vector3.Scale(brace.localScale,new Vector3(.469f,1,.469f));
                 mark.localPosition=r.phase==2?new Vector3(flood,-.734f,-1.374f):
                     new Vector3(r.phase==3?RailX(seam):beam,Salon+.026f,-.553f);
+                if(r.Balancing)mark.localPosition=new Vector3(geared?beam:0,Salon+.173f,-3.271f);
                 if(r.phase==7)
                     mark.localPosition=r.YardHull==1?new Vector3(RailX(r.Bypass)+.359f,-.934f,-1.374f):
                         new Vector3(-2.736f,-.832f,-1.902f);
@@ -215,7 +221,7 @@ namespace BelowTheSurface.Multiplayer
                     bool showRig=!sculpture && !r.split && r.phase is 4 or 5;
                     hoists[j].gameObject.SetActive(showRig);
                     players[j].gameObject.SetActive(showRig);
-                    Vector3 at=new Vector3(x,Salon+(r.split?0:height),r.split?0:z);
+                    Vector3 at=new Vector3(x+(r.split?0:slingDrift),Salon+(r.split?0:height),r.split?0:z);
                     float pitch=0,yaw=0;
                     if(sculpture)
                     {
@@ -236,7 +242,7 @@ namespace BelowTheSurface.Multiplayer
                     }
                 }
                 quay.localPosition=new Vector3(0,Salon-.199f,-3.935f);
-                Vector3 gear=new Vector3(beam,Salon+.594f+height,z-.442f);
+                Vector3 gear=new Vector3(beam+slingDrift,Salon+.594f+height,z-.442f);
                 if(sculpture)gear=new Vector3(0,Salon+1.687f,-4.17f);
                 ratchet.localPosition=gear;
                 ratchet.localRotation=Quaternion.Euler(0,180,(lifting || sculpture?17.331f:1.62f)*t);

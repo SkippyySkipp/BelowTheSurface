@@ -12,7 +12,7 @@ namespace BelowTheSurface.Multiplayer
             readonly Transform[] crossStreets=new Transform[6],streetLights=new Transform[3],streetMarks=new Transform[3];
             readonly Transform[] streetClues=new Transform[18];
             Transform sideStreet,relicShelf,plinth;
-            Transform cityWitness;
+            Transform cityWitness,lastSkiff;
             Light trailLamp;
             bool encrusted;
             Vector2 boots,footSpeed;
@@ -292,7 +292,7 @@ namespace BelowTheSurface.Multiplayer
                 FoundryPart("StillwaterHelmet",cityWitness,Vector3.up*1.47f);
                 trailLamp=NewPart("Lantern on the tide",hero,Vector3.zero).gameObject.AddComponent<Light>();
                 trailLamp.intensity=5.21f;trailLamp.range=2.74f;trailLamp.color=new Color(1,.71f,.316f);
-                Fit("WayfarerSkiff",sideStreet,new Vector3(-3.612f,-.68f,-4.946f),1.175f,66);
+                lastSkiff=Fit("WayfarerSkiff",sideStreet,new Vector3(-3.612f,-.68f,-4.946f),1.175f,66);
                 Fit("TrestleStall",sideStreet,new Vector3(6.214f,-.033f,-1.277f),.554f,-21);
                 Fit("TrestleBellhouse",sideStreet,new Vector3(1.603f,.008f,-1.18f),1.442f);
                 for(int step=0;step<7;step++)
@@ -320,11 +320,11 @@ namespace BelowTheSurface.Multiplayer
                 int protectedStreet=page/3;
                 int token=page%3;
                 float rate=dt==0?1:1-Mathf.Exp(-dt*4.929f);
-                float flooded=r.phase==0 && !r.done?0:1;
+                float flooded=r.FerryOpen || r.phase==0 && !r.done?0:1;
                 shift=Mathf.Lerp(shift,flooded,rate);
                 // Once the street opens, the overhead camera is submerged too.
                 // The old surface plane covered the clues and the far landing.
-                bool below=WalkingCity || archive || r.Meeting;
+                bool below=!r.FerryOpen && (WalkingCity || archive || r.Meeting);
                 filter.localPosition=Vector3.up*Mathf.Lerp(-.68f,below?3.87f:1.628f,shift);
                 filter.gameObject.SetActive(!below || shift<.63f);
                 sideStreet.gameObject.SetActive(shift<.53f);
@@ -357,9 +357,36 @@ namespace BelowTheSurface.Multiplayer
                     seals[i].localRotation=Quaternion.Euler(0,t*34,0);
                     tokens[i].gameObject.SetActive(i==token);
                 }
-                relicShelf.gameObject.SetActive(r.second==1 || archive);
+                relicShelf.gameObject.SetActive(!r.FerryOpen && (r.second==1 || archive));
                 relicShelf.localPosition=archive?new Vector3(Junction(protectedStreet),.512f,-1.46f):new Vector3(.692f,.488f,-.932f);
                 ShowLanes(r,archive,t);
+                if(r.FerryOpen)
+                {
+                    var ride=r.BoatNight;
+                    var pier=new Vector3(Junction(ride.pier),-.68f+.042f*Mathf.Sin(t*1.7f),-4.617f);
+                    lastSkiff.localPosition=Vector3.Lerp(lastSkiff.localPosition,pier,rate);
+                    lastSkiff.localRotation=Quaternion.Euler(0,81,1.5f*Mathf.Sin(t*1.3f));
+                    lastSkiff.localScale=Vector3.one*1.673f;
+                    for(int i=0;i<3;i++)
+                    {
+                        bool waiting=(ride.safe&(1<<i))==0 && ride.aboard!=i+1;
+                        neighbors[i].gameObject.SetActive(waiting);
+                        seals[i].gameObject.SetActive(waiting);
+                    }
+                    cityWitness.gameObject.SetActive(ride.aboard!=0);
+                    cityWitness.localScale=Vector3.one*.566f;
+                    cityWitness.localPosition=lastSkiff.localPosition+Vector3.up*.12f;
+                    trailLamp.enabled=ride.aboard!=0;
+                    if(ride.aboard!=0)trailLamp.transform.localPosition=new Vector3(Junction(r.FloodShelter(ride.aboard-1)),.86f,-1.67f);
+                    focus=new Vector3(0,0,-2.412f);
+                    eye=focus+new Vector3(0,8.87f,-11.86f);
+                    return;
+                }
+                foreach(var dock in neighbors)if(!dock.gameObject.activeSelf)dock.gameObject.SetActive(true);
+                cityWitness.localScale=Vector3.one*.769f;
+                lastSkiff.localScale=Vector3.one*1.175f;
+                lastSkiff.localPosition=new Vector3(-3.612f,-.68f,-4.946f);
+                lastSkiff.localRotation=Quaternion.Euler(0,66,0);
                 if(archive)
                 {
                     focus=relicShelf.localPosition+Vector3.up*(token==1?.441f:.369f);

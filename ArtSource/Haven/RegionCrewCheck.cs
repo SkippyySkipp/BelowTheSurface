@@ -22,7 +22,7 @@ public partial class HousingCheck
     }
     // Check solvability by searching the actual movement / interaction
     // rules. No step teleports, sets progress or grants a discovery.
-    static string RegionPath(PackRun start,int lead)
+    static string RegionPath(PackRun start,int lead,int pact=1)
     {
         int State(PackRun r)=>r.regionCell+30*(r.regionGear+3*(r.RegionTide+3*r.regionJobs));
         var next=new Queue<(PackRun run,string path)>();
@@ -36,6 +36,7 @@ public partial class HousingCheck
                 PackRun probe=current.run.CopyRun();
                 RegionMove(probe,n);
                 if(n==5)RegionMove(probe,1); // One deliberate wait.
+                if(probe.regionView==5)RegionMove(probe,pact-1);
                 if(probe.RegionLead!=0 && probe.RegionLead!=lead)continue;
                 if(probe.regionView==4 && (probe.regionJobs&8)!=0)return current.path+n;
                 if(probe.regionView==2 && seen.Add(State(probe)))next.Enqueue((probe,current.path+n));
@@ -153,6 +154,11 @@ public partial class HousingCheck
     {
         using(var cabin=new BelowTheSurface.Player.ExpansionCabin(root,mount,null,null))
         {
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-outerDistricts")>=0)
+            {
+                for(int game=0;game<10;game++)yield return OuterPortraits(cabin,game);
+                yield break;
+            }
             var r=RegionVoyage(0);
             Call(cabin,"Show",r,true);
             var buttons=(UnityEngine.UIElements.Button[])Get(cabin,"actions");

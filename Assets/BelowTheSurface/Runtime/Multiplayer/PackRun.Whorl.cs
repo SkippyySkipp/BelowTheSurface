@@ -8,6 +8,87 @@ namespace BelowTheSurface.Multiplayer
         // cancellable, 4 follows the animal until the calf surfaces.
         public int careBeat,careRig;
         public bool careHint;
+        // The calf can show the survey launch two quiet gaps before the
+        // escort. Keep the helm strokes so a resumed dive has the same
+        // moving current, position and unvisited gap. No clock dependency.
+        public int eddyRun;
+        internal bool InNursery=>game==4 && eddyRun>0;
+        internal bool KnowsNursery(int page)=>Recorded(page) && (visited&(1<<page))!=0;
+        internal struct NurseryPosition { public int x,y,strokes,found; }
+        const int StrokeLimit=12;
+        internal int QuietLane(int found)=>2*((Layout+leg+Patient+found)%2);
+        internal int QuietDepth(int found)=>(Remedy+Style+found+Patient)%3;
+        static readonly string[] Swells={"Fans lift one level","Exhale drops one level","Spiral rolls clockwise"};
+        static readonly string[] Hollows={"Milkweed cove","The long hush","Compass pool"};
+        bool PlotNursery(out NurseryPosition pos)
+        {
+            pos=new NurseryPosition{x=1,y=1};
+            if(eddyRun is 0 or <=-33554432 or >=33554432)return false;
+            int moves=System.Math.Abs(eddyRun),bits=0;
+            for(int n=moves;n>1;n>>=2)
+            {
+                if(n<4)return false;
+                bits+=2;
+            }
+            for(int shift=bits-2;shift>=0;shift-=2)
+            {
+                if(pos.found==2)return false;
+                int key=(moves>>shift)&3;
+                pos.x=System.Math.Clamp(pos.x+(key==0?-1:key==1?1:0),0,2);
+                pos.y=System.Math.Clamp(pos.y+(key==3?-1:key==2?1:0),0,2);
+                pos.strokes++;
+                bool Arrived(int x,int y,int gap)=>x==QuietLane(gap) && y==QuietDepth(gap);
+                // A gap protects the launch from the pulse that would
+                // otherwise push it onward. A pulse can also carry it in.
+                if(!Arrived(pos.x,pos.y,pos.found) && pos.strokes%3==0)
+                {
+                    if(Patient==2)(pos.x,pos.y)=(pos.y,2-pos.x);
+                    else pos.y=System.Math.Clamp(pos.y+(Patient==0?1:-1),0,2);
+                }
+                if(Arrived(pos.x,pos.y,pos.found))pos.found++;
+            }
+            return true;
+        }
+        internal NurseryPosition CalfPosition{get{PlotNursery(out var pos);return pos;}}
+        bool NurserySane=>game!=4?eddyRun==0:
+            (visited&~clinic)==0 && (eddyRun==0 || !done && PlotNursery(out var pos) &&
+                (eddyRun>0?phase==3 && pos.found<2 && pos.strokes<StrokeLimit:phase==5 && pos.found==2));
+        string NurseryStatus()
+        {
+            var pos=CalfPosition;
+            return Hollows[Patient]+"   ·   "+Water[pos.x]+" / "+Levels[pos.y]+"   ·   "+(StrokeLimit-pos.strokes)+" strokes left";
+        }
+        string NurseryGuide()
+        {
+            var pos=CalfPosition;
+            int n=3-pos.strokes%3;
+            return "Gap "+(pos.found+1)+" / 2   ·   "+Water[QuietLane(pos.found)]+" "+Levels[QuietDepth(pos.found)]+
+                "   ·   "+Swells[Patient]+(n==1?" next":" in "+n);
+        }
+        bool NurseryAction(int key)
+        {
+            if(key==4){eddyRun=0;Report="You return to the mouth. The calf is still with you.";return true;}
+            eddyRun=eddyRun*4+key;
+            var pos=CalfPosition;
+            if(pos.found==2)
+            {
+                eddyRun=-eddyRun;
+                BeginEscort();
+                Report="The calf reveals a third ring. Record a fold there and line up with the next current.";
+            }
+            else if(pos.strokes==StrokeLimit)
+            {
+                eddyRun=1;
+                return Retry("The swell washed you back. Try again or return through the mouth.");
+            }
+            return true;
+        }
+        void BeginEscort()
+        {
+            phase=5;foldIndex=0;first=ExitLane;second=1;
+            TrackPulse();
+            Report="Guide the calf. Ride the current or explore a sheltered fold.";
+        }
         static readonly string[] CareGear={"Listening cup","Twin array","Wide reflector"};
         static readonly string[] CareRoles={
             "Cup tracks the current's lane. Set depth or turn for the shelter.",
@@ -102,11 +183,16 @@ namespace BelowTheSurface.Multiplayer
         internal int CoveLevel=>(JetLevel+1+Style%2)%3;
         internal bool InJet=>first==JetLane && second==JetLevel;
         internal bool InCove=>HasAlcove && first==CoveLane && second==CoveLevel;
+        internal bool QuietRoute=>Escort && HasAlcove && (eddyRun<0 || KnowsNursery(Diagnosis));
+        internal int QuietRing=>3-JetLane-CoveLane;
+        internal int QuietLevel=>3-JetLevel-CoveLevel;
+        internal bool ByCalf=>QuietRoute && first==QuietRing && second==QuietLevel;
         internal bool SeenFold(int i)=>i is >=0 and <12 && (brookNotes&(1<<i))!=0;
         internal int FoldNotes=>Inventory.HarborLog.Bits(brookNotes);
         internal string FoldStatus=>Chambers[FoldId]+"   ·   "+(foldIndex+1)+" / "+FoldCount+
-            "   ·   "+Water[first]+" / "+Levels[second]+(InJet?"   ·   In current":InCove?"   ·   Sheltered":"");
-        internal string RiverGuide=>InJet?(!HasAlcove?"Follow the calf out to open water.":foldIndex+2<FoldCount?"Ride the single ring to skip the next fold.":"Ride the current into the final fold.") :
+            "   ·   "+Water[first]+" / "+Levels[second]+(InJet?"   ·   In current":InCove?"   ·   Sheltered":ByCalf?"   ·   Calf track":"");
+        internal string RiverGuide=>ByCalf?"Follow the calf to log this fold and meet the next current.":
+            InJet?(!HasAlcove?"Follow the calf out to open water.":foldIndex+2<FoldCount?"Ride the single ring to skip the next fold.":"Ride the current into the final fold.") :
             InCove?"Drift into the twin rings to record "+Chambers[FoldId]+".":"WASD   ·   Single ring "+Water[JetLane]+" "+Levels[JetLevel]+
             (HasAlcove?"   ·   Twin rings "+Water[CoveLane]+" "+Levels[CoveLevel]:"   ·   Last fold");
         bool JourneySane=>brookNotes is >=0 and <4096 && (phase switch
@@ -122,7 +208,15 @@ namespace BelowTheSurface.Multiplayer
                 AimProbe(key);
                 return true;
             }
-            if(!InJet && !InCove)return Retry("Hold the calf in your wake. Line up with a ring before riding.");
+            if(!InJet && !InCove && !ByCalf)return Retry("Hold the calf in your wake. Line up with a ring before riding.");
+            if(ByCalf)
+            {
+                brookNotes|=1<<FoldId;
+                foldIndex++;
+                first=JetLane;second=JetLevel;
+                Report="The calf leads you forward. The previous fold is now in the atlas.";
+                return true;
+            }
             bool side=InCove;
             if(OnCourse && Patient==Destination && (side?foldIndex==Request && Request<2:foldIndex==0 && Request==2))
                 MeetRequest();
@@ -134,6 +228,8 @@ namespace BelowTheSurface.Multiplayer
             if(foldIndex>=FoldCount)
             {
                 entry=choice=Diagnosis;
+                if(eddyRun<0)visited|=1<<choice;
+                eddyRun=0;
                 if(careBeat==4)journal|=1<<(9+choice);
                 careBeat=0;
                 clinic|=1<<choice;phase=4;foldIndex=0;
@@ -183,7 +279,7 @@ namespace BelowTheSurface.Multiplayer
         internal int Records=>Inventory.HarborLog.Bits(clinic);
         internal bool Attuned=>ProbeLane==first && ProbeHeight==second;
         internal bool Recorded(int i)=>i is >=0 and <9 && (clinic&(1<<i))!=0;
-        internal bool WhorlSane=>game!=4?clinic==0 && entry==0 && foldIndex==0 && brookNotes==0 && careBeat==0 && careRig==0 && !careHint:JourneySane && CareSane && clinic is >=0 and <512 && entry is >=0 and <9 && (clinic==0 || Recorded(entry)) && phase is >=0 and <=5 &&
+        internal bool WhorlSane=>!NurserySane?false:game!=4?clinic==0 && entry==0 && foldIndex==0 && brookNotes==0 && careBeat==0 && careRig==0 && !careHint:JourneySane && CareSane && clinic is >=0 and <512 && entry is >=0 and <9 && (clinic==0 || Recorded(entry)) && phase is >=0 and <=5 &&
             (!done || phase==0) && (phase!=4 || Recorded(choice) && Recorded(Diagnosis));
         internal bool ClinicPermit(int key,bool owner)=>game!=4 || owner ||
             (phase!=4 || key!=2) && careRig==0 && (phase!=2 || careBeat!=0 || key!=4);
@@ -195,9 +291,10 @@ namespace BelowTheSurface.Multiplayer
             2 when careBeat!=0=>Hosts[Patient]+"   ·   Beat "+careBeat+" of 3   ·   "+CareGear[Type],
             2=>Hosts[Patient]+"   ·   "+(Remedy==0?"Flinches at the motor":Remedy==1?"Turns from the light":"Lost in a fold"),
             5=>FoldStatus,
+            3 when InNursery=>NurseryStatus(),
             4 when foldIndex!=0=>"Field atlas   ·   "+FoldNotes+" of 12   ·   "+Chambers[foldIndex-1],
             3=>Hosts[Patient]+"   ·   Guiding the calf   ·   "+(careBeat==4?CareGear[Type]:Treatment[Remedy]),
-            _=>"Case "+(choice+1)+"   ·   "+Hosts[choice/3]+"   ·   "+Treatment[choice%3]+(HeardPulse(choice)?"   ·   Duet":"")
+            _=>"Case "+(choice+1)+"   ·   "+Hosts[choice/3]+"   ·   "+Treatment[choice%3]+(HeardPulse(choice)?"   ·   Duet":"")+(KnowsNursery(choice)?"   ·   Nursery":"")
         };
         internal string ProbeGuide()=>phase switch
         {
@@ -207,13 +304,16 @@ namespace BelowTheSurface.Multiplayer
             2 when careBeat!=0=>PulseReading(),
             2=>(Remedy==0?"Cut the motor noise":Remedy==1?"Give the calf some shade":"Lay a line of bubbles")+
                 " or try a three-call duet with the "+CareGear[Type].ToLowerInvariant()+".",
+            3 when InNursery=>NurseryGuide(),
             3 when careBeat==4=>(Patient==0?"Fans open. ":Patient==1?"Echoes fade. ":"Diver rolls. ")+"Take "+Water[ExitLane]+". "+CareRoles[Type],
-            3=>"Follow the bright current at "+Water[ExitLane]+". The calf will swim beside you.",
+            3=>"Take "+Water[ExitLane]+" or pilot the nursery to chart a third route.",
             5=>RiverGuide,
             4 when foldIndex!=0=>Margins[foldIndex-1],
             _=>Findings[choice]
         };
-        internal string ProbeDetail=>Escort?"Ride with Space   ·   "+FoldNotes+" / 12 observations":phase==4 && foldIndex>0?"Use Previous and Next to read. Return to Cases to continue.":phase==4?Records+" of 9 case notes. The captain continues the expedition.":
+        internal string ProbeDetail=>InNursery?"Steer with WASD. Each gap shelters you from a swell. Space returns.":
+            QuietRoute?"Calf track   ·   "+Water[QuietRing]+" "+Levels[QuietLevel]+"   ·   Follow to record and align":
+            Escort?"Ride with Space   ·   "+FoldNotes+" / 12 observations":phase==4 && foldIndex>0?"Use Previous and Next to read. Return to Cases to continue.":phase==4?Records+" of 9 case notes. The captain continues the expedition.":
             CareGear[Type]+"   ·   Gentle contact only   ·   "+Records+" of 9 case notes";
         string[] ProbeControls()=>phase switch
         {
@@ -222,8 +322,9 @@ namespace BelowTheSurface.Multiplayer
             2 when careRig!=0=>new[]{"Cup","Twin array","Reflector","Fit","Back"},
             2 when careBeat!=0=>new[]{"Port","Centre","Starboard",careHint?"Hide hint":"Hint","Back"},
             2=>new[]{"Quiet","Dim lamps","Vent air","Duet","Fit probe"},
-            3=>new[]{"Port","Centre","Starboard","",""},
-            5=>new[]{"Left","Right","Rise","Dive",InCove?"Drift":InJet && !HasAlcove?"Surface":"Ride"},
+            3 when InNursery=>new[]{"Left","Right","Rise","Dive","Back"},
+            3=>new[]{"Port","Centre","Starboard","Nursery",""},
+            5=>new[]{"Left","Right","Rise","Dive",ByCalf?"Follow":InCove?"Drift":InJet && !HasAlcove?"Surface":"Ride"},
             _=>new[]{"Previous","Next",foldIndex==0?"Continue":"",brookNotes==0?"":foldIndex==0?"Atlas":"Cases",""}
         };
         bool ProbeAction(int key)
@@ -265,10 +366,10 @@ namespace BelowTheSurface.Multiplayer
             }
             if(phase==3)
             {
+                if(InNursery)return NurseryAction(key);
+                if(key==3){eddyRun=1;return true;}
                 if(key!=ExitLane)return Retry("That current flows inward. Try the lit passage.");
-                phase=5;foldIndex=0;first=ExitLane;second=1;
-                TrackPulse();
-                Report="Guide the calf. Ride the current or explore a sheltered fold.";
+                BeginEscort();
                 return true;
             }
             if(phase==5)return Drift(key);

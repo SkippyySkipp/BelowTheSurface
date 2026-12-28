@@ -71,6 +71,66 @@ void PetrelFinish(float3 ws,half3 base,half3 lit,inout half3 n,half3 view,half a
         half grit=(PetrelSalt(p*29+bank)-.5)*saturate(1-footprint*28);
         half shards=smoothstep(.67,.94,PetrelSalt(p*13.21+swale))*saturate(1-footprint*12);
         crest=crest*(1+.37*grit)+half3(.089,.079,.057)*shards*(.6-.4*sin(angle));
+        if(_Petrel.x>.5)
+        {
+            // The same local coordinates drive the relief and the pigments.
+            // Keep full-size grooves close to the camera and lose them gently
+            // before they would resolve to one bright pixel at the horizon.
+            float venue=_Petrel.y;
+            float chapter=_Petrel.z;
+            float openSea=step(1.5,_Petrel.x);
+            float wash=PetrelSalt(.34*p+chapter+openSea*3.7);
+            half lightThrough=sin(p.x*2.9+p.y+sin(4*p.y+.39*_Time.y)+.43*_Time.y);
+            half caustic=saturate(1-abs(lightThrough+.69*sin(p.y*4.7+2*bank-.24*_Time.y))*6);
+            if(venue==4)
+            {
+                // Folds run into a central groove. A shallow amber capillary
+                // follows every third ridge and catches a passing pulse.
+                float fold=p.x*5.26+2.82*sin(p.y*1.89+swale)+2.6*bank;
+                float beat=sin(2.9*p.y+2*swale-1.85*_Time.y);
+                half ridges=.5+.5*cos(fold);
+                half vessel=pow(saturate(.5-.5*cos(fold*.333)),11);
+                half3 wall=lerp(half3(.052,.016,.04),half3(.41,.148,.073),.54*ridges+.46*wash);
+                crest=lerp(wall,half3(.156,.038,.124),.21+.36*chapter*.5);
+                crest+=half3(.247,.081,.026)*vessel*(.33+.67*saturate(beat));
+                n=normalize(n+TransformObjectToWorldDir(float3(1,0,.38*cos(p.y*1.89)))*.185*sin(fold));
+            }
+            else if(venue==3 || venue==6 || venue==9)
+            {
+                // Flooded streets, mosaic footpaths and slate ballast.
+                float2 pitch=venue==6?float2(3.75,3.75):venue==9?float2(1.72,3.05):float2(.86,1.63);
+                float2 grid=p*pitch+.028*bank+.035*swale;
+                if(venue!=6)grid.x+=.5*frac(floor(grid.y)*.5)*2;
+                float2 uvStone=frac(grid)-.5;
+                float2 cut=abs(uvStone);
+                float edgeStone=pow(pow(cut.x,5)+pow(cut.y,5),.2);
+                float block=PetrelSalt(floor(grid)*.712);
+                half fillet=smoothstep(.375,.517,edgeStone);
+                half fadeTile=saturate(1-footprint*pitch.y*3);
+                half mortar=1-smoothstep(.426,.51,edgeStone);
+                half3 dressed=venue==3?lerp(half3(.061,.128,.138),half3(.29,.192,.107),block):
+                    venue==6?lerp(half3(.013,.123,.147),half3(.102,.418,.384),block):
+                    lerp(half3(.031,.045,.069),half3(.154,.121,.15),block);
+                float erosion=smoothstep(.13,.47,.66*wash+.34*bank);
+                half coverage=fadeTile*(.32+.68*erosion);
+                if(venue==6)
+                {
+                    float rimBand=abs(length(p)-6.23);
+                    half trim=1-smoothstep(.05,.105,abs(rimBand-.24));
+                    dressed=lerp(dressed,half3(.664,.417,.147),trim);
+                }
+                crest=lerp(crest,dressed*(.58+.42*mortar)*(.86+.25*swale),coverage);
+                float2 slope=(cut.x>cut.y?float2(uvStone.x,0):float2(0,uvStone.y));
+                n=normalize(n+TransformObjectToWorldDir(float3(slope.x,.0001,slope.y))*.34*fillet*(1-fillet)*coverage);
+            }
+            else if(venue==0 || venue==1 || venue==8)
+            {
+                half3 darkBed=venue==0?half3(.082,.129,.159):venue==1?half3(.02,.158,.133):half3(.123,.083,.151);
+                crest=lerp(crest,darkBed,(.22+.21*openSea)*(.4+wash));
+            }
+            if(venue!=4 && venue!=9)
+                crest+=half3(.025,.047,.046)*caustic*saturate(1-16*footprint)*(.4+.6*wash);
+        }
         // Districts extend past the smaller film set. Keep the beach under
         // the outer reef visible until its last row of broken stone.
         float offshore=_Petrel.x>.5?smoothstep(7.2,17.6,length(p)):smoothstep(3.35,10.8,length(p));

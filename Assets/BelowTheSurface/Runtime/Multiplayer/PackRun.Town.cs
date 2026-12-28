@@ -30,23 +30,23 @@ namespace BelowTheSurface.Multiplayer
         internal int Deliveries=>Inventory.HarborLog.Bits(journal>>16);
         internal bool Council=>game==0 && choice!=0;
         internal int RelayLane=>(Channel+2)%3;
-        internal bool RainTank=>Workshop==1 || Parcel==1 && Loaded;
+        internal bool RainTank=>Workshop==1 || Parcel==1 && (Loaded || shoreHelp==2);
         internal bool MailLine=>Workshop==2 || Parcel==2 && Loaded;
         bool HasStamp(int job)=>((journal>>16)&(job==1?21:42))!=0;
         internal bool TownPermit(int key,bool owner)=>game!=0 || owner ||
-            phase!=2 && !(Council && key==3);
+            phase!=2 && !(Council && key==3) && !(Rowing && key==4);
         bool CivicSane=>journal is >=0 and <4194304 && Parcel<3 && Workshop<3 && SafeSteps<=2 &&
             (Workshop==0?Deliveries==0:HasStamp(Workshop)) &&
             (Parcel!=0 || !Loaded && SafeSteps==0) && (!Loaded || phase==0 && !done && SafeSteps<2 && (Parcel!=1 || second==1)) &&
             choice<=7 && (!Council || !done && phase==0 && Parcel==0 && (!trial || leg+1<Span));
-        bool TownSane=>!FerrySane?false:game!=0 ? charters==0 :
+        bool TownSane=>!TownPassengerSane || !LaunchSane?false:game!=0 ? charters==0 :
             charters is >=0 and <64 && (charters&(charters>>1)&21)==0 &&
             (visited & ~63)==0 && (visited & charters)==charters && phase<=2 && CivicSane &&
             (done?leg==Span && phase==0:leg<Span && (phase==0 || leg+1==Span));
-        internal bool Sheltered=>game==0 && (Type==2 || Rents(0) || IceAwning);
-        internal bool LowPass=>Type==1 || Rents(4) || IceAwning;
+        internal bool Sheltered=>game==0 && (Type==2 || Rents(0) || shoreHelp==1 || IceAwning);
+        internal bool LowPass=>Type==1 || Rents(4) || shoreHelp==5 || IceAwning;
         internal bool Ravine=>!Narrow && (leg+round+seed)%3!=1;
-        internal bool SafeSpan(int lane)=>lane==Channel || ((Ravine || !Narrow && passenger==1) && Type==0 || Rents(2) || assisted) && lane==NearSpan ||
+        internal bool SafeSpan(int lane)=>lane==Channel || ((Ravine || !Narrow && passenger==1) && Type==0 || Rents(2) || shoreHelp==3 || assisted) && lane==NearSpan ||
             FarSpan && lane==RelayLane;
         internal bool Steady=>List==0 || Counterweight && Math.Abs(List)==1;
         string WorkshopName=>Workshop==1?"Rain tank":Workshop==2?"Mail line":"Vacant";
@@ -56,7 +56,7 @@ namespace BelowTheSurface.Multiplayer
             choice==3?"Mail run   ·   Signal before two steps. The relay opens another span.":
             SafeSteps==2?ParcelName+" ready. Deliver when the captain signs a lease.":
             Loaded?ParcelName+" ready. "+(Parcel==1?"Keep canvas closed. ":"")+"Take a safe step.":
-            Parcel==1?"Fold canvas and level to 0°, then Water at the stalls before a step.":
+            Parcel==1?shoreHelp==2?"The fruit stalls lend water. Fold canvas and trim to 8° or less.":"Fold canvas and level to 0°, then Water at the stalls before a step.":
             "Set span to "+Water[RelayLane]+" and Signal at the stalls. The relay makes that lane safe.";
         string ProjectDetail=>Council?"A new delivery replaces the "+(Workshop==0?"empty workshop.":WorkshopName+"."):
             Parcel!=0?ParcelName+"   "+SafeSteps+" / 2   ·   "+ProjectGuide:
@@ -77,6 +77,8 @@ namespace BelowTheSurface.Multiplayer
         {
             if(done)return (trial?"Trial complete":"Town moored")+"   ·   "+score+" points   ·   "+Guests;
             if(phase==2)return Towns[Landing]+(HasPassengerOffer?"   ·   Three bids for one berth":"   ·   Two crews need the same berth");
+            if(Rowing)return LaunchStatus;
+            if(AtQuay)return Tenants[Rescued]+" rescued   ·   Ring the bell at the bow";
             if(phase==1)return Towns[Landing]+"   ·   Ring the bell to open the gates";
             if(FittingLegs)return choice==4?"Leg crew   ·   Fit before the first step":Frames[choice-5]+"   ·   "+Trades[choice-5];
             if(Council)return "Fourth stall   ·   "+(choice==1?"Choose a project":choice==2?"Nursery":"Mail run")+"   ·   "+Deliveries+" / 6";
@@ -88,11 +90,13 @@ namespace BelowTheSurface.Multiplayer
                 (passenger!=0?"   ·   "+Inventory.HarborLog.Bits(fares)+"/2":Parcel==0?"":"   ·   Set "+Water[third]);
         }
         string TownDetails=>done?Frames[Type]+"   ·   "+Rows[Layout]+"   ·   "+Trims[Style]+"   ·   Guests met "+Inventory.HarborLog.Bits(visited)+"   ·   "+WorkshopName:
+            Rowing || AtQuay?LaunchDetail:
             phase==2?"The captain signs one lease. Other crews stay ashore.":
+            phase==1?"Port   ·   "+ShoreGifts[Landing*2]+"   /   Starboard   ·   "+ShoreGifts[Landing*2+1]:
             FittingLegs?FerryOffer:
             Council || Parcel!=0?ProjectDetail:
             passenger!=0?"Set "+Water[third]+"   ·   "+FareGuide:
-            "Ballast "+Water[first]+"   ·   Span "+Water[third]+"   ·   "+Frames[Type]+" legs";
+            "Ballast "+Water[first]+"   ·   Span "+Water[third]+"   ·   "+(shoreHelp==0?Frames[Type]+" legs":ShoreGifts[shoreHelp-1]);
         string TownGuide()
         {
             if(done)return trial?"This trial ends here. Replay starts with an empty market.":"Refit at anchor, then take your residents to another reef.";
@@ -102,7 +106,9 @@ namespace BelowTheSurface.Multiplayer
                 int i=Landing*2;
                 return Tenants[i]+" — "+Lease[i]+"   /   "+Tenants[i+1]+" — "+Lease[i+1];
             }
-            if(phase==1)return "The bell is to starboard of the bow gate. Open it to meet the residents.";
+            if(Rowing)return LaunchGuide;
+            if(phase==1)return AtQuay?"Open the gate. The rescue stands whichever lease you sign.":
+                trial?"Ferry one crew home for extra points or open the gate.":"Rescue one crew for help next crossing, or open the gate.";
             if(FittingLegs)return FerryOffer;
             if(Council)return ProjectGuide;
             if(Parcel!=0 && SafeSteps<2 && !Loaded)return ProjectGuide;
@@ -115,7 +121,7 @@ namespace BelowTheSurface.Multiplayer
         {
             if(done)return trial?new[]{"Replay","","","",""}:new[]{"Next reef","Legs","Stalls","Trim",""};
             if(phase==2)return new[]{Tenants[Landing*2],Tenants[Landing*2+1],HasPassengerOffer?Trades[Type]:"","",""};
-            if(phase==1)return new[]{"","","","","Open gate"};
+            if(phase==1)return LaunchControls();
             if(FittingLegs)return Fittings();
             if(Council)return new[]{"Nursery","Mail run",leg==0 && passenger==0?"Leg crew":"",choice>1?"Confirm":"","Leave"};
             string task=Parcel==0?(trial && leg+1>=Span?"":"Council"):SafeSteps==2?"":Loaded?"Unpack":Parcel==1?"Water":"Signal";
@@ -134,7 +140,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if(Parcel==0){choice=1;return true;}
             if(Loaded){journal&=~LoadedMask;Report="Unpacked. Earlier deliveries are safe.";return true;}
-            if(Parcel==1 && (List!=0 || second==0) || Parcel==2 && third!=RelayLane)return Retry(ProjectGuide);
+            if(Parcel==1 && (Math.Abs(List)>(shoreHelp==2?1:0) || second==0) || Parcel==2 && third!=RelayLane)return Retry(ProjectGuide);
             journal|=LoadedMask;
             Report=ProjectDetail;
             return true;
@@ -149,15 +155,12 @@ namespace BelowTheSurface.Multiplayer
         }
         bool TownAction(int key)
         {
-            if(phase==1)
-            {
-                phase=2;
-                Report="One vacant lease. Choose who can build here.";
-                return true;
-            }
+            if(phase==1)return LaunchAction(key);
             if(phase==2)
             {
                 int dock=Landing*2;
+                shoreHelp=AtQuay && !trial?Rescued+1:0;
+                RecallBoat();
                 string message=LetBerth(dock,key);
                 if(SafeSteps==2)
                 {

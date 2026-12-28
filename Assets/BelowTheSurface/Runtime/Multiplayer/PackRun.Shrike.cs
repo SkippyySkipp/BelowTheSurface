@@ -7,6 +7,67 @@ namespace BelowTheSurface.Multiplayer
         // the lens. Statements are reconstructed from this watch's seed.
         public int inquiry,answers,watchCrew;
         public bool plotHint;
+        // Positive values select an answering lamp and remember the first
+        // vessel brought in. Negative values stage the lead crew for tonight.
+        // Only fitting the tower writes their berth into its permanent log.
+        public int convoy;
+        internal bool OnConvoy=>game==5 && convoy>0;
+        internal int LeadBoat=>(convoy-1)/3;
+        internal int LitBoat=>(convoy-1)%3;
+        int DutyShift=>7+2*ReefPost;
+        internal int BerthAid=>visited>>DutyShift&3;
+        internal int Tender=>convoy<0?-convoy:BerthAid;
+        bool ConvoySane=>game!=5?convoy==0:
+            convoy is >=-2 and <=9 && (convoy==0 || !done && (phase>0 || Interviewed) &&
+                (convoy<0 || phase==0 && inquiry==0 && ConvoyRole(LitBoat)!=LeadBoat)) &&
+            ((visited>>7)==0 || stations!=0 && signals!=0 &&
+                (visited>>7&3)!=3 && (visited>>9&3)!=3 && (visited>>11&3)!=3);
+        static readonly string[] CallSigns={"Lark","Petal","Fin","Piper","Cairn","Wisp","Dusk","Wool","Oar"};
+        static readonly string[] HarborRules={"Add one tap, wrapping 3 to 1.","Subtract one tap, wrapping 1 to 3.","Mirror the taps. Both counts total 4."};
+        static readonly string[] ConvoyHelp={"","Pilot leads the helm and lines up the dive.","Diver sets depth and rules out one pipe."};
+        // The survivor knows the local challenge and reply. Two boats can
+        // answer it. The third lamp is the reef. After the first boat docks
+        // the two remaining signals cross in the wash.
+        internal int ConvoyRole(int lane)=>1+(lane+Roll(26)+leg+ReefPost+(LeadBoat>0?1:0))%3;
+        internal int SendCount(int lane)=>1+(Roll(27)+lane+LeadBoat+Style)%3;
+        internal int ReplyCount(int lane)
+        {
+            int send=SendCount(lane);
+            int answer=ReefPost==0?1+send%3:ReefPost==1?1+(send+1)%3:4-send;
+            return ConvoyRole(lane)==3?1+answer%3:answer;
+        }
+        string ConvoyName(int lane)=>CallSigns[3*ReefPost+(lane+leg+round+(LeadBoat>0?1:0))%3];
+        int PromisedCrew(int lane)=>ConvoyRole(lane)==3?1+Roll(25)%2:ConvoyRole(lane);
+        string ConvoyStatus()
+        {
+            string Pair(int i)=>ConvoyRole(i)==LeadBoat?"Docked":ConvoyName(i)+" "+SendCount(i)+" / "+ReplyCount(i);
+            return Pair(0)+"   ·   "+Pair(1)+"   ·   "+Pair(2);
+        }
+        string ConvoyGuide()=>HarborRules[ReefPost]+" "+(LeadBoat==0?"Guide either true reply first.":"The lamps crossed. Find the second true reply.");
+        string[] ConvoyKeys()
+        {
+            string Look(int lane)=>ConvoyRole(lane)==LeadBoat?"":ConvoyName(lane);
+            return new[]{Look(0),Look(1),Look(2),"Guide in","Back"};
+        }
+        bool ConvoyAction(int key)
+        {
+            if(key==4){convoy=0;Report="The vessels stand by offshore. The station is ready.";return true;}
+            if(key<3){convoy=1+LeadBoat*3+key;return true;}
+            int role=ConvoyRole(LitBoat);
+            if(role==3)return Retry("That lamp belongs to the reef. Compare both counts before guiding a ship.");
+            if(LeadBoat==0)
+            {
+                convoy=1+role*3;
+                if(ConvoyRole(0)==role)convoy++;
+                Report="First vessel in. The other two lights change bearings.";
+            }
+            else
+            {
+                convoy=-LeadBoat;
+                Report="Both vessels safe. "+ConvoyHelp[Tender];
+            }
+            return true;
+        }
         internal int LaunchLane=>Roll(14);
         internal int FirstTurn=>(LaunchLane+1+Roll(15)%2)%3;
         internal int LastTurn=>(FirstTurn+1+Roll(16)%2)%3;
@@ -93,20 +154,20 @@ namespace BelowTheSurface.Multiplayer
         };
         static readonly string[] AnswerRules={"Reverse the taps.","Move the last tap to the front.","Swap the first two taps."};
         // Lantern Keepers owns its visited mask. Bits 0..2 are the rescued staff,
-        // 3..5 their logs, and 6 closes the optional descent for this watch only.
-        // Old saves have zero here. The existing trial reset clears all seven bits.
+        // 3..5 their logs, 6 closes the optional descent for this watch only,
+        // and 7..12 hold one returning tender per post. Trial replay clears all.
         const int TraceClosed=64;
         internal int ReefPost=>((passage!=0 || outing!=0?Destination:Type+round)+(done?Span-1:leg))%3;
         internal string ReefTitle=>KeeperSites[ReefPost];
         internal bool HasKeeper(int site)=>(visited&(1<<site))!=0;
         internal bool HasLog(int site)=>(visited&(8<<site))!=0;
         internal bool Traced=>(visited&TraceClosed)!=0;
-        bool TraceSane=>(visited&~127)==0 && ((visited>>3)&7&~visited)==0 &&
+        bool TraceSane=>(visited&~8191)==0 && ((visited>>3)&7&~visited)==0 &&
             (!Traced || phase==4 && HasKeeper(ReefPost)) &&
             (phase<4 || (signals&(1<<CallCode))!=0) &&
             (phase!=5 || second<=1 && choice==3) &&
             (phase!=6 || choice<=2 && first+second+choice==3);
-        internal bool BeaconSane=>game!=5?station==0 && stations==0 && signals==0 && watchCrew==0 && answers==0 && inquiry==0 && !plotHint:
+        internal bool BeaconSane=>!ConvoySane?false:game!=5?station==0 && stations==0 && signals==0 && watchCrew==0 && answers==0 && inquiry==0 && !plotHint:
             station is >=0 and <=3 && stations is >=0 and <=7 && signals is >=0 and <=15 && phase is >=0 and <=6 &&
             (station==0 || (stations&(1<<(station-1)))!=0) && choice<=3 &&
             (!done || phase==0) && TraceSane && InquirySane;
@@ -134,7 +195,7 @@ namespace BelowTheSurface.Multiplayer
         {
             int set=ReefSet(second);
             string water=set==0?"Slack water":set<0?"Set one lane to port":"Set one lane to starboard";
-            string hint=third!=0 || HasKeeper(1) || watchCrew==1?"   ·   Steer "+Water[Buoy(second)]:"";
+            string hint=third!=0 || HasKeeper(1) || watchCrew==1 || Tender==1?"   ·   Steer "+Water[Buoy(second)]:"";
             return water+"   ·   Gap "+Water[ReefGap(second)]+hint+
                 (station==2 && second<2?"   ·   Next helm "+Water[Buoy(second+1)]:"");
         }
@@ -145,6 +206,7 @@ namespace BelowTheSurface.Multiplayer
         }
         string WatchStatus()=>phase switch
         {
+            0 when OnConvoy=>ConvoyStatus(),
             0 when inquiry!=0=>ReefTitle+"   ·   "+(inquiry<=4?"Survivor   ·   "+Inventory.HarborLog.Bits(answers)+" / 3 clues":
                 inquiry<=6?"Plot the escape   ·   "+(inquiry-4)+" / 2":inquiry==7?"Choose one aid":"Recall a local aid"),
             0=>ReefTitle+"   ·   "+Fixtures[station]+"   ·   Lens "+(first+1)+"   ·   "+(Repaired?"Clean":"Salted")+WatchAid,
@@ -157,6 +219,7 @@ namespace BelowTheSurface.Multiplayer
         };
         string WatchGuide()=>phase switch
         {
+            0 when OnConvoy=>ConvoyGuide(),
             0 when inquiry!=0=>Statement(),
             0=>!Repaired?"Clean the lens. Turn to mark "+(Dial+1)+" and talk to the survivor.":
                 !Interviewed?"Interview the survivor before lighting the tower.":
@@ -165,13 +228,17 @@ namespace BelowTheSurface.Multiplayer
                 "Read bearing, timing, reflection. Name the wrong mark or rescue on an exact match.",
             2=>HelmGuide(),
             3=>"Find the second lamp at "+Water[EchoLane]+"   ·   "+((EchoDepth+1)*6)+" m. Read it up close.",
+            5 when Tender==2=>AnswerRules[ReefPost]+" Diver rules out "+Water[(AnswerPipe+1)%3]+". Listen, then connect.",
             5=>AnswerRules[ReefPost]+" Listen left to right. Connect to the correct reply.",
             6=>LiftLevel?"Tanks level. Raise the sling.":"Move one air unit per valve. Level all three at 1 before lifting.",
             _=>RefitGuide()
         };
         string WatchDetail=>phase switch
         {
+            0 when OnConvoy=>ConvoyName(LitBoat)+"   ·   "+(PromisedCrew(LitBoat)==1?"Offers a pilot":"Offers a diver")+
+                (LeadBoat==0?". First in serves this watch.":". Lead vessel sets the crew."),
             0 when inquiry!=0=>Statement(),
+            0 when Tender!=0=>ConvoyHelp[Tender],
             0=>Interviewed?Witnesses[Mismatch]:"Listen for a second signal after the watch.",
             1=>"Freeze to compare the marks. Replay starts at the first flash.",
             2=>"Allow for drift before advancing. Sound buoy asks the lookout for a heading.",
@@ -184,8 +251,9 @@ namespace BelowTheSurface.Multiplayer
             Inventory.HarborLog.Bits((visited>>3)&7)+" / 3 logs   ·   "+Inventory.HarborLog.Bits(signals)+" / 4 patterns";
         string[] WatchControls()=>phase switch
         {
+            0 when OnConvoy=>ConvoyKeys(),
             0 when inquiry!=0=>InterviewKeys(),
-            0=>new[]{"Turn lens","Clean",Interviewed?"Follow up":"Interview","Station","Light"},
+            0=>new[]{"Turn lens","Clean",Interviewed?"Follow up":"Interview",Interviewed && convoy==0?"Convoy":"Station","Light"},
             1=>new[]{Digits[0],Digits[1],Digits[2],"Rescue",HoldChart?"Replay":"Freeze"},
             2=>new[]{"Port","Centre","Starboard","Advance","Sound buoy"},
             3=>new[]{"Left","Right","Deeper","Rise","Read light"},
@@ -269,6 +337,7 @@ namespace BelowTheSurface.Multiplayer
         }
         bool WatchAction(int key)
         {
+            if(OnConvoy)return ConvoyAction(key);
             if(phase>=5)return TraceAction(key);
             if(phase==0)
             {
@@ -277,6 +346,7 @@ namespace BelowTheSurface.Multiplayer
                 else if(key==1){choice|=1;second=1;if(HasKeeper(0))first=Dial;}
                 else if(key==2 && Interviewed){inquiry=1;second=2;}
                 else if(key==2){choice|=2;second=2;Report=Witnesses[Mismatch];}
+                else if(key==3 && Interviewed && convoy==0){second=0;convoy=2;}
                 else if(key==3){second=0;Report=HasLog(ReefPost)?KeeperLogs[ReefPost]:HasKeeper(ReefPost)?CrewNotes[ReefPost]:KeeperBook;}
                 else if(!Repaired || !Interviewed || first!=Dial)return Retry(WatchGuide());
                 else {phase=1;first=second=third=0;}
@@ -285,10 +355,11 @@ namespace BelowTheSurface.Multiplayer
             if(phase==1)
             {
                 if(key==4){third=third==1?0:1;return true;}
-                if(key==3 && !FalseAlarm){phase=2;first=watchCrew==1?LastTurn:1;second=third=0;return true;}
+                if(key==3 && !FalseAlarm){phase=2;first=Tender==1?Buoy(0):watchCrew==1?LastTurn:1;second=third=0;return true;}
                 if(key==Mismatch && FalseAlarm)
                 {
-                    phase=3;first=HasKeeper(2) || watchCrew==1?EchoLane:1;third=0;second=station==3 || watchCrew==2?EchoDepth:0;
+                    phase=3;first=HasKeeper(2) || watchCrew==1 || Tender==1?EchoLane:1;
+                    third=0;second=station==3 || watchCrew==2 || Tender==2?EchoDepth:0;
                     return true;
                 }
                 return Retry("Check the three marks. The ship is still holding beyond the reef.");
@@ -299,7 +370,9 @@ namespace BelowTheSurface.Multiplayer
                 if(key==4){third=1;Report="Lookout   ·   Heading "+Water[Buoy(second)]+" before the current.";return true;}
                 if(first!=Buoy(second))return Retry("Breakers ahead. Sound the buoy for a heading.");
                 if(second==2)return NightComplete();
-                second++;third=0;return true;
+                second++;third=0;
+                if(Tender==1)first=Buoy(second);
+                return true;
             }
             if(phase==3)
             {
@@ -318,6 +391,8 @@ namespace BelowTheSurface.Multiplayer
             station=first+1;stations|=1<<first;
             if(OnCourse && Traced && ReefPost==Destination && first==Request)MeetRequest();
             if(watchCrew!=0)journal|=watchCrew<<CrewShift;
+            if(convoy<0)visited=(visited&~(3<<DutyShift))|(-convoy<<DutyShift);
+            convoy=0;
             watchCrew=0;
             visited&=~TraceClosed;
             return Complete(StationName+" fitted. "+KeeperBook);

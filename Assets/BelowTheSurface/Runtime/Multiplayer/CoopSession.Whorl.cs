@@ -14,7 +14,7 @@ namespace BelowTheSurface.Multiplayer
             float reveal;
             internal static int ProbeKey(PackRun r)
             {
-                if(r.game!=4 || r.phase!=1 && !r.Escort || !Application.isFocused)return -1;
+                if(r.game!=4 || r.phase!=1 && !r.Escort && !r.InNursery || !Application.isFocused)return -1;
                 var k=Keyboard.current;
                 if(k==null)return -1;
                 if(k.spaceKey.wasPressedThisFrame || k.enterKey.wasPressedThisFrame)return 4;
@@ -24,7 +24,7 @@ namespace BelowTheSurface.Multiplayer
                 if(k.sKey.wasPressedThisFrame || k.downArrowKey.wasPressedThisFrame)return 3;
                 return -1;
             }
-            Transform brook,dawn,shoalRing,twinRing,jetRing;
+            Transform brook,dawn,shoalRing,twinRing,jetRing,calfRing,calfStar,quietGaps;
             readonly Transform[] debris=new Transform[15];
             int lastFold=-1;
             float sweepTime;
@@ -42,6 +42,9 @@ namespace BelowTheSurface.Multiplayer
                 jetRing=Ring(40);
                 shoalRing=Ring(55);
                 twinRing=Ring(55);
+                calfRing=Ring(37);
+                calfStar=Fit("NightwatchPearl",brook,Vector3.zero,.116f);
+                TintStudy(calfStar,55);
                 for(int j=0;j<debris.Length;j++)
                 {
                     var seed=Fit("NightwatchPearl",brook,Vector3.zero,.036f+.026f*(j%4));
@@ -100,6 +103,14 @@ namespace BelowTheSurface.Multiplayer
                     rim.localScale=Vector3.one*(scale*radius*(.983f+.077f*breath));
                 }
                 Mark(jetRing,r.JetLane,r.JetLevel,r.InJet?.381f:.267f,34);
+                calfRing.gameObject.SetActive(r.QuietRoute);
+                calfStar.gameObject.SetActive(r.QuietRoute);
+                if(r.QuietRoute)
+                {
+                    Mark(calfRing,r.QuietRing,r.QuietLevel,r.ByCalf?.39f:.292f,23);
+                    calfStar.localPosition=calfRing.localPosition;
+                    calfStar.localScale=Vector3.one*(scale*(.112f+.017f*twist));
+                }
                 shoalRing.gameObject.SetActive(r.HasAlcove);
                 twinRing.gameObject.SetActive(r.HasAlcove);
                 if(r.HasAlcove)
@@ -128,6 +139,35 @@ namespace BelowTheSurface.Multiplayer
                     float h=(.69f*t+i*.2f)%1;
                     bubbles[i].localPosition=Vector3.Lerp(ship,tow,h)+new Vector3(.039f*Mathf.Sin(5*h),.112f*Mathf.Sin(h*Mathf.PI),0);
                 }
+            }
+            static Vector3 NurseryPoint(int x,int y,float z)=>new Vector3((x-1)*.21f,(y-1)*.143f,1)*(z+3.72f)-Vector3.forward*3.72f;
+            void ShowNursery(PackRun r,float t,float rate,float breath)
+            {
+                var p=r.CalfPosition;
+                spin=0;
+                if(!quietGaps)
+                {
+                    quietGaps=NewPart("The nursery",space,Vector3.zero);
+                    for(int y=0;y<3;y++)for(int x=0;x<3;x++)
+                        TintStudy(Fit("NightwatchPearl",quietGaps,NurseryPoint(x,y,.086f),.091f),55);
+                }
+                quietGaps.gameObject.SetActive(true);
+                reference.gameObject.SetActive(true);
+                reference.localPosition=NurseryPoint(r.QuietLane(p.found),r.QuietDepth(p.found),.03f);
+                reference.localRotation=Quaternion.Euler(90,0,0)*Quaternion.Euler(0,t*33,0);
+                reference.localScale=Vector3.one*(.331f+.039f*breath);
+                listener.gameObject.SetActive(true);
+                listener.localPosition=Vector3.Lerp(listener.localPosition,NurseryPoint(p.x,p.y,-.47f),rate);
+                listener.localRotation=Quaternion.Euler(5*breath,208,-7*breath);
+                iris.localRotation=Quaternion.Euler(0,180,t*(p.strokes%3==2?143:37));
+                var calf=players[0];
+                calf.localPosition=Vector3.Lerp(calf.localPosition,NurseryPoint(p.x,p.y,1.31f)+
+                    new Vector3(p.x==2?-1.097f:1.097f,(p.y==2?-.22f:.22f)+.083f*breath,0),rate*.63f);
+                calf.localRotation=Quaternion.Euler(6*breath,p.x==2?80:-80,4*breath);
+                hero.localPosition=new Vector3(-1.431f,-.521f,-.354f);
+                hero.localScale=Vector3.one*.774f;
+                flow.gameObject.SetActive(false);
+                foreach(var bubble in bubbles)bubble.gameObject.SetActive(false);
             }
             void BuildPulse()
             {
@@ -190,6 +230,17 @@ namespace BelowTheSurface.Multiplayer
                 keyLight.intensity=shade?5:37;
                 rimLight.intensity=shade?11:31;
                 if(brook.gameObject.activeSelf!=r.Escort)brook.gameObject.SetActive(r.Escort);
+                if(r.InNursery)
+                {
+                    ShowNursery(r,t,dt==0?1:rate,breath);
+                    eye=Vector3.back*3.72f;focus=Vector3.zero;
+                    return;
+                }
+                if(quietGaps && quietGaps.gameObject.activeSelf)
+                {
+                    quietGaps.gameObject.SetActive(false);
+                    hero.localScale=Vector3.one;
+                }
                 if(r.Escort)
                 {
                     reference.gameObject.SetActive(false);

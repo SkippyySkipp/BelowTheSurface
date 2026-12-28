@@ -210,7 +210,8 @@ namespace BelowTheSurface.Multiplayer
                 }
                 StageShot(r,t,framed,r.HasReel,u,scene);
                 if(r.HasReel && playhead>=duration*r.Span)
-                    Subtitle=(r.FestivalCut?"Festival cut":"End credits")+"    ·    "+r.Genre+"    /    Screen again to replay.";
+                    Subtitle=(r.SilverCut?"Silver shoal"+(r.trial?"":"   "+r.SilverPrints+"/9"):r.FestivalCut?"Festival cut":"End credits")+
+                        "    ·    "+r.Genre+"    /    Screen again to replay.";
                 hero.gameObject.SetActive(!framed);
                 keyLight.color=hour==0?new Color(1,.58f,.3f):hour==1?new Color(.83f,.977f,1):new Color(1,.367f,.202f);
                 keyLight.intensity=(hour==0?46:hour==1?84:34)*(r.FilmKind==1?.718f:1);
@@ -222,7 +223,8 @@ namespace BelowTheSurface.Multiplayer
                 calf.gameObject.SetActive(body==2);
                 strand.gameObject.SetActive(body!=2);
                 banks[0].gameObject.SetActive(body==1);
-                for(int i=0;i<shoal.Length;i++)shoal[i].gameObject.SetActive(body==0);
+                bool silver=framed && (roll?r.ShoalShot(n):r.ShoalTake(scene,move,r.third));
+                for(int i=0;i<shoal.Length;i++)shoal[i].gameObject.SetActive(body==0 || silver);
                 float beat=Mathf.SmoothStep(0,1,u);
                 Vector3 close=body==2?WhaleTake(scene,t,beat):body==1?RayTake(scene,t,beat):MantleTake(scene,t,beat);
                 var lead=players[body].localPosition;
@@ -235,6 +237,21 @@ namespace BelowTheSurface.Multiplayer
                 if(roll)spin=0;
                 focus=size==0?new Vector3(0,body==1?-.331f:.081f,0):size==1?
                     lead+Vector3.down*(body==2?.196f:.055f):close;
+                if(silver)
+                {
+                    // Use scene time so the live preview, edit and screening
+                    // show the same encounter after a director moves a shot.
+                    for(int j=0;j<shoal.Length;j++)
+                    {
+                        var fish=shoal[j];
+                        var at=SilverFish(r.FilmSubject,scene,j,u);
+                        var heading=SilverFish(r.FilmSubject,scene,j,u+.002f)-at;
+                        fish.localPosition=at;
+                        fish.localRotation=Quaternion.LookRotation(heading);
+                    }
+                    float attention=Mathf.SmoothStep(0,1,Mathf.Sin(u*Mathf.PI));
+                    focus=Vector3.Lerp(focus,shoal[4].localPosition,attention*(size==2?.57f:.26f));
+                }
                 var offset=size==0?new Vector3(1.9f,1.087f,-7.471f):size==1?new Vector3(1.391f,.414f,-4.87f):
                     new Vector3(-.25f,.467f,-3.194f);
                 if(body==1)offset=Quaternion.Euler(21,0,0)*offset;
@@ -244,6 +261,33 @@ namespace BelowTheSurface.Multiplayer
                 if(move==5)offset=Quaternion.Euler(10+travel*13,0,0)*offset;
                 if(move==8)offset+=new Vector3(1.746f*travel,-.784f,0);
                 eye=focus+Quaternion.Euler(0,yaw,0)*offset;
+            }
+            internal static Vector3 SilverFish(int subject,int scene,int i,float u)
+            {
+                float lag=(i/3-1)*.074f;
+                float t=u-lag;
+                float side=i%3-1;
+                float wave=Mathf.Sin(t*Mathf.PI);
+                float x=3.11f*(t-.5f);
+                float y=.12f*side+.052f*Mathf.Sin(t*7+i);
+                float z=-.826f+.13f*side+lag;
+                if(subject==0)
+                {
+                    // Swim under the calf, split at the gap, ride the fluke.
+                    float rise=scene is 2 or 3?.844f*wave:.229f*wave;
+                    return new Vector3(x,y-.683f+rise+(scene==4?.439f*side*wave:0),z-.17f*wave);
+                }
+                if(subject==1)
+                {
+                    // Dip for sand on the search and shell shots. The ray
+                    // banks into the school on the return leg.
+                    float dive=scene is 1 or 4?-.35f*wave:scene is 2 or 5?.775f*wave:.117f*wave;
+                    return new Vector3(scene==3?-x:x,y-.494f+dive,z+.24f*wave);
+                }
+                float a=t*4.78f+i*.764f;
+                float radius=.861f+.141f*side+(scene is 2 or 4?.541f*wave:0);
+                return new Vector3(radius*Mathf.Sin(a),y+.337f*Mathf.Sin(2*a)-(scene==5?.394f*t:0),
+                    .117f+radius*Mathf.Cos(a));
             }
             Vector3 WhaleTake(int scene,float t,float u)
             {

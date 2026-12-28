@@ -9,6 +9,49 @@ namespace BelowTheSurface.Player
     internal sealed class ExpansionCabin : IDisposable
     {
         readonly TidalShelf shelf;
+        readonly bool localStudy=false;
+
+#if BTS_LOCAL_CAMPAIGN_STUDY && UNITY_STANDALONE_WIN && !UNITY_EDITOR && !UNITY_SERVER
+        // A private title-screen fixture for the QA player. No platform identity,
+        // commerce, host license, world save or synchronized room uses this provider.
+        sealed class StudyProfile : IHarborPass
+        {
+            public ulong Observer=>Application.companyName=="UnchartedPlayerQA"?1UL:0;
+            public DockRight Read(int index,out ulong account)
+            {
+                account=(uint)index<TidalShelf.Count?Observer:0;
+                return account==0?DockRight.Unavailable:DockRight.Active;
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void CheckStudy()
+        {
+            if(!Application.isBatchMode || !Array.Exists(Environment.GetCommandLineArgs(),a=>a=="-campaignProbe"))return;
+            try
+            {
+                using var cabin=new ExpansionCabin(new VisualElement(),null,null,()=>{});
+                if(!cabin.localStudy || cabin.shelf.Observer!=1 ||
+                    cabin.shelf.Begin(TidalShelf.Count,false,0,out _)!=null)throw new InvalidOperationException("Profile");
+                for(int i=0;i<TidalShelf.Count;i++)
+                {
+                    cabin.Select(i);
+                    if(!cabin.launch.enabledSelf)throw new InvalidOperationException("Launch "+i);
+                    cabin.Begin(false);
+                    var run=cabin.playing;
+                    if(run.game!=i || run.trial || run.Span!=6 || !run.Sane || !cabin.shelf.Permit(run,cabin.owner))
+                        throw new InvalidOperationException("Campaign "+i);
+                    cabin.Select(i);
+                    cabin.Begin(true);
+                    if(!cabin.playing.trial || cabin.playing.Span!=3 || cabin.owner!=0)
+                        throw new InvalidOperationException("Trial "+i);
+                }
+                Debug.Log("CAMPAIGN STUDY PASS 10 campaigns and 10 trials");
+                Application.Quit(0);
+            }
+            catch(Exception error){Debug.LogException(error);Application.Quit(1);}
+        }
+#endif
         readonly VisualElement box,left,right,toolbar,controls,library;
         readonly Button[] list=new Button[TidalShelf.Count],actions=new Button[6];
         VisualElement expedition;
@@ -47,6 +90,13 @@ namespace BelowTheSurface.Player
         }
         internal ExpansionCabin(VisualElement root,Transform mount,IHarborPass source,Action onClose)
         {
+#if BTS_LOCAL_CAMPAIGN_STUDY && UNITY_STANDALONE_WIN && !UNITY_SERVER && !UNITY_EDITOR
+            if(onClose!=null && (source==null || source is SteamDiveLobby) && Application.companyName=="UnchartedPlayerQA")
+            {
+                source=new StudyProfile();
+                localStudy=true;
+            }
+#endif
             shelf=new TidalShelf(source);close=onClose;
             box=Add(root,"pass-shelf");box.name="expansion-shelf";
             box.styleSheets.Add(Resources.Load<StyleSheet>("Haven/ExpansionCabin"));
@@ -59,13 +109,13 @@ namespace BelowTheSurface.Player
                 list[k]=Pick(left,TidalShelf.Titles[k],()=>Select(k),"pass-choice");
             }
             var spacer=Add(left,"pass-space");
-            Pick(left,"Restore access",()=>
+            Pick(left,localStudy?"Check profile":"Restore access",()=>
             {
                 if(!SameReader())return;
                 if(controls.style.display.value!=DisplayStyle.Flex || !shelf.Permit(playing,owner))Select(page);
                 else RefreshAccess();
                 var access=displayedAccess;
-                story.text=access==DockRight.Unconfigured?"Local trials only. Steam purchases are disabled in this build.":
+                story.text=localStudy?"Local campaign records are stored on this PC.":access==DockRight.Unconfigured?"Local trials only. Steam purchases are disabled in this build.":
                     "Access checked. "+TidalShelf.Label(access);
             });
             Pick(left,"Back to title",()=>close?.Invoke(),"pass-exit");
@@ -195,7 +245,7 @@ namespace BelowTheSurface.Player
             page=id;owner=reader=0;atlas=false;
             for(int i=0;i<list.Length;i++)list[i].EnableInClassList("pass-current",page==i);
             title.text=TidalShelf.Titles[id];
-            price.text="Proposed USD "+(TidalShelf.Cents[id]/100f).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+"   ·   Playtest";
+            price.text=localStudy?"Offline campaign study":"Proposed USD "+(TidalShelf.Cents[id]/100f).ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)+"   ·   Playtest";
             detail.text=TidalShelf.Jobs[id];
             tag.text="Design "+(model+1);
             recipe.SetValueWithoutNotify(TidalShelf.Export(id,model));
@@ -205,7 +255,8 @@ namespace BelowTheSurface.Player
         void RefreshAccess()
         {
             var access=displayedAccess=shelf.Check(page,out _);
-            rights.text=TidalShelf.Label(access)+"   ·   No purchases   ·   Host + 5 crew   ·   "+TidalShelf.Roles[page];
+            rights.text=(localStudy?"Local profile   ·   No purchases   ·   ":
+                TidalShelf.Label(access)+"   ·   No purchases   ·   Host + 5 crew   ·   ")+TidalShelf.Roles[page];
             bool active=access==DockRight.Active;
             var state=active?shelf.Campaign(page,out _,out _):CampaignRead.Unavailable;
             launch.SetEnabled(state is CampaignRead.Empty or CampaignRead.Current or CampaignRead.Previous);
@@ -264,7 +315,7 @@ namespace BelowTheSurface.Player
         void Refresh(bool active)
         {
             bool canTravel=active && playing.InRegion && playing.regionView==2;
-            if(!canTravel)scene.LeaveDistrict();
+            if(active)scene.SyncDistrict(playing);else scene.LeaveDistrict();
             districtToggle.style.display=canTravel?DisplayStyle.Flex:DisplayStyle.None;
             districtToggle.text=scene.Traversing?"V  Chart":"V  Traverse";
             if(expedition!=null && !playing.InRegion)
@@ -275,7 +326,8 @@ namespace BelowTheSurface.Player
                     DisplayStyle.Flex:DisplayStyle.None;
             }
             status.text=active?playing.Status():"Design "+(playing.model+1)+"    /    "+TidalShelf.Roles[page];
-            guide.text=active?playing.Guide():"Try three stops here. Use the dock for a crew session. Saved campaigns require verified access.";
+            guide.text=active?playing.Guide():localStudy?"Start a six-stop voyage or try three stops. Campaigns save on this PC.":
+                "Try three stops here. Use the dock for a crew session. Saved campaigns require verified access.";
             swim.style.display=page==1 && active && !playing.done && !scene.Reading?DisplayStyle.Flex:DisplayStyle.None;
             rotate.style.display=scene.Swimming || playing.Escort?DisplayStyle.None:DisplayStyle.Flex;
             if(page==1)walk.text=atlas?"Close notes":!active?"My notes":scene.Reading?"Back to pod":"Field notes";

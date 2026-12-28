@@ -37,18 +37,22 @@ namespace BelowTheSurface.Multiplayer
                 stroke=Vector2.zero;
                 heading=bank=0;
             }
-            static Vector2 Lane(PackRun r)=>r.Nature switch
+            static Vector2 Lane(PackRun r)=>r.CalfOffer?new Vector2(0,.16f):r.Nature switch
             {
                 0=>new Vector2(r.second==0?-2.236f:(r.second-1)*1.67f,.621f),
                 1=>new Vector2((r.Good-1)*1.824f,-.47f),
+                2 when r.TrackingCalf=>new Vector2((r.CalfTarget-1)*1.742f,r.calfLeg switch
+                    {1 or 4=>.39f,2=>1.38f,_=>-.72f}),
                 _=>new Vector2((r.Good-1)*1.742f,1.25f)
             };
-            static bool Located(PackRun r)=>r.Nature==0 || r.phase==1;
+            static bool Located(PackRun r)=>r.Nature==0 || r.phase==1 || r.CalfOffer;
             internal bool InReach(PackRun r)=>Swimming && !Reading && !r.done && swimmer==r.Nature &&
                 Located(r) && (position-Lane(r)).sqrMagnitude<=.49f;
             internal string Guidance(PackRun r)
             {
                 if(r.done)return "";
+                if(r.TrackingCalf && (r.phase==0 || InReach(r)))return r.Guide();
+                if(r.CalfOffer && InReach(r))return "Call the pod or find the lost calf";
                 if(!Located(r))return r.Nature==1?"Sweep for life below the sand":"Call across the reef";
                 if(InReach(r))return r.Nature switch
                 {
@@ -117,8 +121,18 @@ namespace BelowTheSurface.Multiplayer
                 animal.localRotation=Quaternion.Euler(3.2f*Mathf.Cos(t*1.11f),heading,bank);
                 if(swimmer==2)
                 {
-                    calf.localPosition=body+new Vector3(1.6f,.56f+.11f*Mathf.Sin(t*1.1f),-.862f);
-                    calf.localRotation=Quaternion.Euler(5*Mathf.Cos(t),heading+8*Mathf.Sin(t),bank*.72f);
+                    bool searching=run.TrackingCalf && !run.CalfLocated;
+                    var close=body+new Vector3(run.calfPass==2?-1.6f:1.6f,.56f+.11f*Mathf.Sin(t*1.1f),-.862f);
+                    if(searching)
+                    {
+                        calf.localPosition=new Vector3((run.CalfTarget-1)*1.74f+.093f*Mathf.Sin(t),.691f,4.173f);
+                        calf.localRotation=Quaternion.Euler(4*Mathf.Cos(t),165+21*Mathf.Sin(t),0);
+                    }
+                    else
+                    {
+                        calf.localPosition=close;
+                        calf.localRotation=Quaternion.Euler(5*Mathf.Cos(t),heading+8*Mathf.Sin(t),bank*.72f);
+                    }
                 }
                 focus=body+Vector3.forward*(swimmer==0?.514f:.169f);
                 eye=body+(swimmer==2?new Vector3(0,6.41f,-7.49f):

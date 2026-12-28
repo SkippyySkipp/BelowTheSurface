@@ -30,9 +30,12 @@ namespace BelowTheSurface.Multiplayer
         };
         internal string RegionDevice=>game==4?"Beat "+(RegionTide+1):RegionInstruments[3*game+regionGear];
         internal string RegionRule=>RegionRules[game];
-        internal string RegionItinerary=>practice?"Practice crossing   ·   Visit A and B, then find OUT.": "1   "+DistrictMaps[game*3].Name+"   ·   2   "+DistrictMaps[game*3+1].Name+
+        internal string RegionItinerary=>Beyond?
+            (regionView==5?"Decide at the meeting point. The choice takes effect now and is filed at OUT.":
+            Drifting?"A new chart after every crossing. Satisfy the crew’s request to earn a star.":
+            Reaches[game*3].Map.Name+"   ·   "+Reaches[game*3+1].Map.Name+"   ·   "+Reaches[game*3+2].Map.Name):practice?"Practice crossing   ·   Visit A and B, then find OUT.": "1   "+DistrictMaps[game*3].Name+"   ·   2   "+DistrictMaps[game*3+1].Name+
             "   ·   3   "+DistrictMaps[game*3+2].Name;
-        internal string RegionFootnote=>regionView switch
+        internal string RegionFootnote=>Beyond?ReachHint:regionView switch
         {
             1=>"First stop sets the district's legacy. Your latest crossing decides which help travels on.",
             3=>"A wait advances the tide one beat. Opening and closing the log costs no turns.",
@@ -40,10 +43,10 @@ namespace BelowTheSurface.Multiplayer
             4=>"A first, B first, the hidden find and a return crossing each fill one space in the log.",
             _=>"WASD or 1–4 moves   ·   Space or 5 uses the tool   ·   6 opens the log"
         };
-        internal string RegionStatus=>RegionMap.Name+"   ·   "+(practice?"Practice":regionReverse?"Return":"District "+(regionPage+1)+" / 3")+
-            (InField?"   ·   "+regionTurns+(regionTurns==1?" turn":" turns"):"   ·   "+RegionProgress+" / 12 logged");
+        internal string RegionStatus=>RegionMap.Name+"   ·   "+(Beyond?ReachStatus:practice?"Practice":regionReverse?"Return":"District "+(regionPage+1)+" / 3")+
+            (InField?"   ·   "+regionTurns+(regionTurns==1?" turn":" turns"):Beyond?"   ·   "+ReachSummary:"   ·   "+RegionProgress+" / 12 logged");
         internal int RegionProgress=>Inventory.HarborLog.Bits(regionBook&0x3def);
-        internal string RegionGuide=>regionView switch
+        internal string RegionGuide=>Beyond?ReachGuide:regionView switch
         {
             1=>RegionRecord(regionPage)==0?"Complete A and B, then reach OUT to open the next district.":
                 "Return run swaps docks, jobs and terrain. Rough water opens for just one beat.",
@@ -67,9 +70,11 @@ namespace BelowTheSurface.Multiplayer
             if(game==7 && regionGear!=0)return "Tow to "+(regionGear==1?BearingTo('+',"+"):BearingTo('-', "−"));
             string targets=((regionJobs&1)==0?BearingTo('A',"A")+"   ·   ":"")+
                 ((regionJobs&2)==0?BearingTo('B',"B")+"   ·   ":"");
-            return targets+BearingTo('E',"OUT")+(game==1?" as a whale":"");
+            return targets+(Beyond && regionPact==0 && CanMeet?BearingTo('?',"?"):BearingTo('E',"OUT")+(game==1?" as a whale":""));
         }
-        internal string RegionOutcome=>RegionLead==1?"A first   ·   Safe tides":RegionLead==2?"B first   ·   Open gate":
+        internal string RegionOutcome=>Beyond?
+            (CalmRoute && GateOpen?"Quiet water and open gates":CalmRoute?"Quiet water":GateOpen?"Open gates":"No pilot yet"):
+            RegionLead==1?"A first   ·   Safe tides":RegionLead==2?"B first   ·   Open gate":
             RegionLegacy==1?"Inherited   ·   Safe tides":RegionLegacy==2?"Inherited   ·   Open gate":"A calms tides   /   B opens gate";
         internal int RegionSubject(char target)
         {
@@ -107,7 +112,7 @@ namespace BelowTheSurface.Multiplayer
             if((regionJobs&job)!=0)return;
             if(job==2 && RegionLead==0)regionJobs|=4;
             regionJobs|=job;
-            Report=(job==1?RegionMap.Amber:RegionMap.Blue)+"   ·   "+((regionJobs&3)==3?"Both done. Head to the exit.":RegionOutcome);
+            Report=(job==1?RegionMap.Amber:RegionMap.Blue)+"   ·   "+((regionJobs&3)==3?Beyond && regionPact==0?"Both done. Visit ? for a decision.":"Both done. Head to the exit.":RegionOutcome);
         }
         bool Framed(int cell)
         {
@@ -164,6 +169,12 @@ namespace BelowTheSurface.Multiplayer
             char tile=RegionTile(regionCell);
             if(tile=='?' && (regionJobs&8)==0)
             {
+                if(Beyond)
+                {
+                    if(CanMeet){regionView=5;Report="";}
+                    else Report=RelayRule;
+                    return;
+                }
                 regionJobs|=8;
                 Report="New discovery. Bring it through OUT after both jobs to keep it.";
             }
@@ -199,7 +210,7 @@ namespace BelowTheSurface.Multiplayer
                 if(!DistrictPass(next))
                 {
                     char stop=next<0?'#':RegionTile(next);
-                    Report=stop=='G'?"A blue-first crossing opens this gate. The long way stays open.":
+                    Report=stop=='G'?(Beyond?"A pilot can open this gate. Follow the long route for now.":"A blue-first crossing opens this gate. The long way stays open."):
                         stop=='~'?"Rough water. Wait in the log or take a detour.":stop=='#'?"Reef edge. Choose another heading.":RegionRule;
                     return;
                 }
@@ -220,6 +231,7 @@ namespace BelowTheSurface.Multiplayer
             DistrictArrival(moved);
             if(regionCell!=RegionGoal('E'))return;
             if((regionJobs&3)!=3)Report="Both jobs must be complete to leave by this dock.";
+            else if(Beyond && regionPact==0)Report="Visit ? for a decision, then return to OUT.";
             else if(game==1 && regionGear!=2)Report="Change into the whale and lead the migration home.";
             else FileDistrict();
         }

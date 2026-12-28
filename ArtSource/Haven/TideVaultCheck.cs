@@ -560,6 +560,9 @@ public partial class HousingCheck
         VerifyOwnership();
         VerifyCareerCrew();
         VerifyRegionCrew();
+        VerifyCanopyCampaigns();
+        VerifySoundingCampaigns();
+        VerifyPelagicCampaigns();
         VerifySaltglassMaterials();
         VerifyQuaysideCrew();
         VerifyHauntingCrew();
@@ -603,6 +606,18 @@ public partial class HousingCheck
         var mock=new DockFixture();
         var shelf=new TidalShelf(mock);
         var dark=new TidalShelf(null);
+        // Every independent fixture starts a new career. Keep the permanent
+        // notes and designs for this mock account, but do not try to replace
+        // a later checkpoint from a prior case with a lower revision.
+        PackRun FreshCareer(int game,int design,out ulong id)
+        {
+            if(Application.companyName!="UnchartedIsolatedQA" || mock.account!=7412)
+                throw new Exception("Expected isolated mock campaign");
+            string key=TidalShelf.Root(mock.account,game)+"voyage";
+            PlayerPrefs.DeleteKey(key);
+            PlayerPrefs.DeleteKey(key+".previous");
+            return shelf.Begin(game,false,design,out id);
+        }
         var sample=dark.Begin(0,true,1,out _);
         Check(sample!=null && !dark.Save(sample,0) && dark.Begin(0,false,0,out _)==null && !dark.Permit(sample,0)==false,"unconfigured access permits a local trial only");
         for(int i=0;i<10;i++)
@@ -620,7 +635,7 @@ public partial class HousingCheck
         }
         for(int gear=0;gear<3;gear++)
         {
-            var sky=shelf.Begin(2,false,gear*9,out var flyer);
+            var sky=FreshCareer(2,gear*9,out var flyer);
             for(int i=0;i<3 && sky.Mooring!=sky.Vortex;i++)sky.Act(2,false);
             Check(sky.Act(3,false) && sky.phase==0 && sky.misses==1,"spout blocks the approach "+gear);
             for(int i=0;i<10 && sky.phase==0;i++)sky.Act(NextStep(sky),false);
@@ -657,7 +672,7 @@ public partial class HousingCheck
             sky.strata=512;
             Check(!sky.Sane && !shelf.Save(sky,flyer),"reject corrupt core collection "+gear);
         }
-        var ward=shelf.Begin(4,false,13,out var vet);
+        var ward=FreshCareer(4,13,out var vet);
         for(int specimen=0;specimen<6;specimen++)
         {
             Check(ward.Act(2,false) && ward.phase==0,"unbraced pilot holds "+specimen);
@@ -706,7 +721,7 @@ public partial class HousingCheck
         ward.entry=10;
         Check(!ward.Sane && !shelf.Save(ward,vet),"unknown case refused");
         int seenSignals=0;
-        var watch=shelf.Begin(5,false,7,out var keeperId);
+        var watch=FreshCareer(5,7,out var keeperId);
         for(int duty=0;duty<12;duty++)
         {
             if(watch.done)watch.Act(0,true);
@@ -729,7 +744,7 @@ public partial class HousingCheck
         Check(watch.done && watch.stations==7 && watch.signals==seenSignals && seenSignals==15,"four signal types over two watches "+seenSignals);
         watch.stations=0;
         Check(!watch.Sane && !shelf.Save(watch,keeperId),"reject unowned station fitting");
-        var park=shelf.Begin(6,false,5,out var warden);
+        var park=FreshCareer(6,5,out var warden);
         var reefFish=PelagicCatalog.All[4];
         var sourcePark=new HarborLog();
         var originalFish=new FishCatch(reefFish,.513f,274){exhibitId=154,mutation=2};
@@ -752,7 +767,7 @@ public partial class HousingCheck
         Check(!park.Sane && !shelf.Save(park,warden),"reject invented species");
         for(int hull=0;hull<3;hull++)
         {
-            var packet=shelf.Begin(7,false,0,out var lineOwner);
+            var packet=FreshCareer(7,0,out var lineOwner);
             Check(!packet.Act(1,false),"only the foreman selects the ship "+hull);
             for(int i=0;i<hull;i++)packet.Act(1,true);
             Check(packet.YardHull==hull && packet.Act(3,false) && packet.Act(packet.Keel,false),"board and support "+hull);
@@ -773,7 +788,7 @@ public partial class HousingCheck
             packet.hullShift=3;
             Check(!packet.Sane && !shelf.Save(packet,lineOwner),"reject nonexistent ship "+hull);
         }
-        var yard=shelf.Begin(7,false,20,out var foreman);
+        var yard=FreshCareer(7,20,out var foreman);
         Check(!yard.Act(4,false) && yard.Act(4,true) && yard.Act(3,false) && yard.split,"foreman picks the mechanism");
         Check(yard.Act((yard.Keel+1)%3,false) && yard.phase==1 && yard.Act(yard.Keel,false) &&
             yard.Act(yard.Signal,false) && yard.Act(yard.Keel,false) && yard.Strakes==0,"no cutting the active brace");
@@ -789,7 +804,7 @@ public partial class HousingCheck
             yard.Plinth(berthNumber)==2 && shelf.Save(yard,foreman) && shelf.Restore(7,out _).wall==yard.wall,"shipyard portfolio persists");
         yard.line=16;
         Check(!yard.Sane && !shelf.Save(yard,foreman),"reject invalid crane program");
-        var express=shelf.Begin(9,false,11,out var conductor);
+        var express=FreshCareer(9,11,out var conductor);
         Check(!express.Act(2,false) && express.Act(3,false) && express.phase==0 && express.Act(2,true) &&
             !express.Act(3,false) && express.Act(0,true) && express.Act(1,true) &&
             express.Act(3,true) && express.Act(3,true) && express.Fabric(0)==1,"only the conductor can change the timetable and trim");
@@ -811,7 +826,7 @@ public partial class HousingCheck
             express.solved==1<<service && express.unanswered==0 && !express.Act(suspect,false),"resume a case with a guest and close it once");
         express.unanswered=express.solved;
         Check(!express.Sane && !shelf.Save(express,conductor),"contradictory case state rejected");
-        var borough=shelf.Begin(0,false,4,out var mayor);
+        var borough=FreshCareer(0,4,out var mayor);
         var friends=0;
         for(int crossing=0;crossing<6;crossing++)
         {
@@ -848,7 +863,7 @@ public partial class HousingCheck
         int cut=0,feed=0,reply=0;
         for(int option=0;option<3;option++)
         {
-            var pod=shelf.Begin(1,false,4,out ulong ranger);
+            var pod=FreshCareer(1,4,out ulong ranger);
             var watcher=new TidalShelf.Watch(shelf,pod);
             for(int i=0;i<option;i++)pod.Act(4,false);
             pod.Act((pod.Good+1)%3,false);pod.Act(3,false);
@@ -884,7 +899,7 @@ public partial class HousingCheck
         }
         Check(shelf.Pages(mock.account)==511 && dark.Pages(mock.account)==0,"personal field guide spans voyages");
         Check(cut==7 && feed==7 && reply==7,"same reef, three different migrations and nine notes");
-        var film=shelf.Begin(8,false,20,out var director);
+        var film=FreshCareer(8,20,out var director);
         Check(!film.Act(3,false) && !film.Act(4,false) && film.Act(2,false) && film.doubleAct==1 &&
             film.Act(0,true) && film.Backlot==1,"a guest can stage a double but cannot use a private log");
         var movement=new OffingBook();
@@ -942,7 +957,7 @@ public partial class HousingCheck
             print.frames==6 && !print.Act(4,false) && print.Act(0,true) && print.frames==0 && !print.HasReel,"rescreen then clear local edit");
         print.stripA=255;
         Check(!print.Sane && !shelf.Save(print,director),"out of range camera code rejected");
-        var demo=shelf.Begin(3,false,8,out var who);
+        var demo=FreshCareer(3,8,out var who);
         for(int street=0;street<9;street++)
         {
             if(demo.done)
@@ -4092,6 +4107,28 @@ public partial class HousingCheck
         {
             var harbor=HarborStudy();
             while(harbor.MoveNext())yield return harbor.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-journeyStudy"))
+        {
+            VerifyCanopyCampaigns();
+            VerifySoundingCampaigns();
+            VerifyPelagicCampaigns();
+            var journey=LanternWatchMenu.Create(session.gameObject.scene,"LanternWatch",185,false,out var stagePanel);
+            BeginUI(stagePanel);
+            UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.VisualElement>(stagePanel,"column").style.display=
+                UnityEngine.UIElements.DisplayStyle.None;
+            yield return SoundingFrames(stagePanel,journey.transform);
+            yield return PelagicFrames(stagePanel,journey.transform);
+            yield return CanopyFrames(stagePanel,journey.transform);
+            doc.panelSettings.targetTexture=null;
+            Destroy(ui);Destroy(journey.gameObject);
+            doc=null;ui=null;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-reachStudy"))
+        {
+            VerifyReachCrew();
             yield break;
         }
         if(Environment.GetCommandLineArgs().Contains("-regionStudy"))

@@ -11,6 +11,10 @@ namespace BelowTheSurface.Multiplayer
             Transform pipeRoom,pipeFlash,trimRig,returnedKeeper,returnCase,reefPointer;
             readonly Transform[] shorelines=new Transform[3],trimWheel=new Transform[3],trimMark=new Transform[6],slingLoad=new Transform[3];
             int opticFinish=-1;
+            readonly Transform[] cutters=new Transform[3];
+            Transform convoyLine,convoyMark;
+            float replyTime;
+            int litRevision=-1;
             readonly Transform[] gaps=new Transform[3],rocksByBuoy=new Transform[6],fittings=new Transform[3];
             int watchRevision=-1,watchPhase=-1;
             float bearingTime;
@@ -141,6 +145,45 @@ namespace BelowTheSurface.Multiplayer
                 focus=new Vector3(0,.087f,-.224f);
                 eye=focus+new Vector3(.106f,.375f,-5.839f);
             }
+            void ShowConvoy(PackRun r,float t,float dt,out Vector3 eye,out Vector3 focus)
+            {
+                if(!convoyLine)
+                {
+                    convoyLine=NewPart("Dusk arrivals",blocks,Vector3.zero);
+                    for(int i=0;i<3;i++)
+                        cutters[i]=Haven("Clipper",convoyLine,Vector3.zero,.273f);
+                    convoyMark=Fit("ChorusRipple",convoyLine,Vector3.zero,.892f);
+                    TintStudy(convoyMark,40);
+                }
+                convoyLine.gameObject.SetActive(true);
+                boat.gameObject.SetActive(false);
+                sky.SetFloat("_Salt",1);
+                keyLight.intensity=24;
+                if(litRevision!=r.version){replyTime=0;litRevision=r.version;spin=0;}
+                replyTime=(replyTime+dt)%4.6f;
+                for(int i=0;i<3;i++)
+                {
+                    bool docked=r.ConvoyRole(i)==r.LeadBoat;
+                    var place=docked?new Vector3(-.17f,-1.37f,.657f):
+                        new Vector3((i-1)*3.171f,-1.37f,-3.124f+.087f*Mathf.Sin(t*.473f+i));
+                    cutters[i].localPosition=place+Vector3.up*(.031f*Mathf.Sin(t*1.17f+i));
+                    cutters[i].localRotation=Quaternion.Euler(0,docked?164:17-i*13,2*Mathf.Sin(t+i));
+                }
+                var ship=cutters[r.LitBoat].localPosition;
+                convoyMark.localPosition=ship+Vector3.up*.083f;
+                convoyMark.localRotation=Quaternion.Euler(0,t*27,0);
+                var heading=ship-lightRig.localPosition-stationBase.localPosition;
+                lightRig.localRotation=Quaternion.LookRotation(heading.normalized,Vector3.up);
+                float beat=replyTime%2.3f;
+                bool outbound=replyTime<2.3f;
+                int count=outbound?r.SendCount(r.LitBoat):r.ReplyCount(r.LitBoat);
+                bool blink=beat<count*.56f && beat%.56f<.32f;
+                lamp.enabled=outbound && blink;
+                signalLamp.gameObject.SetActive(!outbound && blink);
+                signalLamp.localPosition=ship+Vector3.up*.85f;
+                focus=new Vector3(0,.18f,-1.347f);
+                eye=focus+new Vector3(.233f,6.031f,-11.073f);
+            }
             void ShowReef(PackRun r,float t,float dt,out Vector3 eye,out Vector3 focus)
             {
                 bool day=r.phase==0 && !r.done,night=r.phase==1,rescue=r.phase==2,dive=r.phase==3,refit=r.phase==4 || r.done;
@@ -210,6 +253,13 @@ namespace BelowTheSurface.Multiplayer
                 for(int s=0;s<3;s++)fittings[s].gameObject.SetActive(gear==s+1);
                 float roll=Mathf.Sin(t)*1.36f;
                 watcher.localRotation=Quaternion.Euler(roll,11+4*Mathf.Sin(t*.61f),0);
+                if(r.OnConvoy){ShowConvoy(r,t,dt,out eye,out focus);return;}
+                if(convoyLine && convoyLine.gameObject.activeSelf)
+                {
+                    convoyLine.gameObject.SetActive(false);boat.gameObject.SetActive(true);
+                    sky.SetFloat("_Salt",day || refit?2:under?0:1);
+                    keyLight.intensity=day?54:refit?42:13;
+                }
                 lightRig.localRotation=Quaternion.Euler(0,(day?180+(r.first-r.Dial)*27:177+28*Mathf.Sin(bearingTime*1.15f)),0);
                 lamp.enabled=night || rescue;
                 lamp.color=gear==1?new Color(1,.246f,.127f):new Color(1,.813f,.44f);

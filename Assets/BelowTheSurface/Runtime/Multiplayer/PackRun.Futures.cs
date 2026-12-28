@@ -77,7 +77,7 @@ namespace BelowTheSurface.Multiplayer
             side is 1 or 2 && (visited&(1<<(page+9*side)))!=0);
         internal int SavedStreets=>Inventory.HarborLog.Bits(futures);
         internal int SavedAccounts=>Inventory.HarborLog.Bits(visited>>9);
-        internal bool TidePermit(int key,bool owner)=>game!=3 || owner || phase!=2 ||
+        internal bool TidePermit(int key,bool owner)=>game!=3 || owner || phase!=2 || FerryOpen ||
             (TidesOpen?forkTo==0 && key is 0 or 1 or 4:key!=0);
         internal bool Meeting=>phase==1 && plan>0;
         internal string Resident=>Heirs[CityPage];
@@ -90,6 +90,7 @@ namespace BelowTheSurface.Multiplayer
             plan==1?Requests[CityPage]:"Follow the street to the far landing and choose "+ReturnTask[CityPage]+".";
         string CityStatus()
         {
+            if(FerryOpen)return FerryStatus();
             if(TidesOpen)return ThreadTitle;
             if(phase>=2)
             {
@@ -101,21 +102,25 @@ namespace BelowTheSurface.Multiplayer
             return (phase==0 && LiveTide!=0?Harbors[currentTide]+"   ·   "+BridgeCount+" bridges":phase==0?"Before the flood":"Centuries later")+"   ·   "+District[first]+" open   ·   "+
                 (second==0?"Empty niche":"Left a "+Tokens[third]);
         }
-        internal string CityGuide()=>TidesOpen?ThreadGuide:phase==0 && LiveTide!=0?LetterGuide:
+        internal string CityGuide()=>FerryOpen?FerryGuide():TidesOpen?ThreadGuide:phase==0 && LiveTide!=0?LetterGuide:
             phase==1 && second!=0 && plan==0 && Bridge(first)!=0?
                 "Restored bridge   ·   Find "+Resident+" to reach the "+(Bridge(first)==1?"west":"east")+" clue directly.":
             phase<2?FindStreet():StreetAccount==1?LeftStory[FutureSeen]:
             StreetAccount==2?RightStory[FutureSeen]:Memories[FutureSeen];
-        internal string CityDetail=>TidesOpen?StreetAccount==1?LeftStory[FutureSeen]:StreetAccount==2?RightStory[FutureSeen]:Memories[FutureSeen]:
+        internal string CityDetail=>FerryOpen?"Sailing costs bells. Rescued crews pilot either route for one bell next time.":
+            TidesOpen?StreetAccount==1?LeftStory[FutureSeen]:StreetAccount==2?RightStory[FutureSeen]:Memories[FutureSeen]:
             phase==3?SavedStreets+" residents   ·   "+SavedAccounts+" of 18 lane stories. Toggle a lane to read the original.":
-            phase==2?"Only the owner can keep this future. Rewind to try another keepsake.":
+            phase==2?lastFerry<0?"Pilots   ·   "+QuayNames(BoatNight.safe)+". Only the owner can keep this future.":
+                "Try the last ferry or rewind. Only the owner can keep a future.":
+            phase==0 && ActivePilots!=0?"One-bell departures   ·   "+QuayNames(ActivePilots):
             Meeting?Requests[CityPage]:"The "+District[Good].ToLowerInvariant()+" needs help today. Any one gate can be preserved.";
         string[] CityControls()=>phase switch
         {
+            2 when FerryOpen=>FerryKeys(),
             0=>new[]{"Canal","Bell tower","Market","Cross tide",second==0?"Leave map":"Leave "+Tokens[(third+1)%3]},
             1 when Meeting=>new[]{LeftClue[CityPage],plan>1?ReturnTask[CityPage]:"",RightClue[CityPage],"Rewind","Leave trail"},
             1=>new[]{"Canal","Bell tower","Market","Rewind",second==1?"Find "+Resident:""},
-            2=>new[]{"Keep future","Rewind",futures>0?"Compare":"",LiveTide!=0?"Timelines":"",""},
+            2=>new[]{"Keep future","Rewind",futures>0?"Compare":"",LiveTide!=0?"Timelines":"",lastFerry<0?"Resume ferry":"Last ferry"},
             _=>new[]{"Previous","Next","Proposal",HasAccount(FutureSeen,1)?StreetAccount==1?"Original":"West lane":"",
                 HasAccount(FutureSeen,2)?StreetAccount==2?"Original":"East lane":""}
         };
@@ -129,6 +134,7 @@ namespace BelowTheSurface.Multiplayer
         }
         bool CityAction(int key)
         {
+            if(FerryOpen)return FerryAction(key);
             if(phase==0)
             {
                 if(key<3)first=key;
@@ -172,7 +178,8 @@ namespace BelowTheSurface.Multiplayer
                 else Leaf(key==0?-1:1);
                 return true;
             }
-            if(key==1){phase=choice=plan=0;return true;}
+            if(key==4){lastFerry=lastFerry<0?-lastFerry:1;return true;}
+            if(key==1){phase=choice=plan=lastFerry=0;return true;}
             if(key==3){browseTide=currentTide+1;return true;}
             if(key==2 && futures!=0)
             {

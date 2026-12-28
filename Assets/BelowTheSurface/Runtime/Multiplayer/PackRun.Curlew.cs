@@ -39,8 +39,9 @@ namespace BelowTheSurface.Multiplayer
             hullShift is >=0 and <=2 && (phase<=6 || phase==7 && YardHull!=0 && !done && first==Keel &&
             line==0 && choice==0) && choice<=7 && commission is >=0 and <=2 && line is >=0 and <=63 && (line==0 ||
             (line&3)!=0 && (line<=3 || (line>>2&3)!=0)) && tonnage is >=0 and <=99999999 &&
-            wall is >=0 and <=262143 && lastPlinth is >=0 and <9 && SalvageValid;
-        internal bool YardPermit(int k,bool owner)=>owner || game!=7 || phase is >0 and <5 || phase==7 || phase==0 && k==3;
+            wall is >=0 and <=262143 && lastPlinth is >=0 and <9 && SalvageValid && SlingValid;
+        internal bool YardPermit(int k,bool owner)=>owner || game!=7 || phase is >0 and <5 || phase==7 || phase==0 && k==3 ||
+            phase==5 && (Balancing || k==2);
         internal int Buyer=>(commission+Layout+leg)%3;
         internal bool WantsGear=>Buyer==1 || Buyer==2 && Narrow;
         internal int Fee=>2+(split==WantsGear?3:0)+(Buyer==Signal?2:0)+(Premium?3:0);
@@ -54,6 +55,51 @@ namespace BelowTheSurface.Multiplayer
         internal int FreeBay=>3-Keel-PadBay;
         internal bool Premium=>plan==3 && split==WantsGear;
         internal int CommissionForm=>(YardHull+Buyer+Layout)%3;
+        // Optional fine lift after the main crane run. One pull changes
+        // speed by one notch, then the load travels at that speed. Store
+        // the complete suspended state so a guest can hand it back mid-pull.
+        // 11 positions x 5 speeds x 9 remaining move counts, plus secured.
+        const int SlingCatch=496;
+        static readonly string[] SalvageCases={
+            "Orchestra score","Ice log","Paddle plans",
+            "Pendulum","Brass hairspring","Seconds hand",
+            "Maker's die","Hatch template","Mooring pin"
+        };
+        internal bool Balancing=>phase==5 && frames is >0 and <SlingCatch;
+        internal bool SecuredCase=>frames==SlingCatch;
+        internal int SlingOffset=>(frames-1)%11-5;
+        internal int SlingSpeed=>(frames-1)/11%5-2;
+        internal int SlingTurns=>(frames-1)/55;
+        internal int SalvageCasesFound=>HarborLog.Bits(visited&511);
+        string CaseName=>SalvageCases[FittingId];
+        bool SlingValid=>visited is >=0 and <512 && (frames==0 ||
+            !done && line==0 && first==Keel && !Severed(Keel) && Strakes==(split?2:1) &&
+            (Balancing || SecuredCase && phase is 5 or 6));
+        static int SlingState(int offset,int speed,int turns)=>1+offset+5+11*(speed+2)+55*turns;
+        static string Deflection(int value)=>value==0?"0":value<0?"L "+(-value):"R "+value;
+        string SlingGuide=>SlingOffset==0 && SlingSpeed==0?"Steady over the cradle. Clamp the case.":
+            SlingTurns==0?"Out of moves. Lower the load and try again.":
+            "Pull changes speed by one, then the load moves. Stop at 0 before clamping. Limit 5 each side.";
+        bool TrimSling(int n)
+        {
+            if(n==4){frames=0;Report="Case set down. The main load is safe.";return true;}
+            if(n==3)
+            {
+                if(SlingOffset!=0 || SlingSpeed!=0)return Retry("The cradle only locks with a stationary load at zero.");
+                frames=SlingCatch;
+                Report=CaseName+" secured. Deliver the load or mount it to file the recovery.";
+                return true;
+            }
+            int speed=System.Math.Clamp(SlingSpeed+n-1,-2,2);
+            int offset=SlingOffset+speed;
+            if(System.Math.Abs(offset)>5)
+            {
+                frames=0;
+                return Retry("Safety stop. Re-rig the case or deliver the main load.");
+            }
+            frames=SlingState(offset,speed,SlingTurns-1);
+            return true;
+        }
         bool SalvageValid
         {
             get
@@ -91,6 +137,8 @@ namespace BelowTheSurface.Multiplayer
                 3 when plan==3=>"Cut bay "+(PadBay+1)+"   ·   Lift the mechanism",
                 3=>item+"   ·   Brace "+(Keel+1)+"   ·   "+Strakes+" / "+(split?2:1)+" seams",
                 4=>RigList(),
+                5 when Balancing=>CaseName+"   ·   Offset "+Deflection(SlingOffset)+"   ·   Speed "+Deflection(SlingSpeed)+"   ·   "+SlingTurns+" moves",
+                5 when SecuredCase=>CaseName+" secured   ·   "+(Fee+2)+" marks if sold",
                 5=>Buyers[Buyer]+"   ·   "+(plan==3?Fitting:item)+"   ·   "+Fee+" yard marks",
                 _=>Shapes[second]+"   ·   "+Buyers[Buyer]+"   ·   Berth "+(BerthId+1)
             };
@@ -109,8 +157,10 @@ namespace BelowTheSurface.Multiplayer
             3 when Strakes==0=>(split?"Strip both outer seams.":"Cut one outer seam.")+" Optional trace in overview protects "+Fitting+".",
             3=>"Remove the other panel. Keep the brace intact.",
             4=>"Queue Raise, Slew, Lower. Run the crane or clear the queue.",
+            5 when Balancing=>SlingGuide,
+            5 when SecuredCase=>"Case adds 2 marks on delivery or exhibit. "+(trial?"":SalvageCasesFound+"/9 cases already filed."),
             5 when plan==3=>(Premium?"Sale includes +3.":"Wrong load for a bonus.")+" Or mount the fitting. Form   ·   "+Shapes[CommissionForm],
-            5=>"The foreman can sell the load or build a public sculpture.",
+            5=>"Sell, sculpt or recover the "+CaseName+" with a fine lift for +2 marks.",
             6 when plan==3=>"Choose "+Shapes[CommissionForm]+" to mount "+Fitting+". Other forms use only the hull.",
             _=>Plinth(BerthId)>0?"Exhibit replaces the previous piece at this berth.":"Choose a form and mount it on the quay."
         };
@@ -127,7 +177,8 @@ namespace BelowTheSurface.Multiplayer
             3=>new[]{Severed(0)?"":"Cut 1",Severed(1)?"":"Cut 2",Severed(2)?"":"Cut 3",
                 plan==0 && Strakes==0?"Trace":"",plan==2?"Unpad":""},
             4=>new[]{"Raise","Slew","Lower","Run crane","Clear"},
-            5=>new[]{"","","","Sculpt","Sell"},
+            5 when Balancing=>new[]{SlingTurns>0?"Pull left":"",SlingTurns>0?"Coast":"",SlingTurns>0?"Pull right":"","Clamp","Lower"},
+            5=>new[]{"","",SecuredCase?"":"Fine lift","Sculpt","Sell"},
             _=>new[]{"Form","","","Exhibit","Back"}
         };
         bool YardAction(int key)
@@ -197,7 +248,13 @@ namespace BelowTheSurface.Multiplayer
                     }
                     break;
                 case 5:
-                    if(key==3)phase=6;
+                    if(Balancing)return TrimSling(key);
+                    if(key==2)
+                    {
+                        int offset=(2+(YardHull+Buyer+leg)%3)*(FreeBay<PadBay?-1:1);
+                        frames=SlingState(offset,(Roll(14)+Buyer+(split?1:0))%3-1,8);
+                    }
+                    else if(key==3)phase=6;
                     else return FinishYard(false);
                     break;
                 case 6:
@@ -229,6 +286,13 @@ namespace BelowTheSurface.Multiplayer
                 journal|=1<<(9+FittingId);
                 result=Installations[FittingId]+" "+YardSales+"/9 contracts.";
             }
+            if(SecuredCase)
+            {
+                if(!trial)visited|=1<<FittingId;
+                fee+=2;
+                result+=" "+CaseName+" recovered.";
+            }
+            frames=0;
             tonnage=System.Math.Min(99999999,tonnage+fee);
             commission=line=hullShift=plan=0;split=false;
             return Complete(result+" "+fee+" yard mark"+(fee==1?"":"s")+" earned.");

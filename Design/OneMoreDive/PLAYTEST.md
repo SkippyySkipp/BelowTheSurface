@@ -571,6 +571,50 @@ Open the active flight from the expansion desk at the host’s lodge. **O** swit
 
 Go ashore at the captain’s lodge and open K → Uncharted Waters → Societies. Collect a rank you have earned, then pick a field specialty. For the voyage grant, help with at least one job on the shared board and return after job twelve. Check your own balance when you collect. Rejoin to check the claim and specialty.
 
+## Ten new encounters
+
+Use **Expansions** from the title screen. **Try voyage** gives you three stops to try the encounter. In the private **Offline campaign study** build, choose **Start** for the full six-stop route. The [expedition guide](REGIONS.md) covers the two atlases and Drift after the final stop.
+
+### 171 · The Walking Harbor
+
+At the bow, choose a stranded crew before opening the gate. Steer **Port** or **Starboard**, **Wait** for an opening, then **Row** out and back. **Recall** leaves the leases alone. In a career the rescued crew can help on the next crossing even if the rival wins the stall.
+
+### 172 · Wild Hearts of the Deep
+
+During the whale encounter, select **Find calf**. Listen at both ledges and lead the calf back through the kelp or along the mirrored wall. Take the wall on a later run to look for a shorter return migration. The career can record six escort routes.
+
+### 173 · Above the Storm
+
+Sound the lake, select **Storm line** and mark three lamp bearings. Recover the core and retrace the lamps in reverse when the squall closes in. **Signal** reveals the next bearing. **Cut free** keeps the core. Complete the line to try a dusk departure.
+
+### 174 · The City at Two Tides
+
+From a proposed future open **Last ferry**, then **Board**. Reach the named quay within four bells. Choose **Proposal** to go back. The captain can **Keep future** to retain that branch. A rescued pilot reduces the cost of a later crossing.
+
+### 175 · The Leviathan Within
+
+After treatment, select **Nursery**. Guide the calf through both gaps with the steering buttons, WASD or arrows. Watch the swell on every third stroke. In the escort, aim for the starred ring to align the next current. Return safely to keep the finding.
+
+### 176 · Lantern Keepers
+
+Finish an **Interview**, then select **Convoy**. Read the tower rule before comparing the two lamps. Select a matching reply and **Guide in**. After the signals cross, identify the second boat. The first boat brings a pilot or diver. The captain confirms the station assignment with **Fit & sail**.
+
+### 177 · Saltglass Grand Oceanarium
+
+Build a second wing and complete two care observations. Select **Link wings**, then choose **Shelter** or **Outlet**. Walk the visitors back to the nursery to file both observations. Backing out before the return leaves the joint tour unfinished.
+
+### 178 · The Breaker’s Yard
+
+Once the crane has the load, choose **Fine lift**. Pull to either side or **Coast**. Line up the case and let its speed reach zero before you **Clamp**. **Lower** gives up the attempt. Finish with **Sculpt** or **Sell**. Look for all nine buyer and liner combinations.
+
+### 179 · Deep Current Pictures
+
+Watch for the silver shoal. Match the indicated camera rig and caption card before shooting. Rearrange the shots into the requested sequence for a silver cut. Repeat for nine career cuts and 54 silent caption cards.
+
+### 180 · The Midnight Express
+
+Punch all three tickets and choose **Night mail** before ringing the bell. Deliver the parcel in the middle car to set the points, or in the rear car to find a seal. Finish the crossing to keep one of 18 passenger favors. Try both handoffs on the overnight service.
+
 ## Second routes through the voyages
 
 Choose **Expansions** from the title screen or the chart table. Start **Try voyage**. These challenges are optional. The title trial resets its local collection on replay. The extended campaigns use a separate owner record. A guest cannot keep the host’s purchases.

@@ -212,7 +212,12 @@ namespace BelowTheSurface.Multiplayer
             var state=Read(run.game,key,out var stored);
             if(state==CampaignRead.Unreadable)return false;
             // A stale UI cannot roll back already signed work.
-            if(stored!=null && (stored.stamps&~run.stamps)!=0)return false;
+            // Bits 4, 9 and 14 encode the latest lead. The other four
+            // marks per page and the six recorded endings are permanent.
+            if(stored!=null && (stored.version>run.version || (stored.stamps&~run.stamps)!=0 ||
+                (stored.regionBook&~run.regionBook&0x3def)!=0 || (stored.outerBook&~run.outerBook&0x3def)!=0 ||
+                (stored.outerLog&~run.outerLog&63)!=0 || stored.driftTrips>run.driftTrips ||
+                stored.driftStars>run.driftStars))return false;
             try
             {
                 if(state==CampaignRead.Current)

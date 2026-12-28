@@ -40,8 +40,74 @@ namespace BelowTheSurface.Multiplayer
         internal bool DoubleSkin=>Homeward && Nature==0 && second!=0 && !RimCut;
         bool BlindBank=>Homeward && (wakeRoute==0 || RimCut);
         internal bool UnderSilt=>Nature==1 && BlindBank && choice==0 && third==0;
-        internal bool SplitCall=>Nature==2 && !done && choice==0 && third==0 &&
+        internal bool SplitCall=>Nature==2 && calfLeg==0 && !done && choice==0 && third==0 &&
             (FanWake || Homeward && wakeRoute==2);
+        // Search two ledges, then bring the calf back by shelter or by
+        // the outer wall. Only a final successful reply inks the new link.
+        public int calfLeg,calfPass,calfBook;
+        internal bool TrackingCalf=>game==1 && calfLeg is >=1 and <=5;
+        internal bool CalfOffer=>game==1 && !done && Nature==2 && calfLeg==0 && phase==0 && third==0;
+        internal bool CalfLocated=>calfLeg>=3;
+        internal int CalfLinks=>Inventory.HarborLog.Bits(calfBook);
+        int CalfShelf(int depth)=>(Roll(11+depth)+wakeRoute+ReefBay+depth*(1+shoalWake)+ReefHoles)%3;
+        internal int CalfTarget=>calfLeg switch
+        {
+            1=>CalfShelf(0),2=>CalfShelf(1),
+            4 or 5=>calfPass==1?CalfShelf(5-calfLeg):2-CalfShelf(5-calfLeg),
+            _=>1
+        };
+        bool CalfSane=>game!=1?calfLeg==0 && calfPass==0 && calfBook==0:
+            (uint)calfBook<64 && (!trial || calfBook==0) &&
+            (calfBook==0 || (visited&448)!=0 && ((calfBook&3)==0 || WildPage(0)) &&
+                ((calfBook&12)==0 || WildPage(1)) && ((calfBook&48)==0 || WildPage(2))) &&
+            (calfLeg==0?calfPass==0:!done && Nature==2 && third==0 && calfLeg is >=1 and <=6 &&
+                (calfLeg<=3?calfPass==0:calfPass is 1 or 2) && (calfLeg!=3 || phase==0) &&
+                (calfLeg==6?phase==1 && choice==calfPass-1:choice==0));
+        string CalfStatus=>calfLeg==3?"Calf found   ·   Lead it home":
+            (calfLeg<3?"Search":"Escort")+"   ·   "+(calfLeg<3?calfLeg:calfLeg-3)+
+            " / 2   ·   "+Water[first]+"   ·   "+(phase==0?"Listen":CalfTarget==0?"1 pulse":(CalfTarget+1)+" pulses");
+        string CalfGuide=>calfLeg==3?"Kelp quiets the shoal. The wall mirrors both turns and returns a rim echo.":
+            phase==0?"Call and count the echoes. The first pulse means port, two centre and three starboard.":
+            "Steer to "+Water[CalfTarget]+" and "+(calfLeg<3?"follow the returning pulse.":"lead the calf clear.");
+        string CalfRecord=>trial?"Choose either shelter or leave to call the pod normally.":
+            WildRoutes[wakeRoute]+"   ·   "+(((calfBook>>(wakeRoute*2))&3) switch
+            {
+                1=>"Kelp recorded. Try the wall.",
+                2=>"Wall recorded. Try the kelp.",
+                3=>"Both escorts recorded.",
+                _=>"Both escorts are new."
+            });
+        string[] CalfKeys()=>calfLeg==3?new[]{"Kelp","","Wall","Leave",""}:
+            new[]{"Port","Centre","Starboard",phase==0?"Listen":"Leave",phase==1?calfLeg<3?"Follow":"Lead":""};
+        bool CalfAction(int key)
+        {
+            if(calfLeg==3 && key!=3)
+            {
+                calfPass=key==0?1:2;calfLeg=4;
+                Report=calfPass==1?"Retrace the two ledges under kelp. The school will stay quiet.":
+                    "The wall mirrors port and starboard. Guide the calf back along the outer rim.";
+                return true;
+            }
+            if(key<3){first=key;return true;}
+            if(key==3)
+            {
+                if(phase==0 && calfLeg!=3){phase=1;Report=WildDetail;return true;}
+                calfLeg=calfPass=phase=0;
+                Report="The calf sheltered under the ledge. Call to cross normally or look for it again.";
+                return true;
+            }
+            if(first!=CalfTarget)return Retry("The reply fades. Try "+Water[CalfTarget]+" instead.");
+            calfLeg++;
+            phase=0;
+            if(calfLeg==6)
+            {
+                phase=1;choice=calfPass-1;
+                Report=choice==0?"The calf hushed the scattered school. Reply to the clear echo.":
+                    "The calf calls along the wall. Reply on the rim to show the pod the cut.";
+            }
+            else Report=WildDetail;
+            return true;
+        }
         // The shared replay path resets frames each passage. Here its low
         // nine bits mark behavioural observations and three more carry the
         // latest feeding, reply and sketch flags. The signed-in personal album
@@ -91,13 +157,13 @@ namespace BelowTheSurface.Multiplayer
         int Veil=>(Roll(0)+second+ReefTint+(wildReef==0?0:ReefHoles+ReefBay)+
             (Homeward && OutTrail>=0?OutBeat+1:0))%3;
         int Bed=>(Channel+wakeRoute+(Homeward && (frames&OutFan)!=0?OutBank+1:0))%3;
-        internal int WildlifeTarget=>Nature switch
+        internal int WildlifeTarget=>TrackingCalf?CalfTarget:Nature switch
         {
             0=>(Veil+third*Swell)%3,
             1=>(Bed+(choice==1?Swell:third*(3-Swell)))%3,
             _=>SplitCall?(EchoAt(leg,false)+3-Swell)%3:EchoAt(leg,choice==1)
         };
-        internal bool ValidWake=>game!=1?
+        internal bool ValidWake=>!CalfSane?false:game!=1?
             wakeRoute==0 && shoalWake==0 && wildReef==0 && wildStudies==0 && wildTrails==0:
             wakeRoute is >=0 and <3 && shoalWake is >=0 and <3 && wildReef is >=0 and <=648 &&
             phase<=1 && (journal&~511)==0 && (visited&~511)==0 && TrailSane() &&
@@ -115,13 +181,15 @@ namespace BelowTheSurface.Multiplayer
             _=>"The shoal scattered. Sweep for shrimp beneath the sand."
         };
         string Delay=>Good==0?"1 beat":(Good+1)+" beats";
-        string WildStatus()=>Animals[Nature]+"   ·   "+(Nature switch
+        string WildStatus()=>TrackingCalf?CalfStatus:Animals[Nature]+"   ·   "+(Nature switch
         {
             0=>(second==0?ReefName:WildRoutes[second])+"   ·   "+Plate[first]+(DoubleSkin?third==0?"  1/2":"  2/2":""),
             1=>Water[first]+"   ·   "+(phase==0?third==1?"Prey moved":"Still sand":(UnderSilt?"Silt ":"Pulse ")+Water[Good]),
             _=>(phase==0?third==1?"Listen for calf":"Listen across the reef":(SplitCall?"School ":"Echo ")+Delay)+"   ·   Reply "+(first+1)
         });
-        string WildGuide()=>Nature switch
+        string WildGuide()=>TrackingCalf?CalfGuide:CalfOffer?
+            "Call across the reef to proceed, or find the lost calf and choose how to bring it home.":
+            calfLeg==6?"The calf is beside you. Match "+Delay+" and reply to finish the escort.":Nature switch
         {
             0=>"Match "+Plate[Good]+" "+(RimCut?"to take the calf’s gap in one flash. The ray will face silt.":third==1?"as the light shifts. Slip past again.":DoubleSkin?
                 "then follow the changing skin. The porthole cuts straight through.":Homeward?
@@ -137,18 +205,20 @@ namespace BelowTheSurface.Multiplayer
                 !trial && !Homeward && wakeRoute!=0?"Sound the wall to open a shortcut for the returning cuttlefish.":
                 "Match the delay or sound the wall for a different route."
         };
-        string WildDetail=>done?StudyCount+" of 9 behaviour sketches in the crew’s field notes.":Nature switch
+        string WildDetail=>TrackingCalf?(calfLeg==3?CalfRecord:
+            calfPass==2?"Outer wall   ·   The ledges are mirrored.":calfPass==1?"Under kelp   ·   Retrace the two ledges.":"Follow both ledges to find the calf."):
+            done?StudyCount+" of 9 sketches"+(trial?"":"   ·   "+CalfLinks+" of 6 calf routes"):Nature switch
         {
             0=>second==0?ReefName+"   ·   "+DivePlot.Glass[ReefTint]+" light through the ironwork.":
                 second==1?"The garden shelters a feeding ray.":"Scattering baitfish can drown out the calf.",
             1=>Trace,
             _=>FanWake?"Loose sand split the pod. Listen for the calf.":"The ray fed at the "+Water[shoalWake].ToLowerInvariant()+" bank."
         };
-        string[] WildControls()=>Nature switch
+        string[] WildControls()=>TrackingCalf?CalfKeys():Nature switch
         {
             0=>new[]{"Spots","Bars","Sand","Slip past","Change path"},
             1=>new[]{"Port","Centre","Starboard",phase==0 || third==1?"Sweep":choice==0?"Fan sand":"Settle", "Dig"},
-            _=>new[]{"1 beat","2 beats","3 beats",phase==0 || third==1?"Call":choice==0?"Sound wall":"Open sea","Reply"}
+            _=>new[]{"1 beat","2 beats","3 beats",calfLeg==6?"Listen":phase==0 || third==1?"Call":choice==0?"Sound wall":"Open sea",CalfOffer?"Find calf":"Reply"}
         };
 
         bool RecordWild(int page,bool study,string message)
@@ -167,6 +237,14 @@ namespace BelowTheSurface.Multiplayer
         }
         bool WildAction(int key)
         {
+            if(TrackingCalf)return CalfAction(key);
+            if(CalfOffer && key==4)
+            {
+                calfLeg=1;
+                Report="A thin call comes from behind the shoal. Sound the two ledges.";
+                return true;
+            }
+            if(calfLeg==6 && key==3){Report="The reply is "+Delay+".";return true;}
             if(key<3){first=key;return true;}
             if(Nature==0)
             {
@@ -213,7 +291,19 @@ namespace BelowTheSurface.Multiplayer
             string result=!trial && !Homeward && choice==1 && wakeRoute!=0?
                 "The calf opened "+WildRoutes[wakeRoute]+". Use it for one flash, or avoid silting the ray’s bed.":
                 "The calf followed your call. Field notes now link "+TrailCount+" of 27 migration routes.";
-            return RecordWild(6+echo,choice==1 || third==1,result);
+            bool escorted=calfLeg==6;
+            if(escorted)
+            {
+                if(!trial)calfBook|=1<<(wakeRoute*2+calfPass-1);
+                result=(calfPass==1?"Kelp sheltered the calf. ":"The calf led the pod along the wall. ")+
+                    (trial?"Escorted home.":CalfLinks+" / 6 calf routes.")+"   +15";
+                score+=15;
+            }
+            // Complete records Good for the journal and accuracy bonus.
+            // Keep the clear call active until that receipt has been made.
+            bool recorded=RecordWild(6+echo,escorted || choice==1 || third==1,result);
+            calfLeg=calfPass=0;
+            return recorded;
         }
         string WildDetailAfterFeed()=>FanWake?"A cloud divided the pod. Call twice or sound the wall.":
             Homeward && wakeRoute==2?"The scattered shoal masks the calf. Call twice or sound the wall.":"The ray uncovered a shrimp bed. Call across the reef.";
@@ -253,6 +343,8 @@ namespace BelowTheSurface.Multiplayer
                 count++;
                 if(example<0 || i==OutTrail)example=i;
             }
+            if(index<3 && (calfBook>>(index*2)&3)!=0)
+                text+=(calfBook>>(index*2)&3) switch{1=>" Calf under kelp.",2=>" Calf along the wall.",_=>" Both calf routes."};
             if(example<0)return text;
             int beats=1+example/9;
             return text+"\n"+WildRoutes[example%3]+" › "+Water[example/3%3]+" › "+beats+

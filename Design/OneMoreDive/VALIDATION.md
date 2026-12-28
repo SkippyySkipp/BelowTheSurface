@@ -1,5 +1,47 @@
 # Local validation on 27–28 December 2026
 
+## The outer atlas · follow-up to 5ad1a95
+
+**Internal Windows playtest, Unity 6000.7.0f1.** The [coverage index](../../ArtSource/Haven/LocalCoverage.tsv) matched **1,263 named observations for 179 active IDs in 18 categories**. The index combines fresh results below with earlier passing logs for unaffected suites. The totals overlap. A passing observation describes the local scenario named in its row. Full release review is open across the list.
+
+### What changed during testing
+
+- The first version of Drift allowed a passenger stop to block the requested stop. Twelve sampled train layouts forced the wrong job first with the gate shut. The generator now reserves connected approaches to both jobs and both working sites. After the fix all 1,000 sampled star requests succeeded under the real movement and interaction rules.
+- The first save regression run reported 103 failed assertions. Several independent test careers used the same mock profile. A fresh test case was trying to replace a later saved revision. The fixture now clears only that mock campaign and its backup before each independent case. Permanent notes and designs stay intact. Separate cases confirm that the live save path rejects loss of district marks, choices, crossings and stars.
+- A large roof hid the cart on the approach to the Clock Market. Stalls and bell houses now line the road. The camera tests the front edge of large roofs. Water no longer breaks through the middle of unmarked tissue folds. The outer gallery includes submerged paving, gilded mosaic, ballast, shallows around the islands and different light colors for the probe, airship, aquarium and rail routes.
+
+### Checks on this revision
+
+| Area | Evidence |
+|---|---|
+| Campaigns | 569 checks in the encounter suite. The broader run included all 27 designs in each six-stop campaign. The harbor launch, lost calf, storm lamps, last ferry, nursery, convoy, joint tours, crane sling, silver cut and night mail were exercised through local commands. |
+| Choices and Drift | 1,260 complete crossings, including the 1,000 seeded requests. The suite logged 1,140 charts, checked both outcomes at 30 sites, reverse routes, restarts, withdrawals, denied visitor actions and campaign recovery. Longest serialized checkpoint measured 1,879 characters against a 4,096 character limit. The separate topology check reached every required point with gates shut, treating wave squares as open on a valid beat. |
+| Player views | 207 inner and 243 outer checks. Compared 60 district views, inspected 10 Drift crossings and 12 encounter captures, and checked the close, pause and return paths. A missed atlas update rebuilds the visitor's terrain. |
+| Gameplay and recovery | 12,671 checks in the main voyage run and 78 after reopening. The isolated Windows player loaded the same pier record on a second launch, checked 21 collision meshes, 24 sites and two display cases. No collision cooking errors appeared in those runs. |
+| Models | Unity loaded 797 assets and 1,718 meshes. The audit found no missing normals, UVs, tangents or material bindings. The marine subset included 440 assets and 880 meshes. Direct3D 11 covered 15 shader passes. The separate fog run passed 214 checks and covered 49 lamps on 11 hulls. |
+| Art comparison | Compared 1,594 model frames. Against the preceding pass 108 models crossed a 0.1% changed-pixel threshold. Reviewed the flagged pairs, including moving surface light on rock and coral. A separate low-contrast flag on the Inkwash wing was a visible dark teal silhouette in both views. The 2,017 specimens produced 4,034 unique views with no short normals, empty frames, clipped edges or error-color flags. One Oath rings view narrowly exceeded the comparison threshold. Isolated captures cannot establish placement, lighting and motion in every world. |
+| Multiplayer | 390 checks on a local host and five successive visitor launches. Checks included the signal room, a disconnect, returning cargo and a regatta. The wire check passed and the observed berth coordinates matched. A peak host frame of 109.3 ms during the arch run still warrants profiling. Remote Steam sessions and a sustained six-person crew remain untested. |
+| Builds | Strict Windows client, Windows campaign study and Linux dedicated server builds passed. The source snapshot had 5,427 inputs including 1,473 LFS files. The isolated company label was the sole intentional settings change. Unity changed the scratch copy's top-level Unity Connect flag during editor startup. The tracked project settings stayed unchanged. Both Windows builds reported deprecation warnings for two TextMeshPro surface shaders. |
+| Packaged access | The Windows study opened all ten six-stop campaigns and ten short trials through the title controls. Checked compiled assemblies to confirm the study provider was absent from the ordinary client and server. The regular client initialized Direct3D 11 and stayed up for the 32-second boot check. The harness then ended it. Linux was built only. |
+| Story | 489 playback checks passed. The Windows resources include the same 35 generated Dad lines. The recording queue still needs 34 Dad and 10 Son takes. No new audio or human approvals were added. |
+
+### Reproduce the private campaign player
+
+Run [Run-UnchartedChecks.ps1](../../ArtSource/Haven/Run-UnchartedChecks.ps1) from PowerShell on the Unity workstation with the installed editor path and `-Suite CampaignStudy`. The script builds in a fresh sibling project under `UnchartedPlayerQA` and probes the title controls. In that copy use `Build/Builds/CampaignStudy/BelowTheSurface.exe` and keep its data directory beside it. Only that player receives the study define. There is no store transaction or account grant. Use matching builds for network tests and separate backups for test saves.
+
+The **Gameplay** suite includes **Journeys**, **Reaches** and **Outer**. The coverage checker requires their exact numbered observations. **Visuals** produces the model and specimen benches. **Pair** runs the local host and visitors. **Standalone** builds the ordinary Windows and Linux players.
+
+### Selected Unity captures
+
+The playtest harness sets up these moments inside Unity. The screenshots show the test shelf, including its simulated access state. The packaged study identifies its local profile at the top of the screen.
+
+| During the voyage | After the voyage |
+|---|---|
+| [A calf follows the adult out of the ledges](Review/FarEscort.png) | [The airship crosses Tin Roof Tarn](Review/FarTarn.png) |
+| [The probe lines up with the nursery opening](Review/FarNursery.png) | [The diving cage moves through the Tide Garden](Review/FarGallery.png) |
+| [The crane sling hangs over its cradle](Review/FarSling.png) | [The probe crosses Heartwater](Review/FarPulse.png) |
+| [Meet the recipient in the sleeping car](Review/FarMail.png) | [The train rolls into the dining hall of the Sunken Hotel](Review/FarPlatform.png) |
+
 ## The lantern regatta and night watch · follow-up to eda4efa
 
 **Private playtest on Unity 6000.7.0f1.** The [coverage index](../../ArtSource/Haven/LocalCoverage.tsv) matched **986 named observations for 179 active IDs in 18 categories**. It draws on the latest applicable run for each suite, including earlier evidence for unchanged routes. The counts below overlap. They describe local tests, often with controlled positions, clocks or equipment. Full release review is still open for every ID.

@@ -19,6 +19,42 @@ namespace BelowTheSurface.Multiplayer
             readonly Transform[] coralTrays=new Transform[2],dispatches=new Transform[2];
             Transform rainVessel,relayFlag;
             int civicFrame=-1;
+            Transform ferryBoard,ferryPawn,ferryStop,ferryPennant;
+
+            // A pull-out pilot chart on the two bow rams. The skiff tracks
+            // the actual launch, the iron shoe marks the next blocked lane
+            // and the flag travels with the people on the return journey.
+            void ReadLaunch(PackRun r,float dt)
+            {
+                if(!r.Rowing && !r.AtQuay)
+                {
+                    if(ferryBoard && ferryBoard.gameObject.activeSelf)ferryBoard.gameObject.SetActive(false);
+                    return;
+                }
+                if(!ferryBoard)
+                {
+                    ferryBoard=NewPart("Launch chart",crown,new Vector3(0,.033f,4.597f));
+                    for(int side=-1;side<=1;side+=2)
+                    {
+                        var ram=Fit("TrestleRam",ferryBoard,new Vector3(side*.362f,-.121f,-1.156f));
+                        ram.localRotation=Quaternion.Euler(90,0,0);
+                        ram.localScale=new Vector3(.548f,.927f,.548f);
+                    }
+                    Fit("DovecoteChart",ferryBoard,Vector3.zero).localScale=new Vector3(2.52f,.882f,2.52f);
+                    ferryPawn=Fit("WayfarerSkiff",ferryBoard,Vector3.zero,.281f);
+                    ferryStop=Fit("TrestleFoot",ferryBoard,Vector3.zero,.247f);
+                    ferryPennant=Fit("FulmarFlag",ferryBoard,Vector3.zero,.51f,88);
+                    dt=0;
+                }
+                if(!ferryBoard.gameObject.activeSelf){ferryBoard.gameObject.SetActive(true);dt=0;}
+                Vector3 Cell(int lane,int row)=>new Vector3((lane-1)*.398f,.015f,(row-1.5f)*.37f);
+                float ease=dt>0?1-Mathf.Exp(-dt*10):1;
+                ferryPawn.localPosition=Vector3.Lerp(ferryPawn.localPosition,Cell(r.boatLane,r.FerryRow),ease);
+                ferryPawn.localRotation=Quaternion.Euler(0,r.boatReach<3?180:0,0);
+                ferryPennant.localPosition=r.boatReach<3?Cell(r.FerryDock,3):ferryPawn.localPosition+Vector3.up*.05f;
+                ferryStop.gameObject.SetActive(r.Rowing);
+                if(r.Rowing)ferryStop.localPosition=Cell(r.FerryBlock,r.FerryNext)+Vector3.up*.055f;
+            }
 
             // The camera's feet are always in deck space, so a whole stride
             // and the load shifting beneath the stalls cannot leave it behind.
@@ -187,6 +223,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(!Walking)return "O   Walk deck";
                 if(r.done)return "O   Overview";
+                if(r.Rowing && AtStation(r,4))return r.Guide();
                 if(r.phase!=0)return AtStation(r,4)?"Bow gate   ·   O overview":"Walk forward to the bell by the bow gate";
                 if(r.Council)return AtStation(r,0)?r.Guide():"Return to the telegraph to vote or leave the council.";
                 if(r.Parcel!=0 && r.SafeSteps<2)return r.Loaded?"Return to the telegraph for the next step.":r.Guide();
@@ -214,9 +251,10 @@ namespace BelowTheSurface.Multiplayer
                 ReadChanges(r);
                 ReadLeases(r);
                 ReadWorkshop(r);
+                ReadLaunch(r,dt);
                 lever=Mathf.MoveTowards(lever,1-r.third,dt*4.87f);
                 indicator.localRotation=Quaternion.Euler(0,0,lever*45);
-                doors=Mathf.MoveTowards(doors,r.phase==2 || r.done?1:0,dt*.861f);
+                doors=Mathf.MoveTowards(doors,r.phase==2 || r.done || r.Rowing || r.AtQuay?1:0,dt*.861f);
                 for(int i=0;i<2;i++)hinges[i].localRotation=Quaternion.Euler(0,(i==0?-1:1)*Mathf.SmoothStep(0,97,doors),0);
                 if(!Walking)return;
                 lens.transform.localPosition=crown.localPosition+crown.localRotation*

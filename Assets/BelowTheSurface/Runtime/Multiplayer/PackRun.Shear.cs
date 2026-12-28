@@ -46,6 +46,57 @@ namespace BelowTheSurface.Multiplayer
         internal int FilmKind=>(Type+pitch)%3;
         internal int Backlot=>(Layout+set)%3;
         internal int FilmSubject=>set/3;
+        // A new production can follow a silver school through the encounter.
+        // The rig and card already travel with their scene. Older films keep
+        // the original motion and intertitles until the next production.
+        static readonly string[] ShoalCards={
+            "Silver fry gather below the calf.","They find shelter between the whales.","The fluke sends them into the light.",
+            "A silver trail leads the calf up.","The school splits around the gap.","Both halves follow the pair home.",
+            "Something follows the calf.","There is a glint beneath each fin.","A silver shadow turns in the wake.",
+            "The calf follows a second trail.","The trail divides.","The two trails meet beneath the pair.",
+            "The calf has company.","Everybody wants the shaded seats.","The tail clears the front row.",
+            "One whale knows a shortcut.","Half the school misses the turn.","At least everyone found the exit.",
+            "Silver fish pace the ray.","They pick through the stirred sand.","The school rises over one wing.",
+            "The fish bank with the ray.","One group stops at the shell.","They leave on the rising current.",
+            "A ripple keeps pace with the ray.","Tiny tracks converge on the sand.","A wing uncovers a flash of silver.",
+            "The trail doubles back.","It ends at the shell.","The witnesses disappear above the reef.",
+            "The ray leads the morning commute.","The breakfast stop is brief.","One flap and lunch is airborne.",
+            "The queue leans into the corner.","The clam has no seats left.","Everyone takes the next lift.",
+            "A school circles the cuttlefish.","Its skin mirrors the passing shoal.","The fish make room for a jet.",
+            "The school follows a ripple.","Two streams pass the mantle.","The fish mark a hidden outline.",
+            "The circle has a still centre.","A flash travels across the mantle.","The ring breaks around an empty space.",
+            "Silver points trace a signal.","A narrow passage appears.","The school remembers what the sand hides.",
+            "Our star starts a fan club.","The fans get matching costumes.","The star takes the back exit.",
+            "Ten arms wave to the crowd.","The fans part down the middle.","The autograph line ends at the sand."
+        };
+        internal int ShoalRig(int scene)=>3*((scene+Backlot)%3)+(FilmSubject+FilmKind+scene/3)%3;
+        internal int ShoalCard(int scene)=>(scene+FilmKind+Backlot+FilmSubject)%3;
+        internal bool ShoalTake(int scene,int rig,int card)=>plan==1 && rig==ShoalRig(scene) && card==ShoalCard(scene);
+        internal bool ShoalShot(int i)=>i>=0 && i<frames && ShoalTake(SceneId(i),CameraMove(i),Shot(i)/9%3);
+        internal int StoryPosition(int slot)=>slot/3*3+(slot+3-FilmKind)%3;
+        internal int StoryLinks
+        {
+            get
+            {
+                int n=0;
+                for(int i=0;i<frames;i++)if(ShoalShot(i) && SceneId(i)==StoryPosition(i))n++;
+                return n;
+            }
+        }
+        internal bool SilverCut=>frames==Span && StoryLinks==Span;
+        internal int SilverPrints=>HarborLog.Bits((journal>>9)&511);
+        string SilverTitle(int scene)=>ShoalCards[FilmSubject*18+FilmKind*6+scene];
+        string CutNote
+        {
+            get
+            {
+                int scene=SceneId(edit);
+                if(plan==0)return EditedCaption(edit);
+                string cue=ShoalShot(edit)?scene==StoryPosition(edit)?"Linked":"Need shot "+(StoryPosition(edit)+1):
+                    Rigs[ShoalRig(scene)]+" + card "+(ShoalCard(scene)+1);
+                return EditedCaption(edit)+"   ·   "+cue;
+            }
+        }
         // Five bits per shot retain its position in the original encounter
         // and its camera family. The angle remains in the old 81-code strip.
         // A zero strip denotes a legacy edit in its existing playback order.
@@ -66,7 +117,7 @@ namespace BelowTheSurface.Multiplayer
             int story=FilmSubject*2+scene/3;
             return story==0?Line(caption):Intertitles[(story-1)*9+FilmKind*3+caption];
         }
-        internal string EditedCaption(int i)=>Intertitle(SceneId(i),Shot(i)/9%3);
+        internal string EditedCaption(int i)=>ShoalShot(i)?SilverTitle(SceneId(i)):Intertitle(SceneId(i),Shot(i)/9%3);
         internal bool FestivalCut
         {
             get
@@ -82,7 +133,7 @@ namespace BelowTheSurface.Multiplayer
             get
             {
                 if(game!=8)return !staged && pitch==0 && set==0 && doubleAct==0 && swimA==0 && swimB==0 && edit==0 && premiere==0;
-                if(pitch is <0 or >2 || set is <0 or >8 || doubleAct is <0 or >3 || choice>8 ||
+                if(plan>1 || journal is <0 or >=262144 || pitch is <0 or >2 || set is <0 or >8 || doubleAct is <0 or >3 || choice>8 ||
                     swimA is <0 or >0xffffff || swimB is <0 or >0xffffff || edit<0 || edit>=Span ||
                     phase>2 || frames>Span || !float.IsFinite(premiere) || premiere<0 ||
                     doubleAct!=3 && (swimA!=0 || swimB!=0))return false;
@@ -136,20 +187,25 @@ namespace BelowTheSurface.Multiplayer
         string FilmStatus()
         {
             if(Casting)return Genre+"   ·   "+Subjects[FilmSubject]+"   ·   "+Locations[Backlot]+"   ·   "+Cast[doubleAct];
+            if(Cutting && plan==1)return "Edit "+(edit+1)+"   ·   Shot "+(SceneId(edit)+1)+"   ·   "+Rigs[CameraMove(edit)]+
+                "   ·   Card "+(1+Shot(edit)/9%3)+"   ·   Silver "+StoryLinks+"/"+Span;
             if(Cutting)return "Edit "+(edit+1)+" / "+Span+"   ·   "+Scenes[6*FilmSubject+SceneId(edit)]+
                 "   ·   "+Look[Shot(edit)%3]+"   ·   "+Rigs[CameraMove(edit)];
             return (leg+1)+" / "+Span+"   ·   "+Scenes[6*FilmSubject+leg]+"   ·   "+Look[first]+"   ·   "+Day[second]+
-                "   ·   "+(phase==1?Rigs[choice]:"Set up");
+                "   ·   "+(phase==1?Rigs[choice]:"Set up")+(plan==1?"   ·   Card "+(third+1):"");
         }
         string FilmGuide()
         {
-            if(Casting)return "Scout cycles nine animal and location pairs. Choose a pitch and direct your cast.";
+            if(Casting)return "Scout nine sets. Choose pitch and cast."+(trial?"":"   ·   "+SilverPrints+"/9 silver cuts");
             if(Cutting)return FestivalCut?"Festival cut ready. Premiere earns six extra studio points.":
                 "Optional festival cut · Use a fixed angle, a push, pull or crane, and an arc or low pass.";
+            if(plan==1)return Look[Good]+" at "+Day[Signal]+".   "+
+                (phase==1 && ShoalTake(leg,choice,third)?"Silver shoal in frame. Shoot to keep.":
+                    "Silver shoal   ·   "+Rigs[ShoalRig(leg)]+" + card "+(ShoalCard(leg)+1)+".");
             return "Film "+Look[Good]+" at "+Day[Signal]+". Frame cycles nine camera moves. Shoot to keep this one.";
         }
         string FilmDetail=>Casting?"At the lodge, Dive path uses the director’s saved approach. No faces or voices.":
-            done?Genre+"   ·   "+frames+" shots":Cutting?EditedCaption(edit):Intertitle(leg,third);
+            done?Genre+"   ·   "+frames+" shots":Cutting?CutNote:Intertitle(leg,third);
         string[] FilmControls()=>Casting?new[]{"Scout","Pitch","Double","Direct","Dive path"}:
             Cutting?new[]{"Next shot","Swap left","Caption","Angle","Premiere"}:new[]{"Lens","Light","Frame","Shoot","Caption"};
         void SetShot(int n,int code)
@@ -169,7 +225,7 @@ namespace BelowTheSurface.Multiplayer
                     doubleAct=doubleAct==3?0:Cycle(doubleAct);
                     swimA=swimB=0;
                 }
-                else if(key==3)staged=true;
+                else if(key==3){staged=true;plan=1;}
                 else Report=doubleAct==3?"Eight relative marks copied to a game double.":"At the lodge, use a saved low-air approach or choose Double for a stand-in.";
                 return true;
             }
@@ -178,6 +234,7 @@ namespace BelowTheSurface.Multiplayer
                 if(key==4)
                 {
                     if(FestivalCut)score+=6;
+                    if(SilverCut && !trial)journal|=1<<(9+3*FilmSubject+FilmKind);
                     return Complete(FestivalCut?"Festival cut   ·   Six studio points":"Playing your film.");
                 }
                 MarkOldShots();

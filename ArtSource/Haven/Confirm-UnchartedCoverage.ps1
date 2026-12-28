@@ -24,6 +24,9 @@ $endings=@{
     Cleanup='PETREL PASS issues 0'
     Night='PETREL PASS issues 0'
     Districts='PETREL PASS issues 0'
+    Journeys='PETREL PASS issues 0'
+    Outer='PETREL PASS issues 0'
+    Reaches='PETREL PASS issues 0'
     Lantern='PETREL PASS issues 0'
     Whirlpool='PETREL PASS issues 0'
     Seasons='PETREL PASS issues 0'
@@ -62,7 +65,7 @@ $summary=foreach ($group in ($cases | Group-Object Category)) {
             # Refits and districts have fixed, numbered labels. Hull 11 must
             # never stand in for hull 1 if an entire test iteration is skipped.
             $found=$i -ge 0
-            if(!$found -and $row.Suite -notin 'Night','Districts','Lantern') {
+            if(!$found -and $row.Suite -notin 'Night','Districts','Lantern','Journeys','Outer','Reaches') {
                 $i=-bnot $i
                 $found=$i -lt $index.Length -and $index[$i].StartsWith($row.Prefix,[StringComparison]::Ordinal)
             }

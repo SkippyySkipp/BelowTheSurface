@@ -56,7 +56,7 @@ namespace BelowTheSurface.Multiplayer
             if(regionOverlay==null || home.packSerial!=regionTicket)
             {
                 regionTicket=home.packSerial;
-                if(play.regionView!=2)production.LeaveDistrict();
+                production.SyncDistrict(play);
                 regionOverlay=DrawRegionChart(ledger.Q<Image>("basin"),play);
                 regionOverlay.style.display=production.Traversing?DisplayStyle.None:DisplayStyle.Flex;
                 researchLens.enabled=production.Traversing;
@@ -153,18 +153,18 @@ namespace BelowTheSurface.Multiplayer
                 route=run;
                 int page=run.regionPage,flags=run.RegionRecord(page);
                 area.text=run.trial?"PRACTICE   /   "+(run.regionView==4?"ARRIVED":run.regionView==3?"PAUSED":"IN FIELD"):
-                    (run.regionReverse?"RETURN":"OUTWARD")+"   /   "+(page+1)+" OF 3   ·   "+
-                    (run.regionView==4?"FILED":run.regionView==3?"PAUSED":run.regionView==1?"ATLAS":"IN FIELD");
+                    (run.Drifting?"DRIFT":run.regionReverse?"RETURN":run.Beyond?"OUTER":"OUTWARD")+"   /   "+(page+1)+" OF 3   ·   "+
+                    (run.regionView==5?"DECIDE":run.regionView==4?"FILED":run.regionView==3?"PAUSED":run.regionView==1?"ATLAS":"IN FIELD");
                 instrument.text=run.regionView==1?"NORTH UP":run.RegionDevice+
                     (run.RegionShot==0?"":run.RegionShot==1?"   ·   A in range":"   ·   B in range");
                 title.text=run.RegionMap.Name;
                 left.text="A    "+run.RegionMap.Amber+((run.regionJobs&1)!=0?"   /   Done":"");
                 right.text="B    "+run.RegionMap.Blue+((run.regionJobs&2)!=0?"   /   Done":"");
-                rules.text=run.RegionRule;
-                aid.text=run.RegionOutcome;
-                finds.text=(run.regionJobs&8)!=0 || (flags&4)!=0?"Found   ·   "+run.RegionMap.Discovery:
+                rules.text=run.regionView==5?run.RegionStory.Question:run.RegionRule;
+                aid.text=run.regionView==5?"Choose your response below":run.RegionOutcome;
+                finds.text=run.Beyond?run.ReachNotes:(run.regionJobs&8)!=0 || (flags&4)!=0?"Found   ·   "+run.RegionMap.Discovery:
                     run.trial?"Visit the ? before you head for OUT.":"Seek the ? before you leave. Reach OUT to record this route and its discovery.";
-                records.text=run.trial?"Trial   ·   Replay as often as you like.\nPractice results are temporary.":flags==0?"Finish a crossing to set a best time.\nDistrict log   0 / 4":
+                records.text=run.Beyond && (run.Drifting || !run.InField || run.regionView==5)?run.ReachLedger:run.trial?"Trial   ·   Replay as often as you like.\nPractice results are temporary.":flags==0?"Finish a crossing to set a best time.\nDistrict log   0 / 4":
                     "Best turns   ·   Out "+TimeText(run.RegionTime(page,false))+"   ·   Return "+TimeText(run.RegionTime(page,true))+
                     "\nLeads   "+((flags&3)==3?"A and B":(flags&1)!=0?"A":"B")+"   ·   District log   "+
                     Inventory.HarborLog.Bits(flags&15)+" / 4";

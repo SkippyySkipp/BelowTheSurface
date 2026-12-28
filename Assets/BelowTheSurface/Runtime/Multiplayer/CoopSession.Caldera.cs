@@ -12,6 +12,8 @@ namespace BelowTheSurface.Multiplayer
             readonly Transform[] flightTools=new Transform[3],screws=new Transform[2];
             readonly Transform[] lakeFish=new Transform[7],lakeJet=new Transform[7],lakeVortex=new Transform[4];
             Transform fishCloud,lakeTrace;
+            Transform fogLine,blindSpot,linePulse;
+            Transform[] guideBuoys;
             Light lakeLamp;
             int priorLayer=-1,priorSurvey=-1;
             static readonly string[] FlightTool={"LarkPlanes","LarkGlass","LarkEngine"};
@@ -205,6 +207,57 @@ namespace BelowTheSurface.Multiplayer
                 else if(r.plan==2)pos.x+=r.EddyPush*(.073f+.043f*Mathf.Sin(t*4.11f));
                 else if(r.plan==3 && r.first==r.PlumeBank(layer))pos.y+=.066f+.051f*Mathf.Sin(t*4.8f);
             }
+            // Markers are attached to little iron pontoons inside the lake
+            // lip. Leave the opening clear for the basket. Fog hides the
+            // unrecovered bearings until the crew asks for a signal.
+            void ShowLamps(PackRun r,float t)
+            {
+                if(!r.OnLine && !(r.lineStage==4 && r.phase==2))
+                {
+                    if(fogLine && fogLine.gameObject.activeSelf)fogLine.gameObject.SetActive(false);
+                    return;
+                }
+                if(!fogLine)
+                {
+                    fogLine=NewPart("Storm lamps",blocks,Vector3.zero);
+                    guideBuoys=new Transform[3];
+                    for(int i=0;i<3;i++)
+                    {
+                        var buoy=guideBuoys[i]=NewPart("Cable float",fogLine,Vector3.zero);
+                        Fit("TrestleFoot",buoy,Vector3.zero,.488f,23*i);
+                        Fit("NightwatchWick",buoy,Vector3.up*.311f,1.241f,17*i);
+                    }
+                    blindSpot=Fit("CalderaFunnel",fogLine,Vector3.zero,.139f);
+                    TintStudy(blindSpot,42);
+                    linePulse=Fit("ChorusRipple",fogLine,Vector3.zero);
+                    TintStudy(linePulse,40);
+                }
+                if(!fogLine.gameObject.activeSelf)fogLine.gameObject.SetActive(true);
+                Vector3 Point(int lane,int row)=>new Vector3((lane-1)*1.326f,.057f,-.717f-.592f*row);
+                for(int i=0;i<3;i++)
+                {
+                    var buoy=guideBuoys[i];
+                    bool visible=r.ReturningLine?i>r.LineIndex || i==r.LineIndex && r.lineHint:i<r.lineStage-1;
+                    buoy.gameObject.SetActive(visible);
+                    if(!visible)continue;
+                    float wave=t*2.19f+i*1.39f;
+                    buoy.localPosition=Point(r.LineMark(i),i)+Vector3.up*(.023f*Mathf.Cos(wave));
+                    buoy.localRotation=Quaternion.Euler(2*Mathf.Cos(wave),0,5*Mathf.Sin(wave));
+                }
+                blindSpot.gameObject.SetActive(r.SettingLine);
+                if(r.SettingLine)
+                {
+                    blindSpot.localPosition=Point(r.LostBank(r.LineIndex),r.LineIndex)-Vector3.up*.05f;
+                    blindSpot.localRotation=Quaternion.Euler(0,-t*112,0);
+                }
+                linePulse.gameObject.SetActive(r.lineHint);
+                if(r.lineHint)
+                {
+                    linePulse.localPosition=Point(r.LineMark(r.LineIndex),r.LineIndex);
+                    linePulse.localScale=Vector3.one*(.432f+.123f*Mathf.Sin(t*3));
+                    linePulse.localRotation=Quaternion.Euler(0,t*42,0);
+                }
+            }
             void ShowSky(PackRun r,float t,float dt,out Vector3 eye,out Vector3 focus)
             {
                 bool deep=r.phase==3,camp=r.phase==4 || r.done,flying=r.phase==0 && !r.done;
@@ -241,6 +294,7 @@ namespace BelowTheSurface.Multiplayer
                 float drift=Mathf.Sin(t*.776f);
                 float rate=skyCut!=cut?1:1-Mathf.Exp(-dt*4.9f);
                 skyCut=cut;
+                ShowLamps(r,t);
                 float side=r.Vortex==0?-1:1;
                 storm.localPosition=new Vector3(side*(7.247f+.462f*drift),-3.46f,r.Vortex==1?4.13f:1.031f);
                 storm.localRotation=Quaternion.Euler(0,-t*87.3f,0);
@@ -262,6 +316,12 @@ namespace BelowTheSurface.Multiplayer
                     for(int k=0;k<3;k++)halls[k].gameObject.SetActive(fitting==k);
                     weatherCups.localRotation=Quaternion.Euler(0,t*153.71f,0);
                     lamp.intensity=(fitting==1?1.116f:.478f)+.057f*Mathf.Sin(t*5);
+                    if(r.ReturningLine)
+                    {
+                        focus=new Vector3(0,.24f,-.803f);
+                        eye=new Vector3(.39f,5.38f,-6.163f);
+                        return;
+                    }
                     if(r.inspectRig>0)
                     {
                         var angle=r.ShownRig==1?-1:1;

@@ -167,6 +167,7 @@ namespace BelowTheSurface.Multiplayer
                 bool near=Mathf.Abs(aislePoint.x-CentreOfCar(NearCar))<1.142f;
                 if(r.phase==7)return NearCar==3 && near || key==(r.SealOpen?4:3);
                 if(r.phase==6 && key==2)return r.choice==7;
+                if(r.ParcelRun)return key!=1 || near && (r.plan==1?NearCar==0:NearCar>0);
                 if(r.phase==1 && key==3)return r.choice==7;
                 if(key!=(r.phase==4?3:1))return true;
                 return Mathf.Abs(aislePoint.x-CentreOfCar(NearCar))<1.142f &&
@@ -176,6 +177,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 int car=r.CarAt(NearCar);
                 if(r.phase==7 && NearCar==3)return "Car 4   ·   "+r.FourthLabel;
+                if(r.phase==1 && r.plan!=0)return "Car "+(NearCar+1)+"   ·   "+r.SeatName(car)+"   ·   "+r.ParcelStatus;
                 if(r.Investigating)return "Car "+(NearCar+1)+"   ·   "+r.CarName(car)+"   ·   "+
                     (r.phase==7?"Gangway to the right":BelowTheSurface.Inventory.HarborLog.Bits(r.choice)+" / 3 seals");
                 return "Car "+(NearCar+1)+"   ·   "+r.CarName(car)+"   ·   "+(r.phase==1?
@@ -186,6 +188,7 @@ namespace BelowTheSurface.Multiplayer
                 if(r.phase==7)return Mathf.Abs(aislePoint.x-CentreOfCar(3))<1.142f?r.FourthHint:"Follow the aisle right to the fourth car.";
                 if(Mathf.Abs(aislePoint.x-CentreOfCar(NearCar))>=1.142f)return "Walk to the ticket machine in front of a window.";
                 int car=r.CarAt(NearCar);
+                if(r.phase==1 && r.plan!=0)return r.ParcelGuide(car);
                 if(r.phase==6)return r.ClueHint(car);
                 if(r.phase==4)return r.Fitted(car)?"Pick a new trim or walk to another car.":"Repair the fittings in this compartment.";
                 return r.choice==7?"Ring the departure bell.":r.ServiceNote(car);
@@ -194,7 +197,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(!InAisle || !CanWalkRail(r))return fallback;
                 if(r.phase==4 && key==3)return r.Fitted(r.CarAt(NearCar))?"Trim":"Repair";
-                if(r.phase==1 && key==1 && r.CheckedSeat(r.CarAt(NearCar)))return "Punched";
+                if(r.phase==1 && key==1 && !r.ParcelRun && r.CheckedSeat(r.CarAt(NearCar)))return "Punched";
                 if(r.phase==6 && key==1 && r.CheckedSeat(r.CarAt(NearCar)))return "Found";
                 return fallback;
             }
@@ -202,6 +205,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(!InAisle || !CanWalkRail(r))return key;
                 if(r.phase==7)return key;
+                if(r.ParcelRun && key==1)return 13+NearCar;
                 if(r.phase==6 && key==1)return 13+NearCar;
                 if(key==(r.phase==4?2:0)){railDestination=(NearCar+1)%3;return -1;}
                 return key==(r.phase==4?3:1)?(r.phase==4?13:10)+NearCar:key;
@@ -216,7 +220,8 @@ namespace BelowTheSurface.Multiplayer
                         int car=r.CarAt(i);
                         saloon[car].localPosition=Vector3.right*CentreOfCar(i);
                         traveller[car].gameObject.SetActive(r.phase==1 || r.Investigating && car!=r.Missing);
-                        slip[car].gameObject.SetActive(r.phase==1 && !r.CheckedSeat(car));
+                        bool mail=r.ParcelRun && (r.plan==1?i==0:r.ParcelFor(car)==r.second);
+                        slip[car].gameObject.SetActive(r.phase==1 && (!r.CheckedSeat(car) || mail));
                         TintStudy(saloon[car],51+r.Fabric(car));
                         if(r.phase==1)TintStudy(traveller[car],51+car);
                     }

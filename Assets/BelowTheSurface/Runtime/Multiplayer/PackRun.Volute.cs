@@ -34,7 +34,7 @@ namespace BelowTheSurface.Multiplayer
         internal int ReefProfile(int wing)=>phase==4 && first==wing?plan%3:(visited>>(9+2*(3*parkSlot+wing)))&3;
         internal int Arrangement=>phase==4?plan/3%3:(journal>>(9+2*parkSlot))&3;
         int InstalledRoute=>(journal>>(15+2*parkSlot))&3;
-        internal int SwimRoute=>phase==4?plan/9:CareReady?plan==4?0:2:InstalledRoute;
+        internal int SwimRoute=>phase==4?plan/9:CareReady?Sheltering?0:2:InstalledRoute;
         internal int PreferredBed=>(VisitorRequest-1+parkSlot+leg/3)%3;
         internal int PreferredSeats=>(Signal+round+parkSlot)%3;
         internal int PreferredRoute=>(VisitorRequest+Layout+leg+parkSlot+round)%3;
@@ -71,7 +71,8 @@ namespace BelowTheSurface.Multiplayer
         internal bool CheckedRoom=>(choice&(1<<first))!=0;
         bool OnDisplay=>first==Signal && Gallery(first)==VisitorRequest;
         internal bool CanTour=>OnDisplay && CheckedRoom && second==Channel && phase==2 && (plan==0 || CareReady);
-        internal bool CareReady=>phase is 1 or 2 && plan is 4 or 5;
+        internal bool CareReady=>phase is 1 or 2 && plan is 4 or 5 or 8 or 9;
+        bool Sheltering=>plan is 4 or 8;
         internal int CareRecords=>HarborLog.Bits(parkCare);
         internal int WingCare=>(parkCare>>(2*ParkWing))&3;
         internal int CareFloor=>(ReefProfile(first)+parkSlot+first+(plan==2?1+InstalledRoute%2:0))%3;
@@ -80,7 +81,7 @@ namespace BelowTheSurface.Multiplayer
         internal int ReleaseFlow=>(RefugeFlow+1+Arrangement%2)%3;
         static readonly string[] Nursery={"Fry under coral","Pups among fronds","Eggs on the hull"};
         static readonly string[] Passage={"Reef channel","Kelp fringe","Porthole"};
-        string CareStory=>(plan==4,Gallery(first)) switch
+        string CareStory=>(Sheltering,Gallery(first)) switch
         {
             (true,1)=>"Fry circle the coral out of the surge.",
             (true,2)=>"The pups settle behind the kelp.",
@@ -90,6 +91,46 @@ namespace BelowTheSurface.Multiplayer
             _=>"Hatchlings leave through the open porthole."
         };
         string CareHistory=>WingCare switch{1=>"   ·   Refuge",2=>"   ·   Release",3=>"   ·   Both filed",_=>""};
+
+        // After surveying a nursery the guides can bring its young through
+        // a second installed wing. During the walk first follows the group.
+        // On the return tour third remembers the second stop until filing.
+        int Neighbor(int side)=>(Signal+1+side)%3;
+        bool SecondWing=>Gallery(Neighbor(0))!=0 || Gallery(Neighbor(1))!=0;
+        internal bool InAnnex=>phase is 1 or 2 && plan==7;
+        internal bool LinkedTour=>phase is 1 or 2 && plan is 8 or 9;
+        internal int AnnexFloor=>(Gallery(first)+ReefProfile(first)+InstalledRoute+parkSlot)%3;
+        internal int AnnexView=>1+(Arrangement+first+VisitorRequest)%2;
+        // Tall rock breaks one band of current. A matching habitat also
+        // provides cover. Open channels lead the school back out to sea.
+        internal bool HasCover=>Gallery(first)==VisitorRequest || Flow<ReefProfile(first);
+        string AnnexGuide=>phase!=AnnexView || second!=AnnexFloor?
+            "Wing "+(first+1)+"   ·   Lift "+(AnnexFloor+1)+(AnnexView==2?" at child height.":" at guide height.")+" Watch the school.":
+            HasCover?"The young settle behind the rock. Choose shelter in the lee.":
+                "They swim past the rock in open water. Guide them to the outlet.";
+        bool TransferWing(int key)
+        {
+            if(key==4)
+            {
+                first=Signal;phase=3;plan=3;third=Flow;
+                return true;
+            }
+            if(phase==3)
+            {
+                first=Neighbor(key);phase=1;plan=7;
+                return true;
+            }
+            if(key==0)second=Cycle(second);
+            else if(key==1)phase=3-phase;
+            else
+            {
+                if(phase!=AnnexView || second!=AnnexFloor)return Retry("Find the school before directing it.");
+                if((key==2)!=HasCover)return Retry("Watch the fish before opening the gate.");
+                third=first;first=Signal;plan=key==2?8:9;
+                Report="Lead the visitors back to the nursery to finish the paired tour.";
+            }
+            return true;
+        }
         bool CareValid
         {
             get
@@ -99,6 +140,15 @@ namespace BelowTheSurface.Multiplayer
                     if(((parkCare>>(2*i))&3)!=0 && (visited&1<<i)==0)return false;
                 if(phase==4)return Gallery(first)!=0;
                 if(plan==0)return true;
+                if(plan is >=6 and <=9)
+                {
+                    if(done || Gallery(Signal)!=VisitorRequest || (choice&(1<<Signal))==0)return false;
+                    if(plan==6)return phase==3 && first==Signal && SecondWing;
+                    if(InAnnex)return first!=Signal && Gallery(first)!=0;
+                    if(!LinkedTour || first!=Signal || third==Signal || Gallery(third)==0)return false;
+                    int flow=(third+Gallery(third)+Style+InstalledRoute)%3;
+                    return Sheltering==(Gallery(third)==VisitorRequest || flow<ReefProfile(third));
+                }
                 if(done || !OnDisplay || !CheckedRoom)return false;
                 return phase==3?plan==3:phase is 1 or 2 && plan is 1 or 2 or 4 or 5;
             }
@@ -135,6 +185,8 @@ namespace BelowTheSurface.Multiplayer
         }
 
         string GalleryStatus()=>phase==4?"Wing "+(first+1)+"   ·   "+Beds[ReefProfile(first)]+"   /   "+SeatingNames[Arrangement]+"   /   "+Routes[SwimRoute]:
+            phase==3 && plan==6?"Wing "+(Signal+1)+"   ·   Nursery transfer":
+            InAnnex || LinkedTour?"Wing "+(first+1)+"   ·   "+RoomNames[Gallery(first)]+"   ·   Lift "+(second+1)+(phase==2?"   ·   Child":"   ·   Guide"):
             phase==3 && plan==3?"Intake   ·   "+Flows[third]+"   ·   "+CareRecords+"/18 filed":
             phase!=0 && plan!=0?(CareReady?plan==4?"Refuge":"Release":"Survey "+plan+"/2")+"   ·   Floor "+(second+1)+(phase==2?"   ·   Child":"   ·   Guide"):
             Shores[parkSlot]+" · Wing "+(first+1)+" · "+RoomNames[Gallery(first)]+" · "+
@@ -142,8 +194,11 @@ namespace BelowTheSurface.Multiplayer
         internal string GalleryGuide()
         {
             if(phase==4)return DesignBrief;
+            if(InAnnex)return AnnexGuide;
+            if(LinkedTour)return (Sheltering?"Refuge":"Release")+" via Wing "+(third+1)+". Tour Wing "+(Signal+1)+" from child height on floor "+(Channel+1)+".";
+            if(phase==3 && plan==6)return "Choose a second habitat. Follow its school and return to file both wings.";
             if(phase==3 && plan==3)return "Refuge needs "+Flows[RefugeFlow]+". Release needs "+Flows[ReleaseFlow]+"."+
-                (WingCare==1?" Refuge already filed.":WingCare==2?" Release already filed.":WingCare==3?" Both filed.":"");
+                (SecondWing?" Or guide a linked tour.":" Fit a second wing for linked tours.");
             if(phase==3)return "Set "+Flows[Flow]+(OnDisplay?". Inspect for a tour or start a care run.":". Inspect, redesign or return to select the requested wing.");
             if(CareReady)return (plan==4?"Show the shelter":"Follow the release")+" from child height on floor "+(Channel+1)+". Tour to file.";
             if(plan>0)return (plan==1?Nursery:Passage)[Gallery(first)-1]+"   ·   Floor "+(CareFloor+1)+
@@ -162,15 +217,19 @@ namespace BelowTheSurface.Multiplayer
         string[] GalleryControls()=>phase switch
         {
             0=>new[]{"Wing","Habitat","Switch site","Open",parkCrew?"Lock build":"Invite crew"},
-            3 when plan==3=>new[]{"Flow","Refuge","Release","","Cancel"},
+            3 when plan==3=>new[]{"Flow","Refuge","Release",SecondWing?"Link wings":"","Cancel"},
+            3 when plan==6=>new[]{Gallery(Neighbor(0))>0?"Wing "+(Neighbor(0)+1):"",
+                Gallery(Neighbor(1))>0?"Wing "+(Neighbor(1)+1):"","","","Cancel"},
             3=>new[]{"Flow","Inspect","Design","Return",OnDisplay?"Care run":""},
             4=>new[]{"Reef bed","Seats","Fish path","Fit","Discard"},
+            _ when InAnnex=>new[]{"Lift",phase==2?"Guide view":"Child view","Shelter","Outlet","Back"},
             _ when plan is 1 or 2=>new[]{"Lift",phase==2?"Guide view":"Child view","Log","","Cancel"},
             _ when CareReady=>new[]{"Lift",phase==2?"Guide view":"Child view","Restart","Tour","Build"},
             _=>new[]{"Lift",phase==2?"Guide view":"Child view","Backstage","Tour","Build"}
         };
         bool GalleryAction(int n)
         {
+            if(phase==3 && plan==6 || InAnnex)return TransferWing(n);
             if(phase==0)
             {
                 if(n==0)first=Cycle(first);
@@ -198,6 +257,7 @@ namespace BelowTheSurface.Multiplayer
                 if(plan==3)
                 {
                     if(n==4){plan=0;third=Flow;return true;}
+                    if(n==3){plan=6;return true;}
                     if(n==0){third=Cycle(third);return true;}
                     if(third!=(n==1?RefugeFlow:ReleaseFlow))return Retry("Hold the gate. The current is wrong for this intervention.");
                     phase=2;plan=n==1?4:5;third=Flow;Report=CareStory;
@@ -269,7 +329,17 @@ namespace BelowTheSurface.Multiplayer
                 if(CareReady)
                 {
                     string result=CareStory;
-                    parkCare|=1<<(2*ParkWing+plan-4);
+                    int treatment=Sheltering?0:1;
+                    if(LinkedTour)
+                    {
+                        int link=3*parkSlot+third;
+                        int record=1<<(2*link+treatment);
+                        if((parkCare&record)==0)score+=2;
+                        visited|=1<<link;
+                        parkCare|=record;
+                        result="Wings "+(first+1)+" and "+(third+1)+"   ·   "+result;
+                    }
+                    parkCare|=1<<(2*ParkWing+treatment);
                     plan=0;
                     return Complete(result+"   "+CareRecords+"/18 filed   ·   "+TourSeals+" recommended.");
                 }

@@ -35,6 +35,77 @@ namespace BelowTheSurface.Multiplayer
                     "ChorusShoal","SepiaMantle", "ChorusShoal","ChorusScuttle", "SkateBody","StillwaterKeeper",
                     "StillwaterKeeper","StillwaterKeeper", "PuffinCase","PuffinBed", "StillwaterKeeper","StillwaterKeeper"
                 };
+                // Different silhouettes at each of the thirty outer landings.
+                // Everything here uses the original model's relief and wear maps.
+                static readonly string[] OuterSkyline={
+                    "GannetCrossing","TrestleStall","TrestleBellhouse",
+                    "CormorantKelp","NacreTunnel","CurioRibs",
+                    "CalderaFold","CalderaNeedle","CalderaBothy",
+                    "TrestleBellhouse","DovecoteQuay","VesperArch",
+                    "WhorlPlume","WhorlFringe","WhorlCoil",
+                    "StillwaterTower","OspreyStack","ShrikeTower",
+                    "VoluteAwning","VoluteFrame","MartenRotunda",
+                    "MartenLiner","CurlewRib","MartenBridge",
+                    "HarpSpan","ShearHouse","PuffinDining",
+                    "PuffinCabin","PuffinDining","BrinePlatform"
+                };
+                static readonly string[] OuterProps={
+                    "DavitFrame","TrestleStall", "CalderaFlask","DovecoteSeeds", "TrestleBellhouse","TrestleCover",
+                    "ChorusClam","NacreFan", "ChorusStrand","ChorusScuttle", "HarpFan","CurioRibs",
+                    "CalderaFunnel","CalderaPulley", "CalderaRim","TrestleBinnacle", "OspreyMast","CalderaBothy",
+                    "BrineClock","ChimeRim", "DovecoteChart","DovecoteKey", "PuffinCase","CinchLock",
+                    "WhorlFringe","DunlinPulse", "WhorlPlume","WhorlSensor", "WhorlCoil","ChorusShoal",
+                    "WrenHull","OspreyBarge", "WayfarerSkiff","WrenHull", "OspreyBarge","WayfarerSkiff",
+                    "VoluteLift","NacreFan", "VoluteFrame","ChorusShoal", "ChorusClam","VoluteAwning",
+                    "CurlewWheel","LacewingRose", "PloverBelt","PloverValve", "MartenBridge","WrenHull",
+                    "ChorusShoal","SepiaMantle", "SkateBody","StillwaterKeeper", "ChorusShoal","StillwaterKeeper",
+                    "PuffinCase","StillwaterKeeper", "CalderaStove","MatchbookBell", "StillwaterKeeper","PuffinBed"
+                };
+                string Crown=>outer?OuterSkyline[CurrentMap]:Skyline[CurrentMap];
+
+                // Low secondary forms carry the silhouette into the terrain.
+                // Leave the inside of each corner free for the moving party.
+                void Foothold(int i,Vector3 at,float yaw,bool large)
+                {
+                    float size=large?.93f:.48f;
+                    var foot=at+new Vector3(-.25f,0,.15f)*size;
+                    if(pack==4)
+                    {
+                        SetPiece(i%3==0?"WhorlFringe":"WhorlPlume",foot,size*(.73f+.18f*Mathf.Sin(i)),yaw,.13f);
+                        return;
+                    }
+                    SetPiece("HarpStone",at,size*(.89f+.26f*Mathf.Sin(i*3.64f)),yaw,.082f,32);
+                    if(pack is 3 or 9 && i%3!=1)return;
+                    if(pack==6 || i%4==2)
+                        SetPiece("CormorantKelp",foot,size*1.51f,yaw,.11f,37);
+                    else SetPiece(i%3==0?"NacreFan":"HarpFlutes",foot,size*(1+.37f*Mathf.Cos(i)),yaw,.08f,i%3==0?33:31);
+                }
+
+                void LandingLight(Transform marker,Vector3 spot)
+                {
+                    var lamp=LightAt("Pilot light",new Color(1,.56f,.192f),3.8f,2.95f);
+                    lamp.transform.localPosition=spot;
+                    lamp.transform.SetParent(marker,true);
+                    lamp.shadows=LightShadows.None;
+                }
+                void Palette()
+                {
+                    // Keep brass warm against a different prevailing fill at
+                    // each stop. Avoid washing the probe or the lens in white.
+                    if(pack==5)return;
+                    Color reflected=pack switch
+                    {
+                        0=>new Color(.31f,.85f,.96f),1=>new Color(.19f,.94f,.73f),
+                        2=>new Color(.51f,.73f,1f),3=>new Color(.14f,.76f,.73f),
+                        4=>new Color(.64f,.18f,.47f),6=>new Color(.24f,.96f,.88f),
+                        7=>new Color(.51f,.79f,.78f),8=>new Color(.51f,.56f,.98f),
+                        _=>new Color(.31f,.44f,.92f)
+                    };
+                    fill.color=reflected;
+                    Color amber=pack is 4 or 9?new Color(1,.57f,.32f):new Color(1,.79f,.52f);
+                    key.color=Color.Lerp(key.color,amber,outer?.71f:.23f+site*.22f);
+                    key.intensity*=pack is 4 or 9?.8f:1-.04f*site;
+                }
                 static readonly string[] ExitProps={
                     "TrestleBellhouse","NacreTunnel","CalderaBothy","DovecoteArch","WhorlCoil",
                     "ShrikeTower","VoluteFrame","VesperDerrick","ShearHouse","BrinePlatform"
@@ -59,8 +130,8 @@ namespace BelowTheSurface.Multiplayer
                 int CurrentMap=>pack*3+site;
                 string ScenicProp(char tile)
                 {
-                    if(tile=='A' || tile=='B')return DestinationProps[2*CurrentMap+(tile=='A'?0:1)];
-                    if(tile=='?')return Treasures[pack];
+                    if(tile=='A' || tile=='B')return (outer?OuterProps:DestinationProps)[2*CurrentMap+(tile=='A'?0:1)];
+                    if(tile=='?')return outer?"SwallowFloat":Treasures[pack];
                     if(tile=='E')return ExitProps[pack];
                     if(tile=='@')return pack==9?"BrineClock":pack==3?"DovecoteQuay":Floating?"OspreyMark":"TrestleBinnacle";
                     if(tile=='G')return pack==3?"DovecoteGrille":pack==9?"BrineGate":"SemaphoreGate";
@@ -86,23 +157,43 @@ namespace BelowTheSurface.Multiplayer
                     landmarks[index]=model;
                     landmarkAt[index]=at;
                     landmarkTop[index]=root.InverseTransformPoint(bounds.max).y;
-                    landmarkRadius[index]=Mathf.Min(width*.51f,bounds.extents.magnitude*.72f);
+                    landmarkRadius[index]=Mathf.Min(width*.68f,
+                        Mathf.Sqrt(bounds.extents.x*bounds.extents.x+bounds.extents.z*bounds.extents.z));
                 }
                 void DistrictReef(int i,Vector3 at,float yaw)
                 {
-                    var prop=Skyline[CurrentMap];
+                    var prop=Crown;
                     float width=pack==4?3.12f:2.66f;
-                    if(pack==0 || i%2==1 && pack is 1 or 6 or 8)prop="CinchWall";
+                    if(pack==0 && (!outer || i%2==0) || i%2==1 && pack is 1 or 6 or 8)prop="CinchWall";
+                    if(pack==5 && i%3!=0)prop="OspreyStack";
+                    // Stalls along the old quay, with the timekeepers' bell
+                    // houses high on the perimeter. Leave the cart lane open.
+                    if(outer && pack==3 && site==0)
+                    {
+                        prop=i%3==0?"DovecoteQuay":"TrestleStall";
+                        width=i%3==0?2.64f:2.37f;
+                    }
+                    if(pack==7 && i%3==1)prop="CurlewRib";
                     if(pack is 2 or 5 && prop is not "OspreyStack")
                         at.y=SeatIslet(at,3.49f,yaw);
-                    else if(Floating)at.y=-Floor(at)-(pack==7?.21f:.18f);
+                    else if(Floating)
+                    {
+                        at.y=-Floor(at)-(pack==7?.21f:.18f);
+                        if(pack==5)reefs.Add(new Vector3(at.x,at.z,.46f));
+                    }
                     var cliff=SetPiece(prop,at,width,pack is 3 or 9?9:yaw,pack is 0 or 1?.17f:.03f,prop=="CinchWall"?32:0);
                     MonitorSight(i,cliff,at,width);
-                    if(pack is 0 or 1 or 4 or 6 or 8)
+                    if(!Floating)shadePads.Add(new Vector4(at.x,at.z,width*.72f,width*.65f));
+                    if(pack==4)
+                    {
+                        Foothold(i,at+new Vector3(.91f,0,-.7f),yaw,true);
+                        Foothold(i+1,at+new Vector3(-.69f,0,.85f),yaw+114,true);
+                    }
+                    else if(pack is 0 or 1 or 6 or 8)
                     {
                         at.y=0;
-                        SetPiece("CormorantKelp",at+new Vector3(-.88f,0,.93f),1.37f,yaw,.14f,37);
-                        SetPiece("NacreFan",at+new Vector3(.92f,0,-.73f),1.09f,29,.12f,33);
+                        Foothold(i,at+new Vector3(-.89f,0,.91f),yaw,true);
+                        Foothold(i+3,at+new Vector3(.91f,0,-.71f),yaw+67,true);
                     }
                 }
                 // Base the water line on the exported central saddle (Wayfarer, 0.25 m).
@@ -148,6 +239,7 @@ namespace BelowTheSurface.Multiplayer
                     shallows.Apply(false,true);
                     pool.SetTexture("_DistrictReefs",shallows);
                     pool.SetFloat("_District",1);
+                    pool.SetVector("_DistrictMood",new Vector4(pack,site,outer?1:0,0));
                 }
 
                 void Shore()
@@ -157,8 +249,8 @@ namespace BelowTheSurface.Multiplayer
                         float u=(i+.19f*Mathf.Sin(i*2.07f+site))*2*Mathf.PI/22;
                         float shelf=.38f*Mathf.Sin(i*1.77f+CurrentMap);
                         var at=new Vector3((12.39f+shelf)*Mathf.Cos(u),0,(10.82f+shelf)*Mathf.Sin(u));
-                        bool skyline=(i+site)%4==0 || i==6;
-                        string stone=skyline?Skyline[CurrentMap]:Floating?"WayfarerIsland":"HarpStone";
+                        bool skyline=(i+site)%5==0 || i==6;
+                        string stone=skyline?Crown:Floating?"WayfarerIsland":pack==4?"WhorlPlume":"HarpStone";
                         float width=(skyline?4.54f:2.58f)+.72f*Mathf.Sin(i+site);
                         if(Floating)
                         {
@@ -173,6 +265,11 @@ namespace BelowTheSurface.Multiplayer
                             skyline?.13f:.21f,stone=="HarpStone"?32:0);
                         MonitorSight(30+i,shore,at,width);
                         if(Floating)continue;
+                        if(pack==4)
+                        {
+                            Foothold(i,at*.875f,i*35,true);
+                            continue;
+                        }
                         // Let the upper silhouettes break into smaller pieces at
                         // the foot instead of forming an evenly spaced picket.
                         if(skyline)
@@ -195,7 +292,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     if(tile=='~')
                     {
-                        if(!Floating)at.y=-.13f;
+                        if(!Floating)at.y=pack is 3 or 8 or 9?Floor(at)+.063f:WaterLine+.015f;
                         var current=view.Fit("ChorusRipple",root,at+Vector3.up*.023f,.93f);
                         pin[i]=current;
                         tags[i]=at+Vector3.up*.21f;
@@ -203,7 +300,8 @@ namespace BelowTheSurface.Multiplayer
                     }
                     string id=ScenicProp(tile);
                     bool target=tile is 'A' or 'B';
-                    bool afloat=pack==5 && target || pack==7 && target && site==2;
+                    bool meeting=outer && tile=='?';
+                    bool afloat=pack==5 && target || pack==7 && target && site==2 || meeting && Floating;
                     var shoulder=at+new Vector3(1.30f,0,1.32f);
                     if(Floating && !afloat)
                     {
@@ -212,11 +310,17 @@ namespace BelowTheSurface.Multiplayer
                         shoulder.y=SeatIslet(shoulder,2.29f,28);
                     }
                     else if(afloat)shoulder.y=-Floor(shoulder)-.086f;
-                    float size=target || tile=='E'?1.41f:tile=='?'?.795f:1.08f;
+                    if(meeting && !Floating)
+                    {
+                        var baseRock=SetPiece("HarpStone",shoulder,1.08f,29,.12f,32);
+                        shoulder.y=root.InverseTransformPoint(BoundsOf(baseRock).max).y-Floor(shoulder)-.024f;
+                    }
+                    float size=target || tile=='E'?1.41f:tile=='?'?(meeting?1.17f:.795f):1.08f;
                     var placed=pin[i]=SetPiece(id,shoulder,size,tile=='G'?0:19,.041f);
                     if(!Floating && tile!='?' && tile!='G' && !(target && pack==8))
                         shadePads.Add(new Vector4(shoulder.x,shoulder.z,size*.73f,size*.64f));
                     var bounds=BoundsOf(placed);
+                    if(meeting)LandingLight(placed,root.InverseTransformPoint(bounds.center)+Vector3.up*.32f);
                     offsets[i]=placed.localPosition-at;
                     tags[i]=root.InverseTransformPoint(bounds.center+Vector3.up*bounds.extents.y)+Vector3.up*.19f;
                     if(!target)return;
@@ -355,7 +459,7 @@ namespace BelowTheSurface.Multiplayer
                             break;
                         case 3:
                             bool later=r.regionGear==1;
-                            waterRise=Mathf.Lerp(waterRise,later?.54f:-.145f,rate);
+                            waterRise=Mathf.Lerp(waterRise,later?.54f:WaterLine,rate);
                             flood.localPosition=Vector3.up*waterRise;
                             craft.gameObject.SetActive(!later);scope.gameObject.SetActive(later);
                             if(later)y=Mathf.Max(y,waterRise-.083f+.021f*wave);
@@ -433,16 +537,27 @@ namespace BelowTheSurface.Multiplayer
                 void ClearSight(Vector3 eye,Vector3 focus)
                 {
                     Vector3 ray=eye-focus;
-                    float square=ray.sqrMagnitude;
+                    float spanXZ=ray.x*ray.x+ray.z*ray.z;
+                    if(spanXZ<.0001f)return;
+                    float inverseLength=1/Mathf.Sqrt(spanXZ);
                     for(int i=0;i<SightCount;i++)
                     {
                         if(!landmarks[i])continue;
                         var point=landmarkAt[i];
-                        float along=((point.x-focus.x)*ray.x+(point.z-focus.z)*ray.z)/(square-ray.y*ray.y);
+                        float along=((point.x-focus.x)*ray.x+(point.z-focus.z)*ray.z)/spanXZ;
                         var crossing=focus+along*ray;
                         float dx=crossing.x-point.x,dz=crossing.z-point.z;
-                        float width=landmarkRadius[i]+.65f;
-                        bool obscured=along>.03f && along<1.1f && dx*dx+dz*dz<width*width && crossing.y<landmarkTop[i]+1.08f;
+                        // A wide roof can cut across the cart even when its
+                        // centre is behind the camera. Test the near rim of
+                        // the whole footprint against the sight line instead.
+                        float width=landmarkRadius[i]+.79f;
+                        float chord=width*width-dx*dx-dz*dz;
+                        bool obscured=false;
+                        if(chord>0 && along>0)
+                        {
+                            float rim=Mathf.Max(0,along-Mathf.Sqrt(chord)*inverseLength);
+                            obscured=rim<1 && focus.y+rim*ray.y<landmarkTop[i]+.99f;
+                        }
                         if(landmarks[i].gameObject.activeSelf==obscured)landmarks[i].gameObject.SetActive(!obscured);
                     }
                 }

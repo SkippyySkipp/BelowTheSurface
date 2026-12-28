@@ -192,7 +192,7 @@ namespace BelowTheSurface.Multiplayer
             }
             void WatchSchool(PackRun r,float t,float rate)
             {
-                int interest=r.Interest;
+                int interest=r.InAnnex?2:r.Interest;
                 for(int i=0;i<2;i++)
                 {
                     int side=i*2-1;
@@ -253,10 +253,24 @@ namespace BelowTheSurface.Multiplayer
                     serviceHose.localRotation=Quaternion.Euler(-90,.78f*Mathf.Sin(t*(3+r.third)),0);
                     eye=new Vector3(.612f,.573f,-3.391f);focus=new Vector3(.072f,.046f,0);return;
                 }
+                // The lift and the central mullion can hide a whole compact
+                // school. Let it settle on the sheltered side of the pane.
+                float pocket=r.InAnnex && r.HasCover?(r.first==2?.425f:-.425f):0;
                 for(int i=0;i<12;i++)
                 {
                     if(r.Gallery(i/4)==0)continue;
-                    passengers[i].localPosition=ParkSwim(r.SwimRoute,r.ReefProfile(i/4),i,t,out float yaw);
+                    bool following=r.InAnnex && r.first==i/4;
+                    int path=following?r.HasCover?0:1:r.SwimRoute;
+                    float pace=following?r.HasCover?.62f:1.37f:1;
+                    var point=ParkSwim(path,r.ReefProfile(i/4),i,t*pace,out float yaw);
+                    if(following && r.HasCover)
+                    {
+                        point.x=pocket+.323f*point.x;
+                        point.z=.53f*point.z-.263f;
+                        yaw=Mathf.Atan2(.323f*Mathf.Sin(yaw*Mathf.Deg2Rad),.53f*Mathf.Cos(yaw*Mathf.Deg2Rad))*Mathf.Rad2Deg;
+                        point.y-=.091f;
+                    }
+                    passengers[i].localPosition=point;
                     passengers[i].localRotation=Quaternion.Euler(2.31f,yaw,4);
                 }
                 WatchSchool(r,t,rate);
@@ -285,6 +299,14 @@ namespace BelowTheSurface.Multiplayer
                 {
                     eye=new Vector3(wing.x+.074f,-1.436f+height+floorHeight,-4.495f);
                     focus=wing+Vector3.up*(1.182f+floorHeight*.146f);
+                }
+                if(r.InAnnex)
+                {
+                    // Keep the school in view from either lift height. Fade
+                    // back to the walking direction when leaving this wing.
+                    float watch=Touring?Mathf.SmoothStep(1,0,Mathf.InverseLerp(.56f,1.99f,Mathf.Abs(wing.x-terrace.x))):1;
+                    var school=wing+new Vector3(pocket,(r.HasCover?1.006f:1.097f)+r.ReefProfile(r.first)*.132f,r.HasCover?-.328f:-.122f);
+                    focus=Vector3.Lerp(focus,school,watch);
                 }
             }
         }

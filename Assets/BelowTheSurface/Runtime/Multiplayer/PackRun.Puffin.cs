@@ -65,6 +65,53 @@ namespace BelowTheSurface.Multiplayer
             "Mara copied a name etched into the pane.","Oren left a note on the serving tray.","Tess tested a fresh seal from the kiln.",
             "Mara marked the wake of a second boat.","Oren packed a basket for the pilot.","Tess found a rescue line under the pier."
         };
+        // An optional parcel passes between the actual boarding positions.
+        // plan 1 chooses a parcel, 2 carries it, 3 or 4 records which
+        // passenger helped. Only a solved stop can enter the service book.
+        static readonly string[] Parcels={
+            "Pier chart","Bread bag","Helmet seal",
+            "Kiln map","Tea flask","Air hose",
+            "Flag book","Meal tin","Tow line"
+        };
+        static readonly string[] Thanks={
+            "Mara marks the dry stairs.","Oren has bread for the bakers.","Tess can reseal the helmets.",
+            "Mara finds the furnace stair.","Oren pours tea for the last shift.","Tess connects the hand pump.",
+            "Mara reads the ferry flags.","Oren packs a fourth supper.","Tess reaches the castaway."
+        };
+        internal bool ParcelRun=>phase==1 && plan is 1 or 2;
+        internal bool DeliveredParcel=>plan is 3 or 4;
+        internal int DeliveryRecords=>HarborLog.Bits(visited&262143);
+        internal int ParcelFor(int car)=>(car+hour)%3;
+        string Goods(int bundle)=>Parcels[3*branch+(bundle+3-hour)%3];
+        int Fore=>CarAt(0);
+        int Rear=>CarAt(2);
+        string Address(int car)=>Companions[car]+"   ·   "+Goods(ParcelFor(car));
+        string ParcelOutcome=>Thanks[3*branch+CarAt(plan-2)]+(plan==3?" Points preset.":" Rear seal found.");
+        internal string ParcelStatus=>plan==1?"Pack "+Goods(second):plan==2?"Carrying "+Goods(second):"Parcel received";
+        internal string ParcelGuide(int car)
+        {
+            if(DeliveredParcel)return ParcelOutcome+" Ring the bell.";
+            if(plan==1 && car!=Fore)return "Collect from "+Companions[Fore]+" in the front car.";
+            if(plan==2 && car!=Fore)return Address(car)+(car==MeetCar?" sets the points.":" checks a seal.");
+            return Address(MeetCar)+" sets points. "+Address(Rear)+" finds a seal.";
+        }
+        bool ParcelValid=>visited is >=0 and <262144 && (((visited&511)|(visited>>9))&~solved)==0 &&
+            (plan==0 || !done && repairs==7 && InOrder && (phase==1 && choice==7 && plan is >=1 and <=4 ||
+                DeliveredParcel && phase is 2 or 3 or 6 or 7));
+        bool PassParcel(int car)
+        {
+            if(plan==1)
+            {
+                if(car!=Fore || second==ParcelFor(Fore))return false;
+                plan=2;
+                Report=Companions[Fore]+" hands over the "+Goods(second)+".";
+                return true;
+            }
+            if(plan!=2 || car==Fore || second!=ParcelFor(car))return false;
+            plan=car==MeetCar?3:4;
+            Report=ParcelOutcome;
+            return true;
+        }
         // The film frame counter is otherwise unused by the train. It clears
         // on a new passage. Values 1..3 are the current carriage and 4..6
         // reserve a newly coupled carriage until this incident is filed.
@@ -137,7 +184,7 @@ namespace BelowTheSurface.Multiplayer
             solved==0 && docket==0 && extra==0 && !reversed && sluice==0 && pressure==0 && spurs==0:
             branch is >=0 and <=2 && hour is >=0 and <=2 && carPaint is >=0 and <=26 && repairs is >=0 and <=7 &&
             unanswered is >=0 and <512 && solved is >=0 and <512 && (unanswered&solved)==0 &&
-            docket is >=0 and <9 && extra is >=0 and <=6 && phase<=7 && choice<=7 && CrossingSane;
+            docket is >=0 and <9 && extra is >=0 and <=6 && phase<=7 && choice<=7 && CrossingSane && ParcelValid;
         internal bool RailPermit(int n,bool owner)=>game!=9 || owner || phase switch
         {
             0=>n==3 || n==4,
@@ -165,6 +212,7 @@ namespace BelowTheSurface.Multiplayer
         string RailStatus()=>phase switch
         {
             0=>Timetable(Service)+"   ·   "+Cargo[CarAt(0)]+" / "+Cargo[CarAt(1)]+" / "+Cargo[CarAt(2)]+(frames>0?"   ·   "+Extras[FourthCar]:""),
+            1 when plan!=0=>"Car "+(third+1)+"   ·   "+Companions[Cabin]+"   ·   "+ParcelStatus,
             1=>"Car "+(third+1)+"   ·   "+Cargo[Cabin]+"   ·   "+Seats[Cabin]+"   ·   "+HarborLog.Bits(choice)+" / 3 tickets",
             2=>Charging?PressureStatus:Timetable(Service)+"   ·   Platform "+(second+1),
             3=>Lines[branch]+"   ·   "+(Coupled?Extras[FourthCar]+" coupled":"The flooded stop")+
@@ -177,11 +225,13 @@ namespace BelowTheSurface.Multiplayer
         string RailGuide()=>phase switch
         {
             0=>repairs!=7?"Visit the works and repair all three cars.":FourthCar==0?Aid[0]:"Arrange the front two cars. "+Pair+".",
-            1=>!CheckedSeat(Cabin)?"Punch the ticket for the "+Seats[Cabin]+".":choice!=7?"Visit the next passenger.":"All aboard. Ring the departure bell.",
+            1 when plan!=0=>ParcelGuide(Cabin),
+            1=>!CheckedSeat(Cabin)?"Punch the ticket for the "+Seats[Cabin]+".":choice!=7?"Visit the next passenger.":
+                "Ring the bell or deliver a parcel before leaving."+(trial?"":"   "+DeliveryRecords+"/18 favors."),
             2=>Charging?PressureGuide:second==RailPlatform?
                 "Depart normally or take the pressure bypass. Next stop via bypass · "+Shortcut:
                 "The "+Seats[MeetCar]+" found a stamp for platform "+(RailPlatform+1)+". Set the points.",
-            3=>Statements[Service],
+            3=>Statements[Service]+(plan==4?" Rear seal waiting.":""),
             4=>!Fitted(Cabin)?"Restore the "+Faults[Cabin]+".":"Set the route and departure. Change the trim or visit another car.",
             6=>ClueHint(Cabin),
             7=>FourthHint,
@@ -196,7 +246,8 @@ namespace BelowTheSurface.Multiplayer
         string[] RailControls()=>phase switch
         {
             0=>new[]{"Lead car","Swap rear","Works","Board","Cases"},
-            1=>new[]{"Next car","Punch","","Bell","Return"},
+            1 when ParcelRun=>new[]{"Next car",plan==1?"Collect":"Deliver",plan==1?"Parcel":"Repack","Cancel",""},
+            1=>new[]{"Next car","Punch",choice==7 && plan==0?"Night mail":"","Bell","Return"},
             2=>Charging?new[]{"Valve","Pump","Reverse",Level?"Bypass":"","Cancel"}:
                 new[]{"Platform",second==RailPlatform && choice==7 && repairs==7 && InOrder?"Pressure":"","","Depart",""},
             3=>new[]{"Guide","Cook","Diver",Coupled?"":"Investigate","File later"},
@@ -236,6 +287,10 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(phase!=1 || CheckedSeat(car) || !Fitted(car) || !RailPermit(1,owner))return false;
                 PunchFor(car);
+            }
+            else if(ParcelRun)
+            {
+                if(!RailPermit(1,owner) || !PassParcel(car))return false;
             }
             else if(phase==6)
             {
@@ -332,17 +387,33 @@ namespace BelowTheSurface.Multiplayer
                     else WorkOn(Cabin);
                     break;
                 case 1:
+                    if(ParcelRun)
+                    {
+                        if(n==0)third=Cycle(third);
+                        else if(n==1)
+                        {
+                            if(!PassParcel(Cabin))return Retry("Check the address and the passenger's request.");
+                        }
+                        else if(n==2)
+                        {
+                            if(plan==2){plan=1;third=0;}
+                            else second=Cycle(second);
+                        }
+                        else plan=second=0;
+                        break;
+                    }
                     if(n==0)third=Cycle(third);
+                    else if(n==2){plan=1;third=0;second=ParcelFor(MeetCar);}
                     else if(n==1)
                     {
                         if(CheckedSeat(Cabin))return Retry("That ticket is already punched.");
                         PunchFor(Cabin);
                     }
-                    else if(n==4)phase=choice=third=0;
+                    else if(n==4)phase=choice=third=plan=second=0;
                     else
                     {
                         if(choice!=7)return Retry("Check all three tickets before ringing the bell.");
-                        second=FourthCar==2?RailPlatform:0;phase=2;
+                        second=FourthCar==2 || plan==3?RailPlatform:0;phase=2;
                     }
                     break;
                 case 2:
@@ -353,24 +424,39 @@ namespace BelowTheSurface.Multiplayer
                     else {phase=3;Report="The door opened underwater. Who stepped off?";}
                     break;
                 case 3:
-                    if(n==3){phase=6;third=choice=0;Report="A gangway has appeared beyond the last seat.";break;}
+                    if(n==3)
+                    {
+                        phase=6;third=0;choice=plan==4?1<<Rear:0;
+                        Report=plan==4?"A passenger has checked the seal in the rear car.":"A gangway has appeared beyond the last seat.";
+                        break;
+                    }
                     if(n<3 && n!=Missing)return Retry("The passenger is still here. Check the clue again.");
                     int bit=1<<Service;
                     if(OnCourse && Service==Brief-1 && Coupled && n==Missing)MeetRequest();
                     if(n==4)unanswered|=bit&~solved;
                     else {unanswered&=~bit;solved|=bit;}
+                    if(DeliveredParcel && n==Missing)
+                    {
+                        if(!trial)visited|=1<<(Service+9*(plan-3));
+                        score+=2;
+                    }
+                    plan=0;
                     extra=leg+1;
                     if(Coupled)frames-=3;
+                    int nextLine=branch;
                     if(sluice==4)
                     {
                         spurs|=1<<Service;
-                        branch=BypassLine;
+                        nextLine=BypassLine;
                         sluice=0;
                     }
-                    else if(hour==2)branch=Cycle(branch);
-                    hour=Cycle(hour);
-                    return Complete(leg+1==Span?(frames>0?Extras[FourthCar]+" aboard. The night crew brought everyone home.":"One more carriage. No one remembers coupling it."):
+                    else if(hour==2)nextLine=Cycle(branch);
+                    // Score the consist just inspected. The next departure
+                    // can require a different lead after midnight or a bypass.
+                    bool arrived=Complete(leg+1==Span?(frames>0?Extras[FourthCar]+" aboard. The night crew brought everyone home.":"One more carriage. No one remembers coupling it."):
                         n==4?"Departure logged. Check the board at the platform.":"Passenger identified. Next service ready.");
+                    branch=nextLine;hour=Cycle(hour);
+                    return arrived;
                 case 5:
                     if(n==3){phase=0;break;}
                     if(n==4){FindCase(docket);break;}

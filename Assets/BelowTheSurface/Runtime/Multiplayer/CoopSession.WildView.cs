@@ -151,7 +151,7 @@ namespace BelowTheSurface.Multiplayer
                 float drift=1-Mathf.Exp(-dt*3.477f);
                 bool pulse=Reading?r.WildPage(leaf):r.phase==1 && !r.done;
                 bool sketch=Reading && r.HasStudy(leaf);
-                bool rim=body==2 && (Reading?sketch:!r.done && r.SideSignal);
+                bool rim=body==2 && (Reading?sketch:!r.done && (r.SideSignal || r.calfPass==2));
                 bool divided=body==2 && !Reading && r.SplitCall;
                 ReefBackdrop(r,route==0 && body!=2);
                 keyLight.color=r.ReefTint==0?new Color(1,.79f,.56f):r.ReefTint==1?new Color(.47f,.95f,1):new Color(.87f,.68f,1);
@@ -262,11 +262,17 @@ namespace BelowTheSurface.Multiplayer
                     wildlife.localRotation=Quaternion.Euler(6*Mathf.Cos(t),112+15*Mathf.Sin(.562f*t),5*Mathf.Cos(t*1.02f));
                     // On each reply the calf moves out of the lee of the
                     // far bank. Keep a clear lane behind the adult's flukes.
-                    float home=r.done || Reading?1:divided?.06f:pulse?.52f:0;
+                    float home=r.done || Reading || r.CalfLocated?1:divided?.06f:pulse?.52f:0;
                     float pull=Mathf.Lerp(2.94f,1.985f,home);
                     var follow=new Vector3(pull+.19f*Mathf.Sin(1.147f*t),
                         .71f+.133f*Mathf.Sin(1.529f*t+.947f),.932f+.346f*Mathf.Cos(.726f*t));
                     if(rim)follow+=new Vector3(-.22f,.49f,-.63f);
+                    if(!Reading && r.TrackingCalf)
+                    {
+                        if(!r.CalfLocated)follow=new Vector3((r.CalfTarget-1)*1.93f,.671f+.123f*Mathf.Sin(t),2.823f);
+                        else if(r.calfPass==1)follow+=new Vector3(-.39f,-.38f,.37f);
+                        else if(rim)follow+=new Vector3(.417f,.13f,.12f);
+                    }
                     calf.localPosition=dt>0?Vector3.Lerp(calf.localPosition,follow,drift):follow;
                     calf.localRotation=Quaternion.Euler(-6*Mathf.Cos(t*1.39f),Mathf.Lerp(212,131,home)+11*Mathf.Sin(.773f*t),9*Mathf.Sin(t));
                     calfStroke.SetVector("_Pose",new Vector4(14,1.354f+t*3.27f,.02f,.631f));

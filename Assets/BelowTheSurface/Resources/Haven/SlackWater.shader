@@ -17,6 +17,7 @@ Shader "Haven/Slack water"
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             float _Lake, _Chart, _Gale, _Caldera, _District;
+            float4 _DistrictMood;
             TEXTURE2D(_DistrictReefs);
             SAMPLER(sampler_DistrictReefs);
             float Shore(float2 at,float4 shelf)
@@ -89,6 +90,25 @@ Shader "Haven/Slack water"
                         half surf=smoothstep(.38,.81,bed)*(1-smoothstep(.77,.92,bed));
                         half flecks=smoothstep(.13,.78,wave+.43*sin(7.39*here.x+4.16*here.y));
                         channel+=half3(.43,.61,.56)*surf*(.15+.62*flecks);
+                        // The shoal contour is shared. Reflections pick up the
+                        // prevailing sky and the stronger outer coast weather.
+                        half weather=saturate(_DistrictMood.y*.26+_DistrictMood.z*.27);
+                        if(_DistrictMood.x==5)
+                        {
+                            half dusk=lerp(.18,.68,weather);
+                            channel*=lerp(half3(.48,.78,.93),half3(.48,.54,.79),dusk);
+                            channel+=half3(.19,.068,.021)*pow(saturate(.39+.32*glint+.29*streak),6);
+                        }
+                        else if(_DistrictMood.x==7)
+                        {
+                            channel*=half3(.85,.82,.73);
+                            half patina=saturate(.5+.5*sin(2.6*tide.y-.38*tide.x+swell.x*12));
+                            channel+=half3(.076,.046,.019)*patina*shoal;
+                        }
+                        else
+                        {
+                            channel=lerp(channel,channel*half3(.61,.96,1.24)+half3(.024,.045,.094),.56+.28*weather);
+                        }
                         channel+=half3(.21,.31,.36)*facing+half3(.83,.67,.432)*streak;
                         return half4(channel,1-smoothstep(.716,.986,length(i.uv)));
                     }

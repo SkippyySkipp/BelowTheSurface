@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Unity,
-    [ValidateSet('Preview','Gameplay','Pair','Standalone','Visuals','All')]
+    [ValidateSet('Preview','Gameplay','Pair','Standalone','CampaignStudy','Visuals','All')]
     [string]$Suite='Gameplay',
     [string]$Parent,
     [switch]$AllFinishes,
@@ -96,9 +96,10 @@ $gameplay=$Suite -in 'Gameplay','All'
 $pair=$Suite -in 'Pair','All'
 $visuals=$Suite -in 'Visuals','All'
 $standalone=$Suite -in 'Standalone','All'
+$study=$Suite -in 'CampaignStudy','All'
 if ($gameplay -or $pair -or $preview -or $visuals) { $work=New-UnchartedCopy 'Captain' 'UnchartedIsolatedQA' $true }
 if ($pair -or $visuals) { $guest=New-UnchartedCopy 'Visitor' 'UnchartedGuestQA' $true }
-if ($standalone) { $player=New-UnchartedCopy 'Build' 'UnchartedPlayerQA' $false }
+if ($standalone -or $study) { $player=New-UnchartedCopy 'Build' 'UnchartedPlayerQA' $false }
 if ($PrepareOnly) {
     Write-Host 'Projects prepared. Unity has not run.'
     return
@@ -125,6 +126,9 @@ if ($gameplay) {
     Invoke-UnchartedCheck $work 'Cleanup' 'HousingCheck.Run' '-settleEditor -vault -cleanupStudy -reefVoyage' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Night' 'HousingCheck.Run' '-settleEditor -vault -nightStudy -blockedShelf' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Districts' 'HousingCheck.Run' '-settleEditor -vault -regionStudy -allDistricts' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Journeys' 'HousingCheck.Run' '-settleEditor -vault -journeyStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Reaches' 'HousingCheck.Run' '-settleEditor -vault -reachStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Outer' 'HousingCheck.Run' '-settleEditor -vault -regionStudy -outerDistricts' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Lantern' 'HousingCheck.Run' '-settleEditor -vault -lanternStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Whirlpool' 'HousingCheck.Run' '-settleEditor -vault -whirlpoolStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Seasons' 'HousingCheck.Run' '-settleEditor -vault -seasonsStudy' '^PETREL PASS issues 0'
@@ -182,6 +186,29 @@ if ($pair) {
         $result=if($ok){"0`tPASS"}else{"1`tREVIEW"}
         "$($start.ToString('o'))`t$seconds`tCrew`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
     }
+}
+if ($study) {
+    Invoke-UnchartedCheck $player 'WindowsCampaignStudy' 'BelowTheSurface.Editor.CoopBuild.WindowsCampaignStudy' '-quit' '^Build Finished, Result: Success'
+    $folder=Join-Path $player 'Builds/CampaignStudy'
+    if (!(Test-Path -LiteralPath "$folder/Credits.txt") -or
+        (Get-Content -LiteralPath "$folder/BelowTheSurface_Data/app.info" -First 1) -cne 'UnchartedPlayerQA') {
+        throw 'Expected a separate campaign test build with credits.'
+    }
+    $log=Join-Path $out 'CampaignProbe.log'
+    $start=[DateTime]::UtcNow
+    $opts='-batchmode -force-d3d11 -screen-width 1536 -screen-height 864 -campaignProbe -logFile "{0}"' -f $log
+    $probe=Start-Process -FilePath "$folder/BelowTheSurface.exe" -WorkingDirectory $folder -ArgumentList $opts -WindowStyle Hidden -PassThru
+    if (!$probe.WaitForExit(180000)) {
+        if (!$probe.HasExited) { $probe.Kill() }
+        throw "Campaign probe timed out. Review $log"
+    }
+    $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
+    $ok=$probe.ExitCode -eq 0 -and (Test-Path -LiteralPath $log) -and
+        (Select-String -LiteralPath $log -Quiet -Pattern '^CAMPAIGN STUDY PASS 10 campaigns and 10 trials$') -and
+        !(Select-String -LiteralPath $log -Quiet -Pattern '^Shader error|^CollisionMeshData|^Assertion failed|^(\w+\.)*\w*Exception:')
+    $result=if($ok){'PASS'}else{'REVIEW'}
+    "$($start.ToString('o'))`t$seconds`tCampaignProbe`t$($probe.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
+    if (!$ok) { throw "Review $log" }
 }
 if ($standalone) {
     foreach ($job in 'WindowsClient','LinuxServer') {

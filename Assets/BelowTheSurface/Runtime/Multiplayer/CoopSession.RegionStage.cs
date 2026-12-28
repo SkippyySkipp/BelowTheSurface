@@ -12,11 +12,19 @@ namespace BelowTheSurface.Multiplayer
             // and wait commands. Orbit, key repeat and interpolation never
             // enter the campaign save or advance its clock.
             DistrictStage expeditionStage;
-            internal bool Traversing=>expeditionStage!=null;
+            internal bool Traversing=>expeditionStage is {OnChart:false};
+            internal void SyncDistrict(PackRun run)
+            {
+                if(expeditionStage==null)return;
+                if(run.game!=game || run.regionView is not (2 or 3 or 5)){LeaveDistrict();return;}
+                // Reading the log or answering a story prompt should not reset
+                // the player's orbit or make them switch back to 3D each time.
+                expeditionStage.ReadChart(run.regionView!=2);
+            }
             internal static bool TogglePressed()=>Application.isFocused && Keyboard.current?.vKey.wasPressedThisFrame==true;
             internal void DistrictView(PackRun run,VisualElement chart)
             {
-                if(Traversing){LeaveDistrict();return;}
+                if(expeditionStage!=null){LeaveDistrict();return;}
                 if(!lens || run.regionView!=2 || !run.Sane || run.game!=game || chart?.parent==null)return;
                 expeditionStage=new DistrictStage(this,run,chart.parent);
                 lens.enabled=true;
@@ -32,6 +40,17 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(!Traversing)return;
                 if(r.regionView!=2 || r.game!=game){LeaveDistrict();return;}
+                // A remote viewer can miss the atlas packet between two active
+                // crossings. Rebuild the terrain before drawing the new positions.
+                if(!expeditionStage.Matches(r))
+                {
+                    var host=expeditionStage.Host;
+                    LeaveDistrict();
+                    if(host==null || !lens || !r.Sane)return;
+                    expeditionStage=new DistrictStage(this,r,host);
+                    lens.enabled=true;
+                    dt=0;
+                }
                 expeditionStage.Draw(r,dt);
             }
 
@@ -42,6 +61,19 @@ namespace BelowTheSurface.Multiplayer
                 readonly Camera camera;
                 readonly Transform root,actor;
                 readonly int pack,site;
+                readonly bool outer,reversed;
+                readonly string tiles;
+                internal VisualElement Host=>markers.parent;
+                internal bool OnChart { get; private set; }
+                internal void ReadChart(bool open)
+                {
+                    if(open==OnChart)return;
+                    markers.style.display=open?DisplayStyle.None:DisplayStyle.Flex;
+                    heldDirection=heldOrigin=-1;
+                    OnChart=open;
+                }
+                internal bool Matches(PackRun r)=>r.regionPage==site && r.Beyond==outer &&
+                    r.regionReverse==reversed && r.RegionMap.Tiles==tiles;
                 readonly Vector3 savedEye;
                 readonly Quaternion savedAngle;
                 readonly bool savedEnabled;
@@ -63,7 +95,8 @@ namespace BelowTheSurface.Multiplayer
                 static Vector3 Place(int i)=>new Vector3((i%6-2.5f)*Pitch,0,(2-i/6)*Pitch);
                 internal DistrictStage(PackVista owner,PackRun run,VisualElement parent)
                 {
-                    view=owner;camera=view.lens;pack=run.game;site=run.regionPage;
+                    view=owner;camera=view.lens;pack=run.game;site=run.regionPage;outer=run.Beyond;
+                    reversed=run.regionReverse;tiles=run.RegionMap.Tiles;
                     savedEnabled=camera.enabled;
                     savedEye=camera.transform.localPosition;savedAngle=camera.transform.localRotation;
                     // The existing set stays exactly as it was, beyond the 90 m
@@ -87,6 +120,7 @@ namespace BelowTheSurface.Multiplayer
                     Bed();
                     if(Floating)BakeBanks();
                     Assemble(run);
+                    Palette();
                     source=goal=look=Place(cell=run.regionCell);
                     actor.localPosition=goal;
                 }
@@ -96,23 +130,28 @@ namespace BelowTheSurface.Multiplayer
                     light.type=LightType.Point;light.color=color;light.range=range;light.intensity=strength;
                     return light;
                 }
+                // Keep wavelets in the marked channels. Tissue has a deeper
+                // fold than sand, so the top of its pools sits a little lower.
+                float WaterLine=>Floating?0:pack==4?-.286f:-.205f;
                 float Floor(Vector3 p)
                 {
                     float x=p.x,z=p.z;
                     float fall=Mathf.Max(0,Mathf.Max(Mathf.Abs(x)-10,Mathf.Abs(z)-8));
                     float ripples=.023f*Mathf.Sin(4.7f*z+Mathf.Cos(2.8f*x))+.019f*Mathf.Cos(3.68f*x+2*z);
                     float y=.078f*Mathf.Sin(x*1.23f+.81f*z+site)+.05f*Mathf.Cos(1.733f*z-.38f*x)+ripples;
-                    if(pack is 3 or 8)y*=.53f;
+                    if(pack is 3 or 8 or 9)y*=.53f;
+                    if(pack==4)y+=.073f*Mathf.Sin(5.26f*x+2.82f*Mathf.Sin(1.89f*z+.5f));
                     if(Floating)y-=.57f;
                     else if(pack is not (3 or 8 or 9))for(int i=0;i<shoalCount;i++)
                     {
                         float dx=shoals[i].x-x,dz=shoals[i].y-z;
-                        y-=.47f*Mathf.SmoothStep(0,1,1-(dx*dx*.36f+dz*dz*.8f));
+                        y-=(pack==4?.72f:.553f)*Mathf.SmoothStep(0,1,1-(dx*dx*.36f+dz*dz*.8f));
                     }
                     // Keep a continuous sloping shoulder below the outer stones.
                     // The steeper drop starts behind them, beyond the swim lane.
-                    float shelf=Mathf.Max(0,fall-3.36f);
-                    return y-.064f*fall-.061f*shelf*shelf;
+                    float outerFall=Mathf.Max(fall,Mathf.Sqrt(x*x+z*z)-11.38f);
+                    float shelf=Mathf.Max(0,outerFall+.46f*Mathf.Sin(x*1.32f+z*1.59f)-3.18f);
+                    return y-.064f*fall-.14f*shelf*shelf;
                 }
                 // Stamp a short contact shadow into the existing occlusion channel.
                 // Exclude the party, floating animals and all removable pickups.
@@ -151,7 +190,11 @@ namespace BelowTheSurface.Multiplayer
                     for(int i=0;i<=count;i++,n++)
                     {
                         float x=(i-count/2)*pitch,z=(j-count/2)*pitch;
-                        var p=new Vector3(x,0,z);
+                        // Drop the far ring below the water backdrop. The inner
+                        // vertices retain their spacing for contact shadows.
+                        float rim=Mathf.Max(0,Mathf.Max(Mathf.Abs(x),Mathf.Abs(z))-14);
+                        float apron=1+.023f*rim*rim;
+                        var p=new Vector3(x*apron,0,z*apron);
                         p.y=Floor(p);
                         vertices[n]=p;
                         uv[n]=new Vector2(x*.125f,z*.125f);
@@ -173,7 +216,7 @@ namespace BelowTheSurface.Multiplayer
                     bed.gameObject.AddComponent<MeshFilter>().sharedMesh=terrain;
                     bed.gameObject.AddComponent<MeshRenderer>().sharedMaterial=Resources.Load<Material>("Haven/Saltglass");
                     var tint=new MaterialPropertyBlock();
-                    tint.SetVector("_Petrel",new Vector4(1,pack,site,60));
+                    tint.SetVector("_Petrel",new Vector4(outer?2:1,pack,site,60));
                     SaltglassFinish.Apply(bed.GetComponent<MeshRenderer>(),tint);
                     // SlackWater uses local XY as its wave coordinates. A
                     // radial skirt lets the far water fade into the backdrop.
@@ -188,7 +231,7 @@ namespace BelowTheSurface.Multiplayer
                     }
                     waterMesh=new Mesh{name="District waterline",vertices=sea,triangles=fan};
                     waterMesh.RecalculateBounds();waterMesh.UploadMeshData(true);
-                    var water=flood=NewPart("Flood channels",root,Vector3.up*(Floating?0:-.145f));
+                    var water=flood=NewPart("Flood channels",root,Vector3.up*WaterLine);
                     water.localRotation=Quaternion.Euler(90,0,0);water.localScale=Vector3.one*49;
                     water.gameObject.AddComponent<MeshFilter>().sharedMesh=waterMesh;
                     pool=new Material(Resources.Load<Shader>("Haven/SlackWater"));
@@ -222,7 +265,7 @@ namespace BelowTheSurface.Multiplayer
                         char tile=r.RegionTile(i);
                         if(tile=='#'){DistrictReef(i,p,yaw);continue;}
                         var lightPoint=p;
-                        lightPoint.y=Floating?.035f:pack==9?.41f:Mathf.Max(-.098f,Floor(p)+.079f);
+                        lightPoint.y=Floating?.035f:pack==9?.41f:Mathf.Max(WaterLine+.04f,Floor(p)+.079f);
                         routeLights[i]=view.Fit("ChorusRipple",root,lightPoint,.42f);
                         TintStudy(routeLights[i],40);
                         if(tile=='.' || pack is 5 or 8 && tile is '+' or '-')
@@ -230,8 +273,7 @@ namespace BelowTheSurface.Multiplayer
                             if(!Floating)
                             {
                                 var corner=p+new Vector3(1.45f,0,1.39f);
-                                SetPiece("HarpStone",corner,.47f+.19f*Mathf.Sin(i*3.64f),yaw,.075f,32);
-                                SetPiece(i%3==0?"NacreFan":"HarpFlutes",corner+new Vector3(-.28f,0,.18f),.52f+.26f*Mathf.Cos(i),yaw,.085f,i%3==0?33:31);
+                                Foothold(i,corner,yaw,false);
                             }
                             continue;
                         }
@@ -288,7 +330,7 @@ namespace BelowTheSurface.Multiplayer
                     {
                         var label=labels[i];if(label==null)continue;
                         char tile=r.RegionTile(i);
-                        bool job=tile is 'A' or 'B';
+                        bool job=tile is 'A' or 'B' || outer && tile=='?' && r.CanMeet;
                         if(job!=(layer==0))continue;
                         bool seen=(tile=='A' && (r.regionJobs&1)!=0 || tile=='B' && (r.regionJobs&2)!=0 || tile=='?' && (r.regionJobs&8)!=0);
                         var p=camera.WorldToViewportPoint(root.TransformPoint(tags[i]));
