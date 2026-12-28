@@ -9,6 +9,40 @@ namespace BelowTheSurface.Multiplayer
     {
         TextField petName;
         Drifter petPortrait;
+        int petEditFrame=-1;
+        bool ProtectPetEntry(bool escape)
+        {
+            if(local.Health.IsDead || panel || stage!=null)return false;
+            if(petEditFrame==Time.frameCount)return true;
+            if(!NamingCrab || petName.name!="companion-name")return false;
+            if(escape)
+            {
+                petEditFrame=Time.frameCount;
+                petName.SetValueWithoutNotify(PetName(OwnBerth.book,OwnBerth.book.pet));
+                ((VisualElement)petName.panel.focusController.focusedElement).Blur();
+            }
+            return true;
+        }
+        Button BindPetEntry(TextField field,int kind,int revision)
+        {
+            field.name="companion-name";
+            field.tooltip="Enter saves the name. Escape cancels the edit.";
+            void Save()
+            {
+                if(field!=petName || field.panel==null || petEditFrame==Time.frameCount)return;
+                petEditFrame=Time.frameCount;
+                field.Blur();
+                Order(66,kind,0,revision,field.value);
+            }
+            field.RegisterCallback<KeyDownEvent>(evt=>
+            {
+                if(evt.keyCode!=KeyCode.Return && evt.keyCode!=KeyCode.KeypadEnter)return;
+                if(evt.isPropagationStopped)return;
+                evt.StopImmediatePropagation();
+                Save();
+            },TrickleDown.TrickleDown);
+            return new Button(Save){text="Name"};
+        }
         bool NamingCrab=>petName?.panel!=null && petName.panel.focusController.focusedElement is VisualElement field &&
             (petName==field || petName.Contains(field));
         static string PetName(HarborLog home,int kind)

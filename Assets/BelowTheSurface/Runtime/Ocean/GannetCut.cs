@@ -16,8 +16,12 @@ namespace BelowTheSurface.Ocean
         internal Vector3 Find=>crossing+(stage==0?Key:stage==1?Load:drop)+Vector3.up*.23f;
         internal static readonly Vector3 LeftSaddle=new(-13.37f,.04f,1.16f),NearSaddle=new(1.16f,.04f,-13.37f);
         public bool deliveredLeft;
-        internal static bool Outside(Vector3 local)=>
-            local.z< -13.35f && Mathf.Abs(local.x)<2.9f || local.x< -13.35f && Mathf.Abs(local.z)<2.9f;
+        // Clear the saddle and the last pair of lamps before crediting the
+        // delivery. A lost carrier beyond the recovery radius is a drop.
+        internal static bool Outside(Vector3 local)=>local.y>0 && local.y<4.3f && local.sqrMagnitude<=324 &&
+            (local.z< -13.35f && Mathf.Abs(local.x)<2.9f || local.x< -13.35f && Mathf.Abs(local.z)<2.9f);
+        internal static Vector3 ExitPost(Vector3 local)=>local.z< -2?
+            new Vector3(0,1.82f,-14.55f):new Vector3(-14.55f,1.82f,0);
         internal static bool InPassage(Vector3 local)=>local.y>.41f && local.y<3.55f &&
             (Mathf.Abs(local.x)<2.29f && local.z> -13.35f && local.z<1.66f ||
             Mathf.Abs(local.z)<2.26f && local.x> -13.35f && local.x<11.73f);

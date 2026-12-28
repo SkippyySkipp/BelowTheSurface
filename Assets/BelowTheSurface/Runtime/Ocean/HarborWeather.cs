@@ -29,6 +29,28 @@ namespace BelowTheSurface.Ocean
             internal string Next=>underWay?"Clearing in "+Clock(untilClear):"Front due in "+Clock(untilFront);
         }
         internal WeatherReport Report=>new(GaleCountdown,galeSeconds,StormTitle);
+        // Wave time continues while an administrator holds the sun. Refresh
+        // immediately when the replicated schedule or observed hazards change.
+        internal int StationStamp
+        {
+            get
+            {
+                var sky=Climate;
+                return System.HashCode.Combine(Mathf.FloorToInt(GaleCountdown/5),Front,WeatherStart,
+                    SolarOffset,SolarFrozen,ClimateOverrides,packIce,
+                    System.HashCode.Combine(sky.season,sky.mist>.35f,sky.Red,RailIce>.02f,Report.incoming,Report.underWay));
+            }
+        }
+        internal string StationClock
+        {
+            get
+            {
+                int minutes=Mathf.FloorToInt(Mathf.Repeat(MidnightShoal.Day(this),1)*1440+.001f)%1440;
+                return $"{minutes/60:00}:{minutes%60:00}"+(SolarFrozen?" held":"");
+            }
+        }
+        internal string IceBulletin=>packIce.y>0?"Pack ice present. Find an open lead before diving.":
+            RailIce>.02f?"Ice on the rails. Take care on deck.":"";
         internal string MidnightOutlook()
         {
             if(SolarFrozen)return "Solar clock paused. No new time estimate.";

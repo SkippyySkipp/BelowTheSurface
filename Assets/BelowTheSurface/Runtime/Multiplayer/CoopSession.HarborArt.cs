@@ -477,7 +477,7 @@ namespace BelowTheSurface.Multiplayer
             if(h.Lab.honor is >=1 and <=3)
             {
                 var prize=Haven("MarineHonor"+(h.Lab.honor-1),a.props,
-                    a.desk.localPosition+DeskRotation*new Vector3(h.Tier>=2?0:-.48f,h.Tier>=2?1.80f:.95f,-.369f),.84f);
+                    a.desk.localPosition+DeskRotation*DeskHonor(h),PikeOnDesk(h)?.64f:.84f);
                 prize.localRotation=DeskRotation*prize.localRotation;
             }
             if(h.cups>0 || h.openings>0)
@@ -644,8 +644,9 @@ namespace BelowTheSurface.Multiplayer
                         {
                             a.box?.Sort(b.book.Keepsakes);
                             a.wardrobe?.Show(this,b,Time.deltaTime);
-                            a.kitchen.Pose(b,time,Time.deltaTime);
-                            a.kitchen.Stock(b,this);
+                            var cook=GalleyView(b);
+                            a.kitchen.Pose(cook,time,Time.deltaTime);
+                            a.kitchen.Stock(cook,this);
                         }
                         int recipe=Race?0:b.book.loft?.cam??0;
                         if(recipe is >0 and <=27)

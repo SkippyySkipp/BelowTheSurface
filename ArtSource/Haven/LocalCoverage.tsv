@@ -7,49 +7,132 @@ ID	Category	Suite	Prefix
 8	Diving and discovery	Voyage	HOME OK physical exit south through the same arch
 37	Diving and discovery	Voyage	HOME OK recheck the last two strokes and ascent
 37	Diving and discovery	Voyage	HOME OK never skip a blocked turn
+37	Diving and discovery	Voyage	HOME OK return through 16 clear strokes
+37	Diving and discovery	Voyage	HOME OK retain final short step past a lip
+37	Diving and discovery	Voyage	HOME OK recorded cross-current invalidates an otherwise clear line
+37	Diving and discovery	Voyage	HOME OK tethered divers retain the checked return route
+37	Diving and discovery	Voyage	HOME OK a clear eye line cannot bypass a blocked body
 38	Diving and discovery	Voyage	HOME OK guest learns separately
 38	Diving and discovery	Voyage	HOME OK learn once before fitting
 45	Diving and discovery	Voyage	HOME OK night pass starts
 45	Diving and discovery	Voyage	HOME OK no second spawn on same night
 2	Tools and salvage	Voyage	HOME OK detector unlocked by fitted plan
 2	Tools and salvage	Voyage	HOME OK detector pulse 0
+2	Tools and salvage	Salvage	HOME OK 17 m directional pulse -1
+2	Tools and salvage	Salvage	HOME OK 17 m directional pulse 1
+2	Tools and salvage	Salvage	HOME OK installed detector clip and depleted silence
 3	Tools and salvage	Voyage	HOME OK character controller traverses mine
 3	Tools and salvage	Voyage	HOME OK player exits via cross track
+3	Tools and salvage	Salvage	HOME OK loaded swim through lights (-12.70
+3	Tools and salvage	Salvage	HOME OK loaded swim through lights (0.00
+3	Tools and salvage	Salvage	HOME OK single credit at correct saddle (-12.70
+3	Tools and salvage	Salvage	HOME OK single credit at correct saddle (0.00
 4	Tools and salvage	Voyage	HOME OK distinct reversible inlay 1
 4	Tools and salvage	Voyage	HOME OK glass removable without loss
+4	Tools and salvage	Exhibit	HOME OK three originals fitted, six spare stones
+4	Tools and salvage	Exhibit	HOME OK packing and unsetting return all nine stones and no loose bones
+4	Tools and salvage	Exhibit	HOME OK visitor inspection 1 / Moonrise
 6	Tools and salvage	Voyage	HOME OK spring visit resets after 45 seconds and handles clock rollback
 6	Tools and salvage	Voyage	HOME OK sealed hot core cannot scald through a bulkhead
+6	Tools and salvage	Salvage	HOME OK distinct springs over six shelf seeds 6
+6	Tools and salvage	Salvage	HOME OK bulkhead blocks warning and heat
+6	Tools and salvage	Salvage	HOME OK six healing ticks per visit
+6	Tools and salvage	Salvage	HOME OK visible warning before scald
+6	Tools and salvage	Salvage	HOME OK moved spring invalidates old plume
 7	Tools and salvage	Voyage	HOME OK out-of-order skeleton, material counts
 7	Tools and salvage	Voyage	HOME OK three mounted only once
+7	Tools and salvage	Exhibit	HOME OK no unearned cast
+7	Tools and salvage	Exhibit	HOME OK visitor inspection 2 / Hunter
+7	Tools and salvage	Exhibit	HOME OK each fitted bone and stone has a view 4-2
 33	Tools and salvage	Voyage	HOME OK forward scooter stroke
 33	Tools and salvage	Voyage	HOME OK battery depleted
+33	Tools and salvage	Salvage	HOME OK crew propeller pose and debit start together
+33	Tools and salvage	Salvage	HOME OK blocked guard cuts thrust, wake and debit
+33	Tools and salvage	Salvage	HOME OK sprinting during 90 degree turn costs one frame
+33	Tools and salvage	Salvage	HOME OK duplicate owner packet cannot debit twice
 34	Tools and salvage	Voyage	HOME OK cache placement on clear sand
 34	Tools and salvage	Voyage	HOME OK stale withdrawal rejected
 34	Tools and salvage	Voyage	HOME OK reject a low solid touching the cache foot but allow the adjacent clear patch
+34	Tools and salvage	Salvage	HOME OK bottle foot tilt bounds
+34	Tools and salvage	Salvage	HOME OK valve near the air bell stays submerged
+34	Tools and salvage	Salvage	HOME OK guest through bulkhead refused
+34	Tools and salvage	Salvage	HOME OK one receipt and withdrawal per shared revision
 35	Tools and salvage	Voyage	HOME OK deliberate pull produces buoyancy once
 35	Tools and salvage	Voyage	HOME OK automatic overhead vent
+35	Tools and salvage	Salvage	HOME OK charge kept under a passing keel
+35	Tools and salvage	Salvage	HOME OK failed cartridge debit does not begin lift
+35	Tools and salvage	Salvage	HOME OK moving under the edge of a hull cuts lift and vents
+35	Tools and salvage	Salvage	HOME OK new ice overhead vents without a second debit
 36	Tools and salvage	Voyage	HOME OK cancelled hold blocked 0
 36	Tools and salvage	Voyage	HOME OK single recovery 0
+36	Tools and salvage	Salvage	HOME OK disconnect cancels the hold even after the seat returns
+36	Tools and salvage	Salvage	HOME OK rescue interruption requires fresh hold
+36	Tools and salvage	Salvage	HOME OK busy profile returns part, ticket, ledger and shared board
+36	Tools and salvage	Salvage	HOME OK both sides of the new receipt survived a disk read
 25	Homes and harbor	Voyage	HOME OK move full case
 25	Homes and harbor	Restore	HOME OK museum position and replica restored without extra fish
+25	Homes and harbor	Exhibit	HOME OK identify originals in first person 1-1
+25	Homes and harbor	Exhibit	HOME OK inspection cleanup 2-1
+25	Homes and harbor	Exhibit	HOME OK earned society rank 3-2
+25	Homes and harbor	Exhibit	HOME OK visitor cannot pack the host's case
+25	Homes and harbor	Exhibit	HOME OK packing closes stale inspection
 26	Homes and harbor	Voyage	HOME OK icebox opens on hinge
 26	Homes and harbor	Voyage	HOME OK full pack leaves chilled catch intact
+26	Homes and harbor	Kitchen	HOME OK kitchen exact chill crew shelf 4
+26	Homes and harbor	Kitchen	HOME OK kitchen guest sees own working icebox on shared counter
+26	Homes and harbor	Kitchen	HOME OK kitchen public trays with identical revision keys swap actual models without leaking value
+26	Homes and harbor	Kitchen	HOME OK kitchen captain view preserves own four shelves
+26	Homes and harbor	Kitchen	HOME OK kitchen accessible from physical clerk desk
+26	Homes and harbor	Kitchen	HOME OK kitchen locked while fitting a suit at this desk
 27	Homes and harbor	Voyage	HOME OK three outdoor fish with reserved places
 27	Homes and harbor	Voyage	HOME OK full pack keeps pond fish
+27	Homes and harbor	Porch	HOME OK garden and nonblocking companion replaced at tier 4
+27	Homes and harbor	Porch	HOME OK edge clearance and original weather history 2
+27	Homes and harbor	Porch	HOME OK edge clearance and original weather history 4
 28	Homes and harbor	Voyage	HOME OK wave back Hermit
 28	Homes and harbor	Voyage	HOME OK wave back Fiddler
+28	Homes and harbor	Porch	HOME OK typing protects the ledger from shortcuts
+28	Homes and harbor	Porch	HOME OK escape discards the draft without leaving the ledger
+28	Homes and harbor	Porch	HOME OK return sends the name through the normal order
 29	Homes and harbor	Voyage	HOME OK expired ticket and same species rejected
 29	Homes and harbor	Voyage	HOME OK quoted payout once
+29	Homes and harbor	Kitchen	HOME OK kitchen live countdown keeps confirm button mounted
+29	Homes and harbor	Kitchen	HOME OK kitchen guest paid exactly once, no captain stock or market quota consumed
+29	Homes and harbor	Kitchen	HOME OK kitchen saved delivery, full balance and remaining shelf order for crew
+29	Homes and harbor	Kitchen	HOME OK kitchen captain paid independently in same ticket, exact post-delivery stock
 30	Homes and harbor	Voyage	HOME OK changed repair cost refused
 30	Homes and harbor	Voyage	HOME OK repair exact material once
+30	Homes and harbor	Porch	HOME OK both construction sites tier 1 stage 0
+30	Homes and harbor	Porch	HOME OK both construction sites tier 2 stage 1
+30	Homes and harbor	Porch	HOME OK both construction sites tier 3 stage 2
+30	Homes and harbor	Porch	HOME OK one exact material per saved stage 4/1/1
+30	Homes and harbor	Porch	HOME OK one exact material per saved stage 4/2/1
 31	Homes and harbor	Voyage	HOME OK visiting diver sees their own suit and current mount
 31	Homes and harbor	Voyage	HOME OK fitting updates visitor and appearance only
+31	Homes and harbor	Exhibit	HOME OK point straight down at the handle 1
+31	Homes and harbor	Exhibit	HOME OK shoulder view, high eye and reach limit 2
+31	Homes and harbor	Exhibit	HOME OK walking away releases the mirror and leaves the mount alone 3
+31	Homes and harbor	Exhibit	HOME OK rear lagoon lectern reachable 4
+31	Homes and harbor	Exhibit	HOME OK visitor refresh and 48 swim samples inside every glass bank 4
 32	Homes and harbor	Voyage	HOME OK warning shared with deck
 32	Homes and harbor	Voyage	HOME OK actual front and end time
+32	Homes and harbor	Porch	HOME OK fog invalidates an open station immediately
+32	Homes and harbor	Porch	HOME OK station time uses the overridden midnight
+32	Homes and harbor	Porch	HOME OK storm clock advances independently of the sun
+32	Homes and harbor	Porch	HOME OK new ice reported from replicated footprint
+32	Homes and harbor	Porch	HOME OK natural schedule resumes
 73	Homes and harbor	Marine	HOME OK outcome and parent IDs fixed before reload
 73	Homes and harbor	Marine	HOME OK one offspring only
+73	Homes and harbor	Porch	HOME OK visitor, wrong seat and expired keeper cannot take the hatch
+73	Homes and harbor	Porch	HOME OK busy save preserved the original hatch
+73	Homes and harbor	Porch	HOME OK same parents and hatch restored on reconnect
+73	Homes and harbor	Porch	HOME OK one persisted hatch after second reconnect and stale requests
 74	Homes and harbor	Collection	HOME OK bulk quote respects remaining demand
 74	Homes and harbor	Collection	HOME OK saved quota and rotation
+74	Homes and harbor	Kitchen	HOME OK kitchen and market both quarantine duplicate specimen identity
+74	Homes and harbor	Kitchen	HOME OK kitchen buyer allowance cannot reopen on clock rollback
+74	Homes and harbor	Kitchen	HOME OK kitchen equal-price replacement invalidates pre-ID single sale without consuming quota
+74	Homes and harbor	Kitchen	HOME OK kitchen fresh vacuum quote pays once, only market sale uses buyer quota
 14	Living ocean	Voyage	HOME OK warning before rust swimmers
 14	Living ocean	Voyage	HOME OK one premium per catch
 41	Living ocean	Voyage	HOME OK tremor held around diver

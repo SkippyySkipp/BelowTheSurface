@@ -157,9 +157,12 @@ namespace BelowTheSurface.Multiplayer
             if (riding && motor.OnDeck && frame.move > 0)
                 diver.Profile.WalkDeck(Mathf.Min(distance, dt * 5));
             motor.SetNetworkState(frame.Has(Swimming), frame.Has(Grounded), frame.move);
-            if(motor.PoweredGrip && frame.Has(Swimming) && frame.move>.08f &&
-               Vector3.Dot(point-prior,motor.View.forward)>.001f)
-                motor.PoweredStroke+=dt*Mathf.Clamp01(frame.move);
+            if(motor.PoweredGrip && CanDrive(diver,peer.Harbor.card))
+            {
+                float use=ThrustSeconds(frame,dt,motor.View.forward,motor.Velocity,point-prior,motor.Current+motor.LegendFlow);
+                if(use>0 && motor.ScooterClear(Quaternion.Euler(frame.pitch,frame.yaw,0)*Vector3.forward,0))
+                    motor.PoweredStroke+=use;
+            }
             motor.AcceptReplicaPose(point, frame.velocity, frame.fall, riding ? crew.hull : null);
             if (riding) diver.Profile.CheckBoarding();
             motor.RestoreLook(Quaternion.Euler(0, frame.yaw, 0), frame.pitch);

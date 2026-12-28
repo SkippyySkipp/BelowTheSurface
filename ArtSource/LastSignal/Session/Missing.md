@@ -2,33 +2,11 @@
 
 Times are edit windows. Record dry, leave natural pauses and finish before the out point.
 
-- MER_intro_DAD_knot_en.wav — Dad — Awaiting human performance
+44 caption-only cues need voices. 35 generated edits are available for playtesting. 0 human takes are cleared.
+
 - MER_intro_SON_wrong_en.wav — Son — Awaiting human performance
-- MER_intro_DAD_backwards_en.wav — Dad — Awaiting human performance
 - MER_intro_SON_really_en.wav — Son — Awaiting human performance
-- MER_intro_DAD_beacon_en.wav — Dad — Awaiting human performance
 - MER_intro_SON_lost_en.wav — Son — Awaiting human performance
-- MER_intro_DAD_lost_en.wav — Dad — Awaiting human performance
-- MER_intro_DAD_turn_en.wav — Dad — Awaiting human performance
-- MER_intro_DAD_letter_en.wav — Dad — Awaiting human performance
-- MER_intro_DAD_light_en.wav — Dad — Awaiting human performance
-- MER_intro_DAD_dawn_en.wav — Dad — Awaiting human performance
-- MER_intro_DAD_frequency_en.wav — Dad — Awaiting human performance
-- MER_intro_DAD_promise_en.wav — Dad — Awaiting human performance
-- MER_log_T03_en.wav — Dad — Awaiting human performance
-- MER_radio_signal_en.wav — Dad — Awaiting human performance
-- MER_signal_DAD_mayday_en.wav — Dad — Awaiting human performance
-- MER_signal_DAD_hear_en.wav — Dad — Awaiting human performance
-- MER_signal_DAD_gauge_en.wav — Dad — Awaiting human performance
-- MER_signal_DAD_shadow_en.wav — Dad — Awaiting human performance
-- MER_signal_DAD_seal_en.wav — Dad — Awaiting human performance
-- MER_log_T05_en.wav — Dad — Awaiting human performance
-- MER_log_T07_en.wav — Dad — Awaiting human performance
-- MER_log_T09_en.wav — Dad — Awaiting human performance
-- MER_log_T11_en.wav — Dad — Awaiting human performance
-- MER_log_T13_en.wav — Dad — Awaiting human performance
-- MER_log_T15_en.wav — Dad — Awaiting human performance
-- MER_log_T17_en.wav — Dad — Awaiting human performance
 - MER_radio_wreckage_en.wav — Dad — Awaiting human performance
 - MER_wreckage_DAD_tape_en.wav — Dad — Awaiting human performance
 - MER_wreckage_DAD_tomorrow_en.wav — Dad — Awaiting human performance
@@ -45,12 +23,6 @@ Times are edit windows. Record dry, leave natural pauses and finish before the o
 - MER_beyond_science_DAD_glass_en.wav — Dad — Awaiting human performance
 - MER_beyond_science_DAD_door_en.wav — Dad — Awaiting human performance
 - MER_beyond_science_SON_knock_en.wav — Son — Awaiting human performance
-- MER_beyond_science_DAD_heartbeat_en.wav — Dad — Awaiting human performance
-- MER_beyond_science_DAD_relay_en.wav — Dad — Awaiting human performance
-- MER_log_T29_en.wav — Dad — Awaiting human performance
-- MER_log_T31_en.wav — Dad — Awaiting human performance
-- MER_log_T33_en.wav — Dad — Awaiting human performance
-- MER_radio_truth_en.wav — Dad — Awaiting human performance
 - MER_truth_DAD_knock_en.wav — Dad — Awaiting human performance
 - MER_truth_DAD_air_en.wav — Dad — Awaiting human performance
 - MER_truth_DAD_transmitter_en.wav — Dad — Awaiting human performance
@@ -58,12 +30,10 @@ Times are edit windows. Record dry, leave natural pauses and finish before the o
 - MER_truth_DAD_nights_en.wav — Dad — Awaiting human performance
 - MER_truth_DAD_hatch_en.wav — Dad — Awaiting human performance
 - MER_log_T36_en.wav — Dad — Awaiting human performance
-- MER_radio_finale_en.wav — Dad — Awaiting human performance
 - MER_finale_DAD_lock_en.wav — Dad — Awaiting human performance
 - MER_finale_DAD_please_en.wav — Dad — Awaiting human performance
 - MER_finale_DAD_light_en.wav — Dad — Awaiting human performance
 - MER_finale_DAD_found_en.wav — Dad — Awaiting human performance
-- MER_finale_DAD_knot_en.wav — Dad — Awaiting human performance
 - MER_finale_SON_knot_en.wav — Son — Awaiting human performance
 - MER_finale_DAD_again_en.wav — Dad — Awaiting human performance
 - MER_finale_DAD_sorry_en.wav — Dad — Awaiting human performance
@@ -76,8 +46,5 @@ Times are edit windows. Record dry, leave natural pauses and finish before the o
 - MER_finale_DAD_dive_en.wav — Dad — Awaiting human performance
 - MER_finale_SON_one_en.wav — Son — Awaiting human performance
 - MER_regatta_SON_red_en.wav — Son — Awaiting human performance
-- MER_regatta_DAD_race_en.wav — Dad — Awaiting human performance
 - MER_regatta_SON_stops_en.wav — Son — Awaiting human performance
-- MER_regatta_DAD_wait_en.wav — Dad — Awaiting human performance
 - MER_regatta_SON_me_en.wav — Son — Awaiting human performance
-- MER_regatta_DAD_both_en.wav — Dad — Awaiting human performance

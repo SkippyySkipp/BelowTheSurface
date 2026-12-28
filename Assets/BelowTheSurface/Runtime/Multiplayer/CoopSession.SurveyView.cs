@@ -29,8 +29,12 @@ namespace BelowTheSurface.Multiplayer
             readonly SeabedApron[] deposits=new SeabedApron[PetrelSurvey.Count];
             readonly Vector3?[] settled=new Vector3?[PetrelSurvey.Count];
             bool full=true;
+            readonly bool heated;
+            internal bool Matches(PetrelSurvey a)=>a?.marks?.Length==PetrelSurvey.Count && root &&
+                heated==a.HasHeat && (!heated || root.position==a.spring);
             internal SurveyView(Transform parent,Vector3 point,bool heating)
             {
+                heated=heating;
                 root=NewPart("Amber spring",parent,Vector3.zero);
                 root.position=point;
                 root.rotation=Quaternion.identity;
@@ -39,14 +43,15 @@ namespace BelowTheSurface.Multiplayer
                 SeabedApron.Spring(root);
                 detail=System.Array.FindAll(vent.GetComponentsInChildren<MeshRenderer>(),r=>r.name.EndsWith("Trim",System.StringComparison.Ordinal));
                 steam=new Material(Resources.Load<Shader>("Haven/VaultFoam"));
-                var plume=NewPart("Mineral bubbles",root,Vector3.up*1.81f).gameObject.AddComponent<ParticleSystem>();
+                // Core at z=1 in soundings.py leans 11 cm to the east.
+                var plume=NewPart("Mineral bubbles",root,new Vector3(.112f,1.81f,-.007f)).gameObject.AddComponent<ParticleSystem>();
                 plume.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
                 var main=plume.main;main.maxParticles=96;
                 main.startSpeed=0;main.startSize=new ParticleSystem.MinMaxCurve(.023f,.108f);
                 main.startLifetime=new ParticleSystem.MinMaxCurve(1.4f,2.39f);
                 var emission=plume.emission;emission.rateOverTime=25;
                 var drift=plume.velocityOverLifetime;drift.enabled=true;drift.y=1.53f;
-                var shape=plume.shape;shape.shapeType=ParticleSystemShapeType.Sphere;shape.radius=.19f;
+                var shape=plume.shape;shape.shapeType=ParticleSystemShapeType.Sphere;shape.radius=.125f;
                 var noise=plume.noise;noise.enabled=true;noise.strength=.34f;noise.frequency=.74f;
                 plume.GetComponent<ParticleSystemRenderer>().sharedMaterial=steam;
                 plume.Play();
@@ -86,7 +91,7 @@ namespace BelowTheSurface.Multiplayer
             }
             internal void Release()
             {
-                if(root)Destroy(root.gameObject);
+                if(root){root.gameObject.SetActive(false);Destroy(root.gameObject);}
                 if(steam)Destroy(steam);
             }
         }

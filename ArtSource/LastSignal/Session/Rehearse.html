@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>Meridian · Rehearsal desk</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#102f38;--sea:#086958;--bone:#f6f4eb;--line:#d3d9cb;--gold:#ffca78;--soft:#586961;font:16px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--ink)}
+body,h1,h2,p{margin:0}body{display:grid;grid-template-columns:305px minmax(0,1fr);background:var(--bone)}
+button,input,select{font:inherit;color:inherit;border:1px solid #bac8c2;border-radius:7px;background:#fff;padding:.48em .78em}
+button,select,input[type=checkbox]{cursor:pointer}button{font-weight:600;white-space:nowrap}button:hover:enabled{box-shadow:inset 0 0 0 2px #38bda7}button:disabled{opacity:.49;cursor:default}
+input[type=checkbox]{accent-color:var(--sea);width:17px;height:17px;vertical-align:-3px;margin:0 .35em 0 0}
+:focus-visible{outline:3px solid #e8962b;outline-offset:2px}button.primary{color:white;background:var(--sea);border-color:var(--sea)}
+aside{position:sticky;top:0;background:#0c2833;color:#eef6ee;height:100vh;padding:24px 18px 0;display:flex;flex-direction:column;gap:12px;min-height:0}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:.64rem}.between{justify-content:space-between}
+.small,small{font-size:.84rem}.kicker{font-weight:700;font-size:.73rem;letter-spacing:.13em;text-transform:uppercase}
+.mono{font:normal .9rem/1.5 Consolas,monospace;font-variant-numeric:tabular-nums}
+.logo{color:var(--gold);font-family:Georgia,serif;font-size:1.76em;letter-spacing:.03em}.logo svg{width:44px}
+aside input,aside select{background:#163946;border-color:#36535b;min-width:0;width:100%;font-size:.9rem}
+aside input::placeholder{color:#b8caca}.filters{display:grid;grid-template-columns:1fr 1.4fr;gap:7px}
+#list{overflow-y:auto;padding:0 6px 24px 0;flex:1;scrollbar-color:#3f6474 transparent}
+#list button{font-size:.9rem;text-align:left;white-space:normal;background:none;border:0;border-bottom:1px solid #244450;padding:12px 10px;width:100%;font-weight:400}
+#list button span{display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#list small,#filtered{color:#afccc8}#list small{display:block;font-size:.74rem;margin-bottom:3px;font-weight:600}
+#list button[aria-current=true]{background:var(--gold);color:#142d34}#list button[aria-current=true] small{color:#324749}
+main{width:min(100%,1200px);padding:24px clamp(18px,3.6vw,64px) 60px;margin:0 auto;min-width:0}
+header{padding-bottom:18px;border-bottom:1px solid var(--line);margin-bottom:24px}header button{font-size:.88rem}
+h1{font:normal clamp(2rem,3.5vw,3.5rem)/1.14 Georgia,serif;letter-spacing:-.025em;max-width:28em;text-wrap:pretty}
+h2{font:normal 1.52rem Georgia,serif}#chapter{font-size:1.16rem;font-weight:650}
+.muted,#prevLine{color:var(--soft)}#prevLine{margin:20px 0 14px;font-size:1.04em}#actorText{color:var(--sea);margin:6px 0}
+#direction{font-size:1.05em;max-width:65em}#where{margin:6px 0 16px}.note{border-left:3px solid #d4a457;padding-left:15px;margin:21px 0}
+.deck{background:var(--ink);color:#f6f5e7;padding:16px 21px;border-radius:11px}.deck button{background:transparent;border-color:#71908f}.deck #play{background:var(--gold);color:var(--ink);min-width:113px}
+#time{font:1.36rem Consolas,monospace;color:var(--gold)}progress{display:block;width:100%;height:9px;margin:11px 0 14px;border:0;accent-color:var(--gold);appearance:none}
+progress::-webkit-progress-bar{background:#385660;border-radius:4px}progress::-webkit-progress-value{background:var(--gold);border-radius:4px}
+#status{font-size:.89rem;min-height:1.4em;color:var(--sea);margin-top:10px}
+section{border:1px solid var(--line);background:#fffef9;margin-top:17px;border-radius:11px;padding:18px}
+#takes>div{display:flex;align-items:center;flex-wrap:wrap;gap:12px;border-top:1px solid var(--line);padding:12px 0}
+#takes .main{flex:1;min-width:min(270px,100%)}#takes small{display:block;color:var(--soft)}
+#takes .selected{background:#e6f4ed;padding-inline:9px}
+#takes canvas{display:block;height:34px;width:100%;margin-top:6px;border-radius:4px;background:#ebf1ec}
+#pickupBar{margin-top:13px;border-top:1px solid var(--line);padding-top:14px}
+#pickupBar select{max-width:100%}
+#approval{border-top:1px solid var(--line);padding-top:13px;margin-top:7px}#approval label{display:block;font-size:.94rem;margin:8px 0}
+#offset{width:6em;padding:.3em}#filename{word-break:break-all}
+#help{margin-top:16px}summary{cursor:pointer;font-weight:650}li{margin-bottom:.44em}#bad{color:#9a401b;white-space:pre-line;max-height:125px;overflow:auto}#phase{max-width:70%}
+dialog{max-width:min(540px,95vw);border:1px solid #9aacaf;color:var(--ink);padding:24px;border-radius:10px}dialog::backdrop{background:#081f27a6}
+#summary{max-height:40vh;overflow-y:auto;padding:12px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:920px){body{grid-template-columns:244px minmax(0,1fr)}aside{padding:16px 10px}.filters{display:block}.filters select+select{margin-top:7px}main{padding:18px 16px}button{font-size:.88rem}}
+@media(max-width:720px){body{display:block}aside{position:static;height:330px;padding:12px 15px 0;gap:7px}.filters{display:grid}.filters select+select{margin-top:0}.logo{font-size:1.3rem}.logo svg{width:27px}main{padding:17px 13px}section,.deck{padding:14px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+@media(min-height:620px) and (min-width:721px){.deck{position:sticky;top:5px;z-index:1;box-shadow:0 2px 0 #f6f4eb}}
+</style>
+</head>
+<body>
+<aside aria-label="Script">
+<div class="row logo"><svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="24" cy="24" r="20"/><path d="M24 0v10M24 38v10M0 24h10M38 24h10M34 12L26 27 14 36 22 21Z"/><circle cx="24" cy="24" r="2" fill="currentColor"/></svg>Meridian</div>
+<input id="search" type="search" placeholder="Find words or cue ID" aria-label="Search script" autocomplete="off" spellcheck="false">
+<div class="filters"><select id="actor" aria-label="Actor"><option value="">Both roles</option><option>Dad</option><option>Son</option></select>
+<select id="chapters" aria-label="Chapter"><option value="">All chapters</option></select></div>
+<select id="filter" aria-label="Session status"><option value="">All cues</option><option value="missing">No private take loaded</option><option value="waiting">Needs review</option><option value="ready">Signed off here</option><option value="pickup">Pickups requested</option><option value="preview">With a preview</option><option value="logs">Optional logs</option><option value="calls">Radio calls</option></select>
+<div class="row between small"><span id="filtered"></span><span id="stats"></span></div><nav id="list" aria-label="Lines"></nav>
+</aside>
+<main>
+<header class="row between"><div><div class="kicker">Rehearsal desk</div><div class="small muted">Offline · This tab only</div></div>
+<div class="row"><button id="load">Load WAVs</button><input id="files" type="file" hidden multiple accept=".wav"><button class="primary" id="export" disabled>Review export</button></div></header>
+<div class="row between"><span id="chapter"></span><div class="row"><button id="back" aria-label="Previous cue">←</button><span id="count" class="mono"></span><button id="next" aria-label="Next cue">→</button></div></div>
+<p id="prevLine"></p><div class="kicker" id="actorText"></div><h1 id="words"></h1>
+<div class="note"><p id="direction"></p><p class="small muted" id="where"></p></div>
+<div class="deck">
+<div class="row between"><span class="mono" id="window"></span><span id="time">00:00.000</span></div>
+<progress id="bar" max="1" value="0" aria-label="Cue time elapsed"></progress>
+<div class="row"><button id="play">▶ Rehearse</button><button id="stop" disabled>Stop</button><label class="small"><input type="checkbox" id="lead" checked>2 s lead</label><label class="small"><input type="checkbox" id="partner">Previous line</label><label class="small"><input type="checkbox" id="follow">Keep going</label></div>
+<p id="phase" class="small" aria-live="polite"></p>
+</div>
+<div id="status" role="status">Read in silence or load local takes. No microphone or upload.</div><div id="bad" class="small"></div>
+<section>
+<div class="row between"><h2>Take comparison</h2><span id="mix" class="kicker"></span></div>
+<p class="small muted" style="margin:8px 0">Name a dry human take <span id="filename" class="mono"></span></p>
+<div id="takes"></div>
+<div id="approval" hidden>
+<div class="row between"><strong id="selected"></strong><label>Start delay (s) <input type="number" id="offset" step=".001" min="0" value="0"></label></div>
+<div id="limit" class="small"></div>
+<label><input type="checkbox" id="rights">I verified this is an authorized human performance cleared for distribution.</label>
+<label><input type="checkbox" id="listened">I listened to this entire take and approve its text, timing and sound.</label>
+<div class="small muted" id="hint"></div>
+</div>
+<div id="pickupBar" class="row between small"><label>Pickup
+<select id="pickup" aria-label="Pickup reason">
+<option value="">None</option><option>Different intention</option><option>Missed words</option>
+<option>Pronunciation</option><option>Timing or pauses</option><option>Background noise</option>
+<option>Level or clipping</option><option>Needs human replacement</option>
+</select></label>
+<button id="sheet" disabled>Save pickups</button></div>
+</section>
+<details id="help" class="small"><summary>Session guide &amp; privacy</summary>
+<ul><li>Left and right change lines. Space rehearses or stops. <b>Previous line</b> plays the preceding selection or preview and leaves a silent text window if neither is loaded. The lead-in is separate from the edit window.</li>
+<li>Use <b>Load WAVs</b> for dry takes or game tracks. Files ending in <b>_en.wav</b> are for audition only. Keep generated voices separate. Never submit one as a human performance.</li>
+<li>Choose the human take you want. Play it dry all the way through. Check both statements only after a real review. Changing the take or offset clears the checks. Rehearsal and playback alone never grant approval.</li>
+<li>Use headphones and check at low volume. Confirm pronunciation, consent and permissions separately. Audition the radio and recorder treatment in Unity. Make edits on copies outside the game folder.</li>
+<li>Mark a pickup to request another pass. This clears any checks for that line. Save the pickup list for a later session. It includes exact words and direction.</li>
+<li>Export only the reviewed selections to a private folder. The download contains cue data and fingerprints, never audio or names. Closing or reloading clears this desk. Do not overwrite a previous sign-off sheet without checking it.</li></ul></details>
+<dialog id="review"><h2>Confirm the handoff</h2><p>Only the human selections listed here will be included. Check the cue IDs and take numbers before saving.</p><div id="summary" class="mono"></div>
+<div class="row between"><button id="cancel">Cancel</button><button id="save" class="primary">Save approved.json</button></div></dialog>
+</main>
+<script type="application/json" id="script">[{"chapter":"intro","id":"MER_intro_DAD_knot","actor":"Dad","role":"Father","text":"Remember the first knot I taught you?","previous":"(start)","location":"Father to child, deck or letter","direction":"You're leaning down so you're at his eye level. Make him remember, don't quiz him.","start":2,"end":5.9,"mix":"room","stem":"MER_intro_DAD_knot_en","revision":"cc4c5d76d8ace02f","gamePCM":"bcbb1ceba5856c3443fb8eb676a5fa9f533e791b460c7f7d964f8df5f0ca5532","gameSource":"Generated"},{"chapter":"intro","id":"MER_intro_SON_wrong","actor":"Son","role":"Son","text":"I did it wrong.","previous":"Remember the first knot I taught you?","location":"Child to Dad, rope lesson","direction":"Admit it under your breath. See if Dad laughs.","start":6,"end":8,"mix":"room","stem":"MER_intro_SON_wrong_en","revision":"a83a9592192da6a5"},{"chapter":"intro","id":"MER_intro_DAD_backwards","actor":"Dad","role":"Father","text":"You tied it backwards. I still use it.","previous":"I did it wrong.","location":"Father to child, deck or letter","direction":"Confess that his mistake became your favorite knot. Let him hear the smile on ‘still.’","start":8,"end":12.7,"mix":"room","stem":"MER_intro_DAD_backwards_en","revision":"3de24f489438f66c","gamePCM":"e5aa9552e43a63aa2ecfdb9f1c5808394e325598cd847c8861262c38fa5dee08","gameSource":"Generated"},{"chapter":"intro","id":"MER_intro_SON_really","actor":"Son","role":"Son","text":"You do?","previous":"You tied it backwards. I still use it.","location":"Child to Dad, rope lesson","direction":"A little laugh gets out. Check if he means it.","start":13,"end":15,"mix":"room","stem":"MER_intro_SON_really_en","revision":"2d4f08d5f5a87e0a"},{"chapter":"intro","id":"MER_intro_DAD_beacon","actor":"Dad","role":"Father","text":"See that red light out there?","previous":"You do?","location":"Father to child, deck or letter","direction":"Look at the distance first. Wait for his eyes to follow.","start":15,"end":18.5,"mix":"room","stem":"MER_intro_DAD_beacon_en","revision":"c7e55cc302101571","gamePCM":"f17953209fcd561021f14bbd4c7ad82af38126330de6f8ea7e4283c737579d9d","gameSource":"Generated"},{"chapter":"intro","id":"MER_intro_SON_lost","actor":"Son","role":"Son","text":"What if I get lost?","previous":"See that red light out there?","location":"Child to Dad, rope lesson","direction":"Look up from the rope. This could happen to you too.","start":19,"end":21.5,"mix":"room","stem":"MER_intro_SON_lost_en","revision":"a73dd27630e59222"},{"chapter":"intro","id":"MER_intro_DAD_lost","actor":"Dad","role":"Father","text":"If I ever get lost, that's how you'll find me.","previous":"What if I get lost?","location":"Father to child, deck or letter","direction":"It starts like another lesson. The thought of being lost catches you just a little.","start":22,"end":29,"mix":"room","stem":"MER_intro_DAD_lost_en","revision":"d7d0f10e542373f8","gamePCM":"43cf70848cb566cb5f31637adb884053e31ccf2c41bf0a691117ac5db8fb03cc","gameSource":"Generated"},{"chapter":"intro","id":"MER_intro_DAD_turn","actor":"Dad","role":"Father","text":"You can always ask me to turn back.","previous":"If I ever get lost, that's how you'll find me.","location":"Father to child, deck or letter","direction":"Reassure him that turning back is allowed. Mean it.","start":29,"end":35,"mix":"room","stem":"MER_intro_DAD_turn_en","revision":"290b69a1e265f067","gamePCM":"1633c875f3208b6471a3dbab434c07a756580806333364c8641dcce035ae99fe","gameSource":"Generated"},{"chapter":"intro","id":"MER_intro_DAD_letter","actor":"Dad","role":"Father","text":"If you're reading this, I never made it home.","previous":"You can always ask me to turn back.","location":"Father to child, deck or letter","direction":"A private letter. Start only once you have decided to tell him the truth.","start":37,"end":45,"mix":"room","stem":"MER_intro_DAD_letter_en","revision":"48ccdcf61ea54cad","gamePCM":"53fc3b2d9b9e2183310221246b510b95f9c4a0d8393d480ddaf36e517f8feb61","gameSource":"Generated"},{"chapter":"intro","id":"MER_intro_DAD_light","actor":"Dad","role":"Father","text":"I followed a light below the seabed.","previous":"If you're reading this, I never made it home.","location":"Father to child, deck or letter","direction":"Saying this out loud makes it sound less possible.","start":46,"end":53,"mix":"room","stem":"MER_intro_DAD_light_en","revision":"c5bbcff7b28a8db0","gamePCM":"e9085d2c543a22932ed0be36e0b6c4c13be67ac63b9bcdccdd843102236659a4","gameSource":"Generated"},{"chapter":"intro","id":"MER_intro_DAD_dawn","actor":"Dad","role":"Father","text":"I thought I'd be back before you woke up.","previous":"I followed a light below the seabed.","location":"Father to child, deck or letter","direction":"Admit how badly you misjudged the journey. Keep it small.","start":54,"end":61,"mix":"room","stem":"MER_intro_DAD_dawn_en","revision":"5d1e6900570d277d","gamePCM":"6b4ab5ec6e5eb03de09a39e759b09b3d74b3257dc43437399e6d76c00108913f","gameSource":"Generated"},{"chapter":"intro","id":"MER_intro_DAD_frequency","actor":"Dad","role":"Father","text":"Now it's calling me on our old frequency.","previous":"I thought I'd be back before you woke up.","location":"Father to child, deck or letter","direction":"That frequency belonged to the two of you. Listen between phrases.","start":61,"end":68,"mix":"room","stem":"MER_intro_DAD_frequency_en","revision":"7edc9c37ff7cbd10","gamePCM":"e4027c1b079ef91aa6882f19b7bc151b9e58ea3ef6010c95fe4256f3efa17ba2","gameSource":"Generated"},{"chapter":"intro","id":"MER_intro_DAD_promise","actor":"Dad","role":"Father","text":"Whatever you find out there, promise me you'll come home, kiddo.","previous":"Now it's calling me on our old frequency.","location":"Father to child, deck or letter","direction":"Father first, captain second. Ask for something you cannot guarantee yourself.","start":69,"end":78,"mix":"room","stem":"MER_intro_DAD_promise_en","revision":"7965a7ba990389b8","gamePCM":"ba12792c6afd9540a44bb845cac1bff840a2c4360c54a2b1ddc3afa42abedb4f","gameSource":"Generated"},{"chapter":"intro","id":"MER_log_T03","actor":"Dad","role":"Father","text":"Test, one, two. Still got that practice rope, kiddo? Keep it close.","previous":"Whatever you find out there, promise me you'll come home, kiddo.","location":"Ship log to child, tier 3","direction":"A familiar detail. Smile as you recall it.","start":0,"end":8,"mix":"radio","stem":"MER_log_T03_en","revision":"9f57587f36abd110","gamePCM":"770fc07592ce96835064765e81e38d6c833162776d42b27f8076c2f025316e05","gameSource":"Generated"},{"chapter":"signal","id":"MER_radio_signal","actor":"Dad","role":"Father","text":"Meridian calling. Does anybody hear me? My little red beacon's still out there. Find it.","previous":"Test, one, two. Still got that practice rope, kiddo? Keep it close.","location":"Dad to the receiver aboard ship","direction":"Reach one person across the water. Keep the clue clear.","start":0,"end":9.6,"mix":"radio","stem":"MER_radio_signal_en","revision":"439dbd8f559d58a6","gamePCM":"6eff5f0207d57b48dc57707e60bf3c8a2f56ab508a527e92b669633942cbb295","gameSource":"Generated"},{"chapter":"signal","id":"MER_signal_DAD_mayday","actor":"Dad","role":"Meridian","text":"Mayday. This is the Meridian.","previous":"Meridian calling. Does anybody hear me? My little red beacon's still out there. Find it.","location":"Dad calling over the Meridian link","direction":"Calling any ship that can hear you. Say the vessel name clearly.","start":2,"end":8,"mix":"radio","stem":"MER_signal_DAD_mayday_en","revision":"9107577b76c2de5d","gamePCM":"85e87e0678f3c5c2c3e7c5e7ad0fc2976aa031767e8c58be555587f224970275","gameSource":"Generated"},{"chapter":"signal","id":"MER_signal_DAD_hear","actor":"Dad","role":"Father","text":"Can anyone hear me?","previous":"Mayday. This is the Meridian.","location":"Dad calling over the Meridian link","direction":"Try again with less certainty that the set works.","start":8,"end":14,"mix":"radio","stem":"MER_signal_DAD_hear_en","revision":"296ec8acb65fbdd3","gamePCM":"33134ff3f3c6d05a1bf0bc1a19a86aa11aa252fa42765886f0b6b58c0540bcb3","gameSource":"Generated"},{"chapter":"signal","id":"MER_signal_DAD_gauge","actor":"Dad","role":"Father","text":"The depth gauge says we're on the bottom.","previous":"Can anyone hear me?","location":"Dad calling over the Meridian link","direction":"Read the instrument twice before saying the number is impossible.","start":15,"end":22,"mix":"radio","stem":"MER_signal_DAD_gauge_en","revision":"9dd284945c6f21b8","gamePCM":"41e1816b91cb40217ca2032339ed0041468f46aee74e2a2b1d065cf87b07c79a","gameSource":"Generated"},{"chapter":"signal","id":"MER_signal_DAD_shadow","actor":"Dad","role":"Father","text":"I can see the ship's shadow falling away below us.","previous":"The depth gauge says we're on the bottom.","location":"Dad calling over the Meridian link","direction":"Slow slightly on ‘below us’ as you track the shadow.","start":22,"end":30,"mix":"radio","stem":"MER_signal_DAD_shadow_en","revision":"f5531b1e8c9cb1f8","gamePCM":"78f15d12c36545e774afda7d4d18df68f7d2259cb6678452678c35785953aace","gameSource":"Generated"},{"chapter":"signal","id":"MER_signal_DAD_seal","actor":"Dad","role":"Father","text":"I'm sealing the recorder in the bow. Look for the amber lamp.","previous":"I can see the ship's shadow falling away below us.","location":"Dad calling over the Meridian link","direction":"Give a useful location quickly. You have a job you can still do.","start":30.5,"end":38,"mix":"radio","stem":"MER_signal_DAD_seal_en","revision":"75e6289cb495d367","gamePCM":"02a90358d589b49c4e0399d49e8c25c7bd6e7cac588bc933ced102b41a363041","gameSource":"Generated"},{"chapter":"signal","id":"MER_log_T05","actor":"Dad","role":"Father","text":"If the red beacon reaches the surface, leave it there. It's my way back.","previous":"I'm sealing the recorder in the bow. Look for the amber lamp.","location":"Ship log to child, tier 5","direction":"A familiar detail. Smile as you recall it.","start":0,"end":8,"mix":"radio","stem":"MER_log_T05_en","revision":"736a30feefa5c44c","gamePCM":"bfa88f443b2b09b9074793da13f7337415a5e32059b4cdb0dd6a48dca4604593","gameSource":"Generated"},{"chapter":"signal","id":"MER_log_T07","actor":"Dad","role":"Father","text":"Port engine gone. The bow is pointing down. I tied the recorder to the rail.","previous":"If the red beacon reaches the surface, leave it there. It's my way back.","location":"Ship log to child, tier 7","direction":"A familiar detail. Smile as you recall it.","start":0,"end":8,"mix":"radio","stem":"MER_log_T07_en","revision":"1e8efe878cca1b08","gamePCM":"918337a37badf91578e9ab32bffc7701c0c9fc88c49d273f501fa0e54e9ff25f","gameSource":"Generated"},{"chapter":"signal","id":"MER_log_T09","actor":"Dad","role":"Father","text":"The engine's dead. Something below us is still turning the propeller.","previous":"Port engine gone. The bow is pointing down. I tied the recorder to the rail.","location":"Ship log to child, tier 9","direction":"A familiar detail. Smile as you recall it.","start":0,"end":8,"mix":"radio","stem":"MER_log_T09_en","revision":"12655e4cad063722","gamePCM":"e8d8d3072a50ed4211b03858260a9634890b8dbe451f1c13b267ecc7228813e6","gameSource":"Generated"},{"chapter":"signal","id":"MER_log_T11","actor":"Dad","role":"Father","text":"I can hear the bell from the harbor. We're too far out for that.","previous":"The engine's dead. Something below us is still turning the propeller.","location":"Ship log to child, tier 11","direction":"Describe one impossible observation. Stay practical.","start":0,"end":8,"mix":"radio","stem":"MER_log_T11_en","revision":"e07192ecb6ad81f9","gamePCM":"6a0e80a717a06b3b6244e2d259d7b60a4e20bb704a337c3f541d9ad9e8d5a7ec","gameSource":"Generated"},{"chapter":"signal","id":"MER_log_T13","actor":"Dad","role":"Father","text":"I counted the chimes. It struck thirteen. Our bell only rings twice.","previous":"I can hear the bell from the harbor. We're too far out for that.","location":"Ship log to child, tier 13","direction":"Describe one impossible observation. Stay practical.","start":0,"end":8,"mix":"radio","stem":"MER_log_T13_en","revision":"f6f100ee0d65b109","gamePCM":"1456f79faae11cc9c7148f8beafcb842d16a539c86303cf604bb18d9edea0ecd","gameSource":"Generated"},{"chapter":"signal","id":"MER_log_T15","actor":"Dad","role":"Father","text":"I tapped our old code on the hull. Two short, one long. Something tapped back.","previous":"I counted the chimes. It struck thirteen. Our bell only rings twice.","location":"Ship log to child, tier 15","direction":"Describe one impossible observation. Stay practical.","start":0,"end":8,"mix":"radio","stem":"MER_log_T15_en","revision":"ff4f95cb5a5b811c","gamePCM":"00ac01c1d5188592955826a289ad4e12c173425e2ec57331c2728d2c4d39f3e9","gameSource":"Generated"},{"chapter":"signal","id":"MER_log_T17","actor":"Dad","role":"Father","text":"The hull split. Follow the amber lamp. The tape should still be dry.","previous":"I tapped our old code on the hull. Two short, one long. Something tapped back.","location":"Ship log to child, tier 17","direction":"Describe one impossible observation. Stay practical.","start":0,"end":8,"mix":"radio","stem":"MER_log_T17_en","revision":"44991f1b6ecd367a","gamePCM":"e120421b6cba413aaa85fccba322f7db935a559506afe14815ae9348b32b6a16","gameSource":"Generated"},{"chapter":"wreckage","id":"MER_radio_wreckage","actor":"Dad","role":"Father","text":"I left the recorder in the wreck. Look for the broken bow. The light's still on.","previous":"The hull split. Follow the amber lamp. The tape should still be dry.","location":"Dad to the receiver aboard ship","direction":"Reach one person across the water. Keep the clue clear.","start":0,"end":9.6,"mix":"radio","stem":"MER_radio_wreckage_en","revision":"a589ec4d85d6a315"},{"chapter":"wreckage","id":"MER_wreckage_DAD_tape","actor":"Dad","role":"Father","text":"Day nineteen. I played the spare tape.","previous":"I left the recorder in the wreck. Look for the broken bow. The light's still on.","location":"Dad calling over the Meridian link","direction":"Begin like a log entry. The routine helps.","start":2,"end":9,"mix":"room","stem":"MER_wreckage_DAD_tape_en","revision":"f49eda213303fb6a"},{"chapter":"wreckage","id":"MER_wreckage_DAD_tomorrow","actor":"Dad","role":"Father","text":"There's a recording on it dated tomorrow.","previous":"Day nineteen. I played the spare tape.","location":"Dad calling over the Meridian link","direction":"Check the label again. ‘Tomorrow’ needs no special effect.","start":9,"end":16,"mix":"room","stem":"MER_wreckage_DAD_tomorrow_en","revision":"fbb105d723ae9452"},{"chapter":"wreckage","id":"MER_wreckage_DAD_listen","actor":"Dad","role":"Father","text":"It's my voice. Listen.","previous":"There's a recording on it dated tomorrow.","location":"Dad calling over the Meridian link","direction":"You want someone else to confirm it.","start":17,"end":22,"mix":"room","stem":"MER_wreckage_DAD_listen_en","revision":"722fe59028871c64"},{"chapter":"wreckage","id":"MER_wreckage_DAD_order","actor":"Dad","role":"Recorder","text":"Leave the ship. Take the suit. Follow the light.","previous":"It's my voice. Listen.","location":"Father to himself on tape","direction":"A deliberate message to yourself. Each thought gets its own breath. Same man, future certainty.","start":23,"end":30,"mix":"recorder","stem":"MER_wreckage_DAD_order_en","revision":"c1b967dba67f0432"},{"chapter":"wreckage","id":"MER_wreckage_DAD_impossible","actor":"Dad","role":"Father","text":"I haven't recorded that yet.","previous":"Leave the ship. Take the suit. Follow the light.","location":"Dad calling over the Meridian link","direction":"Speak to yourself. The contradiction only just lands.","start":31,"end":36.5,"mix":"room","stem":"MER_wreckage_DAD_impossible_en","revision":"6e9fafdb0e87ced3"},{"chapter":"wreckage","id":"MER_wreckage_DAD_hull","actor":"Dad","role":"Father","text":"There it is. Right under the hull.","previous":"I haven't recorded that yet.","location":"Dad calling over the Meridian link","direction":"Catch movement. Your attention leaves the recorder.","start":37,"end":43,"mix":"room","stem":"MER_wreckage_DAD_hull_en","revision":"f23810bfb80adcd9"},{"chapter":"wreckage","id":"MER_log_T20","actor":"Dad","role":"Father","text":"I erased tomorrow's message. It's back on the tape.","previous":"There it is. Right under the hull.","location":"Ship log to child, tier 20","direction":"Describe one impossible observation. Stay practical.","start":0,"end":8,"mix":"radio","stem":"MER_log_T20_en","revision":"fb430d679f6c4b55"},{"chapter":"wreckage","id":"MER_log_T22","actor":"Dad","role":"Father","text":"My lamp died an hour ago. I can still see my hands.","previous":"I erased tomorrow's message. It's back on the tape.","location":"Ship log to child, tier 22","direction":"Describe one impossible observation. Stay practical.","start":0,"end":8,"mix":"radio","stem":"MER_log_T22_en","revision":"abcd74d01a26f670"},{"chapter":"wreckage","id":"MER_log_T25","actor":"Dad","role":"Father","text":"A ring of light. It follows my breathing. When I hold my breath, it stops.","previous":"My lamp died an hour ago. I can still see my hands.","location":"Ship log to child, tier 25","direction":"Describe one impossible observation. Stay practical.","start":0,"end":8,"mix":"radio","stem":"MER_log_T25_en","revision":"040f459143387e93"},{"chapter":"wreckage","id":"MER_log_T27","actor":"Dad","role":"Father","text":"There's a handprint on the other side of the light. It fits my glove.","previous":"A ring of light. It follows my breathing. When I hold my breath, it stops.","location":"Ship log to child, tier 27","direction":"Describe one impossible observation. Stay practical.","start":0,"end":8,"mix":"radio","stem":"MER_log_T27_en","revision":"4003e3f6ee9b506d"},{"chapter":"beyond_science","id":"MER_radio_beyond_science","actor":"Dad","role":"Father","text":"Something just lit up beneath me. When I shut off my lamp... it kept my shadow.","previous":"There's a handprint on the other side of the light. It fits my glove.","location":"Dad to the receiver aboard ship","direction":"Reach one person across the water. Keep the clue clear.","start":0,"end":9.6,"mix":"radio","stem":"MER_radio_beyond_science_en","revision":"b754745b7bd758a7"},{"chapter":"beyond_science","id":"MER_beyond_science_DAD_ring","actor":"Dad","role":"Father","text":"Someone built this ring.","previous":"Something just lit up beneath me. When I shut off my lamp... it kept my shadow.","location":"Dad calling over the Meridian link","direction":"You've been staring at it for a while before you admit this.","start":2,"end":8,"mix":"room","stem":"MER_beyond_science_DAD_ring_en","revision":"1bbc4c37498cb51c"},{"chapter":"beyond_science","id":"MER_beyond_science_DAD_glass","actor":"Dad","role":"Father","text":"I tapped the glass. Two short, one long.","previous":"Someone built this ring.","location":"Dad calling over the Meridian link","direction":"Repeat the rhythm accurately. Leave real space for the knocks.","start":9,"end":15,"mix":"room","stem":"MER_beyond_science_DAD_glass_en","revision":"e7218087e01b5d20"},{"chapter":"beyond_science","id":"MER_beyond_science_DAD_door","actor":"Dad","role":"Father","text":"The same way I used to knock on your door.","previous":"I tapped the glass. Two short, one long.","location":"Dad calling over the Meridian link","direction":"A familiar hallway briefly replaces the ocean in your head.","start":15,"end":20,"mix":"room","stem":"MER_beyond_science_DAD_door_en","revision":"62efb8f0a68a47af"},{"chapter":"beyond_science","id":"MER_beyond_science_SON_knock","actor":"Son","role":"Son","text":"That's Dad.","previous":"The same way I used to knock on your door.","location":"Child to Dad, remembered","direction":"Memory. Recognize the knock before daring to whisper.","start":20.3,"end":22,"mix":"room","stem":"MER_beyond_science_SON_knock_en","revision":"15eb99f2a59b3187"},{"chapter":"beyond_science","id":"MER_beyond_science_DAD_heartbeat","actor":"Dad","role":"Father","text":"A second heartbeat came through my glove.","previous":"That's Dad.","location":"Dad calling over the Meridian link","direction":"Feel it through your fingertips. Go still.","start":23,"end":30,"mix":"room","stem":"MER_beyond_science_DAD_heartbeat_en","revision":"167ab5ed3f495a46","gamePCM":"676aeee6ea2b3c81b5a9bc83cb2da585d6ef98f908c4efeaabe777dc34ad4880","gameSource":"Generated"},{"chapter":"beyond_science","id":"MER_beyond_science_DAD_relay","actor":"Dad","role":"Father","text":"Try our knock at the relay. I'll know it's you.","previous":"A second heartbeat came through my glove.","location":"Dad calling over the Meridian link","direction":"Give him a private way to reach you. Quiet hope, clear clue.","start":31,"end":38,"mix":"room","stem":"MER_beyond_science_DAD_relay_en","revision":"8a79e336094c3aa8","gamePCM":"92979be8da82b636f174a68a1891d3f97d7bf0350550fc57b4c211b023a63236","gameSource":"Generated"},{"chapter":"beyond_science","id":"MER_log_T29","actor":"Dad","role":"Father","text":"The ring carried the sound of a door closing. Our kitchen door.","previous":"Try our knock at the relay. I'll know it's you.","location":"Ship log to child, tier 29","direction":"Describe one impossible observation. Stay practical.","start":0,"end":8,"mix":"radio","stem":"MER_log_T29_en","revision":"209f3c814f7b9f61","gamePCM":"4fd266476626f3d31e53e966f65be693e23aac2d6237541a59c611c134e76044","gameSource":"Generated"},{"chapter":"beyond_science","id":"MER_log_T31","actor":"Dad","role":"Father","text":"The relay takes sound. Try our old knock. Two short, one long.","previous":"The ring carried the sound of a door closing. Our kitchen door.","location":"Ship log to child, tier 31","direction":"Speak to your child. Keep the admission very small.","start":0,"end":8,"mix":"radio","stem":"MER_log_T31_en","revision":"6dacfd2f4f4fe513","gamePCM":"3bd395cc31da5b785ef01e56d61d59eae48f6759bb012d0c8e040457e71888f4","gameSource":"Generated"},{"chapter":"beyond_science","id":"MER_log_T33","actor":"Dad","role":"Father","text":"I can hear footsteps on the stairs. I'm going to try the knock again.","previous":"The relay takes sound. Try our old knock. Two short, one long.","location":"Ship log to child, tier 33","direction":"Speak to your child. Keep the admission very small.","start":0,"end":8,"mix":"radio","stem":"MER_log_T33_en","revision":"dd4d57e085dd3256","gamePCM":"eec9dd4b239dedf98e5f36ba908353093aaedf39f9f449bdcbae58e9ccb90b3d","gameSource":"Generated"},{"chapter":"truth","id":"MER_radio_truth","actor":"Dad","role":"Father","text":"If you can hear this, send a pulse through the relay. I'll be listening.","previous":"I can hear footsteps on the stairs. I'm going to try the knock again.","location":"Dad to the receiver aboard ship","direction":"Reach one person across the water. Keep the clue clear.","start":0,"end":9.6,"mix":"radio","stem":"MER_radio_truth_en","revision":"2e34f607160aa014","gamePCM":"dd7cb7a1b392bbb8126e33b440388176ee7d4209acfb07ae7933bea23558a1ac","gameSource":"Generated"},{"chapter":"truth","id":"MER_truth_DAD_knock","actor":"Dad","role":"Father","text":"Hello? I heard our knock through the wall.","previous":"If you can hear this, send a pulse through the relay. I'll be listening.","location":"Dad calling over the Meridian link","direction":"You almost missed it. Wait for the wall to answer.","start":2,"end":9,"mix":"room","stem":"MER_truth_DAD_knock_en","revision":"2373334c7ca97230"},{"chapter":"truth","id":"MER_truth_DAD_air","actor":"Dad","role":"Father","text":"There's air in here. I've been living in the chamber.","previous":"Hello? I heard our knock through the wall.","location":"Dad calling over the Meridian link","direction":"Show wonder at the ordinary fact that you can breathe.","start":9,"end":17,"mix":"room","stem":"MER_truth_DAD_air_en","revision":"a829f66366a3c60f"},{"chapter":"truth","id":"MER_truth_DAD_transmitter","actor":"Dad","role":"Father","text":"Wait. That's our old transmitter. Kiddo?","previous":"There's air in here. I've been living in the chamber.","location":"Dad calling over the Meridian link","direction":"The transmitter, then a moment of recognition. ‘Kiddo?’ is fragile.","start":18,"end":22.3,"mix":"room","stem":"MER_truth_DAD_transmitter_en","revision":"d006882836988c02"},{"chapter":"truth","id":"MER_truth_SON_radio","actor":"Son","role":"Son","text":"Dad? Can you hear me?","previous":"Wait. That's our old transmitter. Kiddo?","location":"Child to Dad, remembered","direction":"Private memory. Test a dead receiver. Leave room for no answer.","start":22.7,"end":25,"mix":"room","stem":"MER_truth_SON_radio_en","revision":"026d0211adbf5edc"},{"chapter":"truth","id":"MER_truth_DAD_nights","actor":"Dad","role":"Father","text":"I've been listening for you every night.","previous":"Dad? Can you hear me?","location":"Dad calling over the Meridian link","direction":"An admission of how long the nights have been.","start":26,"end":33,"mix":"room","stem":"MER_truth_DAD_nights_en","revision":"f9ad14f9eb2f3bf3"},{"chapter":"truth","id":"MER_truth_DAD_hatch","actor":"Dad","role":"Father","text":"I can't get the hatch open from this side.","previous":"I've been listening for you every night.","location":"Dad calling over the Meridian link","direction":"Describe the physical obstacle. You're trying not to panic him.","start":33,"end":40,"mix":"room","stem":"MER_truth_DAD_hatch_en","revision":"3863b1e98d706779"},{"chapter":"truth","id":"MER_log_T36","actor":"Dad","role":"Father","text":"I've tied your practice knot to the inside handle. I wish I could see you again.","previous":"I can't get the hatch open from this side.","location":"Ship log to child, tier 36","direction":"Speak to your child. Keep the admission very small.","start":0,"end":8,"mix":"radio","stem":"MER_log_T36_en","revision":"8c14c540c1ffdef1"},{"chapter":"finale","id":"MER_radio_finale","actor":"Dad","role":"Father","text":"Kiddo? That's your light, isn't it? I'm right here. Open the hatch.","previous":"I've tied your practice knot to the inside handle. I wish I could see you again.","location":"Dad to the receiver aboard ship","direction":"Reach one person across the water. Keep the clue clear.","start":0,"end":9.6,"mix":"radio","stem":"MER_radio_finale_en","revision":"4b8dfbd25bef7cc6","gamePCM":"c35c82adacec2ed9a640e1aae9762601b26fe79292a5b87e20b526f0ac0bb9f4","gameSource":"Generated"},{"chapter":"finale","id":"MER_finale_DAD_lock","actor":"Dad","role":"Father","text":"I heard the lock turn.","previous":"Kiddo? That's your light, isn't it? I'm right here. Open the hatch.","location":"Father in the chamber to his child","direction":"Stop working. Your head turns toward the latch.","start":2,"end":8,"mix":"room","stem":"MER_finale_DAD_lock_en","revision":"7e4dba5893211dd0"},{"chapter":"finale","id":"MER_finale_DAD_please","actor":"Dad","role":"Father","text":"Please let it be you.","previous":"I heard the lock turn.","location":"Father in the chamber to his child","direction":"Keep it private, almost under your breath.","start":9,"end":15,"mix":"room","stem":"MER_finale_DAD_please_en","revision":"34a5fb15e1b2629b"},{"chapter":"finale","id":"MER_finale_DAD_light","actor":"Dad","role":"Father","text":"I can see your light.","previous":"Please let it be you.","location":"Father in the chamber to his child","direction":"Relief held back until you know who's holding it.","start":16,"end":22,"mix":"room","stem":"MER_finale_DAD_light_en","revision":"1c1046f19bcba9ab"},{"chapter":"finale","id":"MER_finale_DAD_found","actor":"Dad","role":"Father","text":"It's you.","previous":"I can see your light.","location":"Father in the chamber to his child","direction":"No performance flourish. Let the breath come out.","start":23,"end":28,"mix":"room","stem":"MER_finale_DAD_found_en","revision":"06a7a131b692ee02"},{"chapter":"finale","id":"MER_finale_DAD_knot","actor":"Dad","role":"Father","text":"You still tie that knot backwards? Good. That's how I knew it was you.","previous":"It's you.","location":"Father in the chamber to his child","direction":"Use the old joke to help both of you stay composed. Leave a listening beat.","start":30,"end":37.1,"mix":"room","stem":"MER_finale_DAD_knot_en","revision":"35dc35fd68a7aa17","gamePCM":"ba5374b81a2b9eb2c1961768f49cce06e197ddca66de96e990c4a8bf96b32415","gameSource":"Generated"},{"chapter":"finale","id":"MER_finale_SON_knot","actor":"Son","role":"Son","text":"You said it was fine.","previous":"You still tie that knot backwards? Good. That's how I knew it was you.","location":"Child to Dad, remembered","direction":"Memory. Pretend to be offended, fighting a grin.","start":37.4,"end":40,"mix":"room","stem":"MER_finale_SON_knot_en","revision":"2a880c20a619bda0"},{"chapter":"finale","id":"MER_finale_DAD_again","actor":"Dad","role":"Father","text":"I thought I'd never see you again.","previous":"You said it was fine.","location":"Father in the chamber to his child","direction":"Let the fear finally escape, then catch yourself.","start":41,"end":49,"mix":"room","stem":"MER_finale_DAD_again_en","revision":"0b6afead46619f5f"},{"chapter":"finale","id":"MER_finale_DAD_sorry","actor":"Dad","role":"Father","text":"I'm sorry I kept you waiting.","previous":"I thought I'd never see you again.","location":"Father in the chamber to his child","direction":"A direct apology. No excuses. Leave room for an answer that never comes.","start":50,"end":57,"mix":"room","stem":"MER_finale_DAD_sorry_en","revision":"c8e382d7aa9ac35f"},{"chapter":"finale","id":"MER_finale_DAD_proud","actor":"Dad","role":"Father","text":"Look how far you've come. I'm proud of you.","previous":"I'm sorry I kept you waiting.","location":"Father in the chamber to his child","direction":"Look at your child and say it to him specifically. No grand speech.","start":58,"end":66,"mix":"room","stem":"MER_finale_DAD_proud_en","revision":"0b81778a4dfcedd6"},{"chapter":"finale","id":"MER_finale_DAD_bottom","actor":"Dad","role":"Father","text":"I was looking for the bottom of our ocean.","previous":"Look how far you've come. I'm proud of you.","location":"Father in the chamber to his child","direction":"The voice of a man who remembers how this began.","start":68,"end":75,"mix":"room","stem":"MER_finale_DAD_bottom_en","revision":"355dfb32e7903792"},{"chapter":"finale","id":"MER_finale_DAD_reef","actor":"Dad","role":"Father","text":"Look through the ring. See that reef?","previous":"I was looking for the bottom of our ocean.","location":"Father in the chamber to his child","direction":"Point to something beautiful you can share without needing to explain it.","start":76,"end":84,"mix":"room","stem":"MER_finale_DAD_reef_en","revision":"d33b9e1c6b7acc97"},{"chapter":"finale","id":"MER_finale_DAD_passage","actor":"Dad","role":"Father","text":"Every passage opens into another sea.","previous":"Look through the ring. See that reef?","location":"Father in the chamber to his child","direction":"Use genuine curiosity. The discovery has made you feel smaller.","start":86,"end":94,"mix":"room","stem":"MER_finale_DAD_passage_en","revision":"468b78ead84bf0ba"},{"chapter":"finale","id":"MER_finale_DAD_wait","actor":"Dad","role":"Father","text":"The rest can wait.","previous":"Every passage opens into another sea.","location":"Father in the chamber to his child","direction":"Choose the child over another discovery.","start":96,"end":101,"mix":"room","stem":"MER_finale_DAD_wait_en","revision":"9d249aa0aa08bf8b"},{"chapter":"finale","id":"MER_finale_DAD_home","actor":"Dad","role":"Father","text":"Let's go home together.","previous":"The rest can wait.","location":"Father in the chamber to his child","direction":"Simple and settled, with no sales pitch for another adventure.","start":101,"end":107,"mix":"room","stem":"MER_finale_DAD_home_en","revision":"e94da3cf086b6190"},{"chapter":"finale","id":"MER_finale_DAD_dive","actor":"Dad","role":"Father","text":"Then... one more dive?","previous":"Let's go home together.","location":"Father in the chamber to his child","direction":"Let the question slip out as an old habit. A tiny smile, then wait.","start":107,"end":110.4,"mix":"room","stem":"MER_finale_DAD_dive_en","revision":"bdd60fdf5f431dc7"},{"chapter":"finale","id":"MER_finale_SON_one","actor":"Son","role":"Son","text":"Just one.","previous":"Then... one more dive?","location":"Child to Dad, remembered","direction":"A tiny promise, smiling. Let the last card stay quiet.","start":110.6,"end":112,"mix":"room","stem":"MER_finale_SON_one_en","revision":"e60d22309f732443"},{"chapter":"regatta","id":"MER_regatta_SON_red","actor":"Son","role":"Son","text":"The red one's yours.","previous":"Just one.","location":"Childhood memory at the pond. Dad and his son sit shoulder to shoulder","direction":"A little out of breath from running down the bank. A gift made in secret.","start":1.6,"end":4.3,"mix":"room","stem":"MER_regatta_SON_red_en","revision":"b9060aeac59edcc2"},{"chapter":"regatta","id":"MER_regatta_DAD_race","actor":"Dad","role":"Father","text":"Hang on. You gave me the slow one.","previous":"The red one's yours.","location":"Childhood memory at the pond. Dad and his son sit shoulder to shoulder","direction":"Play at being cheated. Catch the laugh before the last word.","start":5.0,"end":8.2,"mix":"room","stem":"MER_regatta_DAD_race_en","revision":"a28df8df288d9e7d","gamePCM":"a340aa86b681d0102ead7a592204783ad5ced3132e378d96b165c8d1080fb62c","gameSource":"Generated"},{"chapter":"regatta","id":"MER_regatta_SON_stops","actor":"Son","role":"Son","text":"It stops when it gets to the edge.","previous":"Hang on. You gave me the slow one.","location":"Childhood memory at the pond. Dad and his son sit shoulder to shoulder","direction":"Insist on the distinction. Explain the mechanism to Dad with real pride.","start":8.6,"end":12.2,"mix":"room","stem":"MER_regatta_SON_stops_en","revision":"c88f0596de31987a"},{"chapter":"regatta","id":"MER_regatta_DAD_wait","actor":"Dad","role":"Father","text":"What's it waiting for?","previous":"It stops when it gets to the edge.","location":"Childhood memory at the pond. Dad and his son sit shoulder to shoulder","direction":"Drop the joke halfway through. Watch the tiny boat slow down.","start":13.2,"end":15.7,"mix":"room","stem":"MER_regatta_DAD_wait_en","revision":"f9beaa8ed69d197e","gamePCM":"20302a89ff8afd5200f4b5d1173c61edb4b0cac0b8d1f929a7a2462568af31a2","gameSource":"Generated"},{"chapter":"regatta","id":"MER_regatta_SON_me","actor":"Son","role":"Son","text":"Me.","previous":"What's it waiting for?","location":"Childhood memory at the pond. Dad and his son sit shoulder to shoulder","direction":"Completely certain. One small answer. Leave the rest of the space empty.","start":17.1,"end":19.4,"mix":"room","stem":"MER_regatta_SON_me_en","revision":"3582ae04d6cc4507"},{"chapter":"regatta","id":"MER_regatta_DAD_both","actor":"Dad","role":"Father","text":"All right. Both of us, then.","previous":"Me.","location":"Childhood memory at the pond. Dad and his son sit shoulder to shoulder","direction":"Watch the second boat arrive before you answer. Keep it close and ordinary.","start":23.1,"end":27.7,"mix":"room","stem":"MER_regatta_DAD_both_en","revision":"126b2694ee02f9ed","gamePCM":"0f9cba52bdd546906af64583745731cad15294b855c7cd8fb67cc5eb843667a7","gameSource":"Generated"}]</script>
+<script>
+'use strict';
+
+const $=id=>document.getElementById(id);
+const cues=JSON.parse($('script').textContent);
+const stems=new Map(cues.map(c=>[c.stem,c]));
+const excluded=new Set(cues.map(c=>c.gamePCM).filter(Boolean));
+const clips=new Map(), choices=new Map(), pickups=new Map();
+const title=id=>id.split('_').map(s=>s[0].toUpperCase()+s.slice(1)).join(' ');
+const windowSec=c=>Math.round((c.end-c.start)*1000)/1000;
+const tc=s=>{
+  const ms=Math.round(1000*Math.abs(s));
+  return (s<0?'−':'')+String(Math.floor(ms/60000)).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0');
+};
+function node(tag,text,cls) {
+  const n=document.createElement(tag);
+  if(text!=null)n.textContent=text;
+  if(cls)n.className=cls;
+  return n;
+}
+for(const ch of new Set(cues.map(c=>c.chapter)))$('chapters').add(new Option(title(ch),ch));
+let current=cues[0],filtered=cues,run=0,anim=0,source=null,ctx,loading=false;
+const log=text=>$('status').textContent=text;
+const takes=c=>Array.from(clips.get(c.id)?.values()||[]).sort((a,b)=>a.name.localeCompare(b.name));
+const privateTakes=c=>takes(c).filter(a=>a.name!=='preview' && !excluded.has(a.pcm));
+const chosen=c=>choices.get(c.id);
+const ready=c=>{
+  const s=chosen(c);
+  return !!(s?.rights && s.listened && s.heard && s.valid && !pickups.has(c.id) && privateTakes(c).includes(s.clip));
+};
+function matches(c) {
+  const q=$('search').value.trim().toLowerCase();
+  if($('actor').value && c.actor!==$('actor').value || $('chapters').value && c.chapter!==$('chapters').value)return false;
+  if(q && !(c.text+' '+c.id+' '+c.role).toLowerCase().includes(q))return false;
+  switch($('filter').value){
+    case 'missing': return !privateTakes(c).length;
+    case 'waiting': return !!privateTakes(c).length && !ready(c);
+    case 'ready': return ready(c);
+    case 'preview': return clips.get(c.id)?.has('preview');
+    case 'pickup': return pickups.has(c.id);
+    case 'logs': return c.id.startsWith('MER_log_');
+    case 'calls': return c.id.startsWith('MER_radio_');
+    default: return true;
+  }
+}
+function list() {
+  filtered=cues.filter(matches);
+  const idx=filtered.indexOf(current);
+  $('filtered').textContent=filtered.length+' of '+cues.length+' lines';
+  const signed=cues.filter(ready).length;
+  $('stats').textContent=signed+' approved';
+  $('export').disabled=!signed || loading;
+  $('count').textContent=(idx<0?'—':idx+1)+' / '+filtered.length;
+  $('back').disabled=idx<=0;
+  $('next').disabled=!filtered.length || idx===filtered.length-1;
+  $('list').replaceChildren();
+  for(const c of filtered){
+    const b=node('button');
+    const state=pickups.has(c.id)?'Pickup':ready(c)?'✓ Signed':privateTakes(c).length?privateTakes(c).length+' dry':clips.has(c.id)?'Preview':title(c.chapter);
+    b.append(node('small',String(cues.indexOf(c)+1).padStart(2,'0')+'   ·   '+c.actor+'   ·   '+state),node('span',c.text));
+    b.setAttribute('aria-current',String(c===current));
+    b.onclick=()=>show(c);
+    $('list').append(b);
+  }
+  if(!filtered.length)$('list').append(node('p','No matches. Clear a filter to find more lines.','small'));
+}
+function approvals(fill=true){
+  const s=chosen(current);
+  $('approval').hidden=!s;
+  if(!s)return;
+  $('selected').textContent='Selected · '+s.clip.name;
+  if(fill)$('offset').value=s.delay;
+  const room=windowSec(current)-s.delay-s.clip.seconds;
+  $('limit').textContent=s.valid?'Ends at '+tc(current.start+s.delay+s.clip.seconds)+' · '+room.toFixed(3)+' s to spare':'Use a nonnegative delay with up to three decimals that fits the window.';
+  $('rights').checked=s.rights;
+  $('listened').checked=s.listened;
+  const retake=pickups.has(current.id);
+  $('rights').disabled=loading || !s.valid || retake;
+  $('listened').disabled=loading || !s.valid || !s.heard || retake;
+  $('hint').textContent=retake?'A pickup is pending. Set it to None when the line is ready for review.':ready(current)?'Included in this handoff.':s.heard?'Check clearance and listening approval separately.':'Play the selected take to its end with Hear before signing off.';
+}
+function envelope(clip,active){
+  // Each row spans the whole edit window. Relative timing stays comparable.
+  const canvas=node('canvas'),width=768,height=68;
+  canvas.width=width;canvas.height=height;
+  canvas.setAttribute('aria-label','Level across the edit window');
+  const pen=canvas.getContext('2d');
+  const scale=width/(windowSec(current)*48000);
+  const delay=active && chosen(current).valid?chosen(current).delay:0;
+  pen.fillStyle='#bbc9c4';pen.fillRect(0,height/2,width,1);
+  pen.fillStyle=active?'#087360':'#3b7079';
+  if(!clip.peaks){
+    const peaks=clip.peaks=new Float32Array(width);
+    for(let n=0;n<clip.samples.length;n++){
+      const column=Math.min(width-1,Math.floor(n*scale));
+      peaks[column]=Math.max(peaks[column],Math.abs(clip.samples[n]));
+    }
+  }
+  for(let i=0;i<width;i++){
+    const h=32*Math.sqrt(clip.peaks[i]);
+    if(h>0)pen.fillRect(i+Math.round(delay*48000*scale),34-h,1,2*h);
+  }
+  return canvas;
+}
+function drawTakes(){
+  const box=$('takes');
+  box.replaceChildren();
+  const arr=takes(current);
+  if(!arr.length)box.append(node('p','No files loaded for this line.','small muted'));
+  for(const a of arr){
+    const active=chosen(current)?.clip===a;
+    const preview=a.name==='preview'||excluded.has(a.pcm);
+    const row=node('div',null,active?'selected':'');
+    const name=node('div',null,'main');
+    name.append(node('strong',a.name==='preview'?(a.pcm===current.gamePCM?current.gameSource+' preview':'Game preview'):a.name),node('small',a.meter));
+    name.append(envelope(a,active));
+    const play=node('button','Hear');
+    play.onclick=()=>audition(a);
+    row.append(name,play);
+    if(preview)row.append(node('span','Audition only','small'));
+    else {
+      const pick=node('button',active?'Deselect':'Select');
+      pick.onclick=()=>{
+        stop();
+        if(active)choices.delete(current.id);
+        else choices.set(current.id,{clip:a,delay:0,valid:true,rights:false,listened:false,heard:false});
+        drawTakes();list();
+        log(active?'Selection removed.':'Selected '+a.name+'. Listen and confirm before exporting.');
+      };
+      row.append(pick);
+    }
+    box.append(row);
+  }
+  approvals();
+}
+function show(c){
+  if(c!==current && window.innerWidth>720)window.scrollTo(0,0);
+  stop();current=c;
+  const i=cues.indexOf(c);
+  $('actorText').textContent=c.actor+(c.role==='Recorder' || c.role==='Meridian'?'   /   '+c.role:'');
+  $('chapter').textContent=title(c.chapter)+'   /   '+(c.id.startsWith('MER_log_')?'Ship log':c.id.startsWith('MER_radio_')?'Radio call':'Scene');
+  $('prevLine').textContent=i===0?'Opening line':'After '+cues[i-1].role+'   ·   “'+c.previous+'”';
+  $('words').textContent=c.text;
+  $('direction').textContent=c.direction;
+  $('where').textContent=c.location;
+  $('window').textContent=tc(c.start)+' – '+tc(c.end)+'   ·   '+windowSec(c).toFixed(2)+' s';
+  $('time').textContent=tc(c.start);$('bar').value=0;
+  $('mix').textContent=c.mix+'   ·   Dry audition';
+  $('filename').textContent=c.stem+'_take01.wav';
+  $('pickup').value=pickups.get(c.id)||'';
+  log('Read in silence or load local takes. No microphone or upload.');
+  $('partner').disabled=!i;
+  drawTakes();list();
+  const selected=$('list').querySelector('[aria-current=true]');
+  if(selected){
+    const r=selected.getBoundingClientRect(),p=$('list').getBoundingClientRect();
+    if(r.bottom>p.bottom || r.top<p.top)$('list').scrollTop+=r.top-p.top;
+  }
+}
+function move(delta){
+  const c=filtered[filtered.indexOf(current)+delta];
+  if(c)show(c);
+  return !!c;
+}
+for(const id of ['actor','filter','chapters','search'])$(id).oninput=()=>{
+  const result=cues.filter(matches);
+  show(result.includes(current)?current:result[0]||current);
+  if(!result.length) log('No matches. The last line remains on the desk.');
+};
+$('back').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+$('offset').oninput=()=>{
+  stop();
+  const s=chosen(current);
+  if(!s)return;
+  const value=$('offset').value;
+  s.delay=Number(value);
+  s.valid=/^(\d+|\d*\.\d{1,3})$/.test(value) && s.delay+s.clip.seconds<=windowSec(current)+1e-9;
+  s.rights=s.listened=s.heard=false;
+  const wave=$('takes').querySelector('.selected canvas');
+  if(wave)wave.replaceWith(envelope(s.clip,true));
+  approvals(false);list();log('Delay changed. Listen and sign off again.');
+};
+for(const id of ['rights','listened'])$(id).onchange=()=>{
+  const s=chosen(current);
+  if(!s || !s.valid || id==='listened' && !s.heard || loading)return;
+  s[id]=$(id).checked;
+  approvals(false);list();
+};
+function stop(){
+  ++run;cancelAnimationFrame(anim);anim=0;
+  if(source){source.onended=null;source.stop();source.disconnect();source=null}
+  $('stop').disabled=true;$('play').textContent='▶ Rehearse';$('phase').textContent='';
+}
+$('stop').onclick=stop;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+window.addEventListener('pagehide',stop);
+async function startAudio(){
+  ctx??=new AudioContext({sampleRate:48000});
+  if(ctx.state!=='running')await ctx.resume();
+}
+function output(a,at){
+  const b=ctx.createBuffer(1,a.samples.length,48000);
+  b.copyToChannel(a.samples,0);
+  const snd=ctx.createBufferSource();snd.buffer=b;snd.connect(ctx.destination);snd.start(at);
+  return snd;
+}
+function animate(progress,total,label,code){
+  $('bar').value=Math.max(0,Math.min(progress/total,1));
+  $('time').textContent=tc(code);$('phase').textContent=label;
+}
+async function audition(a){
+  stop();const token=run;
+  const selection=chosen(current),isSelected=selection?.clip===a;
+  const delay=isSelected && selection.valid?selection.delay:0;
+  try{
+    await startAudio();if(run!==token)return;
+    const origin=ctx.currentTime+.03;
+    $('stop').disabled=false;
+    source=output(a,origin+delay);
+    source.onended=()=>{
+      if(run!==token)return;
+      if(isSelected && selection===chosen(current) && selection.valid && !document.hidden){
+        selection.heard=true;approvals(false);
+      }
+      source.disconnect();source=null;stop();
+      $('time').textContent=tc(current.start+delay+a.seconds);
+      log('Playback finished · '+a.name+'. No automatic sign-off.');
+    };
+    function tick(){
+      if(run!==token)return;
+      const t=ctx.currentTime-origin;
+      animate(t,windowSec(current),'Listening · '+a.name,current.start+t);
+      anim=requestAnimationFrame(tick);
+    }
+    tick();
+  }catch{stop();log('Playback failed. Check local audio output and try again.')}
+}
+function rehearsalClip(c){
+  const s=chosen(c);
+  if(s?.valid)return {clip:s.clip,delay:s.delay};
+  return {clip:clips.get(c.id)?.get('preview'),delay:0};
+}
+async function rehearse(){
+  stop();const token=run;
+  const before=cues[cues.indexOf(current)-1];
+  const lines=$('partner').checked && before?[before,current]:[current];
+  const lead=$('lead').checked?2:0;
+  const play=lines.map(rehearsalClip);
+  const audio=play.some(s=>s.clip);
+  try{
+    if(audio)await startAudio();
+    if(token!==run)return;
+    $('stop').disabled=false;$('play').textContent='↻ Restart';
+    const clock=()=>audio?ctx.currentTime:performance.now()/1000;
+    let start=clock()+lead,index=0,started=false;
+    function tick(){
+      if(token!==run)return;
+      const c=lines[index],s=play[index],duration=windowSec(c);
+      const elapsed=clock()-start;
+      if(elapsed>=duration){
+        if(source){source.stop();source.disconnect();source=null}
+        if(++index<lines.length){started=false;start=clock();tick();return}
+        stop();$('time').textContent=tc(current.end);$('bar').value=1;
+        if($('follow').checked && move(1))rehearse();
+        return;
+      }
+      if(s.clip && !started){source=output(s.clip,start+s.delay);started=true}
+      const label=elapsed<0?'Lead-in':c===before?c.actor+' · '+c.text:c.actor+' · '+(s.clip?.name||'Read aloud');
+      animate(elapsed,duration,label,elapsed<0?elapsed:c.start+elapsed);
+      anim=requestAnimationFrame(tick);
+    }
+    tick();
+  }catch{stop();log('Audio unavailable. Check the output device.')}
+}
+$('play').onclick=rehearse;
+document.addEventListener('keydown',e=>{
+  if($('review').open || e.target.matches('input,select,summary') || e.altKey || e.ctrlKey || e.metaKey || e.repeat)return;
+  if(e.key==='ArrowRight')move(1);
+  else if(e.key==='ArrowLeft')move(-1);
+  else if(e.code==='Space' && !e.target.matches('button'))anim?stop():rehearse();
+  else return;
+  e.preventDefault();
+});
+
+// Parse PCM directly to keep cue timing independent of the device's sample rate.
+// Only deinterleaved samples, cue numbers and fingerprints live in this tab.
+async function sha(buffer){
+  const digest=await crypto.subtle.digest('SHA-256',buffer);
+  return Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+}
+function ensure(valid,msg){if(!valid)throw new Error(msg)}
+async function inspect(f,c,name){
+  ensure(f.size>=44 && f.size<=16777216,'Check WAV size and header');
+  const b=await f.arrayBuffer(),v=new DataView(b);
+  const u16=n=>v.getUint16(n,true),u32=n=>v.getUint32(n,true);
+  const tag=n=>String.fromCharCode(...new Uint8Array(b,n,4));
+  ensure(tag(0)==='RIFF' && tag(8)==='WAVE' && u32(4)+8===b.byteLength,'Invalid RIFF length or WAV header');
+  let fmt=0,start=0,size=0;
+  for(let n=12;n+8<=b.byteLength;){
+    const id=tag(n),length=u32(n+4),at=n+8;
+    ensure(at+length<=b.byteLength,'Truncated audio');
+    if(id==='fmt '){
+      ensure(!fmt && length>=16,'Invalid format chunk');
+      fmt=at;
+      const ext=u16(fmt)===65534 && length>=40 && u16(fmt+16)>=22 && u32(fmt+24)===1;
+      ensure(u16(fmt)===1 || ext,'Export integer PCM');
+    }
+    if(id==='data'){ensure(!start && fmt,'Ambiguous audio chunks');start=at;size=length}
+    n=at+length+(length%2);
+  }
+  ensure(fmt && start && u16(fmt+2)===1 && u32(fmt+4)===48000,'Use mono 48 kHz PCM');
+  const width=u16(fmt+14)/8;
+  ensure((width===3 || name==='preview' && width===2) && u16(fmt+12)===width && size%width===0,'Use 24-bit PCM for dry takes');
+  const count=size/width,seconds=count/48000;
+  ensure(seconds>.1 && seconds<=windowSec(c),'Length '+seconds.toFixed(3)+' s does not fit '+windowSec(c)+' s');
+  ensure(crypto.subtle,'Open directly in a current desktop browser');
+  const samples=new Float32Array(count);
+  let peak=0,total=0,energy=0,block=0,signal=0,edge=0;
+  for(let i=0,k=start;i<count;i++,k+=width){
+    const value=width===3?((u16(k)|v.getUint8(k+2)<<16)<<8>>8)/8388608:v.getInt16(k,true)/32768;
+    samples[i]=value;peak=Math.max(peak,Math.abs(value));total+=value;energy+=value*value;block+=value*value;
+    if(i<48 || i>=count-48)edge=Math.max(edge,Math.abs(value));
+    if(i%1200===1199 || i===count-1){
+      signal=Math.max(signal,Math.sqrt(block/(i%1200+1)));block=0;
+    }
+  }
+  ensure(peak<.999,'Clipping detected');
+  ensure(Math.round(Math.max(0,signal-.004)*7000)>=25,'No usable signal');
+  const db=x=>20*Math.log10(Math.max(x,1e-6));
+  let meter=seconds.toFixed(3)+' s · '+db(peak).toFixed(1)+' dBFS peak · '+db(Math.sqrt(energy/count)).toFixed(1)+' dBFS RMS';
+  if(db(peak)>-1)meter+=' · Check headroom';
+  if(db(edge)>-36)meter+=' · Check cut edges';
+  if(Math.abs(total/count)>.005)meter+=' · DC offset';
+  return {name,seconds,samples,meter,hash:await sha(b),pcm:await sha(b.slice(start,start+size))};
+}
+$('load').onclick=()=>$('files').click();
+$('files').onchange=()=>{
+  const files=[...$('files').files];$('files').value='';
+  loadFiles(files);
+};
+window.addEventListener('dragover',event=>event.preventDefault());
+window.addEventListener('drop',event=>{
+  event.preventDefault();
+  if(event.dataTransfer?.files.length)loadFiles([...event.dataTransfer.files]);
+});
+async function loadFiles(files){
+  if(loading || $('review').open || !files.length)return;
+  stop();loading=true;
+  $('load').disabled=true;$('export').disabled=true;
+  let accepted=0,unknown=0;
+  const failures=[],seen=new Set();
+  for(const f of files){
+    const m=/^(MER_\w+_en)(?:_(take[0-9]{2}))?\.wav$/.exec(f.name);
+    const c=m && stems.get(m[1]);
+    if(!c){unknown++;continue}
+    const name=m[2]||'preview';
+    if(!clips.has(c.id))clips.set(c.id,new Map());
+    const group=clips.get(c.id);
+    // Even a rejected replacement revokes the old decision.
+    if(chosen(c)?.clip.name===name)choices.delete(c.id);
+    group.delete(name);
+    if(seen.has(f.name)){
+      failures.push(c.id+' '+name+' · Duplicate filename. Load one copy.');
+      continue;
+    }
+    seen.add(f.name);
+    log('Checking '+c.id+' · '+name+' …');
+    try{
+      const used=cues.reduce((n,entry)=>n+takes(entry).reduce((v,a)=>v+a.samples.byteLength,0),0);
+      ensure(used+f.size*2<=268435456,'Session full. Review a smaller batch.');
+      const a=await inspect(f,c,name);
+      if(name==='preview')excluded.add(a.pcm);
+      group.set(name,a);accepted++;
+    }catch(error){
+      const detail=error instanceof DOMException?'Unable to read file':error.message;
+      failures.push(c.id+' '+name+' · '+detail);
+    }
+  }
+  for(const [id,s] of choices)if(excluded.has(s.clip.pcm))choices.delete(id);
+  if(unknown)failures.push(unknown+' unrecognized filenames skipped. Use an exact cue stem.');
+  loading=false;$('load').disabled=false;
+  const first=cues.find(c=>matches(c) && takes(c).length);
+  show(first && !takes(current).length?first:current);
+  $('bad').textContent=failures.join('\n');
+  log(accepted+' loaded · '+failures.length+' notices. Replaced takes need fresh review.');
+}
+function records(){
+  return cues.filter(ready).map(c=>{
+    const s=chosen(c);
+    return {id:c.id,revision:c.revision,actor:c.actor,take:s.clip.name,offset:s.delay,
+      start:c.start,end:c.end,mix:c.mix,audioSHA256:s.clip.hash,
+      humanCleared:s.rights,listeningApproved:s.listened};
+  });
+}
+function download(text,name,type){
+  const url=URL.createObjectURL(new Blob([text],{type}));
+  const anchor=node('a');anchor.href=url;anchor.download=name;anchor.click();
+  setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+$('pickup').onchange=()=>{
+  stop();
+  const s=chosen(current);
+  if(s)s.rights=s.listened=s.heard=false;
+  if($('pickup').value)pickups.set(current.id,$('pickup').value);
+  else pickups.delete(current.id);
+  $('sheet').disabled=!pickups.size;
+  $('sheet').textContent='Save pickups'+(pickups.size?' ('+pickups.size+')':'');
+  approvals();list();log('Pickup list updated. Review checks cleared for this cue.');
+};
+$('sheet').onclick=()=>{
+  const sheet=cues.filter(c=>pickups.has(c.id)).map(c=>
+    [c.actor+' · '+title(c.chapter)+' · '+tc(c.start)+' – '+tc(c.end),c.stem+' · '+c.revision,
+      pickups.get(c.id),'After “'+c.previous+'”','“'+c.text+'”',c.location+'. '+c.direction].join('\n'));
+  if(sheet.length)download('Meridian · Pickups\n\n'+sheet.join('\n\n')+'\n','Meridian-pickups.txt','text/plain;charset=utf-8');
+};
+$('export').onclick=()=>{
+  stop();
+  if(loading || !records().length)return;
+  $('summary').textContent=records().map(r=>r.id+' · '+r.take+' · +'+r.offset.toFixed(3)+' s').join('\n');
+  $('review').showModal();
+};
+$('cancel').onclick=()=>$('review').close();
+$('save').onclick=()=>{
+  const rows=records();
+  if(loading || !rows.length || !$('review').open)return;
+  download(JSON.stringify(rows,null,2)+'\n','approved.json','application/json');
+  $('review').close();log('Requested a local download for '+rows.length+' reviewed selections. Verify the private destination.');
+};
+show(current);
+</script>
+</body>
+</html>

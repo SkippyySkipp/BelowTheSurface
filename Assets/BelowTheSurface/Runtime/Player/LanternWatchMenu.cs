@@ -365,11 +365,14 @@ namespace BelowTheSurface.Player
             var mic = root.Q<DropdownField>("mic");
             var audioOptions=root.Q("audio-options");
             var dialogue=new Slider("Story dialogue",0,1){name="dialogue",value=MeridianDialogue.Volume};
+            var muteDialogue=new Toggle("Mute story dialogue"){name="mute-dialogue",value=MeridianDialogue.Muted};
             var subtitles=new Toggle("Story subtitles"){name="subtitles",value=MeridianDialogue.Subtitles};
             var instant=new Toggle("Instant captions"){name="instant",value=MeridianDialogue.Instant};
             audioOptions.Insert(2,dialogue);
-            audioOptions.Insert(3,subtitles);
-            audioOptions.Insert(4,instant);
+            audioOptions.Insert(3,muteDialogue);
+            audioOptions.Insert(4,subtitles);
+            audioOptions.Insert(5,instant);
+            muteDialogue.RegisterValueChangedCallback(e=>PlayerPrefs.SetInt(MeridianDialogue.MuteKey,e.newValue?1:0));
             dialogue.RegisterValueChangedCallback(e=>PlayerPrefs.SetFloat(MeridianDialogue.VolumeKey,e.newValue));
             subtitles.RegisterValueChangedCallback(e=>PlayerPrefs.SetInt(MeridianDialogue.TextKey,e.newValue?1:0));
             instant.RegisterValueChangedCallback(e=>PlayerPrefs.SetInt(MeridianDialogue.InstantKey,e.newValue?1:0));

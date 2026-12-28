@@ -3878,6 +3878,35 @@ public partial class HousingCheck
     {
         if(DiveDisplay.SaveSlot>=-999999 || Application.companyName!="UnchartedIsolatedQA")
             throw new InvalidOperationException("Run only in an isolated copy with a valid negative test slot.");
+        if(Environment.GetCommandLineArgs().Contains("-salvageStudy"))
+        {
+            var salvage=SalvageStudy(); while(salvage.MoveNext())yield return salvage.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-exhibitStudy"))
+        {
+            var exhibit=ExhibitStudy();
+            while(exhibit.MoveNext())yield return exhibit.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-screeningStudy"))
+        {
+            var screening=ScreeningStudy();
+            while(screening.MoveNext())yield return screening.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-kitchenStudy"))
+        {
+            var twoCooks=KitchenStudy();
+            while(twoCooks.MoveNext())yield return twoCooks.Current;
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-porchStudy"))
+        {
+            var porch=PorchStudy();
+            while(porch.MoveNext())yield return porch.Current;
+            yield break;
+        }
         if(Environment.GetCommandLineArgs().Contains("-quayStudy"))
         {
             var quay=QuayStudy();
@@ -4217,7 +4246,7 @@ public partial class HousingCheck
             var wake=new DiveReturn.Trail();
             for(int i=22;i>=0;i--)wake.Record(here+Vector3.left*(i*2),true);
             wake.Record(here+Vector3.left*.2f,true);
-            Check(wake.Count==14 && wake.Recent(0)==here && wake.Recent(13)==here+Vector3.left*26,"bounded swim track ignores drift");
+            Check(wake.Count==23 && wake.Recent(0)==here && wake.Recent(22)==here+Vector3.left*44,"extended swim track ignores drift");
             var roof=new GameObject("Uncharted overhang").AddComponent<BoxCollider>();
             roof.size=new Vector3(5.8f,.2f,4);
             roof.transform.position=here+Vector3.up*1.2f;
@@ -4250,6 +4279,7 @@ public partial class HousingCheck
             Destroy(block.gameObject);Destroy(roof.gameObject);
             Check(DiveReturn.Read(motor,vit,p,school,null,shortTrack)?.Contains("Surface")==true,"clear surface beats retracing");
         }
+        VerifyReturnCrew(motor,vit,p,school);
         Dive(motor,TideVault.Entry,TideVault.Wheel);
         var headStart=motor.View.position;
         Check(DiveReturn.Transit(2,Vector3.forward,Vector3.forward*8)==4 &&
@@ -6115,6 +6145,8 @@ public partial class HousingCheck
         Call(session,"BuildHome",b);
         var hero=(Transform)Get(plot,"museum");
         if(hero)VaultFrame("Journal",hero.TransformPoint(new Vector3(-.1f,1.61f,-1.86f)),hero.TransformPoint(Vector3.up*1.32f),46);
+        // Take the same approach to the counter as the co-op kitchen check.
+        Move(new Vector3(3.6f,book.Plan.floor,-3));
         var kitchen=book.Kitchen;
         long stamp=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         int window=GalleyLog.Window(stamp);

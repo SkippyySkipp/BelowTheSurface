@@ -5,9 +5,24 @@ Main at d492e9116cbe354117bc9d53663580280f0ddd0b, even with fetched origin/main.
 
 [Complete brief and per-ID acceptance steps](Design/OneMoreDive/BelowTheSurface_180_Features.txt). Earlier player trading proposals are retired. IDs are stable. Each row records the local result and the remaining work. No row implies a Steam test.
 
-## Current playtest · From the first dive to the last district
+## Current playtest · Dad’s voice and the shared lodge
 
-**Local coverage reached 179 of 179 active updates across 18 categories.** The [evidence list](ArtSource/Haven/LocalCoverage.tsv) maps each ID to specific observations in the test logs. All 411 matched. This means at least one part of each update has a passing local check. The project still has 178 prototypes and one aquarium extension. No update has completed every acceptance step in the full brief. Player trading (61) remains retired.
+**35 of 79 Story lines now have generated audio.** Dad speaks in 21 film cues, three radio calls and 11 logs. The 34 remaining Dad lines and ten Son lines have text. No clip has been certified as a human performance. These are internal playtest edits. Check the [pickup list](ArtSource/LastSignal/Session/Missing.md), [rehearsal desk](ArtSource/LastSignal/Session/Rehearse.html) and [recording guide](ArtSource/LastSignal/Session/README.md).
+
+| Try together | Watch for |
+|---|---|
+| [Story opening](Design/OneMoreDive/Review/MeridianReply.png) | Listen for the first knot. Check Dad’s eyeline, the turn toward the lighthouse and the pauses. Mute only Story on one machine. Compare captions when Son answers. |
+| [Reunion frame with spoilers](Design/OneMoreDive/Review/MeridianHatch.png) | Watch Dad recognize the knot. Pause and skip. The 40 Hz mouth curve stops at a pause in speech. His gaze and hands still react to unvoiced lines. |
+| A return dive | Try the fitted computer under the kelp arch. Check retrace time and the air reserve. Try the scooter near a wall and vent the flotation vest under a moving hull. |
+| [Dock Lodge locker](Design/OneMoreDive/Review/LodgeFitting.png) | Aim down at the handles. Walk away from a fitting. The two long window bays remain open. The coral cabinet at the desk is decorative. |
+| [Museum](Design/OneMoreDive/Review/LanternPikeCase.png) | Inspect original glass, the pike skeleton and medals. A visitor can look without packing the host’s case. |
+| [Restaurant counter](Design/OneMoreDive/Review/GalleyCounter.png) | Compare chilled shelves and the live market price with a second cook. Each ticket and receipt belongs to the cook who supplied the fish. |
+
+**Scope.** All 179 active IDs have local implementations and named checks across 18 lists. This pass deepened Diving and discovery, Tools and salvage, Homes and harbor and the separate Story system. Other lists retain their earlier local implementations. End-to-end release approval remains open for all 179. Player trading stays retired. See the [validation notes](Design/OneMoreDive/VALIDATION.md), [remaining checks by ID](Design/OneMoreDive/REMAINING.md) and [controls](Design/OneMoreDive/PLAYTEST.md).
+
+## Earlier playtest · From the first dive to the last district
+
+**Local coverage reached 179 of 179 active updates across 18 categories.** The [evidence list](ArtSource/Haven/LocalCoverage.tsv) maps each ID to specific observations in the test logs. All 411 observations in that version matched. This means at least one part of each update has a passing local check. The project still has 178 prototypes and one aquarium extension. No update has completed every acceptance step in the full brief. Player trading (61) remains retired.
 
 [Playtest route](Design/OneMoreDive/PLAYTEST.md) · [Validation and timings](Design/OneMoreDive/VALIDATION.md) · [Outstanding work by ID](Design/OneMoreDive/REMAINING.md)
 
@@ -22,7 +37,7 @@ Main at d492e9116cbe354117bc9d53663580280f0ddd0b, even with fetched origin/main.
 
 [Lanterns on the water](Design/OneMoreDive/Review/SeaTrial.png) · [A long crossing](Design/OneMoreDive/Review/LongVoyage.png) · [Foldwater](Design/OneMoreDive/Review/Foldwater.png) · [The rail district](Design/OneMoreDive/Review/RailDistrict.png)
 
-Windows client and Linux dedicated server builds passed. Use matching revisions. The [human recording queue](ArtSource/LastSignal/Session/Missing.md) still needs 69 Dad and 10 Son takes. Captions work without a recording. Live Steam ownership, purchases, independent devices, extended play and the remaining art reviews are open.
+Windows client and Linux dedicated server builds passed. Use matching revisions. This earlier build used captions for all 69 Dad and 10 Son lines. The current playtest now includes generated dialogue. Live Steam ownership, purchases, independent devices, extended play and the remaining art reviews are open.
 
 ## Previous playtest · Guest performances and pressure routes
 

@@ -27,7 +27,12 @@ namespace BelowTheSurface.Multiplayer
         internal static bool CacheRoom(Vector3 basePoint)=>float.IsFinite(basePoint.sqrMagnitude) &&
             !Physics.CheckBox(basePoint+Vector3.up*.287f,new Vector3(.202f,.282f,.202f),
                 Quaternion.identity,BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore);
-        static bool CacheHands(Diver d)=>!d.Motor.RaftSeat && !d.Motor.ChamberLine && !d.Motor.LifeVest &&
+        internal static bool CacheEnvelope(Vector3 p)=>float.IsFinite(p.sqrMagnitude) &&
+            OceanRenderer.Pocket(p)<=0 && OceanRenderer.Pocket(p+Vector3.up*.397f)<=0 &&
+            OceanRenderer.Pocket(p+Vector3.up*.57f)<=0 && !Boats.DivingBell.Intersects(p+Vector3.up*.287f,.407f);
+        internal static bool CacheSlope(float height,float sample)=>float.IsFinite(height+sample) && Mathf.Abs(height-sample)<=.066f;
+        static bool CacheHands(Diver d)=>OceanRenderer.Pocket(d.Motor.View.position)<=0 &&
+            !d.Motor.RaftSeat && !d.Motor.ChamberLine && !d.Motor.LifeVest &&
             !d.Motor.Pulling && !d.Motor.HaulingRam && !d.Motor.Seating && !d.Vitals.UnlimitedOxygen && !d.Vitals.GodMode;
         bool SandyBottom(Diver d,out Vector3 spot,bool reserve)
         {
@@ -43,16 +48,17 @@ namespace BelowTheSurface.Multiplayer
                 if(!float.IsFinite(height) || p.y-height>.075f)continue;
                 if(p.y-height<-.26f || s<.84f || p.y>d.Profile.SeaLevel-2.4f || !d.Profile.CanReach(p))return false;
                 p.y=height;
+                if(reserve && (height>d.Profile.SeaLevel-2.4f || !d.Profile.CanReach(p)))return false;
                 var sea=OceanRenderer.Active;
                 if(sea.ReefAt(p,.32f,out _) || DeepWater.ClearStone(p+Vector3.up*.32f,.32f)!=p+Vector3.up*.32f ||
                     Boats.DivingBell.Sheltered(p) || OceanRenderer.Pocket(p)>0 || OnIsland(p) ||
                     school.Obstructed(eye,p+Vector3.up*.18f-eye.position))return false;
                 if(Physics.CheckCapsule(p+Vector3.up*.26f,p+Vector3.up*.45f,.219f,BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))return false;
-                if(reserve && !CacheRoom(p))return false;
+                if(reserve && (!CacheRoom(p) || !CacheEnvelope(p)))return false;
                 for(int i=0;i<(reserve?8:4);i++)
                 {
                     float adjacent=Seafloor.Height(p+Quaternion.Euler(0,i*(reserve?45:90),0)*Vector3.forward*.22f);
-                    if(!float.IsFinite(adjacent) || Mathf.Abs(height-adjacent)>.066f)return false;
+                    if(!CacheSlope(height,adjacent))return false;
                 }
                 foreach(var berth in berths.Values)
                     if(berth.reserve>0 && (berth.container-p).sqrMagnitude<1.55f)return false;
@@ -70,7 +76,8 @@ namespace BelowTheSurface.Multiplayer
 
         bool CanShareReserve(Diver d,Berth source)
         {
-            if(source.reserve<=0 || source.reserve>CacheFill || !float.IsFinite(source.reserve+source.container.sqrMagnitude))return false;
+            if(source.reserve<=0 || source.reserve>CacheFill || !float.IsFinite(source.reserve) ||
+                !CacheEnvelope(source.container) || !d.Profile.CanReach(source.container+Vector3.up*.397f))return false;
             // Client replicas can be outside avatar streaming range. The host
             // always checks the live owner and vessel again before any draw.
             if(school.Replica)return true;

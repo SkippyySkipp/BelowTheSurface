@@ -5,7 +5,7 @@
 Use the same revision on both machines. Keep a backup of an older voyage before testing migration. For a first run, start a fresh Story or Cooperative slot.
 
 1. **Plan a dive.** Press **K → Field guide → First outings → First dives → Plan a trip**. Pick a stop to read the clue. Use **Go first** to reorder the route or **Remove** to free a space. The first stop’s **Open** button takes you to the related ledger page. Select **Track** there if the activity offers it. **Esc** goes back. The host’s three stops are saved locally with this voyage. A visitor’s list lasts for the visit. These links leave permits and equipment requirements in place.
-2. **Visit the wreck.** Track the Petrel, follow the kelp lantern and surface under the arch. The diver’s eyes have to clear the water. A single low-air cue can name a reachable cache and the escape direction. With the return computer fitted, look for **Retrace** when an obstacle blocks a more direct route. The computer checks a short stretch of your recent swim against obstacles and flow. Allow air for steering, buddy pace and moving hazards.
+2. **Visit the wreck.** Track the Petrel, follow the kelp lantern and surface under the arch. The diver’s eyes have to clear the water. A single low-air cue can name a reachable cache and the escape direction. With the return computer fitted, look for **Retrace** when an obstacle blocks a more direct route. The computer tracks up to 128 recent samples. It checks clearance for your body as well as the current at each turn. The estimate includes cargo, ballast and the buddy line. A blocked path can read **uncertain**. Allow extra air for steering, changing currents and moving hazards.
 3. **Try a finish.** Open **K → Shipwright → Paint shop → Cases → Sea trial**. Compare the same finish on a skiff and a large hull. Press **Light** for daylight, lanterns or a squall. **Turn** cycles eight angles. **Pause** freezes the swell. No roll, equipment change or purchase is needed. [Shipwright details](KEELMARKS.md)
 4. **Meet in the lodge.** Open **M → Signal room**. Make a private choice, leave a round and rejoin. Check that a hidden decision stays private and the vacant seat works again. For the wreck performance, every seated player has to agree. [Crew games and controls](SIGNAL_ROOM.md)
 
@@ -98,7 +98,7 @@ Choose **Track** on the mine in **K → Uncharted Waters**. At the fork, find th
 
 ### Personal museum
 
-Inside a home, open **K → Decor → Museum**. Unlock a display by charting the Petrel, finding fossils, earning a trophy or choosing a fish from your catch journal. **Move preview** switches between two positions near the first aquarium. Choose **Preview**, return to the museum, then choose **Place**. Reopen the page to inspect each item or pack the case. Aim at a label while walking around it to see what's real and what's a copy. The original skeleton and glass return to your desk when you pack the case.
+Inside a home, open **K → Decor → Museum**. Unlock a display by charting the Petrel, finding fossils, earning a trophy or choosing a fish from your catch journal. **Move preview** switches between two positions near the first aquarium. Choose **Preview**, return to the museum, then choose **Place**. Reopen the page to inspect a jaw, rib cage, tail, individual glass inlays or your society medals, or pack the case. Visitors can inspect the display. Only the owner can pack it. Aim at a label while walking around it to see what's real and what's a copy. The original skeleton and glass return to your desk when you pack the case.
 
 ### Marine Lab
 
@@ -106,9 +106,9 @@ Once your house reaches Captain’s Manor, go to **K → Marine lab → Nursery*
 
 ### Galley and restaurant
 
-Use **K → Decor → Galley** in your house. Choose a healthy common or uncommon wild catch from your pack and chill it. The icebox is on the right as you enter. Try **Open** and **Close**. Taking a fish back preserves its catch record. The stove has one pan. Choose **Recipe** to switch recipes, then **Cook** and **Confirm**. Wait five seconds before eating. A second meal waits until the current effect ends.
+Stand near the icebox or harbor desk in the shared lodge, close the locker and use **K → Decor → Galley**. Each cook keeps separate stock and kitchen tickets. Choose a healthy common or uncommon wild catch from your pack and chill it. The icebox is on the right as you enter. Try **Open** and **Close**. Taking a fish back preserves its catch record. The stove has one pan. Choose **Recipe** to switch recipes, then **Cook** and **Confirm**. Wait five seconds before eating. A second meal waits until the current effect ends.
 
-The restaurant under **Decor → Orders** asks for two different chilled species. Check the current condition and preview the exact catches and payout. Each ticket rotates every 20 minutes. Confirming consumes both catches. Fish in Kept and tanks stay out of the kitchen.
+The restaurant under **Decor → Orders** asks for two different chilled species. Check the current condition and preview the exact catches and payout. Each ticket rotates every 20 minutes. The confirmation shows the exact shelves, counter price, estimated market value, time and remaining stock. Walking away cancels the confirmation. Confirming consumes both catches. Fish in Kept and tanks stay out of the kitchen.
 
 ### Tending the harbor
 
@@ -116,8 +116,8 @@ Use **K → Decor → Restore** inside the house. Review which salvage part the 
 
 - Move real aquarium fish up to 68 cm through **Fish collection → In tanks → Pond**. Three residents can share the water. They keep their own tank places. Choose **Indoors** to return one, or **Take back** for the pack.
 - Open **Ocean events → Weather** aboard the boat or at your restored station. Watch the dial fall before a front. The timing follows the voyage clock. The storm type becomes known when it begins. Midnight wildlife is a possibility.
-- **Decor → Pets** invites a hermit or fiddler crab. Give each a name and wave to see a response. Send a visitor outside without losing its name. There is no care timer.
-- **Decor → Locker** lets you preview owned lamps and night vision on your current suit. Open the doors to change your single mount. An equipped optic starts off. Use **F** for light or **N** for night vision. You can also look directly at the locker or shelter from nearby and press **E**.
+- **Decor → Pets** invites a hermit or fiddler crab. Give each a name, press **Enter** to save or **Esc** to undo typing, then wave to see a response. Send a visitor outside without losing its name. There is no care timer.
+- **Decor → Locker** lets you preview owned lamps and night vision on your current suit. Aim at the brass handles to open the doors. Walk away to end a preview without changing the equipped mount. An equipped optic starts off. Use **F** for light or **N** for night vision. You can also look directly at the locker or shelter from nearby and press **E**.
 
 ## Market and ocean
 
@@ -148,7 +148,9 @@ With the return computer fitted and an ordinary surveyed part on the rack, aim d
 
 ## Story audio
 
-The audio menu has **Story dialogue**, **Story subtitles** and **Instant captions**. The dialogue slider can mute Story while keeping crew chat independent. In Story, use **V**, D-pad up or the prompt to tune the radio. Revisit collected recordings under **J → Clues**. Cues without approved human takes retain their text. See the [recording handoff](../../ArtSource/LastSignal/Session/README.md).
+In **Settings → Audio** set **Story dialogue** and turn on **Story subtitles**. Leave **Instant captions** on for the full line at once. Start a new Story together and listen for Dad asking about the first knot. This playtest includes 35 generated Dad performances. The remaining 34 Dad lines and ten Son lines appear as text. With subtitles off, missing or muted dialogue still has captions. **Mute story dialogue** preserves the slider setting and leaves crew chat alone.
+
+In a screening the host can pause with **Esc** or **Start**. In solo Story, tap **Space** or the lower face button to move ahead one line. Hold to skip. In Story use **V**, D-pad up or the prompt to tune the radio. Revisit collected recordings under **J → Clues**. Close the journal while one is playing and check that the voice, squelch and caption stop. Open the same entry to hear it again from the beginning. See the [recording handoff](../../ArtSource/LastSignal/Session/README.md).
 
 ## Two-computer checks still to run
 

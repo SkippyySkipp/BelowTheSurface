@@ -216,6 +216,12 @@ namespace BelowTheSurface.Multiplayer
             return $"[{local.Interaction.InteractKey}] {verb}";
         }
 
+        static string ExitReading(Transform eye,GannetCut mine,Vector3 rel)
+        {
+            var exit=GannetCut.ExitPost(rel);
+            return (rel-exit).sqrMagnitude<6.25f ?
+                "Swim past the twin lights" : "Twin lights   ·   Exit "+Bearing(eye,mine.crossing+exit);
+        }
         string MineReading(TideVault v,HarborLog h)
         {
             var mine=v?.gannet;
@@ -227,15 +233,13 @@ namespace BelowTheSurface.Multiplayer
                 if(!GannetCut.InPassage(rel))return null;
                 if(h.returnComputer)return DiveReturn.Read(local.Motor,local.Vitals,local.Profile,school,v);
                 // Free emergency wayfinding even before the computer refit.
-                var waypoint=rel.z< -2?GannetCut.Mouth:GannetCut.Out;
-                return "Low air   ·   Twin lights   ·   "+Bearing(eye,mine.crossing+waypoint);
+                return "Low air   ·   "+ExitReading(eye,mine,rel);
             }
             if(GannetCut.InPassage(rel))
             {
                 if(OwnBerth.carryingPump || mine.stage==3 || HasPump())
                 {
-                    var exit=rel.z< -2?GannetCut.Mouth:GannetCut.Out;
-                    return "Twin lights   ·   Exit "+Bearing(eye,mine.crossing+exit);
+                    return ExitReading(eye,mine,rel);
                 }
                 return (mine.stage==0?"Brake valve   ·   ":"Steel ram   ·   ")+Bearing(eye,mine.Find);
             }
@@ -270,7 +274,7 @@ namespace BelowTheSurface.Multiplayer
                         mine.revision++;
                     }
                     var pos=d.Motor.View.position-mine.crossing;
-                    bool outOfMine=GannetCut.Outside(pos) && pos.y>0 && pos.y<4.3f;
+                    bool outOfMine=GannetCut.Outside(pos);
                     if(outOfMine || !HandsFreeForPump(d) || pos.sqrMagnitude>324)DropPump(mine,carrier,outOfMine);
                 }
             }
@@ -314,6 +318,7 @@ namespace BelowTheSurface.Multiplayer
         sealed class MineSet
         {
             readonly Transform root,brake,ram;
+            readonly Quaternion railAngle;
             readonly LostCamera camera;
             internal bool HasCamera=>camera.Visible;
             readonly Mesh bank;
@@ -363,6 +368,7 @@ namespace BelowTheSurface.Multiplayer
                 brake.localRotation=Quaternion.Euler(-90,0,0);
                 ram=SoundingPart("Cylinder",root,GannetCut.Load);
                 FirstPersonBodyVisuals.FitRail(ram);
+                railAngle=ram.localRotation;
                 ram.localScale=Vector3.one*1.53f;
                 FoundryPart("DavitSaddle",root,GannetCut.NearSaddle);
                 var saddle=FoundryPart("DavitSaddle",root,GannetCut.LeftSaddle);
@@ -389,7 +395,11 @@ namespace BelowTheSurface.Multiplayer
                     ram.localPosition=(mine.deliveredLeft?GannetCut.LeftSaddle:GannetCut.NearSaddle)+lead*new Vector3(-.29f,.81f,0);
                     ram.localRotation=lead*Quaternion.Euler(0,180,90);
                 }
-                else ram.localPosition=mine.stage==2?mine.drop:GannetCut.Load;
+                else
+                {
+                    ram.localPosition=mine.stage==2?mine.drop:GannetCut.Load;
+                    ram.localRotation=railAngle;
+                }
                 bool shown=!busy;
                 if(ram.gameObject.activeSelf!=shown)ram.gameObject.SetActive(shown);
             }

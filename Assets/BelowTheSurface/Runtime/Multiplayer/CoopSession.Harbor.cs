@@ -425,6 +425,11 @@ namespace BelowTheSurface.Multiplayer
         {
             var m=peer.Harbor;
             var b=m.card;
+            // A reconnect can reuse the same seat and lab revision. Reject
+            // work from an expired keeper before advancing the nursery clock.
+            if(input.slot is 30 or 31 or 63 or 64 &&
+                (!m.arrived || b.id!=id || !peers.TryGetValue(id,out var keeperPeer) || keeperPeer!=peer ||
+                    !berths.TryGetValue(id,out var keeperCard) || keeperCard!=b))return;
             // Stopping a live performance must work even if the actor just
             // pressed a cue, moved, or received an older copy of the card.
             if(input.slot==121 && input.aquarium==8 && input.specimen==StageRole.Stop)
@@ -628,6 +633,7 @@ namespace BelowTheSurface.Multiplayer
                     break;
                 case 68 when b.id==id && n is 0 or 1 && CanUseLocker(b,d.Body.position):
                     b.locker=n==1;
+                    if(b.locker)b.icebox=false;
                     b.dressIndex=p.SuitIndex;
                     b.dressLens=p.Optic;
                     result=b.locker?"Locker open. Only one optic fits at a time.":"Locker shut.";
@@ -645,14 +651,17 @@ namespace BelowTheSurface.Multiplayer
                 case 64 when !Race && atHome && input.revision==b.tankRevision:
                     result=p.MoveToGarden(n,input.identity,input.aquarium,Resolve);
                     break;
-                case 62 when !Race && atHome && InsideHome(b,d.Body.position):
+                case 62 when b.id==id && n is 0 or 1 && CanUseGalley(b,d.Body.position):
                     b.icebox=n!=0;
                     result=b.icebox?"Icebox open. Four chilled slots.":"Icebox closed.";
                     break;
-                case >=56 and <=60 when !Race && atHome && InsideHome(b,d.Body.position):
+                case >=56 and <=60 when b.id==id && CanUseGalley(b,d.Body.position):
                     result=p.GalleyAction(input.slot,n,input.aquarium,input.identity,input.revision,Now,Resolve);
                     if(input.slot is 56 or 57 or 58 or 60)b.icebox=true;
                     AdvanceGalley(d,b,h,Now);
+                    break;
+                case 62 or >=56 and <=60 when !Race && b.id==id:
+                    result=KitchenHelp(b);
                     break;
                 case 54 or 55 when !Race && atHome:
                     result=ArrangeMuseum(id,d,b,input);
@@ -690,8 +699,7 @@ namespace BelowTheSurface.Multiplayer
                     if(area.depleted!=PetrelSurvey.Full || input.revision!=area.pass)result="Finish the current survey first.";
                     else if(PetrelSurvey.Plot(Wreck,area.pass+1) is PetrelSurvey plots)
                     {
-                        plots.heater=area.heater;
-                        plots.spring=area.spring;
+                        // Plot retains an existing spring. A pass from an older save can also find its first one.
                         Wreck.survey=plots;
                         if(Wreck.gannet is {revision:>0} mine)
                         {
@@ -744,6 +752,12 @@ namespace BelowTheSurface.Multiplayer
                 case 27 when atHome && CanStudy(b,d.Body.position):
                 case >=21 and <=23 when atHome && CanStudy(b,d.Body.position):
                     if(input.revision!=h.Lab.revision){result="The lab changed. Check the latest figures.";break;}
+                    if(input.slot is 30 or 31)
+                    {
+                        result=p.NurseryOrder(input.slot,n,input.aquarium,Resolve,out bool savedBrood);
+                        if(savedBrood)b.tankRevision++;
+                        break;
+                    }
                     int studiesBefore=h.Lab.studies,releasedBefore=h.Lab.conservation;
                     var beforeRequest=new PaidJobs(h);
                     result=p.ResearchOrder(input.slot,n,Resolve,input.aquarium);
@@ -754,7 +768,6 @@ namespace BelowTheSurface.Multiplayer
                     }
                     else if(!Race && h.Lab.conservation>releasedBefore)
                         result+=ServiceCredit(d,2,"Released giant");
-                    if(input.slot is 30 or 31)b.tankRevision++;
                     h.Lab.revision++;
                     p.SaveHarbor();
                     if(!server && d==local && input.slot==33)beforeRequest.Confirm(p,h);

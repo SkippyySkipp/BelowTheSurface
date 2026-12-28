@@ -14,7 +14,16 @@ namespace BelowTheSurface.Ocean
         public Vector3 spring;
         public Vector3[] marks;
         public bool heater;
-        internal bool Live(int i)=>(uint)i<Count && marks?.Length==Count && (depleted&(1<<i))==0;
+        internal bool Live(int i)=>(uint)i<Count && marks?.Length==Count && (depleted&(1<<i))==0 &&
+            float.IsFinite(marks[i].sqrMagnitude);
+        internal bool HasHeat=>heater && float.IsFinite(spring.sqrMagnitude);
+        internal int Temperature(Vector3 eye)
+        {
+            var p=eye-spring;
+            if(!HasHeat || !float.IsFinite(p.sqrMagnitude) || p.y<-.13f || p.y>3.25f)return 0;
+            float r=p.x*p.x+p.z*p.z;
+            return r<2.25f?3:r<4?2:r<SpringReach*SpringReach?1:0;
+        }
         internal static readonly string[] Names={"Bronze valve","Steel ram","Copper winding"};
         internal static readonly string[] Parts={"Valve","Cylinder","Cable"};
         internal static readonly int[] Grams={1750,2400,1250};
@@ -40,7 +49,7 @@ namespace BelowTheSurface.Ocean
                 for(int k=0;k<4;k++)
                 {
                     float sample=Seafloor.Height(at+(k==0?Vector3.right:k==1?Vector3.left:k==2?Vector3.forward:Vector3.back)*radius);
-                    if(Mathf.Abs(sample-h)>radius*.36f)return false;
+                    if(!float.IsFinite(sample) || Mathf.Abs(sample-h)>radius*.36f)return false;
                 }
                 found=at;
                 return true;
@@ -60,14 +69,14 @@ namespace BelowTheSurface.Ocean
                     bool clear=true;
                     for(int prior=0;prior<i;prior++)
                         if((p-result.marks[prior]).sqrMagnitude<4.84f){clear=false;break;}
-                    if(!clear || v.survey?.heater==true && (p-v.survey.spring).sqrMagnitude<20.25f)continue;
+                    if(!clear || v.survey?.HasHeat==true && (p-v.survey.spring).sqrMagnitude<20.25f)continue;
                     result.marks[i]=p;
                     placed=true;
                     break;
                 }
                 if(!placed)return null;
             }
-            if(v.survey?.heater==true)
+            if(v.survey?.HasHeat==true)
             {
                 result.spring=v.survey.spring;
                 result.heater=true;

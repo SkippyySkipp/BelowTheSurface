@@ -69,8 +69,39 @@ public sealed class PassagePair : MonoBehaviour
     }
     static void StartScene()
     {
-        SessionState.SetBool(Flag,true);
         EditorSceneManager.OpenScene("Assets/BelowTheSurface/Scenes/OceanTest.unity");
+        // The 84-second shoal should be timed against a real connection,
+        // never against a cold editor import. Prepare the first observer in
+        // Edit mode, then enter Play mode only once the captain is underway.
+        if(Stage==1)
+        {
+            string file=Beacon;
+            double deadline=EditorApplication.timeSinceStartup+250, next=0;
+            void JoinWhenReady()
+            {
+                double now=EditorApplication.timeSinceStartup;
+                if(now<next)return;
+                next=now+.15;
+                if(!File.Exists(file))
+                {
+                    if(now<deadline)return;
+                    EditorApplication.update-=JoinWhenReady;
+                    Debug.LogError("PAIR TIMEOUT 1 awaiting captain admission");
+                    EditorApplication.Exit(4);
+                    return;
+                }
+                EditorApplication.update-=JoinWhenReady;
+                EnterDive();
+            }
+            EditorApplication.update+=JoinWhenReady;
+            Debug.Log("PAIR READY 1");
+            return;
+        }
+        EnterDive();
+    }
+    static void EnterDive()
+    {
+        SessionState.SetBool(Flag,true);
         EditorApplication.EnterPlaymode();
     }
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -122,6 +153,10 @@ public sealed class PassagePair : MonoBehaviour
     string phase;
     float limit;
     bool stagePoses;
+    bool archRun,wetCaptain;
+    Vector3 archTarget;
+    int archFrames;
+    float worstFrame;
     DivePlot sharedWreck;
     bool springStop,tankStop,filmStop;
     Vector3 supply;
@@ -179,6 +214,13 @@ public sealed class PassagePair : MonoBehaviour
         if(limit>0 && Time.realtimeSinceStartup>limit)
         {
             Debug.LogError("PAIR TIMEOUT "+Stage+" "+phase+" "+DiveDisplay.SessionError);
+            var who=skipper?visitor:s?(BoatTestPlayer)Get(Get(s,"local"),"Motor"):null;
+            if(who && Wreck is TideVault site)
+            {
+                var breath=who.GetComponent<PlayerVitals>();
+                var log=skipper?who.GetComponent<FishingProfile>().Harbor:Mine;
+                Debug.Log($"PAIR eye={who.View.position-site.origin} goal={archTarget-site.origin} wet={breath.HeadUnderwater} depth={breath.DepthMeters:F2} oxygen={breath.Oxygen:F2} charted={log?.Charted(site)} pin={log?.trackPetrel}");
+            }
             limit=0;EditorApplication.Exit(4);return;
         }
         if(filmStop || springStop || tankStop)
@@ -221,9 +263,129 @@ public sealed class PassagePair : MonoBehaviour
         }
         if(!stagePoses || !s || Wreck is not TideVault v)return;
         var o=v.origin;
+        if(archRun && visitor)
+        {
+            // Only the skipper is stationed. Let the visitor's live
+            // CharacterController meet the arch on every stroke. Do not
+            // write their vitals or the guest's replicated pose.
+            Pose(skipper,o+TideVault.Center+new Vector3(-1.04f,wetCaptain?2.44f:3.36f,0),o+Vector3.up*3.34f,true);
+            var cc=visitor.GetComponent<CharacterController>();
+            var travel=archTarget-visitor.View.position;
+            cc.Move(Vector3.ClampMagnitude(travel,Mathf.Min(.14f,Time.deltaTime*2.78f)));
+            archFrames++;
+            worstFrame=Mathf.Max(worstFrame,Time.unscaledDeltaTime);
+            return;
+        }
         Pose(skipper,o+TideVault.Center+3.36f*Vector3.up,o+Vector3.up*3.34f);
         if(visitor)Pose(visitor,o+new Vector3(0,1.46f,-1.86f),o+(v.open?TideVault.Scroll:TideVault.Wheel));
         Physics.SyncTransforms();
+    }
+    IEnumerator SwimArch(HarborLog guest,HarborLog captain,TideVault site)
+    {
+        // Rendezvous at each end through the normal tracking control. No
+        // state or additional test channel is shared between processes.
+        Step("waiting for the guest at the Petrel");
+        while(!guest.trackPetrel)yield return null;
+        Check(captain.Charted(site) && !guest.Charted(site) && !site.open,"late guest did not inherit the captain's clue");
+        var outside=site.origin+TideVault.Entry;
+        var chamber=site.origin+TideVault.Center;
+        var inside=chamber+Vector3.up*TideVault.Entry.y;
+        var air=visitor.GetComponent<PlayerVitals>();
+        var suit=visitor.GetComponent<FishingProfile>();
+        var other=skipper.GetComponent<PlayerVitals>();
+        Check(air.enabled && !air.GodMode && !air.UnlimitedOxygen,"live authoritative breathing");
+        float begin=Time.realtimeSinceStartup;
+        Pose(visitor,outside,inside);
+        air.ApplyNetworkState(64,suit.SeaLevel-outside.y);
+        archRun=true;
+        archTarget=outside;
+        Step("visitor reads the entrance lamp");
+        while(guest.trackPetrel || air.Oxygen>62)yield return null;
+        Check(air.HeadUnderwater && other.HeadUnderwater==false && !guest.Charted(site) && !site.open &&
+            !suit.OverLimit,"underwater drain, no distant wheel or chart");
+        Step("swim in under the lip");
+        archTarget=inside;
+        while((visitor.View.position-archTarget).sqrMagnitude>.0144f)yield return null;
+        Check(air.HeadUnderwater && !guest.Charted(site),"inside the arch below the pool");
+        archTarget=chamber+Vector3.up*(TideVault.Waterline-.18f);
+        while((visitor.View.position-archTarget).sqrMagnitude>.0064f)yield return null;
+        Check(!guest.Charted(site) && site.Bell(visitor.View.position)==0 && air.HeadUnderwater,
+            "the guest has not learned the columns below the meniscus");
+        float wet=air.Oxygen;
+        wetCaptain=true;
+        archTarget=chamber+Vector3.up*(TideVault.Waterline+.48f);
+        Step("visitor surfaces while skipper dives");
+        while(!guest.trackPetrel || air.Oxygen<wet+11)yield return null;
+        Check(site.Bell(visitor.View.position)>.9f && !air.HeadUnderwater && other.HeadUnderwater &&
+            air.DepthMeters>1 && suit.PressureDepth>1 && !suit.OverLimit && guest.Charted(site) &&
+            captain.Charted(site) && !guest.HasTracing(site) && !guest.returnPlan,
+            "breath restored under pressure, only a chart learned");
+        float dry=air.Oxygen;
+        wetCaptain=false;
+        Step("swim out the same passage");
+        archTarget=inside;
+        while((visitor.View.position-archTarget).sqrMagnitude>.0144f)yield return null;
+        archTarget=outside;
+        while((visitor.View.position-outside).sqrMagnitude>.0144f || guest.trackPetrel)yield return null;
+        Check(air.HeadUnderwater && !other.HeadUnderwater && guest.Charted(site) && !site.open,
+            "both independent waterlines restored at the exit");
+        Debug.Log($"PAIR ARCH host elapsed={Time.realtimeSinceStartup-begin:F2}s frames={archFrames} peakFrame={worstFrame*1000:F1}ms wet={wet:F2} dry={dry:F2}");
+        archRun=false;
+        Step("waiting on the final wheel");
+    }
+    IEnumerator WatchArch()
+    {
+        var site=Wreck;
+        var motor=(BoatTestPlayer)Get(Get(s,"local"),"Motor");
+        var air=motor.GetComponent<PlayerVitals>();
+        var visitors=(IDictionary)Get(s,"avatars");
+        var origin=site.origin;
+        var entry=origin+TideVault.Entry;
+        var art=(Transform)Get(Get(s,"wreckArt"),"root");
+        void Pin()=>Call(s,"Send",new CoopInput{type="harbor",slot=40});
+        HarborLog Captain()=>((CoopSession.Berth)((IDictionary)Get(s,"berths"))[1]).book;
+        bool CaptainWet()=>visitors.Contains(1) && ((PlayerVitals)Get(visitors[1],"Vitals")).HeadUnderwater;
+        Step("cold arrival under the occupied Petrel arch");
+        while(!Captain().Charted(site) || !visitors.Contains(1) || CaptainWet() || !air.HeadUnderwater ||
+            (motor.View.position-origin).sqrMagnitude>16)yield return null;
+        Check(!Mine.Charted(site) && !Mine.trackPetrel && !Mine.HasTracing(site) && !Mine.returnPlan &&
+            !Mine.returnComputer && !air.enabled,"personal chart, gear and replicated breathing");
+        float begin=Time.realtimeSinceStartup;
+        Pin();
+        Step("observe the kelp lamp from the water");
+        while((motor.View.position-entry).sqrMagnitude>.25f || !Mine.trackPetrel || air.Oxygen<45)yield return null;
+        var trim=art.GetComponentsInChildren<MeshRenderer>().FirstOrDefault(r=>r.name=="MarineVaultGrottoTrim");
+        var props=new MaterialPropertyBlock();
+        if(trim)trim.GetPropertyBlock(props);
+        var meniscus=art.Find("Meniscus");
+        Check(trim && trim.enabled && props.GetFloat("_Power")>0 && meniscus &&
+            Mathf.Abs(meniscus.position.y-origin.y-TideVault.Waterline)<.001f &&
+            art.GetComponentsInChildren<ParticleSystem>().Length>=3,"kelp lamp trim, breath streams and correct water plane");
+        Check(air.HeadUnderwater && air.DepthMeters>1 && !Mine.Charted(site),"entry is below the waterline");
+        float wet=air.Oxygen;
+        Call(s,"Send",new CoopInput{type="tidevault",slot=3,revision=site.revision});
+        yield return new WaitForSecondsRealtime(.37f);
+        Pin();
+        Step("follow the entrance to the air bell");
+        while(!Mine.Charted(site) || Mine.trackPetrel || air.HeadUnderwater || air.Oxygen<wet+5 ||
+            !CaptainWet() || site.Bell(motor.View.position)<.9f)yield return null;
+        var hint=(string)Call(s,"VaultReading");
+        Check(hint!=null && hint.Contains("Breathing") && hint.Contains(site.Read(true)) &&
+            !Mine.HasTracing(Wreck) && !Mine.returnPlan && !Wreck.open && air.DepthMeters>1,
+            "breath and readable columns without an unlock");
+        int studs=0;
+        for(int n=0;n<art.childCount;n++)
+            if(art.GetChild(n).name.StartsWith("MarineVaultStud",StringComparison.Ordinal))studs++;
+        Check(studs==site.Digit(0,true)+site.Digit(1,true)+site.Digit(2,true),"real tally matches the shared clue");
+        float dry=air.Oxygen;
+        Pin();
+        Step("observe return to open water");
+        while(!Mine.trackPetrel || (motor.View.position-entry).sqrMagnitude>.25f || !air.HeadUnderwater || CaptainWet())yield return null;
+        Check(Mine.Charted(site) && !Wreck.open && !Mine.returnPlan && !Captain().returnPlan,
+            "the chart survives the swim back through the arch");
+        Pin();
+        while(Mine.trackPetrel || (motor.View.position-origin).sqrMagnitude>16)yield return null;
+        Debug.Log($"PAIR ARCH guest elapsed={Time.realtimeSinceStartup-begin:F2}s wet={wet:F2} dry={dry:F2}");
     }
     IEnumerator Start()
     {
@@ -268,6 +430,21 @@ public sealed class PassagePair : MonoBehaviour
         Check(!v.open && v.tumblers==v.combination,"Final wheel prepared");
         profile.SaveHarbor();
         stagePoses=true;
+        Step("captain reaches the air pocket ahead of the first guest");
+        while(!profile.Harbor.Charted(v) || Get(s,"wreckArt")==null)yield return null;
+        Check(!profile.Harbor.returnPlan && !profile.Harbor.HasTracing(v),"a closed latch cannot issue a tracing");
+        // Start a real pass before admitting the late observer. Restore the
+        // ordinary sun immediately, leaving the passage's own clock running.
+        var ocean=OceanRenderer.Active;
+        float oldSun=ocean.SolarOffset;
+        ocean.SolarOffset+=(1-MidnightShoal.Day(ocean))*ocean.solarPeriod;
+        Set(s,"nextPass",0f);
+        Call(s,"SimulateMigration");
+        ocean.SolarOffset=oldSun;
+        var shoal=(Migration)Get(s,"migration");
+        Check(shoal.id==MidnightShoal.Id && ((IList)Get(Get(s,"school"),"escorts")).Count==3,
+            "midnight school and its three real escorts precede the first guest");
+        Debug.Log($"PAIR LIGHTS host start={shoal.start:F3} crest={MidnightShoal.Water(shoal,.48f)}");
         File.WriteAllLines(Beacon+".tmp",new[]{endpoint.Port.ToString(),network.Code});
         File.Move(Beacon+".tmp",Beacon);
         string identity=null;
@@ -296,6 +473,7 @@ public sealed class PassagePair : MonoBehaviour
             Check(guest.Harbor.returnPlan==(visit>=3),"Guest plan before visit "+visit);
             Check(!profile.Harbor.returnPlan,"Plan leaked to skipper");
             Check(record.returnComputer==(visit==5),"Private gauge before visit "+visit);
+            Check(record.Charted(v)==(visit>1),"private air chart before visit "+visit);
             Check(v.open==(visit!=1),"Latch before visit "+visit);
             Step("guest alongside "+visit);
             Call(s,"SetSail",peer);
@@ -307,6 +485,11 @@ public sealed class PassagePair : MonoBehaviour
                     visitor.GetComponent<PlayerVitals>().HeadUnderwater,"Independent air");
                 int target=(int)Call(s,"VaultTarget",Get(peer,"Diver"),v);
                 Check(target==(v.open?4:3),"Server target "+target);
+            }
+            if(visit==1)
+            {
+                var route=SwimArch(record,profile.Harbor,v);
+                while(route.MoveNext())yield return route.Current;
             }
             void Helm(int op)=>Call(s,"PressureOrder",1,peers[1],new CoopInput{
                 slot=op,revision=(int)Get(s,"pressureNumber")});
@@ -783,6 +966,8 @@ public sealed class PassagePair : MonoBehaviour
             }
             visitor=null;
             Check(v.open && v.revision==before+1,"Exactly one unlock");
+            Check(record.Charted(v) && profile.Harbor.HasTracing(v) && record.HasTracing(v)==(visit==1),
+                "one tracing per eligible explorer");
             Check(record.returnPlan==(visit!=1),"Plan at disconnect "+visit);
             Check(!profile.Harbor.returnPlan && !profile.Harbor.returnComputer,"Private plan retained");
             if(visit==5)Check(record.coil && !profile.Harbor.coil,"Only guest can use their detector");
@@ -791,6 +976,30 @@ public sealed class PassagePair : MonoBehaviour
             yield return new WaitForSecondsRealtime(.8f);
             Check(((IDictionary)Get(s,"berths")).Count==1,"Berth cleanup");
         }
+        // Only after all five visits proved the guest's copy is private,
+        // independently trace and fit the same plan in the owner's lodge.
+        Step("captain's backup tracing");
+        var own=(CoopSession.Berth)((IDictionary)Get(s,"berths"))[1];
+        Check(profile.Harbor.HasTracing(v) && (bool)Call(s,"DockAt",peers[1],peers[1]),"captain returns with an unopened tracing");
+        var desk=own.World(new Vector3(0,own.book.Plan.floor+.05f,-3));
+        skipper.SetNetworkState(false,true,0);
+        skipper.AcceptReplicaPose(desk,Vector3.zero,0,null);
+        Physics.SyncTransforms();
+        void Fit(int action,int revision)=>Call(s,"HarborOrder",1,peers[1],
+            new CoopInput{slot=41,specimen=action,revision=revision});
+        yield return new WaitForSecondsRealtime(.37f);
+        Check((bool)Call(s,"CanStudy",own,skipper.transform.position),"captain reaches their own chart table");
+        Fit(0,0);
+        yield return new WaitForSecondsRealtime(.37f);
+        Fit(1,v.revision-1);
+        yield return new WaitForSecondsRealtime(.37f);
+        Check(!own.book.returnPlan && !own.book.returnComputer && own.book.HasTracing(v),"cannot fit early or use a stale tracing");
+        Fit(1,v.revision);
+        Check(own.book.returnPlan && !own.book.returnComputer && !own.book.HasTracing(v),"captain traces without fitting");
+        yield return new WaitForSecondsRealtime(.37f);
+        Fit(0,0);
+        Check(own.book.returnComputer && !own.book.coil && v.revision==before+1,"independent captain fit without another unlock");
+        Debug.Log("PAIR ARCH host traced and fitted separately");
     }
     IEnumerator GuestRoute()
     {
@@ -806,6 +1015,7 @@ public sealed class PassagePair : MonoBehaviour
         Check(Wreck.seed==Key && OceanRenderer.Active.FloorSeed==Key,"Same shelf");
         Check(Mine.returnPlan==(Stage>=3),"Guest snapshot");
         Check(Mine.returnComputer==(Stage==5),"Guest gauge on fresh session");
+        Check(Mine.Charted(Wreck)==(Stage>1),"guest chart survives reconnect, separate from a fitted gauge");
         Check(Wreck.open==(Stage>1),"Latch snapshot");
         Step("waiting for replica berth");
         while((int)Get(Get(s,"OwnBerth"),"dock")!=0 || Get(s,"wreckArt")==null)yield return null;
@@ -823,6 +1033,15 @@ public sealed class PassagePair : MonoBehaviour
         }
         if(Stage==1)
         {
+            Step("late arrival during the midnight run");
+            var shoal=(Migration)Get(s,"Passage");
+            float age=(float)Get(s,"TideClock")-shoal.start;
+            Check(shoal.id==MidnightShoal.Id && age>0 && age<MidnightShoal.Duration &&
+                (MidnightShoal.Water(shoal,1)-Wreck.origin-TideVault.Entry).sqrMagnitude<10,
+                $"late guest received the underway school, id={shoal.id} age={age:F2}");
+            Debug.Log($"PAIR LIGHTS guest start={shoal.start:F3} crest={MidnightShoal.Water(shoal,.48f)} age={age:F2}s");
+            var route=WatchArch();
+            while(route.MoveNext())yield return route.Current;
             Step("turning the wheel");
             int rev=Wreck.revision;
             Call(s,"Send",new CoopInput{type="tidevault",slot=3,revision=rev-1});
@@ -838,11 +1057,17 @@ public sealed class PassagePair : MonoBehaviour
         if(Stage==2)
         {
             Step("copying plan after rejoin");
+            var art=Get(s,"wreckArt");
+            var planModel=(Transform)Get(art,"plan");
+            Check(Mine.HasTracing(Wreck) && planModel.gameObject.activeInHierarchy,"charted guest sees an unclaimed scroll");
             yield return new WaitForSecondsRealtime(2.15f);
             var plan=new CoopInput{type="tidevault",slot=4,revision=Wreck.revision};
             Call(s,"Send",plan);Call(s,"Send",plan);
             while(!Mine.returnPlan)yield return null;
             Check(Wreck.open && Mine.returnPlan,"Guest claim");
+            while(planModel.gameObject.activeSelf)yield return null;
+            Check(!Mine.HasTracing(Wreck) && !Mine.returnComputer && captainCard.book.HasTracing(Wreck),
+                "copying the plan leaves the host scroll available");
         }
         if(Stage==3)
         {

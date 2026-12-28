@@ -10,7 +10,7 @@ After “(start)”
 
 Father to child, deck or letter. You're leaning down so you're at his eye level. Make him remember, don't quiz him.
 
-`MER_intro_DAD_knot_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_knot_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 8–12.7 s
 
@@ -20,7 +20,7 @@ After “I did it wrong.”
 
 Father to child, deck or letter. Confess that his mistake became your favorite knot. Let him hear the smile on ‘still.’
 
-`MER_intro_DAD_backwards_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_backwards_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 15–18.5 s
 
@@ -30,7 +30,7 @@ After “You do?”
 
 Father to child, deck or letter. Look at the distance first. Wait for his eyes to follow.
 
-`MER_intro_DAD_beacon_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_beacon_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 22–29 s
 
@@ -40,7 +40,7 @@ After “What if I get lost?”
 
 Father to child, deck or letter. It starts like another lesson. The thought of being lost catches you just a little.
 
-`MER_intro_DAD_lost_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_lost_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 29–35 s
 
@@ -50,7 +50,7 @@ After “If I ever get lost, that's how you'll find me.”
 
 Father to child, deck or letter. Reassure him that turning back is allowed. Mean it.
 
-`MER_intro_DAD_turn_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_turn_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 37–45 s
 
@@ -60,7 +60,7 @@ After “You can always ask me to turn back.”
 
 Father to child, deck or letter. A private letter. Start only once you have decided to tell him the truth.
 
-`MER_intro_DAD_letter_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_letter_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 46–53 s
 
@@ -70,7 +70,7 @@ After “If you're reading this, I never made it home.”
 
 Father to child, deck or letter. Saying this out loud makes it sound less possible.
 
-`MER_intro_DAD_light_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_light_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 54–61 s
 
@@ -80,7 +80,7 @@ After “I followed a light below the seabed.”
 
 Father to child, deck or letter. Admit how badly you misjudged the journey. Keep it small.
 
-`MER_intro_DAD_dawn_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_dawn_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 61–68 s
 
@@ -90,7 +90,7 @@ After “I thought I'd be back before you woke up.”
 
 Father to child, deck or letter. That frequency belonged to the two of you. Listen between phrases.
 
-`MER_intro_DAD_frequency_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_frequency_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 69–78 s
 
@@ -100,7 +100,7 @@ After “Now it's calling me on our old frequency.”
 
 Father to child, deck or letter. Father first, captain second. Ask for something you cannot guarantee yourself.
 
-`MER_intro_DAD_promise_en_take01.wav` · room · Awaiting human performance
+`MER_intro_DAD_promise_en_take01.wav` · room · Generated performance
 
 ## intro · Dad · 0–8 s
 
@@ -110,7 +110,7 @@ After “Whatever you find out there, promise me you'll come home, kiddo.”
 
 Ship log to child, tier 3. A familiar detail. Smile as you recall it.
 
-`MER_log_T03_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T03_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 0–9.6 s
 
@@ -120,7 +120,7 @@ After “Test, one, two. Still got that practice rope, kiddo? Keep it close.”
 
 Dad to the receiver aboard ship. Reach one person across the water. Keep the clue clear.
 
-`MER_radio_signal_en_take01.wav` · radio · Awaiting human performance
+`MER_radio_signal_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 2–8 s
 
@@ -130,7 +130,7 @@ After “Meridian calling. Does anybody hear me? My little red beacon's still ou
 
 Dad calling over the Meridian link. Calling any ship that can hear you. Say the vessel name clearly.
 
-`MER_signal_DAD_mayday_en_take01.wav` · radio · Awaiting human performance
+`MER_signal_DAD_mayday_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 8–14 s
 
@@ -140,7 +140,7 @@ After “Mayday. This is the Meridian.”
 
 Dad calling over the Meridian link. Try again with less certainty that the set works.
 
-`MER_signal_DAD_hear_en_take01.wav` · radio · Awaiting human performance
+`MER_signal_DAD_hear_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 15–22 s
 
@@ -150,7 +150,7 @@ After “Can anyone hear me?”
 
 Dad calling over the Meridian link. Read the instrument twice before saying the number is impossible.
 
-`MER_signal_DAD_gauge_en_take01.wav` · radio · Awaiting human performance
+`MER_signal_DAD_gauge_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 22–30 s
 
@@ -160,7 +160,7 @@ After “The depth gauge says we're on the bottom.”
 
 Dad calling over the Meridian link. Slow slightly on ‘below us’ as you track the shadow.
 
-`MER_signal_DAD_shadow_en_take01.wav` · radio · Awaiting human performance
+`MER_signal_DAD_shadow_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 30.5–38 s
 
@@ -170,7 +170,7 @@ After “I can see the ship's shadow falling away below us.”
 
 Dad calling over the Meridian link. Give a useful location quickly. You have a job you can still do.
 
-`MER_signal_DAD_seal_en_take01.wav` · radio · Awaiting human performance
+`MER_signal_DAD_seal_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 0–8 s
 
@@ -180,7 +180,7 @@ After “I'm sealing the recorder in the bow. Look for the amber lamp.”
 
 Ship log to child, tier 5. A familiar detail. Smile as you recall it.
 
-`MER_log_T05_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T05_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 0–8 s
 
@@ -190,7 +190,7 @@ After “If the red beacon reaches the surface, leave it there. It's my way back
 
 Ship log to child, tier 7. A familiar detail. Smile as you recall it.
 
-`MER_log_T07_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T07_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 0–8 s
 
@@ -200,7 +200,7 @@ After “Port engine gone. The bow is pointing down. I tied the recorder to the 
 
 Ship log to child, tier 9. A familiar detail. Smile as you recall it.
 
-`MER_log_T09_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T09_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 0–8 s
 
@@ -210,7 +210,7 @@ After “The engine's dead. Something below us is still turning the propeller.�
 
 Ship log to child, tier 11. Describe one impossible observation. Stay practical.
 
-`MER_log_T11_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T11_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 0–8 s
 
@@ -220,7 +220,7 @@ After “I can hear the bell from the harbor. We're too far out for that.”
 
 Ship log to child, tier 13. Describe one impossible observation. Stay practical.
 
-`MER_log_T13_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T13_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 0–8 s
 
@@ -230,7 +230,7 @@ After “I counted the chimes. It struck thirteen. Our bell only rings twice.”
 
 Ship log to child, tier 15. Describe one impossible observation. Stay practical.
 
-`MER_log_T15_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T15_en_take01.wav` · radio · Generated performance
 
 ## signal · Dad · 0–8 s
 
@@ -240,7 +240,7 @@ After “I tapped our old code on the hull. Two short, one long. Something tappe
 
 Ship log to child, tier 17. Describe one impossible observation. Stay practical.
 
-`MER_log_T17_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T17_en_take01.wav` · radio · Generated performance
 
 ## wreckage · Dad · 0–9.6 s
 
@@ -400,7 +400,7 @@ After “That's Dad.”
 
 Dad calling over the Meridian link. Feel it through your fingertips. Go still.
 
-`MER_beyond_science_DAD_heartbeat_en_take01.wav` · room · Awaiting human performance
+`MER_beyond_science_DAD_heartbeat_en_take01.wav` · room · Generated performance
 
 ## beyond_science · Dad · 31–38 s
 
@@ -410,7 +410,7 @@ After “A second heartbeat came through my glove.”
 
 Dad calling over the Meridian link. Give him a private way to reach you. Quiet hope, clear clue.
 
-`MER_beyond_science_DAD_relay_en_take01.wav` · room · Awaiting human performance
+`MER_beyond_science_DAD_relay_en_take01.wav` · room · Generated performance
 
 ## beyond_science · Dad · 0–8 s
 
@@ -420,7 +420,7 @@ After “Try our knock at the relay. I'll know it's you.”
 
 Ship log to child, tier 29. Describe one impossible observation. Stay practical.
 
-`MER_log_T29_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T29_en_take01.wav` · radio · Generated performance
 
 ## beyond_science · Dad · 0–8 s
 
@@ -430,7 +430,7 @@ After “The ring carried the sound of a door closing. Our kitchen door.”
 
 Ship log to child, tier 31. Speak to your child. Keep the admission very small.
 
-`MER_log_T31_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T31_en_take01.wav` · radio · Generated performance
 
 ## beyond_science · Dad · 0–8 s
 
@@ -440,7 +440,7 @@ After “The relay takes sound. Try our old knock. Two short, one long.”
 
 Ship log to child, tier 33. Speak to your child. Keep the admission very small.
 
-`MER_log_T33_en_take01.wav` · radio · Awaiting human performance
+`MER_log_T33_en_take01.wav` · radio · Generated performance
 
 ## truth · Dad · 0–9.6 s
 
@@ -450,7 +450,7 @@ After “I can hear footsteps on the stairs. I'm going to try the knock again.�
 
 Dad to the receiver aboard ship. Reach one person across the water. Keep the clue clear.
 
-`MER_radio_truth_en_take01.wav` · radio · Awaiting human performance
+`MER_radio_truth_en_take01.wav` · radio · Generated performance
 
 ## truth · Dad · 2–9 s
 
@@ -520,7 +520,7 @@ After “I've tied your practice knot to the inside handle. I wish I could see y
 
 Dad to the receiver aboard ship. Reach one person across the water. Keep the clue clear.
 
-`MER_radio_finale_en_take01.wav` · radio · Awaiting human performance
+`MER_radio_finale_en_take01.wav` · radio · Generated performance
 
 ## finale · Dad · 2–8 s
 
@@ -570,7 +570,7 @@ After “It's you.”
 
 Father in the chamber to his child. Use the old joke to help both of you stay composed. Leave a listening beat.
 
-`MER_finale_DAD_knot_en_take01.wav` · room · Awaiting human performance
+`MER_finale_DAD_knot_en_take01.wav` · room · Generated performance
 
 ## finale · Dad · 41–49 s
 
@@ -670,7 +670,7 @@ After “The red one's yours.”
 
 Childhood memory at the pond. Dad and his son sit shoulder to shoulder. Play at being cheated. Catch the laugh before the last word.
 
-`MER_regatta_DAD_race_en_take01.wav` · room · Awaiting human performance
+`MER_regatta_DAD_race_en_take01.wav` · room · Generated performance
 
 ## regatta · Dad · 13.2–15.7 s
 
@@ -680,7 +680,7 @@ After “It stops when it gets to the edge.”
 
 Childhood memory at the pond. Dad and his son sit shoulder to shoulder. Drop the joke halfway through. Watch the tiny boat slow down.
 
-`MER_regatta_DAD_wait_en_take01.wav` · room · Awaiting human performance
+`MER_regatta_DAD_wait_en_take01.wav` · room · Generated performance
 
 ## regatta · Dad · 23.1–27.7 s
 
@@ -690,4 +690,4 @@ After “Me.”
 
 Childhood memory at the pond. Dad and his son sit shoulder to shoulder. Watch the second boat arrive before you answer. Keep it close and ordinary.
 
-`MER_regatta_DAD_both_en_take01.wav` · room · Awaiting human performance
+`MER_regatta_DAD_both_en_take01.wav` · room · Generated performance

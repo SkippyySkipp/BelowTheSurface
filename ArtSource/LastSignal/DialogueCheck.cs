@@ -35,7 +35,7 @@ public static class DialogueCheck
                 var t=actors[c.voice];
                 Verify(t.text==c.text && t.role==c.speaker && t.chapter==chapter.id && t.start==c.at && t.end==c.until,c.voice);
                 if(t.actor=="Son")son++;else dad++;
-                if(!t.cleared)Verify(!t.Approved(c.text),"unapproved");
+                if(!t.imported)Verify(!t.Approved(c.text),"unapproved");
                 Verify(!t.Approved("stale"),"stale words");
             }
             if(chapter.id=="finale")Verify(chapter.SourceTime(30)==51 && chapter.SourceTime(39)==60,"reunion cut");
@@ -43,6 +43,29 @@ public static class DialogueCheck
         }
         foreach(var f in movie.fragments)Verify(actors[$"MER_log_T{f.tier:00}"].text==f.text,"log");
         Verify(son==10 && dad==48 && cards==7 && actors.Count==79,"cast counts");
+        int generated=0,human=0;
+        foreach(var t in actors.Values)
+        {
+            string path="LastSignal/Performances/"+t.stem;
+            var clip=Resources.Load<AudioClip>(path);
+            Verify(t.Approved(t.text)==t.imported,t.id+" eligibility");
+            Verify(t.imported==(bool)clip,t.id+" resource match");
+            if(!t.imported)
+            {
+                Verify(!t.cleared && t.Pose(.2f)==0,t.id+" silent");
+                continue;
+            }
+            if(t.source=="generated")generated++;else human++;
+            Verify(clip.channels==1 && clip.frequency==48000 && Mathf.Abs(clip.samples-t.duration*48000)<=1,t.id+" source frames");
+            Verify(t.jaw.Length==(clip.samples+1199)/1200 && t.Pose(-.01f)==0 && t.Pose(t.duration)==0,t.id+" curve bounds");
+            var invalid=JsonUtility.FromJson<MeridianTake>(JsonUtility.ToJson(t));
+            invalid.cleared=!invalid.cleared;
+            Verify(!invalid.Approved(t.text),t.id+" invalid origin");
+            invalid.cleared=t.cleared;
+            invalid.offset=t.end;
+            Verify(!invalid.Approved(t.text),t.id+" late file");
+        }
+        Debug.Log($"MERIDIAN CAST {generated} generated, {human} human, {actors.Count-generated-human} text only");
         var tick=AudioClip.Create("Editor tick",48000,1,48000,false);
         float[] sample=new float[48000];
         for(int i=0;i<480;i++)sample[i]=.05f*Mathf.Sin(i*.1f)*(1-i/480f);

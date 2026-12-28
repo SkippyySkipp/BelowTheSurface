@@ -21,6 +21,10 @@ foreach($row in $cases) {
     $seen[$row.Prefix]=$true
 }
 $endings=@{
+    Porch='PETREL PASS issues 0'
+    Kitchen='PETREL PASS issues 0'
+    Exhibit='PETREL PASS issues 0'
+    Salvage='PETREL PASS issues 0'
     Voyage='PETREL PASS issues 0'; Restore='PETREL PASS issues 0'
     Collection='COLLECTION PASS issues 0'; Marine='MARINE PASS issues 0'
     Reef='REEF PASS'; Shipwright='PAINT completed 23 hulls, 69 moving exposures and 8 shop pages, issues 0'

@@ -244,7 +244,7 @@ namespace BelowTheSurface.Multiplayer
             returnTrail.Record(m.View.position,!Race && card?.book is {returnComputer:true} &&
                 !local.Profile.AtHarbor && !local.Health.IsDead && local.Vitals.HeadUnderwater &&
                 !local.Profile.OverLimit && m.IsSwimming && !m.Carried && !m.Pulling && !m.Hooked &&
-                !m.Soaring && !m.InGuardianAttack && !Boats.DivingBell.Sheltered(m.View.position));
+                !m.Soaring && !m.InGuardianAttack && !Boats.DivingBell.Sheltered(m.View.position),m.Current+m.LegendFlow);
         }
 
         string IceReading()

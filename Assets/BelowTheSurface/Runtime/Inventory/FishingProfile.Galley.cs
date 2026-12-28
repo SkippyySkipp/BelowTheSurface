@@ -124,12 +124,28 @@ namespace BelowTheSurface.Inventory
             const string stale="The contents changed. Check the icebox again.";
             if(kitchen.revision!=expected || OnlineCargo!=null || StagingExhibit)return stale;
             var shelf=kitchen.Cold;
-            bool SaveMeal(Func<bool> apply)=>CommitExhibit(()=>
+            const string conflict="Duplicate catch record. Your stock has not changed.";
+            // Never launder a protected or duplicated record through the icebox.
+            // One real fish must exist across pack and shelves combined.
+            bool Unique(string key)
+            {
+                if(string.IsNullOrEmpty(key))return false;
+                bool Same(Exhibit e)=>e!=null && !e.replica && e.fish.specimenId==key;
+                if(h.kept.Exists(Same) || h.tank.Exists(Same) || Same(h.tag?.catchData) ||
+                    h.marine?.sanctuary?.Exists(Same)==true || Cargo.contents.Exists(x=>x.fish.specimenId==key))return false;
+                int count=shelf.Count(Same);
+                foreach(var stack in inventory.Slots)
+                    if(!stack.IsEmpty && stack.Item.IsFish)
+                        foreach(var fish in stack.Catches)
+                            if(fish.specimenId==key && ++count>1)return false;
+                return count==1;
+            }
+            bool SaveMeal(Func<bool> apply,Action rollback=null)=>CommitExhibit(()=>
             {
                 if(!apply())return false;
                 kitchen.revision++;
                 return true;
-            },galley:true);
+            },galley:true,onRevert:rollback);
             if(code==56)
             {
                 if(shelf.Count>=GalleyLog.Capacity)return "All four shelves are full.";
@@ -137,8 +153,9 @@ namespace BelowTheSurface.Inventory
                 var stack=inventory.Slots[index];
                 if(stack.IsEmpty || (uint)choice>=stack.Catches.Count)return stale;
                 var f=stack.Catches[choice];
-                if(f.specimenId!=identity || !GalleyLog.Food(stack.Item,f) ||
-                    shelf.Concat(h.kept).Concat(h.tank).Any(x=>x.fish.specimenId==identity))return stale;
+                if(f.specimenId!=identity)return stale;
+                if(!GalleyLog.Food(stack.Item,f))return "Only healthy, unprotected wild fish can be chilled.";
+                if(!Unique(identity))return conflict;
                 return SaveMeal(()=>
                 {
                     shelf.Add(new Exhibit(stack.Item.ItemId,f));
@@ -161,8 +178,10 @@ namespace BelowTheSurface.Inventory
             }
             if((uint)index>=shelf.Count)return stale;
             var entry=shelf[index];
+            if(entry==null)return stale;
             var kind=resolve(entry.species);
             if(!kind || !kind.IsFish || entry.replica)return "Cannot identify this catch. It is still chilled.";
+            if(!Unique(entry.fish.specimenId))return conflict;
             if(code==57 && entry.fish.specimenId==identity)
             {
                 return SaveMeal(()=>
@@ -191,14 +210,16 @@ namespace BelowTheSurface.Inventory
                 if(order!=choice)return "The kitchen has a new order. The fish are still yours.";
                 if(kitchen.lastOrder>=order)return "Order already delivered.";
                 if(string.IsNullOrEmpty(identity) || identity.Length>96)return stale;
-                var other=shelf.Find(x=>x!=entry && entry.fish.specimenId+"|"+x.fish.specimenId==identity);
+                var other=shelf.Find(x=>x!=null && x!=entry && entry.fish.specimenId+"|"+x.fish.specimenId==identity);
                 if(GalleyLog.Reject(entry,other,order) is string reason)return reason;
                 if(!GalleyLog.Food(resolve(other.species),other.fish))return "Protected catch. Take it back instead.";
+                if(!Unique(other.fish.specimenId))return conflict;
                 int price=GalleyLog.Price(entry,other);
                 if(price<=0 || data.balance>long.MaxValue-price || data.earned>long.MaxValue-price ||
                     kitchen.deliveries==int.MaxValue)return "Delivery paused. Both catches are still chilled.";
                 int season=OceanRenderer.Active?OceanRenderer.Active.Climate.season:-1;
                 bool special=GalleyLog.Pair(entry.fish,other.fish,season) && (kitchen.specials&(1<<season))==0;
+                var progress=(data.expedition,MarksEarned);
                 if(!SaveMeal(()=>
                 {
                     shelf.Remove(other);shelf.Remove(entry);
@@ -206,9 +227,9 @@ namespace BelowTheSurface.Inventory
                     if(special)kitchen.specials|=1<<season;
                     kitchen.deliveries++;
                     Credit(price);
+                    CountSales(2,OceanRenderer.Gale,OceanRenderer.BloodMoon);
                     return true;
-                }))return "Could not deliver. Both fish are still chilled.";
-                CountSales(2,OceanRenderer.Gale,OceanRenderer.BloodMoon);
+                },()=>(data.expedition,MarksEarned)=progress))return "Could not deliver. Both fish are still chilled.";
                 Sold?.Invoke();
                 return $"Kitchen delivery   ·   +${price:N0}"+(special?"   ·   "+Passages.Name(season)+" chef’s seal":"");
             }

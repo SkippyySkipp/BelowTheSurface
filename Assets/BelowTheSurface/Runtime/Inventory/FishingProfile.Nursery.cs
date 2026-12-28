@@ -5,6 +5,47 @@ using UnityEngine;
 
 namespace BelowTheSurface.Inventory
 {
+    public sealed partial class FishingProfile
+    {
+        // A newborn is assigned its specimen ID at pairing time. Reuse
+        // the exact brood on an interrupted collection, including its traits.
+        internal string NurseryOrder(int command,int first,int second,Func<string,ItemDefinition> resolve,out bool stored)
+        {
+            stored=false;
+            const string retry="Nursery could not save. Your fish are safe. Try again.";
+            if(writingSale || command is not (30 or 31))return retry;
+            var h=Harbor;
+            var lab=h.Lab;
+            var beds=lab.Broods;
+            int count=beds.Count,serial=h.serial,morphs=h.morphs,version=lab.artVersion;
+            int cooldown=lab.cooldown,hatched=lab.hatched,revision=lab.revision;
+            var bed=command==31 && (uint)first<count?beds[first]:null;
+            var before=bed?.fry?.fish??default;
+            var result=ResearchOrder(command,first,resolve,second);
+            lab.revision++;
+            if(SaveWithCaptain(null)){stored=true;return result;}
+            if(beds.Count>count)
+            {
+                var added=beds[count];
+                foreach(var jar in h.tank)
+                    if(jar.fish.specimenId==added.firstFish || jar.fish.specimenId==added.secondFish)
+                        jar.fish.parent=false;
+                beds.RemoveAt(count);
+            }
+            else if(beds.Count<count)
+            {
+                h.kept.Remove(bed.fry);
+                bed.fry.fish=before;
+                beds.Insert(first,bed);
+            }
+            h.serial=serial;h.morphs=morphs;
+            lab.artVersion=version;lab.hatched=hatched;lab.cooldown=cooldown;lab.revision=revision;
+            // A failed flush may have updated the in-memory preference.
+            SaveWithCaptain(null);
+            return retry;
+        }
+    }
+
     [Serializable] internal sealed class Brood
     {
         public int first,second,seconds,zone;

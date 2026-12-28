@@ -28,6 +28,11 @@ namespace BelowTheSurface.Multiplayer
         {
             airing=radioWords=null;
             replaying=null;
+            radioCaption=null;
+            voicedRadio=false;
+            captionUntil=0;
+            typewriter.Reset();
+            if(receiver)receiver.Stop();
             dialogue.Silence();
         }
 
@@ -37,7 +42,7 @@ namespace BelowTheSurface.Multiplayer
                 journal?.recordings?.Contains(tier)!=true || Time.unscaledTime-lastPlay<.45f)return;
             var f=System.Array.Find(screenplay.fragments,x=>x.tier==tier);
             if(f==null)return;
-            if(replaying && airing==$"MER_log_T{tier:00}"){StopAiring();captionUntil=0;return;}
+            if(replaying && airing==$"MER_log_T{tier:00}"){StopAiring();return;}
             ReceiveRadio($"MER_log_T{tier:00}","Dad  /  "+f.text,8);
             replaying=local.Profile.GetComponent<FishingHUD>();
         }
@@ -49,7 +54,8 @@ namespace BelowTheSurface.Multiplayer
         void ClearTransmission()
         {
             StopAiring();
-            if(receiver){receiver.Stop();Destroy(receiver);}
+            if(receiver)Destroy(receiver);
+            receiver=null;
             diveSite?.Dispose();
             diveSite=null;
             diveLoad=null;
@@ -62,7 +68,7 @@ namespace BelowTheSurface.Multiplayer
 
         void ReceiveRadio(string clip,string text,float duration)
         {
-            if(!ExpeditionMode || clip==airing && Time.unscaledTime<captionUntil)return;
+            if(!ExpeditionMode || stage!=null || signalLoad!=null || clip==airing && Time.unscaledTime<captionUntil)return;
             StopAiring();
             if(clip!="Squelch")
             {
@@ -290,14 +296,14 @@ namespace BelowTheSurface.Multiplayer
                     GUI.Label(new Rect(rect.x,y+4*size,width,head),title,radioFont);
                 }
                 radioFont.normal.textColor=Color.white;
-                if(title==null && !MeridianDialogue.Instant && !dialogue.Speaking)
+                if(title==null && !MeridianDialogue.Instant && !dialogue.HasNarration)
                     body=typewriter.Reveal(body,Time.unscaledTime-captionStart,captionUntil-captionStart,false,voicedRadio);
                 radioFont.richText=title==null;
                 GUI.Label(new Rect(rect.x+8,y+head+5*size,width-16,h),body,radioFont);
                 radioFont.richText=false;
             }
             Card(safe.y+safe.height*.133f,radioTitle,radioStep);
-            if(Time.unscaledTime<captionUntil && (!dialogue.Speaking || MeridianDialogue.Subtitles))Card(safe.y+safe.height*.66f,null,radioCaption);
+            if(Time.unscaledTime<captionUntil && dialogue.ShowText)Card(safe.y+safe.height*.66f,null,radioCaption);
             if(!showMark)return;
             var camera=diveCamera;
             if(!camera)return;

@@ -182,7 +182,7 @@ namespace BelowTheSurface.Multiplayer
             if(!SafeDeck() || chapterIndex<0 ||
                 !journal.CanScreen(screenplay.scenes[chapterIndex],local.Profile.Suit.tier))return;
             ClearTransmission();
-            foreach(var cue in screenplay.scenes[chapterIndex].cues)dialogue.Warm(cue.voice);
+            dialogue.Prepare(screenplay.scenes[chapterIndex],0);
             signalLoad=preload??Resources.LoadAsync<TextAsset>("LastSignal/Meridian");
             preload=null;
         }
@@ -301,7 +301,8 @@ namespace BelowTheSurface.Multiplayer
                 Caption current=null;
                 foreach(var cue in chapter.cues)
                     if(filmTime>=cue.at && filmTime<cue.until){current=cue;break;}
-                dialogue.Tick(transform,current?.voice,current?.text,filmTime-(current?.at??0),cinemaPaused);
+                dialogue.Prepare(chapter,filmTime);
+                dialogue.Tick(transform,current?.voice,current?.text,filmTime-(current?.at??0),cinemaPaused,current);
                 stage.Speech=dialogue.Jaw;
                 stage.Draw(chapterIndex,chapter.SourceTime(filmTime),cinemaPaused,DiveAudio.Effects*DiveAudio.DialogueBed);
             }
@@ -352,14 +353,14 @@ namespace BelowTheSurface.Multiplayer
             safe.y=Screen.height-safe.yMax;
             float brightness=stage.Exposure*Mathf.Clamp01(Mathf.Min(filmTime,scene.duration-filmTime));
             float source=scene.SourceTime(filmTime);
-            if(cue!=null && dialogue.Speaking && !MeridianDialogue.Subtitles)cue=null;
+            if(cue!=null && !dialogue.ShowText)cue=null;
             string speaker=cue?.speaker switch
             {
                 "Father" when chapterIndex==RegattaChapter=>"Dad  /  Memory",
                 "Son" when chapterIndex!=0=>"Son  /  Memory",
                 "Father"=>"Dad", _=>cue?.speaker
             };
-            string line=cue==null ? null : MeridianDialogue.Instant || dialogue.Speaking ? cue.text :
+            string line=cue==null ? null : MeridianDialogue.Instant || dialogue.HasNarration ? cue.text :
                 typewriter.Reveal(cue.text,filmTime-cue.at,cue.until-cue.at,cinemaPaused,false);
             cinemaUI.Draw(new Rect(0,0,Screen.width,Screen.height),safe,stage.Frame,brightness,
                 chapterIndex,source,cinemaPaused,skipHeld,Mathf.Clamp01(hintLife*2),hintDevice,speaker,cue?.text,steam.Hosting,line,CanStepFilm);

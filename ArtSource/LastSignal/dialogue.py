@@ -24,7 +24,7 @@ def cues():
         name = key+'_en'
         item = dict(chapter=ch, id=key, actor=actor, role=speaker, text=text, previous=prev,
                     location=location, direction=note, start=start, end=end, mix=bus, stem=name,
-                    revision=digest, status=WAIT, selected='', cleared=False, imported=False, qa='Pending',
+                    revision=digest, status=WAIT, source='', selected='', cleared=False, imported=False, qa='Pending',
                     offset=0, duration=0, jaw=[])
         prev = text
         return item
@@ -124,51 +124,87 @@ def review(folder):
     print(accepted,'measured,',errors,'rejected. No approvals or imports.')
     if errors or not accepted: raise SystemExit(1)
 
-def build(source=None,check=False):
+def build(source=None,check=False,generated=None):
     rows=list(cues())
     old=json.loads(OUT.read_text('utf8'))['entries'] if OUT.exists() else []
     known={r['id']:r for r in old}
     if len(known)!=len(old): raise ValueError('Duplicate catalog entries')
+    if source and generated: raise ValueError('Separate human approvals from generated edits')
+    synthetic=generated is not None
+    folder=generated if synthetic else source
     selections={}
-    if source:
-        source=private_folder(source)
-        for take in json.loads((source/'approved.json').read_text('utf8')):
+    if folder:
+        folder=private_folder(folder)
+        sheet=folder/('edits.json' if synthetic else 'approved.json')
+        if sheet.is_symlink(): raise ValueError('Invalid take sheet')
+        for take in json.loads(sheet.read_text('utf8')):
             key=take['id']
             if key in selections or key not in {r['id'] for r in rows}: raise ValueError('Unknown or duplicate take '+key)
             selections[key]=take
+        if not selections: raise ValueError('Empty take sheet')
+    generated_digests={entry['digest'] for entry in old if entry.get('source')=='generated'}
     updates=[]
     for r in rows:
         key=r['id']
         file=root/'Performances'/(r['stem']+'.wav')
         prior=known.get(key)
+        if file.is_symlink() or file.parent.is_symlink(): raise ValueError('Expected regular delivery '+key)
         if key in selections:
             t=selections[key]
-            if not all(t.get(k)==r[k] for k in ('actor','revision')) or t.get('humanCleared') is not True or t.get('listeningApproved') is not True:
-                raise ValueError('Stale text, wrong speaker or missing approval '+key)
-            if not re.fullmatch(r'take\d\d',t['take']): raise ValueError('Bad selection '+key)
-            wav=source/(r['stem']+'_'+t['take']+'.wav')
+            if not all(t.get(k)==r[k] for k in ('actor','revision')) or any(
+                    (synthetic or k in t) and t.get(k)!=r[k] for k in ('mix','start','end')):
+                raise ValueError('Stale text, wrong speaker or changed window '+key)
+            if synthetic:
+                if t.get('source')!='generated' or t.get('listeningReviewed') is not True or any(
+                        k in t for k in ('humanCleared','listeningApproved','take')):
+                    raise ValueError('Expected a reviewed generated edit '+key)
+                if prior and prior.get('cleared'): raise ValueError('Protect cleared human take '+key)
+                wav=folder/file.name
+            else:
+                if t.get('source','human')!='human' or t.get('humanCleared') is not True or t.get('listeningApproved') is not True:
+                    raise ValueError('Missing human approval '+key)
+                if not re.fullmatch(r'take\d\d',t.get('take','')): raise ValueError('Bad selection '+key)
+                wav=folder/(r['stem']+'_'+t['take']+'.wav')
             offset=float(t.get('offset',0))
             if not 0<=offset<r['end']-r['start']: raise ValueError('Bad offset '+key)
             if wav.is_symlink() or not wav.is_file(): raise ValueError('Missing regular take '+key)
+            if (synthetic or 'audioSHA256' in t) and t.get('audioSHA256')!=hashlib.sha256(wav.read_bytes()).hexdigest():
+                raise ValueError('File changed since listening '+key)
             try:
                 duration,jaw,public,meter=read_take(wav,r['end']-r['start']-offset)
             except ValueError as exc:
                 raise ValueError(key+' '+str(exc)) from exc
+            digest=hashlib.sha256(public).hexdigest()
+            if not synthetic and digest in generated_digests: raise ValueError('Generated audio cannot be certified human '+key)
             print(key,meter)
             curve=t.get('jaw',jaw)
             if len(curve)!=len(jaw) or not all(0<=v<=1 for v in curve): raise ValueError('Bad 40 Hz curve '+key)
-            r.update(selected=t['take'],offset=offset,duration=duration,jaw=curve,cleared=True,
-                     imported=True,status='Cleared human performance',qa='Listening approved',
-                     digest=hashlib.sha256(public).hexdigest())
+            r.update(offset=offset,duration=duration,jaw=curve,imported=True,digest=digest,cleared=not synthetic)
+            if synthetic:
+                r.update(source='generated',selected='generated',status='Generated performance',qa='Generated audio reviewed')
+            else:
+                r.update(source='human',selected=t['take'],status='Cleared human performance',qa='Listening approved')
             updates.append((public,file))
-        elif prior and prior['cleared']:
-            if any(prior[k]!=r[k] for k in ('actor','role','text','revision','stem','start','end')) or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=prior['digest']:
+        elif prior and prior.get('imported'):
+            if any(prior[k]!=r[k] for k in ('actor','role','text','revision','stem','start','end','mix','chapter')) or not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest()!=prior['digest']:
                 raise ValueError('Missing or stale performance '+key)
-            r.update(prior)
+            origin=prior.get('source','human')
+            human=origin=='human' and prior['cleared'] is True and prior['qa']=='Listening approved' and re.fullmatch(r'take\d\d',prior['selected'])
+            edit=origin=='generated' and prior['cleared'] is False and prior['qa']=='Generated audio reviewed' and prior['selected']=='generated'
+            if not (human or edit): raise ValueError('Invalid provenance '+key)
+            if not (0<=prior['offset'] and 0<prior['duration']<=r['end']-r['start']-prior['offset']):
+                raise ValueError('Invalid edit window '+key)
+            if check:
+                duration,jaw,*_=read_take(file,r['end']-r['start']-prior['offset'])
+                if duration!=prior['duration'] or len(jaw)!=len(prior['jaw']) or not all(0<=v<=1 for v in prior['jaw']):
+                    raise ValueError('Stale timing or mouth curve '+key)
+            r.update({k:prior[k] for k in ('selected','duration','jaw','digest','offset','status','qa','cleared','imported')})
+            r['source']=origin
         elif file.exists(): raise ValueError('Unapproved file in Resources '+file.name)
     if check:
         if old!=rows: raise ValueError('Outdated catalog')
-        if any(f.stem not in {r['stem'] for r in rows if r['cleared']} for f in (root/'Performances').glob('*.wav')):
+        listed={r['stem'] for r in rows if r['imported']}
+        if any(f.stem not in listed for f in (root/'Performances').glob('*.wav')):
             raise ValueError('Unlisted recording')
     else:
         for public,dst in updates:
@@ -182,21 +218,27 @@ def build(source=None,check=False):
             writer.writerows(rows)
         for role in ('Dad','Son','Rehearsal','Missing'):
             lines=['# Meridian | '+role,'','Times are edit windows. Record dry, leave natural pauses and finish before the out point.','']
+            if role=='Missing':
+                lines.extend([f"{sum(not r['imported'] for r in rows)} caption-only cues need voices. "
+                              f"{sum(r['source']=='generated' for r in rows)} generated edits are available for playtesting. "
+                              f"{sum(r['cleared'] for r in rows)} human takes are cleared.",''])
             for r in rows:
-                if role=='Missing' and not r['cleared']:
+                if role=='Missing' and not r['imported']:
                     lines.append(f"- {r['stem']}.wav — {r['actor']} — {WAIT}")
                 if role in (r['actor'],'Rehearsal'):
                     lines.extend([f"## {r['chapter']} · {r['actor']} · {r['start']}–{r['end']} s",
                         '',f"**{r['text']}**",'',f"After “{r['previous']}”",'',r['location']+'. '+r['direction'],'',
                         f"`{r['stem']}_take01.wav` · {r['mix']} · {r['status']}",''])
             (STUDIO/(role+'.md')).write_text('\n'.join(lines).strip()+'\n',encoding='utf8')
-    print(len(rows),'cues,',sum(r['actor']=='Son' for r in rows),'Son,',sum(r['cleared'] for r in rows),'cleared')
+    print(len(rows),'cues,',sum(r['actor']=='Son' for r in rows),'Son,',sum(r['cleared'] for r in rows),'human cleared,',
+          sum(r['source']=='generated' for r in rows),'generated,',sum(not r['imported'] for r in rows),'caption only')
 if __name__=='__main__':
     parser=argparse.ArgumentParser()
     opts=parser.add_mutually_exclusive_group()
     opts.add_argument('--approved',type=Path)
+    opts.add_argument('--generated',type=Path,help='Import reviewed edits.json without certifying a human performance')
     opts.add_argument('--check',action='store_true')
     opts.add_argument('--review',type=Path,help='Measure private takes without importing or approving')
     args=parser.parse_args()
     if args.review: review(args.review)
-    else: build(args.approved,args.check)
+    else: build(args.approved,args.check,args.generated)

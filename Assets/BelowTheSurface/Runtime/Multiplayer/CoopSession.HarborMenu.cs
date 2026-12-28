@@ -99,6 +99,7 @@ namespace BelowTheSurface.Multiplayer
             if(!ledgerOpen && kb?.periodKey.wasPressedThisFrame==true && RailShortcut())return true;
             if(ledgerOpen)
             {
+                if(ProtectPetEntry(escape))return true;
                 if(key && !NamingCrab||escape||local.Health.IsDead||panel||stage!=null)CloseLedger();
                 return true;
             }
@@ -385,7 +386,10 @@ namespace BelowTheSurface.Multiplayer
                 local.Profile.LampLevel,local.Profile.VisionLevel,CanUseLocker(OwnBerth,local.Body.position)));
             if(chapter==0 && listingGroup is 3 or 4 && OwnBerth is Berth host)
             {
-                state.Add(HashCode.Combine(host.book.Kitchen.revision,host.icebox,host.orderWindow,host.simmering,host.fed,Now/10,local.Inventory.FishCount,HashCode.Combine(host.marketWindow,host.book.bidRevision)));
+                state.Add(HashCode.Combine(host.book.Kitchen.revision,host.icebox,host.orderWindow,host.simmering,host.fed,
+                    CanUseGalley(host,local.Body.position),local.Inventory.FishCount,inventoryRevision));
+                state.Add(host.locker);
+                state.Add(HashCode.Combine(host.marketWindow,host.book.bidRevision,OceanRenderer.Active?OceanRenderer.Active.Climate.season:1));
             }
             if(chapter==0)state.Add(HashCode.Combine(OwnBerth?.book?.museumRevision,proposedCase,examinedRevision,examinedCase,OwnBerth?.book?.Cabinet.revision));
             if(chapter==3 && listingGroup is 20 or 21 or 22)state.Add(OwnBerth?.book?.Cove(yardRow)?.revision);
@@ -434,7 +438,7 @@ namespace BelowTheSurface.Multiplayer
             if(chapter==5 && listingGroup==2 && OceanRenderer.Active)
                 state.Add(HashCode.Combine(Mathf.FloorToInt(OceanRenderer.Active.SolarSeconds/5),OwnBerth?.book?.tideStamps));
             if(chapter==5 && listingGroup==1 && OceanRenderer.Active)
-                state.Add(HashCode.Combine(Mathf.FloorToInt(OceanRenderer.Active.GaleCountdown/5),OceanRenderer.Active.Front,OwnBerth?.book?.stationStage));
+                state.Add(HashCode.Combine(OceanRenderer.Active.StationStamp,OwnBerth?.book?.stationStage));
             state.Add(OwnBerth?.dock??0);
             state.Add(OwnBerth?.shipDock??0);
             state.Add(AtPier(OwnBerth,local));
@@ -755,12 +759,38 @@ namespace BelowTheSurface.Multiplayer
                 var galley=h.Kitchen;
                 var shelf=galley.Cold;
                 int version=galley.revision;
-                bool inside=InsideHome(b,local.Body.position) && b.id==MyBerth;
+                bool inside=b.id==MyBerth && CanUseGalley(b,local.Body.position);
+                if(!inside){checkFood=0;serveId=null;showFeedback=false;}
                 bool orders=listingGroup==4;
+                int seasonId=OceanRenderer.Active?OceanRenderer.Active.Climate.season:1;
+                var counter=(b.marketWindow,h.bidRevision,seasonId);
+                // Update only the visible label. Rebuilding all buttons every second
+                // would cancel a cook's keyboard selection or a held click.
+                void Clock(int before,Func<long,string> format)
+                {
+                    if(rows.childCount<=before)return;
+                    var label=rows[before].Q<Label>(className:"detail");
+                    long shown=-1;
+                    void Tick()
+                    {
+                        long now=Now;
+                        if(now==shown)return;
+                        shown=now;
+                        label.text=format(now);
+                    }
+                    Tick();
+                    label.schedule.Execute(Tick).Every(200).Until(()=>!ledgerOpen);
+                }
+                string Left(long now)
+                {
+                    long duration=Math.Max(0,(b.orderWindow+1L)*GalleyLog.Period-now);
+                    return duration<=GalleyLog.Period && duration>0?$"{duration/60}:{duration%60:00}":"Updating…";
+                }
                 void Spend(int code,int row,int option,string identity,string caption,string details,string action,Sprite icon,bool allow,Action take=null)
                 {
                     bool review=checkFood==code && serveId==identity && foodRevision==version &&
-                        (code==58?chosenDish:chosenWindow)==option;
+                        (code==58?chosenDish==option:chosenWindow==option && reviewedCounter==counter);
+                    int before=rows.childCount;
                     Line(caption,review?"Confirm use   ·   "+details:details,review?"Confirm":action,()=>
                     {
                         if(review)
@@ -771,22 +801,29 @@ namespace BelowTheSurface.Multiplayer
                         else
                         {
                             checkFood=code;serveId=identity;foodRevision=version;
-                            if(code==58)chosenDish=option;else chosenWindow=option;
+                            if(code==58)chosenDish=option;
+                            else {chosenWindow=option;reviewedCounter=counter;}
                             FillLedger();
                         }
                     },icon?()=>icon:null,takeBack:review?()=>{checkFood=0;serveId=null;FillLedger();}:take,
                         enabled:inside && allow,alternate:review?"Cancel":"Take back");
+                    if(review && code==60)
+                    {
+                        int left=shelf.Count-2;
+                        Clock(before,now=>$"{Left(now)}   ·   {details}   ·   {left} left");
+                    }
                 }
                 if(orders)
                 {
                     int window=b.orderWindow;
-                    int seasonId=OceanRenderer.Active?OceanRenderer.Active.Climate.season:1;
+                    if(window<=0){Line("Checking today’s ticket","Waiting for the harbor kitchen.");return;}
                     bool filled=(galley.specials&(1<<seasonId))!=0;
                     Line(Passages.Name(seasonId)+"   /   "+(filled?"Seal earned":"Optional chef’s seal")+"   ·   "+HarborLog.Bits(galley.specials&15)+" / 4",GalleyLog.Special(seasonId));
-                    long duration=Math.Max(0,(window+1L)*GalleyLog.Period-Now);
-                    Guide("Restaurant   ·   Two different healthy species from the icebox. Nothing reserved until you confirm.");
-                    Line(GalleyLog.Order(window),$"Ticket changes in {duration/60} min {duration%60:00} s    /    Delivered {galley.deliveries}");
-                    if(galley.lastOrder>=window){Line("Delivered","Check back when the next order arrives.");return;}
+                    Guide(inside?"Two healthy species from your icebox. Confirm to deliver. Each cook has a separate ticket.":KitchenHelp(b));
+                    int before=rows.childCount;
+                    Line(GalleyLog.Order(window),"Ticket");
+                    Clock(before,now=>$"Ticket changes in {Left(now)}   ·   Chilled {shelf.Count} / 4   ·   Delivered {galley.deliveries}");
+                    if(galley.lastOrder>=window){Line("Delivered",$"{shelf.Count} fish still chilled. The next ticket opens when the timer ends.","Galley",()=>{listingGroup=3;FirstListing();});return;}
                     int matches=0;
                     string reject=null;
                     var quoteBuyer=new Buyer(h,b.marketWindow);
@@ -794,44 +831,53 @@ namespace BelowTheSurface.Multiplayer
                         for(int j=i+1;j<shelf.Count;j++)
                         {
                             var a=shelf[i];var other=shelf[j];
-                            var l=Resolve(a.species);var r=Resolve(other.species);
                             if(GalleyLog.Reject(a,other,window) is string why)
                             {
-                                if(reject==null || a.species!=other.species)reject=why;
+                                if(reject==null || a?.species!=other?.species)reject=why;
                                 continue;
                             }
+                            var l=Resolve(a.species);var r=Resolve(other.species);
                             if(!GalleyLog.Food(l,a.fish) || !GalleyLog.Food(r,other.fish))
                             {reject="Rare and protected fish stay out of the kitchen.";continue;}
                             matches++;
-                            Spend(60,i,window,a.fish.specimenId+"|"+other.fish.specimenId,l.DisplayName+" + "+r.DisplayName+(!filled && GalleyLog.Pair(a.fish,other.fish,seasonId)?"   ·   Special":""),
-                                $"Shelves {i+1} + {j+1}   ·   {a.fish.length*100:0} + {other.fish.length*100:0} cm   ·   Kitchen ${GalleyLog.Price(a,other):N0}    /    Market now ~${GalleyLog.Market(a,other,quoteBuyer):N0}",
+                            Spend(60,i,window,a.fish.specimenId+"|"+other.fish.specimenId,
+                                $"{l.DisplayName} + {r.DisplayName}   ·   {a.fish.length*100:0} + {other.fish.length*100:0} cm"+(!filled && GalleyLog.Pair(a.fish,other.fish,seasonId)?"   ·   Special":""),
+                                $"Shelves {i+1} + {j+1}   ·   Kitchen ${GalleyLog.Price(a,other):N0}   /   Market now ~${GalleyLog.Market(a,other,quoteBuyer):N0}",
                                 "Deliver",l.Icon,true);
                         }
                     if(matches==0)Line("No matching pair",reject??"Chill two different healthy catches. Rare and protected fish stay out of the kitchen.",
                         "Galley",()=>{listingGroup=3;FirstListing();});
                     return;
                 }
-                Guide(inside?"Keep up to four ordinary wild catches. The market skips chilled fish.":"Enter your house to use the icebox and the stove.");
+                Guide(inside?"Your own shelves and stove. Other cooks and the market cannot use your chilled fish.":KitchenHelp(b));
                 Line($"Icebox   ·   {shelf.Count} / 4","To the right of the front door. Returning a fish requires pack space.",
                     b.icebox?"Close":"Open",()=>Order(62,b.icebox?0:1),enabled:inside);
-                if(b.fed && galley.meal is 1 or 2)Line(GalleyLog.Recipes[galley.meal],GalleyLog.Effect[galley.meal]+$"   ·   {Math.Max(0,galley.until-Now)} s left");
+                if(b.fed && galley.meal is 1 or 2)
+                {
+                    int before=rows.childCount;
+                    int eaten=galley.meal;
+                    Line(GalleyLog.Recipes[eaten],GalleyLog.Effect[eaten]);
+                    Clock(before,now=>GalleyLog.Effect[eaten]+$"   ·   {Math.Max(0,galley.until-now)} s left");
+                }
                 if(galley.pan is 1 or 2)
                 {
+                    int before=rows.childCount;
                     int plated=galley.pan;
                     Line(GalleyLog.Recipes[plated],b.simmering?"Simmering on the stove…":b.fed?"Wait until the current meal wears off.":GalleyLog.Effect[plated],
                         "Eat",()=>Order(59,0,plated,version),enabled:inside && !b.simmering && !b.fed);
+                    if(b.simmering)Clock(before,now=>$"Simmering on the stove   ·   {Math.Max(0,galley.ready-now)} s");
                 }
                 else Line(GalleyLog.Recipes[dish],GalleyLog.Effect[dish]+(dish==2?"   ·   From 5 m down":"   ·   One chilled fish"),"Recipe",
                     ()=>{dish=3-dish;checkFood=0;FillLedger();});
                 for(int i=0;i<shelf.Count;i++)
                 {
-                    var item=shelf[i];var model=Resolve(item.species);
+                    var item=shelf[i];var model=item==null?null:Resolve(item.species);
                     if(!model)continue;
                     int slot=i;
                     bool depth=dish==1 || item.fish.depth>=5;
                     string details=$"{item.fish.length*100:0} cm   ·   {item.fish.depth:0.#} m   ·   ";
                     details+=!depth?"Too shallow for this recipe":galley.pan!=0?"Stove busy":"Use one for "+GalleyLog.Recipes[dish];
-                    Spend(58,i,dish,item.fish.specimenId,"Chilled "+model.DisplayName,details,"Cook",model.Icon,
+                    Spend(58,i,dish,item.fish.specimenId,$"Shelf {i+1}   ·   "+model.DisplayName,details,"Cook",model.Icon,
                         depth && galley.pan==0,inside?()=>Order(57,slot,0,version,item.fish.specimenId):null);
                 }
                 int eligible=0;
@@ -1521,7 +1567,7 @@ namespace BelowTheSurface.Multiplayer
                             }
                             field.style.marginRight=18;
                             row.Add(field);
-                            var save=new Button(()=>{field.Blur();Order(66,pet,0,revision,field.value);}){text="Name"};
+                            var save=BindPetEntry(field,pet,revision);
                             save.AddToClassList("action");save.AddToClassList("gold");row.Add(save);
                             rows.Add(row);
                         }
@@ -1558,7 +1604,7 @@ namespace BelowTheSurface.Multiplayer
                         bool inside=InsideHome(gallery,local.Body.position);
                         bool edit=inside && gallery.id==MyBerth;
                         int current=owner.museumRevision;
-                        bool reviewed=examinedCase==proposedCase && examinedRevision==current && examinedCatch==owner.showFish;
+                        bool reviewed=ReviewedMuseum(owner);
                         Guide(!inside?"Go inside a house to inspect its museum.":!edit?"Visiting "+gallery.name+"   ·   Inspect the exhibits.":
                             "A free display near your first tank. Bones and inlays move with the case. Your catches stay put.");
                         if(gallery.id==MyBerth)
@@ -1572,7 +1618,7 @@ namespace BelowTheSurface.Multiplayer
                                 enabled:edit && HasContents(owner),takeBack:edit && owner.museum!=0?()=>Order(54,0,revision:current):null,alternate:"Pack up");
                         }
                         if(owner.museum!=0)
-                            for(int i=0;i<3;i++)
+                            for(int i=0;i<(owner.Service.Honors!=0?4:3);i++)
                             {
                                 int index=i;
                                 Line(MuseumLabel(owner,index),MuseumDescription(owner,index),"Inspect",()=>ViewMuseum(gallery,owner.museum,index),enabled:inside);
@@ -3089,11 +3135,11 @@ namespace BelowTheSurface.Multiplayer
                             var forecast=sea.Report;
                             var climate=sea.Climate;
                             string season=climate.season switch{0=>"Spring",1=>"Summer",2=>"Autumn",_=>"Winter"};
-                            Guide((OnOwnBoat?"Deck receiver":"Windwatch")+"    ·    Voyage time    ·    Updates every 5 seconds");
+                            Guide((OnOwnBoat?"Deck receiver":"Windwatch")+"   ·   "+sea.StationClock+"   ·   Forecast every 5 seconds");
                             Line(forecast.title+"    /    "+forecast.Next,
                                 forecast.underWay?"High confidence   ·   Stay off exposed decks.":"High confidence on timing. Front type unknown until arrival.");
-                            Line(season+(climate.mist>.35f?"   ·   Mist":"   ·   Visibility fair"),
-                                climate.winter>.45f?"Watch the rail ice. Check ice orders.":forecast.underWay || forecast.incoming?
+                            Line(season+(climate.mist>.35f?"   ·   Mist":"   ·   Visibility fair")+(climate.Red?"   ·   Blood moon":""),
+                                sea.IceBulletin.Length>0?sea.IceBulletin:climate.winter>.45f?"Watch for ice. Check ice orders.":forecast.underWay || forecast.incoming?
                                 "Secure your catch. Check storm orders at the market.":"Allow time to resurface and return to the ladder.");
                             Line("Lantern passage    /    "+sea.NextSeason(),sea.MidnightOutlook());
                             Line("Weather window",forecast.underWay?"Wait for the swell to settle before the next crossing.":

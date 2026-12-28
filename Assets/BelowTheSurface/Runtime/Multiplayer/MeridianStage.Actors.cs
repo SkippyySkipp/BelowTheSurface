@@ -88,6 +88,9 @@ namespace BelowTheSurface.Multiplayer
                 eyes=Pivot("Eyes",head,V(0,1.898f,-.165f));
                 mouth=Pivot("Mouth",head,V(0,1.782f,-.188f));
                 lip=Pivot("Lip",head,V(0,1.77f,-.189f));
+                eyeRest=eyes.localPosition;
+                inkRest=mouth.localPosition;
+                lipRest=lip.localPosition;
                 var sleeve=props["Sleeve"];
                 var twin=Object.Instantiate(sleeve,root.transform,false);
                 Limb Arm(Transform batch,int side)
@@ -161,7 +164,7 @@ namespace BelowTheSurface.Multiplayer
         static float Ease(float t,float a,float b)=>SmoothStep(0,1,InverseLerp(a,b,t));
         static float Window(float t,float a,float b,float c,float d)=>Ease(t,a,b)*(1-Ease(t,c,d));
 
-        void Captain(int chapter,float t,bool atSea)
+        void Captain(int chapter,float t,bool atSea,Reaction reaction)
         {
             if(!father)return;
             bool reunion=chapter==5 && t>=35 && t<125;
@@ -177,14 +180,14 @@ namespace BelowTheSurface.Multiplayer
             float nod=memory ? Window(t,28,28.4f,28.55f,29)+Window(t,35,35.32f,35.55f,36) :
                 home ? Window(t,170,170.5f,170.72f,171.3f) :
                 Window(t,43,43.35f,43.54f,44)+Window(t,57.2f,57.48f,57.64f,58)+
-                Window(t,61.4f,62.8f,64,66)+Window(t,90,90.5f,91,92);
+                Window(t,90,90.5f,91,92);
             float lead=memory ? 32*Window(t,45.42f,46.26f,46.5f,48.3f) :
                 home ? 21*Window(t,163,164.5f,169,171) :
                 -48*Window(t,38.1f,39,39.6f,41.6f)+43*Window(t,94,95,96,99);
             float brace=aboard ? -boat.localEulerAngles.z : 0;
             brace=DeltaAngle(0,brace)*.53f;
-            float wave=memory?Window(t,41,42,46,47.3f):0;
-            float point=memory?Window(t,31,33,37,39):0;
+            float offer=memory?Window(t,40.48f,41.87f,44.94f,46.59f):0;
+            float point=memory?Window(t,32,33.35f,37,39):0;
             float reach=Window(t,68.6f,71.1f,86.4f,90);
             float embrace=Window(t,71,72.25f,84.6f,88);
             float explain=Window(t,98,101,117,121);
@@ -212,19 +215,17 @@ namespace BelowTheSurface.Multiplayer
                 V(-.042f*step+.052f*embrace,-.038f-drop,-.81f-advance-.128f*embrace);
             father.localRotation=Quaternion.Euler(0,heading,0);
             float lean=Window(t,67.3f,68.4f,69.7f,71.9f);
-            spine.localRotation=Quaternion.Euler(-1.7f-.64f*breath-7*tilt-5*embrace-5*lean,
+            spine.localRotation=Quaternion.Euler(-1.7f-.64f*breath-7*tilt-5*embrace-5*lean+reaction.lean,
                 4*step+9*point+.28f*lead,brace+2*step-4*embrace);
-            float look=memory?29*point-25*wave+17*Ease(t,45,46):home?9-14*tilt:
+            float look=memory?29*point-25*offer+17*Ease(t,45,46):home?9-14*tilt:
                 24*explain-19*Window(t,71,72,84,88);
-            head.localRotation=Quaternion.Euler(-6*nod-16*tilt+7*point-6*embrace+breath,
-                look+lead+1.8f*Sin(t*.86f),-2*nod+10*embrace+.3f*brace);
-            float blink=Repeat(t+.51f*Sin(t*.71f),3.8f);
-            float shut=Max(Window(blink,0,.075f,.096f,.21f),Window(t,72,72.48f,78,79));
-            eyes.localScale=V(1,1-.96f*shut,1);
-            // Drive only the approved Father's take. Silent cards and memories leave the lips at rest.
-            float speech=Speech;
-            mouth.localScale=V(1,.35f+1.34f*speech,1);
-            lip.localPosition=V(0,.12f-.018f*speech,-.189f);
+            head.localRotation=Quaternion.Euler(-6*nod-16*tilt+7*point-6*embrace+breath+reaction.chin,
+                look+lead+1.8f*Sin(t*.86f),-2*nod+10*embrace+.3f*brace+reaction.cant);
+            // Whites, lash line and irises share one batch. Keep the whole
+            // assembly inside the sockets, reducing the offset as lids close.
+            eyes.localScale=V(1,1-.96f*reaction.lids,1);
+            eyes.localPosition=eyeRest+(1-reaction.lids)*V(.0024f*reaction.across,-.0018f*reaction.down,0);
+            Articulate(Speech);
 
             // Roll off the toe and catch the heel just before contact. Solve from the
             // same bind pose for every sample, including seeks and paused frames.
@@ -239,21 +240,31 @@ namespace BelowTheSurface.Multiplayer
                 leg.end.rotation=father.rotation*Quaternion.Euler(roll,side*(-4-3*swing),0);
             }
             Plant(footL,-1);Plant(footR,1);
-            float gesture=reunion?Window(t,53,55,59,61)+Window(t,106,107,110,112):0;
+            // Replay the childhood knot in empty hands. The left holds the
+            // bight, the right threads once and lets it go before the reply.
+            float hold=reunion?Window(t,51.17f,52.67f,56.28f,58.32f):0;
+            float gesture=reunion?Window(t,51.79f,53.02f,55.84f,57.92f):0;
+            float loop=Window(t,53.14f,53.97f,54.18f,55.32f);
             float palm=Window(t,119,121,124,125);
-            float farewell=wave*Sin((t-42)*4.55f);
-            float wristWave=wave*Sin((t-42.095f)*4.55f);
-            float thread=Sin(t*3),knot=memory?1-Ease(t,31.18f,32.34f):0;
+            float soften=memory?Window(t,41.14f,42.29f,44.78f,46.04f):0;
+            // Keep both wrists anchored until the cut hides the rope.
+            float thread=Sin(t*3),knot=memory?1-Ease(t,32,32.64f):0;
             float helm=memory?Ease(t,46.7f,48.3f):0;
             float correction=steer*.41f;
-            right.Pose(6+breath+point*75+wave*83+reach*83-22*embrace+57*explain+76*palm+gesture*19-9*step+helm*(42-correction)+knot*(18+3*thread),
-                7-8*knot-6*helm+point*18+wave*26+12*reach-13*embrace+16*explain,
-                8+57*knot+46*helm+wave*66+gesture*88+tilt*(1-knot)*51+embrace*22+explain*24,10*wristWave+9*knot*thread+9*helm,
-                -21*reach+13*embrace+19*explain-12*point+farewell*18+21*knot+5*helm,54*embrace);
-            left.Pose(7-breath+knot*(14-2*thread)-tilt*knot*34+helm*(41+correction)+tilt*34+reach*79-18*embrace+step*13+32*gesture,8-9*knot-7*helm+reach*11-13*embrace+16*gesture,
-                9+knot*(61+4*thread-tilt*41)+45*helm+tilt*41+embrace*22+12*point+gesture*48,8*knot+9*helm-6*embrace,19*knot+5*helm-18*reach+10*embrace,54*embrace);
-            right.end.localRotation*=Quaternion.Euler(0,74*embrace-18*wave,17*wristWave);
-            left.end.localRotation*=Quaternion.Euler(0,74*embrace,0);
+            right.Pose(6+breath+point*8+offer*27+reach*83-22*embrace+57*explain+76*palm+gesture*19-9*step+helm*(42-correction)+knot*(18+3*thread),
+                7-8*knot-6*helm+offer*5+12*reach-13*embrace+16*explain,
+                8+57*knot+46*helm+point*34+offer*65+gesture*88+tilt*(1-knot)*51+embrace*22+explain*24,-9*soften+9*knot*thread+9*helm,
+                -21*reach+13*embrace+19*explain-12*point+offer*11+21*knot+5*helm,54*embrace);
+            // Unfold the mirrored sleeve toward the distant light, with the wrist following the elbow.
+            float indicate=memory?Window(t,32.29f,33.58f,36.85f,38.59f):0;
+            left.Pose(7-breath+knot*(14-2*thread)-tilt*knot*34+helm*(41+correction)+tilt*34+reach*79-18*embrace+step*13+32*hold,
+                8-9*knot-7*helm+reach*11-13*embrace+point*(123+1.3f*breath),
+                9+knot*(61+4*thread-tilt*41)+45*helm+tilt*41+embrace*22+20*point-22*indicate+hold*48,
+                8*knot+9*helm-6*embrace-4*indicate,19*knot+5*helm-18*reach+10*embrace-9*point,54*embrace-7*indicate);
+            left.lower.localRotation*=Quaternion.Euler(0,0,32*indicate);
+            left.end.localRotation*=Quaternion.Euler(0,0,7*indicate);
+            right.end.localRotation*=Quaternion.Euler(0,74*embrace-21*soften,26*soften+24*gesture*loop);
+            left.end.localRotation*=Quaternion.Euler(0,74*embrace,13*hold);
 
             // Solve on the positive shoulder, reflecting the target for the mirrored sleeve.
             // A world-space quaternion solve directly on a negative scale reverses the bend.
@@ -270,6 +281,13 @@ namespace BelowTheSurface.Multiplayer
             }
             void Hands(Limb arm,int side)
             {
+                float echo=side>0?gesture:hold;
+                if(echo>0)
+                {
+                    var wrist=side>0?CoatPoint(.172f-.09f*loop,1.29f+.069f*loop,-.391f-.042f*loop):
+                        CoatPoint(-.139f,1.221f+.014f*loop,-.378f);
+                    Contact(arm,wrist,echo,V(1,-1,0));
+                }
                 if(knot>0)
                 {
                     var tie=CoatPoint(.16f*side,1.14f+.018f*Sin(t*3+side),-.38f+.03f*side*thread);
@@ -291,7 +309,7 @@ namespace BelowTheSurface.Multiplayer
             Hands(right,1);Hands(left,-1);
         }
 
-        void Swim(int chapter,float t,bool atSea)
+        void Swim(int chapter,float t,bool atSea,Reaction reaction)
         {
             if(!diver)return;
             bool wreck=chapter==2;
@@ -335,9 +353,12 @@ namespace BelowTheSurface.Multiplayer
             diver.localRotation=swimming?Quaternion.Euler(84+1.3f*breath-2*load,wreck?31*Window(t,4,8,15,19):4*search,3*search):Quaternion.identity;
             diver.localPosition=aboard?V(0,.049f,.08f):reunion?V(0,-.034f,-3.02f):
                 centre-diver.localRotation*Vector3.up*(1.17f*scale);
-            harness.localRotation=Quaternion.Euler(1.2f*breath+(aboard?5:6*hug),
+            harness.localRotation=Quaternion.Euler(1.2f*breath+(aboard?5:6*hug)+1.42f*reaction.answer,
                 swimming?5*search:6*glance,aboard?DeltaAngle(0,-boat.localEulerAngles.z)*.5f:4*hug);
-            helmet.localRotation=Quaternion.Euler(swimming?-45+3*breath:reunion?-7+2*breath-25*Ease(t,100,104):2*Sin(t),swimming?14*search:48*glance+18*hug-23*Window(t,96,98,101,105),4*hug);
+            float pitch=swimming?-45+3*breath:reunion?-7+2*breath-25*Ease(t,100,104):2*Sin(t);
+            helmet.localRotation=Quaternion.Euler(pitch+(home?6.6f:2.7f)*reaction.answer,
+                swimming?14*search:48*glance+18*hug-23*Window(t,96,98,101,105),
+                4*hug+(home?-1.4f:4.6f)*reaction.answer);
 
             void Pose(FirstPersonBodyVisuals.SuitSide limb,float side)
             {

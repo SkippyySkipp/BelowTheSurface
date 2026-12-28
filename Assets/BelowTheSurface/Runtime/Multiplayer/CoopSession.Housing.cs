@@ -130,7 +130,7 @@ namespace BelowTheSurface.Multiplayer
                 label.localScale=Vector3.one*Mathf.Clamp(ray.magnitude*.00108f,.00171f,.016f);
             }
             var marker=BookStand(plan)+Vector3.up*1.82f;
-            Sign(ref a.deskSign,"Harbor desk",plan.Desk+Vector3.up*(plan.tier>=2 && b.book.Lab.honor!=0?1.39f:.95f),
+            Sign(ref a.deskSign,"Harbor desk",plan.Desk+Vector3.up*(PikeOnDesk(b.book)?1.58f:plan.tier>=2 && b.book.Lab.honor!=0?1.39f:.95f),
                 pos.z<1.17f && pos.z> -9.22f && (pos-plan.Desk).sqrMagnitude>1.86f);
             Sign(ref a.collection,"Fish collection",marker,!sharedDesk && pos.z<marker.z+.35f && pos.z> -9.22f &&
                 (pos-marker).sqrMagnitude>2.56f);
@@ -145,7 +145,7 @@ namespace BelowTheSurface.Multiplayer
                 if(ResearchTable(lodge.book.Plan,out var table) && (reachPoint-table).sqrMagnitude<3.61f)return -4;
                 if(b.id!=b.dock)
                 {
-                    if(!Race && FacingLocker(lodge,world,local.Motor.View.forward))return -6;
+                    if(!Race && FacingLocker(lodge,world,local.Motor.View.forward,local.Motor.View.position))return -6;
                     return (reachPoint-lodge.book.Plan.Desk).sqrMagnitude<4 ? -3:0;
                 }
             }
@@ -159,7 +159,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(AllowTray(local,b) && homesArt.TryGetValue(b.id,out var room) && room.box!=null &&
                     Aimed(local.Motor.View,room.box.tray.position+Vector3.up*.049f,2.18f,.992f))return -7;
-                if(FacingLocker(b,world,local.Motor.View.forward))return -6;
+                if(FacingLocker(b,world,local.Motor.View.forward,local.Motor.View.position))return -6;
                 var facing=Quaternion.Inverse(b.Rotation)*local.Motor.View.forward;
                 var basket=Drifter.Spot(plan)-feet;
                 if(basket.sqrMagnitude<1.47f && Vector3.Dot(facing,(basket-Vector3.up*1.23f).normalized)>.78f)return -5;

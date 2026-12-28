@@ -1,5 +1,7 @@
 """Exercise technical checks on in-memory PCM buffers. Nothing enters Resources."""
+import hashlib
 import io
+import json
 import struct
 import unittest
 import wave
@@ -56,6 +58,77 @@ class PrivateWavTests(unittest.TestCase):
         self.assertIn('headroom', meter)
         self.assertIn('edge clicks', meter)
         self.assertIn('DC offset', meter)
+
+
+class DeliveryTests(unittest.TestCase):
+    def setUp(self):
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        self.temp=TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.drop=Path(self.temp.name)/'drop'
+        self.drop.mkdir()
+        game=self.drop.parent/'game'
+        game.mkdir()
+        self.catalog=game/'Dialogue.json'
+        self.row=next(dialogue.cues())
+        self.patch=patch.multiple(dialogue,OUT=self.catalog,root=game,STUDIO=game/'Session',cues=lambda:[self.row.copy()])
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+        self.edit=self.drop/(self.row['stem']+'.wav')
+        self.human=self.drop/(self.row['stem']+'_take01.wav')
+        self.edit.write_bytes(PrivateWavTests().fixture())
+        self.human.write_bytes(PrivateWavTests().fixture(PrivateWavTests.pcm+bytes(180)))
+        self.public=game/'Performances'/self.edit.name
+
+    def send(self,synthetic=True,**changes):
+        take={k:self.row[k] for k in ('id','revision','actor','start','end','mix')}
+        if synthetic:
+            take.update(source='generated',listeningReviewed=True)
+        else:
+            take.update(take='take01',humanCleared=True,listeningApproved=True)
+        take['audioSHA256']=hashlib.sha256((self.edit if synthetic else self.human).read_bytes()).hexdigest()
+        take.update(changes)
+        (self.drop/('edits.json' if synthetic else 'approved.json')).write_text(json.dumps([take]),'utf8')
+        if synthetic: dialogue.build(generated=self.drop)
+        else: dialogue.build(source=self.drop)
+        dialogue.build(check=True)
+        return json.loads(self.catalog.read_text('utf8'))['entries'][0]
+
+    def test_mixed_delivery(self):
+        row=self.send()
+        self.assertTrue(row['imported'] and not row['cleared'])
+        self.assertEqual(row['source'],'generated')
+        self.assertEqual(self.edit.read_bytes(),self.public.read_bytes())
+        row=self.send(False)
+        self.assertTrue(row['imported'] and row['cleared'])
+        self.assertEqual(self.human.read_bytes(),self.public.read_bytes())
+        with self.assertRaisesRegex(ValueError,'Protect cleared'): self.send()
+        self.assertEqual(self.human.read_bytes(),self.public.read_bytes())
+
+    def test_renamed_generated(self):
+        self.send()
+        self.human.write_bytes(self.edit.read_bytes())
+        with self.assertRaisesRegex(ValueError,'certified human'): self.send(False)
+
+    def test_wrong_revision_or_approval(self):
+        for mode in (False,True):
+            for change in [dict(mix='radio'),dict(revision='stale'),dict(actor='wrong'),dict(start=-1),
+                           dict(audioSHA256='changed'),dict(offset=float('nan')),dict(jaw=[0]),
+                           dict(listeningReviewed=False) if mode else dict(listeningApproved=False),
+                           dict(humanCleared=mode),dict(source='human' if mode else 'generated')]:
+                with self.subTest(generated=mode,change=change):
+                    with self.assertRaises(ValueError): self.send(mode,**change)
+        self.assertFalse(self.public.exists())
+
+    def test_tampered_copy_and_timing(self):
+        entry=self.send()
+        for field,bad in [('qa','Listening approved'),('duration',.17),('jaw',[]),('cleared',True)]:
+            self.catalog.write_text(json.dumps(dict(entries=[{**entry,field:bad}])),'utf8')
+            with self.assertRaises(ValueError): dialogue.build(check=True)
+        self.catalog.write_text(json.dumps(dict(entries=[entry])),'utf8')
+        self.public.write_bytes(self.human.read_bytes())
+        with self.assertRaisesRegex(ValueError,'stale performance'): dialogue.build(check=True)
 
 
 if __name__ == '__main__':

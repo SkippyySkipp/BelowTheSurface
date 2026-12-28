@@ -76,7 +76,7 @@ namespace BelowTheSurface.Multiplayer
             if (tap && DiveAudio.Effects > 0)
             {
                 if (!key) key = Resources.Load<AudioClip>("LastSignal/Frequency/KeyTap");
-                DiveAudio.Play(key, voiced ? .12f : .29f);
+                DiveAudio.Play(key, (voiced ? .12f : .29f) * DiveAudio.DialogueBed);
             }
             return result;
         }

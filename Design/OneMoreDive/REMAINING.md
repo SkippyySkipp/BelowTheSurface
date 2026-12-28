@@ -13,7 +13,7 @@ This is the internal playtest list for Austin and Jimmy. It contains spoilers. T
 - **Permanent purchases.** The seven proposed packs remain disabled. Complete the authorized platform setup, trusted grant verification and cross-device restoration before live sales. Test cancellations, retries, refunds, invalid receipts, missing connectivity, restoring after deletion and separating accounts. Recheck the displayed odds, prices and spending controls before release.
 - **Expansion access.** The ten local careers each have six stops and three district maps. Their separate three-stop trials include a temporary first-district practice crossing on the title screen. Extend the playable regions and encounters to the scale in the brief. Verify real base game and expansion IDs, purchases, owner hosting, guest participation, campaign starts, saves, offline fallback, loss of access and restoration. The previews use local tests. No live sale or release is authorized by this list.
 - **Community objectives.** Keep the crew board working offline. A global service is optional and requires a configured trusted backend for contributions and reward claims. Check online and offline labels and recovery when a service drops out.
-- **Story audio.** All 79 Story cues still need approved human performances, comprising 69 Dad cues and 10 Son cues. Obtain cleared takes, edit and import them, fit the scenes, review animation and caption timing, mix against ambience, and test hints, skip, radio replay, pause, loading, missing clips and exit to other modes. Preserve text fallback and separate voice chat.
+- **Story audio.** 35 reviewed generated Dad clips are playable. The [pickup queue](../../ArtSource/LastSignal/Session/Missing.md) has 34 Dad lines and ten Son lines with captions only. The original human-performance requirement remains open for all 79 lines. Check casting, rights and production suitability with the team. Test the mix with independent chat and low-volume hardware, both players' caption preferences, a real join mid-line and a dropped connection. The recording desk and Unity booth keep human approval separate from generated clips.
 - **Performance.** Measure CPU, GPU, memory, allocations, streaming, shader compilation, physics, network use, audio and frame times on target PCs and server. Repeat a busy harbor, ice storm, migration, wreck, cave, submarine, crowded menu and remote observer. Check occlusion from moving cameras, low quality, screen edges and photo mode. Inspect repeated entry and exit for leaks.
 - **Release evidence.** Finish the end-to-end test runner, rerun affected suites, audit imports and logs, and capture a working player journey for each ID. Record exact failures, fixes and limits. Reconcile the controls, art manifest, recording tracker, progression notes and spoiler-safe release notes with the tested build. Keep local tests and live sign-off separate.
 
@@ -23,37 +23,37 @@ Each row names the next specific gap or test. The shared work above applies to e
 
 ### A · Diving and discovery (6)
 
-- **1 · Underwater Air Pockets** — Verify pressure rules, latency and the guest’s waterline on opposite sides of an air pocket.
-- **5 · Shipwreck Safes** — Check Steam and other shipwreck layouts.
-- **8 · Secret Cave Entrances** — Join a crew after they enter the hidden passage. Check the lamp, clues, air and exit on the new client.
-- **37 · Diving Computer** — Compare predicted and actual return air on longer routes, including a retrace as the current changes. Include a loaded swimmer, a buddy and blocked passages.
-- **38 · Blueprint Discoveries** — Trace, fit, restart and equip the same plan on two PCs. Confirm that each diver keeps their own unlocks.
-- **45 · Midnight Migration** — Check late guest, cold arrival time and more hulls.
+- **1 · Underwater Air Pockets** — Two local editors crossed opposite sides of the live air pocket, including pressure and recovery. Repeat across independent Steam accounts with delay and jitter.
+- **5 · Shipwreck Safes** — The local visitor can work the safe while the host keeps a separate plan. Check Steam transport, delayed dial inputs and other wreck layouts.
+- **8 · Secret Cave Entrances** — The visitor followed the entrance lamp and swam the arch in both directions on loopback. Repeat after slow streaming and loss on a different PC.
+- **37 · Diving Computer** — A covered route, a short exit lip, a blocked return, past cross-current and tether tension passed locally. Compare the displayed time and reserve to full loaded return swims on multiple rigs and in changing current.
+- **38 · Blueprint Discoveries** — The visitor kept the chart and gauge on rejoin and the captain traced and fitted their own. Repeat with independent Steam profiles, exchanging host roles.
+- **45 · Midnight Migration** — Both editors observed one natural midnight event with the same origin and start. Check off-device cold joining and more hulls.
 
 ### B · Tools and salvage (9)
 
-- **2 · Metal Detector** — Check directional sound on headphones and two PCs.
-- **3 · Abandoned Underwater Mines** — Exercise both ends with a crew.
-- **4 · Sea Glass Collection** — Test more lodge layouts.
-- **6 · Underwater Hot Springs** — Review recovery, scald warning, bubble alignment and sightlines on additional seeds. Recheck saved spring sites.
-- **7 · Ancient Fossils** — Check other trophies and Steam.
-- **33 · Underwater Propulsion Scooter** — Inspect owner prediction, stair transitions and guest poses on a real crew.
-- **34 · Portable Oxygen Cache** — Try a cache on sand, steep slopes, near an air bell and at the edge of a passage. Check reach and single withdrawals.
-- **35 · Emergency Flotation Vest** — Test inflation and venting below moving boats with two players. Check overhead clearance on both screens.
-- **36 · Underwater Material Salvage** — Verify interruption, disconnect and live guest recovery.
+- **2 · Metal Detector** — Both sides of the 17 m sweep and the exhausted mark were checked locally. Listen with headphones and compare two clients.
+- **3 · Abandoned Underwater Mines** — Two local controller paths exercised the brake, cart, both mine exits and one delivery credit. Repeat with independent divers, disconnect and rejoin under load.
+- **4 · Sea Glass Collection** — All four home levels and both case layouts were exercised locally. Check reflections and text on low graphics from a second PC.
+- **6 · Underwater Hot Springs** — Six seeds, a moved vent, shielding, warning, six healing pulses and scald damage passed locally. Repeat a saved site during a storm and compare guest sightlines.
+- **7 · Ancient Fossils** — Check the six original views against different earned trophies and a second Steam account. Both local visitor and owner can inspect a display without taking originals.
+- **33 · Underwater Propulsion Scooter** — Test the scooter guard, depletion, turns, stairs and propeller animation at real network delay on both screens.
+- **34 · Portable Oxygen Cache** — Valve reach, settled sand, tilt, pressure, a bell edge and duplicate withdrawals were checked locally. Exercise a moving obstruction on two PCs.
+- **35 · Emergency Flotation Vest** — Local hull and ice checks stop the lift. Repeat while the boat is turning and a visitor is below it, with both cameras recording.
+- **36 · Underwater Material Salvage** — An interrupted guest hold, rejected save, simultaneous ledger and part recovery and disk reread passed locally. Check a physical disconnect at the moment of delivery.
 
 ### C · Homes and harbor (10)
 
-- **25 · Personal Museum** — Check all upgraded layouts and guest views.
-- **26 · Functional Refrigerator** — Inspect the icebox on remote crews after moving chilled stock.
-- **27 · Outdoor Fishing Pond** — Verify upgraded placement.
-- **28 · House Pets** — Check interaction and keyboard focus on remote client.
-- **29 · Harbor Restaurant** — Complete a full counter service with two cooks. Check the timer, displayed estimate and the stock left after delivery.
-- **30 · Harbor Restoration** — Verify all building stages at other tiers.
-- **31 · Personal Diving Locker** — Inspect locker clearance in each home. Reopen an upgraded Dock Lodge on two PCs and verify the rear lagoon, clear window bays and all 18 specimens.
-- **32 · Weather Station** — Check client drift, admin overrides and ice visibility.
-- **73 · Aquarium Fish Breeding** — Verify breeding and a single keeper collection with two Steam accounts, including a reconnect.
-- **74 · Dynamic Fish Economy** — Retest with two Steam accounts.
+- **25 · Personal Museum** — Eight local gallery placements cover four house sizes, trophies, glass, casts, moving and packing. Verify live guest inspection after host reconstruction.
+- **26 · Functional Refrigerator** — The two-cook test changes stock and swaps tray models at equal revision numbers. Verify visibility and owner isolation on separate computers.
+- **27 · Outdoor Fishing Pond** — Local upgrades retained the pond fish and cleared posts on four plans. Check guest movement past the garden during a house rebuild.
+- **28 · House Pets** — Enter and Escape worked in the focused pet field. Repeat with a remote keyboard, guest and alternate input device and check the saved name at the next harbor.
+- **29 · Harbor Restaurant** — Repeat the local two-cook service through live Steam. Compare expiration, the confirmation price, the two remaining specimens and the payout after reconnect.
+- **30 · Harbor Restoration** — All three stages of both restoration sites were checked in four homes, including stale tickets and blocked writes. Verify a live guest sees completion across a dock transition.
+- **31 · Personal Diving Locker** — Local camera and visitor checks cover all four homes, locker doors, optic previews and walking away. The 18 legacy fish survived the upgrade and both side paths stayed clear. Repeat on two PCs.
+- **32 · Weather Station** — Fog, winter override, midnight, a held sun during a storm, pack ice and returning to the natural schedule passed locally. Compare remote clocks after a delayed weather update.
+- **73 · Aquarium Fish Breeding** — The local test rejected a previous keeper, wrong seat and busy save, then confirmed one persisted hatch after reconnects. Repeat across two Steam accounts.
+- **74 · Dynamic Fish Economy** — Duplicate fish, old saves without specimen IDs, a backwards clock and stale price confirmations have local tests. Repeat a live two-account sale and verify quotas after reconnect.
 
 ### D · Living ocean (8)
 

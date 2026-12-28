@@ -8,13 +8,51 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         int dish=1,checkFood,foodRevision=-1,chosenWindow,chosenDish;
+        (int buyer,int revision,int season) reviewedCounter;
         string serveId;
 
-        static void AdvanceGalley(Diver d,Berth b,HarborLog h,long now)
+        static Vector3 GalleyAnchor(HousePlan plan)=>new(plan.tier==1?5.29f:4.79f,plan.floor,plan.tier==1?-3.17f:-3.36f);
+        static string KitchenHelp(Berth b)=>b.locker?"Close the diving locker before using the kitchen.":
+            "Stand by the icebox or the desk on the ground floor of the crew lodge.";
+
+        bool CanUseGalley(Berth b,Vector3 world)
+        {
+            if(Race || b?.book==null || b.locker || !CanStudy(b,world) || !AtHomePier(b,world))return false;
+            if(!server && b.id==MyBerth && (observing>=0 || readingBook))return false;
+            var lodge=berths[b.dock];
+            var plan=lodge.book.Plan;
+            var at=lodge.Local(world);
+            if(Mathf.Abs(at.y-plan.floor)>1.2f)return false;
+            // Measure from the working side of the appliances and the writing
+            // surface. The shared building may be a different tier to the cook's.
+            var counter=GalleyAnchor(plan)+new Vector3(-.46f,0,-.414f);
+            var desk=plan.Desk;
+            counter.y=desk.y=at.y;
+            return (at-counter).sqrMagnitude<=2.5f*2.5f || (at-desk).sqrMagnitude<=2.15f*2.15f;
+        }
+
+        // A shared boat has one physical galley. Each cook works from their own
+        // shelves. Idle observers can see a working cook's tray or simmering pan.
+        Berth GalleyView(Berth lodge)
+        {
+            var mine=OwnBerth;
+            if(mine?.dock==lodge.id && (mine.icebox || mine.book?.galley?.pan>0 ||
+                ledgerOpen && chapter==0 && listingGroup is 3 or 4))return mine;
+            Berth working=null;
+            foreach(var cook in berths.Values)
+            {
+                if(cook.dock!=lodge.id || cook.book==null || !cook.icebox && !(cook.book.galley?.pan>0))continue;
+                if(working==null || cook.icebox && !working.icebox ||
+                    cook.icebox==working.icebox && cook.id<working.id)working=cook;
+            }
+            return working??lodge;
+        }
+
+        void AdvanceGalley(Diver d,Berth b,HarborLog h,long now)
         {
             var galley=h.Kitchen;
             b.orderWindow=GalleyLog.Window(now);
-            if(b.dock!=b.id)b.icebox=false;
+            if(b.icebox && !CanUseGalley(b,d.Body.position))b.icebox=false;
             b.fed=galley.Nourished(now);
             b.simmering=galley.Simmering(now);
             d.Motor.Roast=b.fed && galley.meal==2;
@@ -31,13 +69,16 @@ namespace BelowTheSurface.Multiplayer
         {
             internal readonly Transform root,hatch,lid;
             readonly Transform[] servings=new Transform[4];
+            readonly int[] trayCook=new int[4];
+            readonly string[] traySpecies=new string[4];
+            readonly ushort[] traySkin=new ushort[4];
             bool cooking;
             float opening;
             int count=-1;
 
             internal GalleySet(Transform parent,HousePlan plan,bool server)
             {
-                root=NewPart("Saltglass galley",parent,new Vector3(plan.tier==1?5.29f:4.79f,plan.floor,plan.tier==1?-3.17f:-3.36f));
+                root=NewPart("Saltglass galley",parent,GalleyAnchor(plan));
                 root.localRotation=Quaternion.Euler(0,90,0);
                 Block(root,new Vector3(0,.867f,-.05f),new Vector3(.8f,1.73f,.764f));
                 Block(root,new Vector3(.828f,.49f,0),new Vector3(.812f,.986f,.627f));
@@ -105,15 +146,18 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(!hatch || opening<.04f)return;
                 var shelf=b.book.Kitchen.Cold;
-                for(int i=0;i<count;i++)
+                for(int i=0;i<count && i<shelf.Count;i++)
                 {
                     var stand=servings[i];
                     var entry=shelf[i];
-                    if(stand.name==entry.fish.specimenId)continue;
+                    // Two public snapshots can both have a tray called tray-4-0.
+                    // Include the cook and species, even if the shelf count is unchanged.
+                    if(trayCook[i]==b.id && traySkin[i]==(entry?.fish.Appearance??0) && traySpecies[i]==entry?.species)continue;
                     foreach(Transform child in stand){child.gameObject.SetActive(false);Destroy(child.gameObject);}
+                    trayCook[i]=b.id;traySkin[i]=entry?.fish.Appearance??0;traySpecies[i]=entry?.species;
+                    if(entry==null)continue;
                     var kind=session.Resolve(entry.species);
                     if(!kind || !kind.HasModel || !kind.IsFish)continue;
-                    stand.name=entry.fish.specimenId;
                     var model=kind.SpawnModel(stand).transform;
                     foreach(var c in model.GetComponentsInChildren<Collider>())c.enabled=false;
                     CatchAppearance.Apply(model,entry.fish.Appearance);

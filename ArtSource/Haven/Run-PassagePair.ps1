@@ -80,6 +80,31 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
         }
         Write-Host "Signal room   $Step   $checkpoint"
     }
+    if ($Step -in 0,1) {
+        $side = if ($Step -eq 0) { 'host' } else { 'guest' }
+        $arch = @(Select-String -LiteralPath $log -Pattern "^PAIR ARCH $side elapsed=\S+s (?:frames=\d+ peakFrame=\S+ms )?wet=\S+ dry=\S+\s*$")
+        $lights = @(Select-String -LiteralPath $log -Pattern "^PAIR LIGHTS $side (start=\S+ crest=\([^)]+\))(?: age=\S+s)?\s*$")
+        if ($arch.Count -ne 1 -or $lights.Count -ne 1) {
+            throw "Missing or repeated air or migration checkpoint for $side. Check $log"
+        }
+        if ($Step -eq 1 -and $lights[0].Line -notmatch ' age=\S+s\s*$') {
+            throw "The guest did not report a migration arrival time. Check $log"
+        }
+        if ($Step -eq 0) {
+            if (!(Select-String -LiteralPath $log -Quiet -Pattern '^PAIR ARCH host traced and fitted separately\s*$')) {
+                throw "Missing independent captain tracing and fitting. Check $log"
+            }
+            # The guest already exited. Compare the independently reconstructed
+            # crest and start time, using only the two editors' test output.
+            $guestLog = Join-Path $other "pair$stamp-1.log"
+            $route = $lights[0].Matches[0].Groups[1].Value
+            if (!(Select-String -LiteralPath $guestLog -Quiet -SimpleMatch -Pattern "PAIR LIGHTS guest $route age=")) {
+                throw "The guest and captain observed different migration routes. Compare $log and $guestLog"
+            }
+        }
+        Write-Host $lights[0].Line
+        Write-Host $arch[0].Line
+    }
     (Select-String -LiteralPath $log -Pattern '^PAIR PASS').Line
     Wait-UnchartedClose $Directory $log
 }
@@ -87,13 +112,29 @@ $captain=$null
 $diver=$null
 try {
     foreach ($change in $changes) { [IO.File]::WriteAllText($change.File,$change.TestCopy) }
+    # Pay the guest editor's import and compilation cost before starting the
+    # host clock. No gameplay state is exchanged until normal LAN admission.
+    $diver = Start-PassageEditor $other 1
+    $firstLog = Join-Path $other "pair$stamp-1.log"
+    $until = (Get-Date).AddMinutes(4)
+    $ready = $false
+    while (!$diver.HasExited -and (Get-Date) -lt $until) {
+        if ((Test-Path -LiteralPath $firstLog) -and
+            (Select-String -LiteralPath $firstLog -Quiet -Pattern '^PAIR READY 1\s*$')) {
+            $ready = $true
+            break
+        }
+        Start-Sleep -Seconds 1
+    }
+    if (!$ready) { throw "The first guest editor did not finish preparing. Check $firstLog" }
     $captain = Start-PassageEditor $work 0
     $until = (Get-Date).AddMinutes(4)
     while (!(Test-Path -LiteralPath $beacon) -and !$captain.HasExited -and (Get-Date) -lt $until) {
         Start-Sleep -Seconds 1
     }
     if (!(Test-Path -LiteralPath $beacon)) { throw 'The isolated host did not open.' }
-    foreach ($step in 1,2,3,4,5) {
+    Confirm-Passage $other 1 $diver
+    foreach ($step in 2,3,4,5) {
         if ($captain.HasExited) { throw "The host exited before visit $step" }
         $diver = Start-PassageEditor $other $step
         Confirm-Passage $other $step $diver

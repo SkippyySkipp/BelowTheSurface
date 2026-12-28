@@ -35,11 +35,10 @@ namespace BelowTheSurface.Inventory
             }
             bool was=jar.outdoors;
             jar.outdoors=!was;
-            try{Save();}
-            catch(Exception e)
+            if(!SaveWithCaptain(null))
             {
                 jar.outdoors=was;
-                Debug.LogWarning("Pond move reverted. "+e.Message);
+                if(!writingSale)SaveWithCaptain(null);
                 return "Could not save. Fish left in place.";
             }
             return was?"Back in the aquarium.":"Swimming in the pool. Indoor place reserved.";
@@ -55,12 +54,11 @@ namespace BelowTheSurface.Inventory
             var part=h.haul[0];
             h.haul.RemoveAt(0);
             if(project==1)h.poolStage++;else h.stationStage++;
-            try{Save();}
-            catch(Exception e)
+            if(!SaveWithCaptain(null))
             {
                 h.haul.Insert(0,part);
                 if(project==1)h.poolStage=stage;else h.stationStage=stage;
-                Debug.LogWarning("Restoration reverted. "+e.Message);
+                if(!writingSale)SaveWithCaptain(null);
                 return "Could not save. Part returned.";
             }
             return project==1?(stage==0?"Hoops fitted. Install the reed filter next.":"Tidepool filled. Choose a resident in In tanks."):

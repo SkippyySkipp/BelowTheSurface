@@ -21,7 +21,9 @@ namespace BelowTheSurface.Inventory
         internal Buyer(HarborLog log,int ticket)
         {
             window=ticket;
-            remaining=ticket<=0?0:ticket!=log.lastBuyer?Limit:Mathf.Clamp(Limit-log.fulfilled,0,Limit);
+            // A machine clock going backwards must not open a past allowance
+            // and overwrite the most recent buyer's count. Base sales stay open.
+            remaining=ticket<=0 || ticket<log.lastBuyer?0:ticket>log.lastBuyer?Limit:Limit-Mathf.Clamp(log.fulfilled,0,Limit);
             revision=log.bidRevision;
         }
         internal int Bonus=>window%2==0?25:30;
@@ -93,7 +95,13 @@ namespace BelowTheSurface.Inventory
                     return;
                 }
                 if(!selected)return;
-                if(!all)identity=fish.specimenId;
+                if(!all)
+                {
+                    // Older vacuum catches have no ID. Still bind the price
+                    // to the exact displayed record, just as in a bulk sale.
+                    identity=string.IsNullOrEmpty(fish.specimenId)?
+                        Hash128.Compute(item.ItemId+"|"+JsonUtility.ToJson(fish)).ToString():fish.specimenId;
+                }
                 else
                 {
                     // Length prefixes keep custom item keys unambiguous.

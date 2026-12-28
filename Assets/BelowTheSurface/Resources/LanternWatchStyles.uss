@@ -140,6 +140,16 @@
 }
 .settings-card .unity-base-field__label { min-width: 128px; }
 .settings-card #audio-options .unity-base-field { height: 29px; margin-top: 1px; margin-bottom: 1px; }
+#audio-options #mic { height: 36px; }
+#audio-options #mic .unity-base-popup-field__input { padding-top: 0; padding-bottom: 0; }
+#audio-options #mic .unity-base-popup-field__text {
+    height: 24px;
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    -unity-text-align: middle-left;
+}
 .settings-card .unity-base-popup-field__input, .settings-card .unity-text-field__input {
     background-color: #21465b;
     color: #fff1d9;

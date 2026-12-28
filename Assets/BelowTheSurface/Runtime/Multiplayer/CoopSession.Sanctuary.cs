@@ -177,7 +177,8 @@ namespace BelowTheSurface.Multiplayer
             if(!ledgerOpen || OwnBerth?.dock!=observedPlot || !berths.TryGetValue(observedPlot,out var owner))
             {StopViewing();return;}
             if(observing==7){FollowDrifter(owner);return;}
-            if(observing is 6 or 8)return;
+            if(observing==6){GalleryTick(owner);return;}
+            if(observing==8){WatchFitting(owner);return;}
             if(observing==5)
             {
                 if(settingBar!=null && !CanStudy(OwnBerth,local.Body.position)){StopViewing();FillLedger();return;}

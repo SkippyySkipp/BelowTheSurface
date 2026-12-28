@@ -30,7 +30,7 @@ $results=Join-Path $out 'runs.tsv'
 "Start UTC`tDuration seconds`tRun`tExit`tResult" | Set-Content -LiteralPath $results -Encoding UTF8
 $fixtureNames=@('OwnershipCheck','HousingCheck','MarineCheck','HarborCheck','HarborGalleryCheck',
     'CompetitiveCheck','TitleCheck','TideVaultCheck','FieldbookCheck','PaintCheck','PassageBench','PassagePair','FoundryCheck',
-    'MoonTankCheck','SideCurrentsCheck','StudioProof','ProofCheck','AnimalProof','ModelAudit','MistCheck','PlayerCollisionCheck')
+    'MeridianActingCheck','MeridianPlaybackCheck','MoonTankCheck','SideCurrentsCheck','StudioProof','ProofCheck','AnimalProof','ModelAudit','MistCheck','PlayerCollisionCheck')
 $fixtureNames+=@(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*CrewCheck.cs' | Select-Object -ExpandProperty BaseName)
 function New-UnchartedCopy([string]$Name,[string]$Company,[bool]$Tests) {
     $target=Join-Path $out $Name
@@ -113,6 +113,15 @@ if ($visuals) {
     Invoke-UnchartedCheck $guest 'Fog' 'MistCheck.Run' '-quit' '^MIST PASS \d+'
 }
 if ($gameplay) {
+    Invoke-UnchartedCheck $work 'Booth' 'BelowTheSurface.Editor.MeridianBoothCheck.Run' '-quit' '^MERIDIAN BOOTH PASS'
+    Invoke-UnchartedCheck $work 'Acting' 'MeridianActingCheck.Capture' '-quit' '^MERIDIAN ACTING CAPTURE PASS'
+    Invoke-UnchartedCheck $work 'Playback' 'MeridianPlaybackCheck.Run' '' '^MERIDIAN PLAYBACK PASS'
+    Invoke-UnchartedCheck $work 'ReturnAir' 'ReturnAirCheck.Run' '-quit' '^RETURN AIR PASS'
+    Invoke-UnchartedCheck $work 'Salvage' 'HousingCheck.Run' '-settleEditor -vault -salvageStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Exhibit' 'HousingCheck.Run' '-settleEditor -vault -exhibitStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Screening' 'HousingCheck.Run' '-settleEditor -vault -screeningStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Kitchen' 'HousingCheck.Run' '-settleEditor -vault -kitchenStudy' '^PETREL PASS issues 0'
+    Invoke-UnchartedCheck $work 'Porch' 'HousingCheck.Run' '-settleEditor -vault -porchStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Dialogue' 'DialogueCheck.Run' '-quit' '^MERIDIAN PASS \d+'
     Copy-Item -LiteralPath "$PSScriptRoot/PETREL.md" -Destination "$work/Library/PetrelManifest.md"
     Invoke-UnchartedCheck $work 'Art' 'FoundryCheck.Run' '-quit' '^FOUNDRY DONE .*issues=0$'

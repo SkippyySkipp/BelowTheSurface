@@ -122,8 +122,9 @@ namespace BelowTheSurface.Multiplayer
             if(paints.TryGetValue("Lamp",out var lamp))
                 lamp.SetFloat("_Glow",desk?.85f+1.05f*Pow(Abs(Sin(t*2.3f)),5):1.38f);
             Sail(chapter,t,surface,desk);
-            Captain(chapter,t,surface);
-            Swim(chapter,t,surface);
+            var reaction=ActingAt(chapter,t);
+            Captain(chapter,t,surface,reaction);
+            Swim(chapter,t,surface,reaction);
             Place("Dock",surface && !desk,V(0,.63f,0));
             Place("Harbor",surface && !desk,V(0,.63f,0));
             Place("Desk",desk,Vector3.up);
@@ -236,7 +237,7 @@ namespace BelowTheSurface.Multiplayer
                 else if(chapter==0 && t<48)
                 {
                     aim=Aboard(-.11f,1.091f,-.12f);
-                    eye=t<32?Aboard(-.465f,1.23f,-1.52f+.084f*drift):
+                    eye=t<32?Aboard(-.36f,1.23f,-1.52f+.084f*drift):
                         t<40?Aboard(-1.58f,1.125f,-1.22f):Aboard(-.8f,1.34f,-1.93f);
                     if(t<32)
                     {
@@ -245,6 +246,14 @@ namespace BelowTheSurface.Multiplayer
                         eye=Vector3.Lerp(Aboard(-.643f,1.005f,-1.14f),eye,up);
                     }
                     fov=t<32?42:48;
+                    if(t>=40)
+                    {
+                        // Keep the beacon clear of his cap and the awning out of the reply.
+                        float close=E(40,47.8f);
+                        aim=Aboard(-.065f,1.159f,-.12f);
+                        eye=Aboard(-.615f,1.268f,-1.65f+.095f*close);
+                        fov=38;
+                    }
                 }
                 else if(home && t>=175)
                 {

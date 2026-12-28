@@ -13,11 +13,18 @@ namespace BelowTheSurface.Multiplayer
         bool CanUseLocker(Berth diver,Vector3 position)=>!Race && diver?.book!=null &&
             AtHomePier(diver,position) && CanStudy(diver,position);
 
-        internal static bool FacingLocker(Berth lodge,Vector3 position,Vector3 look)
+        internal static bool FacingLocker(Berth lodge,Vector3 position,Vector3 look,Vector3? eye=null)
         {
-            var cabinet=LockerAnchor(lodge.book.Plan)-lodge.Local(position);
-            return (cabinet+Vector3.right*.72f).sqrMagnitude<.79f &&
-                Vector3.Dot(Quaternion.Inverse(lodge.Rotation)*look,(cabinet+Vector3.up*.21f).normalized)>.85f;
+            var anchor=LockerAnchor(lodge.book.Plan);
+            var feet=lodge.Local(position)-anchor;
+            if(feet.x<.377f || (feet-Vector3.right*.72f).sqrMagnitude>=.79f)return false;
+            // The doors face east. Use the sightline at the handles, even when
+            // a diver leans in or looks down from over one shoulder.
+            var from=lodge.Local(eye??(position+Vector3.up*1.52f))-anchor;
+            var ray=Quaternion.Inverse(lodge.Rotation)*look;
+            if(ray.x>=-.001f || from.x<.49f)return false;
+            var hit=from+ray*((.49f-from.x)/ray.x);
+            return Mathf.Abs(hit.z)<.63f && hit.y>.33f && hit.y<2.25f;
         }
 
         static string OpticLabel(int slot)=>slot switch
@@ -117,12 +124,23 @@ namespace BelowTheSurface.Multiplayer
             }
         }
 
+        Vector3 fittingPlace;
+        int fittingSuit,fittingTier;
+        void WatchFitting(Berth lodge)
+        {
+            if(!researchLens || !CanUseLocker(OwnBerth,local.Body.position) ||
+                (local.Body.position-fittingPlace).sqrMagnitude>1.21f ||
+                local.Profile.SuitIndex!=fittingSuit || lodge.book?.Tier!=fittingTier)CloseStudy();
+        }
         void LockerPreview(Berth b,int slot)
         {
             if(!ledgerOpen || b?.id!=MyBerth || !CanUseLocker(b,local.Body.position) ||
                slot!=0 && !local.Profile.OwnsOptic(slot))return;
             StopViewing();
             observedPlot=b.dock;
+            fittingPlace=local.Body.position;
+            fittingSuit=local.Profile.SuitIndex;
+            fittingTier=berths[b.dock].book.Tier;
             observing=8;
             researchRoom=NewPart("Suit fitting",transform,3600*Vector3.up);
             var rig=DisplaySuit(researchRoom,local.Profile.SuitIndex,slot);

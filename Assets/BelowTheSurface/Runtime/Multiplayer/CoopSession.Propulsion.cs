@@ -9,6 +9,7 @@ namespace BelowTheSurface.Multiplayer
     {
         const float PullDuration=.65f;
         float localPull=-1;
+        int autoVentRevision=-1;
 
         static bool FreeStroke(Diver d)=>Diving(d) && !d.Profile.AtHarbor && !d.Motor.Carried &&
             !d.Motor.Carrying && !d.Motor.HaulingRam && !d.Motor.Struggling && !d.Motor.Pulling && !d.Motor.Hooked &&
@@ -17,7 +18,8 @@ namespace BelowTheSurface.Multiplayer
 
         internal static bool VestUnbound(Berth b)=>!b.flying && !b.pilot && !(Linked(b) && b.link.agreed);
         static bool VestHandsFree(Diver d)=>!d.Motor.ChamberLine && !d.Motor.RaftSeat && !d.Motor.Pressurized &&
-            !d.Motor.PoweredGrip && !d.Motor.SailOpen && d.Inventory.SelectedSlot is not {IsEmpty:false,Item:{IsFish:true}};
+            !d.Motor.HasPanel && !d.Motor.PoweredGrip && !d.Motor.SailOpen &&
+            d.Inventory.SelectedSlot is not {IsEmpty:false,Item:{IsFish:true} or {IsScooter:true}};
         bool ClearAscent(Diver d,float distance)=>FreeStroke(d) && VestHandsFree(d) &&
             !Ocean.WinterLead.Overhead(d.Motor.View.position) && d.Motor.ClearAbove(distance) &&
             !school.Obstructed(d.Motor.View,Vector3.up*distance);
@@ -28,7 +30,7 @@ namespace BelowTheSurface.Multiplayer
             m.card.lifting=false;
             m.card.jacketRevision++;
             m.pullingTab=-1;
-            peer.Diver.Motor.LifeVest=false;
+            peer.Diver.Motor.LifeVest=peer.Diver.Motor.CollarObstructed=false;
             nextHarbor=0;
             if(blocked)Tell(id,"Vest vented   ·   Check overhead before ascending.",null);
         }
@@ -53,6 +55,7 @@ namespace BelowTheSurface.Multiplayer
             var b=m.card;
             var d=peer.Diver;
             if(Race || !m.arrived || b.id!=id || !peers.TryGetValue(id,out var actor) || actor!=peer ||
+                !berths.TryGetValue(id,out var live) || live!=b ||
                 b.book==null || b.jacketRevision!=input.revision || b.book!=d.Profile.Harbor)return;
             if(input.slot==0)
             {
@@ -78,13 +81,19 @@ namespace BelowTheSurface.Multiplayer
             float elapsed=Time.time-m.pullingTab;
             if(m.pullingTab<0 || elapsed<PullDuration-.08f || elapsed>3)return;
             m.pullingTab=-1;
+            b.book.cartridge=false;
+            if(!d.Profile.SaveWithCaptain(null))
+            {
+                b.book.cartridge=true;
+                Tell(id,"Vest did not fire   ·   Charge kept. Pull again.",null);
+                return;
+            }
             // An unsolicited invitation must not block an emergency ascent.
             if(Linked(b))Detach(b.link);
-            b.book.cartridge=false;
             b.lifting=true;
+            d.Motor.CollarObstructed=false;
             m.ventAt=Time.time+24;
             b.jacketRevision++;
-            d.Profile.SaveHarbor();
             nextHarbor=0;
         }
 
@@ -98,8 +107,12 @@ namespace BelowTheSurface.Multiplayer
             float use=motor.PoweredStroke;
             motor.PoweredStroke=0;
             var h=b.book;
-            if(!m.arrived || h==null || Race)
+            if(!m.arrived || h==null || h!=d.Profile.Harbor || Race)
             {
+                if(b.lifting)VentLifeVest(id,peer,false);
+                if(b.spinning){b.spinning=false;nextHarbor=0;}
+                m.pullingTab=-1;
+                motor.CollarObstructed=motor.ScooterObstructed=false;
                 motor.SailOpen=motor.PoweredGrip=motor.LifeVest=false;
                 return;
             }
@@ -107,10 +120,10 @@ namespace BelowTheSurface.Multiplayer
             if(b.lifting)
             {
                 bool free=VestUnbound(b) && VestHandsFree(d) && FreeStroke(d);
-                bool blocked=free && !ClearAscent(d,.89f);
+                bool blocked=free && (motor.CollarObstructed || !ClearAscent(d,.89f));
                 if(Time.time>=m.ventAt || !free || blocked)VentLifeVest(id,peer,blocked);
             }
-            if(use>0 && h.battery>0 && d.Profile.Expedition.scooter)
+            if(float.IsFinite(use) && use>0 && h.battery>0 && d.Profile.Expedition.scooter)
             {
                 // Accumulate simulation time on the host. Replicate only whole seconds.
                 m.chargeTime+=use*(b.duty==3?.9f:1);
@@ -119,6 +132,7 @@ namespace BelowTheSurface.Multiplayer
                     int debit=Mathf.Min(h.battery,Mathf.FloorToInt(m.chargeTime));
                     h.battery-=debit;
                     m.chargeTime-=debit;
+                    if(h.battery==0)m.chargeTime=0;
                     if(h.battery==0 || h.battery%10==0)d.Profile.SaveHarbor();
                 }
                 if(Time.time>=m.wakeAt)
@@ -137,13 +151,46 @@ namespace BelowTheSurface.Multiplayer
             motor.SailOpen=b.flying;
             motor.LifeVest=b.lifting;
             motor.PoweredGrip=CanDrive(d,b) && h.battery>0;
-            bool spinning=use>0 && motor.PoweredGrip;
+            if(!motor.PoweredGrip)motor.ScooterObstructed=false;
+            bool spinning=float.IsFinite(use) && use>0 && motor.PoweredGrip && !motor.ScooterObstructed;
+            // An owner can send only 15 poses per second. An intervening
+            // render frame is not a release. Bridge the missing frame in
+            // the pose only, never in the meter, noise or physical stroke.
+            if(spinning)motor.ScooterPoseUntil=Time.unscaledTime+.10f;
+            else if(b.spinning && motor.PoweredGrip && !motor.ScooterObstructed &&
+                (motor.Replica || motor.ServerControlled) && motor.MovementAmount>.08f &&
+                Time.unscaledTime<motor.ScooterPoseUntil)spinning=true;
             if(spinning!=b.spinning){b.spinning=spinning;nextHarbor=0;}
         }
 
-        static bool CanDrive(Diver d,Berth b)=>!b.lifting && d.Profile.Expedition.scooter &&
+        static bool CanDrive(Diver d,Berth b)=>!b.lifting && !b.flying && !d.Motor.SailOpen && !d.Motor.HasPanel &&
+            !d.Motor.ChamberLine && !d.Motor.RaftSeat && !d.Motor.Pressurized && d.Profile.Expedition.scooter &&
             d.Inventory.SelectedSlot is {IsEmpty:false} slot && slot.Item.IsScooter &&
             !d.Profile.OverLimit && !d.Profile.Jammed && FreeStroke(d);
+
+        // Owner poses carry input magnitude, not signed throttle. Account
+        // for a turn during this interval and for forward thrust while the
+        // swimmer still has backward momentum. Reverse kicking alone has no
+        // powered component. Discard upward rescue, deck and stair poses.
+        internal static float ThrustSeconds(ClientAuthPlayerController.Frame frame,float seconds,
+            Vector3 previousHeading,Vector3 previousVelocity,Vector3 delta,Vector3 current)
+        {
+            if(!frame.Valid || !frame.Has(ClientAuthPlayerController.Swimming) ||
+                frame.Has(ClientAuthPlayerController.Grounded|ClientAuthPlayerController.Climbing|ClientAuthPlayerController.Riding) ||
+                !float.IsFinite(seconds) || seconds<=0 || seconds>.6f || frame.move<=.08f)return 0;
+            var heading=Quaternion.Euler(frame.pitch,frame.yaw,0)*Vector3.forward;
+            // Ladder and cable movement returns before AuxiliaryStroke and
+            // clears ordinary swim velocity on the owner.
+            if(frame.velocity.sqrMagnitude<1e-6f &&
+                (Ocean.FarSound.Climb(frame.point-delta,Vector3.forward,seconds,out _) ||
+                 Ocean.FulmarLine.Follow(frame.point-delta,Vector3.forward,seconds,out _)))return 0;
+            var travel=delta-current*seconds;
+            var bonus=travel-(previousVelocity+frame.velocity)*(.5f*seconds);
+            float Along(Vector3 v)=>Mathf.Max(Vector3.Dot(v,previousHeading),Vector3.Dot(v,heading));
+            if(delta.sqrMagnitude<.000001f || !float.IsFinite(bonus.sqrMagnitude) ||
+                Along(travel)<=.001f && Along(bonus)<=seconds*.15f)return 0;
+            return seconds*Mathf.Clamp01(frame.move);
+        }
 
         void ReadPullTab(Berth b)
         {
@@ -158,7 +205,12 @@ namespace BelowTheSurface.Multiplayer
             if(b.lifting)
             {
                 localPull=-1;
-                if(key!=null && Application.isFocused && key.wasPressedThisFrame)SendPull(0);
+                if(school.Replica && local.Motor.CollarObstructed && autoVentRevision!=b.jacketRevision)
+                {
+                    autoVentRevision=b.jacketRevision;
+                    SendPull(0);
+                }
+                else if(key!=null && Application.isFocused && key.wasPressedThisFrame)SendPull(0);
             }
             else if(localPull>=0 && (!accept || !key.isPressed || !b.book.cartridge))
             {
@@ -187,10 +239,13 @@ namespace BelowTheSurface.Multiplayer
             }
             if(school.Replica)
             {
+                // Local prediction never contributes to the host's debit.
+                local.Motor.PoweredStroke=0;
+                if(!b.lifting){local.Motor.CollarObstructed=false;autoVentRevision=-1;}
                 local.Motor.SailOpen=b.flying && CanGlide(local,b);
                 local.Motor.Roast=b.fed && b.book.Kitchen.meal==2;
                 local.Motor.PoweredGrip=b.book.battery>0 && CanDrive(local,b);
-                local.Motor.LifeVest=b.lifting && VestUnbound(b) && ClearAscent(local,.89f);
+                local.Motor.LifeVest=b.lifting && !local.Motor.CollarObstructed && VestUnbound(b) && ClearAscent(local,.89f);
             }
             if(b.book.jacket || localPull>=0)ReadPullTab(b);
             if(Keyboard.current?.commaKey.wasPressedThisFrame==true && Application.isFocused && !ledgerOpen && (b.flying || CanGlide(local,b)))
@@ -217,7 +272,7 @@ namespace BelowTheSurface.Multiplayer
         string EquipmentReading()
         {
             var b=OwnBerth;
-            if(b.lifting)return "Vest rising   ·   [L] Vent";
+            if(b.lifting)return local.Motor.CollarObstructed?"Overhead blocked   ·   [L] Vent":"Vest rising   ·   [L] Vent";
             if(localPull>=0)return $"Pull tab   ·   {Mathf.Clamp01((Time.time-localPull)/PullDuration):P0}";
             if(!Diving(local) || local.Vitals.OxygenNormalized<=.35f)return null;
             if(b.flying)
@@ -226,7 +281,9 @@ namespace BelowTheSurface.Multiplayer
                 return $"Wing   ·   {(flow.y>.53f?"Upwelling":flow.x>0?"East flow":"West flow")}   ·   A / D   Bank   ·   W / S   Dive / flare   ·   [,] Fold";
             }
             if(local.Inventory.SelectedSlot is {IsEmpty:false} item && item.Item.IsScooter)
-                return b.book.battery<=0?"Scooter empty   ·   Recharge at home":$"Scooter   {b.book.battery} s   ·   Swim forward";
+                return b.book.battery<=0?"Scooter empty   ·   Recharge at home":
+                    local.Motor.ScooterObstructed?"Scooter stopped   ·   Clear the propeller guard":
+                    !local.Motor.PoweredGrip?"Scooter paused   ·   Free both hands and lines":$"Scooter   {b.book.battery} s   ·   Swim forward";
             return null;
         }
     }

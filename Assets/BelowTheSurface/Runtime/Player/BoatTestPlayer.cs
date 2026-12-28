@@ -80,30 +80,81 @@ namespace BelowTheSurface.Player
         internal bool PoweredGrip,LifeVest,HaulingRam,BracedRam,Roast;
         // Measured in simulation seconds. Prediction replays cannot bill the owner's tank.
         internal float PoweredStroke;
+        internal bool ScooterObstructed,CollarObstructed;
+        internal float ScooterPoseUntil;
         internal bool ClearAbove(float distance)
         {
-            if(!controller || !view || WinterLead.Overhead(view.position))return false;
+            if(!float.IsFinite(distance) || distance<=0)return false;
+            return ClearCollar(Vector3.up*distance);
+        }
+        bool ClearCollar(Vector3 motion)
+        {
+            if(!controller || !view || !float.IsFinite(motion.sqrMagnitude) ||
+                WinterLead.Overhead(view.position) || WinterLead.Overhead(view.position+motion))return false;
             float r=Mathf.Max(.3f,controller.radius-.015f);
             var centre=transform.TransformPoint(controller.center)+Vector3.up*(controller.height*.5f-r-.025f);
             return !Physics.CheckSphere(centre,r,EnvironmentMask,QueryTriggerInteraction.Ignore) &&
-                !Physics.SphereCast(centre,r,Vector3.up,out _,distance,EnvironmentMask,QueryTriggerInteraction.Ignore);
+                !Physics.SphereCast(centre,r,motion.normalized,out _,motion.magnitude,EnvironmentMask,QueryTriggerInteraction.Ignore) &&
+                !Boats.DivingBell.Intersects(centre+motion,r);
         }
-        internal Vector3 AuxiliaryStroke(Vector3 forward,float throttle,float seconds)
+        // Sweep the guard ahead of the hands. The swimmer's capsule does
+        // not extend far enough to cover the nose of the Breakwater.
+        internal bool ScooterClear(Vector3 forward,float travel)
         {
+            if(!view || !float.IsFinite(forward.sqrMagnitude+travel) || forward.sqrMagnitude<.01f || travel<0)return false;
+            var origin=view.position-view.up*.274f;
+            var axis=forward.normalized;
+            float reach=.58f+travel;
+            const float radius=.235f;
+            return !Physics.CheckSphere(origin,radius,EnvironmentMask,QueryTriggerInteraction.Ignore) &&
+                !Physics.SphereCast(origin,radius,axis,out _,reach,EnvironmentMask,QueryTriggerInteraction.Ignore) &&
+                !Boats.DivingBell.Intersects(origin+axis*reach,radius);
+        }
+        internal Vector3 AuxiliaryStroke(Vector3 forward,float throttle,float seconds)=>
+            DeviceStroke(forward,throttle,seconds,Vector3.zero);
+        Vector3 DeviceStroke(Vector3 forward,float throttle,float seconds,Vector3 ordinary)
+        {
+            ScooterObstructed=false;
             if(!IsSwimming || menuOpen || Climbing || Hooked || Pulling || Seating || Struggling ||
-                Carrying || Carried || InGuardianAttack)return Vector3.zero;
+                Carrying || Carried || InGuardianAttack || HasPanel || ChamberLine || RaftSeat || Pressurized ||
+                HaulingRam || SailOpen || !float.IsFinite(seconds+throttle) || seconds<=0)return Vector3.zero;
             float drag=pressure?1-Mathf.Clamp01(pressure.CatchDrag):1;
-            if(LifeVest && !HaulingRam)
-                return ClearAbove(.46f+seconds*2.85f)?Vector3.up*(2.85f*seconds*drag*SwimControl):Vector3.zero;
-            if(HaulingRam || !PoweredGrip || throttle<=.08f)return Vector3.zero;
+            if(LifeVest)
+            {
+                // Test the actual diagonal this frame, including drift and
+                // fin input. The vertical check alone misses a passing lip.
+                var rise=Vector3.up*(2.85f*seconds*drag*SwimControl);
+                if(!ClearAbove(.46f+rise.y) || ordinary.sqrMagnitude>1e-7f &&
+                    !ClearCollar(ordinary+rise+Vector3.up*.46f))CollarObstructed=true;
+                return CollarObstructed?Vector3.zero:rise;
+            }
+            if(!PoweredGrip || throttle<=.08f)return Vector3.zero;
             float impulse=seconds*Mathf.Clamp01(throttle);
+            if(!ScooterClear(forward,2.45f*impulse*SwimControl+Mathf.Max(0,Vector3.Dot(ordinary,forward))))
+            {
+                ScooterObstructed=true;
+                return Vector3.zero;
+            }
             if(!Replica)PoweredStroke+=impulse;
             if(forward.y>0)forward.y*=drag;
             return forward*(2.45f*impulse*SwimControl);
         }
         internal float FinMultiplier { get; set; } = 1f;
-        internal float ReturnSpeed=>Mathf.Min(swimSpeed,verticalSwimSpeed)*FinMultiplier*SwimControl*
-            (1-(pressure?pressure.CatchDrag:0))*(Injured?injury.injuredSpeed:1);
+        // Estimate a sustained stroke with the same controls as MoveSwimming.
+        // Do not depend on assist throttle, food, powered grip or a vest lasting.
+        internal DiveReturn.Pace ReturnPace
+        {
+            get
+            {
+                float factor=FinMultiplier*SwimControl*(Injured?injury.injuredSpeed:1)*
+                    (1+.03f*(pressure?pressure.Research(2):0));
+                factor*=DiveReturn.Load(HasPanel,Carrying,HaulingRam,BracedRam);
+                float level=swimSpeed*factor;
+                float rise=Mathf.Max(swimSpeed,verticalSwimSpeed)*factor*(1-(pressure?pressure.CatchDrag:0));
+                float ballast=pressure && pressure.Catalog?Mathf.Min(3,1+.5f*(pressure.Suit.tier-1)):1;
+                return new DiveReturn.Pace(level,rise,ballast,BuddyOut);
+            }
+        }
         internal Vector3 Current, LegendFlow, BuddyOut;
         internal int DevSwimStep { get; set; }
         [SerializeField, Min(0f)] private float swimAcceleration = 8f;
@@ -892,7 +943,7 @@ namespace BelowTheSurface.Player
                 motion+=flow*stepSeconds;
             // Both assists share the ordinary pressure, capsule, hull and surface constraints.
             // They add displacement only during the stroke, never stored velocity.
-            motion+=AuxiliaryStroke(forward,input.y,stepSeconds);
+            motion+=DeviceStroke(forward,input.y,stepSeconds,motion);
             if(verticalInput>.48f && !Carried && !Hooked && FarSound.Shaft(transform.position,2.65f,out _))
                 motion.y+=5.6f*stepSeconds;
             if (motion.y > surfaceRise)
@@ -920,7 +971,7 @@ namespace BelowTheSurface.Player
                 var legal=Seafloor.SwimMotion(transform.position,step,controller.height);
                 var water=OceanRenderer.Active;
                 if(water && water.packIce.y>0 && view && !Pulling && !Hooked && !Carried && !Carrying &&
-                    !InGuardianAttack && !ChamberLine && !Struggling && !LifeVest)
+                    !InGuardianAttack && !ChamberLine && !Struggling)
                     legal=WinterLead.Limit(water.packIce,view.position,legal,WaterHeightSampler.Sample(view.position+legal).height);
                 MoveThroughPassage(legal);
             }

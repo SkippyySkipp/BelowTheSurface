@@ -118,6 +118,26 @@ public sealed class TitleCheck : MonoBehaviour
             for(int i=0;i<6;i++)yield return null;
             Capture(output,"Start"+w);
             Check(Inside(Root.Q<Button>("expansions"),Root) && Inside(Root.Q<Button>("quit"),Root),"all home choices "+w);
+            yield return Click(Root.Q<Button>("settings"));
+            yield return Click(Root.Q<Button>("audio-tab"));
+            var mute=Root.Q<Toggle>("mute-dialogue");
+            var story=Root.Q<Slider>("dialogue");
+            var crew=Root.Q<Slider>("voice");
+            var microphone=Root.Q<DropdownField>("mic");
+            var back=Root.Q<Button>("graphics-back");
+            Check(Inside(mute,Root) && Inside(story,Root) && Inside(microphone,Root) &&
+                Inside(back,Root) && Root.Q<Button>("output").worldBound.yMax<=back.worldBound.yMin,"story and chat controls "+w);
+            float storyLevel=story.value,chatLevel=crew.value;
+            bool before=mute.value;
+            mute.value=!before;
+            Check(MeridianDialogue.Muted!=before && story.value==storyLevel && crew.value==chatLevel,
+                "narration mute independent of chat "+w);
+            for(int k=0;k<3;k++)yield return null;
+            var device=microphone.Q(className:"unity-base-popup-field__text");
+            Check(device!=null && device.worldBound.height>=18 && Inside(device,microphone),"microphone label height "+w);
+            Capture(output,"Audio"+w);
+            mute.value=before;
+            yield return Click(back);
             for(int j=0;j<3;j++)
             {
                 yield return Click(Root.Q<Button>("expansions"));

@@ -83,18 +83,49 @@ namespace BelowTheSurface.Multiplayer
             researchLens.transform.LookAt(researchRoom.TransformPoint(Vector3.right*(aim*.103f)));
         }
 
-        int proposedCase=1,examinedCase,examinedRevision=-1;
+        int proposedCase=1,examinedCase,examinedRevision=-1,examinedContents;
         string examinedCatch;
-        Transform obscuredCase;
+        Transform obscuredCase,viewedCase;
+        int viewedContents,viewedSlot;
+        Light[] concealedLights;
+        Renderer[] concealedParts;
+        Canvas[] concealedLabels;
+        VisualElement caseTabs;
+        readonly Button[] detailButtons=new Button[7];
+
+        // A diver can finish an inlay, earn a medal or upgrade the
+        // house without moving the case. Preview the actual collection again.
+        static int CaseVersion(HarborLog h)=>System.HashCode.Combine(h.Tier,h.museum,h.museumRevision,
+            h.Cabinet.DisplayKey,h.showFish,h.Service.Honors,h.Lab.honor,
+            System.HashCode.Combine(HasCup(h),h.returnPlan,h.petrelChart));
+        bool ReviewedMuseum(HarborLog h)=>examinedCase==proposedCase && examinedRevision==h.museumRevision &&
+            examinedCatch==h.showFish && examinedContents==CaseVersion(h);
 
         static Vector3 CaseAnchor(HousePlan plan,int position)
         {
             var stand=BookStand(plan);
-            if(plan.tier==1)return new Vector3(-2.413f,plan.floor,position==2?2.225f:2.876f);
-            return new Vector3(-Mathf.Min(stand.x,3.16f),plan.floor,stand.z-(position==2?1.37f:.1f));
+            if(position==2)
+            {
+                // Clear the back of the lodge settee. On larger floors give
+                // the centre aisle more space as the panorama gets wider.
+                float x=Mathf.Clamp(plan.tanks[0].Size.x*.306f,3.32f,4.75f);
+                return new Vector3(-x,plan.floor,plan.tier==1?2.225f:stand.z-1.37f);
+            }
+            return plan.tier==1?new Vector3(-2.413f,plan.floor,2.876f):
+                new Vector3(-Mathf.Min(stand.x,3.16f),plan.floor,stand.z-.1f);
+        }
+        static Quaternion CaseFacing(int layout)=>layout==2?Quaternion.Euler(0,-16,0):Quaternion.identity;
+        static bool PikeOnDesk(HarborLog h)=>h.museum==0 && h.Cabinet.DisplayKey!=0;
+        static Vector3 DeskHonor(HarborLog h)
+        {
+            // The brass uprights occupy the rear rail. The front corner
+            // has 23 cm of clear wood between the miniature and the edge.
+            if(PikeOnDesk(h))return new Vector3(-.703f,.943f,.33f);
+            return h.Tier==1?new Vector3(-.48f,.95f,-.369f):new Vector3(0,1.8f,-.369f);
         }
         static bool HasCup(HarborLog h)=>h.openings>0 || h.cups>0 || h.events!=0;
         static bool HasAward(HarborLog h)=>h.Lab.honor is >=1 and <=3;
+        static bool HasInlay(PetrelCabinet cabinet)=>cabinet.pattern>0 && cabinet.pattern<=PetrelCabinet.Patterns.Length;
         static bool HasContents(HarborLog h)=>h.petrelChart || h.returnPlan || h.Cabinet.installed!=0 ||
             h.Cabinet.pattern!=0 || h.Service.Honors!=0 || HasCup(h) || HasAward(h) || !string.IsNullOrEmpty(h.showFish);
 
@@ -126,7 +157,8 @@ namespace BelowTheSurface.Multiplayer
                     var foot=CaseAnchor(h.Plan,layout);
                     foreach(var actor in peers.Values)
                     {
-                        var delta=b.Local(actor.Diver.Body.position)-foot;
+                        if(actor.Diver==null || !actor.Diver.Motor)continue;
+                        var delta=Quaternion.Inverse(CaseFacing(layout))*(b.Local(actor.Diver.Body.position)-foot);
                         if(Mathf.Abs(delta.x)<1.65f && Mathf.Abs(delta.z)<.89f && delta.y> -1.7f && delta.y<1.91f)
                             return "Someone is standing here. Clear the space first.";
                     }
@@ -142,6 +174,7 @@ namespace BelowTheSurface.Multiplayer
             new[]{"","Pearl of mercy","Hunter’s tooth","Navigator’s star"}[h.Lab.honor]:"Honors";
         string MuseumLabel(HarborLog h,int slot)
         {
+            if(slot==3)return "Society medals";
             if(slot==0)return Resolve(h.showFish??"") is ItemDefinition species?species.DisplayName:
                 h.returnPlan || h.petrelChart?"Petrel helm":"Journal";
             if(slot==1)return h.Cabinet.installed!=0?"Lantern pike":h.Cabinet.pattern!=0?"Sea glass":"Fossils";
@@ -149,6 +182,7 @@ namespace BelowTheSurface.Multiplayer
         }
         string MuseumDescription(HarborLog h,int slot)
         {
+            if(slot==3)return "Display copies   ·   Earned ranks";
             if(slot==0)return !string.IsNullOrEmpty(h.showFish)?"Journal replica   ·   No live fish removed":
                 h.returnPlan || h.petrelChart?"Scale replica   ·   Wheel from the Petrel safe":"Reserved for a discovery or journal replica";
             if(slot==1)return h.Cabinet.installed==0 && h.Cabinet.pattern==0?"Find the fossils on the Petrel shelf":
@@ -159,6 +193,7 @@ namespace BelowTheSurface.Multiplayer
         Transform MuseumAt(Transform parent,HarborLog h,int layout,bool preview)
         {
             var group=NewPart("Personal museum",parent,CaseAnchor(h.Plan,layout));
+            group.localRotation=CaseFacing(layout);
             if(!preview)Block(group,new Vector3(0,.87f,0),new Vector3(2.36f,1.74f,.802f));
             if(server)return group;
             var alloy=new MaterialPropertyBlock();
@@ -225,66 +260,186 @@ namespace BelowTheSurface.Multiplayer
 
         string MuseumFocus(Transform eye)
         {
-            if(!ViewingHarbor)return null;
+            if(!ViewingHarbor || !eye || local==null)return null;
             foreach(var pair in homesArt)
             {
                 var holder=pair.Value.museum;
-                if(!holder || !holder.gameObject.activeInHierarchy || !berths.TryGetValue(pair.Key,out var b))continue;
+                if(!holder || !holder.gameObject.activeInHierarchy || OwnBerth?.dock!=pair.Key ||
+                    !berths.TryGetValue(pair.Key,out var b) || !InsideHome(b,local.Body.position))continue;
                 var ray=holder.InverseTransformDirection(eye.forward);
                 var origin=holder.InverseTransformPoint(eye.position);
                 if(origin.z>-.29f || ray.z<.18f)continue;
                 float distance=(-.299f-origin.z)/ray.z;
                 if(distance<0 || distance>3.7f)continue;
+                if(Physics.Raycast(eye.position,eye.forward,Mathf.Max(0,distance-.44f/ray.z),
+                    Player.BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))continue;
                 var aim=origin+ray*distance;
-                if(Mathf.Abs(aim.x)>1.19f || aim.y<.794f || aim.y>1.81f)continue;
+                if(Mathf.Abs(aim.x)>1.19f || aim.y<.228f || aim.y>1.81f)continue;
+                if(aim.y<.794f)
+                {
+                    if(Mathf.Abs(aim.x)>.62f || b.book.Service.Honors==0)continue;
+                    return MedalCard(b.book,aim.x<-.202f?0:aim.x>.202f?2:1);
+                }
                 int slot=aim.x<-.587f?0:aim.x>.587f?2:1;
+                var inlay=b.book.Cabinet;
+                if(slot==1 && HasInlay(inlay))
+                {
+                    var at=origin+ray*((-.084f-origin.z)/ray.z);
+                    int stone=Mathf.RoundToInt(at.x/.327f);
+                    if(Mathf.Abs(stone)<=1 && Mathf.Abs(at.x-.327f*stone)<.074f && Mathf.Abs(at.y-1.127f)<.07f)
+                        return StoneCard(inlay,stone+1);
+                }
                 return MuseumLabel(b.book,slot)+"   /   "+MuseumDescription(b.book,slot);
             }
             return null;
         }
+        static string StoneCard(PetrelCabinet h,int slot)=>h.DisplayName+"   ·   "+
+            PetrelCabinet.Names[3+PetrelCabinet.ColorAt(h.pattern,slot)]+"   /   Original glass";
+        static string MedalCard(HarborLog h,int club)
+        {
+            int rank=h.Service.Rank(club);
+            return FieldService.Clubs[club]+"   /   "+
+                (rank==0?"Empty setting":FieldService.Titles[rank]+"   ·   Display copy");
+        }
         void ViewMuseum(Berth target,int layout,int item)
         {
-            if(!ledgerOpen || layout is <1 or >2 || OwnBerth?.dock!=target.id ||
-                !homesArt.TryGetValue(target.id,out var island) || !InsideHome(target,local.Body.position))return;
-            if(item<0 && target.id!=MyBerth)return;
+            if(!ledgerOpen || Race || layout is <1 or >2 || item is < -1 or >3 || target?.book==null ||
+                OwnBerth?.dock!=target.id || !homesArt.TryGetValue(target.id,out var island) ||
+                !InsideHome(target,local.Body.position) || island.plan.tier!=target.book.Tier)return;
+            if(item<0 ? target.id!=MyBerth || !HasContents(target.book) :
+                target.book.museum!=layout || item==3 && target.book.Service.Honors==0)return;
             StopViewing();
             var h=target.book;
             observedPlot=target.id;
             observing=6;
+            viewedSlot=item;viewedContents=CaseVersion(h);
             researchRoom=NewPart("Gallery camera",island.root,Vector3.zero);
             Transform frame=island.museum;
             if(item<0)
             {
                 obscuredCase=frame;
-                if(obscuredCase)foreach(var r in obscuredCase.GetComponentsInChildren<Renderer>())r.enabled=false;
-                if(obscuredCase)foreach(var sign in obscuredCase.GetComponentsInChildren<Canvas>())sign.enabled=false;
+                if(frame)
+                {
+                    // The live collision stays where it was. Only this viewer
+                    // swaps the visual, including the lamp and the nameplates.
+                    concealedParts=System.Array.FindAll(frame.GetComponentsInChildren<Renderer>(),r=>r.enabled);
+                    concealedLabels=System.Array.FindAll(frame.GetComponentsInChildren<Canvas>(),r=>r.enabled);
+                    concealedLights=System.Array.FindAll(frame.GetComponentsInChildren<Light>(),r=>r.enabled);
+                    foreach(var r in concealedParts)r.enabled=false;
+                    foreach(var sign in concealedLabels)sign.enabled=false;
+                    foreach(var lamp in concealedLights)lamp.enabled=false;
+                }
                 frame=MuseumAt(researchRoom,h,layout,true);
                 examinedCase=layout;
                 examinedRevision=h.museumRevision;
                 examinedCatch=h.showFish;
+                examinedContents=viewedContents;
             }
             if(!frame){StopViewing();return;}
-            Vector3 at=frame.localPosition;
-            researchLens=NewPart("Cabinet view",researchRoom,at+(item<0?new Vector3(.45f,1.52f,-2.79f):
-                new Vector3((item-1)*.817f,1.41f,item==1?-1.41f:-1.13f))).gameObject.AddComponent<Camera>();
-            researchLens.transform.LookAt(frame.TransformPoint(item<0?Vector3.up*.924f:new Vector3((item-1)*.817f,item==1?1.29f:1.408f,0)));
-            researchLens.fieldOfView=item<0?42:item==1?25:21;
-            researchLens.nearClipPlane=.12f;researchLens.farClipPlane=19;
+            viewedCase=frame;
+            researchLens=NewPart("Cabinet view",researchRoom,Vector3.zero).gameObject.AddComponent<Camera>();
+            researchLens.cullingMask=Player.BoatTestPlayer.EnvironmentMask;
+            researchLens.nearClipPlane=.045f;researchLens.farClipPlane=19;
             researchImage=new RenderTexture(1280,560,24);
             researchLens.targetTexture=researchImage;
             ledger.Q<Image>("basin").image=researchImage;
             ledger.Q("observatory").style.display=DisplayStyle.Flex;
             ledger.Q("house-shop").style.display=DisplayStyle.None;
-            ledger.Q<Label>("inhabitant").text=item<0?"Placement preview   ·   "+(layout==1?"Tank side":"Reading aisle"):
-                MuseumLabel(h,item)+"    /    "+MuseumDescription(h,item);
             ledger.Q<Button>("leave-pool").text="Back to museum";
+            if(item==1 && h.Cabinet.DisplayKey!=0 || item==3)
+            {
+                var panel=ledger.Q("observatory");
+                caseTabs=new VisualElement{name="crossing-stations"};
+                panel.Insert(panel.IndexOf(ledger.Q<Button>("leave-pool")),caseTabs);
+                void Tab(int index,string title)
+                {
+                    var button=detailButtons[index]=new Button(()=>CaseDetail(index)){text=title,name="gallery-"+index};
+                    button.AddToClassList("action");
+                    caseTabs.Add(button);
+                }
+                Tab(0,item==1?"Whole mount":"All medals");
+                for(int i=0;i<3;i++)
+                {
+                    if(item==3)Tab(i+1,FieldService.Clubs[i]);
+                    else if((h.Cabinet.installed&(1<<i))!=0)Tab(i+1,PetrelCabinet.Names[i]);
+                }
+                if(item==1 && HasInlay(h.Cabinet))
+                    for(int i=0;i<3;i++)Tab(i+4,Fields[i]+" glass");
+            }
+            CaseDetail(0);
+        }
+        void GalleryTick(Berth owner)
+        {
+            if(!viewedCase || !viewedCase.gameObject.activeInHierarchy || !researchRoom || owner?.book==null ||
+                !InsideHome(owner,local.Body.position) || CaseVersion(owner.book)!=viewedContents ||
+                !homesArt.TryGetValue(owner.id,out var island) || island.root!=researchRoom.parent ||
+                island.museum!=(viewedSlot<0?obscuredCase:viewedCase))
+                CloseStudy();
+        }
+        void CaseDetail(int index)
+        {
+            if(observing!=6 || !ledgerOpen || !viewedCase || !researchLens || OwnBerth?.dock!=observedPlot ||
+                !berths.TryGetValue(observedPlot,out var owner) || (uint)index>=detailButtons.Length ||
+                index>0 && detailButtons[index]==null)return;
+            GalleryTick(owner);
+            if(observing!=6)return;
+            int item=viewedSlot;
+            var h=owner.book;
+            string caption=item<0?"Placement preview   ·   "+(examinedCase==1?"Tank side":"Reading aisle"):
+                MuseumLabel(h,item)+"    /    "+MuseumDescription(h,item);
+            var focus=new Vector3((item-1)*.817f,1.408f,0);
+            var offset=new Vector3(0,.002f,-1.13f);
+            float lens=21;
+            if(item<0)
+            {
+                focus=Vector3.up*.924f;
+                offset=new Vector3(.45f,.596f,-2.79f);
+                lens=42;
+            }
+            else if(item==1)
+            {
+                focus=Vector3.up*1.29f;
+                offset=new Vector3(0,.12f,-1.41f);
+                lens=25;
+                if(index is >=1 and <=3)
+                {
+                    // These meshes share the mount's origin. Use the same
+                    // measured pivots as the fossil inspection at the desk.
+                    focus=Vector3.up*1.101f+PetrelCabinet.Pivot(index-1)*.98f;
+                    offset=new Vector3(index==1?-.125f:.092f,.061f,-.896f);
+                    lens=index==1?17:28;
+                    caption="Lantern pike   ·   "+PetrelCabinet.Names[index-1]+"   /   Original fossil";
+                }
+                else if(index>=4)
+                {
+                    focus=new Vector3((index-5)*.32732f,1.12746f,-.08428f);
+                    offset=new Vector3(.029f,.017f,-.68f);
+                    lens=13;
+                    caption=StoneCard(h.Cabinet,index-4);
+                }
+            }
+            else if(item==3)
+            {
+                focus=new Vector3(index==0?0:(index-2)*.393f,.508f,-.266f);
+                offset=new Vector3(0,.04f,-1.22f);
+                lens=index==0?31:23;
+                if(index>0)caption=MedalCard(h,index-1);
+            }
+            for(int i=0;i<detailButtons.Length;i++)detailButtons[i]?.EnableInClassList("gold",index==i);
+            researchLens.transform.position=viewedCase.TransformPoint(focus+offset);
+            researchLens.transform.LookAt(viewedCase.TransformPoint(focus));
+            researchLens.fieldOfView=lens;
+            ledger.Q<Label>("inhabitant").text=caption;
         }
         void RestoreCase()
         {
-            if(!obscuredCase)return;
-            foreach(var r in obscuredCase.GetComponentsInChildren<Renderer>())r.enabled=true;
-            foreach(var sign in obscuredCase.GetComponentsInChildren<Canvas>())sign.enabled=true;
-            obscuredCase=null;
+            if(concealedParts!=null)foreach(var r in concealedParts)if(r)r.enabled=true;
+            if(concealedLabels!=null)foreach(var sign in concealedLabels)if(sign)sign.enabled=true;
+            if(concealedLights!=null)foreach(var lamp in concealedLights)if(lamp)lamp.enabled=true;
+            concealedParts=null;concealedLights=null;concealedLabels=null;
+            obscuredCase=viewedCase=null;
+            caseTabs?.RemoveFromHierarchy();caseTabs=null;
+            System.Array.Clear(detailButtons,0,detailButtons.Length);
         }
     }
 }

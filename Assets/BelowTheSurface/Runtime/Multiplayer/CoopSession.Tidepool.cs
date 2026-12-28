@@ -7,7 +7,10 @@ namespace BelowTheSurface.Multiplayer
     {
         Material poolWater;
         int repairTicket,repairStage,repairSite;
-        static Vector3 PoolAt(HousePlan plan)=>plan.tier==1?new Vector3(3.51f,.108f,-10.49f):new Vector3(6.1f,plan.floor,-6.33f);
+        // Keep the coping between each house's actual porch uprights.
+        // The Pavilion has a narrow support at x=5.930, z=-7.421.
+        static Vector3 PoolAt(HousePlan plan)=>plan.tier==1?new Vector3(3.51f,.108f,-10.49f):
+            new Vector3(plan.tier==2?7.4f:plan.tier==3?5.12f:6.1f,plan.floor,-6.33f);
 
         internal static Transform FoundryPart(string name,Transform parent,Vector3 at)
         {
@@ -94,7 +97,15 @@ namespace BelowTheSurface.Multiplayer
             // Keep the solid rim just below the shortest intact capstone so a
             // sightline to a real find never hits invisible stone above it.
             float solid=stage==0?.464f:.62f;
-            Block(frame,new Vector3(0,solid*.5f,0),new Vector3(2.97f,solid,1.82f));
+            // Follow the elliptical stone coping. A single bounding box
+            // kept walkers off four empty corners after a house upgrade.
+            Block(frame,new Vector3(0,solid*.5f,0),new Vector3(1.38f,solid,1.82f));
+            foreach(int side in new[]{-1,1})
+            {
+                Block(frame,new Vector3(side*.898f,solid*.5f,0),new Vector3(.416f,solid,1.516f));
+                Block(frame,new Vector3(side*1.238f,solid*.5f,0),new Vector3(.264f,solid,1.049f));
+                Block(frame,new Vector3(side*1.428f,solid*.5f,0),new Vector3(.116f,solid,.612f));
+            }
             if(server)return;
             FoundryPart("TidepoolStone",frame,Vector3.zero);
             FoundryPart(stage==0?"TidepoolDebris":"TidepoolFrame",frame,Vector3.zero);

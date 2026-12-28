@@ -9,13 +9,26 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         float pollSurvey,checkSpring,compassAt,beepAt,heldSince,nextDig;
-        int currentSignal=-1,holding=-1;
+        int currentSignal=-1,holding=-1,holdingPass;
         float strength;
         string scanText;
         SurveyView surveyView;
-        static bool SweepReady(Diver d)=>Diving(d) && !d.Motor.Struggling && !d.Motor.HaulingRam && !d.Motor.Carrying && !d.Motor.Carried &&
-            !d.Motor.InGuardianAttack && !d.Profile.AtHarbor && !d.Profile.Jammed && !d.Profile.VacuumInHand &&
-            !d.Profile.UsingVacuum && d.Inventory.SelectedSlot is not {IsEmpty:false};
+        // The electronics supply pulse strength. Put the spatial source
+        // along the sight line inside the mixer's 2 m near field, so an
+        // extended 18 m survey does not go silent at the 16 m cutoff.
+        internal static Vector3 CoilSource(Vector3 listener,Vector3 target)=>
+            listener+Vector3.ClampMagnitude(target-listener,1.8f);
+        internal static string CoilBearing(Transform eye,Vector3 point)
+        {
+            var delta=point-eye.position;
+            var aim=eye.InverseTransformDirection(delta.normalized);
+            string cue=aim.z>=.941f?"centred":
+                Mathf.Abs(aim.x)>=Mathf.Abs(aim.y)?(aim.x<0?"left":"right"):(aim.y<0?"down":"up");
+            return $"{delta.magnitude:0.0} m {cue}";
+        }
+        static bool SweepReady(Diver d)=>FreeStroke(d) && !d.Profile.Jammed && !d.Motor.HasPanel &&
+            !d.Motor.PoweredGrip && !d.Motor.SailOpen && !d.Motor.LifeVest && !d.Motor.ChamberLine &&
+            !d.Motor.RaftSeat && !d.Motor.Pressurized && d.Inventory.SelectedSlot is not {IsEmpty:false};
 
         void SeedSurvey(TideVault v)
         {
@@ -41,24 +54,53 @@ namespace BelowTheSurface.Multiplayer
             var job=peer.Harbor;
             var v=Wreck;
             var area=v?.survey;
-            if(input.specimen==0){job.dig=-1;return;}
-            if(area==null || input.revision!=area.pass || !peers.TryGetValue(1,out var host) ||
-                !OnMark(peer.Diver,area,input.slot,school))return;
+            if(input.specimen==0)
+            {
+                if(job.dig==input.slot && job.surveyPass==input.revision)job.dig=-1;
+                return;
+            }
+            if(Race || school.Replica || !job.arrived || job.card.id!=id ||
+                !peers.TryGetValue(id,out var actor) || actor!=peer ||
+                !berths.TryGetValue(id,out var live) || live!=job.card ||
+                job.card.book!=peer.Diver.Profile.Harbor || !peers.TryGetValue(1,out var host) ||
+                area==null || input.revision!=area.pass || input.specimen is <1 or >2)
+            {
+                job.dig=-1;
+                return;
+            }
+            // A finish consumes its hold, including a failed reach or a
+            // blocked save. An old packet cannot finish a later dive.
+            bool held=job.dig==input.slot && job.surveyPass==area.pass;
+            job.dig=-1;
+            if(!OnMark(peer.Diver,area,input.slot,school))return;
             var h=peer.Diver.Profile.Harbor;
             if(h.haul.Count>=6){Tell(id,"Salvage rack full. Return home to sell or refit.",null);return;}
             if(input.specimen==1)
             {
                 job.dig=input.slot;job.started=Time.time;job.surveyPass=area.pass;return;
             }
-            if(input.specimen!=2 || job.dig!=input.slot || job.surveyPass!=area.pass ||
+            if(!held ||
                 Time.time-job.started<.87f+h.Service.ExtraDig(job.card.duty) || Time.time-job.started>3.2f)return;
-            int i=job.dig;
-            job.dig=-1;
+            int i=input.slot;
+            // The captain owns the depleted bed and crew board. The diver
+            // owns the part and service record. Commit all four together.
+            var service=h.Service;
+            string prior=JsonUtility.ToJson(service);
+            int serial=h.haulSerial,mask=area.depleted,board=v.sound?.board??0,revision=v.sound?.revision??0;
             var part=new RecoveredPart{part=i%3,grade=h.Service.Finish(PetrelSurvey.Grade(v.seed,i,area.pass),job.card.duty),ticket=++h.haulSerial};
             area.depleted|=1<<i;
             h.haul.Add(part);
-            host.Diver.Profile.SaveHarbor();
-            ServiceCredit(peer.Diver,1,"Recovered "+part.Name);
+            RecordService(peer.Diver,1,"Recovered "+part.Name);
+            if(!peer.Diver.Profile.SaveWithCaptain(host.Diver.Profile))
+            {
+                h.haul.RemoveAt(h.haul.Count-1);
+                h.haulSerial=serial;
+                area.depleted=mask;
+                JsonUtility.FromJsonOverwrite(prior,service);
+                if(v.sound!=null){v.sound.board=board;v.sound.revision=revision;}
+                Tell(id,"Rack unavailable   ·   Part still buried. Hold again to recover it.",null);
+                return;
+            }
             Tell(id,$"{part.Name}   ·   {part.grade}%   /   Rack {h.haul.Count} of 6",null);
             if(peer.Diver==local)peer.Diver.Interaction.PlayDiveAction(true);
             nextHarbor=0;
@@ -74,7 +116,7 @@ namespace BelowTheSurface.Multiplayer
         void StopSweep()
         {
             if(holding<0)return;
-            SurveyInput(holding,0,0);
+            SurveyInput(holding,0,holdingPass);
             holding=-1;
         }
 
@@ -86,13 +128,14 @@ namespace BelowTheSurface.Multiplayer
                 !OnMark(local,a,currentSignal,school)){StopSweep();return null;}
             int mark=currentSignal;
             var h=OwnBerth.book;
-            if(h.haul.Count>=6)return "Salvage rack full   ·   Return home";
+            if(h.haul.Count>=6){StopSweep();return "Salvage rack full   ·   Return home";}
             var key=local.Interaction.InteractKey;
             bool held=Keyboard.current!=null && Keyboard.current[key].isPressed && local.Motor.HasGameplayPointer;
-            if(!held || holding!=mark)StopSweep();
+            if(!held || holding!=mark || holdingPass!=a.pass)StopSweep();
             if(pressed && held && holding<0 && Time.time>=nextDig)
             {
                 holding=mark;
+                holdingPass=a.pass;
                 heldSince=Time.time;
                 SurveyInput(mark,1,a.pass);
             }
@@ -110,15 +153,23 @@ namespace BelowTheSurface.Multiplayer
         {
             if(!school.Replica)SeedSurvey(v);
             var a=v.survey;
+            if(surveyView!=null && !surveyView.Matches(a))
+            {
+                surveyView.Release();surveyView=null;
+            }
             if(a?.marks?.Length!=PetrelSurvey.Count)
             {
+                StopSweep();
                 currentSignal=holding=-1;scanText=null;
+                strength=0;
+                if(!school.Replica)foreach(var who in peers.Values)who.Harbor.dig=-1;
                 if(local?.Visuals)local.Visuals.Sweep(false,0);
                 return;
             }
             bool sample=Time.time>=checkSpring;
             if(sample)checkSpring=Time.time+.5f;
-            if(near && surveyView==null && StartScenery(a.spring,13))surveyView=new SurveyView(transform,a.spring,a.heater);
+            if(near && surveyView==null && StartScenery(a.HasHeat?a.spring:v.origin,13))
+                surveyView=new SurveyView(transform,a.HasHeat?a.spring:v.origin,a.HasHeat);
             surveyView?.Update(a,server?null:local?.Motor.View,near);
             if(!school.Replica)
                 foreach(var pair in peers)
@@ -147,11 +198,11 @@ namespace BelowTheSurface.Multiplayer
                 if(currentSignal<0)scanText=a.depleted==PetrelSurvey.Full?"Petrel   ·   Survey complete":"Detector   ·   Sweep the seabed";
                 else
                 {
-                    var at=a.marks[currentSignal];
+                    var at=a.marks[currentSignal]+Vector3.up*.12f;
                     if(beepAt<=Time.time)
                     {
                         beepAt=Time.time+Mathf.Lerp(.96f,.152f,strength);
-                        DiveAudio.Play("EchoBlip",.079f+.177f*strength,at);
+                        DiveAudio.Play("EchoBlip",.079f+.177f*strength,CoilSource(eye.position,at));
                     }
                     string source=h.fineCoil?PetrelSurvey.Names[currentSignal%3]:"Metal";
                     if(h.Office.Equipped)
@@ -159,7 +210,7 @@ namespace BelowTheSurface.Multiplayer
                         int condition=h.Service.Finish(PetrelSurvey.Grade(v.seed,currentSignal,a.pass),OwnBerth.duty);
                         source+="   ·   "+condition+"% condition";
                     }
-                    scanText=$"{source}   ·   {strength*100:0}%   {Bearing(eye,at)}";
+                    scanText=$"{source}   ·   {strength*100:0}%   {CoilBearing(eye,at)}";
                 }
             }
             if(holding>=0 && (Keyboard.current==null || !Keyboard.current[local.Interaction.InteractKey].isPressed ||
@@ -183,20 +234,20 @@ namespace BelowTheSurface.Multiplayer
             }
         }
 
-        static int ThermalBand(Diver d,PetrelSurvey a)
+        int ThermalBand(Diver d,PetrelSurvey a)
         {
-            if(a==null || !a.heater || !Diving(d) || d.Profile.AtHarbor || d.Profile.OverLimit ||
+            if(a==null || !a.HasHeat || !Diving(d) || d.Profile.AtHarbor || d.Profile.OverLimit ||
                 Boats.DivingBell.Sheltered(d.Motor.View.position))return 0;
-            var p=d.Motor.View.position-a.spring;
-            if(p.y<-.13f || p.y>3.25f)return 0;
-            float r=p.x*p.x+p.z*p.z;
-            return r<2.25f?3:r<4?2:r<PetrelSurvey.SpringReach*PetrelSurvey.SpringReach?1:0;
+            var eye=d.Motor.View;
+            int band=a.Temperature(eye.position);
+            if(band==0 || OceanRenderer.Pocket(eye.position)>0 || !school ||
+                school.Obstructed(eye,a.spring+Vector3.up*2.21f-eye.position))return 0;
+            return band;
         }
         void SpringBath(Diver d,Mooring job,PetrelSurvey a)
         {
             int band=ThermalBand(d,a);
             if(band==0)return;
-            if(school.Obstructed(d.Motor.View,a.spring+Vector3.up*2.21f-d.Motor.View.position))return;
             if(band==3){d.Health.ApplyDamage(3);return;}
             if(band!=1 || d.Vitals.Oxygen<=0)return;
             var h=d.Profile.Harbor;
