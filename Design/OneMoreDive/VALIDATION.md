@@ -172,6 +172,12 @@ For the recording session, run `python -B ArtSource/LastSignal/dialogue.py --che
 
 | Check | Local result |
 | --- | --- |
+| Petrel 266 | Foundry inspected 440 models, 880 meshes, 4,565,378 vertices and 5,266,502 triangles. Zero audit issues. Reviewed the new grotto at the lamp, the spring approach and the course in Unity. |
+| Terrain 264 and 267 | Each run passed 228 checks. All 24 fresh surveys kept the spring and its 2.6 m recovery ring clear of arch shelters. The 48 tested mine and arch sites passed all 1,440 swim lane and 1,920 roof probes. At a negative tile corner, four separate contact maps survived unloading, cell reuse and reactivation without leaving a shadow from the wrong site. |
+| Voyage 265–267 | Run 265 caught a fixture that supplied a completed chart with no turns played. It now plays all six legs, checks that the visitor sees only the latest sounding and verifies that the full chart appears at docking. Runs 266 and 267 each passed 3,860 checks and 70 on cold restore. The chart tests include 2,187 forecasts, 27 steering routes, three solo mates and a saved fuel comparison. |
+| Crew 267 | 185 host checks plus 14, 12, 21, 47 and 36 across five guest launches. All 315 passed in two editors on one machine. The guest submitted a sealed route. Both editors agreed on the winner and forecast, and the visitor kept a separate log. Separate Steam accounts still need a live test. |
+| Standalone 267 | Strict Windows client and Linux dedicated server builds succeeded. The server still reports the three unused KelpForest fields. |
+| Packaged collision 267 | The Windows collision player hit all 21 meshes. No CollisionMeshData errors appeared. |
 | Foundry 254 | 440 imported models, 880 meshes, 4,546,261 vertices and 5,240,062 triangles across the export set. 15 Haven shaders, 48 requested passes. Zero audit issues. These are asset totals, not a frame budget. |
 | Standalone collision 243 | The Windows player hit all 21 exports including MarineGannetGallerySolid, MarineGannetCartSolid and MarineMorrowCutSolid. |
 | Dialogue and title 255 | 276 dialogue checks with text fallback and 70 title checks at four resolutions. Zero new voice clips. |

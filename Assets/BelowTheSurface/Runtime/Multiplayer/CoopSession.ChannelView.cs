@@ -21,7 +21,7 @@ namespace BelowTheSurface.Multiplayer
             Transform borrowed;
             int moored;
             internal bool Same(Channel route)=>course==route.course && option==route.option && origin==route.home &&
-                (course!=5 || bill==route.manifest && room.rotation==route.Frame);
+                (course!=5 || bill==route.manifest) && (course is not (5 or 6) || room.rotation==route.Frame);
             internal PilotStage(Channel r,Transform parent)
             {
                 course=r.course;option=r.option;origin=r.home;
@@ -189,7 +189,7 @@ namespace BelowTheSurface.Multiplayer
         void DrawTrial(Berth b,Launch launch,Transform ship)
         {
             var r=launch?.test;
-            bool live=!Race && r is {course:>=1 and <=5};
+            bool live=!Race && r is {course:>=1 and <=6};
             if(trialsAtSea.TryGetValue(b.id,out var old) && (!live || !old.Same(r)))
             {
                 old.Release();trialsAtSea.Remove(b.id);old=null;
@@ -208,6 +208,13 @@ namespace BelowTheSurface.Multiplayer
         static string Instructions(Channel r)
         {
             if(r.course==5)return r.RelayNote();
+            if(r.course==6)
+            {
+                if(r.foul)return (r.error==8?"Missed the gate":"Channel limit reached")+"   ·   K   Recall";
+                if(r.done)return $"Fuel {r.Used}   ·   Predicted {r.Forecast}   ·   {r.Used-r.Forecast:+0;-0;0}   ·   K   Moor";
+                int leg=Mathf.Clamp(r.gate,0,2);
+                return $"{leg+1}/3   {SignalTable.Lanes[r.Part(leg)]}   ·   Shelter {SignalTable.Lanes[SignalTable.Digit(r.lee,leg)]}   ·   Fuel {Mathf.RoundToInt(r.fuel)} / {r.Forecast}   ·   K   Recall";
+            }
             if(r.done)return $"Passage complete   ·   {r.timer:0.0} s   ·   K   Moor";
             if(r.foul)return (r.error switch{1=>"Tow or course limit exceeded",2=>"Missed the turn",3=>"Rock contact",_=>"Missed the lock"})+"   ·   K   Moor and retry";
             if(r.error==7)return r.option==0?"Low overhang   ·   Keep left":"Shallow ledge   ·   Keep right";

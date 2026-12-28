@@ -1771,6 +1771,14 @@ public partial class HousingCheck
             for(int j=0;j<4;j++){Call(session,"TableTick");yield return null;}
             Check(Get(session,"theatreView")!=null && game.Sitting(0),"host remains at table "+i);
             if(i==0 || i==3 || i==7 || i==1)EndUI("Signal"+i);
+            if(i==6)
+            {
+                Play(6,19);
+                Check(game.stage==1 && !game.End,"plan and pilot open for comparison");
+                Play(6,0);
+                Check(game.won && play.Charted && play.plans==20 && play.Prediction==game.score,
+                    "owner commits the selected plan on the home signal table");
+            }
             if(i==7)Set(Get(sailor,"Harbor"),"orderAt",Time.unscaledTime+1);
             Call(session,"StopViewing");Call(session,"CloseLedger");
             if(i==7)Check(game.lost && !game.Sitting(0),"immediate hatch exit during cooldown");
@@ -1966,7 +1974,7 @@ public partial class HousingCheck
         Call(session,"OpenChapter",2,0);Set(session,"listingGroup",7);Call(session,"FillLedger");
         for(int j=0;j<5;j++)yield return null;
         EndUI("Courses");Call(session,"CloseLedger");
-        for(int k=1;k<=5;k++)
+        for(int k=1;k<=6;k++)
         {
             h.vessel=k==3?5:1;
             OrderRadio(k);
@@ -1995,6 +2003,7 @@ public partial class HousingCheck
                 Call(session,"DrawTrial",b,ship,hull);
                 if(k==2)VaultFrame("Conservatory",World(new Vector3(4.6f,2.79f,-9.26f)),World(Vector3.back*6.33f+Vector3.up),54);
                 if(k==3)VaultFrame("Tunnel",World(Gate(0)+Vector3.back*4.39f),World(Gate(0)),55);
+                if(k==6)VaultFrame("ChartTrial",World(new Vector3(-3.7f,10,-9)),World(new Vector3(0,0,11)),54);
                 if(k==5)VaultFrame("Mooring",World(new Vector3(-5,7,-6)),World(new Vector3(1,0,11)),53);
             }
             if(k==1)
@@ -2056,8 +2065,19 @@ public partial class HousingCheck
                 }
                 Check(h.vessel==1,"relay keeps original hull in home berth");
             }
-            Advance(Gate(2),0,0,4);
-            Check((bool)Get(run,"done") && ledger.visits==visits+1 && ledger.Score(k)>0,"one passage credit "+k);
+            if(k==6)
+            {
+                Check((int)Get(run,"option")==19 && Gate(0).x==0 && Gate(1).x<0 && Gate(2).x>0,
+                    "voted headings shape the gates on the water");
+                for(int j=0;j<3;j++)Advance(Gate(j)+Vector3.forward*.1f,3,0);
+                Check((bool)Get(run,"done") && h.Theatre.planTrips==1 && h.Theatre.planLast>0 &&
+                    ledger.visits==visits && ledger.Score(5)>0,"separate sea trial receipt preserves other passage times");
+            }
+            else
+            {
+                Advance(Gate(2),0,0,4);
+                Check((bool)Get(run,"done") && ledger.visits==visits+1 && ledger.Score(k)>0,"one passage credit "+k);
+            }
             Call(session,"ToggleLaunch",b,false);Call(session,"DisplayHarbor");
             yield return null;
         }
@@ -3492,6 +3512,8 @@ public partial class HousingCheck
             Check(book.Cove(0).run is {flashes:3,choice:2,notes:1,offspring:3,best:18},"migration, genealogy and intervention on restart");
             Check(book.Cove(0).sepia is {prints:2,papers:1,correct:3,sightings:1,open:false},"disguise photo and reef paper on reload");
             Check(book.Crane is {trials:1,docked:0},"practice remains separate from live docking");
+            Check(book.Theatre.Charted && book.Theatre.planTrips==1 && book.Theatre.planBest==book.Theatre.planLast &&
+                book.Theatre.plans==20,"route and fuel comparison retained on restart");
             Check(book.Pilot is {visits:5,logbook:1,second:2,third:4} && book.Pilot.trace?.Length>0,"pilot records retained on restart");
             Check(book.Rails.cards!=null && book.Rails.cards.Any(x=>x.layout==0 && DeckFit.Valid(x.favorite)),"stowed layout and favorite after restart");
             Check(book.Rails.Survey is {known:7,fixes:1,sent:1,testing:false},"capsule and fix after restart");

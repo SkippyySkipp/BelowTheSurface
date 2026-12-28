@@ -75,7 +75,7 @@ namespace BelowTheSurface.Multiplayer
             if(!l.line || input.z<0 || Mathf.Abs(input.x)>.1f && (down&2)==0)l.hold=0;
             l.rudder=Mathf.Clamp(input.x,-1,1);
             l.throttle=Mathf.Clamp(input.z,-1,1);
-            l.dive=b.book.vessel==5 && l.test?.course!=5?Mathf.Clamp(input.vertical,-1,1):0;
+            l.dive=b.book.vessel==5 && l.test?.course is not (5 or 6)?Mathf.Clamp(input.vertical,-1,1):0;
             if(l.hold>0){l.throttle=l.course;l.rudder=l.angle;}
             l.heartbeat=Time.unscaledTime;
         }
@@ -232,7 +232,7 @@ namespace BelowTheSurface.Multiplayer
                 focus=ship.position+ship.forward*2;
                 helmCamera.transform.position=ship.position+ship.forward*11.2f+ship.right*3.3f+Vector3.up*14.2f;
             }
-            if(launch?.test is {course:5})
+            if(launch?.test is {course:5 or 6})
             {
                 var bow=Vector3.ProjectOnPlane(-ship.forward,Vector3.up).normalized;
                 focus=ship.position+bow*2.7f;
@@ -243,7 +243,7 @@ namespace BelowTheSurface.Multiplayer
             helmCamera.backgroundColor=Color.Lerp(Camera.main.backgroundColor,new Color(.015f,.12f,.2f),Mathf.Clamp01(depth*.15f));
             int distance=Mathf.RoundToInt(Vector3.Distance(ship.position,b.coast));
             instruments.text=$"WASD   Steer      {(b.book.vessel==5?"Ctrl / Space   Dive / rise      ":"")}{distance} / 108 m     {depth:0} m deep      K   Recall";
-            if(launch?.test is {course:>=1 and <=5} test)instruments.text=Instructions(test);
+            if(launch?.test is {course:>=1 and <=6} test)instruments.text=Instructions(test);
             DisplayWake(b,ship);
         }
         void ReleaseHelm()

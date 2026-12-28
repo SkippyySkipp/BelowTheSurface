@@ -39,6 +39,7 @@ Shader "BelowTheSurface/Tidal Garden"
             CBUFFER_START(UnityPerMaterial)
                 float _Colony, _Sway, _Magma, _Planks;
                 float _FadeDistance, _LowDetail;
+                float4 _BTS_BellRoof, _BTS_WarmVent;
                 float4 _Spill, _BTS_RockTint, _BTS_GannetCut, _BTS_MorrowCut, _Petrel, _BTS_Mangrove;
             CBUFFER_END
             float4 _BTS_Tide,_BTS_Eddy;
@@ -128,8 +129,12 @@ Shader "BelowTheSurface/Tidal Garden"
                         float flow = smoothstep(-.35,2.4,frond.y)*smoothstep(3,4.64,-frond.z);
                         if (_Petrel.w==1)
                         {
-                            o.world.x += flow*.129*sin(_Time.y*.71+frond.y+frond.z*1.23);
-                            o.clip = TransformWorldToHClip(o.world);
+                            // A single phase for the whole clump prevents
+                            // stalks and their floats from pulling apart.
+                            float phase=.71*_Time.y+frond.y+frond.z*1.23;
+                            o.world.xz+=flow*float2(.137*sin(phase),.065*cos(phase*.89));
+                            o.clip=TransformWorldToHClip(o.world);
+                            o.uv=saturate((frac(4*v.uv)-.018)/.964);
                         }
                         o.tint = half4(lerp(half3(.016,.108,.082),half3(.061,.295,.176),
                             .57*v.finish.y+.43*occlusion),-1);
@@ -153,7 +158,8 @@ Shader "BelowTheSurface/Tidal Garden"
                 // Keep sculpted normals where shallow-water light used to
                 // expose each triangle of a fine bank or imported rounded stone.
                 float ledge = _Colony>.5 ? 0 : 1-saturate(i.tint.a);
-                n = normalize(lerp(n,smoothN,max(weight*deep,.84*ledge)));
+                float bedWeight = _Colony>.5 ? deep : max(deep,.94);
+                n = normalize(lerp(n,smoothN,max(weight*bedWeight,.84*ledge)));
                 half relief = 0;
                 float t = _Time.y;
                 float2 q = p.xz + p.y*.24;
@@ -298,6 +304,23 @@ Shader "BelowTheSurface/Tidal Garden"
                         float detail=bark?crease:vein;
                         albedo = i.tint.rgb*(.89+.51*brush.g+.14*mottling+.105*detail);
                         relief+=.13*detail;
+                        if (_Petrel.w==1 && _BTS_RockTint.w>.5)
+                        {
+                            // The first coordinate follows the blade. The
+                            // second wraps a closed, cupped cross section.
+                            float blade=abs(cos(i.uv.y*6.283185));
+                            half rim=smoothstep(.74,.98,blade);
+                            half midrib=1-smoothstep(.03,.19,blade);
+                            half root=smoothstep(.05,1.95,p.y-_Petrel.y);
+                            float veinWave=sin(119*i.uv.x-4.3*blade+.54*brush.g);
+                            half filaments=smoothstep(.51,1,veinWave)*(1-rim)*nearby;
+                            half3 stem=half3(.43,.72,.69);
+                            half3 tip=half3(1.46,1.16,.74);
+                            albedo*=lerp(stem,tip,root);
+                            albedo*=1+.23*midrib+.16*rim+.088*filaments;
+                            albedo+=root*half3(.035,.058,.018)*(.63*midrib+rim);
+                            relief+=.19*midrib+.12*filaments-.09*rim;
+                        }
                     }
                 }
                 if (_BTS_Mangrove.y>.5)
@@ -345,9 +368,37 @@ Shader "BelowTheSurface/Tidal Garden"
                     float recess = 1-smoothstep(-.94,.77,max(c.x-2.21,c.z-5.08));
                     shelter = max(shelter,recess*(1-smoothstep(3.13,4.33,c.y)));
                 }
+                half3 localBounce=0;
+                if (_BTS_BellRoof.w>.5)
+                {
+                    float3 c=p-_BTS_BellRoof.xyz;
+                    float rim=dot(c.xz,c.xz);
+                    float cover=(1-smoothstep(11,23,rim))*(1-smoothstep(2.93,4.44,c.y));
+                    // Eroded pockets on either side of the lantern collect
+                    // darker sand, linking the scattered toe stones to the bed.
+                    float2 lip=float2((abs(c.x)-2.57)*.74,c.z+4.42);
+                    float roots=(1-smoothstep(.06,1.61,dot(lip,lip)+.104*mottling))*
+                        (1-smoothstep(.035,.43,c.y))*smoothstep(1.21,1.82,abs(c.x));
+                    shelter=max(shelter,max(.73*cover,.52*roots));
+                    float3 wick=float3(-.97,1.89,-3.63)-c;
+                    float lamp=dot(wick,wick);
+                    localBounce=half3(1,.52,.16)*(1-smoothstep(3,12,lamp))*
+                        (.46+.73*saturate(dot(n,wick)*rsqrt(lamp+.016)))/(1+.83*lamp);
+                }
+                if (_BTS_WarmVent.w>.5)
+                {
+                    float3 c=p-_BTS_WarmVent.xyz;
+                    float along=dot(c.xz,c.xz);
+                    float foot=(1-smoothstep(.47,3.31,along+.19*mottling))*(1-smoothstep(.07,.73,c.y));
+                    shelter=max(shelter,.62*foot);
+                    float glowDistance=along+(c.y-1.86)*(c.y-1.86);
+                    localBounce+=half3(1,.47,.08)*(1-smoothstep(.1,4.5,glowDistance))*
+                        (.74+.38*saturate(n.y))/(1+2.74*glowDistance);
+                }
                 caustic *= 1-shelter;
                 half3 lit = albedo * diffuse * (.42+sun*.88+caustic*.83) * pigmentLight;
                 lit *= lerp(half3(1,1,1),half3(.22,.33,.41),shelter);
+                lit+=albedo*localBounce;
                 if (_BTS_RockTint.a>.5 && (_Petrel.w==8 || _Petrel.w==9))
                 {
                     float3 lamp = p-_Petrel.xyz;

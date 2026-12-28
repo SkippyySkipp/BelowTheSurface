@@ -56,7 +56,14 @@ public partial class HousingCheck
         var fresh=new SignalTable();
         Check(fresh.Begin(7,16,0,710,14,1000,keeper.book.Theatre) && fresh.proven && fresh.Act(1,28,1100) &&
             fresh.Act(1,4,1200) && fresh.stage==6 && fresh.mark==0,"a guest still receives one host-selected clue");
-        card.theatre=new SignalTable{mode=5,route="132123"};
+        var relay=card.theatre=new SignalTable();
+        relay.Begin(5,1,0,16,1,900,keeper.book.Theatre);
+        Check(relay.Act(1,28,901),"board the expedition");
+        foreach(char leg in "13212")Check(relay.Act(relay.turn,leg-'1',902),"take one chart leg");
+        var sealedLeg=JsonUtility.FromJson<CoopSession.Berth>(card.Snapshot(false)).theatre;
+        Check(sealedLeg.route=="00002" && sealedLeg.samples==0 && relay.route=="13212",
+            "keep the chart sealed and hand off the most recent sounding");
+        Check(relay.Act(relay.turn,2,903) && relay.won,"dock after six legs");
         Check(JsonUtility.FromJson<CoopSession.Berth>(card.Snapshot(false)).theatre.route=="132123",
             "the expedition table still shares its public chart");
     }

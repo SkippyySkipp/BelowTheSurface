@@ -10,6 +10,21 @@ namespace BelowTheSurface.Multiplayer
     internal sealed class SeabedApron : MonoBehaviour
     {
         Mesh skin;
+        MeshRenderer surface;
+        Seafloor floor;
+        Vector2Int[] cells;
+
+        void OnEnable()
+        {
+            if(!surface || !floor)return;
+            for(int i=0;i<cells.Length;i++)floor.FollowBed(cells[i],surface,i);
+        }
+
+        void OnDisable()
+        {
+            if(surface && floor)floor.LeaveBed(surface);
+        }
+
         void OnDestroy(){if(skin)Destroy(skin);}
 
         readonly struct Bank
@@ -23,13 +38,16 @@ namespace BelowTheSurface.Multiplayer
         internal static void Petrel(Transform root)
         {
             var p=root.position+TideVault.Center;
-            var banks=new List<Bank>(10);
+            var banks=new List<Bank>(12);
             for(int side=-1;side<=1;side+=2)
             {
                 banks.Add(new Bank(p+new Vector3(side*3.49f,0,.12f),3.16f,5.94f,.32f));
                 banks.Add(new Bank(p+new Vector3(side*2.67f,0,-2.86f),2.06f,3.33f,.17f));
                 banks.Add(new Bank(p+new Vector3(side*2.73f,0,2.47f),2.38f,3.21f,.23f));
                 banks.Add(new Bank(p+new Vector3(side*4.52f,0,side*1.75f),2.31f,2.64f,.084f));
+                // The inner bank curls around the stems and outermost flakes.
+                banks.Add(new Bank(p+new Vector3(side*2.24f,0,-4.61f),1.46f,1.28f,.154f));
+                banks.Add(new Bank(p+new Vector3(side*3.38f,0,-4.08f),1.36f,1.21f,.083f));
             }
             Build(root,p,banks,.25f,1.26f);
         }
@@ -78,13 +96,15 @@ namespace BelowTheSurface.Multiplayer
             var child=new GameObject("Silt and exposed shale");
             child.transform.SetParent(parent,false);
             child.transform.SetPositionAndRotation(anchor,Quaternion.identity);
-            if(!Seafloor.UseBedMaterial(child.AddComponent<MeshRenderer>()))
+            var renderer=child.AddComponent<MeshRenderer>();
+            var water=OceanRenderer.Active;
+            if(!water || !water.TryGetComponent<Seafloor>(out var floorOwner) || !Seafloor.UseBedMaterial(renderer))
             {Destroy(child);return null;}
 
             // Align to the same two-metre grid AND diagonal as Seafloor.Height.
             // Sample each terrain corner just once, even for the little buried finds.
-            float startX=Floor(left/2)*2,startZ=Floor(back/2)*2;
-            int nx=CeilToInt((right-startX)/2)+1,nz=CeilToInt((front-startZ)/2)+1;
+            float startX=Floor(left/2)*2-2,startZ=Floor(back/2)*2-2;
+            int nx=CeilToInt((right-startX)/2)+2,nz=CeilToInt((front-startZ)/2)+2;
             var h=new float[nx*nz];
             var tint=new Color[h.Length];
             for(int z=0;z<nz;z++)for(int x=0;x<nx;x++)
@@ -95,12 +115,21 @@ namespace BelowTheSurface.Multiplayer
                 if(!float.IsFinite(p.y)){Destroy(child);return null;}
                 tint[i]=Seafloor.BedColor(p);
             }
+            // Match the native vertex normals on the submerged contact line.
+            // A border one terrain sample wide supplies the central differences.
+            var bedNormal=new Vector3[h.Length];
+            for(int z=1;z<nz-1;z++)for(int x=1;x<nx-1;x++)
+            {
+                int i=z*nx+x;
+                bedNormal[i]=new Vector3(h[i-1]-h[i+1],4,h[i-nx]-h[i+nx]).normalized;
+            }
             left=Floor(left/step)*step;back=Floor(back/step)*step;
             int w=CeilToInt((right-left)/step)+1,d=CeilToInt((front-back)/step)+1;
             var points=new Vector3[w*d];
             var colors=new Color[w*d];
+            var join=new Vector4[w*d];
             var keep=new bool[w*d];
-            var faces=new List<int>(w*d*4);
+            var sections=new Dictionary<Vector2Int,List<int>>(4);
             float phase=anchor.x*.61f-anchor.z*.47f;
             for(int row=0;row<d;row++)for(int col=0;col<w;col++)
             {
@@ -137,22 +166,52 @@ namespace BelowTheSurface.Multiplayer
                 // The outer edge crosses the native triangles instead of lying on top.
                 float rise=bank-.022f*(1-cover);
                 points[i]=child.transform.InverseTransformPoint(new Vector3(x,floor+rise,z));
-                color*=1-.135f*cover;
+                float fade=SmoothStep(0,1,InverseLerp(.002f,.075f,rise));
+                Vector3 normal=bedNormal[a]*(1-u-v)+bedNormal[b]*u+bedNormal[c]*v;
+                join[i]=new Vector4(normal.x,normal.y,normal.z,fade);
+                color*=1-.135f*cover*fade;
                 color.a=1-.81f*SmoothStep(0,1,InverseLerp(.062f,.39f,bank));
                 colors[i]=color;
                 keep[i]=rise>0;
                 if(col==0 || row==0)continue;
                 int j=i-w-1;
                 if(!keep[i] && !keep[j] && !keep[j+1] && !keep[i-1])continue;
+                // Every step is a binary fraction of a metre. This aligns
+                // even negative coordinates with the tile boundary.
+                var cell=Seafloor.BedCell(x-step*.5f,z-step*.5f);
+                if(!sections.TryGetValue(cell,out var faces))
+                    sections.Add(cell,faces=new List<int>(w*d));
                 faces.Add(j);faces.Add(i-1);faces.Add(j+1);
                 faces.Add(j+1);faces.Add(i-1);faces.Add(i);
             }
+            if(sections.Count==0){Destroy(child);return null;}
+            child.SetActive(false);
             var apron=child.AddComponent<SeabedApron>();
-            var mesh=apron.skin=new Mesh{name="Weathered seabed",vertices=points,colors=colors};
-            mesh.SetTriangles(faces,0);
+            apron.surface=renderer;
+            apron.floor=floorOwner;
+            apron.cells=new Vector2Int[sections.Count];
+            var materials=new Material[sections.Count];
+            var shared=renderer.sharedMaterial;
+            var mesh=apron.skin=new Mesh{name="Weathered seabed",vertices=points,colors=colors,
+                subMeshCount=sections.Count};
+            int section=0;
+            foreach(var piece in sections)
+            {
+                mesh.SetTriangles(piece.Value,section,false);
+                materials[section]=shared;
+                apron.cells[section++]=piece.Key;
+            }
+            // Sharing vertices across material boundaries keeps the surface smooth.
             mesh.RecalculateNormals();
+            var normals=mesh.normals;
+            for(int i=0;i<normals.Length;i++)
+                normals[i]=Vector3.Lerp((Vector3)join[i],normals[i],join[i].w).normalized;
+            mesh.normals=normals;
+            mesh.RecalculateBounds();
             mesh.UploadMeshData(true);
+            renderer.sharedMaterials=materials;
             child.AddComponent<MeshFilter>().sharedMesh=mesh;
+            child.SetActive(true);
             return apron;
         }
     }

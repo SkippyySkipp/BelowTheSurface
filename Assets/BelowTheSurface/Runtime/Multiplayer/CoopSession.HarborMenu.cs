@@ -1751,6 +1751,14 @@ namespace BelowTheSurface.Multiplayer
                             if(card.Score(i)>0)goal+=$"   ·   {card.Score(i)*.1f:0.0} s";
                             Line(PilotBook.Titles[i],goal,"Pilot",()=>PlanRadio(115,course),enabled:atHome && card.Allows(h,course));
                         }
+                        var chart=h.Theatre;
+                        string forecast=chart.Charted?
+                            PilotBook.Loads[chart.planLoad]+"   ·   Route "+CodeWord(chart.plans-1)+"   ·   Expected fuel "+chart.Prediction:
+                            "Choose a route in the Signal room first.";
+                        Line("Six plans",forecast,"Sail",()=>PlanRadio(115,6),enabled:atHome && card.Allows(h,6));
+                        if(chart.Charted && chart.planTrips>0)
+                            Line("Sea trial   ·   "+chart.planTrips+" complete",
+                                "Last fuel "+chart.planLast+"   ·   Best "+chart.planBest+"   ·   Predicted "+chart.Prediction);
                         Line("Relay   ·   "+PilotBook.Loads[card.Load],PilotBook.Care[card.Load]+"   Q lash. +8 s per loss.",
                             "Load",()=>PlanRadio(110,3+(card.Load+1)%3),enabled:atHome);
                         if(card.lastManifest>0)Line($"Freight #{card.lastManifest:0000}   ·   {PilotBook.Loads[Mathf.Clamp(card.lastCargo,0,2)]}",

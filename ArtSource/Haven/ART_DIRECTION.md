@@ -14,6 +14,8 @@ For a new landmark, swim toward it from outside the interaction distance. Check 
 
 Use the sampled seabed under the whole footprint. Let sediment gather at the foot of the wall and in protected pockets. Keep the current-facing side more exposed. Echo the silhouette and bedding direction of the surrounding rock at several scales. Match local sediment and mineral color. Break repetition with a few uneven shelves, small stones and habitat-appropriate growth. Keep open approaches clear. Confirm the same geometry in a new seed, a restored save and a guest view. Test both physical clearance and the camera sightline to each clue.
 
+Keep the inner approach to the Petrel open. Use the lamp on the left as the focal point, with irregular groupings of young kelp below mature blades. The cross section carries a raised rib through the changing curl. The leaf shader uses the original sweep coordinates for the finer veins. Rebuild **Tidevault.blend** with **--vault**. Set both output paths described below. The spring should sit out in open sediment with space for the recovery ring. Recheck negative tile corners, fresh surveys and saved locations when changing these sites.
+
 ## Light and motion
 
 Match the scene first without changing exposure. Turn from light to shade and inspect the darkest face. Test midday, sunset, night, storm, lamp on and off, clear water, depth fog and a close grazing angle. Highlights should follow real lights. Glow belongs to a visible source, such as a wick, a powered lens or a living organ. Verify the relief normals at the distance where the player handles the object. Inspect the transition at each model detail change.

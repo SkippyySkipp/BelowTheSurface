@@ -351,6 +351,7 @@ namespace BelowTheSurface.Ocean
                 Plant(tile,key,corner,sea,endless,current,relics);
             tile.footprint.SetPixels32(irradiance);
             tile.footprint.Apply(false);
+            RefreshBankLight(tile);
         }
 
         void PlaceVault(Tile tile, Vector3 corner, float sea, bool endless, BiomeCatalog.Biome relics,
@@ -378,10 +379,8 @@ namespace BelowTheSurface.Ocean
         Tile surveyTile;
         readonly Dictionary<Vector2Int,Matrix4x4> vaults=new();
         int vaultSeed;
-        internal bool UnderArch(Vector3 eye)
+        Matrix4x4 ArchFrame(Vector2Int key)
         {
-            if(!ocean || !book || eye.y-Height(eye)>7)return false;
-            var key=new Vector2Int(Mathf.FloorToInt(eye.x/Width),Mathf.FloorToInt(eye.z/Width));
             if(vaultSeed!=ocean.FloorSeed || vaults.Count>256)
             {
                 vaults.Clear();
@@ -408,6 +407,32 @@ namespace BelowTheSurface.Ocean
                 if(tile.garden.Count>0 && IsVault(tile.garden[0].kind))inverse=tile.garden[0].pose.inverse;
                 vaults[key]=inverse;
             }
+            return inverse;
+        }
+
+        // Use the authority's shelter survey even when the client has not
+        // streamed the cell. The shoulder can overhang a neighbouring cell.
+        internal bool OverlapsArch(Vector3 site,float clearance)
+        {
+            if(!ocean || !book)return false;
+            float reach=clearance+1;
+            var lo=BedCell(site.x-reach,site.z-reach);
+            var hi=BedCell(site.x+reach,site.z+reach);
+            for(int z=lo.y;z<=hi.y;z++)for(int x=lo.x;x<=hi.x;x++)
+            {
+                var inverse=ArchFrame(new Vector2Int(x,z));
+                if(inverse.m33==0)continue;
+                var p=inverse.MultiplyPoint3x4(site);
+                float pad=clearance*inverse.MultiplyVector(Vector3.right).magnitude;
+                if(Mathf.Abs(p.x)<4.05f+pad && Mathf.Abs(p.z)<1.89f+pad)return true;
+            }
+            return false;
+        }
+
+        internal bool UnderArch(Vector3 eye)
+        {
+            if(!ocean || !book || eye.y-Height(eye)>7)return false;
+            var inverse=ArchFrame(BedCell(eye.x,eye.z));
             if(inverse.m33==0)return false;
             var p=inverse.MultiplyPoint3x4(eye);
             return Mathf.Abs(p.x)<1.43f && Mathf.Abs(p.z)<1.32f && p.y>.08f && p.y<2.9f;
@@ -649,6 +674,10 @@ namespace BelowTheSurface.Ocean
             static Vector4 Cut(Vector3 p)=>new Vector4(p.x,p.y,p.z,1);
             sand.SetVector("_BTS_GannetCut",ocean.vault?.gannet is {revision:>0} g?Cut(g.crossing):Vector4.zero);
             sand.SetVector("_BTS_MorrowCut",ocean.vault?.morrow is {revision:>0} m?Cut(m.center):Vector4.zero);
+            Vector3 grotto=ocean.vault!=null?ocean.vault.origin+TideVault.Center:default;
+            sand.SetVector("_BTS_BellRoof",ocean.vault!=null && (eye-grotto).sqrMagnitude<72*72?Cut(grotto):Vector4.zero);
+            sand.SetVector("_BTS_WarmVent",ocean.vault?.survey is {heater:true} bath &&
+                (eye-bath.spring).sqrMagnitude<49*49?Cut(bath.spring):Vector4.zero);
             int budget = low ? 2 : 3;
             const int layer=0;
             for (int ring = 0; ring <= radius; ring++)
@@ -664,7 +693,7 @@ namespace BelowTheSurface.Ocean
                         float dz = Mathf.Max(0,Mathf.Abs((key.y+.5f)*Width-eye.z)-Width*.5f);
                         if (dx*dx+dz*dz > 44*44) continue;
                     }
-                    int slot = (key.x%Side+Side)%Side + Side*((key.y%Side+Side)%Side);
+                    int slot = BedSlot(key);
                     var tile = pool[slot];
                     bool missing = tile == null || tile.key != key || tile.layer != layer || tile.seed != ocean.FloorSeed;
                     // Keep displaying valid terrain while the budget catches up with
@@ -701,6 +730,27 @@ namespace BelowTheSurface.Ocean
                         if (d >= range*range) continue;
                         // Clip only the rendered plants and loose rocks. Keep the random
                         // stream and existing site coordinates intact on older voyages.
+                        if(ocean.vault is { } petrel)
+                        {
+                            // Keep wild colonies on the shoulders. The inner
+                            // swim channel and the vent have authored growth.
+                            Vector3 pos=pose.GetColumn(3);
+                            Vector3 offset=pos-petrel.origin-TideVault.Center;
+                            bool nearSill=Mathf.Abs(offset.x)<6 && Mathf.Abs(offset.z)<9;
+                            var survey=petrel.survey;
+                            bool nearSpring=survey is {heater:true} &&
+                                Mathf.Abs(pos.x-survey.spring.x)<7 && Mathf.Abs(pos.z-survey.spring.z)<7;
+                            if((nearSpring || nearSill) && !IsVault(kind))
+                            {
+                                float pad=kind.radius*((Vector3)pose.GetColumn(1)).magnitude+(kind.sways?.19f:0);
+                                if(nearSpring)
+                                {
+                                    float dx=pos.x-survey.spring.x,dz=pos.z-survey.spring.z;
+                                    if(dx*dx+dz*dz<(1.37f+pad)*(1.37f+pad))continue;
+                                }
+                                if(nearSill && Mathf.Abs(offset.x)<1.26f+pad && Mathf.Abs(offset.z)<5.36f+pad)continue;
+                            }
+                        }
                         if(ocean.vault?.sound?.gorge is {revision:>0} gorge && gorge.Overlap(pose.GetColumn(3),kind.radius))continue;
                         if(ocean.studyBeds.Count!=0 && ocean.InsideStudy(pose.GetColumn(3),kind.radius+(kind.sways?.85f:0)))continue;
                         if(ocean.workBeds.Count!=0 && ocean.InsideWorkshop(pose.GetColumn(3),kind.radius+(kind.sways?.85f:0)))continue;

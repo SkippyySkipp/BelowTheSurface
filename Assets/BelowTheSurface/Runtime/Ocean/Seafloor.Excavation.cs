@@ -30,6 +30,42 @@ namespace BelowTheSurface.Ocean
             return true;
         }
 
+        // Raised silt is split exactly at the streamed grid. Reuse the tile's
+        // own contact shadows, plankton glow and heat without copying textures.
+        // A slot may be reassigned while a distant ledge is still visible.
+        readonly List<(Vector2Int key,MeshRenderer surface,int slot)> banks=new();
+        internal static Vector2Int BedCell(float x,float z)=>
+            new(FloorToInt(x/Width),FloorToInt(z/Width));
+
+        static int BedSlot(Vector2Int key)=>
+            (key.x%Side+Side)%Side+Side*((key.y%Side+Side)%Side);
+
+        internal void FollowBed(Vector2Int cell,MeshRenderer surface,int slot)
+        {
+            banks.Add((cell,surface,slot));
+            SetBankLight(cell,pool[BedSlot(cell)],surface,slot);
+        }
+
+        internal void LeaveBed(MeshRenderer surface)
+        {
+            for(int i=banks.Count-1;i>=0;i--)
+                if(banks[i].surface==surface)banks.RemoveAt(i);
+        }
+
+        void SetBankLight(Vector2Int cell,Tile tile,MeshRenderer surface,int slot)
+        {
+            bool here=tile!=null && tile.key==cell && tile.layer==0 && ocean && tile.seed==ocean.FloorSeed;
+            surface.SetPropertyBlock(here?tile.lighting:null,slot);
+        }
+
+        void RefreshBankLight(Tile tile)
+        {
+            int index=BedSlot(tile.key);
+            foreach(var bank in banks)
+                if(BedSlot(bank.key)==index && bank.surface)
+                    SetBankLight(bank.key,tile,bank.surface,bank.slot);
+        }
+
         internal static Color BedColor(Vector3 world,float sandFraction=1f)
         {
             var water=OceanRenderer.Active;

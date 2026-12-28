@@ -5,7 +5,7 @@ namespace BelowTheSurface.Inventory
 {
     [Serializable] internal sealed class PilotBook
     {
-        internal static readonly string[] Titles={"Free sailing","Ride the breaker","The impossible tow","Pocket pilot","Harbor pilot","Fleet relay"};
+        internal static readonly string[] Titles={"Free sailing","Ride the breaker","The impossible tow","Pocket pilot","Harbor pilot","Fleet relay","Six plans"};
         internal static readonly string[] Freight={"Garden","Tall mast","Side load"};
         internal static readonly string[] Arrivals={"Tall schooner","Deep keel","Nervous crew"};
         internal static readonly string[] Symbols={"Circle","Pair","Triangle"};
@@ -38,6 +38,7 @@ namespace BelowTheSurface.Inventory
         internal bool Allows(HarborLog h,int course)
         {
             bool Owned(int v)=>v is >=1 and <=5 && h.Owns(v+5);
+            if(course==6)return Owned(h.vessel) && h.stageBook is {Charted:true};
             return course is >=1 and <=5 && Owned(h.vessel) && (course!=3 || h.vessel==5) &&
                 (course!=5 || Owned(second) && Owned(third) && second!=third && h.vessel!=second && h.vessel!=third);
         }

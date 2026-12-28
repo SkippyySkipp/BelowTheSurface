@@ -76,6 +76,100 @@ public partial class HousingCheck
         for(int i=0;i<120 && !(bool)Get(run,"foul");i++)Move(rough,9);
         Check((bool)Get(run,"foul") && (int)Get(run,"intact")==0 && !Move(Local(2),0,4) &&
             log.visits==2 && log.lastManifest==saved.lastManifest,"losing the entire load pays no credit or replacement receipt");
+
+        var board=new SignalTable();
+        var owner=new HarborLog{vessel=1,fleet=31};
+        var chart=owner.Theatre;
+        Check(!owner.Pilot.Allows(owner,6),"a favorite is required to sail");
+        board.Begin(6,7,0,11123,2,900,chart);
+        board.Act(2,28,901);board.Act(2,19,902);
+        Check(board.stage==0 && board.marks[2]==0 && !board.Act(2,18,905),"a second plan cannot replace a sealed entry");
+        board.Act(0,1,906);
+        Check(!board.Act(2,2,907) && board.Act(0,2,908),"the captain chooses the guest plan");
+        chart.File(board);
+        var copy=JsonUtility.FromJson<HarborLog>(JsonUtility.ToJson(owner));
+        Check(copy.Pilot.Allows(copy,6) && chart.plans==20 && copy.Theatre.Prediction==board.score &&
+            copy.Theatre.planLee==board.Pilot+1 && copy.Theatre.planLoad==board.Load &&
+            !owner.ForNetwork(false).Theatre.Charted,"winning chart, cargo and current restore together");
+        var previous=new SignalTable();
+        previous.Begin(5,1,0,15,1,900,new Playbill());
+        previous.Act(1,28,901);previous.Act(0,1,902);previous.Act(1,2,903);
+        var partial=previous.ForVisitor();
+        Check(partial.route=="03" && partial.samples==0 && partial.score==0 && previous.route=="23",
+            "only the previous leg travels in a sealed handoff");
+        for(int i=0;i<4;i++)previous.Act(previous.turn,1,904+i);
+        Check(previous.ForVisitor().route=="232222","all six headings revealed at the dock");
+        for(int mate=0;mate<3;mate++)
+        {
+            var hand=new SignalTable();
+            hand.Begin(5,mate,0,13,1,100,new Playbill());
+            for(int i=0;i<3;i++)hand.Act(0,1,101+i);
+            bool fits=hand.won;
+            for(int i=1;i<6;i+=2)
+                fits&=mate==0?hand.route[i]=='2':mate==1?hand.route[i]-'1'==hand.Safe(i):hand.route[i]!='2';
+            Check(fits,"pilot preference "+mate);
+        }
+        int comparisons=0;
+        for(int load=0;load<3;load++)for(int wind=0;wind<27;wind++)for(int chosen=0;chosen<27;chosen++)
+        {
+            int result=SignalTable.Forecast(chosen,wind,load);
+            if(result>=36 && result<=96)comparisons++;
+        }
+        Check(comparisons==2187,"27 charts by 27 currents by three loads");
+        void LaunchChart()
+        {
+            run=Activator.CreateInstance(route,true);
+            Call(run,"Start",6,owner,new Vector3(9,0,-11),32f);
+            Set(launch,"point",World(Vector3.zero));Set(launch,"speed",0f);Set(launch,"rudder",0f);
+        }
+        LaunchChart();
+        var miss=Local(0)+Vector3.right*4+Vector3.forward*.2f;
+        Set(launch,"speed",3f);Set(launch,"point",World(miss));
+        Check(!(bool)Call(run,"Step",launch,owner,.1f,0f,false) && (bool)Get(run,"foul") && chart.planTrips==0,
+            "a missed gate records no fuel result");
+        int finished=0;
+        for(int plan=0;plan<27;plan++)
+        {
+            board.choice=plan;
+            chart.File(board);
+            LaunchChart();
+            var roundtrip=JsonUtility.FromJson(JsonUtility.ToJson(run),route);
+            if((int)Get(roundtrip,"option")!=plan || (int)Get(roundtrip,"lee")!=board.Pilot)continue;
+            float yaw=0,speed=0;
+            Vector3 pos=Vector3.zero;
+            for(int tick=0;tick<270;tick++)
+            {
+                int next=(int)Get(run,"gate");
+                Vector3 aim=Local(next)-pos;
+                float turn=Mathf.Atan2(aim.x,Mathf.Max(1.35f,aim.z))*Mathf.Rad2Deg;
+                float rudder=Mathf.Clamp(Mathf.DeltaAngle(yaw,turn)/4.7f,-1,1);
+                yaw+=rudder*4.7f;
+                speed=Mathf.MoveTowards(speed,3.45f,.35f);
+                var bearing=Quaternion.Euler(0,32+yaw,0)*Vector3.forward;
+                var drift=(Vector3)Call(run,"Boost",launch,bearing,.1f);
+                Set(launch,"speed",speed);Set(launch,"rudder",rudder);
+                var actual=World(pos)+bearing*speed*.1f+drift;
+                Set(launch,"point",actual);
+                pos=(Vector3)Call(run,"Spot",actual);
+                if((bool)Call(run,"Step",launch,owner,.1f,.085f,false))
+                {
+                    if(chart.planTrips==1 && chart.planLast==chart.planBest && chart.planLast>0 &&
+                        !(bool)Call(run,"Step",launch,owner,.1f,0f,false))finished++;
+                    break;
+                }
+                if((bool)Get(run,"foul"))break;
+            }
+        }
+        Check(finished==27 && chart.planTrips==1 && chart.planLast==chart.planBest,"all 27 headings navigable under helm and current, one receipt per arrival");
+        LaunchChart();
+        board.choice=2;chart.File(board);
+        Set(launch,"speed",3f);
+        for(int i=0;i<3;i++)
+        {
+            Set(launch,"point",World(Local(i)+Vector3.forward*.15f));
+            Call(run,"Step",launch,owner,.1f,0f,false);
+        }
+        Check((bool)Get(run,"done") && chart.planTrips==0 && chart.planBest==0,"a new vote cannot inherit the previous trial");
     }
 }
 #endif
