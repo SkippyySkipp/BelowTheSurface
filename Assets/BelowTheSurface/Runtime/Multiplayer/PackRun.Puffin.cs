@@ -306,6 +306,7 @@ namespace BelowTheSurface.Multiplayer
                     if(n==3){phase=6;third=choice=0;Report="A gangway has appeared beyond the last seat.";break;}
                     if(n<3 && n!=Missing)return Retry("The passenger is still here. Check the clue again.");
                     int bit=1<<Service;
+                    if(OnCourse && Service==Brief-1 && Coupled && n==Missing)MeetRequest();
                     if(n==4)unanswered|=bit&~solved;
                     else {unanswered&=~bit;solved|=bit;}
                     extra=leg+1;

@@ -120,19 +120,25 @@ namespace BelowTheSurface.Ocean
             {
                 int first = points.Count;
                 int n=r<.008f ? 5 : 8;
+                // A single vertex at each pole closes the iris and light
+                // organs without the old pinholes or any extra triangles.
                 int rings=r<.008f ? 3 : 4;
-                for(int i=0;i<=rings;i++)
+                Vertex(p+Vector3.up*r,tint,shine);
+                int bottom=first+1+rings*n;
+                for(int i=0;i<rings;i++)
                 {
-                    float angle = PI*(i*.98f/rings+.01f);
+                    float angle = PI*(i+1)/(rings+1);
                     for(int j=0;j<n;j++)
                     {
-                        float a = j*Tau/n;
+                        float a=j*Tau/n;
                         Vertex(p+r*new Vector3(Sin(angle)*Cos(a),Cos(angle),Sin(angle)*Sin(a)),tint,shine);
-                        if (i==0) continue;
-                        int b=first+i*n+j, c=first+i*n+(j+1)%n;
-                        Quad(b-n,c-n,c,b);
+                        int b=first+1+i*n+j, c=first+1+i*n+(j+1)%n;
+                        if(i==0){tris.Add(first);tris.Add(c);tris.Add(b);}
+                        else Quad(b-n,c-n,c,b);
+                        if(i==rings-1){tris.Add(b);tris.Add(c);tris.Add(bottom);}
                     }
                 }
+                Vertex(p-Vector3.up*r,tint,shine);
             }
 
             // Centreline and cross section are sampled by fins, eyes, gill plates and teeth.
@@ -196,13 +202,21 @@ namespace BelowTheSurface.Ocean
             private void Fins()
             {
                 float fork=kind.Has('F') ? -.018f : .034f+.006f*(v%4);
+                Vector3 lower=default,upper=default;
                 for(int i=0;i<=16;i++)
                 {
                     float t=i/16f, a=2*t-1;
                     var edge = new Vector3(0,a*span,-.237f+fork*(1-Abs(a))+.006f*Sin(t*PI*6));
                     Web(new Vector3(0,a*h*.12f,-.124f),edge,i,t,v%3==0 ? glow : glow*.2f);
-                    if(kind.Has('T') && (i==0 || i==16))
-                        Filament(edge,new Vector3(.01f,.03f*a,-.047f),new Vector3(.019f,.008f*a,-.091f),false);
+                    if(i==0)lower=edge;
+                    if(i==16)upper=edge;
+                }
+                // Web joins the preceding three vertices. Inserting a streamer
+                // between rows detached the lower edge and twisted the membrane.
+                if(kind.Has('T'))
+                {
+                    Filament(lower,new Vector3(.01f,-.03f,-.047f),new Vector3(.019f,-.008f,-.091f),false);
+                    Filament(upper,new Vector3(.01f,.03f,-.047f),new Vector3(.019f,.008f,-.091f),false);
                 }
 
                 for(int sign=-1;sign<=1;sign+=2)
@@ -237,14 +251,32 @@ namespace BelowTheSurface.Ocean
 
             private void Filament(Vector3 root,Vector3 mid,Vector3 end,bool lure)
             {
-                Vector3 from=root;
-                for(int i=1;i<=5;i++)
+                // Transport one ring along the curve. The shared edge removes
+                // the seams and internal caps between short sections.
+                const int steps=6,sides=5;
+                int first=points.Count;
+                Vector3 axis=Vector3.right;
+                for(int i=0;i<=steps;i++)
                 {
-                    float t=i*.2f;
-                    var to=root+2*t*(1-t)*mid+t*t*end;
-                    Rod(from,to,.0045f-.0028f*(t-.2f),.0045f-.0028f*t,
-                        Color.Lerp(back,accent,t),Color.Lerp(accent,light,t),glow*t*.48f,4);
-                    from=to;
+                    float t=i/(float)steps;
+                    var centre=root+2*t*(1-t)*mid+t*t*end;
+                    var tangent=((1-2*t)*mid+t*end).normalized;
+                    var second=Vector3.Cross(tangent,axis).normalized;
+                    axis=Vector3.Cross(second,tangent);
+                    var color=t<.5f?Color.Lerp(back,accent,t*2):Color.Lerp(accent,light,2*t-1);
+                    for(int j=0;j<sides;j++)
+                    {
+                        float a=j*Tau/sides;
+                        Vertex(centre+(.0045f-.0028f*t)*(axis*Cos(a)+second*Sin(a)),color,glow*t*.48f);
+                        int k=first+i*sides+j,next=first+i*sides+(j+1)%sides;
+                        if(i>0)Quad(k-sides,next-sides,next,k);
+                    }
+                }
+                int last=first+steps*sides;
+                for(int j=2;j<sides;j++)
+                {
+                    tris.Add(first);tris.Add(first+j);tris.Add(first+j-1);
+                    tris.Add(last);tris.Add(last+j-1);tris.Add(last+j);
                 }
                 if (lure) Bead(root+end,.012f,light,glow*1.6f);
             }

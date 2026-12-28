@@ -9,9 +9,9 @@ This is the internal playtest list for Austin and Jimmy. It contains spoilers. T
 - **Saves.** Compare a fresh Story slot, an upgraded old save copy, Cooperative, Competitive and supported older modes. Check crash recovery, migration, duplicate claims, ownership transfers and a cold restart. Keep slot deletion separate from permanent collections. Check backup and restore on a different PC.
 - **Multiplayer.** Test on two computers and separate Steam accounts. Repeat important routes with the roles reversed, six divers and independent boats. Check invitations, delayed packets, jitter, loss, simultaneous actions, late joins, players leaving during a claim or rescue, reconnect and server compatibility. Local loopback covers part of this work.
 - **Endless mode.** Combine weather, locations, constraints and consequences across several voyages. Check solvability with the available air, equipment and players. Confirm rerolls, exact replay, saved edits, quiet play and repeating a favorite after a restart. Observe whether players choose another trip without a bonus reward. Revise activities that feel repetitive.
-- **Paint shop.** Inspect all 25 motifs, four seals and ten palettes in motion on all 23 hulls. Check UV seams, trim, sails, lighting, distance changes and guest appearance. The 23,000 bindings have code checks. Most combinations still need visual review. Balance Keelmark drops, duplicate handling, prices, odds and time to earn by playing ordinary quests.
+- **Paint shop.** Inspect all 25 motifs, four seals and ten palettes in motion on all 23 hulls. All 23,000 bindings and static shop previews passed automated checks. Most combinations still need visual review in the water. Check UV seams, trim, sails, lighting, distance changes and guest appearance. Balance Keelmark drops, duplicate handling, prices, odds and time to earn by playing ordinary quests.
 - **Permanent purchases.** The seven proposed packs remain disabled. Complete the authorized platform setup, trusted grant verification and cross-device restoration before live sales. Test cancellations, retries, refunds, invalid receipts, missing connectivity, restoring after deletion and separating accounts. Recheck the displayed odds, prices and spending controls before release.
-- **Expansion access.** Finish the ten regions and careers beyond the trials. Verify real base game and expansion IDs, purchases, owner hosting, guest participation, campaign starts, saves, offline fallback, loss of access and restoration. The previews use local tests. No live sale or release is authorized by this list.
+- **Expansion access.** The ten local careers now have six stops each. Extend the playable regions and encounters to the scale in the brief. Verify real base game and expansion IDs, purchases, owner hosting, guest participation, campaign starts, saves, offline fallback, loss of access and restoration. The previews use local tests. No live sale or release is authorized by this list.
 - **Community objectives.** Keep the crew board working offline. A global service is optional and requires a configured trusted backend for contributions and reward claims. Check online and offline labels and recovery when a service drops out.
 - **Story audio.** All 79 Story cues still need approved human performances, comprising 69 Dad cues and 10 Son cues. Obtain cleared takes, edit and import them, fit the scenes, review animation and caption timing, mix against ambience, and test hints, skip, radio replay, pause, loading, missing clips and exit to other modes. Preserve text fallback and separate voice chat.
 - **Performance.** Measure CPU, GPU, memory, allocations, streaming, shader compilation, physics, network use, audio and frame times on target PCs and server. Repeat a busy harbor, ice storm, migration, wreck, cave, submarine, crowded menu and remote observer. Check occlusion from moving cameras, low quality, screen edges and photo mode. Inspect repeated entry and exit for leaks.
@@ -106,7 +106,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 
 - **65 · Floating Civilization** — Check heavy waves, docking and crowds.
 - **66 · Black Market Submarine** — Validate true last-item contention and approach/departure in a live crew.
-- **67 · Abandoned Oil Rig** — Add remaining rig audio detail. Test two players climbing at once.
+- **67 · Abandoned Oil Rig** — Compare the cable and wind on headphones during simultaneous climbs with a live crew.
 - **68 · Underwater Train System** — Join a moving trip late. Check exits, fog and lighting on low graphics settings.
 - **69 · Personal Submarine** — Check tight navigation, damage recovery and Steam.
 - **70 · Sunken Airport** — Inspect approaches on more seeds and measure performance on lower-end hardware.
@@ -129,7 +129,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **81 · Dad’s Half Of The Map** — Verify that each visited site and chosen route changes the note on the next trip. Check the non-Story byline.
 - **82 · Through The Ring** — Check with actual boat controls and a second account.
 - **83 · Claim The Fourth Stop** — Place and change stations and reserves on different terrain. Confirm guest visibility and retained buildings.
-- **84 · A Map With Two Futures** — Finish the ferry’s physical route and revisit both consequences with a crew.
+- **84 · A Map With Two Futures** — Follow both ferry directions in a storm. Rejoin with cargo still aboard and compare signatures on two machines.
 - **85 · Find The Place From Memory** — Check additional FOVs.
 - **86 · A Voyage In A Matchbox** — Verify timing of all six sequences for a guest and confirm the intended scene after reloading.
 - **87 · The Thing We Left Behind** — Check additional seabeds.
@@ -139,16 +139,16 @@ Each row names the next specific gap or test. The shared work above applies to e
 
 ### 12 · Building and engineering (10)
 
-- **91 · Sink Your Own Shipwreck** — Check collision during the floating stage, additional sinking angles, entries and occupant recovery.
+- **91 · Sink Your Own Shipwreck** — Walk every roll and gap after flooding. Check the floating phase and recovery if another diver occupies a bay.
 - **92 · The Current Workshop** — Verify at low graphics settings.
 - **93 · The Underwater Cable Railway** — Test sustained play and network delay.
 - **94 · Machines That Work Both Ways** — Test the clutch, loaded wheel and shutter under live latency. Review how reversing the current affects the mechanism.
 - **95 · Build With Light** — Check visitors aboard.
-- **96 · A Reef You Can Walk Through** — Walk the mature reef end to end with the actual controller and a visitor.
+- **96 · A Reef You Can Walk Through** — Walk and swim through rotated arches, stairs and a mature tunnel on varied beds. Check headroom on both machines.
 - **97 · The Floating Dry Dock** — Check the gauges with a controller.
 - **98 · A Living Circuit Board** — Compare visitor latency.
 - **99 · The Glass Mile** — Check exits with a second player.
-- **100 · Bottle An Entire Build** — Exchange valid and malformed plan codes between devices. Test placement, editing, and access on the receiving world.
+- **100 · Bottle An Entire Build** — Exchange plans on different devices and inspect placement, editing rights and access after a restart.
 
 ### 13 · Fishing (10)
 
@@ -171,7 +171,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **114 · Build A Migration Corridor** — Watch the school choose both forks through natural growth and a predator crossing. Compare counts with a guest.
 - **115 · The Octopus Next Door** — Test different octopus preferences, puzzle memory and a return visit. Keep player trading excluded.
 - **116 · The Two-Reef Experiment** — Compare both players’ predictions, interventions and observed visits at the two reefs.
-- **117 · The Night Shift In Your Tank** — Bring the night study into the walk-through exhibit. Verify changing shelters and returning to daylight.
+- **117 · The Night Shift In Your Tank** — Walk around the occupied tank at each home tier. Compare the visitor’s normal light with the keeper’s moonlight. Try different-sized sleepers.
 - **118 · A Food Chain In Motion** — Check surface effects and the timing of each food-chain stage from a second boat.
 - **119 · Carry A Garden On A Shell** — Test the full voyage loop and camera on each shore.
 - **120 · The Rewilding Rehearsal** — Check every species on a real release.
@@ -186,30 +186,30 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **126 · Pocket Pilot** — Verify hand steering and low-speed stop with a guest.
 - **127 · The Harbor Pilot’s Book** — Sail the buoy route on different actual hulls. Verify deep and overhead clearance and delivery controls.
 - **128 · Dive Bell Pendulum** — Test actual bell docking.
-- **129 · Find The River In The Sea** — Test the shipboard drop in multiple biomes.
+- **129 · Find The River In The Sea** — Repeat the drifter and field cast with different crews, currents and biomes. Test late arrival at the capsule.
 - **130 · The Fleet Relay** — Playtest clarity in storms.
 
 ### 16 · Mysteries (10)
 
 - **131 · The Wreck In The Wrong Order** — Check visibility in low water settings.
-- **132 · The Tide Pool That Shows Tomorrow** — Connect the prediction to a persistent change at the nearby site. Test both intervention and leaving it alone.
+- **132 · The Tide Pool That Shows Tomorrow** — Visit the nursery in each outcome from ordinary progression. Reload with another crew member and compare the case records.
 - **133 · The Light That Learns** — Test automatic lamp overrides and network timing in water.
 - **134 · The Anchor That Won’T Touch Bottom** — Check operation at the darkest depth on other displays.
-- **135 · A Room That Listens To Weight** — Carry the weight change through to floor motion and safe navigation. Verify the alternate alcove and emergency reset.
+- **135 · A Room That Listens To Weight** — Swim under both sides while a teammate changes the weights. Test reset under latency and check footing and prompts at different tides.
 - **136 · Wreck Investigators** — Test the shared chart.
-- **137 · The Vanishing Color** — Complete the color puzzle without relying on hue alone. Check readability in poor light and with reduced effects.
+- **137 · The Vanishing Color** — Have a player solve the ribs and tilts without color in reduced effects mode and poor visibility.
 - **138 · Something Borrowed Your Route** — Follow a saved trace across sessions. Check marker order, withdrawal and deletion.
 - **139 · The Cathedral Of Silt** — Review the approach from multiple viewing heights.
 - **140 · Choose What Stays Unexplained** — Verify both aftermaths, evidence and reopening the case on a later visit.
 
 ### 17 · Harbor activities (10)
 
-- **141 · The Harbor Newspaper** — Give the next arriving boat a visible response to the chosen story. Check the photo and record with a guest.
+- **141 · The Harbor Newspaper** — Print a new issue with a real album picture. Compare the next visitor’s courier and repeated deliveries in remote play.
 - **142 · Open Your Own Chandlery** — Verify the visitor readout at an occupied counter.
 - **143 · The Glassblower’s Bench** — Test against different resolutions and graphics settings.
 - **144 · A Dinner With A Story** — Review visitor reactions and timing with another player.
 - **145 · Build A Working Scale Harbor** — Test further with a second account.
-- **146 · The Traveling Exhibition** — Finish the touring route between piers. Verify audience reactions and changes to the exhibit after a return.
+- **146 · The Traveling Exhibition** — Visit all three piers in rough weather with a remote spectator. Check the stored souvenir display after a cold restart.
 - **147 · Paint With A Living Palette** — Testing on a second account remains.
 - **148 · The Island Regatta Of Lanterns** — Check reflections from the balcony later.
 - **149 · A Home For The Crew** — Tested archive, reconnect with real guests pending.
@@ -220,7 +220,7 @@ Each row names the next specific gap or test. The shared work above applies to e
 - **151 · A Course In A Bottle** — Run the delivered course with clocks out of sync. Confirm the stamps, finish order and results.
 - **152 · Borrow My Wreck** — Test a real visitor changing seats and declining a recording.
 - **153 · The Two Ends Of The Periscope** — Verify real guest perspective.
-- **154 · Practical Hauntings** — Finish the room and optional anomaly. Check hints, guest staging, opt-out and cleanup after a wrong guess.
+- **154 · Practical Hauntings** — Test consent, opting out and the optional fourth diver from two machines on a qualifying seed. Check reduced horror controls.
 - **155 · The Long Exposure** — Verify real guest withdrawal.
 - **156 · Deck Under Pressure** — Run the seven leaks with a live crew. Compare tilt, tools, deadlines and supply counts during handoffs.
 - **157 · The Silent Salvage Auction** — Test hidden bids and building from the winning parts with a live crew. Check reset and keep the tokens temporary.
@@ -232,26 +232,26 @@ Each row names the next specific gap or test. The shared work above applies to e
 
 - **161 · The Dive You Almost Made** — Gather natural low-air returns. Replay the alternative route and verify that ordinary inventory and records stay intact.
 - **162 · Shipwreck Start** — Review camera and navigation with new players.
-- **163 · The Captain’s Draft** — Check difficulty over a longer series.
-- **164 · A World With One Strange Law** — Extend the selected law beyond one crossing. Test effects on the wider ecology, equipment and saved worlds.
+- **163 · The Captain’s Draft** — Balance the sailing draft across long runs. Verify the rescue and retries on each controller layout.
+- **164 · A World With One Strange Law** — Test a saved law across voyages and independent visitors. Try the permit instrument, school, wreck and field cast together. Continue testing possible uses outside those activities.
 - **165 · Retire A Boat Into Legend** — Visit a Steam host’s retired boat. Complete the training run and check that the replica gives no duplicate ownership.
 - **166 · The Shallow-Water Endgame** — Check visibility across water quality settings.
-- **167 · The Hand You Deal Yourself** — Run every promise combination in ordinary play, including each violation, rescue and voluntary exit.
+- **167 · The Hand You Deal Yourself** — Check rule combinations against late-game hulls and remote crews, including a failed gate and a completed rescue.
 - **168 · A New World From An Old Photograph** — Create a new world from a real account postcard. Test lobby creation, cancellation, missing images and slot protection.
 - **169 · The Unfinished Atlas** — Complete the joined survey with visitors. Bind the volume, reopen it after a restart and compare each chart.
-- **170 · A Challenge That Answers Your Solution** — Add further challenge types and check that each variation changes the solution while saved favorites still replay.
+- **170 · A Challenge That Answers Your Solution** — Revisit a saved course with another diver after changing law. Review difficulty of each lift, escort and kelp variant.
 
 ### 20 · Expansion campaigns (10)
 
-- **171 · The Walking Harbor · $19.99** — Complete the traveling settlement, editable town, boarding stops, terrain-specific builds and owner career. Check ballast and guest deliveries.
+- **171 · The Walking Harbor · $19.99** — Take the three leg frames through varied terrain, verify town editing and the guest winch on a live crew. Review passenger variety and the scale of town stops.
 - **172 · Wild Hearts Of The Deep · $14.99** — Finish the migration campaign across animal bodies. Verify the separate journal and linked consequences with an independent crew.
 - **173 · Above The Storm · $17.99** — Finish the island regions, wind routes, camp, rigging, refits and return through a storm. Check the basket with a guest.
-- **174 · The City At Two Tides · $19.99** — Expand both versions of the city, streets, residents and timeline branches. Verify guest proposals and owner-only decisions.
+- **174 · The City At Two Tides · $19.99** — Review both periods of the city, resident routes and all timeline branches on a remote crew. Check owner replacement and visitor proposals with independent saves.
 - **175 · The Leviathan Within · $14.99** — Finish the moving interiors, different cases, care vessel and casebook. Verify clear sightlines and crew probe roles.
 - **176 · Lantern Keepers · $12.99** — Finish the day and night watch campaign, survivor interviews, rescue rules and refits. Verify replay, solo controls and guest timing.
-- **177 · Saltglass Grand Oceanarium · $19.99** — Finish the park career and linked walkable wings, visitor tours, construction permissions and care routes. Test multiple saved parks.
-- **178 · The Breaker’s Yard · $14.99** — Finish the yard career, larger ships and buyer variations. Test cuts, steam crossings, queued lifts and separate yard finances.
-- **179 · Deep Current Pictures · $12.99** — Finish the production and cinema workflow. Test consent withdrawal, camera direction, editing, subtitles and screenings with another director.
+- **177 · Saltglass Grand Oceanarium · $19.99** — Expand the linked walkable wings, visitor tours, construction permissions and care routes. Test multiple saved parks.
+- **178 · The Breaker’s Yard · $14.99** — Add larger ships and varied buyer decisions to the yard routes. Test cuts, steam crossings, queued lifts and separate yard finances.
+- **179 · Deep Current Pictures · $12.99** — Check the new production requests across the complete cinema workflow. Test consent withdrawal, camera direction, editing, subtitles and screenings with another director.
 - **180 · The Midnight Express · $17.99** — Complete the pressurized network, configurable carriages, schedules and branching incidents. Test the gangway and alternate itineraries with a crew.
 
 [Progress and local results](../../UNCHARTED_DEPTHS_PROGRESS.md) · [Full brief](BelowTheSurface_180_Features.txt) · [Controls](PLAYTEST.md) · [Validation](VALIDATION.md)

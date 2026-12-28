@@ -24,6 +24,34 @@ namespace BelowTheSurface.Ocean
         internal const int All=511;
         public int page,cycle,solved,clues,selection,load,inside,last,history,coasts;
         public int lamps,flashes,mistakes,copyIndex,jets,annex,forecast,decisions,reason,notes;
+        // Keep the physical consequences after closing a file. Zero is an
+        // untouched site, preserving earlier voyages. A new cycle retains
+        // the last landing until the keeper actually replaces its forecast.
+        public int landing, landingLog, chamberLog;
+        public bool flowRead;
+        internal int Landing=>landing is >=1 and <=3?landing:0;
+        internal bool ReturnedToPool=>Read(0) && (clues&6)!=0 && flowRead;
+        internal int Alcove=>page!=5 || !Balanced?0:(clues&7)==3?1:2;
+        internal float ListDegrees=>page==5?Mathf.Clamp((load-Weight)*1.48f,-6.3f,4.45f):0;
+        internal bool HasRecord(bool weights,int key)=>key is >=1 and <=3 &&
+            ((weights?chamberLog:landingLog)&(1<<(key-1)))!=0;
+        internal static Vector3 Jetty=>new(-1.57f,.05f,9.64f);
+        internal static Vector3 Register(int key)=>new(key==1?-1.67f:1.67f,1.13f,4.74f);
+        internal Vector3 LogSpot=>page==5?Register(Alcove):Jetty+new Vector3(.67f,1.07f,-.65f);
+        internal int RecordKey=>page==5?Alcove:page==2 || page==0?Landing:0;
+        internal string Entry=>page==5?
+            (Alcove==1?"The bell and crown share a casting mark. Two founders signed the mould.":
+                "Under the spool, a single name. The last keeper paid both fares."):
+            Landing==1?"The spar split at the old splice. A calf shelters under the fallen sail.":
+            Landing==2?"An intact mast. The nursery is empty. Two tracks lead to deeper water.":
+            "New lashings held. The calf has returned to the slip.";
+        internal bool RecordOutcome(int key)
+        {
+            if(key==0 || key!=RecordKey || HasRecord(page==5,key))return false;
+            if(page==5)chamberLog|=1<<(key-1);
+            else landingLog|=1<<(key-1);
+            return true;
+        }
         public long began,lit,silt,echo;
         public bool heard,shining,repeat,recording;
         public List<Vector3> swim;
@@ -218,7 +246,7 @@ namespace BelowTheSurface.Ocean
         internal bool Open(int seed,int book,long ms)
         {
             if(page!=0 || book is <1 or >10 || ms<=0 || book==10 && Evidence<3)return false;
-            page=book;began=ms;
+            page=book;began=ms;flowRead=false;
             clues=load=inside=selection=jets=lamps=flashes=copyIndex=0;
             silt=echo=lit=0;
             heard=shining=recording=false;
@@ -297,10 +325,11 @@ namespace BelowTheSurface.Ocean
                     clues|=1<<n;
                     break;
                 case 2:
-                    if(n==0)clues|=1;
+                    if(n==0){clues|=1;flowRead=true;}
                     else if(Read(0))
                     {
                         forecast=n==1?(forecast+1)%3:0;
+                        flowRead=false;
                         clues|=1<<n;
                     }
                     else return false;
@@ -337,7 +366,8 @@ namespace BelowTheSurface.Ocean
                     if(clues!=7 || answer!=Address(seed))return false;
                     inside=1;return Solve();
                 case 2:
-                    if(!Read(0) || (clues&6)==0 || answer!=Lost(seed))return false;
+                    if(!ReturnedToPool || answer!=Lost(seed))return false;
+                    landing=1+answer;
                     return Solve();
                 case 6:
                     if(clues!=7 || answer!=Address(seed) || wreckFiled)return false;
@@ -407,10 +437,10 @@ namespace BelowTheSurface.Ocean
         internal static readonly string[] Instructions={
             "Open a file to bring its instruments to the west shelf.",
             "Read three windows. Compare each view with the A and B landmarks in your notes.",
-            "Read the left pool, change the diversion with the middle valve or restore it at right. Look again.",
+            "Read the left pool. Divert or restore the flow. Reread the pool, file the result and visit the slip north of the arches.",
             "Flash a headlamp three times near the windows. Use the right lock when the left answers.",
             "Take all three soundings. Identify what lies below.",
-            "Lift three kilos. Put three kilos back using the casebook. Reset at any time.",
+            "Lift 3 kg and return 3 kg in Cases. Try a pair or one weight. Check the open alcove behind the ports. Reset frees the floor.",
             "Read all three traces. Try a cause, or use the ports again to match the chart before filing.",
             "Use a lit headlamp on each tile. Count the ribs on the one that swallows light.",
             "Swim within six metres of the windows. Record four separated points, turn back and revisit.",
@@ -425,7 +455,7 @@ namespace BelowTheSurface.Ocean
             switch(page)
             {
                 case 1:return "Port "+(n+1)+"   ·   "+Marks[Window(seed,n)];
-                case 2:return Futures[Lost(seed)];
+                case 2:return flowRead?Futures[Lost(seed)]:"Reread the pool at the left port.";
                 case 3:return "Flashes   ·   "+flashes+" of 3";
                 case 4:
                     set=Address(seed)==0?new[]{"Saw teeth","A great dorsal shadow","Forked tail"}:Address(seed)==1?

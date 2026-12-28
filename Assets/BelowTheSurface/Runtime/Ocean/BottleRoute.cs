@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace BelowTheSurface.Ocean
 {
-    [Serializable] internal sealed class BottleRoute
+    [Serializable] internal sealed partial class BottleRoute
     {
         internal static readonly string[] Marks={"Crescent","Wheel","Starfish","Breakers","Whorl","Anchor"};
         internal static Vector3 Mark(int i)=>new(i<3?2.118f:-1.625f,(i%3-1)*2.52f,i<3?-6.352f:6.468f);
@@ -30,10 +30,10 @@ namespace BelowTheSurface.Ocean
             int pose=site.roll is < -10?0:site.roll>10?2:1;
             return (((10+pose)*10+site.holes)*10+(floating?1:0))*10000+route;
         }
-        internal static bool Fits(DivePlot site,int code)=>Correct(code%10000) &&
-            code==Code(site,code%10000,code/10000%10==1);
-        internal static bool Printable(int code)=>code/1000000 is >=10 and <=12 &&
-            code/100000%10<=7 && code/10000%10<=1 && Correct(code%10000);
+        internal static bool Fits(DivePlot site,int code)=>site!=null && Printable(code) &&
+            Layout(code)==Code(site,code%10000,IsRising(code));
+        internal static bool Printable(int code)=>code/10000000 is (1 or 2 or 3 or 5) && code/1000000%10<=2 &&
+            code/100000%10<=7 && code/10000%10<=(code<20000000?1:7) && Correct(code%10000);
         // Keep the destination and type of cargo. Swap the order of the three
         // clues, or send the diver to the two stamps outside the original set.
         internal static int Variant(int code,int page)
@@ -61,7 +61,7 @@ namespace BelowTheSurface.Ocean
                 if(next!=bow)turns++;
                 bow=next;
             }
-            return (code/10000%10==1?"Rising":"Fixed")+"   ·   "+
+            return TaskName(code)+(IsRising(code)?" rising":" fixed")+"   ·   "+
                 (turns==1?"1 crossing":turns+" crossings")+"   ·   "+(bow?"Bow":"Stern");
         }
         internal static int Shuffle(int seed)
@@ -112,6 +112,7 @@ namespace BelowTheSurface.Ocean
         public bool active,drafting,floating;
         internal Vector3 Goal(DivePlot plot,long millis)
         {
+            if(Handling)return CargoPoint(plot,millis);
             var target=plot.Point(Letter(Digit(route,3)));
             if(floating && step==3)
             {
@@ -124,13 +125,16 @@ namespace BelowTheSurface.Ocean
         internal bool Ready=>active && count==3;
         internal bool Returning=>Ready && step==4;
         internal int Target=>step is >=0 and <4?Digit(route,step):-1;
-        internal bool Plays(DivePlot plot)=>plot!=null && plot.seed==site && (station==default || plot.bed==station) && active;
+        internal bool Plays(DivePlot plot)=>plot!=null && plot.seed==site && (station==default || plot.bed==station) && active &&
+            (assignment==0 || Fits(plot,assignment) && assignment%10000==route);
         internal bool Begin(DivePlot plot,int code,int destination,long now)
         {
             if(active || !plot.Landed || !plot.Station || (code!=0?!Fits(plot,code):destination is <0 or >5))return false;
             site=plot.seed;station=plot.bed;
             drafting=code==0;
-            floating=!drafting && code/10000%10==1;
+            floating=!drafting && IsRising(code);
+            assignment=code>=20000000?code:0;
+            stop=0;
             route=drafting?destination+1:code%10000;
             step=0;count=drafting?0:3;
             active=true;began=now;revision++;
@@ -147,14 +151,20 @@ namespace BelowTheSurface.Ocean
         }
         internal bool Visit(int n,long now)
         {
-            if(!Ready || Returning || n!=Target)return false;
+            if(!Ready || Returning || n!=Target || Handling)return false;
+            if(assignment!=0 && step==3)
+            {
+                stop=1;lifted=now;revision++;
+                return true;
+            }
             step++;if(step==3)lifted=now;
             revision++;return true;
         }
         internal bool Finish(DivePlot plot,long now)
         {
             if(!Returning || !Plays(plot) || !plot.Landed || !plot.Station || !Correct(route) || now<began)return false;
-            int recipe=Code(plot,route,floating);
+            if(assignment!=0 && stop!=4)return false;
+            int recipe=assignment==0?Code(plot,route,floating):assignment;
             if(drafting){proofs++;plot.course=recipe;plot.revision++;}
             else
             {

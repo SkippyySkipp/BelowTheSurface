@@ -428,6 +428,7 @@ namespace BelowTheSurface.Multiplayer
             HidePressure();
             StopViewing();
             ReleaseHelm();
+            ReleaseQuayside();
             if(ghost)Destroy(ghost);
             if(poolWater)Destroy(poolWater);
             if(glass)Destroy(glass);

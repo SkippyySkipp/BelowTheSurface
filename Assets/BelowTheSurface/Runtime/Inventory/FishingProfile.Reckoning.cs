@@ -68,7 +68,7 @@ namespace BelowTheSurface.Inventory
                 coastSeed=sky;coastSide=sight.side;coastBand=sight.band;
                 seed=world;round=next;origin=buoy;destination=target;bearing=heading;rope=metres;
                 testing=true;shoal=mode==1;revealed=intercepted=false;known=0;inTransit=0;released=ms;
-                mark=default;error=0;
+                mark=default;error=0;fieldLaw=trigger=0;
                 return true;
             }
             return false;

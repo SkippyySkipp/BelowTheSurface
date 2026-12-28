@@ -62,6 +62,62 @@ public partial class HousingCheck
             Call(locker,"Show",session,b,1f);
         }
     }
+    // Render each working shop preview at its native size. A half-size readback
+    // keeps the contact sheets manageable while retaining relief and silhouette.
+    // Rows run top to bottom, design IDs increase from left to right.
+    IEnumerator AllPaint(BoatPrefab vessel,ShipwrightStudio studio,string folder)
+    {
+        const int w=384,h=192,side=10;
+        if(Application.companyName!="UnchartedIsolatedQA" || !Application.isBatchMode)
+            throw new InvalidOperationException("Run only in an isolated study.");
+        string output=Path.Combine(folder,"AllHulls");
+        Directory.CreateDirectory(output);
+        var index=new List<string>();
+        var page=new Texture2D(w*side,h*side,TextureFormat.RGBA32,false);
+        var tile=RenderTexture.GetTemporary(w,h,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+        int count=0;
+        try
+        {
+            for(int tier=1;tier<=BoatPrefab.HullCount+5;tier++)
+            {
+                string hull=tier<=BoatPrefab.HullCount?BoatPrefab.HullName(tier):
+                    BelowTheSurface.Inventory.HarborLog.fleetNames[tier-BoatPrefab.HullCount-1];
+                for(int chest=0;chest<FleetPaint.Cases.Length;chest++)
+                {
+                    for(int pos=0;pos<FleetPaint.PerCase;pos++)
+                    {
+                        int id=chest*FleetPaint.PerCase+pos+1;
+                        var source=studio.Show(vessel,id,tier,0,false) as RenderTexture;
+                        if(!source || source.width!=w*2 || source.height!=h*2)
+                            throw new InvalidOperationException("No paint preview "+tier+"/"+id);
+                        var former=RenderTexture.active;
+                        try
+                        {
+                            Graphics.Blit(source,tile);
+                            RenderTexture.active=tile;
+                            page.ReadPixels(new Rect(0,0,w,h),pos%side*w,(side-1-pos/side)*h,false);
+                        }
+                        finally{RenderTexture.active=former;}
+                        index.Add(string.Join("\t",tier.ToString(),hull,id.ToString(),FleetPaint.Cases[chest],
+                            FleetPaint.Label(id),FleetPaint.Grades[FleetPaint.Grade(id)],FleetPaint.Odds(id)));
+                        count++;
+                        if(pos%25==24)yield return null;
+                    }
+                    string name="H"+tier.ToString("00")+"C"+chest.ToString("00")+".png";
+                    File.WriteAllBytes(Path.Combine(output,name),page.EncodeToPNG());
+                    yield return null;
+                }
+                Debug.Log("PROOFS "+count+" through "+hull);
+            }
+            File.WriteAllLines(Path.Combine(output,"Catalog.tsv"),index);
+            Check(count==23000,"all 23,000 turntable previews captured");
+        }
+        finally
+        {
+            RenderTexture.ReleaseTemporary(tile);
+            Destroy(page);
+        }
+    }
     IEnumerator PaintStudy()
     {
         if(Application.companyName!="UnchartedIsolatedQA")throw new InvalidOperationException();
@@ -208,6 +264,8 @@ public partial class HousingCheck
             }
             Proof((RenderTexture)studio.Show(vessel,1000,18,0,true),"Engraving");
             Check(true,"23,000 material bindings");
+            if(Environment.GetCommandLineArgs().Contains("-allFinishes"))
+                yield return AllPaint(vessel,studio,folder);
             for(int k=19;k<=23;k++)Proof((RenderTexture)studio.Show(vessel,840+k,k,1,false),"Bow"+k);
         }
         Call(session,"OpenChapter",2,0);Set(session,"listingGroup",1);

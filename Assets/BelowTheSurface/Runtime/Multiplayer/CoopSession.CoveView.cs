@@ -218,6 +218,7 @@ namespace BelowTheSurface.Multiplayer
             }
             internal void Remove()
             {
+                CloseSlip();
                 ReleaseChapel();
                 ReleaseGiants();
                 RemoveWatchPart(root);

@@ -27,7 +27,7 @@ namespace BelowTheSurface.Multiplayer
         // 3..5 their logs, and 6 closes the optional descent for this watch only.
         // Old saves have zero here. The existing trial reset clears all seven bits.
         const int TraceClosed=64;
-        internal int ReefPost=>(Type+round+(done?Span-1:leg))%3;
+        internal int ReefPost=>((passage!=0 || outing!=0?Destination:Type+round)+(done?Span-1:leg))%3;
         internal string ReefTitle=>KeeperSites[ReefPost];
         internal bool HasKeeper(int site)=>(visited&(1<<site))!=0;
         internal bool HasLog(int site)=>(visited&(8<<site))!=0;
@@ -239,6 +239,7 @@ namespace BelowTheSurface.Multiplayer
                 return true;
             }
             station=first+1;stations|=1<<first;
+            if(OnCourse && Traced && ReefPost==Destination && first==Request)MeetRequest();
             visited&=~TraceClosed;
             return Complete(StationName+" fitted. "+KeeperBook);
         }

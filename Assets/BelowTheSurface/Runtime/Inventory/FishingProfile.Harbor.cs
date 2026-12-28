@@ -98,6 +98,12 @@ namespace BelowTheSurface.Inventory
             if(own)return view;
             // Visitors see solved badges. The host alone replays saved proofs to answer hints.
             view.stageBook=stageBook==null?null:new Playbill{clear=stageBook.clear};
+            // Shared charts live on the atlas. The sighting sketch, dispatch
+            // times, cargo orders and ferry receipts are the pilot's own.
+            view.pilotBook=null;
+            // The other diver renders the rack, but the release time,
+            // target coordinates and answers belong to the field notebook.
+            if(rails?.survey!=null)view.rails=new DeckBook{cards=rails.cards,revision=rails.revision};
             view.springVisit=0;
             view.kept=null;
             view.bottle=null;

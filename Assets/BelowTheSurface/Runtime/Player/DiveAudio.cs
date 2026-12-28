@@ -167,6 +167,63 @@ namespace BelowTheSurface.Player
             }
         }
 
+        // The high wire is overhead, not centered on the listener. Keep the
+        // wind continuous while moving between ladder, deck and radio room.
+        AudioSource rigWind;
+        float nextWire, nextRung;
+        int lastRung = -1, wireSide = 1;
+
+        internal static float KestrelExposure(Vector3 local, float storm)
+        {
+            float falloff = 1 - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(9, 21, local.magnitude));
+            bool cabin = local.z > 2 && local.z < 6.8f && Mathf.Abs(local.x) < 3.6f && local.y < 3.4f;
+            return falloff * (cabin ? .29f : 1) * Mathf.Lerp(.137f, .31f, storm);
+        }
+
+        void MixKestrel(bool sheltered, bool submerged)
+        {
+            float target = 0;
+            bool ladder = false;
+            if (diver && diver.enabled && !sheltered && Ocean.OceanRenderer.Active &&
+                Ocean.OceanRenderer.Active.vault?.sound is {revision:>0} site && site.derrick != default)
+            {
+                Vector3 offset = diver.transform.position - site.derrick;
+                if (offset.sqrMagnitude < 21 * 21)
+                {
+                    float now = Time.time;
+                    float storm = Ocean.OceanRenderer.Storm;
+                    float level = SeaGain * DialogueBed * (1 - .88f*lunarDread);
+                    if (!submerged) target = KestrelExposure(offset, storm) * level * Effects;
+                    if (!submerged && offset.sqrMagnitude < 13*13 && now >= nextWire)
+                    {
+                        wireSide = -wireSide;
+                        Play("KestrelWire", level * (.37f + .24f*storm),
+                            site.derrick + new Vector3(3.6f*wireSide, 3.1f, -2.95f));
+                        nextWire = now + Random.Range(9f, 16f) * (1 - .41f*storm);
+                    }
+                    ladder = Mathf.Abs(Mathf.Abs(offset.x) - 3.6f) < .61f &&
+                        offset.z > -8.29f && offset.z < -7.12f && offset.y is > -8.91f and < .29f;
+                    if (ladder)
+                    {
+                        int rung = Mathf.FloorToInt((offset.y + 9f) / .78f);
+                        if (lastRung >= 0 && rung != lastRung && now >= nextRung)
+                        {
+                            Play("ReelSteel", level * (submerged ? .057f : .116f),
+                                diver.transform.position + Vector3.up * 1.17f);
+                            nextRung = now + .23f;
+                        }
+                        lastRung = rung;
+                    }
+                }
+            }
+            if (!ladder) lastRung = -1;
+            if (target > 0 && !rigWind) rigWind = Loop("KestrelWind");
+            if (!rigWind) return;
+            if (target > 0 && rigWind.clip && !rigWind.isPlaying) rigWind.Play();
+            rigWind.volume = Mathf.MoveTowards(rigWind.volume, target, Time.unscaledDeltaTime * (submerged ? 1.8f : .39f));
+            if (rigWind.volume == 0 && rigWind.isPlaying) rigWind.Stop();
+        }
+
         bool inPocket;
         private void Update()
         {
@@ -182,6 +239,7 @@ namespace BelowTheSurface.Player
             // regulator and safety cues independent of this fade.
             openSea=submerged ? 1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(11,27,vitals.DepthMeters)) : 1;
             MixHabitat(submerged);
+            MixKestrel(sheltered, submerged);
             float blend = Time.unscaledDeltaTime * 2;
             surface.volume = Mathf.MoveTowards(surface.volume, SeaGain * Effects * DialogueBed * (sheltered ? .012f : submerged ? .018f*openSea : .34f), blend);
             float quiet=(listener ? Mathf.Lerp(.4f,.067f,listener.guardianFear) : .4f)*(1-.88f*lunarDread);
@@ -212,12 +270,7 @@ namespace BelowTheSurface.Player
             if(!submerged && Ocean.OceanRenderer.Active && Ocean.OceanRenderer.Active.vault?.sound is {revision:>0} bank &&
                 bank.derrick!=default && (diver.transform.position-bank.derrick).sqrMagnitude<170)
             {
-                if(now>=nextCreak)
-                {
-                    Play("HullStress",.32f);
-                    nextCreak=now+Random.Range(6,15);
-                }
-                if(now>=nextStep && diver.MovementAmount>.27f)
+                if(lastRung<0 && now>=nextStep && diver.MovementAmount>.27f)
                 {
                     Play("ReelSteel",.081f);
                     nextStep=now+.46f;

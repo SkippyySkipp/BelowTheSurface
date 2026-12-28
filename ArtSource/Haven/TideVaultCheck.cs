@@ -558,6 +558,16 @@ public partial class HousingCheck
     IEnumerator ExpansionTrial(object sailor,CoopSession.Berth b,FishingProfile captain)
     {
         VerifyOwnership();
+        VerifyCareerCrew();
+        VerifyQuaysideCrew();
+        VerifyHauntingCrew();
+        VerifyFerryCrew();
+        var fieldBook=new HarborLog();
+        fieldBook.Rails.Fit(1,98,0);
+        fieldBook.Rails.Survey.testing=true;
+        var crewDeck=fieldBook.ForNetwork(false).rails;
+        Check(crewDeck?.Read(1)!=null && crewDeck.revision==fieldBook.rails.revision && crewDeck.survey==null &&
+            fieldBook.ForNetwork(true).rails.survey.testing,"visitor sees rail layout without private survey answers");
         VerifyWildCrew();
         VerifyKeeperCrew();
         VerifyFilmCrew();
@@ -565,12 +575,14 @@ public partial class HousingCheck
         VerifyParkCrew();
         VerifyRailCrew();
         VerifyTownCrew();
+        VerifyTownTidesCrew();
         VerifyLakeCrew();
         VerifyHatchCrew();
         VerifyWreckCrew();
         VerifyOffingCrew();
         VerifyExhibitionCrew();
         VerifyDraftCrew();
+        VerifySideCurrents();
         VerifyRelayCrew();
         VerifyLegendCrew();
         VerifyRewildingCrew();
@@ -1855,6 +1867,54 @@ public partial class HousingCheck
         }
     }
 
+    void PhotographTour(CoopSession.Berth owner)
+    {
+        var book=new SaltLoft{visit=1,tourArrival=0};
+        var survey=typeof(CoopSession).GetMethod("SurveyCircuit",BindingFlags.Static|BindingFlags.NonPublic);
+        var trip=(QuayTour)survey.Invoke(null,new object[]{owner,book,true});
+        Check(trip!=null && trip.Valid,"find a sheltered route at the actual pier");
+        if(trip==null)return;
+        var craft=Activator.CreateInstance(typeof(CoopSession).GetNestedType("Launch",BindingFlags.NonPublic),true);
+        Set(craft,"id",owner.id);Set(craft,"exhibition",trip);
+        var kind=typeof(CoopSession).GetNestedType("CircuitView",BindingFlags.NonPublic);
+        var display=Activator.CreateInstance(kind,flags,null,new object[]{session.transform,craft},null);
+        var hull=(Transform)Get(Get(display,"exhibit"),"deck");
+        var piers=(Transform[])Get(display,"piers");
+        try
+        {
+            int landings=0;
+            for(int tick=0;tick<3200 && !trip.Complete;tick++)
+            {
+                if(trip.stage==4)
+                {
+                    var spot=trip.start+Quaternion.Euler(0,trip.heading,0)*new Vector3(trip.across,0,trip.distance);
+                    Set(craft,"point",spot);
+                    Call(display,"Display",craft);
+                    var pier=piers[trip.leg];
+                    Check(pier && pier.gameObject.activeInHierarchy && hull && hull.gameObject.activeInHierarchy &&
+                        Vector3.Distance(pier.position,hull.position)<13,"tender and waiting audience "+trip.leg);
+                    if(trip.Plan.Group==1)
+                    {
+                        var wheel=((Transform[])Get(display,"wheels"))[trip.leg];
+                        Check(wheel && Vector3.Dot(wheel.forward,hull.position-wheel.position)>0 &&
+                            Vector3.Dot(wheel.forward,wheel.position-wheel.parent.position)>.19f,
+                            "spindle projects from the hatch toward the visitor");
+                    }
+                    float side=trip.leg==1?-1:1;
+                    VaultFrame("Landing"+trip.leg,hull.TransformPoint(new Vector3(-6.83f,6.93f,-2.76f*side)),
+                        hull.TransformPoint(new Vector3(.4f,.72f,2.2f*side)),61);
+                    VaultFrame("Invitation"+trip.leg,hull.position+Vector3.up*2.45f,pier.position+Vector3.up*.91f,63);
+                    trip.Press(4);landings++;
+                }
+                if(trip.Cue){trip.Press(4);if(trip.Requested)trip.Press(trip.DetailKey);}
+                if(trip.pilot<0 && trip.stage is 0 or 2)trip.Press(8);
+                trip.Advance(.05f,0,0,false);
+            }
+            Check(landings==3 && trip.Complete,"all three visitors and return on the chosen route");
+        }
+        finally { Call(display,"Dispose"); }
+    }
+
     IEnumerator LoftTrial(object sailor,CoopSession.Berth b,FishingProfile captain)
     {
         var h=captain.Harbor;
@@ -2355,6 +2415,7 @@ public partial class HousingCheck
         EndUI("Day");
         Check(log.layout==4 && log.seals==7,"layout unsaved until confirmed");
         Call(session,"StopViewing");Call(session,"CloseLedger");
+        VerifyMoonTank(card);
         bag.tank=old;
         captain.SaveHarbor();
     }
@@ -2815,6 +2876,38 @@ public partial class HousingCheck
             Port(0);int original=file.Lost(plot.seed);
             Port(1);Port(0);Use(103,file.Lost(plot.seed));
             Check(original!=file.Lost(plot.seed) && file.Complete,"intervene and recheck");
+            int outcome=file.Landing;
+            Use(106,outcome);
+            Check(outcome>0 && !file.HasRecord(false,outcome),"cannot read the slip from the pool");
+            Use(101,0);
+            var deskPoint=basePoint+file.LogSpot;
+            Aim(deskPoint,deskPoint+Vector3.back*1.624f+Vector3.up*.188f);
+            VaultFrame("Slip",deskPoint+new Vector3(2.814f,1.62f,-3.6f),deskPoint+new Vector3(-.56f,.29f,1.063f),63);
+            Use(106,outcome,0,2);Use(106,outcome,-1);Use(106,outcome%3+1);
+            Check(file.landingLog==0 && Get(view,"slip") is Transform,"slip persists on close, reject visitor, stale and different outcome");
+            Use(106,outcome);int logged=plot.revision;Use(106,outcome);
+            Check(file.HasRecord(false,outcome) && logged==plot.revision,"read slip once after closing");
+            for(int j=0;j<3;j++)
+            {
+                Leaf(2);Port(0);
+                Port(1);Use(103,file.Lost(plot.seed));
+                Check(file.Landing==outcome,"a changed diversion requires a fresh reading");
+                Port(0);Use(103,file.Lost(plot.seed));outcome=file.Landing;
+                Aim(deskPoint,deskPoint+Vector3.back*1.624f+Vector3.up*.188f);
+                Use(106,outcome);
+                var nursery=(Transform)Get(view,"smallWhale");
+                Check((nursery && nursery.gameObject.activeInHierarchy)==(outcome!=2),"visible nursery outcome "+outcome);
+                VaultFrame("Slip"+outcome,deskPoint+new Vector3(2.9f,2.36f,-4.36f),deskPoint+new Vector3(-.63f,.18f,1.96f),56);
+            }
+            Check(file.landingLog==7,"all three slip outcomes");
+            Check(DiveAudio.KestrelExposure(Vector3.zero,1)>DiveAudio.KestrelExposure(Vector3.zero,0)
+                && DiveAudio.KestrelExposure(Vector3.forward*4,1)<DiveAudio.KestrelExposure(Vector3.zero,0)
+                && DiveAudio.KestrelExposure(Vector3.right*22,1)==0,"Kestrel wind attenuates indoors and beyond pier");
+            foreach(string soundName in new[]{"KestrelWire","KestrelWind"})
+            {
+                var effect=Resources.Load<AudioClip>("DiveSounds/"+soundName);
+                Check(effect && effect.channels==1 && effect.length>2,"Kestrel foley "+soundName);
+            }
             captain.SetOptics(captain.LampLevel,captain.VisionLevel,1,false);
             Leaf(3);Port(2);
             for(int i=0;i<5;i++)
@@ -2833,8 +2926,30 @@ public partial class HousingCheck
             VaultFrame("Leadline",basePoint+new Vector3(-.4f,1.66f,-3.55f),basePoint+new Vector3(0,1.22f,0),59);
             Leaf(5);Port(1);Use(103,3);
             Check(file.load==0 && !file.Balanced,"refuse excess mass");
+            for(int n=0;n<18;n++){Call(session,"UpdatePlots",vault);yield return null;}
+            var rocker=(Transform)Get(view,"balance");
+            var floorBlock=rocker.GetComponent<BoxCollider>();
+            Check(floorBlock && floorBlock.enabled && rocker.right.y<-.015f &&
+                Vector3.Dot(rocker.up,((Transform)Get(view,"fulcrum")).up)>.999f,"rocker, floor collision and port frame tilt together");
+            VaultFrame("Balance",basePoint+new Vector3(-.81f,1.83f,-5.45f),basePoint+new Vector3(0,1.14f,.46f),61);
             Use(105,0);Port(0);Port(1);Use(103,3);
             Check(file.Balanced && file.Complete,"one and two replace three");
+            for(int side=1;side<=2;side++)
+            {
+                var pagePoint=basePoint+file.LogSpot;
+                Aim(pagePoint,pagePoint+new Vector3(.09f,.125f,-1.316f));
+                Use(106,3-side);Use(106,side,0,2);
+                Check(file.Alcove==side && !file.HasRecord(true,side),"reject opposite register and bystander");
+                Use(106,side);int mark=plot.revision;Use(106,side);
+                Check(file.HasRecord(true,side) && mark==plot.revision,"founder record once "+side);
+                VaultFrame("Founder"+side,pagePoint+new Vector3(.31f,.51f,-2.633f),pagePoint,58);
+                VaultFrame("Passage"+side,basePoint+new Vector3(side==1?-1.65f:1.65f,1.72f,.96f),pagePoint,67);
+                Use(105,0);
+                Check(!file.Balanced && file.ListDegrees==0 && !((Transform)Get(view,"bankBook")).gameObject.activeSelf,
+                    "emergency reset removes the active clue and levels the floor");
+                if(side==1){Port(2);Use(103,2);Use(103,1);}
+            }
+            Check(file.chamberLog==3 && file.Complete,"both weight combinations recorded");
             Leaf(6);ReadAll();
             for(int frame=0;frame<8;frame++){Call(session,"UpdatePlots",vault);yield return null;}
             VaultFrame("LastWatch",basePoint+new Vector3(.3f,2.2f,-4.3f),basePoint+new Vector3(0,1.08f,-.4f),52);
@@ -2843,6 +2958,11 @@ public partial class HousingCheck
             Use(103,file.Address(plot.seed));Check(file.Complete,"wreck accident reconstructed");
             Leaf(7);ReadAll();Use(103,file.Address(plot.seed));
             Check(file.heard && file.Complete,"patterned tile with lamp");
+            for(int i=0;i<25;i++){Call(session,"UpdatePlots",vault);yield return null;}
+            var ribs=(Transform[])Get(view,"shutters");
+            Check(Quaternion.Angle(ribs[file.Address(plot.seed)].localRotation,ribs[(file.Address(plot.seed)+1)%3].localRotation)>18,
+                "recess and reflected ribs separate without hue");
+            VaultFrame("Ribbed",basePoint+new Vector3(-.69f,1.81f,-5.05f),basePoint+new Vector3(0,1.17f,.28f),62);
             captain.SetOptics(captain.LampLevel,captain.VisionLevel,slotBefore,onBefore);
             Leaf(8);
             foreach(var step in new[]{new Vector3(-2,1.9f,-2),new Vector3(-2,2,1),new Vector3(1,2,1),new Vector3(1,2,-2)})
@@ -3112,6 +3232,7 @@ public partial class HousingCheck
         for(int j=0;j<7;j++)yield return null;
         EndUI("Projection");Call(session,"StopViewing");Call(session,"CloseLedger");
         AtDial();tinker.planted=tideAt-380;Use(45,3);
+        VerifyCoveCrew(sailor,plot,view);AtDial();
         Call(session,"ChartSound",vault);
         var ropeway=vault.sound.gorge;
         Check(ropeway is {revision:>0},"canyon located");
@@ -3394,6 +3515,46 @@ public partial class HousingCheck
             Check(pilot.returning==1 && pilot.Available(2,DateTimeOffset.UtcNow.ToUnixTimeSeconds()),"new route for the animal on return");
             CallAt(2,0);CallAt(2,1);CallAt(2,2);
             Check(pilot.safe==3 && !pilot.Helping && pilot.first==1,"second outcome preserves the first");
+            {
+                Vector3 FerryMark(int side,Vector3 offset)
+                {
+                    var p=PilotSketch.Wharf(site,side);
+                    p.y=WaterHeightSampler.Sample(p).height+.264f;
+                    return p+Quaternion.LookRotation(site.Sightline)*offset;
+                }
+                Sight(24,16);
+                Check(book.passagePin==16,"track the new ferry");
+                Wall();Sight(25,6);
+                Check(pilot.ferryPhase==0,"remote bell rejected");
+                FindCall(FerryMark(0,new Vector3(0,.319f,0)),false);
+                Sight(25,6,0,-1);
+                Check(pilot.ferryPhase==0,"stale bell rejected");
+                Sight(25,6);
+                Check(pilot.ferryPhase==1,"ring the quay bell in person");
+                pilot.ferryStart-=13000;
+                Call(session,"ChartSound",vault);
+                Check(pilot.ferryPhase==2,"arrived for passenger");
+                var landing=FerryMark(0,Vector3.zero);
+                VaultFrame("FerryCall",landing+site.Beam*5.26f+Vector3.up*2.96f+site.Sightline*4.23f,landing-site.Beam*1.733f+Vector3.up*.68f,54);
+                FindCall(FerryMark(0,new Vector3(0,1.09f,-.878f)),false);
+                Sight(25,8,2);
+                Check(pilot.ferryPhase==3&&pilot.ferryLoad<3,"passenger aboard");
+                pilot.ferryStart-=8000;
+                pilot.ferryTime-=8;
+                Call(session,"ChartSound",vault);
+                var centre=Vector3.Lerp(PilotSketch.Landing(site,0),PilotSketch.Landing(site,1),.5f);
+                VaultFrame("FerryTransit",centre+site.Beam*5.31f+Vector3.up*2.8f+site.Sightline*5.35f,centre+Vector3.up*1.11f,49);
+                pilot.ferryStart-=8500;
+                Call(session,"ChartSound",vault);
+                Check(pilot.ferryPhase==4&&pilot.ferryCount==0,"signature waits at the far landing");
+                int stamp=pilot.ferryLoad%3;
+                Sight(25,10+stamp,4);
+                Check(pilot.ferryCount==0,"remote seal rejected");
+                FindCall(FerryMark(1,new Vector3(-.322f,.329f,(stamp-1)*1.199f)),false);
+                Sight(25,10+stamp,4);
+                Check(pilot.Stamps==1&&pilot.ferryCount==1&&pilot.ferryPhase==2&&pilot.safe==3,"sign and unlock the return");
+                Sight(24,16);
+            }
             var reverse=new PilotSketch{world=site.seed,sailed=1};
             Check(reverse.Answer(site,2,0,111) && reverse.Answer(site,2,1,112) && reverse.Answer(site,2,2,113) &&
                 !reverse.Answer(site,1,0,181) && reverse.first==2 && reverse.safe==2,"alternate first choice");
@@ -3528,6 +3689,7 @@ public partial class HousingCheck
         Fit();
         var posts=island.GetComponentsInChildren<Transform>().Where(o=>o.name=="WharfLight(Clone)").ToArray();
         Check(posts.Length==4,"four work lights");
+        PhotographTour(b);
         Check(!island.GetComponentsInChildren<Transform>(true).Any(o=>o.name=="Annex(Clone)"),"both side tanks retired");
         Physics.SyncTransforms();
         foreach(int side in new[]{-1,1})
@@ -3779,6 +3941,7 @@ public partial class HousingCheck
             Check(book.stageBook is {repairs:>0},"crew table best after restart");
             Check(book.loft is {wharf:14,visit:22,regatta:19,cam:3,archive:17},"loft work and archive after restart");
             Check(book.Cove(0).chapel is {cycle:1,history:511,notes:4,page:0},"closed investigation after restart");
+            Check(book.Cove(0).chapel is {landing:>0,landingLog:7,chamberLog:3},"nursery and both keeper records after restart");
             Check(HarborLog.Bits(book.Cove(0).chapel.registers)==1,"letter survives case change and restart");
             Check(book.Cove(0).giants is {spots:7,visits:3,feeding:true,mats:3,watch:0},"whale history and turtle mats after restart");
             Check(book.Cove(0).puzzle is {placed:7,solves:1,demonstrations:1},"puzzle memory moved with den");

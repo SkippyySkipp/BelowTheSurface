@@ -158,6 +158,18 @@ namespace BelowTheSurface.Multiplayer
             if(!trial && Check(game,out owner)!=DockRight.Active)return null;
             return new PackRun{game=game,trial=trial,model=model,seed=31+game*83+model*7,version=1};
         }
+        internal bool ResumeWorld(PackRun[] book,ulong owner,ref PackRun run)
+        {
+            if(run==null || run.trial || !run.Sane || !Permit(run,owner))return false;
+            if(book==null || book.Length<=run.game || book[run.game]==null)return true;
+            var saved=book[run.game];
+            // Unity can materialize empty inline array slots as zeroed
+            // objects. Only the exact empty default is safe to replace.
+            if(saved.version==0 && JsonUtility.ToJson(saved)==JsonUtility.ToJson(new PackRun()))return true;
+            if(saved.game!=run.game || saved.WorldCheckpoint() is not PackRun restored)return false;
+            run=restored;
+            return true;
+        }
         static PackRun Decode(int game,string text)
         {
             if(text.Length is <2 or >4096)return null;
@@ -197,14 +209,16 @@ namespace BelowTheSurface.Multiplayer
             string key=Root(owner,run.game)+"voyage";
             string text=JsonUtility.ToJson(run);
             if(text.Length>4096)return false;
-            var state=Read(run.game,key,out _);
+            var state=Read(run.game,key,out var stored);
             if(state==CampaignRead.Unreadable)return false;
+            // A stale UI cannot roll back already signed work.
+            if(stored!=null && (stored.stamps&~run.stamps)!=0)return false;
             try
             {
                 if(state==CampaignRead.Current)
                 {
                     string previous=PlayerPrefs.GetString(key);
-                    if(previous==text)return true;
+                    if(previous==text){PlayerPrefs.Save();return true;}
                     PlayerPrefs.SetString(key+".previous",previous);
                 }
                 PlayerPrefs.SetString(key,text);

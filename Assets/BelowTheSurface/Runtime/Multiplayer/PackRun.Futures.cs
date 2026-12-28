@@ -6,7 +6,7 @@ namespace BelowTheSurface.Multiplayer
         // visited bits remember the outcomes of the two alleys. A page is
         // committed by the owner only. No items leave this city.
         public int futures,latest;
-        internal bool TideSane=>game!=3?futures==0 && latest==0:
+        internal bool TideSane=>!TimelineSane?false:game!=3?futures==0 && latest==0:
             futures is >=0 and <=511 && latest is >=0 and <=9 && (latest==0 || HasFuture(latest-1)) &&
             phase is >=0 and <=3 && second<=1 && (phase<2 || second==1) &&
             visited is >=0 and <134217728 && ((((visited>>9)|(visited>>18))&511)&~futures)==0 &&
@@ -70,25 +70,27 @@ namespace BelowTheSurface.Multiplayer
         static readonly string[] ReturnTask={"Mark ferry","Trace roots","Log signal","Trace steps","Save print","Set hands","Read reply","Trace loaf","Log keeper"};
         internal static string StreetName(int index)=>District[index];
         internal int CityPage=>first*3+third;
-        internal int FutureSeen=>phase==3?choice%9:done && latest!=0?latest-1:CityPage;
-        internal int StreetAccount=>phase==3?choice/9:done?frames:phase==2 && plan>1?plan-1:0;
+        internal int FutureSeen=>TidesOpen?ChapterRead%9:phase==3?choice%9:done && latest!=0?latest-1:CityPage;
+        internal int StreetAccount=>TidesOpen?ChapterRead/9:phase==3?choice/9:done?frames:phase==2 && plan>1?plan-1:0;
         internal bool HasFuture(int page)=>page is >=0 and <9 && (futures&(1<<page))!=0;
         internal bool HasAccount(int page,int side)=>HasFuture(page) && (side==0 ||
             side is 1 or 2 && (visited&(1<<(page+9*side)))!=0);
         internal int SavedStreets=>Inventory.HarborLog.Bits(futures);
         internal int SavedAccounts=>Inventory.HarborLog.Bits(visited>>9);
-        internal bool TidePermit(int key,bool owner)=>game!=3 || owner || phase!=2 || key!=0;
+        internal bool TidePermit(int key,bool owner)=>game!=3 || owner || phase!=2 ||
+            (TidesOpen?forkTo==0 && key is 0 or 1 or 4:key!=0);
         internal bool Meeting=>phase==1 && plan>0;
         internal string Resident=>Heirs[CityPage];
         internal string TrailTask=>ReturnTask[CityPage];
         // The street plan is the same on both sides of a flood. On a new
         // passage the first side street can be on the opposite side.
-        internal bool WestFirst(int street)=>(seed+street+Layout+round)%2==0;
+        internal bool WestFirst(int street)=>(seed+street+Layout+round+BridgeCount)%2==0;
         internal string FindStreet()=>phase==0?second==0?"Leave a keepsake at the bell tower.":"Open a gate, walk through or cross the tide.":
             second==0?"Return to the tower before the flood.":plan==0?"Inspect "+District[first]+" or swim through to find "+Resident+"’s trail.":
             plan==1?Requests[CityPage]:"Follow the street to the far landing and choose "+ReturnTask[CityPage]+".";
         string CityStatus()
         {
+            if(TidesOpen)return ThreadTitle;
             if(phase>=2)
             {
                 int page=FutureSeen;
@@ -96,12 +98,16 @@ namespace BelowTheSurface.Multiplayer
                     (StreetAccount==0?" found the "+Tokens[page%3]:StreetAccount==1?"   ·   West lane":"   ·   East lane");
             }
             if(Meeting)return Resident+"   ·   "+District[first]+"   ·   "+(plan==1?"Two clues":plan==2?"West lane":"East lane");
-            return (phase==0?"Before the flood":"Centuries later")+"   ·   "+District[first]+" open   ·   "+
+            return (phase==0 && LiveTide!=0?Harbors[currentTide]+"   ·   "+BridgeCount+" bridges":phase==0?"Before the flood":"Centuries later")+"   ·   "+District[first]+" open   ·   "+
                 (second==0?"Empty niche":"Left a "+Tokens[third]);
         }
-        internal string CityGuide()=>phase<2?FindStreet():StreetAccount==1?LeftStory[FutureSeen]:
+        internal string CityGuide()=>TidesOpen?ThreadGuide:phase==0 && LiveTide!=0?LetterGuide:
+            phase==1 && second!=0 && plan==0 && Bridge(first)!=0?
+                "Restored bridge   ·   Find "+Resident+" to reach the "+(Bridge(first)==1?"west":"east")+" clue directly.":
+            phase<2?FindStreet():StreetAccount==1?LeftStory[FutureSeen]:
             StreetAccount==2?RightStory[FutureSeen]:Memories[FutureSeen];
-        internal string CityDetail=>phase==3?SavedStreets+" residents   ·   "+SavedAccounts+" of 18 lane stories. Toggle a lane to read the original.":
+        internal string CityDetail=>TidesOpen?StreetAccount==1?LeftStory[FutureSeen]:StreetAccount==2?RightStory[FutureSeen]:Memories[FutureSeen]:
+            phase==3?SavedStreets+" residents   ·   "+SavedAccounts+" of 18 lane stories. Toggle a lane to read the original.":
             phase==2?"Only the owner can keep this future. Rewind to try another keepsake.":
             Meeting?Requests[CityPage]:"The "+District[Good].ToLowerInvariant()+" needs help today. Any one gate can be preserved.";
         string[] CityControls()=>phase switch
@@ -109,7 +115,7 @@ namespace BelowTheSurface.Multiplayer
             0=>new[]{"Canal","Bell tower","Market","Cross tide",second==0?"Leave map":"Leave "+Tokens[(third+1)%3]},
             1 when Meeting=>new[]{LeftClue[CityPage],plan>1?ReturnTask[CityPage]:"",RightClue[CityPage],"Rewind","Leave trail"},
             1=>new[]{"Canal","Bell tower","Market","Rewind",second==1?"Find "+Resident:""},
-            2=>new[]{"Keep future","Rewind",futures>0?"Compare":"","",""},
+            2=>new[]{"Keep future","Rewind",futures>0?"Compare":"",LiveTide!=0?"Timelines":"",""},
             _=>new[]{"Previous","Next","Proposal",HasAccount(FutureSeen,1)?StreetAccount==1?"Original":"West lane":"",
                 HasAccount(FutureSeen,2)?StreetAccount==2?"Original":"East lane":""}
         };
@@ -140,7 +146,7 @@ namespace BelowTheSurface.Multiplayer
                 if(key==3){phase=plan=choice=0;return true;}
                 if(key==4)
                 {
-                    plan=Meeting?0:1;
+                    plan=Meeting?0:1+Bridge(first);
                     Report=FindStreet();
                     return true;
                 }
@@ -167,6 +173,7 @@ namespace BelowTheSurface.Multiplayer
                 return true;
             }
             if(key==1){phase=choice=plan=0;return true;}
+            if(key==3){browseTide=currentTide+1;return true;}
             if(key==2 && futures!=0)
             {
                 phase=3;
@@ -180,9 +187,12 @@ namespace BelowTheSurface.Multiplayer
             futures|=1<<CityPage;
             visited|=1<<(leg%3*3+first);
             if(side!=0)visited|=1<<(CityPage+side*9);
+            bool bridge=Letter==CityPage+9*side;
+            AppendTide(CityPage+9*side);
+            if(OnCourse && side!=0 && latest==Brief)MeetRequest();
             plan=0;
             if(leg+1==Span)frames=side;
-            return Complete(Heirs[CityPage]+(fresh?" added to the archive.":" already has a page.")+
+            return Complete(Heirs[CityPage]+(bridge?" restored a bridge.":fresh?" added to the archive.":" already has a page.")+
                 "   ·   "+SavedStreets+" residents   ·   "+SavedAccounts+" lane stories");
         }
     }

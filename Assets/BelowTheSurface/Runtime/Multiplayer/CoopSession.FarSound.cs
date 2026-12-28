@@ -349,6 +349,7 @@ namespace BelowTheSurface.Multiplayer
                 return (line.Snag(FulmarLine.Clock)?"Fouled cable":line.Busy?"Freight":"Glass Mile")+"   ·   "+SignalBearing(eye,line.Guide(FulmarLine.Clock));
             if(h.passagePin==14 && h.matchbook is {underway:true} outing)
                 return outing.Hint+"   ·   "+SignalBearing(eye,outing.Aim(v,local.Profile.SeaLevel,TideClock));
+            if(h.passagePin==16 && site.teeth!=default)return FerryReading(eye,h.Sketch,site);
             if(h.passagePin is 12 or 13 && site.teeth!=default)return PacketReading(eye,h.Sketch,site,h.passagePin==12);
             if(h.passagePin==11 && site.teeth!=default)
             {

@@ -2,6 +2,41 @@
 
 Use the room or the biome as the reference. Take a player-height screenshot before changing the asset. Save the world seed, camera position, direction, field of view, clock and quality setting. Repeat the shot with the same settings after the change. Keep captures out of the shipping Resources tree.
 
+## Reproduce the reef, reserve and fish
+
+| Piece | Editable inputs | Game files and checks |
+|---|---|---|
+| 67 near reef shapes | [growth.py](../Biomes/growth.py) loads `Biomes/Pelagic.blend`, `Shoals/Shoals.blend` and `Abyss/Below.blend` under ArtSource | Existing named FBXs in Resources/Seafloor, Shoals and Abyss. Keep their metadata. The three new `Midwater.fbx` libraries hold the matching intermediate forms. `Outer.fbx` still supplies the distance silhouettes. |
+| Air reserve | [reserve.py](../Equipment/reserve.py) and the shared [tool atlas workflow](../Equipment/build.py) | `Models/FieldGear/AirReserve.fbx` and the 512 px `UI/Inv/OxygenTank.png`. Preserve the item GUID, grip and DiveTools material with DiveNormal. |
+| Offshore and coastal fish | [Pelagic workflow](../Pelagic/README.md) and the runtime sculptor | Two journal atlases, six meshes in `Models/CoastalSchool` and their inventory icons. Never regenerate IDs. |
+| Kestrel effects | [kestrel_foley.py](kestrel_foley.py) uses a fixed seed, NumPy and SciPy | Wind loop and tensioned wire in `Resources/DiveSounds`. Climbing uses the rung positions. Compare the cabin and submerged mix before changing gain. |
+
+Game paths in the table start under `Assets/BelowTheSurface`. For each Blender script set **BTS_STAGE** to its own empty export folder. Run Blender 5.3 in background mode with factory startup, a nonzero Python error exit code and the script path. Compare the outputs before copying into the game. Growth preserves the original extents, UV islands, sway channel and pigments. Check the split lighting where leaves touch a branching stalk. A middle mesh has the same curved shape and baked occlusion. Look for a jump at the boundary from the garden to the old distant silhouette.
+
+For the slip, the root of the layered rock continues below the local bed. Aim the book by the light, clear the fallen sail and leave the calf room to turn. Both chapel aisles must have a clear view to a reader at the end. The weight, cable, flanged supports and frame belong together. At the School wharf, keep all three souvenirs ahead of the timber counter. At Breaker quay, face the flywheel toward the visitor and keep its axle seated in the hatch.
+
+## Offline model gallery
+
+Run **Visuals** in the [isolated suite](Run-UnchartedChecks.ps1). From the checkout root, use the following with the results directory printed by the runner.
+
+```powershell
+python ArtSource/Haven/StudioGallery.py "$results/Captain" "$results/Visitor" "$results/Gallery"
+```
+
+Open `Gallery/index.html`. The two isolated views use a studio camera. Some sets are spread apart for legibility. World photos come from the play-mode routes, with additional lodge, ferry, case and ship shots when those routes have run. To enable comparisons specify **--prior** and **--fish** with the earlier Studio and Fauna folders. The importer inventory includes mesh parts and colliders. The animal gallery adds the generated fish, six coastal meshes, two levels for each cetacean and seven guardian relics. These views cannot establish every placement, weather transition, character animation or draw cost on another GPU.
+
+## Inspect every Shipwright finish
+
+Choose **Gameplay** or **All** and add **-AllFinishes** to the isolated runner. This adds about 430 MB of PNG sheets in the Captain project. Use Python 3.10 or later with NumPy and Pillow. Set `$results` to the directory printed by the runner.
+
+```powershell
+python ArtSource/Haven/FleetAtlas.py "$results/Captain/Library/Shipwright/AllHulls" "$results/Shipwright"
+```
+
+Open `Shipwright/index.html` locally. Pick a case, a motif and a seal. Use **Compare hulls** to pin the current boat, then switch between small and large hulls. The address remembers the selected boat and finish. The page only reads the exported sheets. Keep the entire Shipwright folder together when sharing it. The extra copy takes another 430 MB.
+
+Each native 768 × 384 preview is sampled to 384 × 192. The 100 tiles on a sheet represent one boat and case. The script checks sequence, coverage, edge clearance, identical images, changes in the silhouette and unexpected magenta. The CSV gives the bounds for each boat. Small visual differences can still pass these tests. Look for misplaced emblems, stretching around the bow, discontinuities near seams and reflections that obscure the hull while moving.
+
 ## In Saltglass
 
 Look first at the harbor desk, couch and woven compass rug in the starter lodge. Use the desk's honey-colored edges and the darker timber of the beams to separate a door from its frame. Repeat the upholstery's teal in small recessed panels. Reserve the brightest gold for a handle, latch or compass point the diver should notice. A dry indoor fitting needs much less verdigris than an object raised from the wreck. Check the grain direction on each board, brass response from a grazing view, rolled edges, bevel width and light in the joints.

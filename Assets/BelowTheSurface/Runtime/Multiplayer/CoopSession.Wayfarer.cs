@@ -591,7 +591,7 @@ namespace BelowTheSurface.Multiplayer
         {
             internal readonly int revision,mode,photo;
             internal readonly StringBuilder tape=new(368);
-            readonly int seed;
+            readonly int seed,law;
             internal SidePass run;
             internal bool playing,pulse;
             internal int nextLoan;
@@ -606,7 +606,7 @@ namespace BelowTheSurface.Multiplayer
             readonly Camera camera;
             internal Offshore(CoopSession session,Transform room,Camera lens,OffingBook log,int course,int world,int stamp)
             {
-                mode=course;revision=log.revision;
+                mode=course;revision=log.revision;law=log.ActiveLaw;
                 photo=stamp;seed=log.VoyageSeed(mode,world,stamp);
                 camera=lens;
                 if(mode==0){exercise=new DiveStudy(session,room,lens,log);return;}
@@ -665,17 +665,27 @@ namespace BelowTheSurface.Multiplayer
                     tools[1]=FoundryPart("DraftBrake",skiff,new Vector3(0,.192f,-.558f));
                     tools[2]=FoundryPart("DraftPaddle",skiff,new Vector3(0,.208f,-.219f));
                 }
-                Reset(0);
+                Reset(mode==3 && law!=0?law-1:0);
             }
             internal void Reset(int kit)
             {
                 var rig=beach?.launched==true?beach.run:null;
-                run=new SidePass(mode,seed,kit,rig);
+                run=new SidePass(mode,seed,kit,rig,law);
                 nextLoan=run.toolbox;
                 tape.Clear();
                 if(rig!=null)tape.Append('S').Append(beach.steps).Append('.');
                 tape.Append((char)('0'+kit)).Append(photo.ToString("D6",System.Globalization.CultureInfo.InvariantCulture));
                 playing=pulse=false;delta=0;
+            }
+            internal void RecoverLeg()
+            {
+                if(!run.lost || mode is not (2 or 6))return;
+                // A rehearsal can discard its failed leg, never the promises or
+                // prior tools. Rebuild the prefix exactly as the host will.
+                int completed=run.leg;
+                var old=tape.ToString();
+                Reset(run.kit);
+                for(int i=7;i<old.Length && run.leg<completed;i++)Step(old[i]-'0');
             }
             internal bool VisitShore(Keyboard kb,Label title,Label help)
             {
@@ -730,10 +740,10 @@ namespace BelowTheSurface.Multiplayer
                     pivot.RotateAround(skiff.TransformPoint(.192f,.33f,-.219f),skiff.up,29*Mathf.Sin(t*3));
                     pivot.RotateAround(skiff.TransformPoint(.192f,.33f,-.219f),skiff.forward,9*Mathf.Cos(t*3));
                 }
-                if(mode==3)
+                if(a.HasLaw)
                 {
-                    cloth.localRotation=Quaternion.Euler(0,189-88*a.Flow+(a.Rule==1 && a.trim?62:0),0);
-                    harbor.SetVector("_CurrentRule",new Vector4(a.Rule+1,a.Flow,a.HavenRadius,a.trim?1:0));
+                    cloth.localRotation=Quaternion.Euler(0,189-88*a.Flow+(a.LawIndex==1 && a.trim?62:0),0);
+                    harbor.SetVector("_CurrentRule",new Vector4(a.LawIndex+1,a.Flow,a.HavenRadius,a.trim?1:0));
                     harbor.SetVector("_CurrentGates",new Vector4(a.Gate(0),a.Gate(1),a.Gate(2),a.travel));
                 }
                 if(mode==1)
@@ -752,15 +762,15 @@ namespace BelowTheSurface.Multiplayer
                     {
                         var q=buoys[j*2+side];
                         q.localPosition=mark+Vector3.right*(side==0?-a.Width:a.Width)+Vector3.up*(.018f*Mathf.Sin(t*2+j)+
-                            (mode==3 && a.Rule==0?(a.trim?.295f:.154f):0));
+                            (a.LawIndex==0?(a.trim?.295f:.154f):0));
                         q.localRotation=Quaternion.Euler(0,14*t,4*Mathf.Sin(t*1.6f+j));
                     }
                     var fish=meals[j];
-                    fish.gameObject.SetActive(mode is 3 or 5 or 6);
-                    if(mode==3)
+                    fish.gameObject.SetActive(a.HasLaw || mode is 5 or 6);
+                    if(a.HasLaw)
                     {
-                        float reach=a.Rule==1 && j!=a.leg?0:a.Drift;
-                        float lift=a.Rule==1 && j!=a.leg?.081f:a.FishHeight;
+                        float reach=a.LawIndex==1 && j!=a.leg?0:a.Drift;
+                        float lift=a.LawIndex==1 && j!=a.leg?.081f:a.FishHeight;
                         fish.localPosition=mark+new Vector3(reach+.025f*Mathf.Sin(t*2+j),lift+.016f*Mathf.Sin(t*3+j),.039f);
                         fish.localRotation=Quaternion.Euler(0,(a.reversed?-90:90)+Mathf.Sin(t*3)*18,7*Mathf.Sin(t+j));
                     }
@@ -808,6 +818,7 @@ namespace BelowTheSurface.Multiplayer
             if(kb!=null)
             {
                 if(kb.rKey.wasPressedThisFrame){s.Reset(a.kit);a=s.run;}
+                if(kb.bKey.wasPressedThisFrame && a.lost && s.mode is 2 or 6){s.RecoverLeg();a=s.run;}
                 int option=kb.digit1Key.wasPressedThisFrame?1:kb.digit2Key.wasPressedThisFrame?2:kb.digit3Key.wasPressedThisFrame?3:0;
                 if(a.choosing && !s.playing && option>0)s.nextLoan=option-1;
                 if(option>0 && a.ticks==0 && !s.playing && s.beach?.launched!=true && a.mode is 1 or 2 or 3 or 6)
@@ -822,7 +833,8 @@ namespace BelowTheSurface.Multiplayer
                     {
                         s.delta-=.1f;
                         int drive=(kb.dKey.isPressed?1:0)-(kb.aKey.isPressed?1:0);
-                        int swap=a.mode==2 ? (a.choosing?(s.nextLoan-a.toolbox+3)%3:0) : s.pulse?1:0;
+                        int swap=a.mode==2 && a.choosing?(s.nextLoan-a.toolbox+3)%3:
+                            a.mode==6 && kb.leftShiftKey.isPressed?2:s.pulse && (a.mode!=2 || a.HasLaw)?1:0;
                         s.Step(drive+1+(kb.fKey.isPressed?3:0)+swap*6);
                         s.pulse=false;
                     }
@@ -831,17 +843,37 @@ namespace BelowTheSurface.Multiplayer
             }
             s.Draw();
             string status=a.home?"Home   ·   "+a.Score:a.lost?"Missed gate":$"Pass {a.leg+1}   ·   {(a.Window?"Frame now":a.Flow>0?"Flow →":"Flow ←")}   ·   {a.shots} frames";
+            if(a.HasLaw && s.mode!=3)status+="   ·   "+(s.mode==6 && a.LawIndex==2 && (a.kit&1)!=0?
+                "Keep bell quiet":SidePass.Questions[a.LawIndex]);
             ledger.Q<Label>("inhabitant").text=a.Description()+"   ·   "+status;
+            if(s.mode is 2 or 6 && a.lost)
+            {
+                string reason=a.noisy?"Silence broken":a.startedMotor?"Motor used on the glide":
+                    a.missedLive?"Missed a live return":s.mode==2 && !a.fired?"Tool unused":"Outside the gate";
+                ledger.Q<Label>("inhabitant").text=reason+"   ·   Leg "+(a.leg+1);
+                benchHelp.text="B  Rescue to start of leg   ·   R  New attempt   ·   Leave freely without logging";
+                return;
+            }
+            if(s.mode==6 && !a.home)
+            {
+                string power=(a.kit&1)!=0?"Quiet · No motor or bell":a.NoMotor?"Glide · No motor":"Shift  Motor";
+                benchHelp.text=a.ticks==0 && !s.playing?
+                    "1  Quiet   ·   2  Return live at every gate   ·   3  Glide home   ·   Space  Sail":
+                    "A / D  Steer   ·   "+power+"   ·   F  Return fish   ·   Space  Pause   ·   R  Retry";
+                return;
+            }
             if(s.mode is 2 or 3 && !a.home && !a.lost)
             {
                 bool loan=s.mode==2;
                 string trial=loan?a.Setup(s.nextLoan):a.Description();
+                if(loan && a.HasLaw)trial+="   ·   "+SidePass.Laws[a.LawIndex];
                 string beat=a.fired?"Logged":a.Window && (loan || a.CloseEnough)?"Press F":a.Flow<0?"Flow ←":a.Flow>0?"Flow →":"Sheltered";
                 ledger.Q<Label>("inhabitant").text=trial+"   ·   Leg "+(a.leg+1)+"/3   ·   "+beat;
                 benchHelp.text=loan && !s.playing && (a.choosing || a.ticks==0)?
                     "1  Keel   ·   2  Brake   ·   3  Paddle   ·   Space  "+(s.nextLoan==a.previous?"Keep and sail":"Take and sail"):
                     !loan && !s.playing && a.ticks==0?"1  Float   ·   2  Shade   ·   3  Bell   ·   Space  Sail   ·   F  Study the fish":
-                    "A / D  Steer   ·   "+(loan?"F  Use tool at gate":SidePass.Questions[a.Rule]+"   ·   F  Study")+"   ·   Space  Pause   ·   R  Retry";
+                    "A / D  Steer   ·   "+(loan?"F  Use tool"+(a.HasLaw?"   ·   "+SidePass.Questions[a.LawIndex]:""):
+                    SidePass.Questions[a.Rule]+"   ·   F  Study")+"   ·   Space  Pause   ·   R  Retry";
                 return;
             }
             if(s.mode==5)

@@ -18,7 +18,10 @@ namespace BelowTheSurface.Multiplayer
             foreach(var pair in peers)
             {
                 var q=pair.Value.Diver.Body.position-center;
-                if(Mathf.Abs(q.x)<7 && Mathf.Abs(q.z)<8.1f)return false;
+                // Every final roll fits inside a 5.7 m vertical half-span.
+                // Include the diver's full height below it, but don't block
+                // landing indefinitely for a swimmer at the surface.
+                if(Mathf.Abs(q.x)<7 && Mathf.Abs(q.z)<8.1f && q.y is > -8f and <7f)return false;
             }
             return true;
         }
@@ -126,12 +129,13 @@ namespace BelowTheSurface.Multiplayer
                     view.School(patch,this,range,TideClock,FulmarLine.Clock);
                     view.ShowSepia(patch,range,FulmarLine.Clock);
                     view.ShowWorks(patch,range,TideClock,this,key);
-                    view.CrossedDecks(patch,range);
+                    view.CrossedDecks(patch,range,TideClock);
                     if(!server)
                     {
                         view.ShowChapel(patch,range,TideClock,FulmarLine.Clock);
                         view.ShowGiants(patch,range,TideClock,FulmarLine.Clock,local?.Motor.View.position??patch.bed);
                         view.ShowBottle(patch,OwnBerth?.book?.bottle,range,TideClock);
+                        view.ShowLaw(patch,OwnBerth?.book?.offing,OwnBerth?.book?.bottle?.active==true?float.MaxValue:range,TideClock);
                         if(local!=null)view.ShowDen(patch,local.Motor.View.position,TideClock);
                     }
                 }

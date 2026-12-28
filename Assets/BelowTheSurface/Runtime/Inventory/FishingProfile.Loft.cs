@@ -185,13 +185,15 @@ namespace BelowTheSurface.Inventory
         {
             bool waiting=loaned>0 && voyage>=loaned;
             bool post=edition>delivery && voyage>issueDay;
-            if(!waiting && !post)return false;
+            bool restore=!post && pressIssue==0 && delivery>0 && edition==delivery;
+            if(!waiting && !post && !restore)return false;
             if(waiting)
             {
                 if(Fits(gig,kit)){fiber|=1<<gig;gig=(gig+1)%3;}
                 loaned=0;
             }
             if(post)delivery=edition;
+            if(!DeliverIssue() && !waiting && !post)return false;
             revision++;return true;
         }
     }

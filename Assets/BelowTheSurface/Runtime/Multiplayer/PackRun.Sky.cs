@@ -20,7 +20,9 @@ namespace BelowTheSurface.Multiplayer
         static readonly string[] Shelter={"Flysheet","Wind vane","Hot stove","Dive lamp"};
         static readonly string[] Heights={"Low","Level","High"};
         static readonly string[] Trim={"Left","Neutral","Right"};
-        internal int Vortex=>(Signal+Style+leg)%3;
+        // The chartered approach is open at departure. Later squalls can
+        // close it again, so the pilot has a guaranteed first opportunity.
+        internal int Vortex=>OnCourse && leg==0?(Destination+1+Signal%2)%3:(Signal+Style+leg)%3;
         internal int Crosswind=>outpost==1?0:Wind;
         internal int Approach=>outpost==2?1:(Ridge+Layout)%3;
         internal int Mooring=>third;
@@ -201,7 +203,7 @@ namespace BelowTheSurface.Multiplayer
                     if(!LiftSafe)return Retry("The ridge is at "+Heights[Approach]+" lift. The mooring line falls short.");
                     if(!TrimSafe)return Retry("Trim into the wind. Try "+Trim[TrimKey]+" rudder.");
                     crater=Mooring;first=1;second=0;
-                    phase=outpost==3 || Airframe==1?2:1;
+                    phase=outpost==3 || Airframe==1 || assisted && crater==Destination?2:1;
                     Report=phase==2?"The lamp picks out an opening at "+Water[FallLine]+".":"Mooring pins are in. The lake is quiet.";
                 }
                 return true;
@@ -257,6 +259,7 @@ namespace BelowTheSurface.Multiplayer
             if(key==4){inspectRig=Airframe+1;return true;}
             if(key<3){first=key;return true;}
             outpost=first+1;
+            if(OnCourse && frames==Brief)MeetRequest();
             frames=0;
             return Complete(Shelter[outpost]+" packed. "+Inventory.HarborLog.Bits(strata)+" of 9 cores logged.");
         }

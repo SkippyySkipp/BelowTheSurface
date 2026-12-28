@@ -37,10 +37,10 @@ namespace BelowTheSurface.Multiplayer
         internal int Style=>model/9;
         internal int Span=>trial?3:6;
         internal bool Sane=>game is >=0 and <10 && model is >=0 and <27 && version is >0 and <100000000 &&
-            seed is >0 and <2000000 && round is >=0 and <100000 && leg>=0 && leg<=Span &&
+            seed is >0 and <2000000 && round is >=0 and <100000 && leg>=0 && leg<=Span && done==(leg==Span) &&
             score is >=0 and <=100000000 && phase is >=0 and <8 && misses is >=0 and <100000000 &&
             first is >=0 and <=2 && second is >=0 and <=2 && third is >=0 and <=2 && Report!=null && Report.Length<=140 &&
-            TrainSane && FilmSane && YardSane && TownSane && ParkSane && BeaconSane && WhorlSane && TideSane && SkySane && ValidWake && StripOk(stripA) && StripOk(stripB) && choice is >=0 and <27 && frames is >=0 and <100000000 && plan is >=0 and <27;
+            CareerSane && TrainSane && FilmSane && YardSane && TownSane && ParkSane && BeaconSane && WhorlSane && TideSane && SkySane && ValidWake && StripOk(stripA) && StripOk(stripB) && choice is >=0 and <27 && frames is >=0 and <100000000 && plan is >=0 and <27;
         internal int Roll(int shift)=>RollAt(shift,leg);
         int RollAt(int shift,int stop)=>((seed/3+19*stop+7*round+13*shift+seed/(17+shift))%37)%3;
         internal int Ridge=>Roll(0);
@@ -49,7 +49,7 @@ namespace BelowTheSurface.Multiplayer
         internal int List=>Slope+((second==0 && !Sheltered)?Wind:0)+(first-1);
         internal int Channel=>(Roll(2)+Layout+leg)%3;
         internal bool Narrow=>(seed+leg)%2==0;
-        internal int Signal=>Roll(4);
+        internal int Signal=>game==6 && OnCourse && leg==0?Request:Roll(4);
         internal int Nature=>leg%3;
         internal int Sequence=>Roll(5)+3*Roll(6)+9*Roll(7);
         internal int Bearing(int i)=>(Roll(i+3)+1)%3;
@@ -86,6 +86,8 @@ namespace BelowTheSurface.Multiplayer
         static string BearingCode(Func<int,int> sample)=>""+(sample(0)+1)+" "+(sample(1)+1)+" "+(sample(2)+1);
         internal string Status()
         {
+            if(Charting)return ChartStatus;
+            if(TidesOpen)return ThreadTitle;
             if(game==0)return TownStatus();
             if(done)return (trial?"Trial complete":"Passage complete")+"   ·   "+score+" points   ·   "+misses+" retries";
             return game switch
@@ -103,8 +105,17 @@ namespace BelowTheSurface.Multiplayer
         }
         internal string[] Actions()
         {
+            if(Charting)return ChartControls();
+            if(TidesOpen)return ThreadControls();
+            if(done && trial)return TrialControls();
+            if(done && !trial)
+            {
+                var menu=game==0?TownActions():new[]{"Next","","","",HasReel?"Screen again":""};
+                menu[ChartKey]="Route chart";
+                if(game==3 && LiveTide!=0)menu[2]="Timelines";
+                return menu;
+            }
             if(game==0)return TownActions();
-            if(done)return new[]{trial?"Replay":"Next", "","", "", HasReel?"Screen again":""};
             return game switch
             {
                 1=>WildControls(),
@@ -120,8 +131,14 @@ namespace BelowTheSurface.Multiplayer
         }
         internal string Guide()
         {
+            if(Charting)return ChartTask;
+            if(TidesOpen)return ThreadGuide;
+            if(done && game==3 && !trial && second==1)return "Next resumes "+Harbors[currentTide]+" at "+District[first]+" with the "+Tokens[third]+".";
+            if(done && trial)return (outing==0?"":outingMet?"Challenge met. ":"Challenge still open. ")+
+                "Replay freely or pick a three-stop challenge. Nothing is saved.";
+            if(done && !trial)return (passage==0?"":fulfilled?"Request sealed. ":"Request left open. ")+
+                "Route chart for local work or Next for a free passage.";
             if(game==0)return TownGuide();
-            if(done)return trial?"Try a different design. This crossing has no purchase or save.":"Your voyage is saved. Choose the next destination.";
             return game switch
             {
                 1=>WildGuide(),
@@ -146,30 +163,41 @@ namespace BelowTheSurface.Multiplayer
         bool Retry(string text){misses++;Report=text;return true;}
         bool Complete(string text)
         {
+            CloseStop();
             journal|=1<<((leg%3)*3+Good);
             score+=10+(first==Good?3:0);
             leg++;phase=first=second=third=choice=0;
             if(game==8)third=leg%3;
             Report=text;
-            if(leg>=Span)done=true;
+            if(leg>=Span)
+            {
+                done=true;
+                if(fulfilled)stamps|=1<<(passage-1);
+            }
+            else PrepareStop();
             return true;
         }
         static int Cycle(int v)=>(v+1)%3;
         internal bool Act(int key,bool owner)
         {
-            if(!Sane || leg>=Span && !done || done && !owner)return false;
+            if(!Sane || version>=99999999 || done && !owner)return false;
+            if(done && key==0 && !trial && round==99999 && !TidesOpen)return false;
             if(key is >=10 and <=15)return AtCar(key,owner);
             if(key is <0 or >4 || Actions()[key].Length==0)return false;
             if(!YardPermit(key,owner) || !ParkPermit(key,owner) || !FilmPermit(key,owner) || !RailPermit(key,owner))return false;
             if(!TownPermit(key,owner))return false;
             if(!SkyPermit(key,owner) || !TidePermit(key,owner) || !ClinicPermit(key,owner) || !StationPermit(owner))return false;
             version++;Report="";
-            if(game==0 && done && key!=0)return Refit(key);
+            if(TidesOpen)return Browse(key);
+            if(done && !trial && (Charting?key!=0:key==ChartKey)){EditChart(key);return true;}
+            if(game==3 && done && !trial && key==2){browseTide=currentTide+1;return true;}
+            if(game==0 && done && !trial && key!=0)return Refit(key);
             if(done && HasReel && key==4){Report="Screening from the beginning.";return true;}
             if(done)
             {
+                bool resume=game==3 && !trial && second==1 && LiveTide!=0 && !Charting;
                 if(!trial)round++;
-                else if(game==0){charters=0;visited=journal=0;}
+                else if(game==0){artisans=charters=0;visited=journal=0;}
                 if(game==1)
                 {
                     wakeRoute=shoalWake=0;
@@ -192,11 +220,17 @@ namespace BelowTheSurface.Multiplayer
                 }
                 if(game==5 && trial)station=stations=signals=visited=journal=0;
                 if(game==4 && trial)entry=clinic=brookNotes=visited=journal=0;
-                if(game==3 && trial)latest=futures=visited=journal=0;
+                if(game==3 && trial)currentTide=tideA=tideB=tideC=latest=futures=visited=journal=0;
                 if(game==2){crater=inspectRig=0;if(trial)outpost=strata=flightRig=journal=0;}
                 seed=1+(seed*31+7*model+43)%7919;
                 done=false;score=misses=leg=phase=first=second=third=choice=0;
                 stripA=stripB=frames=0;
+                CastOff(key);
+                if(resume)
+                {
+                    int page=(LiveTide&31)-1;
+                    first=page%9/3;third=page%3;second=1;
+                }
                 return true;
             }
             switch(game)

@@ -109,6 +109,20 @@ namespace BelowTheSurface.Ocean
             holes=Take(8);first=Take(3);trim=Take(3)-1;
             return code==0;
         }
+        internal static bool TryCode(string text,out int plan)
+        {
+            plan=0;
+            if(text==null || text.Length!=9)return false;
+            int value=0;
+            foreach(char digit in text)
+            {
+                if(digit is <'0' or >'9')return false;
+                value=value*10+(digit-'0');
+            }
+            if(!Unpack(value,out _,out _,out _,out _))return false;
+            plan=value;
+            return true;
+        }
         internal static float Drop(DivePlot plot)
         {
             var foot=plot.bed+Reef;
@@ -117,7 +131,7 @@ namespace BelowTheSurface.Ocean
         internal static bool Fits(DivePlot plot,TideWorks draft)=>draft.shape!=2 || Drop(plot)<=2.65f;
         internal static bool Apply(int code,DivePlot plot,long now)
         {
-            if(!plot.Station || plot.Moving || now<=0 || !Unpack(code,out var draft,out int holes,out int trim,out int first) ||
+            if(plot==null || !plot.Station || plot.Moving || now<=0 || !Unpack(code,out var draft,out int holes,out int trim,out int first) ||
                 !Fits(plot,draft))return false;
             if(!plot.Landed)
             {

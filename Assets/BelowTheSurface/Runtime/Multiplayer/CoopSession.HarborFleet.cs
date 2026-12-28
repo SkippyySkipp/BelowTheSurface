@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BelowTheSurface.Boats;
+using BelowTheSurface.Inventory;
 using BelowTheSurface.Ocean;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -16,6 +17,8 @@ namespace BelowTheSurface.Multiplayer
             public float yaw,depth,edge,hook,bite,hold;
             public bool line;
             public Channel test;
+            public QuayTour exhibition;
+            internal bool OnCircuit=>exhibition is {dock:>0};
             [NonSerialized] internal bool brake;
             [NonSerialized] internal float nudge,bias,rolling,course,angle;
             [NonSerialized] internal int keys;
@@ -59,6 +62,14 @@ namespace BelowTheSurface.Multiplayer
                 !float.IsFinite(input.x+input.z+input.vertical))return;
             if(input.releaseCarry){ToggleLaunch(b,false);return;}
             l.brake=(input.specimen&32)!=0 && !Race;
+            if(l.OnCircuit)
+            {
+                int buttons=input.specimen&28;
+                l.exhibition.Press(buttons&~l.keys);
+                l.keys=buttons;l.throttle=Mathf.Clamp(input.z,-1,1);l.rudder=Mathf.Clamp(input.x,-1,1);
+                l.heartbeat=Time.unscaledTime;
+                return;
+            }
             int keys=Race?0:l.test!=null?input.specimen&28:b.book.Tackle.saved==0?0:(input.specimen&3);
             int down=keys&~l.keys;l.keys=keys;
             if(l.test!=null)l.test.Control(l,down);
@@ -88,9 +99,15 @@ namespace BelowTheSurface.Multiplayer
                 if(!b.pilot || !launches.TryGetValue(pair.Key,out var l))continue;
                 float quiet=Time.unscaledTime-l.heartbeat;
                 if(quiet>6 || p.Diver.Health.IsDead || p.Diver.Motor.IsSwimming ||
-                    !OnShore(b,p.Diver.Body.position))
+                    (l.OnCircuit?!CircuitCrew(b,p,l.exhibition):!OnShore(b,p.Diver.Body.position)))
                 {ToggleLaunch(b,false);continue;}
                 float dt=Mathf.Min(Time.deltaTime,.1f);
+                if(l.OnCircuit)
+                {
+                    if(quiet<=.5f)CircuitStep(p,l,dt);
+                    SendTender(l);
+                    continue;
+                }
                 l.yaw=Mathf.Repeat(l.yaw+(quiet>.5f?0:l.rudder)*47*dt,360);
                 int effective=l.test?.Boat(b.book.Pilot)??b.book.vessel;
                 float top=effective switch{1=>8.8f,2=>6.2f,3=>7,4=>5.7f,_=>5.2f};
@@ -124,11 +141,15 @@ namespace BelowTheSurface.Multiplayer
                 if(quiet>.5f){l.hold=0;l.line=false;}
                 if(!Race && l.test!=null)ChannelStep(p,l,dt);
                 if(!Race)TendFly(p,l,dt);
-                if(Time.time<l.send || !server && peers.Count<2)continue;
-                l.send=Time.time+.125f;
-                var msg=new CoopState{type="tender",feedback=JsonUtility.ToJson(l)};
-                foreach(var viewer in peers)if(server || viewer.Value.Diver!=local)SendTo(viewer.Key,msg);
+                SendTender(l);
             }
+        }
+        void SendTender(Launch l)
+        {
+            if(Time.time<l.send || !server && peers.Count<2)return;
+            l.send=Time.time+.125f;
+            var msg=new CoopState{type="tender",feedback=JsonUtility.ToJson(l)};
+            foreach(var viewer in peers)if(server || viewer.Value.Diver!=local)SendTo(viewer.Key,msg);
         }
         void ReceiveLaunch(string json)
         {
@@ -138,6 +159,7 @@ namespace BelowTheSurface.Multiplayer
         void AnimateLaunch(Berth b,Transform ship,float t)
         {
             var l=b.pilot?launches.GetValueOrDefault(b.id):null;
+            if(l?.OnCircuit==true)l=null; // The collector vessel stays in its berth.
             var pos=l?.point??Dock(b);
             float surface=WaterHeightSampler.Sample(pos).height;
             float depth=l?.depth??0;
@@ -172,7 +194,9 @@ namespace BelowTheSurface.Multiplayer
         void DisplayHelm()
         {
             var b=OwnBerth;
-            if(b==null || !b.pilot || !homesArt.TryGetValue(b.id,out var a) || !a.ship || local.Health.IsDead)
+            var active=b!=null && b.pilot?launches.GetValueOrDefault(b.id):null;
+            var ship=active?.OnCircuit==true?CircuitDeck(b.id):b!=null && homesArt.TryGetValue(b.id,out var a)?a.ship:null;
+            if(b==null || !b.pilot || !ship || local.Health.IsDead)
             {
                 if(piloting)ReleaseHelm();
                 return;
@@ -205,7 +229,7 @@ namespace BelowTheSurface.Multiplayer
                 screen.Add(instruments);
                 ledger.Add(screen);
             }
-            var ship=a.ship;
+            if(active?.OnCircuit==true){CircuitCamera(active);return;}
             var focus=ship.position+Vector3.up*(b.book.vessel==2?2.8f:1.1f);
             var desired=ship.position+ship.forward*9+Vector3.up*5.7f+ship.right*5.5f;
             if(Physics.Linecast(focus,desired,out var hit,Player.BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))

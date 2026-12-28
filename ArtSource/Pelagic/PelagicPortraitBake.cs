@@ -32,14 +32,17 @@ public class PelagicPortraitBake : MonoBehaviour
             cam.clearFlags=CameraClearFlags.SolidColor;
             cam.backgroundColor=Color.clear;
             cam.allowHDR=false;
-            cam.allowMSAA=false;
+            cam.allowMSAA=true;
             cam.nearClipPlane=.05f;
             cam.farClipPlane=4;
             const int w=128,h=96;
-            var rt=new RenderTexture(w,h,24,RenderTextureFormat.ARGB32);
+            var rt=new RenderTexture(w,h,24,RenderTextureFormat.ARGB32){antiAliasing=4};
             cam.targetTexture=rt;
             var atlas=new Texture2D(w*32,h*32,TextureFormat.RGBA32,false);
-            atlas.SetPixels32(new Color32[atlas.width*atlas.height]);
+            var clear=new Color32[atlas.width*atlas.height];
+            atlas.SetPixels32(clear);
+            if(PelagicCatalog.All.Count!=2*PelagicCatalog.Edition || PelagicCatalog.Edition>1024)
+                throw new System.Exception("Check atlas page count before baking.");
             Shader.SetGlobalFloat("_PelagicPortrait",1);
             var body=PelagicBody.Create(1,null).GetComponent<PelagicBody>();
             var filter=body.GetComponent<MeshFilter>();
@@ -50,9 +53,8 @@ public class PelagicPortraitBake : MonoBehaviour
             {
                 var item=PelagicCatalog.All[i];
                 if(!ids.Add(item.ItemId)||!names.Add(item.DisplayName))throw new System.Exception("Duplicate "+i);
-                var kind=PelagicCatalog.Families[i/25];
+                var kind=PelagicCatalog.Families[i/PelagicCatalog.Variants];
                 if(kind.Horror)horror++;
-                if(i<PelagicCatalog.Edition) continue;
                 body.Bind(i+1);
                 var mesh=filter.sharedMesh;
                 peak=Mathf.Max(peak,mesh.triangles.Length/3);
@@ -66,9 +68,17 @@ public class PelagicPortraitBake : MonoBehaviour
                 RenderTexture.active=rt;
                 atlas.ReadPixels(new Rect(0,0,w,h),(i%PelagicCatalog.Edition)%32*w,(i%PelagicCatalog.Edition)/32*h,false);
                 RenderTexture.active=null;
+                if((i+1)%PelagicCatalog.Edition==0)
+                {
+                    atlas.Apply(false);
+                    string file=i<PelagicCatalog.Edition?"PelagicPortraits":"PelagicVoyages";
+                    File.WriteAllBytes("Logs/"+file+".png",atlas.EncodeToPNG());
+                    atlas.SetPixels32(clear);
+                }
             }
-            atlas.Apply(false);
-            File.WriteAllBytes("Logs/PelagicVoyages.png",atlas.EncodeToPNG());
+            Shader.SetGlobalFloat("_PelagicPortrait",0);
+            cam.targetTexture=null;
+            rt.Release();
             Debug.Log("MAJOR DONE "+ids.Count+" horror "+horror+" max tris "+peak);
             EditorApplication.Exit(0);
         }

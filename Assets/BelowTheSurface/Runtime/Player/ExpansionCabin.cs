@@ -13,6 +13,7 @@ namespace BelowTheSurface.Player
         readonly Button[] list=new Button[TidalShelf.Count],actions=new Button[5];
         readonly Button trial,launch,save,load,choosePlan,design,walk,swim,rotate;
         readonly Label title,detail,rights,tag,status,story,price,guide;
+        string overview,walkRequest;
         readonly TextField recipe;
         readonly Image image;
         readonly Transform anchor;
@@ -274,6 +275,12 @@ namespace BelowTheSurface.Player
                 return;
             }
             var options=playing.Actions();
+            // The task changes on a command, not on a camera frame. Keep it
+            // visible alongside the movement keys in the first-person views.
+            overview=playing.Charting?playing.ChartHelp:
+                playing.passage!=0 || playing.outing!=0?playing.RouteNote:TidalShelf.Jobs[page];
+            walkRequest=playing.OnCourse?"WASD   ·   O overview   ·   "+overview:null;
+            if(active)detail.text=overview;
             for(int i=0;i<5;i++)
             {
                 actions[i].style.display=options[i].Length==0?DisplayStyle.None:DisplayStyle.Flex;
@@ -297,7 +304,7 @@ namespace BelowTheSurface.Player
             walk.style.display=aboard?DisplayStyle.Flex:DisplayStyle.None;
             walk.text=scene.OnLiner?"Overview":"Walk deck";
             rotate.style.display=scene.OnLiner?DisplayStyle.None:DisplayStyle.Flex;
-            detail.text=scene.OnLiner?"WASD to move   ·   Arrows to look   ·   O for overview":TidalShelf.Jobs[7];
+            detail.text=scene.OnLiner?walkRequest??"WASD to move   ·   Arrows to look   ·   O for overview":overview;
             guide.text=scene.OnLiner?scene.SurveyHint(playing):playing.Guide();
             for(int n=0;n<actions.Length;n++)actions[n].SetEnabled(scene.AtStation(playing,n));
         }
@@ -308,7 +315,7 @@ namespace BelowTheSurface.Player
             walk.style.display=available?DisplayStyle.Flex:DisplayStyle.None;
             walk.text=scene.InAisle?"Overview":"Walk";
             rotate.style.display=scene.InAisle?DisplayStyle.None:DisplayStyle.Flex;
-            detail.text=scene.InAisle?"WASD or arrows to walk   ·   O for overview":TidalShelf.Jobs[9];
+            detail.text=scene.InAisle?walkRequest??"WASD or arrows to walk   ·   O for overview":overview;
             guide.text=scene.InAisle?scene.RailHint(playing):playing.Guide();
             status.text=scene.InAisle?scene.RailLocation(playing):playing.Status();
             var captions=playing.Actions();
@@ -324,7 +331,7 @@ namespace BelowTheSurface.Player
             walk.style.display=playing.done?DisplayStyle.None:DisplayStyle.Flex;
             walk.text=scene.Touring?"Overview":"Walk";
             rotate.style.display=scene.Touring?DisplayStyle.None:DisplayStyle.Flex;
-            detail.text=scene.Touring?"WASD or arrows to walk   ·   O for overview":TidalShelf.Jobs[6];
+            detail.text=scene.Touring?walkRequest??"WASD or arrows to walk   ·   O for overview":overview;
             guide.text=scene.Touring?scene.ParkGuide(playing):playing.Guide();
             for(int i=0;i<5;i++)actions[i].SetEnabled(scene.AtStation(playing,i));
         }
@@ -335,7 +342,7 @@ namespace BelowTheSurface.Player
             walk.style.display=outAtNight?DisplayStyle.Flex:DisplayStyle.None;
             walk.text=scene.WalkingCity?"Overview":playing.phase==0?"Walk":"Swim";
             rotate.style.display=scene.WalkingCity?DisplayStyle.None:DisplayStyle.Flex;
-            detail.text=scene.WalkingCity?"WASD or arrows to explore   ·   O for overview":TidalShelf.Jobs[3];
+            detail.text=scene.WalkingCity?walkRequest??"WASD or arrows to explore   ·   O for overview":overview;
             guide.text=scene.WalkingCity?scene.StreetGuide(playing):playing.Guide();
             for(int i=0;i<5;i++)actions[i].SetEnabled(scene.AtStation(playing,i));
         }
@@ -346,7 +353,7 @@ namespace BelowTheSurface.Player
             walk.style.display=pilot?DisplayStyle.Flex:DisplayStyle.None;
             walk.text=scene.Piloting?"Overview":"Fly";
             rotate.style.display=scene.Piloting?DisplayStyle.None:DisplayStyle.Flex;
-            detail.text=scene.Piloting?"WASD or arrows to fly   ·   O for overview":TidalShelf.Jobs[2];
+            detail.text=scene.Piloting?walkRequest??"WASD or arrows to fly   ·   O for overview":overview;
             guide.text=scene.Piloting?scene.WindGuide(playing):playing.Guide();
             for(int i=0;i<5;i++)actions[i].SetEnabled(scene.AtStation(playing,i));
         }
@@ -355,7 +362,7 @@ namespace BelowTheSurface.Player
             bool follow=scene.Swimming;
             swim.text=follow?"Overview":"Swim";
             rotate.style.display=follow?DisplayStyle.None:DisplayStyle.Flex;
-            detail.text=follow?"WASD or arrows to swim   ·   O for overview":TidalShelf.Jobs[1];
+            detail.text=follow?walkRequest??"WASD or arrows to swim   ·   O for overview":overview;
             if(follow)guide.text=scene.Guidance(playing);
             else if(!scene.Reading)guide.text=playing.Guide();
             for(int i=0;i<5;i++)actions[i].SetEnabled(scene.AtStation(playing,i));
@@ -364,14 +371,14 @@ namespace BelowTheSurface.Player
         {
             walk.text=scene.Walking?"Overview":"Walk deck";
             for(int i=0;i<actions.Length;i++)actions[i].SetEnabled(scene.AtStation(playing,i));
-            if(scene.Walking)
+            if(scene.Walking && !playing.done)
             {
-                detail.text="WASD to walk   ·   Right-drag or arrows to look   ·   O for overview";
+                detail.text=walkRequest??"WASD to walk   ·   Right-drag or arrows to look   ·   O for overview";
                 guide.text=playing.phase==2?playing.Guide():scene.Wayfinding(playing);
             }
             else
             {
-                detail.text=TidalShelf.Jobs[page];
+                detail.text=overview;
                 guide.text=playing.Guide();
             }
         }

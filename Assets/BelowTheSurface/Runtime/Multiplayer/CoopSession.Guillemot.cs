@@ -25,6 +25,8 @@ namespace BelowTheSurface.Multiplayer
         void ClearGuillemot()
         {
             RemoveWatchPart(railRoom);RemoveWatchPart(driftRoom);
+            surveyHabitat=shoalRing=releaseGear=null;
+            System.Array.Clear(scoutFish,0,scoutFish.Length);releasePlan=0;
             if(flax)Destroy(flax);
             soundingLine=null;flax=null;
             railRoom=driftRoom=null;layoutShown=-1;
@@ -139,15 +141,18 @@ namespace BelowTheSurface.Multiplayer
             var at=d.Body.position;
             if(op==103)
             {
-                if(!d.Motor.OnDeck || d.Profile.Boat.AnchorDown<1 || n is <0 or >1)return false;
+                if(!d.Motor.OnDeck || d.Profile.Boat.AnchorDown<1 || n is <0 or >4)return false;
+                int cast=n>1?n-1:0;
+                if(cast!=0 && d.Profile.Harbor.offing?.ActiveLaw!=cast)return false;
                 var ship=d.Profile.Boat;
                 at=ship.RescuePoint(-1)-ship.transform.right*3.7f;
                 at.y=d.Profile.SeaLevel;
                 var sea=OceanRenderer.Active;
-                if(!sea || !sea.HasFloor || n==0 && !HasSoundingRoom(at))return false;
+                if(!sea || !sea.HasFloor || n!=1 && !HasSoundingRoom(at))return false;
                 Vector3 port=-ship.transform.right;
-                if(!book.Survey.Launch(n,Wreck.seed,at,FulmarLine.Clock,sea.FloorSeed,
+                if(!book.Survey.Launch(n==1?1:0,Wreck.seed,at,FulmarLine.Clock,sea.FloorSeed,
                     (buoy,post)=>ClearFix(buoy,post,port)))return false;
+                book.Survey.fieldLaw=cast;
                 book.revision++;
                 return true;
             }
@@ -200,6 +205,7 @@ namespace BelowTheSurface.Multiplayer
             Bob(measured,route.revealed,route.mark);
             Bob(sled,!route.shoal && route.known==7 && !route.intercepted,route.shoal?default:route.Drift(ms));
             Bob(package,!route.shoal && route.inTransit!=0,route.shoal?default:route.Sample(ms),-.391f);
+            ShowFieldTransect(route,ms);
             // A visual length of flax follows the swimmer, never the hidden
             // destination. No physics joint, inventory action or control lock.
             Vector3 tail=local.Body.position-route.origin;
@@ -243,7 +249,8 @@ namespace BelowTheSurface.Multiplayer
                 if((r.known&(1<<i))==0 && ms-r.released>=18000 && Aimed(eye,floats[i].position,3.13f,.92f))
                     return Grab(105,i,"Read probe   ·   "+CurrentStudy.Soundings[i]+" m");
             if(r.known==7 && !r.intercepted && Aimed(eye,sled.position,3.16f,.927f))return Grab(106,0,"Recover sealed instrument");
-            if(r.inTransit>0 && ms-r.inTransit>=18000 && Aimed(eye,package.position,3.1f,.926f))return Grab(108,0,"Recover returned capsule");
+            if(r.inTransit>0 && ms-r.inTransit>=18000 && Aimed(eye,package.position,3.1f,.926f))
+                return Grab(108,0,r.Rule!=0 && !r.MetSchool?"Finish   ·   K / Survey to recast":"Recover returned capsule");
             return null;
         }
         void SeeFix(CurrentStudy route)

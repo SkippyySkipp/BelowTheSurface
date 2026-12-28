@@ -57,6 +57,8 @@ namespace BelowTheSurface.Multiplayer
             }
             if(!InJet && !InCove)return Retry("Hold the calf in your wake. Line up with a ring before riding.");
             bool side=InCove;
+            if(OnCourse && Patient==Destination && (side?foldIndex==Request && Request<2:foldIndex==0 && Request==2))
+                MeetRequest();
             int here=FoldId;
             if(side || !HasAlcove)brookNotes|=1<<here;
             // Never bypass the mouth. Even a fast crossing needs the last
@@ -102,7 +104,7 @@ namespace BelowTheSurface.Multiplayer
             "A ribbon of light ran the length of the fold. In darkness it led the calf home.",
             "Air slipped round the spiral in three turns. The calf rode the third one clear."
         };
-        internal int Patient=>(leg+Style+round)%3;
+        internal int Patient=>(leg+(passage!=0 || outing!=0?Destination:Style+round))%3;
         internal int ProbeLane=>(Roll(6)+Layout+Patient)%3;
         internal int ProbeHeight=>(Roll(7)+Patient+Style)%3;
         internal int Remedy=>(Roll(3)+Patient+round)%3;
@@ -155,6 +157,7 @@ namespace BelowTheSurface.Multiplayer
                 if(first!=Signal || second!=1)return Retry("Wait for the exhale and brace against it.");
                 if(key-2!=Channel)return Retry("The fold is closed. Look for the open passage.");
                 phase=1;first=second=1;
+                if(assisted && Patient==Destination){first=ProbeLane;second=ProbeHeight;}
                 Report="Hold the receiver near the ring before listening.";
                 return true;
             }

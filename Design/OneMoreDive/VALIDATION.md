@@ -1,5 +1,42 @@
 # Local validation on 27 December 2026
 
+## Ferry and reef · follow-up to 0670182
+
+The working copy of **main** was clean at 0670182 before this pass. Unity 6000.7.0f1 ran in disposable projects with separate company names. Graphics checks used Direct3D 11. Test voyages used isolated profiles. No production license, storefront, release or save was used.
+
+[Rear tank](Review/VaultNacreNight.png) · [Oystercatcher](Review/VaultFerryTransit.png) · [Nursery slip](Review/VaultSlip3.png) · [Register aisle](Review/VaultPassage2.png) · [School counter](Review/VaultInvitation0.png) · [Salvage pier](Review/VaultLanding1.png) · [Reef](Review/CoralGarden.png)
+
+| Check | Local outcome |
+|---|---|
+| Gameplay and restart | 9,967 assertions and 78 more in a new process. Includes the trial and campaign rules, timing, changing schools, ferry, cove codes, visitor restrictions, lodge lighting, optional inspector and chapter solutions. Fixtures use direct commands and accelerated clocks for many situations. |
+| Quay and terrain | 40 quay checks, including three actual berths, the visitor-facing axle and the clear side aisles. 252 terrain assertions across 24 worlds. |
+| Shipwright | 222 checks with five shop panels, plus an offline scan of 23,000 turntable captures. Each of the 23 hulls had 1,000 distinct images and a constant silhouette. No edge clipping or missing-shader colors flagged. Sampled the result visually. Filter, comparison, navigation and reload passed at 1380 × 940 and 390 × 844 in Chromium. No purchase. |
+| Network and menu | Title 70, Story 276, predator phase validation, simulation with up to six divers, delayed delivery with 512 paused snapshots and simulated round trips of 50–200 ms with 1%, 3% and 5% loss. |
+| Actual local connections | Run-PassagePair used localhost. One host passed 187 checks. Five visitor launches passed 14, 12, 21, 47 and 38. Guest rejoin, navigation, flight, keeper and crane roles, nursery, shared cache and rescue controls were exercised. The harness restores its temporary transport changes afterward. No public lobby or live Steam test. |
+| Art | 797 imported files containing 1,718 meshes. 17,760,565 vertices and 14,780,090 triangles across those files. No missing UVs, tangents, normals, empty meshes, nonfinite data or unbound material slots reported. The Haven subset passed 440 model and 880 mesh checks. Verified 98 distant and 67 intermediate shapes and the air reserve item, icon and normal map. |
+| Wildlife | Rendered two views of 2,000 offshore variants, six inshore models, four cetacean meshes and seven relics. The first sweep caught 2,250 weak normals on 750 tails. The final sweep reported zero and checked for orphaned vertices. The journal bake had 2,000 unique names and IDs, 875 horror variants and a peak of 3,576 triangles. Sampled alpha coverage in all 2,048 atlas cells. Each page held exactly 1,000 occupied and 24 spare cells. |
+| Fog and collision | 214 fog checks including 49 lamps on 11 hulls. A separate Windows player passed 21 collision checks including Gannet gallery, cart and rubble, Morrow cut, Harp and Nacre. No inaccessible mesh errors in that run. |
+| Regression tests | Reef 232, harbor 390, fleet 6,266, crews 3,413, rejoin 10, and competitive islands 105 with six local actors. An older test in the isolated copy still expected side tanks. After refreshing the test from the checkout, the harbor suite verified 18 fish in the rear lagoon. |
+| Builds | Both strict builds passed. Windows client compile was clean. The Linux dedicated server retained three CS0414 warnings for the pre-existing KelpForest drawing ranges. No compiler errors. |
+
+### Reef rendering cost
+
+GardenSurvey used seed **−1499002291**, five fixed cameras at 1280 × 720 and eight samples per camera after warmup. The figures are mean submitted triangles per view for the plant and rock instance batches after culling. They exclude the seabed, characters, effects and other passes. They are neither GPU times nor a frame-rate estimate. The initial prototype bypassed a fresh draw and gave identical counts at all qualities. Those figures were discarded. The corrected fixture calls DrawFor explicitly and checks the actual quality. The same results repeated on the final reef run.
+
+| Setting | Original | New close shapes alone | With intermediate shapes | Change from original |
+|---|---:|---:|---:|---:|
+| Low | 53,325 | 133,822 | 51,023 | −4.3% |
+| Medium | 177,034 | 454,214 | 180,332 | +1.9% |
+| High | 828,970 | 1,444,458 | 849,173 | +2.4% |
+
+The **Visuals** option on Run-UnchartedChecks produces model, wildlife and reef evidence in new isolated copies. The tests above ran individually in existing isolated copies. The preparation step for **All** also created three fresh projects. The new Captain project compiled, imported assets and passed 70 title checks. The full sequence was not repeated in that copy. For the [offline paint catalog](../../ArtSource/Haven/ART_DIRECTION.md#inspect-every-shipwright-finish) use **Gameplay -AllFinishes**. Keep the capture folders outside the checkout.
+
+### What still needs people and hardware
+
+Compare an actual fresh journey with an older profile on both PCs. Swap host and visitor, verify remote weather and lamp transitions, check accessibility from the controller, inspect busy areas on the intended GPU, and test two signed-in Steam accounts. A trial cannot confer ownership. The local chart and dock checks do not validate real checkout, refunds, platform entitlements or cloud restoration. The [recording list](../../ArtSource/LastSignal/Session/Missing.md) still has 69 Dad and 10 Son cues pending. The two new effects contain no dialogue. See [remaining work by ID](REMAINING.md) for the individual gaps.
+
+## Previous shared build
+
 Unity 6000.7.0f1 and Direct3D 11 in graphics-enabled batch mode. The starting checkout at d492e91 already had local Marine Lab work. These results include that work. Test setups run on copies. A pass is an assertion count for that particular fixture. Many repeated runs cover the same behavior.
 
 ## Lodge, lost film and visibility at sea

@@ -1,6 +1,6 @@
 # Pelagic fish
 
-The game builds 40 families with 25 variants apiece. The six original fish retain their item IDs and spawn tables. They use six shared meshes and prefabs in `Models/CoastalSchool` with the same animated Pelagic skin as the offshore families. New species use stable IDs from `sea0000` through `sea0999`. Never reorder a published family or change the variant stride. Saved catches, cargo, journal records and co-op poses depend on the ordering.
+The game builds 80 families with 25 variants apiece in two editions. The six original fish retain their item IDs and spawn tables. They use six shared meshes and prefabs in `Models/CoastalSchool` with the same animated Pelagic skin as the offshore families. The catalog uses stable IDs from `sea0000` through `sea1999`. Never reorder a published family or change the variant stride. Saved catches, cargo, journal records and co-op poses depend on the ordering.
 
 ## Art and spawning
 
@@ -14,7 +14,8 @@ The game builds 40 families with 25 variants apiece. The six original fish retai
 
 1. Run `python ArtSource/Pelagic/dread.py` with NumPy installed to synthesize the five mono calls in Resources/DiveSounds.
 2. In a disposable project copy, put `PelagicPortraitBake.cs` directly in Assets, outside Editor folders. Start the project's Unity editor with `-batchmode -projectPath "<copy>" -executeMethod PelagicPortraitBake.Run -logFile "<log>"`. Use a graphics device. The bake enters Play Mode and exits on its own.
-3. Confirm the log reports 1,000 unique fish, 500 horror fish and a peak below 3,600 triangles. Replace only `Assets/BelowTheSurface/Resources/PelagicPortraits.png` with `Logs/PelagicPortraits.png` from the copy. Keep the importer settings and GUID. The atlas uses 32 columns and 32 rows with 128 × 96 transparent cells indexed from the bottom left.
+3. Confirm the log reports 2,000 unique fish, 875 horror fish and a peak below 3,600 triangles. Copy `Logs/PelagicPortraits.png` and `Logs/PelagicVoyages.png` to `Assets/BelowTheSurface/Resources`. Keep the importer settings and GUIDs. Each atlas uses 32 columns and 32 rows of 128 × 96 transparent cells indexed from the bottom left. The last 24 cells on each page stay clear.
+4. Run [AnimalProof](../Haven/AnimalProof.cs) in an isolated QA copy. Inspect the two sides of the Pennant and Widow Ray. Each fluted row must join the previous row before either filament is added. Check that no unused vertices or short normals remain.
 
 ## Regenerate the six original fish
 

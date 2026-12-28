@@ -18,6 +18,8 @@ namespace BelowTheSurface.Ocean
         readonly int[] triangles = BuildIndices();
         readonly Dictionary<Patch,List<Matrix4x4>> batches = new();
         readonly Dictionary<Patch,List<Matrix4x4>> distant = new();
+        readonly Dictionary<Patch,List<Matrix4x4>> middle = new();
+        readonly Dictionary<Patch,Mesh> midModels = new();
         readonly Dictionary<Patch,Mesh> lod = new();
         readonly Plane[] frustum = new Plane[6];
         readonly List<Vector3> footprints = new(192);
@@ -147,6 +149,16 @@ namespace BelowTheSurface.Ocean
             sand.SetTexture("_Brush",strokes);
             var deep = Resources.Load<GameObject>("Abyss/Outer").GetComponentsInChildren<MeshFilter>(true);
             var simplified = Resources.Load<GameObject>("Seafloor/Outer").GetComponentsInChildren<MeshFilter>(true);
+            // Only the newly sculpted garden species have a third mesh.
+            // Look up names once here rather than per plant or per frame.
+            var mid = new Dictionary<string,Mesh>();
+            foreach (string region in new[]{"Seafloor","Shoals","Abyss"})
+            {
+                var library=Resources.Load<GameObject>(region+"/Midwater");
+                if(!library)continue;
+                foreach(var filter in library.GetComponentsInChildren<MeshFilter>(true))
+                    mid[filter.name]=filter.sharedMesh;
+            }
             foreach (var band in book.levels)
             foreach (var table in new[]{band.structures,band.vegetation,band.details,band.landmarks,band.groundCover})
             foreach (var patch in table)
@@ -161,6 +173,11 @@ namespace BelowTheSurface.Ocean
                 if (model.StartsWith("CanopyCrown")) finishes[patch] = wreckRibs;
                 if (model=="Salvage") finishes[patch] = salvage;
                 batches[patch] = new List<Matrix4x4>(128);
+                if(mid.TryGetValue(model+"_Mid",out var mesh) && mesh)
+                {
+                    midModels[patch]=mesh;
+                    middle[patch]=new List<Matrix4x4>(96);
+                }
                 string lodName = patch.mesh.name+"_Far";
                 var far = System.Array.Find(low ? small : patch.abyss ? deep : simplified,m => m.name == lodName);
                 if (!far) continue;
@@ -657,6 +674,7 @@ namespace BelowTheSurface.Ocean
                 (camera.cullingMask&1)!=0 && camera.worldToCameraMatrix.MultiplyPoint3x4(eye).sqrMagnitude<.000001f);
             foreach (var batch in batches.Values) batch.Clear();
             foreach (var batch in distant.Values) batch.Clear();
+            foreach (var batch in middle.Values) batch.Clear();
             var draw = new RenderParams(sand) { camera = camera, shadowCastingMode = ShadowCastingMode.Off };
             var drift = new RenderParams(wisps) { camera = camera, shadowCastingMode = ShadowCastingMode.Off,
                 receiveShadows = false, lightProbeUsage = LightProbeUsage.Off };
@@ -677,6 +695,11 @@ namespace BelowTheSurface.Ocean
             int radius = low ? 2 : Radius;
             float groundRange = low ? 40 : FullRange;
             float detailRange = low ? 8 : high ? 21 : 14;
+            // A narrow photo lens makes the near layer occupy more of the
+            // frame. A normal diver view keeps the cost limited to arm's reach.
+            float closeRange = Mathf.Min(detailRange,(low?3.7f:high?8.4f:5.5f)*
+                Mathf.Clamp(.64f/Mathf.Tan(.5f*camera.fieldOfView*Mathf.Deg2Rad),.94f,2.5f));
+            float closeSq=closeRange*closeRange;
             float wispRange = low ? 19 : high ? 52 : 29;
             wisps.SetFloat("_WispRange",wispRange);
             sand.SetFloat("_LowDetail",low ? 1 : 0);
@@ -791,22 +814,24 @@ namespace BelowTheSurface.Ocean
                                 extent.max.y*size+1)) continue;
                         }
                         if (d > detailRange*detailRange && distant.TryGetValue(kind,out var far)) far.Add(pose);
+                        else if (d > closeSq && middle.TryGetValue(kind,out var mid)) mid.Add(pose);
                         else batches[kind].Add(pose);
                     }
                 }
             }
             draw.matProps = null;
-            Draw(draw,batches,false);
-            Draw(draw,distant,true);
+            Draw(draw,batches,null);
+            Draw(draw,middle,midModels);
+            Draw(draw,distant,lod);
         }
 
-        void Draw(RenderParams draw, Dictionary<Patch,List<Matrix4x4>> groups, bool far)
+        void Draw(RenderParams draw, Dictionary<Patch,List<Matrix4x4>> groups, Dictionary<Patch,Mesh> models)
         {
             foreach (var entry in groups)
             {
                 var group = entry.Value;
                 if (group.Count == 0) continue;
-                Mesh model=far ? lod[entry.Key] : entry.Key.mesh;
+                Mesh model=models==null ? entry.Key.mesh : models[entry.Key];
                 // Only stable scenery is eligible. Animated foliage, landmarks'
                 // drifting lights and the original planting data are untouched.
                 if (!entry.Key.sways) relief.Cull(group,model);

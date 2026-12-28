@@ -27,7 +27,9 @@ namespace BelowTheSurface.Multiplayer
         bool StudyWindow(Transform eye,DivePlot site,int n)
         {
             if(n is <0 or >2 || site.chapel is not {page:>=1 and <=9} c || c.recording)return false;
-            Vector3 spot=LowChapel.Base(site)+c.Target(site.seed,n);
+            Vector3 localSpot=c.Target(site.seed,n);
+            if(c.page==5)localSpot=Quaternion.Euler(0,0,c.ListDegrees)*localSpot;
+            Vector3 spot=LowChapel.Base(site)+localSpot;
             if(!Aimed(eye,spot,3.16f,.942f))return false;
             Vector3 ray=spot-eye.position;
             return !school.Obstructed(eye,ray*.844f);
@@ -53,7 +55,11 @@ namespace BelowTheSurface.Multiplayer
             bool desk=FieldFocus(d,site)==0;
             var delta=eye.position-LowChapel.Base(site);
             if(op==100 && !desk || op is 103 or 104 && !desk && delta.sqrMagnitude>100)return;
-            if(op==106)
+            if(op==106 && n!=0)
+            {
+                if(!ReadOutcome(eye,site,n) || !c.RecordOutcome(n))return;
+            }
+            else if(op==106)
             {
                 if(n!=0 || c.Copied(site.seed) || !ReadRegister(eye,site))return;
                 c.registers|=1<<c.RegisterKey(site.seed);
@@ -72,7 +78,11 @@ namespace BelowTheSurface.Multiplayer
             site.revision++;d.Profile.SaveHarbor();nextHarbor=0;
             Tell(id,op switch
             {
+                106 when n!=0=>c.Entry,
                 106=>c.Mail(site.seed),
+                103 when c.page==2=>"Look for the slip north of the arches. Read the new entry by the mast.",
+                102 or 103 when c.page==5 && c.Balanced=>c.Alcove==1?
+                    "Port alcove   ·   Look behind the left arch.":"Starboard alcove   ·   Look behind the right arch.",
                 103 when c.page==6=>c.wreckFiled?c.ModelReport(site.seed):"Cause filed. Turn a port to reconstruct the drift.",
                 102 when c.page==6 && c.wreckTurns>0=>c.ModelReport(site.seed),
                 103 when c.Passage=>"Cabin open   ·   "+c.PassageHint(site.seed)+"   ·   Follow the lamps",
@@ -90,8 +100,15 @@ namespace BelowTheSurface.Multiplayer
         }
         string ChapelHint((int owner,int index) key,DivePlot site,bool pressed)
         {
-            if(key.owner!=MyBerth || site.chapel is not {page:>0 and <10} c || !CanVisit(local))return null;
+            if(key.owner!=MyBerth || site.chapel is not { } c || !CanVisit(local))return null;
             var eye=local.Motor.View;
+            if(c.RecordKey>0 && ReadOutcome(eye,site,c.RecordKey))
+            {
+                if(c.HasRecord(c.page==5,c.RecordKey))return c.Entry;
+                if(pressed)PlotCommand(key.index,site,106,c.RecordKey);
+                return "["+local.Interaction.InteractKey+"] Read "+(c.page==5?"the founder’s register":"the slip log");
+            }
+            if(c.page is <=0 or >=10)return null;
             if((eye.position-LowChapel.Base(site)).sqrMagnitude>169)return null;
             if(c.Passage && ReadRegister(eye,site))
             {

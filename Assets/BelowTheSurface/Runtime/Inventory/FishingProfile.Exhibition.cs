@@ -57,10 +57,11 @@ namespace BelowTheSurface.Inventory
         };
         internal readonly int Group,First,Clear,Demo,Request;
         internal readonly bool Reverse;
-        internal ExhibitionPlan(SaltLoft log,int key,int arrival)
+        internal ExhibitionPlan(SaltLoft log,int key,int arrival):this(log.TourRequest(key%3),key,arrival){}
+        internal ExhibitionPlan(int request,int key,int arrival)
         {
             Group=key%3;First=key/3%3;Clear=key/9;Demo=arrival%3;Reverse=arrival>=3;
-            Request=log.TourRequest(key%3);
+            Request=request;
         }
         internal int Stop(int index)=>Reverse?2-index:index;
         internal int Item(int stop)=>(First+stop)%3;

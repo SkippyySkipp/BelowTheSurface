@@ -22,8 +22,10 @@ namespace BelowTheSurface.Multiplayer
             Transform lastTable,minuteHand,foundering,looseLoad,surveyPin,otherVessel;
             int crossing;
             Light registerLamp;
-            internal void CrossedDecks(DivePlot site,float range)
+            internal void CrossedDecks(DivePlot site,float range,float clock)
             {
+                WeightFloor(site,range);
+                ShowSlip(site,range,clock);
                 // Collision and render roots agree in headless and hosted play.
                 // Both ends of each passage stay open, even while solving a case.
                 var file=site.chapel;
@@ -204,7 +206,9 @@ namespace BelowTheSurface.Multiplayer
                 }
                 fulcrum=NewPart("Inclination",nave,Vector3.zero);
                 transept=NewPart("Transept",nave,Vector3.forward*2.11f);
-                for(int j=0;j<(page==1?0:page==9?3:2);j++)
+                // The rocker has paired aisles. A central nave would put a
+                // column in front of each register.
+                for(int j=0;j<(page==1 || page==5?0:page==9?3:2);j++)
                 {
                     var arch=Relic("VesperArch",transept,new Vector3(.031f*j,-.345f,j*1.75f),1);
                     if(page==9)Mirage(arch);
@@ -343,7 +347,7 @@ namespace BelowTheSurface.Multiplayer
                 }
                 bool haze=c.Haze(ms);
                 if(caseID==6)PlayReconstruction(c,p.seed,ms);
-                if(caseID==5)fulcrum.localRotation=Quaternion.Slerp(fulcrum.localRotation,Quaternion.Euler(0,0,1.818f*(c.load-c.Weight)),Time.deltaTime*3);
+                if(caseID==5 && balance)fulcrum.localRotation=balance.localRotation;
                 if(caseID==9)
                 {
                     if(haze && puff!=c.silt){puff=c.silt;dust.Emit(74);}
@@ -398,7 +402,15 @@ namespace BelowTheSurface.Multiplayer
                     }
                     if(caseID==5)apparitions[i].gameObject.SetActive(!on);
                     if(caseID==2 && i==0)apparitions[i].localRotation=Quaternion.Euler(0,0,c.Lost(p.seed)==0?-44:0);
-                    if(caseID==7 && i==c.Address(p.seed))on=false;
+                    if(caseID==7)
+                    {
+                        // Independently of hue, the absorbed sample sinks into
+                        // the recess. The others tip out and face the observer.
+                        float angle=!on?0:i==c.Address(p.seed)?-52:32;
+                        shutters[i].localRotation=Quaternion.RotateTowards(shutters[i].localRotation,
+                            Quaternion.Euler(0,angle,0),Time.deltaTime*106);
+                        if(i==c.Address(p.seed))on=false;
+                    }
                     var lamp=sconces[i];
                     lamp.color=on?new Color(.247f,.965f,1):new Color(1,.573f,.227f);
                     lamp.intensity=distance>22*22?0:on?2.121f:.531f;

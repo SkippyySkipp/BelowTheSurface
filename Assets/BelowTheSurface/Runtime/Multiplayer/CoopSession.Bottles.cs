@@ -38,6 +38,7 @@ namespace BelowTheSurface.Multiplayer
             if(course.Returning || (eye.position-plot.Pivot).sqrMagnitude>32*32)
                 return "South post   ·   "+SignalBearing(eye,plot.Post);
             if(!course.Ready)return "Photograph 3 stamps   ·   "+course.count+" / 3   ·   Bow or stern";
+            if(course.Handling)return course.CargoHint+"   ·   "+SignalBearing(eye,course.Goal(plot,FulmarLine.Clock));
             if(course.step==3)return (course.floating?"Lift bag":"Letter")+"   ·   "+BottleRoute.Marks[course.Target];
             return $"Trace {course.step+1} / 3   ·   K   /   Bottles   /   Photo";
         }
@@ -46,7 +47,7 @@ namespace BelowTheSurface.Multiplayer
         {
             if(!run.Plays(site) || !site.Station || !site.Landed || run.Returning)return -1;
             var eye=d.Motor.View;
-            if(run.step==3)return Aimed(eye,run.Goal(site,FulmarLine.Clock),2.48f,.944f)?6:-1;
+            if(run.step==3)return Aimed(eye,run.Goal(site,FulmarLine.Clock),run.Handling?2.93f:2.48f,.944f)?6:-1;
             for(int i=0;i<6;i++)
             {
                 if(!run.Ready && BottleRoute.Digit(run.route,3)==i)continue;
@@ -59,8 +60,9 @@ namespace BelowTheSurface.Multiplayer
         void BottleOrder(int id,Peer p,DivePlot plot,CoopInput request)
         {
             var d=p.Diver;
-            var run=d.Profile.Harbor.Course;
             int op=request.slot,option=request.specimen;
+            if(op==27){LawOrder(id,p,plot,request);return;}
+            var run=d.Profile.Harbor.Course;
             if(!CanVisit(d) || run.revision!=request.quotePlayers || !plot.Station || !plot.Landed ||
                 !peers.TryGetValue(request.rescueTarget,out var owner))return;
             string message;
@@ -75,13 +77,13 @@ namespace BelowTheSurface.Multiplayer
                     _=>option
                 };
                 if(recipe<=0 && op!=22 || !run.Begin(plot,recipe,option,Now))return;
-                message=run.drafting?"Letter placed. Record three other stamps.":"Course ready. Check your prints in K / Bottles.";
+                message=run.drafting?"Letter placed. Record three other stamps.":BottleRoute.TaskName(recipe)+"   ·   Check your prints in K / Bottles.";
             }
             else if(!run.Plays(plot))return;
             else if(op==26)
             {
                 if(FieldFocus(d,plot)!=0 || run.drafting && id!=request.rescueTarget || !run.Finish(plot,Now))return;
-                message="Bottle delivered. Recipe "+run.previous+"   ·   Replay or change the cargo in K.";
+                message=BottleRoute.TaskName(run.previous)+" delivered. Recipe "+run.previous+"   ·   Remixes in K / Bottles.";
             }
             else
             {
@@ -93,9 +95,16 @@ namespace BelowTheSurface.Multiplayer
                 {
                     message=run.Ready?"Prove your route. Start again at the first print.":"Print "+run.count+" / 3 taken.";
                 }
-                else if(op==25 && run.Visit(focus==6?run.Target:focus,FulmarLine.Clock))
-                    message=run.Returning?"Letter recovered. Return to the post.":run.step==3?"Find the letter   ·   "+BottleRoute.Marks[run.Target]:
-                        "Stamp recorded. Find print "+(run.step+1)+".";
+                else if(op==25)
+                {
+                    if(run.Handling)
+                    {
+                        if(focus!=6 || !run.GuideCargo(plot,d.Motor.View.position,d.Motor.Velocity.magnitude,FulmarLine.Clock))return;
+                    }
+                    else if(!run.Visit(focus==6?run.Target:focus,FulmarLine.Clock))return;
+                    message=run.Returning?"Return to the south post.":run.Handling?run.CargoHint:
+                        run.step==3?"Find the letter   ·   "+BottleRoute.Marks[run.Target]:"Stamp recorded. Find print "+(run.step+1)+".";
+                }
                 else return;
                 if(d==local)d.Interaction.PlayDiveAction(false);
             }
@@ -106,7 +115,7 @@ namespace BelowTheSurface.Multiplayer
         string BottlePrompt((int owner,int index) key,DivePlot plot,bool pressed)
         {
             var run=OwnBerth?.book?.bottle;
-            if(run==null || !run.Plays(plot) || !plot.Station || !plot.Landed)return null;
+            if(run==null || !run.Plays(plot) || !plot.Station || !plot.Landed)return LawPrompt(key,plot,pressed);
             string button=$"[{local.Interaction.InteractKey}] ";
             if(run.Returning && FieldFocus(local,plot)==0)
             {
@@ -117,8 +126,14 @@ namespace BelowTheSurface.Multiplayer
             if(n<0)return null;
             if(n==6)
             {
+                if(run.Handling)
+                {
+                    long ms=FulmarLine.Clock;
+                    if(run.Transit(ms)<.98f)return run.Escort?"Let the school swim ahead":"Follow the case up";
+                    if(!run.CanGuide(plot,local.Motor.View.position,local.Motor.Velocity.magnitude,ms))return run.Approach;
+                }
                 if(pressed)PlotCommand(key.index,plot,25,6,key.owner);
-                return button+"Recover letter";
+                return button+(run.Handling?run.CargoHint:"Recover letter");
             }
             if(run.Ready && n!=run.Target)return "Another shape   ·   Check your print";
             if(!run.Ready)
@@ -202,6 +217,103 @@ namespace BelowTheSurface.Multiplayer
 
         sealed partial class CoveView
         {
+            Transform cargoGroup,cargoBody,cargoBag,cargoRing,kelpLane;
+            Transform[] cargoFish;
+            int rescueSpecies,kelpBank;
+            void ShowKelpLane(DivePlot plot,BottleRoute run)
+            {
+                if(kelpLane && kelpBank!=run.Bank)
+                {
+                    RemoveWatchPart(kelpLane);
+                    kelpLane=null;
+                }
+                if(!kelpLane)
+                {
+                    kelpBank=run.Bank;
+                    kelpLane=NewPart("Sheltered passage",root,Vector3.zero);
+                    kelpLane.position=plot.bed;
+                    for(int j=0;j<9;j++)
+                    {
+                        // Alternate clumps and windows. The centre and both
+                        // approaches stay open even on a badly listing packet.
+                        bool outside=j%3==2;
+                        float x=outside?8.92f:6.04f;
+                        float z=(j/3-1)*3.49f+(j%3==0?-.87f:j%3==1?.77f:1.16f);
+                        var basePoint=plot.bed+new Vector3(kelpBank*x,0,z);
+                        basePoint.y=Seafloor.Height(basePoint)-.039f;
+                        var frond=FoundryPart("CormorantKelp",kelpLane,Vector3.zero);
+                        frond.position=basePoint;
+                        float height=(plot.bed.y-basePoint.y+2.45f+.7f*Mathf.Cos(13.7f*j))*.59f;
+                        frond.localScale=new Vector3(.82f,height,.87f);
+                        frond.localRotation=Quaternion.Euler(0,129*j,0);
+                        TintStudy(frond,37);
+                    }
+                }
+                kelpLane.gameObject.SetActive(true);
+            }
+            void ShowRecovery(DivePlot plot,BottleRoute run,float time)
+            {
+                int fishId=run.Species;
+                if(run.Kelp)ShowKelpLane(plot,run);
+                else if(kelpLane)kelpLane.gameObject.SetActive(false);
+                if(cargoGroup && rescueSpecies!=fishId)
+                {
+                    RemoveWatchPart(cargoGroup);
+                    cargoGroup=cargoBody=cargoBag=null;cargoFish=null;
+                }
+                if(!cargoGroup)
+                {
+                    cargoGroup=NewPart("Packet rescue",root,Vector3.zero);
+                    cargoRing=FoundryPart("ChorusRipple",cargoGroup,Vector3.zero);
+                    TintStudy(cargoRing,40);
+                    rescueSpecies=fishId;
+                    if(run.Escort)
+                    {
+                        cargoFish=new Transform[3];
+                        for(int j=0;j<3;j++)
+                        {
+                            var fish=cargoFish[j]=PelagicBody.Create(fishId,cargoGroup).transform;
+                            fish.localScale=Vector3.one*FishSchool.ModelScale(j==0?.53f:.32f);
+                        }
+                    }
+                    else
+                    {
+                        cargoBody=FoundryPart("PuffinCase",cargoGroup,Vector3.down*.18f);
+                        cargoBag=FoundryPart("FlaskLift",cargoGroup,Vector3.up*.72f);
+                    }
+                }
+                long now=FulmarLine.Clock;
+                cargoGroup.gameObject.SetActive(true);
+                cargoGroup.SetPositionAndRotation(run.Goal(plot,now),run.Kelp?Quaternion.identity:plot.Angle);
+                if(!run.Escort)
+                {
+                    cargoBag.gameObject.SetActive(run.stop>1);
+                    cargoBag.localScale=Vector3.one*Mathf.Lerp(.36f,1,run.stop==2?run.Transit(now):1);
+                    cargoBody.localRotation=Quaternion.Euler(0,180,4*Mathf.Sin(time)*run.Direction);
+                }
+                else for(int j=0;j<3;j++)
+                {
+                    var fish=cargoFish[j];
+                    float side=j==1?-1:j==2?1:0;
+                    fish.localPosition=new Vector3(.45f*side,.11f*Mathf.Sin(time*2.41f+j),-.24f*Mathf.Abs(side)*run.Direction);
+                    float facing=run.Direction<0?180:0;
+                    float pitch=0;
+                    if(run.Kelp)
+                    {
+                        float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.73f,1,run.Transit(now)));
+                        if(run.SeaRule==3 && run.stop==2)facing+=180*turn;
+                        if(run.SeaRule==3 && run.stop==3)facing+=180*(1-turn);
+                        pitch=run.Guard.y*26*turn;
+                    }
+                    fish.localRotation=Quaternion.Euler(pitch,facing+Mathf.Sin(time*2.1f+j)*14,side*9);
+                }
+                // The ring indicates the side from which to engage the line or lead the fish.
+                var approach=run.Kelp?run.Guard:run.Escort?Vector3.forward*run.Direction:run.stop==1?Vector3.up:
+                    run.stop==2?Vector3.right*run.Direction:Vector3.down;
+                cargoRing.localPosition=approach*((run.Kelp?1.16f:.72f)+.057f*Mathf.Sin(2*time));
+                cargoRing.localRotation=Quaternion.FromToRotation(Vector3.up,approach);
+                cargoRing.localScale=Vector3.one*(run.Escort?.51f:.34f);
+            }
             Transform message,lift;
             Material bottleGlass;
             bool signs;
@@ -218,6 +330,13 @@ namespace BelowTheSurface.Multiplayer
                     }
                     signs=true;
                 }
+                if(present && run is {Handling:true} && run.Plays(plot))
+                {
+                    if(message)message.gameObject.SetActive(false);
+                    ShowRecovery(plot,run,now);return;
+                }
+                if(cargoGroup)cargoGroup.gameObject.SetActive(false);
+                if(kelpLane)kelpLane.gameObject.SetActive(false);
                 if(!present || run==null || !run.Plays(plot) || run.Returning || !run.drafting && run.step<3)
                 {
                     if(message)message.gameObject.SetActive(false);

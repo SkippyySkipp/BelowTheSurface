@@ -96,6 +96,7 @@ namespace BelowTheSurface.Multiplayer
                 mode=page;
                 table=NewPart("Switchboard",space,Vector3.zero);
                 if(page==7){BuildHatch(camera);return;}
+                if(page==2){BuildHaunting(camera);return;}
                 FoundryPart("RedstartBoard",table,Vector3.zero);
                 for(int x=0;x<5;x++)
                 for(int y=0;y<3;y++)
@@ -239,6 +240,7 @@ namespace BelowTheSurface.Multiplayer
             internal string Update(SignalTable game,int seat,Camera cam)
             {
                 if(mode==7)return ShowHatch(game);
+                if(mode==2)return ShowHaunting(game,seat);
                 float time=Time.unscaledTime;
                 if(at!=game.version)
                 {
@@ -353,6 +355,10 @@ namespace BelowTheSurface.Multiplayer
             theatreView=null;
             view?.ReleaseWater();
             hatchBar?.RemoveFromHierarchy();hatchBar=null;
+            if(view?.mode==2 && school && ledgerOpen && OwnBerth is Berth visitor && visitor.dock==observedPlot &&
+                berths.TryGetValue(visitor.dock,out var stage) && stage.theatre is {mode:2} show &&
+                show.start==view.opened && !show.End && (show.hauntVotes&1<<visitor.seat)!=0)
+                Order(119,6,2,show.version);
             if(view?.mode!=7 || !school || !ledgerOpen || OwnBerth is not Berth b || b.dock!=observedPlot ||
                 !berths.TryGetValue(b.dock,out var home) || home.theatre is not SignalTable t ||
                 t.mode!=7 || t.start!=view.opened || !t.Sitting(b.seat))return;
@@ -379,13 +385,19 @@ namespace BelowTheSurface.Multiplayer
             var view=theatreView;
             if(!ledgerOpen || view==null || OwnBerth is not Berth b || Race || !AtHomePier(b,local.Body.position) ||
                 b.dock!=observedPlot || !berths.TryGetValue(b.dock,out var home) || home.theatre is not SignalTable t ||
-                view.mode!=t.mode || t.mode==7 && t.start!=view.opened ||
+                view.mode!=t.mode || t.mode is 2 or 7 && t.start!=view.opened ||
                 !t.Sitting(b.seat)){CloseStudy();return;}
             int seat=b.seat;
             var kb=Application.isFocused?Keyboard.current:null;
             bool space=kb?.spaceKey.wasPressedThisFrame==true;
             int n=kb?.digit1Key.wasPressedThisFrame==true?0:kb?.digit2Key.wasPressedThisFrame==true?1:kb?.digit3Key.wasPressedThisFrame==true?2:-1;
             if(t.mode==0)n=view.WreckKey(t,seat,kb,n);
+            if(t.mode==2)
+            {
+                if(space)n=3;
+                if(kb?.nKey.wasPressedThisFrame==true)n=(t.hauntVotes&1<<seat)==0?4:6;
+                if(kb?.eKey.wasPressedThisFrame==true)n=5;
+            }
             if(t.mode==7)
             {
                 if(kb?.xKey.wasPressedThisFrame==true){CloseStudy();return;}
@@ -413,6 +425,11 @@ namespace BelowTheSurface.Multiplayer
             }
             ledger.Q<Label>("inhabitant").text=view.Update(t,seat,researchLens);
             bool waiting=t.mode is 0 or 1 or 2 or 5 && t.turn!=seat;
+            if(t.mode==2)
+            {
+                benchHelp.text=TableView.HauntHelp(t,seat);
+                return;
+            }
             if(t.mode==7)
             {
                 hatchBar.SetEnabled(!t.End);

@@ -1,6 +1,41 @@
 # Uncharted Depths playtest
 
-## New in this playtest
+## The ferry, lodge and new routes
+
+Use the same revision on both machines. A new local co-op slot is a good starting point. The longer routes below assume permits, discoveries or an existing catch. Keep a copy of an older save for migration checks.
+
+### Try these together
+
+1. **The rear lagoon.** At the lodge, put a fish indoors. Open **K → Collection → Studies → In your lodge → Moonlight**. Walk around the actual tank. Use **[** to change the light, **]** to shift the shelter and **Backslash** for a single or double shelter. Return to Studies to save the layout or finish the preview. The lighting preview is local. Leaving restores the tank lights. The separate five-fish study still uses its own controls.
+2. **A newspaper delivery.** Print an issue in the loft and start the next voyage. Look to the left of the pier. Inspect the courier twice, then see what changes with another lead. The visitor should see their own delivery.
+3. **Three piers.** Finish a loft display and its indoor tour. Step onto the dock and open **Decor → Loft → Outdoor tour**. Choose **Radio helm** for one pier or **Three piers** for a circuit. Use **W** to advance, **A / D** to steer, **B** to brake or **Q** to call a tow. Press **E** to demonstrate each piece. A visitor may request a **Q** or **R** follow-up. At each debrief choose **E** to keep the layout, **Q** to clear the view or **R** to show the missed exhibit first. After the last pier, confirm with **E**, then use **S** or a tow to return to the gold ring. Only the return files the notes. **K** recalls an unfinished tour without a reward. Look for the replicas on the next trip. Three from one audience light that pier.
+4. **Practical hauntings.** Use the lodge Signal room. Set three rigs using **1** for mirror, **2** for shutter or **3** for bell. Choose **Practical hauntings → View**. Name each effect with **1–3**. Solo players can use **Space** when the inspector looks away. Everyone seated must opt in with **N** before a rare fourth diver can appear. Check the right wing during the third reveal and use **E** only if you saw the extra diver.
+5. **Gull Cut.** Complete the first ferry rescue. In Ship’s Teeth choose **Track ferry**. Ring a landing bell, pick a passenger or cargo, and follow Oystercatcher by boat or swimming. The crossing takes 16 seconds. She waits at the other end for your signature. Read the manifest and choose the matching seal. Try the reverse trip. The pilot keeps twelve seals, independent of the shared atlas.
+
+### Follow the clues below the surface
+
+At a landed Plover station, open the Low Chapel casebook. At the tide pool, read the left pool, decide whether to change the flow, take another reading and record a prediction. Look beyond the chapel for the broken skiff. Check the sail and calf, then aim at the open book by the lamp and interact. Revisit the slip on a later case. The three outcomes have separate records.
+
+For the weight case, lift **one and two** and return **three**. Swim down the open aisle and read the register. Reset, lift **three** and return **two and one** to find the other book. The floor and collision tilt together. Reset is always available. For the color case, use the shutter angles and count the ribs. Check the answer with reduced effects.
+
+### A longer voyage
+
+- In **K → Shipwright → Voyages** choose a law. At a permit site investigate the ring by the south post. Use the instrument and observe the school. Look for three observations under each law. Restore normal water from Voyages.
+- With a law active, anchor over at least 18 m of open water and choose **Shipwright → Survey → Field cast**. Read the three depths, recover the raft and return to within 6 m of the buoy. Compare the predictions with the school’s bearing. Set the timing and send the capsule. Interact after 18 seconds. On a miss, approach the capsule and choose **Recast**. There are 27 crossings. A standard transect remains available.
+- From a landed wreck, open **K → Uncharted Waters → Bottles**. Solve a course and keep it. Compare a lift with a school escort, then try **Kelp crossing** on the escort. Follow the ring and hover facing the school. A favorite keeps its original law through later changes.
+- In the sailing draft, choose the fitting between legs. Steer with **A / D**. Use **Shift** for the motor when available, **F** at the gate and **R** to retry. The rule cards change what counts as a clean crossing. Follow the on-screen prompt for rescue or return.
+- At Kestrel listen for the cable and exposed wind on both ladders. Compare the sheltered cabin, outside platform and water. This is environmental sound. The Story still uses captions where the actors’ takes are pending.
+
+### Replay the expansion trials
+
+From the title, choose **Expansions → Try voyage** or board a lodge trial through **Signal room → Expansions**. The three-stop trial ends with ordinary **Replay** on **1** and a destination challenge on **2**, **3** or **4**. Each of the ten trials offers three challenges. A screening can also be replayed when a reel exists. Trial progress resets on replay.
+
+In a full test campaign, finish six stops and choose **Route chart**. Pick a destination and one of three local requests. When a contact is available, choose whether to invite help. Fulfill the request and finish the route to seal it. Each campaign tracks nine requests separately. Repeating a request does not add another stamp. Full campaigns require the existing ownership check. No store or license is enabled by this playtest.
+
+- **The Walking Harbor.** Before the first stride use **Council → Leg crew**. Fit Stilt, Low or Broad and invite a passenger. Fold at zero degrees on the marked span. Read the passenger’s second test on the Details row. The captain can offer a workshop at the gate. Try a different passenger next time and compare the crossing and stalls.
+- **The City at Two Tides.** Keep one history, then open **Timelines** at the proposal or after stop six. Inspect Earlier, select **Fork → Change target → Start fork**, or choose **Rejoin latest**. Review the prompt before replacing a branch. Deliver the resident’s requested keepsake on the indicated side and follow **Find**. The host’s decision changes the bridge and the route through the district. Visitors can propose a change. Check the other saved branch after reopening the campaign.
+
+## Earlier playtest routes
 
 Use the same build on both machines. Let the host start a new cooperative slot, invite the other player, then try the following together.
 

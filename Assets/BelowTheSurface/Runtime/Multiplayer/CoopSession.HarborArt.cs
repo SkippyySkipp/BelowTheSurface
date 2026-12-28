@@ -27,6 +27,7 @@ namespace BelowTheSurface.Multiplayer
             public Windwatch weather;
             public PierSwallow bird;
             public Drifter shelter;
+            public MoonTank night;
             public RectTransform deskSign,collection,ownerSign;
             public UnityEngine.UI.Text ownerName;
             public Transform leftGate,rightGate,bridge;
@@ -426,6 +427,7 @@ namespace BelowTheSurface.Multiplayer
                 a.shelter=new Drifter(a.root,a.plan,h.pet);
             }
             if(a.layout==key)return;
+            if(a.night!=null)EndMoonTank();
             a.layout=key;
             if(a.props){a.props.gameObject.SetActive(false);Destroy(a.props.gameObject);}
             a.props=NewPart("Collection",a.root,Vector3.zero);
@@ -539,6 +541,7 @@ namespace BelowTheSurface.Multiplayer
                 var f=a.fish[i];
                 int j=f.lane;
                 if(f.tank<0){GardenSwim(a.plan,f.model,f.tail,t,j);continue;}
+                if(a.night!=null && a.night.Swim(i,t))continue;
                 var tank=a.plan.tanks[f.tank];
                 // Fish in the same horizontal lane keep their spacing through the
                 // turns. Adjacent lanes swim at different rates and offsets.
@@ -595,10 +598,10 @@ namespace BelowTheSurface.Multiplayer
                     float score=(delta-eye.forward*along).sqrMagnitude/(radius*radius);
                     if(score>=best)continue;
                     best=score;
-                    label=f.label;
+                    label=f.label+(island.night?.Activity(f.model)??"");
                 }
             }
-            return label;
+            return label??moonTank?.Hint(eye);
         }
 
         static readonly int RoomLight=Shader.PropertyToID("_BTS_LodgeOrigin");
@@ -608,6 +611,7 @@ namespace BelowTheSurface.Multiplayer
         {
             float time=OceanRenderer.Active.WaveTime;
             bool visible=ViewingHarbor;
+            if(moonTank!=null)UpdateMoonTank(visible);
             if(!server)
             {
                 DisplayMoorings();

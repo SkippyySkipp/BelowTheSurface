@@ -1,4 +1,5 @@
 using BelowTheSurface.Inventory;
+using BelowTheSurface.Ocean;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -15,6 +16,7 @@ namespace BelowTheSurface.Multiplayer
             readonly Transform[] replicas=new Transform[3],screens=new Transform[3],visitors=new Transform[2];
             readonly Transform[] pennants=new Transform[3];
             readonly LineRenderer[] slips=new LineRenderer[2],wake=new LineRenderer[2];
+            readonly Transform[] landings=new Transform[2];
             readonly Light lamp;
             readonly Material water,gold,blue;
             readonly LineRenderer timer;
@@ -27,6 +29,7 @@ namespace BelowTheSurface.Multiplayer
             internal int Key{get;private set;}
             internal int Arrival=>demo+(crossing?.Side??0)*3;
             internal bool Finished=>phase==3;
+            internal Transform Vessel=>deck;
             internal string Caption,Help;
 
             static Transform Part(string id,Transform parent,Vector3 p,float scale=1)
@@ -49,25 +52,28 @@ namespace BelowTheSurface.Multiplayer
             {
                 room=space;lens=camera;log=loft;Key=Mathf.Clamp(draft,0,26);
                 demo=Mathf.Clamp(log.tourArrival,0,5)%3;
-                lens.farClipPlane=85;
-                lens.backgroundColor=new Color(.23f,.497f,.62f);
                 deck=NewPart("Traveling exhibition",room,Vector3.zero);
                 Part("StillwaterPontoon",deck,Vector3.zero).localScale=new Vector3(1.32f,1,.714f);
-                var sea=GameObject.CreatePrimitive(PrimitiveType.Quad);
-                sea.GetComponent<Collider>().enabled=false;
-                sea.transform.SetParent(room,false);
-                sea.transform.localPosition=new Vector3(0,-.663f,-6);
-                sea.transform.localRotation=Quaternion.Euler(90,0,0);
-                sea.transform.localScale=new Vector3(96,96,1);
-                water=new Material(Resources.Load<Shader>("Haven/SlackWater"));
-                sea.GetComponent<MeshRenderer>().sharedMaterial=water;
+                if(lens)
+                {
+                    lens.farClipPlane=85;
+                    lens.backgroundColor=new Color(.23f,.497f,.62f);
+                    var sea=GameObject.CreatePrimitive(PrimitiveType.Quad);
+                    sea.GetComponent<Collider>().enabled=false;
+                    sea.transform.SetParent(room,false);
+                    sea.transform.localPosition=new Vector3(0,-.663f,-6);
+                    sea.transform.localRotation=Quaternion.Euler(90,0,0);
+                    sea.transform.localScale=new Vector3(96,96,1);
+                    water=new Material(Resources.Load<Shader>("Haven/SlackWater"));
+                    sea.GetComponent<MeshRenderer>().sharedMaterial=water;
+                }
                 gold=ThreadColor(new Color(1,.685f,.199f,1.61f));
                 blue=ThreadColor(new Color(.253f,.966f,1,1.34f));
                 timer=FineLine(deck,gold,.041f,49);
                 for(int i=0;i<2;i++)
                 {
                     float x=i==0?-3.6f:3.6f;
-                    var pier=NewPart("Visitor landing",room,new Vector3(x,0,6.98f));
+                    var pier=landings[i]=NewPart("Visitor landing",room,new Vector3(x,0,6.98f));
                     Part("StillwaterPontoon",pier,Vector3.zero);
                     Part("StillwaterSail",pier,Vector3.forward*.82f);
                     Part("GuillemotBench",pier,Vector3.forward*1.33f,.74f);
@@ -77,6 +83,7 @@ namespace BelowTheSurface.Multiplayer
                     var body=visitors[i]=NewPart("Visitor",deck,Vector3.zero);
                     Part("StillwaterKeeper",body,Vector3.zero);
                     Part("StillwaterHelmet",body,Vector3.up*1.47f);
+                    if(!lens)continue;
                     var island=Part("WayfarerIsland",room,new Vector3(i==0?-17:17,-.94f,8));
                     island.localScale=new Vector3(9,12,8);
                     if(i==0)Haven("OldLight",room,new Vector3(-17,.18f,8),.64f);
@@ -95,7 +102,7 @@ namespace BelowTheSurface.Multiplayer
                 lamp.color=new Color(1,.78f,.5f);lamp.intensity=3.43f;lamp.range=3.25f;
                 Design();
             }
-            internal void Dispose(){Destroy(water);Destroy(gold);Destroy(blue);}
+            internal void Dispose(){if(water)Destroy(water);Destroy(gold);Destroy(blue);}
             void Design()
             {
                 crossing=null;phase=stop=review=0;watch=delta=0;
@@ -187,14 +194,36 @@ namespace BelowTheSurface.Multiplayer
                 }
                 int active=phase==3?review:phase==2?plan.Stop(stop):plan.Clear;
                 float focus=(active-1)*2.21f;
+                float dwell=phase==2?Mathf.Clamp01((watch-WalkTime(stop))/plan.Seconds(active)):1;
+                Cases(active,aboard,dwell);
+                Vector3 eye,look;
+                if(sailing)
+                {
+                    eye=room.TransformPoint(new Vector3(0,18,-19+9*t));
+                    look=room.TransformPoint(new Vector3(0,0,-8+8*t));
+                    lens.fieldOfView=68;
+                }
+                else
+                {
+                    eye=deck.TransformPoint(close?new Vector3(focus+.56f,1.69f,-3.17f):new Vector3(.61f,3.71f,-6.02f));
+                    look=deck.TransformPoint(new Vector3(close?focus:0,close?.972f:.626f,-.193f));
+                    lens.fieldOfView=close?45:36;
+                }
+                lens.transform.position=eye;lens.transform.LookAt(look);
+                Text(active,dwell);
+            }
+            void Cases(int active,bool aboard,float dwell,QuayTour tour=null)
+            {
+                float focus=(active-1)*2.21f;
                 for(int i=0;i<3;i++)
                 {
-                    bool show=i==demo && (!aboard || plan.Item(active)==i);
+                    bool show=tour!=null && aboard?tour.Lit && tour.Showing==i:i==demo && (!aboard || plan.Item(active)==i);
                     replicas[i].localPosition=rests[i]+Vector3.up*(show && i==1?.055f*(1+Mathf.Sin(clock*4)):0);
                     replicas[i].localRotation=Quaternion.Euler(0,(i==1?-107:180)+(show?31*Mathf.Sin(clock*1.65f):0),0);
+                    if(show && tour!=null && tour.Requested && tour.Gift)
+                        replicas[i].localRotation*=Quaternion.Euler(i==2?12*Mathf.Sin(clock*2):0,0,i==1?23*Mathf.Sin(clock*4):0);
                 }
                 lamp.transform.localPosition=new Vector3(focus,2.31f,-1.06f);
-                float dwell=phase==2?Mathf.Clamp01((watch-WalkTime(stop))/plan.Seconds(active)):1;
                 Arc(timer,new Vector3(focus,.026f,-.39f),.747f,dwell);
                 for(int i=0;i<2;i++)
                 {
@@ -208,26 +237,66 @@ namespace BelowTheSurface.Multiplayer
                     guest.localPosition=new Vector3(Mathf.Lerp(from,focus,walk)+(i==0?-.519f:.519f),
                         walk<1?.038f*Mathf.Abs(Mathf.Sin(clock*9)):0,1.17f+.174f*i);
                     guest.localRotation=Quaternion.Euler(0,Mathf.Lerp(from>focus?90:-90,i==0?-19:19,walk),0);
+                    if(tour==null)continue;
+                    // Approach from the pontoon beside this rail. The starboard
+                    // group walks around the last case before joining the aisle.
+                    float side=tour.leg==1?-1:1;
+                    float aisle=1.18f+.16f*i;
+                    float shift=i==0?-.449f:.449f;
+                    bool leaving=tour.stage==4;
+                    if(stop==0 || leaving)
+                    {
+                        float progress=leaving?1-Mathf.Clamp01((tour.clock-.12f*i)/3.24f):
+                            Mathf.Clamp01((watch-.12f*i)/tour.Walk);
+                        var edge=new Vector3(2.29f+shift,0,side*3.14f);
+                        var corner=new Vector3(2.875f+shift,0,aisle);
+                        var rail=new Vector3(focus+shift,0,aisle);
+                        float join=side==1?.29f:.47f;
+                        guest.localPosition=progress<join?Vector3.Lerp(edge,corner,progress/join):
+                            Vector3.Lerp(corner,rail,Mathf.InverseLerp(join,1,progress));
+                        if(progress<1)guest.localRotation=Quaternion.Euler(0,(progress<join?
+                            (side==1?0:180):90)+(leaving?180:0),0);
+                        if(progress>0 && progress<1)guest.localPosition+=Vector3.up*(.054f*Mathf.Abs(Mathf.Sin(clock*9+i)));
+                    }
+                    if(leaving || !tour.Lit || tour.Watch<0)continue;
+                    float engage=Mathf.SmoothStep(0,1,tour.Watch*2);
+                    float nod=.5f+.5f*Mathf.Sin(4*clock+i);
+                    if(plan.Group==0)guest.localPosition+=Vector3.up*(engage*.116f*nod);
+                    else if(plan.Group==1)guest.localRotation*=Quaternion.Euler(-engage*(7+nod*12),0,0);
+                    else guest.localPosition+=Vector3.back*engage*(.12f+nod*.27f);
                 }
-                Vector3 eye,look;
-                if(sailing)
+            }
+            // The full launch reuses the room's cases and figures, but its hull,
+            // visitor pontoons and slip lights float in the actual harbor.
+            internal void AtSea(QuayTour route,Vector3 centre,float time)
+            {
+                if(route.journey && route.layout!=Key){Key=route.layout;Design();}
+                plan=route.Plan;stop=route.stop;clock=time;watch=route.clock;
+                bool watching=route.stage is 1 or 4;
+                float wave=WaterHeightSampler.Sample(centre).height;
+                centre.y=wave+.663f;
+                float blend=1-Mathf.Exp(-17*Time.deltaTime);
+                deck.position=(centre-deck.position).sqrMagnitude>16?centre:Vector3.Lerp(deck.position,centre,blend);
+                deck.localRotation=Quaternion.Euler(.9f*Mathf.Sin(time),-90+route.lateral*3,1.42f*Mathf.Sin(time*.71f));
+                for(int i=0;i<2;i++)
                 {
-                    eye=new Vector3(0,18,-19+9*t);
-                    look=new Vector3(0,0,-8+8*t);
-                    lens.fieldOfView=68;
+                    var at=landings[i].position;
+                    at.y=WaterHeightSampler.Sample(at).height+.663f;
+                    landings[i].position=at;
+                    landings[i].gameObject.SetActive(!route.journey);
+                    slips[i].gameObject.SetActive(!route.journey && route.stage==0);
+                    Vector3 p=room.TransformPoint(new Vector3(i==0?-3.6f:3.6f,0,0));
+                    slips[i].transform.localPosition=Vector3.up*(WaterHeightSampler.Sample(p).height+.714f-room.position.y);
+                    bool runs=Mathf.Abs(route.speed)>.46f;
+                    wake[i].gameObject.SetActive(runs);
+                    if(runs)for(int j=0;j<14;j++)
+                        wake[i].SetPosition(j,new Vector3((route.speed<0?1:-1)*(3.83f+j*.35f),
+                            -.594f+.028f*Mathf.Cos(2*j+clock*4),(i==0?-1:1)*(1.33f+j*.143f)));
                 }
-                else
-                {
-                    eye=deck.TransformPoint(close?new Vector3(focus+.56f,1.69f,-3.17f):new Vector3(.61f,3.71f,-6.02f));
-                    look=deck.TransformPoint(new Vector3(close?focus:0,close?.972f:.626f,-.193f));
-                    lens.fieldOfView=close?45:36;
-                }
-                if(sailing)
-                {
-                    eye=room.TransformPoint(eye);look=room.TransformPoint(look);
-                }
-                lens.transform.position=eye;lens.transform.LookAt(look);
-                Text(active,dwell);
+                int active=watching?route.Active:plan.Clear;
+                Cases(active,watching,watching?Mathf.Clamp01(route.Watch/route.Dwell(active)):1,route.journey?route:null);
+                lamp.intensity=watching && route.Lit?(route.Showing==0?7.43f+1.64f*Mathf.Sin(time*5):6.2f):3.43f;
+                lamp.color=watching && route.Cue?new Color(.21f,1,.95f):new Color(1,.78f,.5f);
             }
             void Text(int active,float dwell)
             {

@@ -160,11 +160,10 @@ namespace BelowTheSurface.Multiplayer
                 var rights=new TidalShelf(SteamDiveLobby.Active);
                 var run=rights.Begin(game,trial,n%100,out ulong user);
                 if(run==null)return false;
-                if(!trial)
+                if(!trial && !rights.ResumeWorld(keeper.Diver.Profile.Harbor.campaigns,user,ref run))
                 {
-                    var record=keeper.Diver.Profile.Harbor.campaigns;
-                    if(record?.Length==10 && record[game] is {Sane:true,trial:false} saved && saved.game==game)
-                        run=JsonUtility.FromJson<PackRun>(JsonUtility.ToJson(saved));
+                    Tell(lodge.id,"Campaign unavailable. Check access or resume a trial. Your world record is preserved.",null);
+                    return false;
                 }
                 if(atSea)
                 {
@@ -191,6 +190,7 @@ namespace BelowTheSurface.Multiplayer
                 if(lodge.pack is not PackRun run || run.game!=game || lodge.offshoreMarket!=atSea ||
                     (atSea?Time.time<lodge.stepUntil || !AtChartDesk(keeper.Diver):!AtHomePier(lodge,keeper.Diver.Body.position)))return false;
                 if(!run.trial && !new TidalShelf(SteamDiveLobby.Active).Permit(run,m.packOwner))return false;
+                if(!run.trial)run=run.CopyRun();
                 int footprint=run.leg+(run.phase>0?1:0);
                 // The overview cannot bypass a crossing the crew already started.
                 if(game==2 && n==3 && lodge.airship is { } route && route.Matches(run) && !route.Above(run))return false;
@@ -204,16 +204,26 @@ namespace BelowTheSurface.Multiplayer
                     }
                     if(run.HasReel)run.premiere=Time.time;
                 }
-                if(atSea && run.leg+(run.phase>0?1:0)>footprint)lodge.stepUntil=Time.time+StrideTime;
                 if(!run.trial)
                 {
                     var book=keeper.Diver.Profile.Harbor;
-                    if(book.campaigns?.Length!=10)System.Array.Resize(ref book.campaigns,10);
-                    book.campaigns[game]=JsonUtility.FromJson<PackRun>(JsonUtility.ToJson(run));
-                    book.campaigns[game].OpenPark();
-                    book.campaigns[game].premiere=0;
-                    keeper.Diver.Profile.SaveHarbor();
+                    var saved=run.WorldCheckpoint();
+                    if(saved==null || !new TidalShelf(SteamDiveLobby.Active).Permit(run,m.packOwner))return false;
+                    var previous=book.campaigns;
+                    var records=new PackRun[System.Math.Max(TidalShelf.Count,previous?.Length??0)];
+                    if(previous!=null)System.Array.Copy(previous,records,previous.Length);
+                    records[game]=saved;
+                    book.campaigns=records;
+                    try{keeper.Diver.Profile.SaveHarbor();}
+                    catch(PlayerPrefsException)
+                    {
+                        book.campaigns=previous;
+                        Tell(lodge.id,"Could not save the voyage. Check local storage and try the action again.",null);
+                        return false;
+                    }
+                    lodge.pack=run;
                 }
+                if(atSea && run.leg+(run.phase>0?1:0)>footprint)lodge.stepUntil=Time.time+StrideTime;
             }
             if(n>=100 || lodge.airship?.Matches(lodge.pack)!=true)lodge.airship=null;
             lodge.revision++;lodge.packSerial++;
@@ -295,6 +305,10 @@ namespace BelowTheSurface.Multiplayer
                 else if(play.phase==2)info=b.id!=home.id?"The captain chooses the lease.":play.Guide();
                 else if(production.Walking)info="WASD   ·   Arrows to look   ·   "+production.Wayfinding(play);
             }
+            if(play.Charting)info=play.ChartTask+"\n"+(b.id==home.id?"":"Captain chooses   ·   ")+play.ChartHelp;
+            else if(play.OnCourse)info+="\n"+play.RouteNote;
+            else if(play.done && production.Subtitle==null)
+                info=b.id==home.id?play.Guide():"The captain sets the next course.";
             benchHelp.text=info;
         }
     }

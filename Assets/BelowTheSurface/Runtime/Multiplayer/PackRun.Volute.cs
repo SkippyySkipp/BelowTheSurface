@@ -130,6 +130,7 @@ namespace BelowTheSurface.Multiplayer
                 else if(n==3)
                 {
                     if(Gallery(first)==0)return Retry("Choose a habitat before opening this wing.");
+                    if(assisted && parkSlot==Destination)second=Channel;
                     phase=1;
                 }
                 else parkCrew=!parkCrew;

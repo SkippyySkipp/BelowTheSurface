@@ -67,7 +67,7 @@ namespace BelowTheSurface.Inventory
             switch(t.mode)
             {
                 case 0:ship=t.fittings;layout=t.layout;if(t.copy)tracing=t.route;RememberWreck(t);break;
-                case 2:question=t.layout+1;break;
+                case 2:question=t.layout+1;bestIllusions=Math.Max(bestIllusions,t.fooled);break;
                 case 3:repairs=Math.Max(repairs,t.score);break;
                 case 5:shipping=t.samples;break;
                 case 6:
@@ -89,7 +89,7 @@ namespace BelowTheSurface.Inventory
         internal static readonly string[] Brief={
             "Choose port, middle or starboard to swim an intact parcel through five frames. Space shares the route.",
             "Mark a safe lane from above. In the tube, choose a lane using the interior count. Space switches view.",
-            "Set a timed illusion or take the inspector’s chair. Name the trick behind each cue.",
+            "Rig 1 mirror, 2 shutter or 3 bell. Name the tricks, or fool the solo inspector with Space.",
             "Route a hose, trim and patch the listed leaks. Wrong fittings tip the hull.",
             "Use six rehearsal tokens. Bid for each part, then connect what you won to a working drive.",
             "Pass the last sounding to the next seat. The first setup dial selects a solo pilot.",
@@ -110,6 +110,12 @@ namespace BelowTheSurface.Inventory
         [NonSerialized] string hatchTrail;
         internal SignalTable ForVisitor()
         {
+            if(mode==2 && !End)
+            {
+                var show=(SignalTable)MemberwiseClone();
+                for(int i=step+1;i<3;i++)show.layout=Add(show.layout,i,0);
+                return show;
+            }
             if(mode==5 && !End)
             {
                 var handoff=(SignalTable)MemberwiseClone();
@@ -190,6 +196,7 @@ namespace BelowTheSurface.Inventory
             if(!Sitting(seat))return false;
             int mask=1<<seat;
             crew&=~mask;submitted&=~mask;
+            if(mode==2)hauntVotes&=~mask;
             if(mode==0)ReleaseWreckSeat(seat);
             bids[seat]=marks[seat]=equipment[seat]=0;
             if(crew==0 || mode==7 && seat==starter)lost=!won;
@@ -305,11 +312,7 @@ namespace BelowTheSurface.Inventory
                     mark=-1;
                     return true;
                 case 2:
-                    if(n>2 || chair!=turn)return false;
-                    if(n==Digit(layout,step)){Record(n);score++;if(step==3)won=true;}
-                    else tilt++;
-                    turn=Next(turn);
-                    return true;
+                    return HauntCommand(chair,n,now);
                 case 3:
                     if(n>2)return false;
                     if(until==0)until=now+21000+Count*2800;

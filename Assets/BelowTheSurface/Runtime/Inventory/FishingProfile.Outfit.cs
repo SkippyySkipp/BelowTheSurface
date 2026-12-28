@@ -75,21 +75,7 @@ namespace BelowTheSurface.Inventory
         internal static float Heading(Vector3 p)=>Mathf.Repeat(Mathf.Atan2(p.x,p.z)*Mathf.Rad2Deg,360);
         internal static Vector3 Radial(float degrees)=>Quaternion.Euler(0,degrees,0)*Vector3.forward;
         internal static string Distance(Vector3 p)=>$"{Compass(p):000}°   ·   {new Vector2(p.x,p.z).magnitude:0.0} m";
-        internal Vector3 Path(int layer,float seconds)
-        {
-            var p=origin-Vector3.up*Soundings[layer];
-            var tide=Quaternion.Euler(0,(round*47+seed%83)%360,0);
-            // Each probe floats at fixed depth for twelve seconds, then surfaces.
-            float fraction=Mathf.Clamp(seconds,0,12);
-            for(int j=0;j<12 && j<fraction;j++)
-            {
-                var rate=Thermocline.Sample(p,origin.y);
-                rate.y=0;
-                p+=tide*(rate+new Vector3(.17f,0,.368f))*Mathf.Min(1,fraction-j);
-            }
-            p.y=Mathf.Lerp(p.y,origin.y,Mathf.InverseLerp(12,18,seconds));
-            return p;
-        }
+        internal Vector3 Path(int layer,float seconds)=>Passage(layer,seconds,0);
         internal Vector3 Drift(long ms)
         {
             float t=Mathf.Clamp((ms-released)*.001f,0,52);
@@ -97,10 +83,10 @@ namespace BelowTheSurface.Inventory
             var lead=Vector3.ProjectOnPlane(point-origin,Vector3.up).normalized;
             return origin+lead*(8.34f+.362f*t)+Vector3.Cross(lead,Vector3.up)*Mathf.Sin(t*.18f)*1.67f;
         }
-        internal Vector3 Sample(long ms)=>Path(cargo,(ms-inTransit)/1000f);
+        internal Vector3 Sample(long ms)=>Passage(cargo,(ms-inTransit)/1000f,trigger);
         internal bool Act(int op,int n,int world,Vector3 at,long ms)
         {
-            if(ms<=0 || !float.IsFinite(at.sqrMagnitude) || n<0 || n>2)return false;
+            if(ms<=0 || !float.IsFinite(at.sqrMagnitude) || n<0 || n>(op==107 && Rule!=0?8:2))return false;
             if(op==103)
                 return Launch(n,world,at,ms,OceanRenderer.Active?OceanRenderer.Active.FloorSeed:world,null);
             if(seed!=world || !testing || ms<released)return false;
@@ -122,10 +108,16 @@ namespace BelowTheSurface.Inventory
             }
             if(op==107 && intercepted && inTransit==0 && (at-origin).sqrMagnitude<6*6)
             {
-                cargo=n;inTransit=ms;return true;
+                cargo=n%3;trigger=n/3;inTransit=ms;return true;
             }
-            if(op==108 && n==0 && inTransit>0 && ms-inTransit>=18000 && (at-Sample(ms)).sqrMagnitude<4.4f*4.4f)
+            if(op==108 && n<=1 && inTransit>0 && ms-inTransit>=18000 && (at-Sample(ms)).sqrMagnitude<4.4f*4.4f)
             {
+                if(n==1)
+                {
+                    if(Rule==0 || MetSchool)return false;
+                    inTransit=0;return true;
+                }
+                if(MetSchool)schools|=1<<((Rule-1)*9+Habitat);
                 sent=Math.Min(99999,sent+1);testing=false;return true;
             }
             if(op==109 && n==0){testing=false;return true;}

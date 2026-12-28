@@ -41,6 +41,8 @@ namespace BelowTheSurface.Multiplayer
                 {
                     var d=pair.Value.Diver;
                     var b=d.Profile.Harbor.pilotBook;
+                    if(b!=null && b.Arrive(site,FulmarLine.Clock,TideClock))
+                    {b.revision++;d.Profile.Harbor.quayRevision++;d.Profile.SaveHarbor();nextHarbor=0;}
                     if(b is not {first:>0,returning:0,safe:1 or 2} || b.Helping || b.world!=site.seed ||
                         d.Health.IsDead || !d.Profile.AtHarbor && SeaRange(d.Body.position,site.teeth)<42)continue;
                     b.returning=1;b.revision++;d.Profile.SaveHarbor();nextHarbor=0;
@@ -77,7 +79,7 @@ namespace BelowTheSurface.Multiplayer
             for(int i=1;i<=2;i++)
                 if(trail.Available(i,Now) && (i==1?!d.Vitals.HeadUnderwater:d.Vitals.HeadUnderwater) &&
                    Aimed(eye,trail.Job(s,i,trail.leg),4.55f,.91f))return i;
-            return 0;
+            return FerryFocus(d,trail,s);
         }
         string PacketPrompt(FarSound site,bool pressed)
         {
@@ -85,6 +87,11 @@ namespace BelowTheSurface.Multiplayer
             if(trail==null)return null;
             int which=PacketFocus(local,trail,site);
             if(which==0)return null;
+            if(which>=6)
+            {
+                if(pressed)PortCommand(25,which,trail.revision,trail.FerryStage(site));
+                return $"[{local.Interaction.InteractKey}] "+FerryPrompt(which,trail);
+            }
             if(pressed)PortCommand(25,which,trail.revision,which>2?site.galeSerial:trail.leg);
             string text=which>2?StageLabel(which-2,trail.Secured(site)):trail.Helping?trail.Instruction:
                 which==1?trail.first==0?"Help the ferry":"Attach a tow":trail.first==0?"Follow the skate":"Lift the trap";
@@ -102,9 +109,18 @@ namespace BelowTheSurface.Multiplayer
             string outcome;
             if(input.slot==24)
             {
-                if(which is not (12 or 13) || s.sailed==0)return;
+                if(which is not (12 or 13 or 16) || s.sailed==0 || which==16 && !s.FerryOpen(site))return;
                 h.Pin(h.passagePin==which?0:which);
-                outcome=h.passagePin==0?"Bearing cleared.":which==12?"Now tracking the weather at Ship’s Teeth.":"Two calls on the shoal.";
+                outcome=h.passagePin==0?"Bearing cleared.":which==12?"Now tracking the weather at Ship’s Teeth.":
+                    which==16?"Gull Cut   ·   Oystercatcher service.":"Two calls on the shoal.";
+            }
+            else if(input.slot==25 && which is >=6 and <=12 && input.aquarium==s.FerryStage(site) &&
+                PacketFocus(d,s,site)==which)
+            {
+                outcome=s.CargoAction(site,which,FulmarLine.Clock,TideClock);
+                if(outcome==null)return;
+                h.Pin(16);
+                if(d==local){d.Interaction.PlayDiveAction(false);DiveAudio.Play("LiftRatchet",.32f);}
             }
             else if(input.slot==25 && which is >=1 and <=5 && PacketFocus(d,s,site)==which)
             {
@@ -118,7 +134,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     if(!s.Answer(site,which,input.aquarium,Now))return;
                     h.Pin(s.Helping?13:0);
-                    outcome=s.Helping?s.Instruction:which==1?"The ferry now sails through Gull Cut.":"Fresh skate tracks at the feeding ground.";
+                    outcome=s.Helping?s.Instruction:which==1?"Oystercatcher is sailing. Track the ferry at Ship’s Teeth to call her.":"Fresh skate tracks at the feeding ground.";
                 }
                 if(d==local){d.Interaction.PlayDiveAction(false);DiveAudio.Play(which==1?"LiftRatchet":"EchoBlip",.35f);}
             }
@@ -143,7 +159,7 @@ namespace BelowTheSurface.Multiplayer
             return path.Instruction+"   ·   "+SignalBearing(eye,path.Job(s,pick,path.leg));
         }
 
-        sealed class PacketView
+        sealed partial class PacketView
         {
             internal readonly Transform root;
             readonly Transform packet,tender,animal,mooring,marker,trap;
@@ -193,7 +209,10 @@ namespace BelowTheSurface.Multiplayer
                 mooring.gameObject.SetActive(boat && !ferry);
                 marker.gameObject.SetActive(front==1 || front==2);
                 for(int j=0;j<6;j++)pressure[j].gameObject.SetActive(front==2);
-                if(boat)
+                bool service=boat && ferry && b.FerryOpen(s);
+                if(service)RunFerry(s,b,t);
+                else if(wharves!=null)wharves.gameObject.SetActive(false);
+                if(boat && !service)
                 {
                     float phase=t*.167f;
                     var point=ferry?s.Gap(0)+s.Sightline*(Mathf.Sin(phase)*19)+s.Beam*(Mathf.Cos(phase)*2.18f):

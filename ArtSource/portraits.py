@@ -88,11 +88,8 @@ def field():
         if i:
             for node,key in images:node.image=b.data.images.load(str(dest/f'Kit{i}{key}.png'))
         save(f'Kit{i}')
-    reset()
-    folder=base/'Models/FieldGear'
-    b.ops.import_scene.fbx(filepath=str(folder/'AirReserve.fbx'))
-    b.data.objects['AirReserve'].data.materials[0]=material('ffffff',tex=folder/'FieldGear.png')
-    studio(str(base/'UI/Inv/OxygenTank'),(.46,-1,.22),.48)
+    # Equipment/reserve.py now renders the OxygenTank sprite with its actual
+    # normal map, bronze trim and luminous dial. Keep that render here.
     for i in range(2):
         reset()
         b.ops.wm.obj_import(filepath=str(scratch/f'weapon{i}.obj'),forward_axis='Y',up_axis='Z')

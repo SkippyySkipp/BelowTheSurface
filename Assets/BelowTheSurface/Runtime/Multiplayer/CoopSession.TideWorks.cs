@@ -15,6 +15,9 @@ namespace BelowTheSurface.Multiplayer
             foreach(var other in peers.Values)
             {
                 var d=other.Diver.Body.position-plot.bed;
+                // Include a full upright diver below the frames and the
+                // highest stair canopy. Surface traffic is safely above both.
+                if(d.y< -3f || d.y>7.5f)continue;
                 if(Mathf.Abs(d.x+7.65f)<2.13f && Mathf.Abs(d.z)<3.37f ||
                     Mathf.Abs(d.x-7.41f)<2.27f && Mathf.Abs(d.z+.621f)<3.78f)return false;
             }
@@ -62,15 +65,16 @@ namespace BelowTheSurface.Multiplayer
         void PlanField(DivePlot site)
         {
             var line=new VisualElement();line.AddToClassList("line");
-            var code=petName=new TextField{maxLength=9};
+            // Retain an overflow character. Truncating a long paste to nine
+            // digits can silently turn it into somebody else's valid plan.
+            var code=petName=new TextField{maxLength=10};
             code.style.flexGrow=1;code.style.height=38;code.style.fontSize=19;
             var face=code.Q("unity-text-input");
             if(face!=null){face.style.backgroundColor=new Color(.039f,.141f,.184f);face.style.color=new Color(1,.916f,.79f);}
             line.Add(code);
             var button=new Button(()=>
             {
-                if(code.value?.Length!=9 || !int.TryParse(code.value,out var key) ||
-                    !TideWorks.Unpack(key,out _,out _,out _,out _))
+                if(!TideWorks.TryCode(code.value,out var key))
                 {Guide("Check the nine digits on your construction plan.");return;}
                 code.Blur();layoutSeed=site.seed;layoutCode=key;enteringPlan=false;FirstListing();
             }){text="Project"};

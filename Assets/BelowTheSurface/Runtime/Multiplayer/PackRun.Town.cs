@@ -17,7 +17,7 @@ namespace BelowTheSurface.Multiplayer
             "Use a second span", "+5 over a trench",
             "Pass under ice", "+4 for level footing"
         };
-        internal int Landing=>(round+model/9+seed%3)%3;
+        internal int Landing=>passage!=0 || outing!=0?Destination:(round+model/9+seed%3)%3;
         internal bool Rents(int i)=>(charters & (1<<i))!=0;
         // The first nine journal bits belong to the existing crossing log.
         // Keep the cargo, fitted workshop and six delivery stamps in the
@@ -38,17 +38,17 @@ namespace BelowTheSurface.Multiplayer
         bool CivicSane=>journal is >=0 and <4194304 && Parcel<3 && Workshop<3 && SafeSteps<=2 &&
             (Workshop==0?Deliveries==0:HasStamp(Workshop)) &&
             (Parcel!=0 || !Loaded && SafeSteps==0) && (!Loaded || phase==0 && !done && SafeSteps<2 && (Parcel!=1 || second==1)) &&
-            choice<=3 && (!Council || !done && phase==0 && Parcel==0 && (!trial || leg+1<Span));
-        bool TownSane=>game!=0 ? charters==0 :
+            choice<=7 && (!Council || !done && phase==0 && Parcel==0 && (!trial || leg+1<Span));
+        bool TownSane=>!FerrySane?false:game!=0 ? charters==0 :
             charters is >=0 and <64 && (charters&(charters>>1)&21)==0 &&
             (visited & ~63)==0 && (visited & charters)==charters && phase<=2 && CivicSane &&
             (done?leg==Span && phase==0:leg<Span && (phase==0 || leg+1==Span));
-        internal bool Sheltered=>game==0 && (Type==2 || Rents(0));
-        internal bool LowPass=>Type==1 || Rents(4);
+        internal bool Sheltered=>game==0 && (Type==2 || Rents(0) || IceAwning);
+        internal bool LowPass=>Type==1 || Rents(4) || IceAwning;
         internal bool Ravine=>!Narrow && (leg+round+seed)%3!=1;
-        internal bool SafeSpan(int lane)=>lane==Channel || (Ravine && Type==0 || Rents(2)) && lane==(Channel+1)%3 ||
-            MailLine && lane==RelayLane;
-        internal bool Steady=>List==0 || (Type==2 || RainTank) && Math.Abs(List)==1;
+        internal bool SafeSpan(int lane)=>lane==Channel || ((Ravine || !Narrow && passenger==1) && Type==0 || Rents(2) || assisted) && lane==NearSpan ||
+            FarSpan && lane==RelayLane;
+        internal bool Steady=>List==0 || Counterweight && Math.Abs(List)==1;
         string WorkshopName=>Workshop==1?"Rain tank":Workshop==2?"Mail line":"Vacant";
         string ParcelName=>Parcel==1?"Nursery":"Mail run";
         string ProjectGuide=>choice==1?"One stall is free. Propose a delivery for the captain to confirm.":
@@ -68,46 +68,56 @@ namespace BelowTheSurface.Multiplayer
                 string names="";
                 for(int i=0;i<Tenants.Length;i++)
                     if(Rents(i))names+=(names.Length==0?"":"  /  ")+Tenants[i];
+                for(int i=0;i<3;i++)
+                    if(ArtisanAt(i)>0)names+=(names.Length==0?"":"  /  ")+Trades[ArtisanAt(i)-1];
                 return names;
             }
         }
         string TownStatus()
         {
             if(done)return (trial?"Trial complete":"Town moored")+"   ·   "+score+" points   ·   "+Guests;
-            if(phase==2)return Towns[Landing]+"   ·   Two crews need the same berth";
+            if(phase==2)return Towns[Landing]+(HasPassengerOffer?"   ·   Three bids for one berth":"   ·   Two crews need the same berth");
             if(phase==1)return Towns[Landing]+"   ·   Ring the bell to open the gates";
+            if(FittingLegs)return choice==4?"Leg crew   ·   Fit before the first step":Frames[choice-5]+"   ·   "+Trades[choice-5];
             if(Council)return "Fourth stall   ·   "+(choice==1?"Choose a project":choice==2?"Nursery":"Mail run")+"   ·   "+Deliveries+" / 6";
             bool other=SafeSpan((Channel+1)%3);
-            string spans=other && MailLine?"Any span":Water[Channel]+
-                (other?" or "+Water[(Channel+1)%3]:MailLine?" or "+Water[RelayLane]:"");
+            string spans=other && FarSpan?"Any span":Water[Channel]+
+                (other?" or "+Water[NearSpan]:FarSpan?" or "+Water[RelayLane]:"");
             return (leg+1)+" / "+Span+"   ·   "+(Narrow?"Ice shelf":Ravine?"Trench":"Reef")+"   ·   "+
                 spans+"   ·   "+(second==0?"Canvas open":"Furled")+"   ·   List "+List*8+"°"+
-                (Parcel==0?"":"   ·   Set "+Water[third]);
+                (passenger!=0?"   ·   "+Inventory.HarborLog.Bits(fares)+"/2":Parcel==0?"":"   ·   Set "+Water[third]);
         }
         string TownDetails=>done?Frames[Type]+"   ·   "+Rows[Layout]+"   ·   "+Trims[Style]+"   ·   Guests met "+Inventory.HarborLog.Bits(visited)+"   ·   "+WorkshopName:
-            phase==2?"The captain signs one charter. The other crew stays ashore.":
+            phase==2?"The captain signs one lease. Other crews stay ashore.":
+            FittingLegs?FerryOffer:
             Council || Parcel!=0?ProjectDetail:
+            passenger!=0?"Set "+Water[third]+"   ·   "+FareGuide:
             "Ballast "+Water[first]+"   ·   Span "+Water[third]+"   ·   "+Frames[Type]+" legs";
         string TownGuide()
         {
             if(done)return trial?"This trial ends here. Replay starts with an empty market.":"Refit at anchor, then take your residents to another reef.";
             if(phase==2)
             {
+                if(HasPassengerOffer)return Trades[Type]+"   ·   "+Shops[Type]+" Replaces the lease at this quay.";
                 int i=Landing*2;
                 return Tenants[i]+" — "+Lease[i]+"   /   "+Tenants[i+1]+" — "+Lease[i+1];
             }
             if(phase==1)return "The bell is to starboard of the bow gate. Open it to meet the residents.";
+            if(FittingLegs)return FerryOffer;
             if(Council)return ProjectGuide;
             if(Parcel!=0 && SafeSteps<2 && !Loaded)return ProjectGuide;
+            if(passenger!=0 && fares!=3)return FareGuide;
+            if(leg==0 && Parcel==0)return (Narrow && !LowPass?"Fold canvas. ":"")+"Level to 0° and step, or choose Council to fit legs and carry a visitor.";
             return (Narrow && !LowPass?"Fold the awnings. ":"")+
-                (Type==2 || RainTank?"Trim to 8° or less. ":"Level to 0°. ")+"Set the telegraph to a safe span and step.";
+                (Counterweight?"Trim to 8° or less. ":"Level to 0°. ")+"Set the telegraph to a safe span and step.";
         }
         string[] TownActions()
         {
             if(done)return trial?new[]{"Replay","","","",""}:new[]{"Next reef","Legs","Stalls","Trim",""};
-            if(phase==2)return new[]{Tenants[Landing*2],Tenants[Landing*2+1],"","",""};
+            if(phase==2)return new[]{Tenants[Landing*2],Tenants[Landing*2+1],HasPassengerOffer?Trades[Type]:"","",""};
             if(phase==1)return new[]{"","","","","Open gate"};
-            if(Council)return new[]{"Nursery","Mail run","",choice>1?"Confirm":"","Leave"};
+            if(FittingLegs)return Fittings();
+            if(Council)return new[]{"Nursery","Mail run",leg==0 && passenger==0?"Leg crew":"",choice>1?"Confirm":"","Leave"};
             string task=Parcel==0?(trial && leg+1>=Span?"":"Council"):SafeSteps==2?"":Loaded?"Unpack":Parcel==1?"Water":"Signal";
             return new[]{"Ballast","Canvas","Set span","Step",task};
         }
@@ -115,6 +125,8 @@ namespace BelowTheSurface.Multiplayer
         {
             if(Council)
             {
+                if(FittingLegs)return FitLegs(key);
+                if(key==2){choice=4;return true;}
                 if(key==4){choice=0;Report="The project is still undecided.";return true;}
                 if(key<2){choice=2+key;Report=ProjectGuide+(Workshop==0?" Captain confirms.":" Replaces "+WorkshopName+" on delivery.");return true;}
                 journal|=(choice-1)<<9;
@@ -146,12 +158,10 @@ namespace BelowTheSurface.Multiplayer
             if(phase==2)
             {
                 int dock=Landing*2;
-                int id=dock+key;
-                charters=(charters&~(3<<dock)) | (1<<id);
-                visited|=1<<id;
-                string message=Tenants[id]+" aboard. "+Lease[id]+".";
+                string message=LetBerth(dock,key);
                 if(SafeSteps==2)
                 {
+                    if(OnCourse && Request==2)MeetRequest();
                     int job=Parcel;
                     journal=(journal&~(ParcelMask|WorkMask|WorkshopMask))|(job<<14)|(1<<(16+dock+job-1));
                     message+=" "+WorkshopName+" fitted. "+Deliveries+" / 6 deliveries.";
@@ -172,6 +182,7 @@ namespace BelowTheSurface.Multiplayer
                 if(Narrow && !LowPass && second==0)return Retry("The stalls need clearance. Fold the awnings.");
                 if(!Steady)return Retry("Shift ballast before taking the load.");
                 if(!SafeSpan(third))return Retry("The shelf fractured. Try the marked span.");
+                Ride();
                 int bonus=(Rents(1) && second==0?4:0)+(Rents(3) && Ravine?5:0)+(Rents(5) && List==0?4:0);
                 score+=bonus;
                 bool carried=Loaded;

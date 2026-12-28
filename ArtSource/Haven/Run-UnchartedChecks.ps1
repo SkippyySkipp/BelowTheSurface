@@ -3,13 +3,17 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Unity,
-    [ValidateSet('Preview','Gameplay','Pair','Standalone','All')]
+    [ValidateSet('Preview','Gameplay','Pair','Standalone','Visuals','All')]
     [string]$Suite='Gameplay',
     [string]$Parent,
+    [switch]$AllFinishes,
     [switch]$PrepareOnly
 )
 
 $ErrorActionPreference='Stop'
+if ($AllFinishes -and $Suite -notin 'Gameplay','All') {
+    throw 'Use -AllFinishes with the Gameplay or All suite.'
+}
 $editor=(Get-Item -LiteralPath $Unity).FullName
 if ((Split-Path -Leaf $editor) -ne 'Unity.exe') { throw 'Specify the installed Unity editor.' }
 $source=(Get-Item -LiteralPath "$PSScriptRoot/../..").FullName
@@ -25,7 +29,8 @@ Write-Host "Results in $out"
 $results=Join-Path $out 'runs.tsv'
 "Start UTC`tDuration seconds`tRun`tExit`tResult" | Set-Content -LiteralPath $results -Encoding UTF8
 $fixtureNames=@('OwnershipCheck','HousingCheck','MarineCheck','HarborCheck','HarborGalleryCheck',
-    'CompetitiveCheck','TitleCheck','TideVaultCheck','PaintCheck','PassageBench','PassagePair','FoundryCheck')
+    'CompetitiveCheck','TitleCheck','TideVaultCheck','PaintCheck','PassageBench','PassagePair','FoundryCheck',
+    'MoonTankCheck','SideCurrentsCheck','StudioProof','ProofCheck','AnimalProof','ModelAudit','MistCheck','PlayerCollisionCheck')
 $fixtureNames+=@(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*CrewCheck.cs' | Select-Object -ExpandProperty BaseName)
 function New-UnchartedCopy([string]$Name,[string]$Company,[bool]$Tests) {
     $target=Join-Path $out $Name
@@ -47,6 +52,7 @@ function New-UnchartedCopy([string]$Name,[string]$Company,[bool]$Tests) {
         Copy-Item -LiteralPath "$PSScriptRoot/$name.cs" -Destination $assets
     }
     Copy-Item -LiteralPath "$source/ArtSource/LastSignal/DialogueCheck.cs" -Destination $assets
+    Copy-Item -LiteralPath "$source/ArtSource/Biomes/GardenSurvey.cs" -Destination $assets
     foreach ($name in 'NetworkCheck','ReefCheck','FleetCheck') {
         Copy-Item -LiteralPath "$source/ArtSource/Fleet/Tests/$name.cs" -Destination $assets
     }
@@ -88,15 +94,24 @@ function Invoke-UnchartedCheck([string]$Project,[string]$Name,[string]$Method,[s
 $preview=$Suite -in 'Preview','All'
 $gameplay=$Suite -in 'Gameplay','All'
 $pair=$Suite -in 'Pair','All'
+$visuals=$Suite -in 'Visuals','All'
 $standalone=$Suite -in 'Standalone','All'
-if ($gameplay -or $pair -or $preview) { $work=New-UnchartedCopy 'Captain' 'UnchartedIsolatedQA' $true }
-if ($pair) { $guest=New-UnchartedCopy 'Visitor' 'UnchartedGuestQA' $true }
+if ($gameplay -or $pair -or $preview -or $visuals) { $work=New-UnchartedCopy 'Captain' 'UnchartedIsolatedQA' $true }
+if ($pair -or $visuals) { $guest=New-UnchartedCopy 'Visitor' 'UnchartedGuestQA' $true }
 if ($standalone) { $player=New-UnchartedCopy 'Build' 'UnchartedPlayerQA' $false }
 if ($PrepareOnly) {
     Write-Host 'Projects prepared. Unity has not run.'
     return
 }
 if ($preview) { Invoke-UnchartedCheck $work 'Title' 'TitleCheck.Run' '' '^TITLE DONE \d+ checks, 0 failed\.' }
+if ($visuals) {
+    New-Item -ItemType Directory -Path "$work/Library" -Force | Out-Null
+    Copy-Item -LiteralPath "$PSScriptRoot/PETREL.md" -Destination "$work/Library/PetrelManifest.md"
+    Invoke-UnchartedCheck $work 'Studio' 'ProofCheck.Run' '-quit -studio Studio' '^PROOF DONE \d+'
+    Invoke-UnchartedCheck $work 'Wildlife' 'AnimalProof.Run' '-quit -fauna Fauna' '^FAUNA DONE \d+ weak normals 0'
+    Invoke-UnchartedCheck $guest 'Garden' 'GardenSurvey.Run' '-garden Garden' '^GARDEN PASS'
+    Invoke-UnchartedCheck $guest 'Fog' 'MistCheck.Run' '-quit' '^MIST PASS \d+'
+}
 if ($gameplay) {
     Invoke-UnchartedCheck $work 'Dialogue' 'DialogueCheck.Run' '-quit' '^MERIDIAN PASS \d+'
     Copy-Item -LiteralPath "$PSScriptRoot/PETREL.md" -Destination "$work/Library/PetrelManifest.md"
@@ -106,11 +121,21 @@ if ($gameplay) {
     if (!(Test-Path -LiteralPath "$work/Library/Vault.receipt")) { throw 'No voyage receipt for the cold restore.' }
     Invoke-UnchartedCheck $work 'Restore' 'HousingCheck.Run' '-settleEditor -restoreVault' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Terrain' 'HousingCheck.Run' '-settleEditor -vault -terrainStudy' '^PETREL PASS issues 0'
-    Invoke-UnchartedCheck $work 'Shipwright' 'HousingCheck.Run' '-settleEditor -vault -inlayStudy' '^PAINT completed 23 hull renders and 5 shop pages, issues 0$'
+    $paintFlags='-settleEditor -vault -inlayStudy'
+    if ($AllFinishes) { $paintFlags+=' -allFinishes' }
+    Invoke-UnchartedCheck $work 'Shipwright' 'HousingCheck.Run' $paintFlags '^PAINT completed 23 hull renders and 5 shop pages, issues 0$'
+    if ($AllFinishes) {
+        $proofs=Join-Path $work 'Library/Shipwright/AllHulls'
+        if (!(Test-Path -LiteralPath "$proofs/Catalog.tsv") -or @(Get-ChildItem -LiteralPath $proofs -File -Filter 'H??C??.png').Count -ne 230) {
+            throw "Incomplete hull captures at $proofs"
+        }
+        Write-Host "23,000 previews in $proofs"
+    }
 }
 if ($Suite -eq 'All') {
     Invoke-UnchartedCheck $work 'Reef' 'ReefCheck.Run' '' '^REEF PASS'
     Invoke-UnchartedCheck $work 'Harbor' 'HarborCheck.Run' '' '^HARBOR PASS'
+    Invoke-UnchartedCheck $work 'Neighbors' 'HousingCheck.Run' '-settleEditor -neighbors' '^NEIGHBORS PASS issues 0'
     $markers=[ordered]@{Run='FLEET';RunCrews='CREWS';RunRejoin='REJOIN'}
     foreach ($test in $markers.Keys) {
         $marker='^'+$markers[$test]+' DONE \d+ checks, 0 failed\.'
@@ -139,5 +164,18 @@ if ($standalone) {
             throw "Missing artifact or credits for $job."
         }
     }
+}
+if ($visuals) {
+    Invoke-UnchartedCheck $guest 'CollisionBuild' 'PlayerCollisionCheck.Build' '-quit' '^Build Finished, Result: Success'
+    $log=Join-Path $out 'CollisionPlayer.log'
+    $start=[DateTime]::UtcNow
+    $test=Start-Process -FilePath "$guest/Builds/Collision/Check.exe" -ArgumentList ('-batchmode -nographics -logFile "{0}"' -f $log) -WindowStyle Hidden -PassThru
+    if (!$test.WaitForExit(120000)) { throw "Timed out waiting for the collision test. Check $log" }
+    $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
+    $ok=$test.ExitCode -eq 0 -and (Select-String -LiteralPath $log -Pattern '^COLLISION PASS 21' -Quiet) -and
+        !(Select-String -LiteralPath $log -Pattern 'CollisionMeshData|^(\w+\.)*\w+Exception:' -Quiet)
+    $result=if ($ok) {'PASS'} else {'REVIEW'}
+    "$($start.ToString('o'))`t$seconds`tCollisionPlayer`t$($test.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
+    if (!$ok) { throw "Review $log" }
 }
 Write-Host "Complete. Review $results"

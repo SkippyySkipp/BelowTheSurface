@@ -1,5 +1,9 @@
 Shader "BelowTheSurface/Haven Glass"
 {
+ Properties
+ {
+  [PerRendererData] _StudyMoon ("Night study",Float)=0
+ }
  SubShader
  {
   Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -12,7 +16,7 @@ Shader "BelowTheSurface/Haven Glass"
    #pragma fragment frag
    #pragma multi_compile_fog
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-   float _ShowBubbles, _DryGlass;
+   float _ShowBubbles, _DryGlass, _StudyMoon;
    struct FromMesh { float4 position:POSITION; float3 normal:NORMAL; };
    struct Fragment { float4 position:SV_POSITION; float3 world:TEXCOORD0; half3 normal:TEXCOORD1; float3 local:TEXCOORD2; half fog:TEXCOORD3; };
    Fragment vert(FromMesh v)
@@ -78,6 +82,15 @@ Shader "BelowTheSurface/Haven Glass"
     float ring=abs(length(d)-.056);
     float bubble=step(0.5,_ShowBubbles)*(1-smoothstep(.006,.032,ring))*step(.56,sin(floor(bubbles.x)*76))*smoothstep(.16,.49,y)*(1-smoothstep(.83,1,y));
     rgb+=bubble*.44;
+    // Only the occupied exhibit's pane receives this renderer property.
+    if(_StudyMoon>.5)
+    {
+     float ripple=sin(u*.54+_Time.y*.56+sin(y*5))*cos(u*.31-_Time.y*.24);
+     half shaft=pow(saturate(.46+.54*ripple),4)*smoothstep(.12,1,y);
+     half3 night=lerp(half3(.008,.014,.068),half3(.036,.146,.354),y);
+     night+=half3(.23,.52,.88)*(.36*shaft+.31*glint+.46*waterline)+bubble*.44;
+     return half4(MixFog(night,i.fog),.34+.14*bubble+.28*rim+.18*waterline+.083*shaft);
+    }
     return half4(MixFog(rgb,i.fog),.19+bubble*.19+.33*rim+.24*waterline+.12*glint);
    }
    ENDHLSL

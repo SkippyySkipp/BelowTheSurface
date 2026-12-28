@@ -121,7 +121,11 @@ namespace BelowTheSurface.Multiplayer
                 case 3:
                     if(key==Keel)return Retry("Leave the brace intact.");
                     choice|=1<<key;third=key;
-                    if(!split || Strakes==2)phase=4;
+                    if(!split || Strakes==2)
+                    {
+                        phase=4;
+                        if(assisted && YardHull==Destination)line=1;
+                    }
                     else Report="Outer section removed. The clockwork is showing.";
                     break;
                 case 4:
@@ -154,6 +158,7 @@ namespace BelowTheSurface.Multiplayer
             int fee=exhibit?1:Fee;
             if(exhibit)
             {
+                if(OnCourse && YardHull==Destination && second==Request)MeetRequest();
                 lastPlinth=BerthId;
                 int shift=2*lastPlinth;
                 wall=(wall&~(3<<shift))|((second+1)<<shift);

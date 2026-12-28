@@ -18,6 +18,7 @@ namespace BelowTheSurface.Inventory
         public int[] best;
         public int shoreWins,shoreRoutes,shoreFinds;
         public int drafts,experiments;
+        public int draftRuns,contracts;
         internal int Best(int mode)=>best?.Length==8?best[mode]:0;
         // The skiff tops out at 1,154. Live observations share the old score slot.
         internal int ReefBest=>Best(5)>=ReefSequence.BaseScore?Best(5):0;
@@ -29,7 +30,12 @@ namespace BelowTheSurface.Inventory
         }
         internal int VoyageSeed(int mode,int place,int plate)
         {
-            int basis=mode switch{0=>seed,1=>unchecked(escape*17+place+shoreWins*10139),4=>legacy,7=>plate,_=>place};
+            int basis=mode switch
+            {
+                0=>seed,1=>unchecked(escape*17+place+shoreWins*10139),
+                2=>unchecked(place+draftRuns*7919),4=>legacy,
+                6=>unchecked(place+contracts*5189),7=>plate,_=>place
+            };
             return (int)((uint)basis%170003)+31;
         }
         internal bool Allows(HarborLog logbook,int mode,int plate)
@@ -82,7 +88,7 @@ namespace BelowTheSurface.Inventory
             for(int i=1;i<7;i++)if(tape[i] is <'0' or >'9')return false;
             if(mode==1 && (kit>2 || shore!=null && shore.kit!=kit))return false;
             if((mode==2 || mode==3) && kit>2)return false;
-            var sea=new SidePass(mode,VoyageSeed(mode,place,photo),kit,shore);
+            var sea=new SidePass(mode,VoyageSeed(mode,place,photo),kit,shore,ActiveLaw);
             for(int i=7;i<tape.Length;i++)
             {
                 int key=tape[i]-'0';
@@ -103,14 +109,17 @@ namespace BelowTheSurface.Inventory
             {
                 parts|=sea.tried;
                 drafts|=1<<sea.recipe;
+                draftRuns=NextPass(draftRuns);
             }
             if(mode==3)experiments|=sea.observed<<(sea.Rule*3);
             if(mode==4)log|=1<<sea.turns;
-            if(mode==6)terms|=1<<kit;
+            if(mode==6){terms|=1<<kit;contracts=NextPass(contracts);}
+            if(mode!=3 && sea.HasLaw && sea.observed==7)lawVoyages|=1<<(sea.LawIndex*8+mode);
             if(mode==7)chart=photo;
             Record(mode,sea.Score);
             return true;
         }
+        static int NextPass(int count)=>count is <0 or >=999999?1:count+1;
         void Record(int mode,int score)
         {
             if(best?.Length!=8)best=new int[8];
@@ -387,7 +396,8 @@ namespace BelowTheSurface.Inventory
         internal static readonly string[] Salvage={"Sail","Beacon","Ebb rudder"};
         internal static readonly string[] Loan={"Keel","Brake","Paddle"};
         internal static readonly string[] Laws={"Iron floats","Shade shelters","Bell reverses"};
-        internal readonly int mode,seed,kit;
+        internal readonly int mode,seed,kit,LawIndex;
+        internal bool HasLaw=>LawIndex>=0;
         internal readonly int shoreBonus;
         internal readonly bool charted;
         internal int ticks,leg,shots,fail,used,turns,toolbox,precision;
@@ -395,14 +405,15 @@ namespace BelowTheSurface.Inventory
         internal bool choosing,trim;
         internal float Eddy=>Mathf.Cos(ticks*.041f+seed%23)*.147f;
         internal float HavenRadius=>trim?.63f:.41f;
-        internal bool Sheltered=>mode==3 && Rule==1 && Mathf.Abs(x-Gate(leg))<HavenRadius;
-        internal float Drift=>mode!=3?0:Rule switch
+        internal bool Sheltered=>LawIndex==1 && Mathf.Abs(x-Gate(leg))<HavenRadius;
+        internal float Drift=>LawIndex switch
         {
+            -1=>0,
             0=>trim?.14f:-.14f,
             1=>Sheltered?0:Mathf.Sign(x-Gate(leg))*.23f,
             _=>(reversed?-1:1)*Eddy*1.41f
         };
-        internal float FishHeight=>Rule==0?(trim?.19f:.092f):Sheltered?.14f:.067f;
+        internal float FishHeight=>LawIndex==0?(trim?.19f:.092f):Sheltered?.14f:.067f;
         internal bool CloseEnough=>Mathf.Abs(x-Gate(leg)-Drift)<.242f;
         internal static readonly string[] Effects={"cuts drift","stops fast","long reach"};
         internal static readonly string[] Questions={"Q  Lift iron bait","Q  Trim shade","Q  Ring bell"};
@@ -412,7 +423,12 @@ namespace BelowTheSurface.Inventory
         internal bool lost,home,reversed,fired;
         internal int Score=>Mathf.Max(1,900+shoreBonus+precision+(mode==6?HarborLog.Bits(kit)*150:0)+shots*75-ticks-fail*23);
         internal int Rule=>kit%3;
-        internal float Gate(int index)=>Mathf.Sin((seed%421)*.315f+index*2.21f)*(mode==5?.456f:.734f);
+        internal float Gate(int index)
+        {
+            float angle=(seed%421)*.315f+index*2.21f;
+            if(mode==6)angle+=((kit&1)!=0?.61f:0)+((kit&2)!=0?-.43f:0)+(index==2 && (kit&4)!=0?1.17f:0);
+            return Mathf.Sin(angle)*(mode==5?.456f:.734f);
+        }
         internal float Width=>mode switch
         {
             1=>(Rule==1?.61f:.54f)+(charted?.086f:0),
@@ -425,42 +441,45 @@ namespace BelowTheSurface.Inventory
             get
             {
                 float wave=Eddy;
-                if(mode==1 && Rule==2 || mode==2 && toolbox==0)return wave*.34f;
-                if(mode==2 && previous==0)return wave*.63f;
                 if(Sheltered)return 0;
-                if(mode==3 && Rule==0 && trim)return wave*1.29f;
+                if(LawIndex==0 && trim)wave*=1.29f;
+                if(mode==1 && Rule==2 || mode==2 && toolbox==0)wave*=.34f;
+                else if(mode==2 && previous==0)wave*=.63f;
                 return reversed?-wave:wave;
             }
         }
         internal float Limit=>leg+1;
         internal bool NoMotor=>mode==6 && leg==2 && (kit&4)!=0;
         internal bool Window=>Limit-travel<.175f && Limit-travel>=-.051f && Mathf.Abs(x-Gate(leg))<Width;
-        internal SidePass(int game,int basis,int load,CastawayRun shore=null)
+        internal SidePass(int game,int basis,int load,CastawayRun shore=null,int law=0)
         {
             mode=game;seed=basis;kit=load;toolbox=Rule;
+            LawIndex=game==3?Rule:game!=0 && law is >=1 and <=3?law-1:-1;
             if(game==1 && shore is {Built:true} && shore.kit==load)
             {shoreBonus=shore.Bonus;charted=shore.Chart;}
         }
         internal bool Move(int input)
         {
-            if(input<0 || input>(mode==2 && choosing?17:11) || lost || home || ticks>=360)return false;
+            if(input<0 || input>(mode==2 && choosing || mode==6?17:11) || lost || home || ticks>=360)return false;
             int paddle=input%3-1;
-            bool action=(input/3&1)!=0,change=input>=6;
+            bool action=(input/3&1)!=0,motor=mode==6 && input>=12,change=input>=6 && !motor;
+            if(motor && NoMotor){lost=startedMotor=true;return true;}
+            if(mode==6 && (kit&1)!=0 && (motor || change && LawIndex is -1 or 2)){lost=noisy=true;return true;}
+            bool draw=mode==2 && choosing;
             if(mode==2)
             {
                 // Store the draw in the first steering sample of the leg. A
                 // replay cannot switch to the paddle just before a hard gate.
-                if(change && !choosing)return false;
-                toolbox=(toolbox+input/6)%3;
+                if(change && !choosing && !HasLaw)return false;
+                if(choosing)toolbox=(toolbox+input/6)%3;
                 choosing=false;
             }
-            if(change && mode==3)
+            if(change && HasLaw && !draw)
             {
-                if(Rule==2)reversed=!reversed;
+                if(LawIndex==2)reversed=!reversed;
                 else trim=!trim;
             }
-            if(mode==6 && (kit&1)!=0 && change){lost=true;return true;}
-            float drive=(NoMotor?.247f:mode==1 && Rule==0?.47f:.381f)*paddle;
+            float drive=(motor?.628f:NoMotor?.247f:mode==1 && Rule==0?.47f:.381f)*paddle;
             speed=Mathf.Lerp(speed,drive+Flow,mode==2 && toolbox==1?.86f:mode==2 && previous==1?.65f:.44f);
             x=Mathf.Clamp(x+speed*.123f,-1.248f,1.248f);
             if(action && !fired)
@@ -476,7 +495,8 @@ namespace BelowTheSurface.Inventory
                     else
                     {
                         fired=true;shots++;used|=1<<leg;
-                        if(mode==3){observed|=1<<leg;precision+=45;}
+                        // Skiff practice must stay below the live Sunlit Reef score band.
+                        if(HasLaw && CloseEnough){observed|=1<<leg;precision+=mode==3?45:mode==5?0:22;}
                         if(mode==2)
                         {
                             tried|=1<<toolbox;
@@ -493,7 +513,7 @@ namespace BelowTheSurface.Inventory
             if(travel>=Limit)
             {
                 bool must=mode is 2 or 5 || mode==6 && (kit&2)!=0;
-                if(Mathf.Abs(x-Gate(leg))>Width || must && !fired){lost=true;return true;}
+                if(Mathf.Abs(x-Gate(leg))>Width || must && !fired){lost=true;missedLive=mode==6 && must && !fired;return true;}
                 if(x>Gate(leg))turns|=1<<leg;
                 if(++leg==3)home=true;
                 if(mode==2 && !home){previous=toolbox;choosing=true;}
@@ -502,6 +522,7 @@ namespace BelowTheSurface.Inventory
             if(ticks==360 && !home)lost=true;
             return true;
         }
+        internal bool noisy,missedLive,startedMotor;
         internal string Description()=>mode switch
         {
             0=>Exits[Rule],1=>Salvage[Rule],2=>Loan[toolbox],3=>Laws[Rule],4=>"Replica",

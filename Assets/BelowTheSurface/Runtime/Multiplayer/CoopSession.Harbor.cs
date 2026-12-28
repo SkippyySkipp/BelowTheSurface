@@ -446,6 +446,9 @@ namespace BelowTheSurface.Multiplayer
             {Tell(id,"The rack line is still out.");return;}
             switch(input.slot)
             {
+                case 123 when !Race && atHome && b.id==id && input.revision==h.loft?.revision:
+                    if(!QuaysideOrder(peer,b,input,out result))return;
+                    break;
                 case 122 when !Race && atHome && b.id==id && input.aquarium==b.dock && n is >=0 and <3:
                     if(WashFocus(b,d)!=n || !h.Cabinet.Beachcomb(n,berths[b.dock].book.poolStage,input.revision))return;
                     p.SaveHarbor();
@@ -456,6 +459,12 @@ namespace BelowTheSurface.Multiplayer
                     result="Expedition deck updated.";break;
                 case 120 when !Race && atHome && b.id==id && input.revision==h.Offing.revision:
                     if(n==4 && input.aquarium!=0){if(!LegendOrder(peer,b,input,out result))return;break;}
+                    if(n==3 && input.aquarium!=0)
+                    {
+                        if(!h.Offing.SetLaw(input.aquarium-1))return;
+                        p.SaveHarbor();
+                        result="Side ocean   ·   "+h.Offing.SeaName;break;
+                    }
                     if(!h.Offing.Save(h,n,b.routeSeed,input.identity))return;
                     p.SaveHarbor();
                     result="Side voyage logged. Personal best   ·   "+h.Offing.Best(n);break;
@@ -519,8 +528,10 @@ namespace BelowTheSurface.Multiplayer
                         104=>$"Fix recorded   ·   {h.Rails.Survey.error:0.0} m off target.",
                         105=>"Probe read. The chart now shows its drift.",
                         106=>"Instrument recovered. Take it to the start buoy.",
-                        107=>"Capsule released.",
-                        108=>"Instrument returned. Your chart is ready.",
+                        107=>h.Rails.Survey.Rule==0?"Capsule released.":
+                            h.Rails.Survey.Tool+" after "+CurrentStudy.TripTime(h.Rails.Survey.trigger)+" seconds.",
+                        108=>n==1?"Recovered. Try another release at the buoy.":
+                            h.Rails.Survey.Rule==0?"Instrument returned. Your chart is ready.":h.Rails.Survey.LawResult,
                         _=>"Survey ended."
                     };
                     break;
