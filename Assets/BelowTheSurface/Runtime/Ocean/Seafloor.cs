@@ -23,6 +23,7 @@ namespace BelowTheSurface.Ocean
         readonly List<Vector3> footprints = new(192);
         Material sand, glaze, foliage, abyss, fronds, wisps, finds, tufts;
         readonly Dictionary<Patch,Material> finishes = new();
+        readonly HashSet<Patch> crags = new();
         Mesh sparks;
         Material wreck, wreckRibs, salvage;
         enum Detail { Bed, Colonies, Full }
@@ -155,6 +156,7 @@ namespace BelowTheSurface.Ocean
                 finishes[patch] = low ? (patch.sways ? tufts : finds) :
                     patch.abyss ? (patch.sways ? fronds : abyss) : (patch.sways ? foliage : glaze);
                 string model = patch.mesh.name;
+                if (model.Contains("Crag")) crags.Add(patch);
                 if (model.StartsWith("GalleonSpire")) finishes[patch] = wreck;
                 if (model.StartsWith("CanopyCrown")) finishes[patch] = wreckRibs;
                 if (model=="Salvage") finishes[patch] = salvage;
@@ -627,6 +629,15 @@ namespace BelowTheSurface.Ocean
             var pose = Matrix4x4.TRS(p,rotation,Vector3.one*size);
             tile.garden.Add((item,pose));
             if (landmark && item.abyss) tile.beacon = pose;
+            if (crags.Contains(item))
+            {
+                // Cast the silt shadow from the actual spread of the cluster.
+                // The spacing radius is usually narrower than the outer stones.
+                var extent=item.mesh.bounds;
+                var drift=pose.MultiplyVector(new Vector3(extent.center.x,0,extent.center.z));
+                float spread=(extent.extents.x+extent.extents.z)*.55f*size;
+                Stamp(x+drift.x,z+drift.z,Mathf.Max(radius,spread),false);
+            }
             Stamp(x,z,radius,item.spill);
             footprints.Add(new Vector3(x,radius,z));
             return true;
@@ -746,7 +757,9 @@ namespace BelowTheSurface.Ocean
                                 if(nearSpring)
                                 {
                                     float dx=pos.x-survey.spring.x,dz=pos.z-survey.spring.z;
-                                    if(dx*dx+dz*dz<(1.37f+pad)*(1.37f+pad))continue;
+                                    float height=kind.mesh.bounds.max.y*((Vector3)pose.GetColumn(1)).magnitude;
+                                    float reach=height>1.2f?PetrelSurvey.SpringReach:1.64f;
+                                    if(dx*dx+dz*dz<(reach+pad)*(reach+pad))continue;
                                 }
                                 if(nearSill && Mathf.Abs(offset.x)<1.26f+pad && Mathf.Abs(offset.z)<5.36f+pad)continue;
                             }

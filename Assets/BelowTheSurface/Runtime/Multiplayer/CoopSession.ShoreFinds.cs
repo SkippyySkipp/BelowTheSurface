@@ -190,7 +190,7 @@ namespace BelowTheSurface.Multiplayer
             var p=d.Motor.View.position-a.spring;
             if(p.y<-.13f || p.y>3.25f)return 0;
             float r=p.x*p.x+p.z*p.z;
-            return r<2.25f?3:r<4?2:r<14.44f?1:0;
+            return r<2.25f?3:r<4?2:r<PetrelSurvey.SpringReach*PetrelSurvey.SpringReach?1:0;
         }
         void SpringBath(Diver d,Mooring job,PetrelSurvey a)
         {

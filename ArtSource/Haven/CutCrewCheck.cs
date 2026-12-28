@@ -100,7 +100,14 @@ public partial class HousingCheck
                 if(survey is {heater:true})
                 {
                     springs++;
-                    Check(!floor.OverlapsArch(survey.spring,2.6f),"clear spring and warm ring "+seed);
+                    Check(!floor.OverlapsArch(survey.spring,PetrelSurvey.SpringReach),"clear spring and warm ring "+seed);
+                    bool clear=true;
+                    for(int ray=0;ray<32;ray++)
+                    {
+                        var outward=Quaternion.Euler(0,ray*(360f/32),0)*Vector3.forward;
+                        clear&=!floor.UnderArch(survey.spring+Vector3.up*1.84f+outward*3.79f);
+                    }
+                    Check(clear,"outer edge of spring clears the shelter "+seed);
                     if(i==0)
                     {
                         site.survey=survey;
@@ -123,7 +130,7 @@ public partial class HousingCheck
             Physics.SyncTransforms();
         }
         Check(petrels==samples && mines==samples && arches==samples,"both cuts located in every survey");
-        Check(springs>0,"surveyed springs");
+        Check(springs==samples,"all test shelves have an accessible spring");
         Debug.Log($"BANK springs={springs} surveys={petrels} mines={mines} arches={arches} laneRays={lanes} roofRays={roofs}");
         void Test(Vector3 origin,bool mine,int seed)
         {

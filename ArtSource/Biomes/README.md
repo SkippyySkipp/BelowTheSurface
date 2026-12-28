@@ -23,6 +23,19 @@ Pelagic.blend contains 36 low meshes and 36 dense, hidden Sculpt_ objects. Unhid
 
 Run Blender in background with --factory-startup --python ArtSource/Biomes/build.py to regenerate source, FBXs and maps. Back up manual edits first. Keep model and object names stable so Unity retains bindings. Run sound.py with NumPy to regenerate the three seamless ambient loops.
 
+## Close rock surfaces
+
+After regenerating the source libraries, run the near export with Blender 5.3. The editable control meshes are in **Pelagic.blend** and **../Abyss/Below.blend**. Run this in PowerShell from the repository root with Blender available on the path.
+
+~~~powershell
+$env:BTS_STONE_OUT=Join-Path $env:TEMP ("BTS-Stone-"+[Guid]::NewGuid())
+blender --background --factory-startup --python-exit-code 1 --python ArtSource/Biomes/stone.py
+~~~
+
+Check the 12 files in Seafloor and the five in Abyss against the matching FBXs in Assets/BelowTheSurface/Resources. Retain the original file names and .meta files. The tool keeps the far library, painted UVs, attached arch plants and model bounds. It rounds the rock shells, cuts mineral seams and bakes exposed surfaces and crevices. The boulder groups also have slivers of shale below the sand and small encrusting cups seated on the actual surface. Both are part of the same mesh.
+
+In the second UV channel, X is 2 for stone, 3 for chips and 4 for cups. Y controls exposure. The original vertex colors and tangent-space relief remain on the stone. The extra pieces use their own pigment, UVs and shader relief. The unmarked arch plants keep their normal material response. See **ArtSource/Haven/FoundryCheck.cs** for the Unity import check and **Design/OneMoreDive/VALIDATION.md** for the camera study.
+
 ## Runtime and limits
 
 OceanRenderer and Seafloor maintain one 7 by 7 grid of 24 m tiles, with up to three tile replacements per frame. Each local camera streams its own window. The host evaluates the same triangular height function for all observers without building remote scenery. GPU instancing batches visible patches, with simplified meshes beyond 14 m. Each tile reuses a small texture for contact shadows and emitted light. The height field provides floor collision. Decorative rocks, vaults and wrecks are nonblocking. Caves are open arch and tunnel assemblies over the floor. Horizontal and vertical streaming is bounded by Unity floating-point precision.

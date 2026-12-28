@@ -16,6 +16,12 @@ Use the sampled seabed under the whole footprint. Let sediment gather at the foo
 
 Keep the inner approach to the Petrel open. Use the lamp on the left as the focal point, with irregular groupings of young kelp below mature blades. The cross section carries a raised rib through the changing curl. The leaf shader uses the original sweep coordinates for the finer veins. Rebuild **Tidevault.blend** with **--vault**. Set both output paths described below. The spring should sit out in open sediment with space for the recovery ring. Recheck negative tile corners, fresh surveys and saved locations when changing these sites.
 
+### Amber spring and nearby rocks
+
+Keep the central vent under the active plume. The other throats should have dark interiors. Let the outer shelf fracture along the bed. A plant needs a visible attachment, a dark foot and room for the small gill fans. Aim for groups at different heights with open sand between them. Avoid a ring of equally spaced luminous tips. Rebuild **Soundings.blend** with **--soundings** using the two output variables below. The linked texture paths are relative to the source directory.
+
+On the blocked shelf test seed, inspect the boulders at (-21.09, -7.43, 38.92) from (-17.65, -6.33, 35.42) at 52 degrees vertical FOV. From the spring, also look from each quarter turn at an elevation of 3.2 m and a distance of 6.5 m. A clear route should remain between the spring and nearby arches. The [biome source notes](../Biomes/README.md) explain the near-rock exports for all eight habitats.
+
 ## Light and motion
 
 Match the scene first without changing exposure. Turn from light to shade and inspect the darkest face. Test midday, sunset, night, storm, lamp on and off, clear water, depth fog and a close grazing angle. Highlights should follow real lights. Glow belongs to a visible source, such as a wick, a powered lens or a living organ. Verify the relief normals at the distance where the player handles the object. Inspect the transition at each model detail change.
@@ -26,7 +32,7 @@ Reject a pass when the silhouette, placement, shading or motion still draws atte
 
 Use Blender 5.3 in background mode with `harbor.py`. Use **--collectors**, **--wardrobe**, **--draft**, **--leadline**, **--optical-scale** or **--supper**. The original **--optics** command still exports the laboratory scope and vials. Choose a separate output folder for each review. Set **BTS_VAULT_OUT** for FBX staging and **BTS_HAVEN_SOURCE** for copies of these six Blender files. Their linked images use paths relative to ArtSource/Haven. Check the links from there before accepting a new source file.
 
-Each connected part uses one wood grain offset. Blender can enumerate edges in a different order when thread counts change. The [grain map](SurfaceGrain.json) retains the chosen offset for the reviewed pieces while [surface_grain.py](surface_grain.py) uses the lowest vertex to identify a component. Bake a replacement table only after reviewing a deliberate change to the sample layout in all five Marine sources. The five collection hulls use the fleet material and are arranged in individual collections in CollectorFleet.blend.
+Each connected part uses one wood grain offset. Blender can enumerate edges in a different order when thread counts change. The [grain map](SurfaceGrain.json) retains the chosen offset for the reviewed pieces while [surface_grain.py](surface_grain.py) uses the lowest vertex to identify a component. Bake a replacement table only after reviewing a deliberate change to the sample layout in all six Marine sources. The five collection hulls use the fleet material and are arranged in individual collections in CollectorFleet.blend.
 
 ## Repeatable views
 

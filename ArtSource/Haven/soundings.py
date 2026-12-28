@@ -97,60 +97,105 @@ def spool():
     tube([P(0,-.08,.041),P(.11,-.079,.03),P(.18,-.04,.013),P(.209,.037,.008)],.009,9,11)
 
 def smoker():
-    # Branching precipitate collars around a perforated hot throat.
-    def pipe(p,h,r):
+    # A breached central chimney above a stepped fault. Positive Y is away
+    # from the approach. Leave the lower foreground open for a swimming diver.
+    def radial(a):
+        return P(cos(a),sin(a))
+
+    def flue(pos,h,r,lean,phase,hot=False):
+        # The lip folds into an open throat. Eroded ribs follow the outside
+        # all the way down to a broad buried root, even on the downhill side.
+        count=41 if hot else 27
+        def core(z):
+            return pos+lean*(z*z)+P(.15*r*sin(z*5+phase),.12*r*sin(z*8-phase),h*z)
+        def skin(a,z,w):
+            flute=.067*sin(5*a+phase+z)+.037*sin(11*a-z*3)+.088*cos(3*a+z*2)
+            fall=.18*cos(2*a+phase)+.075*cos(a*5+phase)+.038*sin(a*9)
+            return core(z)+radial(a)*r*w*(1+flute)+Z*r*fall*(.37+.63*z)
+        rows=[(-.48/h,1.32),(.09,1.58),(.19,1.29),(.24,1.33),(.31,.98),
+              (.43,.91),(.46,1.05),(.49,.97),(.55,.86),(.63,.91),(.69,.72),
+              (.77,.67),(.81,.83),(.84,.8),(.87,.67),(.94,.64),(.96,.73),
+              (.995,.68),(1,.55),(.99,.47),(.955,.43),(.84,.38),(.65,.27)]
+        sweep([[skin(j*tau/count,z,w) for j in range(count)] for z,w in rows],4,True,True)
+        # Scalloped mineral skirts read as broken crescents, never as
+        # complete horizontal hoops. The lower edge runs back into the wall.
+        for i,(level,w) in enumerate(((.29,1.08),(.432,.93),(.605,.89),(.802,.76),(.96,.69))):
+            begin=phase+i*3.98
+            span=R(2.67,4.67)
+            bands=[]
+            for j in range(27):
+                t=j/26
+                a=begin+t*span
+                reach=(.28+.104*cos(7*a)+.054*sin(13*a+phase))*sin(pi*t)**.67
+                base=skin(a,level+.033*sin(2*a+phase),w)
+                bands.append([base+(radial(a)*x+Z*y)*r for x,y in
+                    ((-.32,-.13),(-.04,-.08),(.84*reach,.022+reach*.14),
+                     (reach,.071+reach*.21),(.85*reach,.103+reach*.21),(-.29,.057))])
+            sweep(bands,5 if i>1 else 13,False,True)
+        # Amber liquid sits below the cap. Only the central vent carries
+        # a plume. The outlying cooler openings stay dark.
+        if hot:
+            orb(core(.934),(.439*r,.439*r,.035),15,24)
+        for j in range(13 if hot else 7):
+            a=phase+j*2.4
+            d=radial(a)
+            v=R(.38,.89)
+            start=pos+d*r*1.18-Z*.26
+            tube([start,skin(a,.21,1.21),skin(a,v*.68,.98),skin(a,v,.77)],
+                 [r*.24,r*.228,r*.139,.017],4 if j%4 else 5,11,False,.075)
+
+    flue(P(0,0),1.81,.432,P(.048,.036),2.68,True)
+    for x,y,h,r,dx,dy,angle in (
+            (-.41,.17,1.47,.289,-.153,.08,2.14),(-.74,.23,.927,.204,-.18,.071,1.1),
+            (-.355,-.25,.824,.245,-.08,-.13,2.6),(.39,.23,.958,.252,.23,.124,1.6),
+            (.62,.015,.691,.224,.12,.035,4.19),(.186,.615,1.16,.153,.06,.076,2.22),
+            (.14,-.46,.54,.184,.089,-.04,3.81)):
+        flue(P(x,y),h,r,P(dx,dy),angle)
+
+    # Strike of the shale continues out under the sand. Varying the length
+    # and cut of each exposed shelf keeps the edge from drawing a circle.
+    def shelf(x,y,w,d,h,phase):
         bands=[]
-        phase=R(0,tau)
-        for z,width in ((-.23,1.44),(.17,1.24),(.39,1),(.61,.89),(.74,.78),(.83,.87),(.97,.75),(1,.67),(1,.48),(.79,.42),(.39,.31)):
+        for z,s in ((-.59,.87),(.025,1),(.62*h,.92),(.89*h,.84),(h,.59),(h+.013,.18)):
             ringv=[]
-            for k in range(23):
-                a=k*tau/23
-                size=r*width*(1+.067*sin(a*4+phase)+.064*cos(7*a+z*6))
-                ringv.append(p+P(size*cos(a)+z*.047,size*sin(a)+.13*r*sin(z*5+phase),z*h+.049*r*cos(6*a+phase)))
+            for j in range(21):
+                a=tau*j/21
+                b=s*(1+.09*sin(a*3+phase)+.041*cos(7*a+z))
+                dx,dy=w*b*cos(a),d*b*sin(a)
+                ringv.append(P(x+dx+.16*dy+.12*z,y+dy-.17*dx,z+.131*dx+.017*sin(3*a+phase)*b))
             bands.append(ringv)
-        sweep(bands,4,True,True)
-        # Offset mineral ledges grow in broken fans on the lee side of each spire.
-        for level in (.18,.47,.72,.96):
-            q=p+P(level*.047,.13*r*sin(level*5+phase),level*h)
-            begin=phase+level*5.8
-            path=[]
-            for i in range(16):
-                a=begin+i*.296
-                u=P(cos(a),sin(a))
-                z=.052*sin(a*2+phase)+.027*cos(5*a)
-                t=q+u*r*(1.15-.47*level+R(-.045,.045))+Z*z
-                path.append(t)
-                if i%2==0:
-                    size=R(.143,.414)*r
-                    sparline=[t-u*r*.174,t+u*size*.61+Z*r*.045,t+u*size+Z*R(.01,.057)]
-                    tube(sparline,[(size*.6,size*.37),(size*.78,size*.27),(.017,.009)],4 if level<.95 else 9,9,False,.14)
-            tube(path,[r*(.014+.091*sin(i*pi/15)) for i in range(16)],5 if level<.9 else 7,9,False,.19)
-            if level==.96:
-                orb(q+Z*(.054*r),(r*.48,r*.48,r*.15),15,18)
-                for i in range(13):
-                    a=tau*i/13
-                    p0=q+P(cos(a),sin(a))*r*.584-Z*.052
-                    tube([p0,p0+Z*R(.083,.162)],[.029,.004],5,8)
-        for j in range(14):
-            a=phase+j*tau/14
-            d=P(cos(a),sin(a))
-            v=p+d*(r*R(.943,1.27))
-            tube([v-Z*.05,v+Z*h*.23-d*.017,v+Z*h*R(.31,.64)-d*r*.179],[r*.169,r*.215,.014],13 if j%3 else 4,10,False,.112)
-    pipe(P(0,0),1.81,.39)
-    for i in range(8):
-        a=tau*i/8
-        pipe(P(cos(a),sin(a))*R(.52,.789),R(.4,1.34),R(.138,.261))
-    for j in range(41):
-        a=j*tau/41
-        p=P(cos(a),sin(a))*R(.92,1.17)
-        w=R(.14,.39)
-        orb(p,(w,w,w*.82),13 if j%3 else 4,10)
-    for j in range(33):
-        a=j*tau/33
-        p=P(cos(a),sin(a))*R(1.28,1.53)
-        t=p+P(-.113*cos(a),-.11*sin(a),R(.19,.44))
-        tube([p-Z*.095,p,t],[.05,.047,.014],9,10)
-        orb(t,.028,15,10)
+        sweep(bands,13,False,True)
+    for i,seat in enumerate(((-.45,-.27,.88,.52,.39),(.61,.25,.88,.52,.32),
+            (-.81,.33,.74,.44,.36),(.46,-.54,.52,.39,.276),(.175,.66,.67,.47,.31),
+            (-1.19,.21,.58,.27,.22),(-.46,-.75,.46,.27,.193),(.92,-.29,.56,.25,.213))):
+        shelf(*seat,i*.91)
+    for x,y in ((-1.1,-.18),(-.84,-.63),(.81,-.46),(1.12,.26),(-.34,.87)):
+        for j in range(6):
+            scale=R(.073,.23)
+            shelf(x+R(-.26,.26),y+R(-.18,.18),scale,scale*R(.39,.86),R(.106,.23),R(0,tau))
+
+    # Tube worms gather in the shelter of the shelves. Their gill fans
+    # flare out of ivory lips. A few luminous eggs mark the warm clefts.
+    for x,y,height,num,heading in ((-.79,-.32,.66,9,3.8),(.69,-.37,.524,6,5.16),
+                                  (.77,.457,.63,5,.68),(-.62,.51,.78,6,2.15)):
+        for j in range(num):
+            a=heading+R(-1.1,1.1)
+            f=radial(a)
+            p=P(x+R(-.136,.136),y+R(-.094,.094))
+            tip=p+f*R(.062,.147)+Z*(height*R(.69,1.07))
+            throat=tip-f*.021-Z*.047
+            w=R(.018,.036)
+            tube([p-Z*.32,p+Z*(tip.z*.43),p.lerp(tip,.72),throat,tip],
+                 [w*1.5,w*1.13,w,w*.85,w*.79],13,10)
+            tube([throat,tip,tip+Z*.011],[w*.82,w*1.09,w*.83],5,11)
+            if j%4==0:
+                orb(tip+Z*.015,(w*.755,w*.755,w*.904),15,12)
+            else:
+                for k in range(6):
+                    plume=radial(a+k*tau/6)
+                    l=w*R(1.46,2.71)
+                    tube([tip,tip+plume*(.43*w)+Z*(.47*l),tip+plume*(1.31*w)+Z*l+f*.014],
+                         [(w*.23,w*.24),(w*.55,w*.38),(.0028,.0022)],14,7)
 
 def bottle():
     # Broad cast skid. Protective hoops let a diver find the valve from either side.
@@ -219,4 +264,5 @@ def build_soundings():
             image.unpack(method='REMOVE')
             image.filepath='//'+os.path.relpath(image.filepath,scene_path.parent).replace('\\','/')
     bpy.context.preferences.filepaths.save_version=0
-    bpy.ops.wm.save_as_mainfile(filepath=str(scene_path),compress=True,relative_remap=False)
+    destination=Path(os.environ.get("BTS_HAVEN_SOURCE",scene_path.parent)).resolve()
+    bpy.ops.wm.save_as_mainfile(filepath=str(destination/scene_path.name),compress=True,relative_remap=False)

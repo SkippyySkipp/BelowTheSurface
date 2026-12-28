@@ -250,19 +250,50 @@ public partial class HousingCheck
         var floor=FindAnyObjectByType<Seafloor>();
         var oldPose=(cam.transform.position,cam.transform.rotation);
         int tested=0,hidden=0,triangles=0;
+        // The renderer culls in place. Read the surviving groups here in
+        // the editor to measure actual submissions without a runtime counter.
+        var close=(Dictionary<BiomeCatalog.Patch,List<Matrix4x4>>)Get(floor,"batches");
+        var far=(Dictionary<BiomeCatalog.Patch,List<Matrix4x4>>)Get(floor,"distant");
+        var lod=(Dictionary<BiomeCatalog.Patch,Mesh>)Get(floor,"lod");
+        var views=new long[96];
+        long sent=0,rock=0;
+        var rocks=new Dictionary<string,int>();
+        void Count(Dictionary<BiomeCatalog.Patch,List<Matrix4x4>> table,bool distant,int shot)
+        {
+            foreach(var pair in table)
+            {
+                int count=pair.Value.Count;
+                if(count==0)continue;
+                var mesh=distant?lod[pair.Key]:pair.Key.mesh;
+                long faces=(long)(mesh.GetIndexCount(0)/3)*count;
+                views[shot]+=faces;
+                sent+=faces;
+                if(distant)continue;
+                string label=mesh.name;
+                if(!label.Contains("Crag") && !label.Contains("Vault"))continue;
+                rock+=faces;
+                rocks.TryGetValue(label,out int before);
+                rocks[label]=before+count;
+            }
+        }
         for(int shot=0;shot<96;shot++)
         {
             var position=new Vector3((shot/16-3)*12+7,0,40+(shot/48)*23);
             position.y=Seafloor.Height(position)+(shot%2==0?.52f:1.25f);
             cam.transform.SetPositionAndRotation(position,Quaternion.Euler(7.5f,shot*22.5f,0));
             floor.DrawFor(cam);
+            Count(close,false,shot);
+            Count(far,true,shot);
             tested+=floor.OcclusionTested;
             hidden+=floor.OccludedColonies;
             triangles+=floor.OccludedTriangles;
             if(shot%3==0)yield return null;
         }
         Debug.Log($"PAINT seafloor 96 views tested {tested}, hidden {hidden}, skipped triangles {triangles}");
-        Check(tested>0,"seafloor visibility measured in game");
+        Array.Sort(views);
+        Debug.Log($"PAINT visible scenery triangles {sent}, median {views[47]}, p95 {views[91]}, peak {views[95]}, near stone {rock}");
+        foreach(var pair in rocks)Debug.Log($"PAINT rock {pair.Key} draws {pair.Value}");
+        Check(tested>0 && sent>0 && rock>0,"seafloor visibility measured in game");
         cam.transform.SetPositionAndRotation(oldPose.position,oldPose.rotation);
         // The study jumps 17 hulls in one frame. Give the largest vessel open water.
         vessel.transform.position+=vessel.transform.forward*70;

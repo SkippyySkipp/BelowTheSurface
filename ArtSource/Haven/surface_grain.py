@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 TABLE=Path(__file__).with_name("SurfaceGrain.json")
-SOURCES=("Draft","Optics","Leadline","Supper","Wardrobe")
+SOURCES=("Draft","Optics","Leadline","Supper","Wardrobe","Soundings")
 STEP=.6180339887
 
 def components(mesh):

@@ -172,8 +172,15 @@ For the recording session, run `python -B ArtSource/LastSignal/dialogue.py --che
 
 | Check | Local result |
 | --- | --- |
+| Crew 272 | 315 checks across one host (185) and five guest launches (14, 12, 21, 47, 36) on loopback. Verified the guest's spring allowance with the revised vent and the sealed chart vote. Two separate Steam accounts still need a live test. |
+| Voyage 272 | 3,860 gameplay checks and 70 on cold restore. The Shipwright study added 192, including plate bindings, all 23 hull renders and five shop pages. The near and far counters read the surviving batches after occlusion. |
+| Terrain 270 and 272 | Each passed 252 assertions, including 24 fresh spring surveys, 48 mine and arch sites, 1,440 clear lane probes and 1,920 roof probes. Widened shelter clearance to the outer edge of the actual 3.8 m healing band. Sampled 32 directions per spring just inside the boundary. Retained existing survey coordinates. |
+| Standalone 272 | Strict Windows client and Linux server builds succeeded. The Linux build reports the same three unused KelpForest fields. The packaged Windows collision probe passed all 21 meshes including the rebuilt spring. |
+| Art 272 | Unity loaded the 17 revised stone meshes from the eight habitat definitions. Their GUIDs, mesh IDs and bounds matched the originals at six decimal places. The 11 crags and six arches contain 67,824 near triangles in total. Tested normals, tangent data, paint, exposure, sheltered and open surfaces. The separate Haven audit passed 440 models and 880 meshes with 4,552,880 vertices and 5,257,576 triangles. |
+| Soundings 269 and 272 | The first Blender rebuild changed the material samples on unrelated gear. Restored their original component samples. Only SpringSolid and SpringTrim changed in a comparison of 110 position, UV and color arrays across 22 source meshes. Reviewed the remodeled spring, the near rock and four wider views on the fixed shelf. |
+| Shipwright 272 | The two 96-view runs exercised different scenery. The revised run tested 112,671 candidates, culled 17,560 and skipped 3,830,582 triangles. All 23 hulls and five pages rendered. See the matched mesh calculation below. |
 | Petrel 266 | Foundry inspected 440 models, 880 meshes, 4,565,378 vertices and 5,266,502 triangles. Zero audit issues. Reviewed the new grotto at the lamp, the spring approach and the course in Unity. |
-| Terrain 264 and 267 | Each run passed 228 checks. All 24 fresh surveys kept the spring and its 2.6 m recovery ring clear of arch shelters. The 48 tested mine and arch sites passed all 1,440 swim lane and 1,920 roof probes. At a negative tile corner, four separate contact maps survived unloading, cell reuse and reactivation without leaving a shadow from the wrong site. |
+| Terrain 264 and 267 | Each run passed 228 checks. All 24 fresh surveys kept the tested 2.6 m spring footprint clear of arch shelters. The 48 tested mine and arch sites passed all 1,440 swim lane and 1,920 roof probes. At a negative tile corner, four separate contact maps survived unloading, cell reuse and reactivation without leaving a shadow from the wrong site. |
 | Voyage 265–267 | Run 265 caught a fixture that supplied a completed chart with no turns played. It now plays all six legs, checks that the visitor sees only the latest sounding and verifies that the full chart appears at docking. Runs 266 and 267 each passed 3,860 checks and 70 on cold restore. The chart tests include 2,187 forecasts, 27 steering routes, three solo mates and a saved fuel comparison. |
 | Crew 267 | 185 host checks plus 14, 12, 21, 47 and 36 across five guest launches. All 315 passed in two editors on one machine. The guest submitted a sealed route. Both editors agreed on the winner and forecast, and the visitor kept a separate log. Separate Steam accounts still need a live test. |
 | Standalone 267 | Strict Windows client and Linux dedicated server builds succeeded. The server still reports the three unused KelpForest fields. |
@@ -256,6 +263,17 @@ Runs 176–180 isolated the first turn by timing individual player-loop stages. 
 Runs 213–216 tracked a recurring delay 16.5 m south of the quay. With the phase timer active, 21.18 ms of the 26.07 ms frame was in script updates. A temporary trace in the isolated test copy found 18.19 ms in OuterBanks. The submerged Brine End railway was 95.64 m away and entered its full 96 m range. Run 216 read a single railway asset at a time starting 144 m away. The same frame took 14.49 ms. The peak moved to 73.5 m where the detailed quay arrived in a 24.50 ms frame. These are manual camera timings in the Editor, with no frame rate guarantee.
 
 Run 219 built the chart room separately on the way into port and kept it hidden until the first diver reached 74 m. On the same 237-frame approach with the timer active, the maximum was 13.00 ms at 16.5 m. The staffed station median was 10.45 ms and 95th percentile 13.02 ms. Petrel was 5.93 / 8.22 ms and the port 6.42 / 8.55 ms. Check other seeds and simultaneous approaches before generalizing.
+
+## Measuring the cost of the rock pass
+
+In the Shipwright study, collect the 96 views and record the total visible scenery triangles and the number of near draws for each rock model. For each draw list, hold every transform and visible instance fixed. Replace only the triangles for each rock with its triangle count in the earlier FBX. The two columns therefore measure the same selection within each row. Every original count was cross-checked against the corresponding Unity total. The totals cover the garden batches only. The terrain mesh, spring, characters, boats and water are separate.
+
+| 96-view selection | Near rock instances | Using previous meshes | Using new meshes | Increase |
+| --- | ---: | ---: | ---: | ---: |
+| PaintBefore272 | 1,018 | 76,609,660 | 78,865,612 | 2.94% |
+| Paint272 | 1,246 | 72,610,858 | 75,279,922 | 3.68% |
+
+The average extra geometry was about 23,500 and 27,803 triangles per view respectively. Occlusion was active in both selections. These figures do not establish any change in GPU time or frame rate. Recheck moving cameras, low quality and the switch to distant meshes on target hardware.
 
 ## What the checks cover
 
