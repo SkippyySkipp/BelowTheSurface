@@ -19,6 +19,29 @@ namespace BelowTheSurface.Player
         // Give a fast boat time to spot the beacon before the 16 m anchor call.
         const float Range=64f;
         readonly MaterialPropertyBlock lensBlock=new();
+        internal void FirstStop(Camera camera,Boats.BoatPrefab boat)
+        {
+            var centre=boat.FirstDiveSite.Value;
+            var course=Quaternion.Euler(0,boat.FirstDiveHeading,0);
+            // Fixed corners leave the approach open. Reuse the brass signal
+            // lamps and the same wave samples as the rest of the passage.
+            var draw=new RenderParams(enamel) { camera=camera, matProps=lensBlock, receiveShadows=false,
+                shadowCastingMode=ShadowCastingMode.Off };
+            float half=Boats.BoatPrefab.DiveRadius*.70710678f;
+            var eye=camera.transform.position;
+            lensBlock.SetColor("_Signal",boat.InDiveZone ? new Color(.3f,1,.78f) : new Color(1,.72f,.1f));
+            for(int i=0;i<4;i++)
+            {
+                var point=centre+course*new Vector3((i&1)==0 ? half : -half,0,(i&2)==0 ? half : -half);
+                float opacity=ModelOpacity(Distance(eye,point),centre.y-eye.y);
+                if(opacity<=0)continue;
+                lensBlock.SetFloat("_Visibility",opacity);
+                var sample=WaterHeightSampler.Sample(point);
+                point.y=sample.height;
+                var tilt=Quaternion.FromToRotation(up,Vector3.Slerp(up,sample.normal,.58f));
+                Graphics.RenderMesh(draw,buoy,0,Matrix4x4.TRS(point,tilt,one));
+            }
+        }
         internal static float ModelOpacity(float distance,float depth=0)
         {
             // Blend back to the short discovery range below the waves.

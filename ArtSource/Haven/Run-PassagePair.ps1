@@ -5,9 +5,11 @@ param(
     [Parameter(Mandatory)][string]$Unity,
     [Parameter(Mandatory)][string]$HostProject,
     [Parameter(Mandatory)][string]$GuestProject,
-    [switch]$Fleet
+    [switch]$Fleet,
+    [switch]$FirstDive
 )
 $ErrorActionPreference = 'Stop'
+if ($FirstDive) { $Fleet=$true }
 . "$PSScriptRoot/Wait-UnchartedClose.ps1"
 $editor = (Get-Item -LiteralPath $Unity).FullName
 $work = (Get-Item -LiteralPath $HostProject).FullName
@@ -49,6 +51,12 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         'Assets/BelowTheSurface/Runtime/Boats/BoatPrefab.cs',
         'Assets/BelowTheSurface/Runtime/Boats/BoatPrefab.Helm.cs',
         'Assets/BelowTheSurface/Runtime/Player/BoatTestPlayer.cs',
+        'Assets/BelowTheSurface/Runtime/Player/FirstPersonBodyVisuals.cs',
+        'Assets/BelowTheSurface/Runtime/Player/FirstPersonBodyVisuals.Motion.cs',
+        'Assets/BelowTheSurface/Runtime/Player/DiveInteraction.cs',
+        'Assets/BelowTheSurface/Runtime/Player/FirstDive.cs',
+        'Assets/BelowTheSurface/Runtime/Player/PassageBuoys.cs',
+        'Assets/BelowTheSurface/Runtime/Inventory/FishingProfile.FirstDive.cs',
         "$runtime/CoopSession.Harbor.cs",
         "$runtime/CoopSession.HarborMenu.cs",
         "$runtime/CoopSession.CrewAquarium.cs",
@@ -97,6 +105,7 @@ function Start-PassageEditor([string]$Directory,[int]$Step) {
     Write-Host "Passage $Step   $log"
     $arguments = '-projectPath "{0}" -batchmode -force-d3d11 -logFile "{1}" -diveStudy -executeMethod PassagePair.Run -pairPass {2} -pairBeacon "{3}"' -f $Directory,$log,$Step,$beacon
     if ($Fleet) { $arguments += ' -pairFleet -job-worker-count 4' }
+    if ($FirstDive) { $arguments += ' -firstVoyage' }
     Start-Process -WindowStyle Hidden -PassThru -FilePath $editor -ArgumentList $arguments
 }
 function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Process) {
@@ -116,6 +125,13 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
     if ($Process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR PASS $Step ") -or
         (Select-String -LiteralPath $log -Quiet -Pattern '^PAIR (FAIL|TIMEOUT|DISCONNECTED|SETUP)|^Assertion failed|^Shader error|^CollisionMeshData|^(\w+\.)*\w*Exception:|error CS\d+')) {
         throw "Passage $Step failed. Check $log"
+    }
+    if ($FirstDive) {
+        if (!(Select-String -LiteralPath $log -Pattern "^FLEET STOP $Step PASS" -Quiet)) {
+            throw "Missing first dive landing on side $Step"
+        }
+        Wait-UnchartedClose $Directory $log
+        return
     }
     if ($Fleet) {
         $tested=@(Select-String -LiteralPath $log -Pattern "^FLEET PAIR $Step hull=(\d+) PASS")
@@ -203,6 +219,11 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
     Wait-UnchartedClose $Directory $log
 }
 function Confirm-FleetSnapshots([string]$CaptainLog,[string]$VisitorLog) {
+    $site=@(Select-String -LiteralPath $CaptainLog -Pattern '^FLEET SITE ' | ForEach-Object Line)
+    $copy=@(Select-String -LiteralPath $VisitorLog -Pattern '^FLEET SITE ' | ForEach-Object Line)
+    if ($site.Count -ne 1 -or $copy.Count -ne 1 -or $site[0] -cne $copy[0]) {
+        throw 'The captain and guest need the same first dive destination.'
+    }
     # Compare the same published tick on each side. The guest may skip
     # intermediate snapshots when several arrive in one rendered frame.
     $published=@{}
@@ -224,6 +245,11 @@ function Confirm-FleetSnapshots([string]$CaptainLog,[string]$VisitorLog) {
         }
         if ($sent[6] -in '1','2' -and $sent[9] -eq $state[9]) { $seen[$sent[9]+'-'+$sent[6]]=$true }
         $matched++
+    }
+    if ($FirstDive) {
+        if (!$seen["1-1"]) { throw 'No shared snapshot of the pilot on the first voyage' }
+        Write-Host "First dive synchronized on $matched matching ticks."
+        return
     }
     foreach ($hull in 1..18) {
         foreach ($driver in 1,2) {

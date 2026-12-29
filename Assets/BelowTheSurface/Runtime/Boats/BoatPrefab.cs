@@ -279,6 +279,27 @@ namespace BelowTheSurface.Boats
         }
 
         internal float AnchorDown = 1;
+        // One stationary target per departure. The host awards the stop only
+        // when a deliberate stroke finishes here, after the boat has coasted.
+        internal Vector3? FirstDiveSite;
+        internal float FirstDiveHeading;
+        internal bool FirstDiveMoored;
+        Rigidbody diveHull;
+        internal const float DiveRadius=8;
+        internal float FirstDiveDistance
+        {
+            get
+            {
+                if (FirstDiveSite is not Vector3 site) return float.PositiveInfinity;
+                // The interpolated transform can be a physics step behind.
+                // Validate the stop at the same position used by the winch.
+                if(!diveHull)diveHull=GetComponent<Rigidbody>();
+                var offset=diveHull.position-site;
+                return new Vector2(offset.x,offset.z).magnitude;
+            }
+        }
+        internal bool InDiveZone => FirstDiveDistance<=DiveRadius;
+
         // Keep the crew attached throughout the lift too. Underway stays false
         // until the last link clears, but one lost footing reverses a powered lift.
         internal bool TransitGuard => AnchorDown < 1 || WinchDirection < 0;

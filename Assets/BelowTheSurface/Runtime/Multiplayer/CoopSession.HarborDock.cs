@@ -151,6 +151,8 @@ namespace BelowTheSurface.Multiplayer
             }
             if(authority)authority.HandOver(slot,1);
             boat.Manual=false;
+            boat.FirstDiveSite=null;
+            boat.FirstDiveMoored=false;
             crew.harborOrigin=crew.hull.position;
             boat.PassagePoint=crew.harborOrigin;
             crew.passageHeading=Quaternion.Euler(0,crew.hull.rotation.eulerAngles.y,0);
@@ -208,6 +210,36 @@ namespace BelowTheSurface.Multiplayer
             nextHarbor=0;
         }
 
+        // Pick once, on the authority. Prefer a straight trip from the helm.
+        // Each test uses the real keel, including the stern when backing out.
+        Vector3? ChartFirstDive(Crew crew,Berth shore)
+        {
+            var sea=Ocean.OceanRenderer.Active;
+            if(Race || !sea || !sea.HasFloor)return null;
+            var boat=crew.boat;
+            var start=Slip(shore,boat);
+            var facing=BerthHeading(shore);
+            var forward=facing*Vector3.forward;
+            float limit=Mathf.Max(start.z+9,Ocean.Seafloor.ShelfCenter(sea.FloorSeed,0,start.x));
+            Vector3? best=null;
+            for(int sign=1;sign>=-1;sign-=2)
+            {
+                var previous=start;
+                for(int metres=2;metres<=28;metres+=2)
+                {
+                    var point=start+forward*(sign*metres);
+                    if(point.z>limit || !SafeCourse(boat,point,facing) ||
+                       !crew.controller.ClearOfStacks(previous,point,facing))break;
+                    previous=point;
+                    if(metres<12 || Ocean.Seafloor.Height(point)>sea.Settings.waterLevel-7)continue;
+                    point.y=sea.Settings.waterLevel;
+                    best=point;
+                }
+                if(best.HasValue)break;
+            }
+            return best;
+        }
+
         const string WalkToOars = "Face the oars and press [E] to row.";
         const string WalkToWheel = "Face the wheel and press [E] to steer.";
         string BoardAtPier(Peer peer)
@@ -239,6 +271,9 @@ namespace BelowTheSurface.Multiplayer
                     return "Wait for everyone to clear the gangway.";
             }
             bool takeHelm=!vessel.OnMooredDeck(peer.Diver.Motor) || AtWheel(peer.Diver,vessel);
+            vessel.FirstDiveSite=ChartFirstDive(crew,port);
+            vessel.FirstDiveHeading=BerthHeading(port).eulerAngles.y;
+            vessel.FirstDiveMoored=false;
             vessel.PassagePoint=null;
             crew.mooredAt=0;
             vessel.Manual=true;
@@ -338,6 +373,8 @@ namespace BelowTheSurface.Multiplayer
             // Keep the voyage seed point from which this lodge was placed.
             // Saving the slip itself would move the house on every reload.
             vessel.PassagePoint=crew.harborOrigin;
+            vessel.FirstDiveSite=null;
+            vessel.FirstDiveMoored=false;
             vessel.Manual=false;
             vessel.Uncrewed=true;
             vessel.AllAboard=false;

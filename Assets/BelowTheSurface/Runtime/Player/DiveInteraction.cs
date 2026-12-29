@@ -207,6 +207,7 @@ namespace BelowTheSurface.Player
                 // (including the station prompt) is hidden for this pilot.
                 if (motor.HelmBoat && !motor.MenuOpen && !health.IsDead && !string.IsNullOrEmpty(helmHint))
                 {
+                    if(profile.NeedsDiveSite)firstDive.Draw();
                     var safe=Screen.safeArea;
                     InteractionText.Draw(new Rect(safe.xMin,Screen.height-safe.yMin-72,safe.width,60),helmHint);
                 }

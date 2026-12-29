@@ -207,7 +207,7 @@ namespace BelowTheSurface.Boats
         float HullWeight => expedition.HasWorkDeck ?
             Mathf.InverseLerp(10,36,expedition.BowLength+expedition.SternLength) : 0;
 
-        bool ClearOfStacks(Vector3 from,Vector3 at,Quaternion heading)
+        internal bool ClearOfStacks(Vector3 from,Vector3 at,Quaternion heading)
         {
             var sea=OceanRenderer.Active;
             var chart=sea ? sea.vault?.sound : null;

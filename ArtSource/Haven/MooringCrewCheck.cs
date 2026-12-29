@@ -112,6 +112,8 @@ public partial class HousingCheck
         Place(motor,-Pier()+1);
         Call(session,"DisplayHarbor");
         Check(rig.PierAction=="Set Sail","pier shortcut offered");
+        int previousGuide=p.Guide;
+        p.ReceiveGuide(0);
         Act(1);
         Check(!p.AtHarbor && !boat.PassagePoint.HasValue && Vector3.Distance(boat.transform.position,passage)<.05f &&
             boat.Driver==1 && motor.HelmBoat==boat && boat.Manual &&
@@ -130,8 +132,9 @@ public partial class HousingCheck
         CheckPilotView(true,"only helm controls on departure");
         Call(rig,"LateUpdate");
         var lesson=(FirstDive)Get(rig,"firstDive");
-        Check(Get(lesson,"buoys")!=null && !(bool)Get(lesson,"visible"),
-            "pilot keeps world buoys without a tutorial overlay");
+        Check(Get(lesson,"buoys")!=null && (bool)Get(lesson,"visible") && (bool)Get(lesson,"pilotMarker") &&
+            (bool)Get(lesson,"siteMarker") && p.NeedsDiveSite && !boat.InDiveZone,
+            "first pilot sees only the destination alongside the controls");
         Check(Get(rig,"helmHint") is string controls && controls.Contains("[W/S]") && controls.Contains("[A/D]") &&
             controls.Contains("[E] Let go") && !controls.Contains("[R] Dock") && !controls.Contains("Hold E"),
             "departing pilot sees movement and release keys without a dock prompt during cast-off");
@@ -153,6 +156,62 @@ public partial class HousingCheck
         {
             Physics.simulationMode=SimulationMode.Script;
             hull.interpolation=RigidbodyInterpolation.None;
+            var mark=boat.FirstDiveSite.Value;
+            p.ReceiveGuide(3);
+            Check(p.NeedsDiveSite,"repair old automatic anchor credit at the dock");
+            p.ReceiveGuide(7);
+            Check(!p.NeedsDiveSite && p.NextLesson==FishingProfile.Lesson.Swim,"keep an existing diver's rope lesson");
+            p.GuideRequest(FishingProfile.Lesson.Restart);
+            string Watch()=> $"at={hull.position} site={mark} distance={boat.FirstDiveDistance:F2} anchor={boat.AnchorDown} lesson={p.NextLesson}";
+            void FinishStroke()
+            {
+                Pilot(1,3);
+                for(int f=0;f<Mathf.CeilToInt(7/Time.deltaTime) && boat.WinchDirection!=0;f++)
+                {
+                    Call(session,"UpdateWinch");
+                    hull.position+=controller.PassageMotion(hull.position,Time.deltaTime,Time.time);
+                }
+                Physics.Simulate(Time.fixedDeltaTime);
+                motor.HoldWheel();
+                Call(p,"TrackDive");
+                Call(rig,"LateUpdate");
+                Debug.Log("MOOR anchor "+Watch());
+            }
+            FinishStroke();
+            p.LessonDone(FishingProfile.Lesson.Fish);
+            Check(boat.AnchorDown==1 && p.NeedsDiveSite && p.Unseen(FishingProfile.Lesson.Fish) &&
+                ((string)Get(rig,"helmHint")).Contains("Raise anchor"),"anchoring at the pier cannot skip the voyage");
+            FinishStroke();
+            float course=Mathf.Sign(Vector3.Dot(mark-passage,startTurn*Vector3.forward));
+            Pilot(1,1,course);
+            for(int f=0;f<900 && !boat.InDiveZone;f++)
+            {
+                hull.position+=controller.PassageMotion(hull.position,1f/60,Time.time);
+                Call(session,"UpdateWinch");
+            }
+            Call(p,"TrackDive");
+            Call(rig,"LateUpdate");
+            Debug.Log("MOOR approach "+Watch());
+            Check(boat.FirstDiveSite==mark && boat.InDiveZone && p.NextLesson==FishingProfile.Lesson.Anchor &&
+                ((string)Get(rig,"helmHint")).Contains("[Space] Drop anchor here"),"sail to a stationary reachable first dive and cue the anchor");
+            Pilot(1,1,0);
+            FinishStroke();
+            Check(boat.InDiveZone && boat.FirstDiveMoored && p.NextLesson==FishingProfile.Lesson.Rope &&
+                ((string)Get(rig,"helmHint")).Contains("rope"),"first anchor settles in the zone before the rope lesson");
+            var earned=p.Guide;
+            p.ReceiveGuide(0);
+            p.ReceiveGuide(earned);
+            Check(!p.NeedsDiveSite && p.NextLesson==FishingProfile.Lesson.Rope,"resume a confirmed first dive");
+            Pilot(1,2);
+            lesson.Tick(true,p,bag,motor.GetComponent<PlayerVitals>(),null,motor.View,rig.InteractKey,rig.JournalKey);
+            Check((string)Get(lesson,"markerLabel")=="Rescue rope","release points directly to the rope");
+            Pilot(1,0);
+            FinishStroke();
+            p.ReceiveGuide(previousGuide);
+            controller.PlaceMoored(passage,startTurn);
+            motor.RestoreMotion(boat.transform.TransformPoint(boat.HelmSeat),Vector3.zero,0,0,10,hull);
+            motor.SetNetworkState(false,true,0);
+            motor.HoldWheel();
             boat.ClearCourse=null;
             Pilot(1,1,1,1);
             float dt=Time.fixedDeltaTime;
@@ -225,9 +284,8 @@ public partial class HousingCheck
             void RefreshGuide()=>lesson.Tick(true,p,bag,vitals,null,motor.View,rig.InteractKey,rig.JournalKey);
             p.ReceiveGuide(1);
             RefreshGuide();
-            Check(((string)Get(lesson,"copy")).Contains("oars") && ((string)Get(lesson,"copy")).Contains("[Space]") &&
-                !((string)Get(lesson,"copy")).Contains("winch") && Get(lesson,"mark")==null,
-                "at the oars the first dive explains Space without a competing winch marker");
+            Check(((string)Get(lesson,"copy")).Contains("oars") && ((string)Get(lesson,"copy")).Contains("gold") &&
+                (string)Get(lesson,"markerLabel")=="Oars","an early release points back to the oars and destination");
             motor.SetNetworkState(true,false,0);
             RefreshGuide();
             Check((string)Get(lesson,"markerLabel")=="Climb here" && ((string)Get(lesson,"copy")).Contains("surface"),
@@ -241,8 +299,8 @@ public partial class HousingCheck
             motor.RestoreLook(Quaternion.Euler(0,look.eulerAngles.y,0),look.eulerAngles.x);
             Check(p.Focus==FishingProfile.Station.Anchor,"walk to the bow to aim at the winch");
             RefreshGuide();
-            Check((string)Get(lesson,"markerLabel")=="Anchor" && ((string)Get(lesson,"copy")).Contains("hold [E]"),
-                "the anchor marker and hold instruction follow the actual station");
+            Check((string)Get(lesson,"markerLabel")=="Oars" && !((string)Get(lesson,"copy")).Contains("hold [E]"),
+                "no premature anchor instruction at the bow");
             p.ReceiveGuide(guide);
             CheckPilotView(false,"anchor sign available at the winch");
             Set(peer,"ZipUntil",Time.unscaledTime+.25f);
@@ -559,6 +617,8 @@ public partial class HousingCheck
             Place(hand,-end+.96f);
             passage=slip;
             Call(session,"BoardAtPier",second);
+            Check(boat.FirstDiveSite.HasValue && boat.FirstDiveDistance>BoatPrefab.DiveRadius,
+                "first dive charted away from the pier "+tier);
             for(int f=0;f<180 && boat.WinchDirection<0;f++)Call(session,"UpdateWinch");
             Check(boat.Driver==2 && hand.HelmBoat==boat && motor.OnDeck && boat.AnchorDown==0 &&
                 !other.AtHarbor && !p.AtHarbor,"guest launches with captain on board "+tier);

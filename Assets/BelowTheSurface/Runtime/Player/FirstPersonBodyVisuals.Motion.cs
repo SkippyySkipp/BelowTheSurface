@@ -53,7 +53,7 @@ namespace BelowTheSurface.Player
             wasAirborne = jumping;
             wasClimbing = climbing;
             previousFall = fall;
-            float yaw = transform.eulerAngles.y;
+            float yaw = transform.eulerAngles.y + rideYaw;
             float rate = lastYawTime > 0 ? DeltaAngle(previousYaw,yaw) / Max(.001f,dt) : 0;
             lastYawTime = Time.time;
             previousYaw = yaw;
@@ -189,7 +189,8 @@ namespace BelowTheSurface.Player
                 chest.enabled = !inside || castShadows;
                 eyeOffset.y -= task*(crank ? .15f+.045f*squat : .15f);
                 eyeOffset.z += (crank ? .09f : .015f)*task + .07f*grab;
-                view.localPosition = cameraRest + eyeOffset + shake*amplitude;
+                var eye=rideYaw==0 ? cameraRest : Quaternion.Euler(0,rideYaw,0)*cameraRest;
+                view.localPosition = eye + eyeOffset + shake*amplitude;
             }
             AnimateHands(dt,pitch,task,crank);
         }

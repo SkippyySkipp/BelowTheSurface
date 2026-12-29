@@ -24,6 +24,7 @@ public sealed partial class PassagePair
     BoatPrefab ship;
     CoopSession.Berth port;
     Keyboard keyboard;
+    FleetViewCheck turnCamera;
     float end;
     int Seat=>Stage+1;
 
@@ -104,11 +105,13 @@ public sealed partial class PassagePair
         Check(!((Canvas)Get(sailor.GetComponent<PlayerInventory>().HUD,"canvas")).enabled,"helm HUD exclusive "+Status());
         var start=ship.transform.position;
         float yaw=ship.transform.eulerAngles.y;
+        turnCamera.Begin(sailor,ship);
         Keys(ButtonKey.W,Stage==0?ButtonKey.D:ButtonKey.A);
         float time=Time.time;
         while(Time.time-time<.65f)yield return null;
         Keys();
         yield return new WaitForSecondsRealtime(.3f);
+        Check(turnCamera.End(tier,Seat),"camera follows the rendered turn "+Status());
         float angle=Mathf.DeltaAngle(yaw,ship.transform.eulerAngles.y);
         var delta=ship.transform.position-start;
         float forward=Vector3.Dot(delta,Quaternion.Euler(0,yaw,0)*Vector3.forward);
@@ -131,6 +134,12 @@ public sealed partial class PassagePair
                 yield return null;
             }
             Check(ship.Underway==(goal==0) && !ship.AutoDrop && !sailor.IsSwimming,"winch completed "+Status());
+            if(tier==1 && goal==1)
+            {
+                Check(account.NeedsDiveSite && !ship.InDiveZone,"early drop keeps the lesson active "+Status());
+                var site=ship.FirstDiveSite.Value;
+                Debug.Log(FormattableString.Invariant($"FLEET SITE {site.x:F3} {site.y:F3} {site.z:F3}"));
+            }
             yield return new WaitForSecondsRealtime(.18f);
         }
         Step($"hull {tier} release {Seat}",6);
@@ -159,6 +168,48 @@ public sealed partial class PassagePair
         Check(frames>2 && down && up && ship.Driver==0 && !ship.AutoDrop && ship.WinchDirection==0,"both strokes reached passenger "+Status());
     }
 
+    IEnumerator FirstVoyage()
+    {
+        Step("locate shared first dive",18);
+        while(ship.Driver!=1 || !account.NeedsDiveSite || !ship.AllAboard ||
+            ship.AnchorDown>0 || ship.WinchDirection!=0)yield return null;
+        var site=ship.FirstDiveSite.Value;
+        Debug.Log(FormattableString.Invariant($"FLEET SITE {site.x:F3} {site.y:F3} {site.z:F3}"));
+        Step("sail to the first dive",32);
+        if(Stage==0)
+        {
+            yield return new WaitForSecondsRealtime(.6f);
+            var course=Vector3.Dot(site-ship.transform.position,ship.transform.forward);
+            Keys(course>0 ? ButtonKey.W : ButtonKey.S);
+        }
+        while(!ship.InDiveZone)
+        {
+            Require(ship.Driver==1 && sailor.OnDeck && account.NeedsDiveSite &&
+                ship.FirstDiveSite==site,"lost first waypoint "+Status());
+            yield return null;
+        }
+        if(Stage==0)
+        {
+            Keys();
+            yield return new WaitForSecondsRealtime(.4f);
+            Check(Call(s,"SteeringAction",false) is string cue && cue.Contains("Drop anchor here"),
+                "pilot gets the drop cue at the destination");
+            Keys(ButtonKey.Space);yield return null;Keys();
+        }
+        Step("both players finish anchoring",20);
+        while(ship.AnchorDown!=1 || account.NextLesson!=FishingProfile.Lesson.Rope)yield return null;
+        if(Stage==0)Call(s,"SteeringAction",true);
+        while(ship.Driver!=0 || sailor.HelmInput)yield return null;
+        var rig=sailor.GetComponent<DiveInteraction>();
+        var guide=(FirstDive)Get(rig,"firstDive");
+        guide.Tick(true,account,sailor.GetComponent<PlayerInventory>(),sailor.GetComponent<PlayerVitals>(),
+            null,sailor.View,rig.InteractKey,rig.JournalKey);
+        Check(!account.NeedsDiveSite && ship.InDiveZone && sailor.OnDeck &&
+            (string)Get(guide,"markerLabel")=="Rescue rope","shared rope objective "+Status());
+        Debug.Log($"FLEET STOP {Stage} PASS "+Status());
+        if(Stage==0)yield return new WaitForSecondsRealtime(1.5f);
+    }
+
     IEnumerator FleetRoute()
     {
         var people=(IDictionary)Get(s,"peers");
@@ -169,7 +220,6 @@ public sealed partial class PassagePair
             Check(endpoint.Address.Equals(IPAddress.Loopback),"nonlocal listener");
             skipper=Motor(people[1]);
             while(!skipper.GetComponent<FishingProfile>().AtHarbor)yield return null;
-            skipper.GetComponent<FishingProfile>().GuideRequest(FishingProfile.Lesson.Skip);
             File.WriteAllLines(Beacon+".tmp",new[]{endpoint.Port.ToString(),network.Code});
             File.Move(Beacon+".tmp",Beacon);
             Step("await guest",610);
@@ -186,6 +236,8 @@ public sealed partial class PassagePair
         sailor=(BoatTestPlayer)Get(Get(s,"local"),"Motor");
         account=sailor.GetComponent<FishingProfile>();
         ship=account.Boat;
+        account.GuideRequest(FishingProfile.Lesson.Restart);
+        turnCamera=gameObject.AddComponent<FleetViewCheck>();
         InputSystem.settings=Instantiate(InputSystem.settings);
         InputSystem.settings.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
         InputSystem.settings.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
@@ -235,6 +287,14 @@ public sealed partial class PassagePair
                 Call(s,"UseHarborPoint");
                 while(ship.Driver!=1)yield return null;
                 Check(visitor.DeckFrame==ship.transform && Vector3.Distance(visitor.transform.position,at)<.45f,"kept waiting passenger "+Status());
+            }
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"-firstVoyage")>=0)
+            {
+                yield return FirstVoyage();
+                yield break;
+            }
+            if(Stage==0)
+            {
                 yield return Drive();
                 yield return WatchDriver(2);
             }
@@ -270,6 +330,53 @@ public sealed partial class PassagePair
             yield return new WaitForSecondsRealtime(.5f);
         }
         if(Stage==0)yield return new WaitForSecondsRealtime(1);
+    }
+}
+
+// Sample after the first-person animation pass, in the same space as the
+// rendered hull. No mouse input is supplied during the scripted turns.
+[DefaultExecutionOrder(1000)]
+sealed class FleetViewCheck : MonoBehaviour
+{
+    BoatTestPlayer pilot;
+    BoatPrefab boat;
+    float lastBoat,lastView,peak,drift,roll;
+    int moving,frozen;
+    Vector3 rest;
+    internal void Begin(BoatTestPlayer actor,BoatPrefab ship)
+    {
+        pilot=actor;
+        boat=ship;
+        lastBoat=ship.transform.eulerAngles.y;
+        lastView=actor.View.eulerAngles.y;
+        rest=EyeOffset();
+        moving=frozen=0;
+        peak=drift=roll=0;
+    }
+    Vector3 EyeOffset()=>Quaternion.Euler(0,-pilot.View.eulerAngles.y,0)*
+        (pilot.View.position-boat.transform.TransformPoint(boat.HelmSeat));
+    void LateUpdate()
+    {
+        if(!pilot)return;
+        var view=pilot.View;
+        float bow=boat.transform.eulerAngles.y,eye=view.eulerAngles.y;
+        float turn=Mathf.DeltaAngle(lastBoat,bow),look=Mathf.DeltaAngle(lastView,eye);
+        if(Mathf.Abs(turn)>.05f)
+        {
+            moving++;
+            if(Mathf.Abs(look)<.005f)frozen++;
+        }
+        peak=Mathf.Max(peak,Mathf.Abs(turn-look));
+        drift=Mathf.Max(drift,Vector3.Distance(EyeOffset(),rest));
+        roll=Mathf.Max(roll,Mathf.Abs(Mathf.DeltaAngle(0,view.eulerAngles.z)));
+        lastBoat=bow;
+        lastView=eye;
+    }
+    internal bool End(int hull,int seat)
+    {
+        pilot=null;
+        Debug.Log(FormattableString.Invariant($"FLEET VIEW {hull} {seat} moving={moving} frozen={frozen} peak={peak:F5} drift={drift:F5} roll={roll:F4}"));
+        return moving>0 && frozen==0 && peak<.1f && roll<.1f;
     }
 }
 #endif

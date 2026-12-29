@@ -273,6 +273,7 @@ namespace BelowTheSurface.Multiplayer
             // round to the endpoint. The motor still requires a fully raised anchor.
             if (Mathf.Abs(boat.AnchorDown - end) > .005f) return;
             boat.AnchorDown = end;
+            boat.FirstDiveMoored=drop && !boat.AutoDrop && boat.InDiveZone;
             current.castingOff=current.poweredWinch=false;
             boat.AutoDrop=false;
             boat.Underway = !drop;

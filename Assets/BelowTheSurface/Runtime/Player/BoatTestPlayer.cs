@@ -228,6 +228,12 @@ namespace BelowTheSurface.Player
         private bool Riding => Aboard &&
             (groundPlatform.position - previousPlatformPosition).sqrMagnitude < 8f*8f;
         internal Transform DeckFrame => Riding ? groundPlatform.transform : null;
+        // The capsule follows the rigidbody on simulation ticks. The rendered
+        // deck is between ticks. Account for only that difference, so mouse
+        // look stays immediate and wave roll never rotates the horizon.
+        internal float DeckViewYaw => Riding
+            ? Mathf.DeltaAngle(previousPlatformRotation.eulerAngles.y,groundPlatform.transform.eulerAngles.y)
+            : 0;
         internal Vector3 RiderPoint => Riding
             ? Quaternion.Inverse(previousPlatformRotation) * (transform.position - previousPlatformPosition)
             : transform.position;

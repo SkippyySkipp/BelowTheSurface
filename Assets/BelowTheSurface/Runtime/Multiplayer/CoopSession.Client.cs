@@ -201,6 +201,9 @@ namespace BelowTheSurface.Multiplayer
             InterpolateHull(primary, previousWorld, frame, t);
             BlendGuardians(previousWorld,frame,t);
             for(int n=1;n<=frame.LastBoat;n++) InterpolateHull(CrewFor(n),previousWorld.Vessel(n),frame.Vessel(n),t);
+            // A pilot is seated. Follow every buffered hull pose before a
+            // subsequent snapshot can rebase the input predictor's deck frame.
+            if (local.Motor.HelmBoat) local.Motor.HoldWheel();
             if (OceanRenderer.Active) OceanRenderer.Active.NetworkTimeOffset = playback - Time.time;
             if (renderedWorld != frame)
             {

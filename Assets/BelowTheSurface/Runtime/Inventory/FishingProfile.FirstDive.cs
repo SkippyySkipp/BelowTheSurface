@@ -238,6 +238,12 @@ namespace BelowTheSurface.Inventory
         internal int Guide => data.guide;
         internal bool ShowRanks => (Guide & SkipFlag)==0 && TipsEnabled && Unseen(Lesson.Ranks);
         internal bool Learning => (Guide & SkipFlag) == 0 && (Guide & Complete) != Complete;
+        // Old saves could tick both opening bits while tied to the pier. Keep
+        // genuine dive progress and remember a completed stop across rejoining.
+        private const int SiteReached=1<<12;
+        internal bool NeedsDiveSite => GuideReady && Learning && (Guide&SiteReached)==0 &&
+            (Unseen(Lesson.Anchor) || Unseen(Lesson.Rope) && Unseen(Lesson.Swim) && Unseen(Lesson.Fish)) &&
+            Boat && Boat.Manual && Boat.FirstDiveSite.HasValue && !AtHarbor;
         internal bool TipsEnabled => (Guide & TipsDisabled) == 0;
         internal int QuarterMetres => (Guide >> 20) & 15;
         // Bits 24–27 persist the next passage independently of skip and walk progress.
@@ -306,13 +312,14 @@ namespace BelowTheSurface.Inventory
 
         internal void LessonDone(Lesson lesson)
         {
+            if (NeedsDiveSite && (int)lesson <= (int)Lesson.Journal) return;
             if (OnlineCargo == null && !motor.RemoteAvatar && Learning)
                 ChangeGuide(Guide | (1 << (int)lesson));
         }
 
         internal void WalkDeck(float metres)
         {
-            if (OnlineCargo != null || !Learning || (Guide & 1) != 0 || motor.RemoteAvatar) return;
+            if (OnlineCargo != null || !Learning || (Guide & 1) != 0 || motor.RemoteAvatar || NeedsDiveSite) return;
             walked += Mathf.Max(0,metres);
             int ticks = Mathf.Min(12-QuarterMetres, Mathf.FloorToInt(walked*4));
             if (ticks <= 0) return;
@@ -336,6 +343,15 @@ namespace BelowTheSurface.Inventory
             if (Boat.AnchorDown >= 1 && TryPassage(out _, out int distance) && distance <= DropLead)
                 ChangeGuide(Guide & ~PassageMask);
             if (!Learning) return;
+            if (NeedsDiveSite)
+            {
+                if (Boat.Berthing || !Boat.InDiveZone || !OnDeck || health && health.IsDead) return;
+                // Reuse the two original lesson bits so existing saves keep
+                // their rope, catch and journal progress across this change.
+                bool stopped=Boat.FirstDiveMoored && Boat.AnchorDown>=1 && Boat.WinchDirection==0;
+                ChangeGuide(Guide | (1<<(int)Lesson.Walk) | (stopped ? SiteReached | (1<<(int)Lesson.Anchor) : 0));
+                if (!stopped) return;
+            }
             if (Boat.AnchorDown >= 1) LessonDone(Lesson.Anchor);
             if (Near(Station.Anchor) || !Unseen(Lesson.Anchor)) LessonDone(Lesson.Walk);
             if (health && health.IsDead) return;

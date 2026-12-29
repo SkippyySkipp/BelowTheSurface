@@ -214,7 +214,12 @@ namespace BelowTheSurface.Player
             if (fillBeam) fillBeam.gameObject.SetActive(false);
             if (ripple) ripple.gameObject.SetActive(false);
             rescueLine?.Hide();
-            if (body && !ThirdPerson && view) view.localPosition = cameraRest;
+            if (body && !ThirdPerson && view)
+            {
+                view.localPosition = cameraRest;
+                if (rideYaw!=0 && movement) view.localRotation=Quaternion.Euler(movement.Pitch,0,0);
+                rideYaw=0;
+            }
             if (inventory != null) inventory.Changed -= Equip;
             if (profile) profile.NetChanged -= Equip;
         }
@@ -401,6 +406,7 @@ namespace BelowTheSurface.Player
         Camera playerLens;
         int appliedFov;
         float handFraming=1;
+        float rideYaw;
 
         private void UpdateRide(float dt)
         {
@@ -420,6 +426,12 @@ namespace BelowTheSurface.Player
             else smoothingGuest = false;
             if (deck) point = deck.position + deck.rotation * point;
             RenderOffset = point - transform.position + PredictionOffset;
+            if (!ThirdPerson)
+            {
+                float yaw=deck && !movement.InGuardianAttack ? movement.DeckViewYaw : 0;
+                if (yaw!=0 || rideYaw!=0) view.localRotation=Quaternion.Euler(movement.Pitch,yaw,0);
+                rideYaw=yaw;
+            }
         }
 
         private void LateUpdate()
