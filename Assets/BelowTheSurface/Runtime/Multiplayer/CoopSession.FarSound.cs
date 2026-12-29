@@ -20,6 +20,19 @@ namespace BelowTheSurface.Multiplayer
             prop=null;
         }
 
+        // Fade only the non-interactive merged approaches. Each camera uses
+        // the streaming anchor, including the visitor moored beside the quay.
+        internal static void Landfall(Transform prop,Vector3 anchor,float radius)
+        {
+            var block=new MaterialPropertyBlock();
+            foreach(var piece in prop.GetComponentsInChildren<MeshRenderer>())
+            {
+                piece.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                piece.GetPropertyBlock(block);
+                block.SetVector("_BTS_Landfall",new Vector4(anchor.x,anchor.y,anchor.z,radius));
+                piece.SetPropertyBlock(block);
+            }
+        }
         void Horizon(ref Transform prop,string name,Vector3 at,bool visible)
         {
             if(!visible || server)
@@ -27,13 +40,10 @@ namespace BelowTheSurface.Multiplayer
                 if(prop)ClearHorizon(ref prop);
                 return;
             }
-            if(!prop)
-            {
-                prop=FoundryPart(name,transform,Vector3.zero);
-                foreach(var piece in prop.GetComponentsInChildren<MeshRenderer>())
-                    piece.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-            }
-            if(prop.position!=at)prop.position=at;
+            if(prop && prop.position==at)return;
+            if(!prop)prop=FoundryPart(name,transform,Vector3.zero);
+            prop.position=at;
+            Landfall(prop,name=="HorizonVisitor"?at-Fox:at,name=="HorizonRig"?229:223);
         }
         int priceSlip,quotedPart;
         void ChartSound(TideVault v)

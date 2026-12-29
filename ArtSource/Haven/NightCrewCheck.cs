@@ -31,6 +31,9 @@ public partial class HousingCheck
             Call(session,"CountHands",hull,3,rolling,12f);
             var dial=(Transform)Get(session,"tallyBase");
             Check(dial.parent==t && ((int)Get(session,"lastHands"))==4 && !dial.GetComponentInChildren<Collider>(),"false count on deck "+tier);
+            Check(Vector3.Distance(dial.position,hull.Bow(false))>2.7f &&
+                Vector3.Distance(dial.position,hull.Bow(true))>1.35f && dial.localPosition.z<-.97f &&
+                Vector3.Dot(dial.up,t.right)>.6f,"aft counter clear of both winch stations "+tier);
             Call(session,"CountHands",hull,3,rolling,21f);
             Check((int)Get(session,"lastHands")==3,"correct after trick "+tier);
             float half=hull.HasWorkDeck?hull.HalfBeam:1;

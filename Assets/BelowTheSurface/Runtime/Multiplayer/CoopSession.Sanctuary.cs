@@ -18,7 +18,7 @@ namespace BelowTheSurface.Multiplayer
                 // Break up the silhouette without moving growth into a swim lane.
                 float phase=i*2.4f+habitat*.83f;
                 float along=length*((i+.5f+.19f*Mathf.Sin(phase))/count-.5f);
-                if(side) {p.z+=along;p.x+=Mathf.Sign(centre.x)*volume.x*.39f;}
+                if(side) {p.z+=along;p.x-=Mathf.Sign(centre.x)*volume.x*.39f;}
                 else {p.x+=along;p.z+=volume.z*.4f;}
                 if(!side)p.z-=volume.z*(.045f+.043f*Mathf.Cos(phase));
                 float size=Mathf.Min(volume.y*.31f,2.31f)*(.86f+.13f*Mathf.Cos(phase));
@@ -90,9 +90,13 @@ namespace BelowTheSurface.Multiplayer
             if(researchImage){researchImage.Release();Destroy(researchImage);}
             if(curvedPane)Destroy(curvedPane);
         }
+        // At the crew's house a teammate can preview either the shared display
+        // or the brood in their own save. Never resolve an unrelated player.
+        bool CanViewPool(int plot)=>TryLodge(OwnBerth,out var lodge) &&
+            (plot==lodge.id || plot==MyBerth && InLodge(lodge,local.Body.position));
         void InspectPool(int plot,int slot)
         {
-            if(!ledgerOpen || OwnBerth.dock!=plot || !berths.TryGetValue(plot,out var owner))return;
+            if(!ledgerOpen || !CanViewPool(plot) || !berths.TryGetValue(plot,out var owner))return;
             int tier=owner.book.Tier;
             if(tier<3 || slot<0 || slot%2>=tier-2 || slot>=4 ||
                 slot>=2 && slot-2>=owner.book.Lab.Broods.Count)return;
@@ -174,9 +178,10 @@ namespace BelowTheSurface.Multiplayer
             if(observing==11){RunBench();return;}
             if(observing==10){ShowStarling();return;}
             if(observing<0 || observing==9)return;
-            if(!ledgerOpen || OwnBerth?.dock!=observedPlot || !berths.TryGetValue(observedPlot,out var owner))
+            if(!ledgerOpen || (observing<4?!CanViewPool(observedPlot):OwnBerth?.dock!=observedPlot) ||
+                !berths.TryGetValue(observedPlot,out var owner))
             {StopViewing();return;}
-            if(observing==7){FollowDrifter(owner);return;}
+            if(observing==7){FollowDrifter(OwnBerth);return;}
             if(observing==6){GalleryTick(owner);return;}
             if(observing==8){WatchFitting(owner);return;}
             if(observing==5)

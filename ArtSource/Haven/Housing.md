@@ -4,20 +4,47 @@ Visit the [Marine lab](Marine.md) for sponsorships, habitats, the nursery and pr
 
 As you enter, turn left and approach the [Harbor desk](Review/House1UpgradeSpot.png). Press **E** and choose **Add fish** or **Upgrade house**. The [house upgrade screen](Review/House2Plans.png) shows the next house, cost, tank space and balance together. Review the purchase before you **Confirm**. Use **Previous** and **Next** to compare plans. You can also press **K** anywhere inside your own house. Only the owner can buy upgrades, including in [Competitive](README.md#competitive-houses).
 
-| House | Purchase | Aquariums | Display capacity | Main tank width × height × depth | Main tank at full scale |
+| House | Purchase | Aquariums | Spaces | Main tank width × height × depth | Main tank length limit |
 | --- | ---: | --- | ---: | --- | ---: |
-| Dock Lodge | Owned | Lagoon, optional filtration | 6 or 18 | 9.37 × 3.22 × 3.13 m | 2.55 m, gradually reduced to 1.5 m at full upgraded capacity |
-| Harbor Pavilion | $5,000 | Panorama 15, West reef 10 | 25 | 10.01 × 4.04 × 3.94 m | 3.23 m |
-| Captain’s Manor | $25,000 | Panorama 24, West reef 14, Rare gallery 12 | 50 | 12.25 × 5.07 × 5.19 m | 4.16 m |
-| Grand Harbor Estate | $100,000 | Panorama 32, West reef 18, Rare gallery 18, Abyss 16, Sunlit coast 16 | 100 | 15.11 × 6.39 × 6.77 m | 5.24 m |
+| Dock Lodge | Owned | Lagoon, optional filtration | 6 or 18 | 9.37 × 3.22 × 3.13 m | 1.20 m |
+| Harbor Pavilion | $5,000 | Panorama 15, West reef 10 | 25 | 10.01 × 4.04 × 3.94 m | 2.30 m |
+| Captain’s Manor | $25,000 | Panorama 24, West reef 14, Rare gallery 12 | 50 | 12.25 × 5.07 × 5.19 m | 3.60 m |
+| Grand Harbor Estate | $100,000 | Panorama 32, West reef 18, Rare gallery 18, Abyss 16, Sunlit coast 16 | 100 | 15.11 × 6.39 × 6.77 m | 5.40 m |
 
-Choose **Keep** or **Keep All** at the market. Press **E** at the [fish book](Review/House1Book.png) or choose **Add fish** at the desk for all tanks. Press **E** at the glass for one aquarium or open **K → Fish collection** on your deck or at home. Choose **Add all** to fill the available slots. **Take back** puts a real catch back in your pack. See the [collection guide](README.md#building-a-collection) for journal displays and individual fish. The main tank has the most room for large fish. An oversized display model fits the available turn radius. Stored length, price, markings, weather, depth and catch identity survive the move. Exhibited fish are outside the sale inventory. Selling, collecting XP and pack capacity keep their usual rules.
+Choose **Keep** or **Keep All** at the market. Press **E** at the [fish book](Review/House1Book.png) or choose **Add fish** at the desk for all tanks. Press **E** at the glass for one aquarium or open **K → Fish collection** on your deck or at home. Choose **Add all** to fill the available slots. **Take back** puts a real catch back in your pack. See the [collection guide](README.md#building-a-collection) for journal displays and individual fish. The main tank has the most room for large fish. The collection checks length before placing the fish. An oversized catch from an older save stays available in **In tanks** until there is room to display it. Take it back at any time or upgrade to a larger gallery. Stored length, price, markings, weather, depth and catch identity survive the move. Exhibited fish are outside the sale inventory. Selling, collecting XP and pack capacity keep their usual rules.
+
+Smaller catches leave room for a school. Every fish must fit in one tank. Tank selection, **Add all**, journal copies and crew contributions all use the same limits.
+
+| Catch length | Spaces needed |
+| --- | ---: |
+| Up to 1.20 m | 1 |
+| Over 1.20 m through 2.30 m | 2 |
+| Over 2.30 m through 3.60 m | 4 |
+| Over 3.60 m through 4.20 m | 8 |
+| Over 4.20 m through 5.40 m | 16 |
+
+### Tank decor
+
+Open **Fish collection → Tank decor** and select the aquarium. The price uses ordinary fishing earnings. Each purchase unlocks the piece throughout that captain’s voyage, including after upgrading the house. Place a piece in several tanks or remove it for free. Each tank holds one scene. It uses no fish spaces.
+
+| Pearl garden | Lantern reef | The lost cutter | Sunken colonnade |
+| --- | --- | --- | --- |
+| ![Pearl in a shell](../../Assets/BelowTheSurface/Resources/Haven/LagoonPearlView.png) | ![Light and landing](../../Assets/BelowTheSurface/Resources/Haven/LagoonLightView.png) | ![Sailing ship](../../Assets/BelowTheSurface/Resources/Haven/LagoonCutterView.png) | ![Drowned portico](../../Assets/BelowTheSurface/Resources/Haven/LagoonRuinsView.png) |
+| $650 | $1,450 | $2,600 | $3,800 |
+
+### Sharing a home
+
+Crew members can open the same desk, collection book and tank controls. Select **Crew tank** to display a copy from your held fish, kept catches or journal. You keep the original. The copy is saved at the lodge. The contributor and the lodge owner can take it down. Guest decorations can be lent to an empty tank for the session. The contributor keeps the unlock when they leave. The lodge owner can clear a loan or put their own decoration in its place. Housing upgrades stay with the owner.
+
+The shore crab lives in the raised cabinet to the right of the settees in the Dock Lodge. In the larger houses look by the starboard study door. Aim at the sand to visit the crab. Indoor rooms shelter occupants from lightning, including visitors. The pier is exposed.
 
 ## What changes
 
 The Pavilion has a compass atrium, curved couches, west reef and east lounge, captain’s office, chart study, six cabins, galley, workshop, storerooms, mess and equipment area. The Manor expands the footprint, adds a rare exhibit to the east wing and introduces spring cascades. The Estate has two working staircases, furnished upstairs reading rooms and saloons, front balconies and two additional galleries. Bedrooms and service rooms are set back from the pier to reconcile the single exterior perspective with the wider plan. Room dimensions, waterfront rock placement and unseen elevations are interpretations. The two Estate illustrations describe one upgrade.
 
 ## Source and integration
+
+[lagoon.py](lagoon.py) builds the cabinet, counter bracket and four aquarium pieces with the same surface, grain and lamp data as the lodge. Run Blender 5.3 in background mode with `--factory-startup --python ArtSource/Haven/harbor.py -- --lagoon`. Set `BTS_VAULT_OUT` to a scratch folder for review exports. The isolated `-lagoonCrew` fixture renders the four shop cards in order as `House1ReefCard1.png` through `House1ReefCard4.png`.
 
 - The editable Blender library is [Residences.blend](Residences.blend). The generators are [residences.py](residences.py), [finery.py](finery.py) and the shared export and material helpers in [harbor.py](harbor.py). Coordinates are metres from the same pier centre as Level 1. Local Blender Y points inland. Exports reuse fleet wood, fittings and cordage, Saltglass relief, per-corner ambient occlusion and a baked lamp channel.
 - Under `Assets/BelowTheSurface/Resources/Haven`, Pavilion, Manor and Estate are Unity FBX model prefabs. Each is paired with its Plan JSON and View PNG. Mesh, collision, lights, dry volume, stairs and display coordinates are assembled at the original island anchor. There is no scene setup. Edit prices and slots in the generator to keep them through a rebuild. The plan indices keep Panorama, West reef and Rare gallery stable as floors are added.

@@ -243,7 +243,7 @@ namespace BelowTheSurface.Multiplayer
         }
         void ViewMoonTank(int index)
         {
-            if(server || Race || !ledgerOpen || OwnBerth is not Berth b || b.dock!=b.id || !b.planted ||
+            if(server || Race || !ledgerOpen || !TryLodge(OwnBerth,out var b) ||
                 !homesArt.TryGetValue(b.id,out var island) || (uint)index>=island.plan.tanks.Length)return;
             if(moonTank!=null && (moonTank.room!=island || moonTank.index!=index))EndMoonTank();
             if(moonTank==null)moonTank=island.night=new MoonTank(this,island,b.book,index);
@@ -253,8 +253,8 @@ namespace BelowTheSurface.Multiplayer
         }
         void UpdateMoonTank(bool visible)
         {
-            if(!visible || Race || OwnBerth is not Berth b || b.id!=b.dock || b.pilot || !b.planted ||
-                local==null || local.Health.IsDead || !homesArt.TryGetValue(b.id,out var island) ||
+            if(!visible || Race || OwnBerth is not Berth b || !TryLodge(b,out var lodge) || b.pilot ||
+                local==null || local.Health.IsDead || !homesArt.TryGetValue(lodge.id,out var island) ||
                 island!=moonTank.room || !island.root || island.night!=moonTank)
             {
                 EndMoonTank();return;

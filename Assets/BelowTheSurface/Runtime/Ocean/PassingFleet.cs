@@ -147,7 +147,9 @@ namespace BelowTheSurface.Ocean
             if(t> -1 && t<4)Burst(Spray(root,t,order.species+2,side,0));
         }
 
-        internal static float HorizonFade(float range)=>SmoothStep(0,1,InverseLerp(121,195,range));
+        // Clear-air scattering now carries most of the approach. Reduce
+        // coverage only at the edge of the 195 m shipping lane.
+        internal static float HorizonFade(float range)=>SmoothStep(0,1,InverseLerp(174,195,range));
 
         internal void Draw(OceanRenderer sea,Vector3 eye,float cycle,float calm)
         {

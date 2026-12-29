@@ -112,12 +112,17 @@ if ($visuals) {
     Invoke-UnchartedCheck $work 'Wildlife' 'AnimalProof.Run' '-quit -fauna Fauna' '^FAUNA DONE \d+ weak normals 0'
     Invoke-UnchartedCheck $guest 'Garden' 'GardenSurvey.Run' '-garden Garden' '^GARDEN PASS'
     Invoke-UnchartedCheck $guest 'Fog' 'MistCheck.Run' '-quit' '^MIST PASS \d+'
+    Invoke-UnchartedCheck $guest 'Haze' 'HazeCrewCheck.Run' '-quit -hazeFolder HazeAfter' '^HAZE PASS'
+    Invoke-UnchartedCheck $guest 'Coast' 'HazeCrewCheck.Coast' '-quit -hazeFolder HazeCoast' '^HAZE COAST CAPTURED'
 }
 if ($gameplay) {
     Invoke-UnchartedCheck $work 'Booth' 'BelowTheSurface.Editor.MeridianBoothCheck.Run' '-quit' '^MERIDIAN BOOTH PASS'
     Invoke-UnchartedCheck $work 'Acting' 'MeridianActingCheck.Capture' '-quit' '^MERIDIAN ACTING CAPTURE PASS'
     Invoke-UnchartedCheck $work 'Playback' 'MeridianPlaybackCheck.Run' '' '^MERIDIAN PLAYBACK PASS'
     Invoke-UnchartedCheck $work 'ReturnAir' 'ReturnAirCheck.Run' '-quit' '^RETURN AIR PASS'
+    Invoke-UnchartedCheck $work 'ShelterCrew' 'HousingCheck.Run' '-settleEditor -shelterCrew' '^-shelterCrew PASS issues 0'
+    Invoke-UnchartedCheck $work 'MooringCrew' 'HousingCheck.Run' '-settleEditor -mooringCrew' '^-mooringCrew PASS issues 0'
+    Invoke-UnchartedCheck $work 'LagoonCrew' 'HousingCheck.Run' '-settleEditor -lagoonCrew' '^LAGOON PASS issues 0'
     Invoke-UnchartedCheck $work 'Salvage' 'HousingCheck.Run' '-settleEditor -vault -salvageStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Exhibit' 'HousingCheck.Run' '-settleEditor -vault -exhibitStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Screening' 'HousingCheck.Run' '-settleEditor -vault -screeningStudy' '^PETREL PASS issues 0'
@@ -231,7 +236,7 @@ if ($visuals) {
         $test=Start-Process -FilePath "$guest/Builds/Collision/Check.exe" -ArgumentList $opts -WindowStyle Hidden -PassThru
         if (!$test.WaitForExit(120000)) { throw "Timed out waiting for $case. Check $log" }
         $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
-        $expected=if($read){@("^PIER LOAD $pier$")}else{@('^PIER INPUT confirm$',"^PIER SAVE $pier$",'^COLLISION PASS 21$','^PIER DISPLAY PASS 2$','^SITE PASS 24$')}
+        $expected=if($read){@("^PIER LOAD $pier$","^PIER AQUARIUM $pier$")}else{@('^PIER INPUT confirm$',"^PIER SAVE $pier$",'^COLLISION PASS 21$','^PIER DISPLAY PASS 2$','^SITE PASS 24$')}
         $ok=$test.ExitCode -eq 0 -and (Select-String -LiteralPath $log -Quiet -Pattern '^PIER BOOT$') -and
             !(Select-String -LiteralPath $log -Pattern 'CollisionMeshData|^Assertion failed|^(\w+\.)*\w*Exception:' -Quiet)
         foreach($marker in $expected){$ok=$ok -and (Select-String -LiteralPath $log -Quiet -Pattern $marker)}

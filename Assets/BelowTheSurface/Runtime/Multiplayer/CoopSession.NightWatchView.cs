@@ -9,7 +9,7 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
-        Transform tallyBase,tallyHand,mirage,glow;
+        Transform tallyBase,tallyHand,tallyMount,mirage,glow;
         Light lantern;
         float spareDive;
         readonly Transform[] valves=new Transform[8], feelers=new Transform[8];
@@ -19,8 +19,12 @@ namespace BelowTheSurface.Multiplayer
 
         static Vector3 DialPosition(BoatPrefab v)
         {
-            var local=v.transform.InverseTransformPoint(v.Bow(false));
-            return v.transform.TransformPoint(local+new Vector3(.34f,.14f,-.14f));
+            // Count hands by the aft port rail, at the inner shoulder of the
+            // generator on work decks. The anchor, swim steps and rescue
+            // winch each get a clear approach. The roll-call cue uses this too.
+            var mount=v.HasWorkDeck?new Vector3(.869f-v.HalfBeam,.06f,-1.067f):
+                new Vector3(-.681f,.159f,-1.199f);
+            return v.transform.TransformPoint(mount+Vector3.up*.592f);
         }
         static void RemoveWatchPart(Transform t)
         {
@@ -33,7 +37,8 @@ namespace BelowTheSurface.Multiplayer
             if(dial)
             {
                 RemoveWatchPart(tallyBase);
-                tallyBase=tallyHand=null;
+                RemoveWatchPart(tallyMount);
+                tallyBase=tallyHand=tallyMount=null;
                 lastHands=-1;
             }
             if(watchShown==0)return;
@@ -52,13 +57,16 @@ namespace BelowTheSurface.Multiplayer
         {
             if(!tallyBase)
             {
+                tallyMount=Haven("LagoonCounter",v.transform,Vector3.zero);
                 tallyBase=NewPart("Hands aboard",v.transform,Vector3.zero);
                 FoundryPart("NightwatchCounter",tallyBase,Vector3.zero);
                 tallyHand=NewPart("Aboard",tallyBase,Vector3.up*.052f);
                 FoundryPart("NightwatchHand",tallyHand,Vector3.zero);
             }
             tallyBase.position=DialPosition(v);
-            tallyBase.localRotation=Quaternion.Euler(-56,0,0);
+            tallyMount.localPosition=tallyBase.localPosition-Vector3.up*.592f;
+            tallyMount.localRotation=Quaternion.Euler(0,90,0);
+            tallyBase.localRotation=Quaternion.Euler(-49,-90,0);
             int amount=Clamp(w?.Dial(clock,actual)??actual,0,7);
             var target=Quaternion.Euler(0,90-180*(1.18f-.194f*amount),0);
             tallyHand.localRotation=lastHands<0?target:Quaternion.RotateTowards(tallyHand.localRotation,target,Time.deltaTime*94);

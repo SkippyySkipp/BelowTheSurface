@@ -1075,7 +1075,9 @@ namespace BelowTheSurface.Inventory
         private void UpdateSigns()
         {
             if (!signs[0]) return;
-            bool visible = motor.enabled && !Open && !motor.IsSwimming && !motor.MenuOpen && !inventory.IsOpen;
+            // The dock has one Set Sail / Join Crew prompt. Keep sea-only
+            // station labels off the moored boat until departure.
+            bool visible = !profile.AtHarbor && motor.enabled && !Open && !motor.IsSwimming && !motor.MenuOpen && !inventory.IsOpen;
             var focus = visible ? (int)profile.Focus : -1;
             for (int i = 0; i < signs.Length; i++)
             {

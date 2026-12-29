@@ -14,6 +14,26 @@ namespace BelowTheSurface.Multiplayer
         [Serializable] internal sealed class Berth
         {
             public int shoreSeed,dock,shipDock,tankRevision,id,seat,known,catalog,revision,trial=-1,trialTime,points,cup=-1,remaining,front=-1,progress,active,routeSeed,node;
+            // Only the contributing player's own snapshot carries their removal handles.
+            public int[] crewDisplays;
+            // Temporary installations belong to the crew member's voyage.
+            // They never set an unlock bit or debit the lodge owner's save.
+            public int loanLayout,reefTurn;
+            public int[] reefDivers;
+            internal int Sponsor(int number)=>reefDivers!=null && number>0 && number<=reefDivers.Length?reefDivers[number-1]:0;
+            internal int ReefStyle(int number)
+            {
+                int style=(loanLayout>>(4*(number-1)))&15;
+                return style>0 && style<HarborLog.ReefNames.Length?style:book.ReefAt(number);
+            }
+            internal void SetLoan(int number,int style,int diver)
+            {
+                int shift=4*(number-1);
+                reefDivers??=new int[5];
+                reefDivers[number-1]=diver;
+                loanLayout=(loanLayout&~(15<<shift))|(style<<shift);
+                reefTurn++;revision++;
+            }
             public string name;
             public int wingRevision;
             public bool flying;
@@ -36,6 +56,7 @@ namespace BelowTheSurface.Multiplayer
                 view.book=book?.ForNetwork(own);
                 if(!own)
                 {
+                    view.crewDisplays=null;
                     view.nookSlot=0;
                     view.theatre=theatre?.ForVisitor();
                 }
@@ -176,23 +197,29 @@ namespace BelowTheSurface.Multiplayer
             Peer first=member;
             foreach(var other in peers.Values)
             {
-                if(!other.Harbor.arrived)continue;
+                if(!other.Harbor.arrived || other.Seat/Seats!=member.Seat/Seats)continue;
                 if(other.Harbor.card.planted)return other;
                 if(other.Seat<first.Seat)first=other;
             }
             return first;
         }
-        bool AtHomePier(Berth b,Vector3 position)=>b.dock!=0 && (!Race || b.id==b.dock) &&
-            berths.TryGetValue(b.dock,out var plot) && OnShore(plot,position);
-        bool CanStudy(Berth b,Vector3 pos)=>b!=null && b.dock!=0 && (!Race || b.dock==b.id) &&
-            berths.TryGetValue(b.dock,out var lodge) && lodge.planted && InLodge(lodge,pos);
-        // Shared-boat crews only plant the captain's house. A visiting sailor
-        // uses the indoor desk for personal field rewards and equipment only.
+        bool TryLodge(Berth actor,out Berth lodge)
+        {
+            lodge=null;
+            return actor?.book!=null && actor.id>0 && actor.dock>0 &&
+                berths.TryGetValue(actor.dock,out lodge) && lodge.planted && lodge.book!=null &&
+                (actor.id==lodge.id || !Race && actor.seat>=0 && lodge.seat>=0 && actor.seat/Seats==lodge.seat/Seats);
+        }
+        bool TryCrewLodge(Berth actor,out Berth lodge)=>TryLodge(actor,out lodge) && actor.id!=lodge.id;
+        bool AtHomePier(Berth b,Vector3 position)=>TryLodge(b,out var plot) && OnShore(plot,position);
+        bool CanStudy(Berth b,Vector3 pos)=>TryLodge(b,out var lodge) && InLodge(lodge,pos);
+        // Shared-boat crews use the same rooms but each operation still runs on
+        // the caller's own profile, unless explicitly contributing a display.
         bool PersonalDesk(Berth b,Vector3 position)=>!Race && b!=null && AtHomePier(b,position) &&
             (b.dock==b.id || CanStudy(b,position));
         bool CanRefit(Berth b,Diver d)=>b!=null && d.Profile.AtHarbor && !d.Health.IsDead && !d.Motor.IsSwimming &&
-            (!Race || b.dock==b.id) && berths.TryGetValue(b.dock,out var plot) && plot.planted &&
-            CrewFor(b.seat/Seats)?.mooredAt==plot.id && InLodge(plot,d.Body.position);
+            TryLodge(b,out var plot) &&
+            CrewFor(b.seat/Seats)?.mooredAt==plot.id && InLodge(plot,d.Body.position) && ClearToRefit(plot);
         bool DockAt(Peer peer,Peer host)
         {
             host=LodgeOwner(host);
@@ -254,7 +281,7 @@ namespace BelowTheSurface.Multiplayer
                     nextHarbor=0;
                 }
                 else if(WithinLane(visitor))continue;
-                else if(visitor.Diver.Motor.IsSwimming || visitor.Diver.Motor.Aboard)
+                else if(visitor.Diver.Motor.IsSwimming)
                 {
                     DockAt(visitor,host);
                     Tell(pair.Key,"Set Sail from the pier before diving.");
@@ -342,12 +369,20 @@ namespace BelowTheSurface.Multiplayer
                         if(!resident.Diver.Profile.AtHarbor && OnShore(berths[id],resident.Diver.Body.position))
                             SetSail(resident);
                 launches.Remove(id);
+                foreach(var plot in berths.Values)
+                    if(plot.loanLayout!=0)
+                        for(int number=1;number<=5;number++)
+                            if(plot.Sponsor(number)==id)plot.SetLoan(number,0,0);
                 berths.Remove(id);
                 foreach(var p in peers.Values)p.Harbor.sent.Remove(id);
                 BroadcastCard(id,new Berth{id=id,name=null});
             }
             if(!Race)for(int slot=0;slot<=LastBoat;slot++)CountCourses(CrewFor(slot),Time.time);
-            foreach(var card in berths.Values)BroadcastCard(card.id,card);
+            foreach(var card in berths.Values)
+            {
+                if(!Race && peers.TryGetValue(card.id,out var contributor))RefreshCrewDisplays(contributor);
+                BroadcastCard(card.id,card);
+            }
             if(server){HarborArt();WatchScenery(berths.Values.FirstOrDefault());}
         }
 
@@ -427,7 +462,7 @@ namespace BelowTheSurface.Multiplayer
             var b=m.card;
             // A reconnect can reuse the same seat and lab revision. Reject
             // work from an expired keeper before advancing the nursery clock.
-            if(input.slot is 30 or 31 or 63 or 64 &&
+            if(input.slot is 30 or 31 or 63 or 64 or 124 or >=CrewJournal and <=CrewReef &&
                 (!m.arrived || b.id!=id || !peers.TryGetValue(id,out var keeperPeer) || keeperPeer!=peer ||
                     !berths.TryGetValue(id,out var keeperCard) || keeperCard!=b))return;
             // Stopping a live performance must work even if the actor just
@@ -459,6 +494,31 @@ namespace BelowTheSurface.Multiplayer
             {Tell(id,"The rack line is still out.");return;}
             switch(input.slot)
             {
+                case >=CrewJournal and <=CrewRemove when !Race && atHome:
+                    result=CrewAquariumOrder(peer,input);
+                    break;
+                case CrewReef when !Race && CanStudy(b,d.Body.position):
+                    result=LendReef(peer,input);
+                    break;
+                case 124 when !Race && safe && b.id==id:
+                {
+                    int number=input.aquarium;
+                    if(input.revision!=h.reefRevision || number<1 || number>h.Plan.tanks.Length)break;
+                    if(n==0 && b.Sponsor(number)!=0 && input.cargoRevision==b.reefTurn)
+                    {
+                        b.SetLoan(number,0,0);
+                        result="Crew decoration put away.";
+                        break;
+                    }
+                    int ticket=h.reefRevision;
+                    result=p.DressReef(number,n,ticket);
+                    if(ticket!=h.reefRevision)
+                    {
+                        if(b.Sponsor(number)!=0)b.SetLoan(number,0,0);
+                        else b.reefTurn++;
+                    }
+                    break;
+                }
                 case 123 when !Race && atHome && b.id==id && input.revision==h.loft?.revision:
                     if(!QuaysideOrder(peer,b,input,out result))return;
                     break;
@@ -549,7 +609,7 @@ namespace BelowTheSurface.Multiplayer
                         _=>"Survey ended."
                     };
                     break;
-                case >=92 and <=97 when !Race && b.id==id && atHome && InsideHome(b,d.Body.position):
+                case >=92 and <=97 when !Race && b.id==id && atHome && CanStudy(b,d.Body.position):
                     var stock=h.Lab.sanctuary;
                     if(stock==null || (uint)input.aquarium>=stock.Count ||
                         !h.Lab.Rehearsal.Conduct(stock[input.aquarium],input.identity,input.slot-92,n,input.revision,FulmarLine.Clock))return;
@@ -642,10 +702,10 @@ namespace BelowTheSurface.Multiplayer
                     result=input.revision==p.Optic && p.FitOwnedOptic(n)?(n==0?"Mount cleared.":OpticLabel(n)+" fitted."):"Check the current mount and your owned gear.";
                     b.dressLens=p.Optic;
                     break;
-                case 65 or 66 or 67 when !Race && atHome && InsideHome(b,d.Body.position):
+                case 65 or 66 or 67 when !Race && atHome && CanStudy(b,d.Body.position):
                     result=DrifterOrder(b,p,input);
                     break;
-                case 63 when !Race && atHome && InsideHome(b,d.Body.position) && n is 1 or 2:
+                case 63 when !Race && atHome && CanStudy(b,d.Body.position) && n is 1 or 2:
                     result=p.RestoreHarbor(n,input.aquarium,input.revision);
                     break;
                 case 64 when !Race && atHome && input.revision==b.tankRevision:
@@ -747,8 +807,8 @@ namespace BelowTheSurface.Multiplayer
                     break;
                 case 25:result=ClipPredator(d,id,n);break;
                 case 24:result=RecoverRescue(d,n);break;
-                case 26 when safe && (n!=2 || InsideHome(b,d.Body.position)):
-                case >=28 and <=34 when atHome && InsideHome(b,d.Body.position):
+                case 26 when safe && (n!=2 || CanStudy(b,d.Body.position)):
+                case >=28 and <=34 when atHome && CanStudy(b,d.Body.position):
                 case 27 when atHome && CanStudy(b,d.Body.position):
                 case >=21 and <=23 when atHome && CanStudy(b,d.Body.position):
                     if(input.revision!=h.Lab.revision){result="The lab changed. Check the latest figures.";break;}
@@ -781,8 +841,8 @@ namespace BelowTheSurface.Multiplayer
                     if(input.revision!=b.tankRevision || chosen==null || !chosen.Item || chosen.Catches.Count==0 ||
                         input.identity!=SpecimenKey(chosen))
                     {result="The selected catch changed. Choose it again.";break;}
-                    int tank=h.Available(input.aquarium);
-                    if(tank==0){result="Tank full. Choose another aquarium or retrieve a fish.";break;}
+                    int tank=h.Fitting(input.aquarium,chosen.HeldLength);
+                    if(tank==0){result=h.TankHint(input.aquarium,chosen.HeldLength);break;}
                     result=p.ExhibitCatch(n,tank)?"Moved to "+h.Plan.tanks[tank-1].name+".":"Unable to display this fish.";
                     break;
                 }
@@ -792,19 +852,27 @@ namespace BelowTheSurface.Multiplayer
                     if(index<0 || input.revision!=b.tankRevision){result="That exhibit has changed.";break;}
                     if(h.Lab.Nursing(n)){result="Finish the nursery cycle before retrieval.";break;}
                     bool replica=h.tank[index].replica;
+                    bool crewCopy=h.tank[index].CrewDisplay;
                     var species=Resolve(h.tank[index].species);
                     result=!species?"Species unavailable. Your catch is still saved.":
-                        p.Retrieve(index,species)?(replica?"Removed from the tank. You can add it again.":"Returned to your pack."):"Make space in your pack.";
+                        p.Retrieve(index,species)?(crewCopy?"Crew display removed.":replica?"Removed from the tank. You can add it again.":"Returned to your pack."):"Make space in your pack.";
                     break;
                 }
                 case 17 or 18 or 19 when safe:
                 {
                     if(input.revision!=b.tankRevision){result="The collection changed. Try again.";break;}
-                    if(input.aquarium<0 || h.Available(input.aquarium)==0 || h.tank.Count>=h.capacity)
+                    if(input.aquarium<0 || h.Available(input.aquarium)==0)
                     {result="Tank full. Remove a fish or choose another tank.";break;}
+                    float size=input.slot switch
+                    {
+                        17=>h.kept.Find(e=>e.fish.exhibitId==n)?.fish.length??0,
+                        18=>p.Journal.Where(e=>e.speciesId==input.identity).Select(e=>e.longest).FirstOrDefault(),
+                        _=>0
+                    };
+                    if(size>0 && h.Fitting(input.aquarium,size)==0){result=h.TankHint(input.aquarium,size);break;}
                     int count=p.DisplayCollection(input.aquarium,Resolve,input.slot==17?n:0,
                         input.slot==18?input.identity:null,input.slot==19);
-                    result=count==0?"No new fish to add. Choose Keep at the market or catch a new species.":
+                    result=count==0?"No new fish fit. Check size and free space, or keep another catch.":
                         count==1?"Added 1 fish to your aquarium.":$"Added {count} fish to your aquariums.";
                     if(count>0 && h.Available(input.aquarium)==0)result+=" All available slots are full.";
                     break;

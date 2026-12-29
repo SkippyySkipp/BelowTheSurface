@@ -119,6 +119,13 @@ namespace BelowTheSurface.Multiplayer
             var crew=CrewFor(slot);
             var vessel = crew.boat;
             bool riding = frame.Has(Riding), climbing = frame.Has(Climbing);
+            // The dock never grants a ride on the voyage hull. Only the
+            // confirmed Set Sail transition changes the boarding revision.
+            if (diver.Profile.AtHarbor && (riding || climbing))
+            {
+                motor.CorrectOwner();
+                return;
+            }
             Vector3 prior = motor.PhysicsPoint;
             Vector3 point = riding || climbing ? crew.hull.position + crew.hull.rotation * frame.point : frame.point;
             float now = Time.unscaledTime;

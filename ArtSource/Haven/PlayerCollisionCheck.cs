@@ -47,6 +47,16 @@ public sealed class PlayerCollisionCheck : MonoBehaviour
                 if(harbor?.loft?.regatta!=27 || harbor.loft.gleam!=(1<<27)-1 ||
                     visitor?.regatta!=27 || visitor.gleam!=0 || visitor.kit!=0 || harbor.loft.kit!=8)
                     throw new Exception("Regatta or owner privacy changed on cold restore");
+                harbor.Arrange();
+                var publicBook=harbor.ForNetwork(false);
+                var catchCopy=publicBook.tank[0];
+                if(harbor.ReefAt(1)!=3 || publicBook.ReefAt(1)!=3 || harbor.reefRevision!=7 ||
+                    harbor.Room(1)!=5 || harbor.Fitting(1,1.21f)!=0 || harbor.tank[1].aquarium!=0 ||
+                    harbor.tank[1].fish.length!=5.4f || harbor.tank[1].fish.exhibitId!=42 ||
+                    !catchCopy.CrewDisplay || !string.IsNullOrEmpty(catchCopy.lender) ||
+                    harbor.tank[0].lender!=token.ToString("N") || catchCopy.fish.SalePrice!=0)
+                    throw new Exception("Lost aquarium state or exposed the contributor on reload");
+                Debug.Log("PIER AQUARIUM "+token.ToString("N"));
                 Debug.Log("PIER LOAD "+token.ToString("N"));
                 PlayerPrefs.DeleteKey(key);PlayerPrefs.Save();
                 Application.Quit(0);
@@ -63,7 +73,12 @@ public sealed class PlayerCollisionCheck : MonoBehaviour
         {
             if(!pad.eKey.isPressed)throw new Exception("Test keyboard did not confirm");
             Debug.Log("PIER INPUT confirm");
-            var harbor=new HarborLog();
+            var harbor=new HarborLog{reefOwned=1<<3,reefLayout=3,reefRevision=7};
+            harbor.tank.Add(new Exhibit("emberperch",new FishCatch{length=.73f,exhibitId=41,origin=Exhibit.CrewOrigin})
+                {replica=true,aquarium=1,lender=token.ToString("N")});
+            // Legacy save with a full-grown catch in the starter tank. Only
+            // the second process performs reconciliation at its first load.
+            harbor.tank.Add(new Exhibit("goldfin",new FishCatch{length=5.4f,exhibitId=42}){aquarium=1});
             harbor.Loft.kit=8;
             for(int i=0;i<27;i++)if(harbor.Loft.Dispatch(harbor,0,6,i,0)==null)
                 throw new Exception("Failed to save regatta pattern "+i);

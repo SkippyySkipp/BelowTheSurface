@@ -244,6 +244,9 @@ namespace BelowTheSurface.Boats
             }
             if (Anchored)
             {
+                // The shore gangway is fixed to the pier. Only ride the swell
+                // when the hull is back on its voyage, including at anchor.
+                if (expedition && expedition.PassagePoint.HasValue) return;
                 FollowWater();
                 return;
             }

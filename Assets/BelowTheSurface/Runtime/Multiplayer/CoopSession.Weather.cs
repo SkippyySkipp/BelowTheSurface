@@ -60,16 +60,26 @@ namespace BelowTheSurface.Multiplayer
             foreach(var pair in peers)
             {
                 var d=pair.Value.Diver;
-                if(d.Health.IsDead || Protected(d) || d.Vitals.HeadUnderwater ||
-                    DivingBell.Sheltered(d.Motor.View.position)) continue;
+                if(d.Health.IsDead || Protected(d) || d.Vitals.HeadUnderwater || LightningShelter(d))continue;
                 Consider(d.Motor.View.position,pair.Key);
             }
             if(victim!=0) Shock(victim,peers[victim].Diver);
         }
 
+        bool LightningShelter(Diver d)
+        {
+            if(DivingBell.Sheltered(d.Motor.View.position))return true;
+            // Shelter is physical, independent of ownership and the current pier.
+            // Use the body so looking out a window can't expose the diver. Leave
+            // headroom for jumping and stairs, but keep the pier and roof exposed.
+            foreach(var plot in berths.Values)
+                if(plot.planted && plot.book!=null && InLodge(plot,d.Body.position,3.1f))return true;
+            return false;
+        }
+
         void Shock(int id,Diver d)
         {
-            if(DivingBell.Sheltered(d.Motor.View.position) || d.Health.IsDead) return;
+            if(d.Health.IsDead || LightningShelter(d))return;
             d.Health.ApplyDamage(strikeDamage);
             if(d.Health.IsDead) return;
             int n=d.Inventory.Electrify(Random.Range(6,13));

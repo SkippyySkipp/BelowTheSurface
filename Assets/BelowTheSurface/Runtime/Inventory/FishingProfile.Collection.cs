@@ -84,7 +84,7 @@ namespace BelowTheSurface.Inventory
             int keptId=0,string unlocked=null,bool fill=false)
         {
             var h=Harbor;
-            if(target<0 || h.Tier!=h.Plan.tier || h.tank.Count>=h.capacity || h.Available(target)==0)return 0;
+            if(target<0 || h.Tier!=h.Plan.tier || h.Available(target)==0)return 0;
             int added=0;
             bool Displayable(string species)
             {
@@ -96,8 +96,8 @@ namespace BelowTheSurface.Inventory
                 {
                     foreach(var entry in h.kept.ToArray())
                     {
-                        int tank=h.Available(target);
-                        if(tank==0 || h.tank.Count>=h.capacity)break;
+                        int tank=h.Fitting(target,entry.fish.length);
+                        if(tank==0)continue;
                         if(!fill && entry.fish.exhibitId!=keptId || entry.replica || !Displayable(entry.species))continue;
                         h.tank.Add(new Exhibit(entry.species,entry.fish){aquarium=tank});
                         h.kept.Remove(entry);
@@ -107,11 +107,11 @@ namespace BelowTheSurface.Inventory
                 }
                 if(fill || !string.IsNullOrEmpty(unlocked))
                 {
-                    var seen=new HashSet<string>(h.tank.Select(e=>e.species));
+                    var seen=h.PersonalSpecies();
                     foreach(var record in Journal)
                     {
-                        int tank=h.Available(target);
-                        if(tank==0 || h.tank.Count>=h.capacity)break;
+                        int tank=h.Fitting(target,record.longest);
+                        if(tank==0)continue;
                         if(!fill && record.speciesId!=unlocked || record.caught<1 ||
                             !float.IsFinite(record.longest) || record.longest<=0 || !seen.Add(record.speciesId) ||
                             !Displayable(record.speciesId))continue;

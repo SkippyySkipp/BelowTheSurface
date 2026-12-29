@@ -47,6 +47,7 @@
 }
 #collection-tools.fish-tools { justify-content: flex-start; }
 #collection-tools .action { font-size: 16px; padding: 0 12px; height: 36px; margin: 0 4px; }
+#collection-tools.fish-tools .action { font-size: 15px; padding: 0 8px; margin: 0 3px; }
 #collection-tools .tank-filter { margin-left: auto; }
 #collection-tools .fill-tanks { width: 100px; }
 #entries { flex-grow: 1; flex-basis: 0; min-height: 0; }

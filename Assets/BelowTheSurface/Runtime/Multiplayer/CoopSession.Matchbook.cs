@@ -31,15 +31,15 @@ namespace BelowTheSurface.Multiplayer
         }
         bool AllowTray(Diver d,Berth b)
         {
-            if(b?.book==null || !InsideHome(b,d.Body.position))return false;
-            Vector3 spot=b.book.Plan.Desk;
-            spot.y=b.book.Plan.floor;
-            spot=b.World(spot+DeskRotation*(CaseAt+Vector3.up*.051f));
+            if(!TryLodge(b,out var lodge) || !InLodge(lodge,d.Body.position))return false;
+            Vector3 spot=lodge.book.Plan.Desk;
+            spot.y=lodge.book.Plan.floor;
+            spot=lodge.World(spot+DeskRotation*(CaseAt+Vector3.up*.051f));
             return (spot-d.Motor.View.position).sqrMagnitude<2.18f*2.18f;
         }
         void StudyTray(Berth b)
         {
-            if(!AllowTray(local,b) || !homesArt.TryGetValue(b.id,out var island) || island.box==null)return;
+            if(!AllowTray(local,b) || !homesArt.TryGetValue(b.dock,out var island) || island.box==null)return;
             var tray=island.box.tray;
             island.box.Sort(b.book.Keepsakes);
             var lens=NewPart("Trip preview",transform,Vector3.zero).gameObject.AddComponent<Camera>();

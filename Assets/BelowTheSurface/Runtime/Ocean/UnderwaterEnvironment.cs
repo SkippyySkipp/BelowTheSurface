@@ -135,6 +135,13 @@ namespace BelowTheSurface.Ocean
         }
 
         static readonly int WeatherAir=Shader.PropertyToID("_BTS_WeatherAir");
+        static readonly int SurfaceVeil=Shader.PropertyToID("_BTS_SurfaceVeil");
+
+        static void ClearAir()
+        {
+            Shader.SetGlobalVector(WeatherAir,Vector4.zero);
+            Shader.SetGlobalVector(SurfaceVeil,Vector4.zero);
+        }
 
         // Waves, traffic, co-op boats and the shore share the air between
         // the camera and the horizon. A rain front can arrive without mist.
@@ -149,18 +156,28 @@ namespace BelowTheSurface.Ocean
             float bank=Mathf.Lerp(dry,.032f,fog*(1.79f-.79f*fog));
             float air=Mathf.Max(bank,.018f*Mathf.Sqrt(wet));
             bool changed=wet>.0001f || fog>.0001f;
+            // The clear sea's linear range starts at 500 m, beyond every
+            // shipping lane and approach model. Air between the player and
+            // those models should scatter the same light as the coast.
+            // Preserve 99.6% of linear contrast at 20 m, 72% at 180 m.
+            const float coastalDensity=.00318f;
+            bool coast=original && mode==FogMode.Linear;
             RenderSettings.fog=changed || original;
-            RenderSettings.fogMode=changed?FogMode.ExponentialSquared:mode;
-            RenderSettings.fogDensity=changed?air:density;
+            RenderSettings.fogMode=changed || coast?FogMode.ExponentialSquared:mode;
+            RenderSettings.fogDensity=coast?Mathf.Max(coastalDensity,air):changed?air:density;
             RenderSettings.fogColor=horizon.gamma;
-            // Unlit effects and custom scattering use exp2(-distance² * w).
+            // The mountains and sea already have painted aerial perspective.
+            // Keep the weather term separate so we don't haze them twice.
             Shader.SetGlobalVector(WeatherAir,new Vector4(horizon.r,horizon.g,horizon.b,
                 changed?air*air*1.442695f:0));
+            float start=RenderSettings.fogStartDistance;
+            Shader.SetGlobalVector(SurfaceVeil,coast?new Vector4(coastalDensity*coastalDensity*1.442695f,
+                start,1f/Mathf.Max(1,RenderSettings.fogEndDistance-start),0):Vector4.zero);
         }
 
         private void UpdateDay(float seconds, bool submerged, float depth, int quality)
         {
-            if(submerged)Shader.SetGlobalVector(WeatherAir,Vector4.zero);
+            if(submerged)ClearAir();
             float solar = OceanRenderer.Active ? OceanRenderer.Active.SolarSeconds : seconds;
             float angle = Mathf.Repeat(startHour / 24f + solar / (60f * Mathf.Max(.1f, dayMinutes)), 1f) * 360 - 90;
             float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
@@ -756,7 +773,7 @@ namespace BelowTheSurface.Ocean
 
         private void RestoreSurfaceLighting()
         {
-            Shader.SetGlobalVector(WeatherAir,Vector4.zero);
+            ClearAir();
             Shader.SetGlobalColor("_BTS_Spores", Color.clear);
             Shader.SetGlobalColor("_BTS_WaterTint", Color.clear);
             Shader.SetGlobalVector(DiveSun, Vector4.zero);

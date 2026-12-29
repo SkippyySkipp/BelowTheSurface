@@ -189,7 +189,7 @@ public partial class HousingCheck:MonoBehaviour
     IEnumerator CollectionRun()
     {
         var hud=p.GetComponent<FishingHUD>();
-        var large=Catch(2);large.length=2.24f;large.mutation=5;
+        var large=Catch(2);large.length=1.19f;large.mutation=5;
         var little=Catch(8);little.length=.31f;
         var behind=Catch(1);
         var ice=Catch(3);ice.iced=true;
@@ -477,6 +477,15 @@ public partial class HousingCheck:MonoBehaviour
                 yield break;
             }
             Check(book.Tier==1 && book.capacity==6 && p.AtHarbor,"starter lodge");
+            var mode=Environment.GetCommandLineArgs().FirstOrDefault(x=>x is "-mooringCrew" or "-shelterCrew");
+            if(mode!=null)
+            {
+                if(mode=="-mooringCrew")VerifyMooringCrew();
+                if(mode=="-shelterCrew")VerifyShelterCrew();
+                Debug.Log(mode+" "+(failures==0?"PASS":"FAIL")+" issues "+failures);
+                EditorApplication.Exit(failures>0?1:0);
+                yield break;
+            }
         }
         catch(Exception ex){Fail(ex);yield break;}
         bool vault=Environment.GetCommandLineArgs().Contains("-vault") || Environment.GetCommandLineArgs().Contains("-restoreVault");
@@ -519,6 +528,19 @@ public partial class HousingCheck:MonoBehaviour
             try{Neighbors();}
             catch(Exception ex){Fail(ex);yield break;}
             Debug.Log("NEIGHBORS "+(failures==0?"PASS":"FAIL")+" issues "+failures);
+            EditorApplication.Exit(failures>0?1:0);
+            yield break;
+        }
+        if(Environment.GetCommandLineArgs().Contains("-lagoonCrew"))
+        {
+            var lagoon=LagoonRun();
+            while(true)
+            {
+                try{if(!lagoon.MoveNext())break;}
+                catch(Exception ex){Fail(ex);yield break;}
+                yield return lagoon.Current;
+            }
+            Debug.Log("LAGOON "+(failures==0?"PASS":"FAIL")+" issues "+failures);
             EditorApplication.Exit(failures>0?1:0);
             yield break;
         }
@@ -726,7 +748,7 @@ public partial class HousingCheck:MonoBehaviour
         Destroy(ui);
     }
     void Fail(Exception ex){Debug.LogError("HOUSING FAIL "+ex);EditorApplication.Exit(1);}
-    FishCatch Catch(int j)=>new(species[j%6],j==0?5.14f:.47f+(j*371%89)*.0115f,3.24f+j*.661f)
+    FishCatch Catch(int j)=>new(species[j%6],.47f+(j*371%89)*.008f,3.24f+j*.661f)
         {mutation=(byte)(j%8),gale=j%9==2,iced=j%11==0,electrified=j%9==2};
     void Select(int j)
     {

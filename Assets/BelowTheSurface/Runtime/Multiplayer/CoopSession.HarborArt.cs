@@ -11,6 +11,9 @@ namespace BelowTheSurface.Multiplayer
         sealed class Island
         {
             public Transform root,landing,props,ship,wharf,museum;
+            public Transform gangway,boardingHull;
+            public float gangwayDepth;
+            public int boardingFinish;
             public int lastInlay;
             public readonly Transform[] glassRim=new Transform[3];
             public Vector2 pierSize;
@@ -29,6 +32,7 @@ namespace BelowTheSurface.Multiplayer
             public LanternCourse lanterns;
             public Drifter shelter;
             public MoonTank night;
+            public int reefLayout;
             public RectTransform deskSign,collection,ownerSign;
             public UnityEngine.UI.Text ownerName;
             public Transform leftGate,rightGate,bridge;
@@ -107,7 +111,8 @@ namespace BelowTheSurface.Multiplayer
             t.localRotation=Quaternion.Euler(0,180,0);
             t.localPosition=pos;t.localScale=Vector3.one*scale;
             bool offshore=name is "TideKey" or "SeaPalm" or "OldLight" or "Breakwater";
-            bool lodge=offshore || name.StartsWith("Marine",System.StringComparison.Ordinal) || name is "WharfLight" or "Cove" or "Gallery" or "Outcrop" or "Windrose" or "Seaward" or "HarborDesk" or "FishLectern" or "Pavilion" or "Manor" or "Estate";
+            bool pier=name is "WharfLight" or "WharfDeck" or "WharfPost" or "WharfRail" or "SkiffGangway" or "WorkGangway";
+            bool lodge=offshore || pier || name.StartsWith("Lagoon",System.StringComparison.Ordinal) || name.StartsWith("Marine",System.StringComparison.Ordinal) || name is "Cove" or "Gallery" or "Outcrop" or "Windrose" or "Seaward" or "HarborDesk" or "FishLectern" or "Pavilion" or "Manor" or "Estate";
             var skin=Resources.Load<Material>(lodge ? "Haven/Saltglass" : "Haven/Harbor");
             // These exports keep stone and its attached marine growth in the
             // Harbor slot. Leave the timber, bronze, glass and moving props alone.
@@ -147,7 +152,9 @@ namespace BelowTheSurface.Multiplayer
                 livery.SetColor("_Brightwork",new Color(.99f,.69f,.31f));
                 livery.SetFloat("_Power",1);
                 livery.SetVector("_Dynamo",new Vector4(-100,0,0,0));
-                if(offshore || name=="Outcrop")
+                // The modular pier uses its own pivot, outside the lodge's eave shadow.
+                if(pier)livery.SetFloat("_Offshore",4);
+                else if(offshore || name=="Outcrop")
                     livery.SetFloat("_Offshore",name switch{"Breakwater"=>2,"OldLight"=>3,_=>1});
                 if(lodge)livery.SetVector("_ShoreRight",parent.right);
                 if(lodge)livery.SetVector("_CoralCentre",name=="Gallery"?CoralCentre:Vector3.down*100);
@@ -418,10 +425,11 @@ namespace BelowTheSurface.Multiplayer
             }
             if(a.plan.tier==1 && plan.tier==1)a.plan=plan;
             FitWharf(a,b);
+            FitGangway(a,b);
             var h=b.book;
             int key=System.HashCode.Combine(h.decor,h.vessel,h.crowns,h.events,h.cups,h.tank.Count,h.openings,b.tankRevision);
             key=System.HashCode.Combine(key,h.Lab.artVersion,h.Cabinet.installed,h.Cabinet.pattern,h.museumRevision,h.petrelChart,h.returnPlan);
-            key=System.HashCode.Combine(key,h.poolStage,h.stationStage,h.museum==0?0:h.Service.Honors);
+            key=System.HashCode.Combine(key,h.poolStage,h.stationStage,h.museum==0?0:h.Service.Honors,h.reefLayout,b.loanLayout);
             if(!Race && !server && (a.shelter==null || a.shelter.kind!=h.pet))
             {
                 if(a.shelter!=null){a.shelter.bed.gameObject.SetActive(false);Destroy(a.shelter.bed.gameObject);}
@@ -452,6 +460,8 @@ namespace BelowTheSurface.Multiplayer
                     Garden(a.props,basin.Centre,basin.Size,h.Lab.habitat,basin.Size.z>basin.Size.x);
                 PaintHabitat(a.root,h.Lab.habitat);
             }
+            a.reefLayout=h.reefLayout|b.loanLayout;
+            if(!server)DressAquariums(a,b);
             bool original=a.plan.tier==1;
             var watch=original?new Vector3(-9.18f,0,3):new Vector3(-plan.width-2.44f,0,plan.back-3);
             var garden=original?new Vector3(9.32f,0,2.6f):new Vector3(plan.width+2.32f,0,plan.back-3);
@@ -496,12 +506,12 @@ namespace BelowTheSurface.Multiplayer
             a.fish.Clear();
             h.Arrange();
             var unused=new HashSet<int>(a.models.Keys);
-            // Above ten animals, reserve turning room for a second and
-            // third row. Only the display scale of oversized fish changes.
-            float lagoonLimit=Mathf.SmoothStep(2.55f,1.5f,Mathf.InverseLerp(10,18,h.tank.Count));
+            // Legacy catches that need a bigger tank have aquarium zero.
             int outdoors=0;
             int[] lanes=new int[a.plan.tanks.Length];
-            foreach(var jar in h.tank)
+            // Lay the broadest swimming circuits first, leaving the smaller
+            // gaps to the shoal. The saved entry order and IDs stay unchanged.
+            foreach(var jar in h.tank.OrderByDescending(e=>HarborLog.Spaces(e.fish.length)))
             {
                 if(h.Lab.Nursing(jar.fish.exhibitId))continue;
                 var kind=Resolve(jar.species);
@@ -519,14 +529,16 @@ namespace BelowTheSurface.Multiplayer
                 }
                 unused.Remove(id);
                 var model=cached.model;
-                float limit=original?lagoonLimit:a.plan.tanks[tank].Fit;
-                float shown=Mathf.Min(jar.fish.length,limit);
+                float shown=jar.fish.length;
                 model.localScale=Vector3.one*FishSchool.ModelScale(shown);
-                var label=jar.replica?$"{kind.DisplayName}   ·   Journal display   ·   {jar.fish.length*100:0} cm":
-                    $"{kind.DisplayName}   ·   {jar.fish.Grade(kind)}   ·   {jar.fish.length*100:0} cm";
+                var label=$"{kind.DisplayName}   ·   {jar.DisplayType(kind)}   ·   {jar.fish.length*100:0} cm";
                 if(!Race && jar.outdoors && outdoors<HarborLog.PoolLimit && h.PondCandidate(jar,kind))
                     a.fish.Add((model,model.Find("Tail"),shown,label+"   ·   Tidepool",-1,outdoors++));
-                else a.fish.Add((model,model.Find("Tail"),shown,label,tank,lanes[tank]++));
+                else
+                {
+                    a.fish.Add((model,model.Find("Tail"),shown,label,tank,lanes[tank]));
+                    lanes[tank]+=HarborLog.Spaces(shown);
+                }
             }
             foreach(var id in unused)
             {
@@ -534,6 +546,26 @@ namespace BelowTheSurface.Multiplayer
                 a.models.Remove(id);
             }
             SwimTank(a,Time.time);
+        }
+        static readonly string[] ReefArt={null,"LagoonPearl","LagoonLight","LagoonCutter","LagoonRuins"};
+        static void DressAquariums(Island a,Berth b)
+        {
+            for(int i=0;i<a.plan.tanks.Length;i++)
+            {
+                int style=b.ReefStyle(i+1);
+                if(style==0)continue;
+                var tank=a.plan.tanks[i];
+                bool side=tank.Size.z>tank.Size.x;
+                Vector3 forward=side?Vector3.left*Mathf.Sign(tank.Centre.x):Vector3.forward;
+                float depth=side?tank.Size.x:tank.Size.z;
+                float width=side?tank.Size.z:tank.Size.x;
+                // The sand stops just inside the brass rail. Place low foreground
+                // reefs away from the built-in fans and from the swim circuit.
+                float scale=Mathf.Min(width*.145f,depth*.32f,tank.Size.y*.291f);
+                var floor=tank.Centre+Vector3.up*((a.plan.tier==1?.021f:.029f)-tank.Size.y*.5f);
+                var piece=Haven(ReefArt[style],a.props,floor-forward*(depth*.294f),scale);
+                piece.localRotation=Quaternion.LookRotation(-forward)*Quaternion.Euler(0,-11,0);
+            }
         }
         static void SwimTank(Island a,float t)
         {
@@ -548,10 +580,13 @@ namespace BelowTheSurface.Multiplayer
                 // turns. Adjacent lanes swim at different rates and offsets.
                 int rows=tank.slots>=24?4:tank.slots>=10?3:2;
                 bool school=a.plan.tier==1 && tank.slots==18;
-                int row=j%rows;
+                // The Estate panorama has four courses of eight spaces.
+                // Two full-grown giants get the upper and lower halves.
+                bool panorama=tank.slots==32;
+                int row=panorama?j/8:j%rows;
                 int count=(tank.slots+rows-1-row)/rows;
                 float phase=t*(.173f+.025f*row+.004f*f.tank)+
-                    (2*Mathf.PI/count)*(j/rows)+row*2.39996f+f.tank;
+                    (2*Mathf.PI/count)*(panorama?j%8:j/rows)+row*2.39996f+f.tank;
                 // A shared pulse keeps the school together. Individual coasting and
                 // tail beats vary with size without resetting the orbit on retrieval.
                 float breath=t*.71f+row*2.4f;
@@ -573,7 +608,24 @@ namespace BelowTheSurface.Multiplayer
                     depth=margin.z*.91f;
                     y=margin.y*((row-1)*.817f+.063f*Mathf.Sin(phase*1.74f+j));
                 }
+                if(panorama && f.length>3.6f)
+                {
+                    // These fish turn about the vertical axis. Reserve extra
+                    // length at the glass, and use their slimmer profile for
+                    // vertical separation instead of a length-sized sphere.
+                    float band=f.length>4.2f?(row==0?-.98f:1.31f):(-1.47f+row*1.05f);
+                    y=band+.059f*Mathf.Sin(phase*1.47f);
+                }
                 float dx=span*Mathf.Sin(phase),dz=depth*Mathf.Cos(phase);
+                // Lift the circuit only as it passes a foreground ornament.
+                // Keep turns, surface clearance and bare tanks intact.
+                if(f.length<=3.6f && ((a.reefLayout>>(4*f.tank))&15)!=0)
+                {
+                    float towards=side?dz*Mathf.Sign(tank.Centre.x):-dz;
+                    float rise=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.52f,.25f,towards))*
+                        Mathf.SmoothStep(0,1,Mathf.InverseLerp(.76f,.32f,Mathf.Abs(dx)/span));
+                    y=Mathf.Lerp(y,Mathf.Max(y,-margin.y*.165f),rise);
+                }
                 var forward=new Vector3(span*Mathf.Cos(phase),margin.y*.117f*Mathf.Cos(phase*1.74f+j),-depth*Mathf.Sin(phase));
                 f.model.localPosition=tank.Centre+(side?new Vector3(dz,y,dx):new Vector3(dx,y,dz));
                 if(side)forward=new Vector3(forward.z,forward.y,forward.x);
@@ -615,7 +667,6 @@ namespace BelowTheSurface.Multiplayer
             if(moonTank!=null)UpdateMoonTank(visible);
             if(!server)
             {
-                DisplayMoorings();
                 Shader.SetGlobalVector(LanternCourse.Area,Vector4.zero);
                 var centre=Vector4.zero;
                 if(visible && berths.TryGetValue(OwnBerth.dock,out var visited) && visited.book?.Plan is HousePlan plan)
@@ -640,6 +691,7 @@ namespace BelowTheSurface.Multiplayer
                     BuildHome(b);
                     if(visible && homesArt.TryGetValue(b.id,out var home))ShowHomeMarkers(b,home);
                     var a=homesArt[b.id];
+                    FitBoardingHull(a,b);
                     if(visible && !Race && b.id==OwnBerth.dock && b.book.loft?.regatta is >0 and <=27 &&
                        (local.Body.position-b.coast).sqrMagnitude<60*60)
                     {
@@ -706,6 +758,7 @@ namespace BelowTheSurface.Multiplayer
                 if(!berths.ContainsKey(id))expiredArt.Add(id);
             foreach(var id in expiredArt){Destroy(homesArt[id].root.gameObject);homesArt.Remove(id);}
             ShowPlots(visible);
+            if(!server)DisplayMoorings();
             expiredArt.Clear();
             foreach(var id in stationsArt.Keys)
                 if(!berths.TryGetValue(id,out var b) || b.active==0)expiredArt.Add(id);

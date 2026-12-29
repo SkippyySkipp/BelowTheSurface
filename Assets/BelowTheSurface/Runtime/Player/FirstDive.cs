@@ -192,7 +192,7 @@ namespace BelowTheSurface.Player
             counter = boarding ? "2 / 2" : "1 / 2";
             copy = !boarding ? "Use [WASD] to follow the marker to the end of the pier." :
                 action == "Set Sail" || action == "Join Crew" ?
-                    $"Press [{interact}] to {action.ToLowerInvariant()}. Tap [K] for Go to House or hold [K] to return." :
+                    $"Press [{interact}] here or on deck to {action.ToLowerInvariant()}. Tap [K] for Go to House or hold [K] to return." :
                     $"Press [{interact}] to reach your boat’s pier. Follow the marker there to set sail.";
             if (!camera) camera = Camera.main;
             Pin(pier,boardingPoint);

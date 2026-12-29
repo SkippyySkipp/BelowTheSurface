@@ -49,6 +49,11 @@ namespace BelowTheSurface.Boats
         internal Color DeckTint => Alien
             ? (Current.style == "scarlet" ? new Color(1,.19f,.145f) : new Color(.73f,.37f,1))
             : new Color(1,.84f,.55f);
+        // A sailor waiting at the harbor needs the water cut out of the
+        // boarding hull. The host may simultaneously be viewing the voyage.
+        internal Transform HarborWaterMask;
+        internal Matrix4x4 WaterToHull => HarborWaterMask && HarborWaterMask.gameObject.activeInHierarchy
+            ? HarborWaterMask.worldToLocalMatrix : transform.worldToLocalMatrix;
         internal Vector4 OceanFootprint => HasWorkDeck
             ? new Vector4(HalfBeam,BowLength,SternLength,MetalHull ? 1.55f : 2.05f) : Vector4.zero;
 

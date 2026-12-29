@@ -141,7 +141,7 @@ public class HarborCheck:MonoBehaviour
             var offset=home.Local(boat.transform.position);
             Call(session,"HarborArt");
             Physics.SyncTransforms();
-            float clearance=-offset.z-18.38f-home.pierDepth-(boat.HasWorkDeck?boat.HalfBeam*boat.transform.lossyScale.x:0);
+            float clearance=-offset.z-18.38f-home.pierDepth-(boat.HasWorkDeck?boat.HalfBeam:.94f)*boat.transform.lossyScale.x;
             Check(boat.HasWorkDeck?home.pierWidth>oldWidth && home.pierDepth>=oldDepth:home.pierWidth==0 && home.pierDepth==0,
                 $"tier {tier} pier {home.pierWidth:F1} x {home.pierDepth:F1}");
             oldWidth=home.pierWidth;oldDepth=home.pierDepth;
@@ -194,7 +194,8 @@ public class HarborCheck:MonoBehaviour
                     Frame("Approach"+tier,new Vector3(0,1.82f,-11.3f),new Vector3(0,1.95f,-end));
                 }
             }
-            Check(boat.PassagePoint.HasValue && (boat.HasWorkDeck?clearance>.5f && clearance<.7f:offset.x< -3),"berthed tier "+tier);
+            Check(boat.PassagePoint.HasValue && clearance>1.81f && clearance<1.87f &&
+                Mathf.Abs(offset.x+(boat.HasWorkDeck?0:.79f))<.05f,"berthed tier "+tier);
             boat.SaveHold();
             boat.CheckpointRoute(body.position.z);
             Check(boat.Storage.routeZ==457f,"cargo and route checkpoint at pier "+tier);
@@ -449,7 +450,7 @@ public class HarborCheck:MonoBehaviour
         var boat=p.Boat;
         var slip=boat.transform.position;
         Check(home.shipDock==home.id && boat.PassagePoint.HasValue &&
-            Mathf.Abs(home.Local(slip).x)<6 && Mathf.Abs(home.Local(slip).z+18)<1,"actual fishing hull alongside pier");
+            Mathf.Abs(home.Local(slip).x+.79f)<.05f && Mathf.Abs(home.Local(slip).z+21.44f)<.1f,"actual fishing hull across pier head");
         Check(Vector3.Dot(home.Rotation*Vector3.back,Vector3.ProjectOnPlane(boat.PassagePoint.Value-home.coast,Vector3.up).normalized)>.999f,"entrance faces sailing route");
         Check(Vector3.Dot(motor.View.forward,(slip-pier).normalized)>.9f,"arrive facing boat");
         Act(1);
@@ -544,8 +545,8 @@ public class HarborCheck:MonoBehaviour
         var guestCard=(CoopSession.Berth)Get(Get(visitor,"Harbor"),"card");
         Check(guestProfile.AtHarbor && guestCard.dock==1 && !p.AtHarbor && !guestCard.planted && art.Count==1,"late join shares one co-op pier without moving host");
         var sharedPoint=home.World(home.book.Plan.Desk-Vector3.up*.95f+Vector3.forward*.91f);
-        Check((int)Call(session,"HarborPoint",guestCard,sharedPoint)==-3 &&
-            (bool)Call(session,"CanStudy",guestCard,sharedPoint),"shared desk opens personal research");
+        Check((int)Call(session,"HarborPoint",guestCard,sharedPoint)==-1 &&
+            (bool)Call(session,"CanStudy",guestCard,sharedPoint),"shared desk opens the full lodge menu while the host is offshore");
         Call(session,"UpdateWinch");
         Check(p.Boat.AllAboard && !p.Boat.Uncrewed,"guest ashore does not hold crew winch");
         Call(session,"HarborArt");

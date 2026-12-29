@@ -33,6 +33,7 @@ namespace BelowTheSurface.Multiplayer
         }
         void BuildDesk(Island a)
         {
+            if(!Race)Block(a.root,Drifter.Spot(a.plan)-Vector3.up*(Drifter.Sand*.5f),new Vector3(.786f,Drifter.Sand,1.083f));
             var stand=NewPart("Collection book",a.root,BookStand(a.plan));
             stand.localRotation=Quaternion.Euler(0,203,0);
             Block(stand,Vector3.up*.54f,new Vector3(.91f,1.08f,.562f));
@@ -68,15 +69,16 @@ namespace BelowTheSurface.Multiplayer
 
         static bool InsideHome(Berth b,Vector3 world)
         {
-            return b?.book!=null && b.planted && b.dock==b.id && InLodge(b,world);
+            // The rooms still exist when the owner leaves a teammate ashore.
+            return b?.book!=null && b.planted && InLodge(b,world);
         }
-        static bool InLodge(Berth b,Vector3 world)
+        static bool InLodge(Berth b,Vector3 world,float aboveFloor=.95f)
         {
             var plan=b.book.Plan;
             var f=b.Local(world);
             float above=f.y-plan.floor;
             return Mathf.Abs(f.x)<(plan.tier==1?6.32f:plan.width) && f.z>(plan.tier==1?-5.34f:-4.74f)
-                && f.z<plan.back && above>=-.36f && above<plan.upper+.95f;
+                && f.z<plan.back && above>=-.36f && above<plan.upper+aboveFloor;
         }
 
         static RectTransform HomeMarker(Transform root,string title,Color32? accent=null)
@@ -107,7 +109,7 @@ namespace BelowTheSurface.Multiplayer
         void ShowHomeMarkers(Berth b,Island a)
         {
             if(Race)ShowOwner(b,a);
-            bool sharedDesk=!Race && OwnBerth?.dock==b.id && b.id!=MyBerth;
+            bool sharedDesk=TryCrewLodge(OwnBerth,out var crewHome) && crewHome==b;
             if(b.id!=MyBerth && !sharedDesk)return;
             var plan=a.plan;
             var eye=local.Motor.View;
@@ -132,37 +134,29 @@ namespace BelowTheSurface.Multiplayer
             var marker=BookStand(plan)+Vector3.up*1.82f;
             Sign(ref a.deskSign,"Harbor desk",plan.Desk+Vector3.up*(PikeOnDesk(b.book)?1.58f:plan.tier>=2 && b.book.Lab.honor!=0?1.39f:.95f),
                 pos.z<1.17f && pos.z> -9.22f && (pos-plan.Desk).sqrMagnitude>1.86f);
-            Sign(ref a.collection,"Fish collection",marker,!sharedDesk && pos.z<marker.z+.35f && pos.z> -9.22f &&
+            Sign(ref a.collection,"Fish collection",marker,pos.z<marker.z+.35f && pos.z> -9.22f &&
                 (pos-marker).sqrMagnitude>2.56f);
         }
 
-        int HarborPoint(Berth b,Vector3 world)
+        int HarborPoint(Berth actor,Vector3 world)
         {
-            if(CanStudy(b,world))
-            {
-                var lodge=berths[b.dock];
-                var reachPoint=lodge.Local(world)+Vector3.up;
-                if(ResearchTable(lodge.book.Plan,out var table) && (reachPoint-table).sqrMagnitude<3.61f)return -4;
-                if(b.id!=b.dock)
-                {
-                    if(!Race && FacingLocker(lodge,world,local.Motor.View.forward,local.Motor.View.position))return -6;
-                    return (reachPoint-lodge.book.Plan.Desk).sqrMagnitude<4 ? -3:0;
-                }
-            }
-            if(b==null || !b.planted || b.dock!=b.id || b.book==null)return 0;
+            // Resolve every physical station against the house that is actually here.
+            // A teammate can own a smaller house, or have no planted island at all.
+            if(!CanStudy(actor,world))return 0;
+            var b=berths[actor.dock];
             var plan=b.book.Plan;
             var feet=b.Local(world);
             var hand=feet+Vector3.up;
-            if(!InsideHome(b,world))return 0;
+            if(ResearchTable(plan,out var table) && (hand-table).sqrMagnitude<3.61f)return -4;
             if((hand-BookStand(plan)-Vector3.up).sqrMagnitude<1.56f*1.56f)return -2;
             if(!Race)
             {
-                if(AllowTray(local,b) && homesArt.TryGetValue(b.id,out var room) && room.box!=null &&
+                if(AllowTray(local,actor) && homesArt.TryGetValue(b.id,out var room) && room.box!=null &&
                     Aimed(local.Motor.View,room.box.tray.position+Vector3.up*.049f,2.18f,.992f))return -7;
                 if(FacingLocker(b,world,local.Motor.View.forward,local.Motor.View.position))return -6;
                 var facing=Quaternion.Inverse(b.Rotation)*local.Motor.View.forward;
-                var basket=Drifter.Spot(plan)-feet;
-                if(basket.sqrMagnitude<1.47f && Vector3.Dot(facing,(basket-Vector3.up*1.23f).normalized)>.78f)return -5;
+                var shelter=Drifter.Spot(plan)+Vector3.up*.1f-b.Local(local.Motor.View.position);
+                if(shelter.sqrMagnitude<2.14f*2.14f && Vector3.Dot(facing,shelter.normalized)>.92f)return -5;
             }
             var reach=Quaternion.Inverse(DeskRotation)*(hand-plan.Desk);
             var edge=new Vector2(Mathf.Max(0,Mathf.Abs(reach.x)-.96f),Mathf.Max(0,reach.z-.45f));

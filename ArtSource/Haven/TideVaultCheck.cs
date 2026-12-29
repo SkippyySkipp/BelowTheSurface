@@ -6571,9 +6571,21 @@ public partial class HousingCheck
             Call(shelter,"Act",book.pet==1?95f:84f,bed.position,0f);
             Check((string)Get(shelter,"mood")=="Resting","curl up "+label);
             var shell=animal.position+b.Rotation*Vector3.up*.061f;
-            VaultFrame(label,shell+b.Rotation*new Vector3(-.19f,.221f,-.652f),shell,34);
-            Call(shelter,"Act",book.pet==1?112f:101f,bed.position,0f);
-            Check((string)Get(shelter,"mood")=="Exploring" && (animal.position-bed.position).magnitude>.6f,"leave nest "+label);
+            VaultFrame(label,shell+bed.rotation*new Vector3(-.19f,.221f,-.652f),shell,34);
+            // Check the whole ellipse. At the far end of the walk the crab
+            // crosses the centre line, then visits the other half of the bed.
+            bool safe=true;
+            float left=0,right=0;
+            for(int step=-11;step<=11;step++)
+            {
+                Call(shelter,"Act",(book.pet==1?112f:101f)+step,bed.position,0f);
+                var track=animal.localPosition;
+                left=Mathf.Min(left,track.x);
+                right=Mathf.Max(right,track.x);
+                safe&=(string)Get(shelter,"mood")=="Exploring" && Mathf.Abs(track.x)<.17f &&
+                    track.z>-.15f && track.z<0 && track.y>.08f && track.y<.11f;
+            }
+            Check(safe && left<-.14f && right>.14f,"explore raised sand bed "+label);
         }
         PetFrame("Hermit");
         Cook(65,2,0,book.petRevision,null);

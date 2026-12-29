@@ -23,7 +23,7 @@ namespace BelowTheSurface.Multiplayer
         {
             var lab=OwnBerth?.book?.Lab;
             if(!ledgerOpen || Race || slot<0 || lab?.sanctuary==null || slot>=lab.sanctuary.Count ||
-                !AtHomePier(OwnBerth,local.Body.position) || !InsideHome(OwnBerth,local.Body.position))return;
+                !AtHomePier(OwnBerth,local.Body.position) || !CanStudy(OwnBerth,local.Body.position))return;
             OpenStudy(15,"Release pool","Back to predators",new Color(.015f,.115f,.127f),40);
             studySlot=slot;
             observedId=lab.sanctuary[slot].fish.specimenId;
@@ -70,7 +70,7 @@ namespace BelowTheSurface.Multiplayer
         {
             var stock=OwnBerth?.book?.Lab.sanctuary;
             if(!ledgerOpen || Race || stock==null || studySlot<0 || studySlot>=stock.Count ||
-                stock[studySlot].fish.specimenId!=observedId || !InsideHome(OwnBerth,local.Body.position))
+                stock[studySlot].fish.specimenId!=observedId || !CanStudy(OwnBerth,local.Body.position))
             {CloseStudy();return;}
             var e=stock[studySlot];
             var r=OwnBerth.book.Lab.Rehearsal.Find(e)??startDrill;

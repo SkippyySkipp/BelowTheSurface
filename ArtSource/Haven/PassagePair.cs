@@ -199,6 +199,18 @@ public sealed class PassagePair : MonoBehaviour
     {
         Debug.Log(FormattableString.Invariant($"PAIR DOCK {berth.seat} {berth.book.Lab.Broods.Count} {berth.book.Loft.regatta} {berth.coast.x:R} {berth.coast.y:R} {berth.coast.z:R}"));
     }
+    static void TankSnapshot(CoopSession.Berth house,Exhibit display)
+    {
+        Debug.Log(FormattableString.Invariant($"PAIR TANK {house.tankRevision} {display.aquarium} {display.fish.exhibitId} {display.species} {display.fish.length:F3} {display.fish.mutation}"));
+    }
+    static void Choose(Button button)
+    {
+        Require(button!=null && button.enabledInHierarchy,"Expected an enabled crew aquarium control");
+        button.Focus();
+        using var evt=NavigationSubmitEvent.GetPooled();
+        evt.target=button;
+        button.SendEvent(evt);
+    }
     static void Pose(BoatTestPlayer body,Vector3 point,Vector3 aim,bool keepAir=false)
     {
         var cc=body.GetComponent<CharacterController>();
@@ -626,6 +638,38 @@ public sealed class PassagePair : MonoBehaviour
                 while(card.locker && peers.Contains(id))yield return null;
                 Check(peers.Contains(id) && guest.Optic==visitorLens && profile.Optic==skipperLens &&
                     !home.locker && !card.locker,"both loadouts retained");
+                Step("teammate lends an aquarium display",52);
+                {
+                    // Seed only the visitor's private reserve. Both orders must come
+                    // from the other editor via the ordinary UI and network path.
+                    var kind=AssetDatabase.LoadAssetAtPath<ItemDefinition>("Assets/BelowTheSurface/Items/EmberPerch.asset");
+                    var sample=new FishCatch(kind,.73f,7){mutation=3,exhibitId=++record.serial};
+                    var source=new Exhibit(kind.ItemId,sample);
+                    int previous=home.book.tank.Count;
+                    record.kept.Insert(0,source);
+                    int savedReefs=record.reefOwned;
+                    record.reefOwned|=1<<1;
+                    card.tankRevision++;card.revision++;Set(s,"nextHarbor",0f);
+                    Check((bool)Call(s,"LightningShelter",Get(peer,"Diver")),"shared lodge shelters the network guest while the owner is offshore");
+                    while(peers.Contains(id) && home.book.tank.Count==previous)yield return null;
+                    Check(peers.Contains(id) && home.book.tank.Count==previous+1 && record.kept.Contains(source) &&
+                        sample.Equals(source.fish),"only a display copy crosses accounts");
+                    var display=home.book.tank.Last();
+                    Check(display.replica && display.lender==identity && display.aquarium==3 && display.species==kind.ItemId &&
+                        display.fish.SalePrice==0 && display.fish.mutation==sample.mutation,"authenticated display entered the requested gallery");
+                    TankSnapshot(home,display);
+                    while(peers.Contains(id) && home.book.tank.Contains(display))yield return null;
+                    Check(peers.Contains(id) && home.book.tank.Count==previous && record.kept.Remove(source) &&
+                        sample.Equals(source.fish),"visitor takes down the display with the original intact");
+                    while(peers.Contains(id) && home.Sponsor(3)==0)yield return null;
+                    Check(peers.Contains(id) && home.Sponsor(3)==id && home.ReefStyle(3)==1 &&
+                        home.book.ReefAt(3)==0 && !home.book.UnlockedReef(1),"borrowed pearl arrives without changing the captain’s save");
+                    Debug.Log($"PAIR REEF {home.id} 3 {home.Sponsor(3)} {home.ReefStyle(3)}");
+                    while(peers.Contains(id) && home.Sponsor(3)!=0)yield return null;
+                    Check(peers.Contains(id) && home.ReefStyle(3)==0 && record.UnlockedReef(1),"loan returned to guest");
+                    record.reefOwned=savedReefs;
+                    card.tankRevision++;card.revision++;Set(s,"nextHarbor",0f);
+                }
                 Step("personal grants at shared table");
                 // Isolate the last contribution on a nearly complete crew ledger.
                 // No test fixture can grant a payment directly.
@@ -1244,6 +1288,53 @@ public sealed class PassagePair : MonoBehaviour
             LockerAction(68,0);
             while(Own().locker)yield return null;
             Check(Own().dressLens==worn,"restore initial lamp before claiming field grants");
+            Step("sharing a display at the crew desk",52);
+            {
+                while(Mine.kept.Count==0 || Mine.kept[0].fish.mutation!=3)yield return null;
+                var source=Mine.kept[0];
+                Check(House().book.Tier==3 && Mine.Tier==1 && (bool)Call(s,"LightningShelter",Get(s,"local")),
+                    "guest uses the captain’s roof and larger tanks");
+                Call(s,"OpenChapter",-1,0);
+                yield return null;
+                var desk=(VisualElement)Get(s,"ledger");
+                Check(desk.Q<Label>("desk-add").text=="Crew aquarium","the full desk opens in the guest editor");
+                Choose(desk.Q<Button>("desk-fish"));
+                for(int i=0;i<3;i++)Choose(desk.Q<Button>(className:"tank-filter"));
+                Check((int)Get(s,"viewTank")==3,"visitor can select the captain's third tank");
+                yield return new WaitForSecondsRealtime(.38f);
+                Choose(desk.Q("entries").Query<Button>().ToList().First(button=>button.text=="Share copy" &&
+                    button.parent.Query<Label>().ToList().Any(label=>label.text?.StartsWith("Kept")==true)));
+                while(Own().crewDisplays?.Length!=1 || !House().book.tank.Any(e=>e.fish.exhibitId==Own().crewDisplays[0]))
+                    yield return null;
+                int handle=Own().crewDisplays[0];
+                var display=House().book.tank.Single(e=>e.fish.exhibitId==handle);
+                Check(display.replica && display.aquarium==3 && display.species==source.species &&
+                    string.IsNullOrEmpty(display.lender) && Mine.kept[0].fish.specimenId==source.fish.specimenId,
+                    "guest sees the replica without a private account key and retains the kept specimen");
+                TankSnapshot(House(),display);
+                var models=(IDictionary)Get(((IDictionary)Get(s,"homesArt"))[1],"models");
+                while(!models.Contains(handle))yield return null;
+                Choose(desk.Q("collection-tools").Query<Button>().ToList().First(button=>button.text=="On display"));
+                yield return new WaitForSecondsRealtime(.38f);
+                Choose(desk.Q("entries").Query<Button>().ToList().First(button=>button.text=="Remove"));
+                while(House().book.tank.Any(e=>e.fish.exhibitId==handle) || Own().crewDisplays?.Length>0 || models.Contains(handle))
+                    yield return null;
+                Choose(desk.Q("collection-tools").Query<Button>().ToList().First(button=>button.text=="Tank decor"));
+                yield return new WaitForSecondsRealtime(.39f);
+                Check((int)Get(s,"viewTank")==3 && Mine.UnlockedReef(1),"guest can furnish the larger house’s third tank");
+                Choose(desk.Q("entries").Query<Button>().ToList().First(button=>button.text=="Lend"));
+                while(House().Sponsor(3)==0)yield return null;
+                var loan=House();
+                Check(loan.ReefStyle(3)==1 && loan.Sponsor(3)==Own().id && !loan.book.UnlockedReef(1),"guest sees their loan on the shared gallery");
+                Debug.Log($"PAIR REEF {loan.id} 3 {loan.Sponsor(3)} {loan.ReefStyle(3)}");
+                var gallery=((IDictionary)Get(s,"homesArt"))[1];
+                while(!((Transform)Get(gallery,"props")).Find("LagoonPearl(Clone)"))yield return null;
+                yield return new WaitForSecondsRealtime(.39f);
+                Choose(desk.Q("collection-tools").Query<Button>().ToList().First(button=>button.text=="Remove"));
+                while(House().Sponsor(3)!=0)yield return null;
+                Check(Mine.UnlockedReef(1) && House().ReefStyle(3)==0,"putting away a loan keeps the decoration");
+                Call(s,"CloseLedger");
+            }
             Step("claiming private grants at the shared lodge");
             while(Mine.Service.salvage<1 || Wreck.sound?.board!=FieldService.Target)yield return null;
             Check((bool)Call(s,"PersonalDesk",Own(),motor.transform.position) && !Mine.Service.paid,"guest inside the lodge is eligible");

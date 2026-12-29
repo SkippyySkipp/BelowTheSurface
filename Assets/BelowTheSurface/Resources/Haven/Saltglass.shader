@@ -14,6 +14,7 @@ Shader "BelowTheSurface/Saltglass"
         [Normal] _Relief ("Island relief",2D)="bump"{}
         [HideInInspector] _Cull ("Cull",Float)=2
         [HideInInspector] _ZWrite ("Depth",Float)=1
+        [HideInInspector] _PassageHaze ("Distant shipping",Float)=0
     }
     SubShader
     {
@@ -34,6 +35,7 @@ Shader "BelowTheSurface/Saltglass"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "../../Shaders/DiveBeams.hlsl"
+            #include "../../Shaders/MarineAir.hlsl"
             #include "../../Shaders/Petrel.hlsl"
             #include "../../Shaders/SaltglassLamp.hlsl"
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -51,7 +53,7 @@ Shader "BelowTheSurface/Saltglass"
                 return float2(dot(rel.xz,u),dot(rel.xz,float2(-u.y,u.x)));
             }
             float4 _BTS_Phantom, _BTS_SurfaceLight, _CoralCentre, _Residence, _ShoreRight;
-            float _Offshore; // 0 lodge, 1 islet, 2 stranded timber, 3 lighthouse
+            float _Offshore; // 0 lodge, 1 islet, 2 stranded timber, 3 lighthouse, 4 open pier
             float2 Shore(float2 v)
             {
                 float2 r=_ShoreRight.xz;
@@ -112,6 +114,7 @@ Shader "BelowTheSurface/Saltglass"
             }
             half4 Frag(Varyings i):SV_Target
             {
+                MarineCoverage(i.clip.xy,0);
                 int id=(int)round(i.surface.x);
                 half tint=i.surface.y;
                 half bounce=i.surface.z;
@@ -497,7 +500,7 @@ Shader "BelowTheSurface/Saltglass"
             ENDHLSL
         }
         UsePass "Universal Render Pipeline/Lit/ShadowCaster"
-        UsePass "Universal Render Pipeline/Lit/DepthOnly"
-        UsePass "Universal Render Pipeline/Lit/DepthNormals"
+        UsePass "BelowTheSurface/Marine Lacquer/DepthOnly"
+        UsePass "BelowTheSurface/Marine Lacquer/DepthNormals"
     }
 }

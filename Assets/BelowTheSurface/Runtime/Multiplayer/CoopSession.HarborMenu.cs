@@ -26,7 +26,8 @@ namespace BelowTheSurface.Multiplayer
         void OpenChapter(int index,int tank=0)
         {
             repairTicket=checkFood=0;
-            var home=OwnBerth?.book;
+            bool shared=TryCrewLodge(OwnBerth,out var crewHome);
+            var home=shared?crewHome.book:OwnBerth?.book;
             if(home==null)return;
             bool fromDesk=ledgerOpen && chapter==DeskPage;
             if(!ledgerOpen || index==DeskPage)houseFromDesk=index==DeskPage;
@@ -41,12 +42,12 @@ namespace BelowTheSurface.Multiplayer
             priceSlip=0;
             chapter=index;parentId=mateId=0;album=-1;
             listPage=0;
-            listingGroup=index==0 && OwnBerth.dock!=0 && OwnBerth.dock!=MyBerth?1:0;
+            listingGroup=Race && index==0 && OwnBerth.dock!=0 && OwnBerth.dock!=MyBerth?1:0;
             if(index==CrewPage && InPelican)listingGroup=6;
             showFeedback=false;
             viewTank=tank;
-            collectionPage=fromDesk && home.tank.Count>=home.capacity ? 2 :
-                home.kept.Count>0 || local.Inventory.SelectedSlot?.Catches.Count>0 ? 0 :
+            collectionPage=shared && index==1?CrewTankPage:fromDesk && !CanAddFish(home) ? 2 :
+                OwnBerth.book.kept.Count>0 || local.Inventory.SelectedSlot?.Catches.Count>0 ? 0 :
                 !fromDesk && home.tank.Count>0 ? 2 : 1;
             if(!ledgerOpen)ShowLedger();
             else FillLedger();
@@ -65,7 +66,7 @@ namespace BelowTheSurface.Multiplayer
             if(point==0 || ledgerOpen)return;
             if(point==-7){OpenChapter(3);listingGroup=7;FirstListing();return;}
             if(point is -5 or -6){OpenChapter(0);listingGroup=point==-5?6:7;FirstListing();return;}
-            OpenChapter(point is -3 or -4?LabPage:point==-1?DeskPage:1,Math.Max(0,point));
+            OpenChapter(point==-4?LabPage:point==-1?DeskPage:1,Math.Max(0,point));
         }
         float nextRefresh,noticeUntil;
         string telegram,waypoint;
@@ -145,7 +146,7 @@ namespace BelowTheSurface.Multiplayer
                 if(berth.dock!=0)
                 {
                     OpenChapter(InsideHome(berth,local.Body.position)?HousePage:
-                        CanStudy(berth,local.Body.position)?LabPage:
+                        CanStudy(berth,local.Body.position)?DeskPage:
                         Race && berth.dock!=MyBerth?0:chapter);
                     return true;
                 }
@@ -294,7 +295,7 @@ namespace BelowTheSurface.Multiplayer
             if(code is 0 or 1 or 8 or 9 or 11 or 14 && ledgerOpen)CloseLedger();
             nextRefresh=Time.time+.27f;
         }
-        bool CanAddFish(HarborLog home)=>home.tank.Count<home.capacity;
+        bool CanAddFish(HarborLog home)=>home.Available()!=0;
         string DeskAction(HarborLog home)
         {
             bool add=CanAddFish(home);
@@ -310,10 +311,10 @@ namespace BelowTheSurface.Multiplayer
             var boarding=AtPier(own,local)?PierAction(own):null;
             ShowSprat(own);
             var washed=ShowWash(own);
-            local.Interaction.PierAction=PlayCue(own)??boarding??CourierPrompt(own)??washed??(point==-7?"Voyage in a matchbox":point==-6?"Diving locker":point==-5?"Shore companions":point==-4?"Marine lab":point==-3?"Crew desk · Research and boat upgrades":
-                point==-1?DeskAction(own.book):
+            local.Interaction.PierAction=PlayCue(own)??boarding??CourierPrompt(own)??washed??(point==-7?"Voyage in a matchbox":point==-6?"Diving locker":point==-5?"Shore companions":point==-4?"Marine lab":
+                point==-1?own.dock==own.id?DeskAction(own.book):"Crew desk · Fish, research and house plans":
                 point==-2?"Fish collection · All tanks":
-                point>0?"Fish collection · "+own.book.Plan.tanks[point-1].name+" aquarium":null);
+                point>0?"Fish collection · "+berths[own.dock].book.Plan.tanks[point-1].name+" aquarium":null);
             HarborArt();
             ShowQuayside(own);
             ShowTransect();
@@ -418,6 +419,9 @@ namespace BelowTheSurface.Multiplayer
             if(chapter==3 && OwnBerth?.book is HarborLog log)
                 state.Add(HashCode.Combine(log.trackPetrel,log.returnPlan,log.returnComputer,log.Charted(Wreck),Wreck?.revision??0,log.sawMidnight,Passage.id));
             state.Add(InsideHome(OwnBerth,local.Body.position));
+            state.Add(CanStudy(OwnBerth,local.Body.position));
+            if(chapter==1 && OwnBerth?.crewDisplays is int[] handles)
+                foreach(int handle in handles)state.Add(handle);
             if(chapter==3)state.Add(CanStudy(OwnBerth,local.Body.position));
             if(chapter==3 && OwnBerth?.book is HarborLog refit)
                 state.Add(HashCode.Combine(refit.coil,refit.longCoil,refit.fineCoil,refit.haul.Count,refit.haulSerial,Wreck?.survey?.depleted,confirmPart));
@@ -481,10 +485,17 @@ namespace BelowTheSurface.Multiplayer
             ledger.Q("desk-aquarium").style.backgroundImage=Resources.Load<Texture2D>("Haven/CollectionView");
             ledger.Q("desk-house").style.backgroundImage=Resources.Load<Texture2D>((next??plan).Preview);
             ledger.Q<Label>("desk-add").text=CanAddFish(home)?"Add fish":"Manage fish";
-            ledger.Q<Label>("desk-count").text=$"{home.kept.Count} kept    ·    {home.tank.Count} / {home.capacity} on display";
+            ledger.Q<Label>("desk-count").text=$"{OwnBerth.book.kept.Count} kept    ·    {home.Room(0)} / {home.capacity} spaces free";
             ledger.Q<Label>("desk-upgrade").text=next==null?"House details":"Upgrade house";
             ledger.Q<Label>("desk-price").text=next!=null?$"{next.name}    ·    ${next.price:N0}":
                 home.Tier>=4?"Fully upgraded":"Plans unavailable";
+            if(TryCrewLodge(OwnBerth,out _))
+            {
+                ledger.Q<Label>("desk-add").text="Crew aquarium";
+                ledger.Q<Label>("desk-count").text=$"{home.Room(0)} spaces free    ·    Share a display copy";
+                ledger.Q<Label>("desk-upgrade").text="View house plans";
+                ledger.Q<Label>("desk-price").text=home.Plan.name+"    ·    Owner upgrades";
+            }
         }
         void BrowseHouse(int tier)
         {
@@ -494,7 +505,7 @@ namespace BelowTheSurface.Multiplayer
             FillLedger();
         }
         bool CanBuyHouse(HarborLog home,HousePlan plan)=>plan!=null && plan.tier==home.Tier+1 &&
-            InsideHome(OwnBerth,local.Body.position) && local.Profile.Balance>=plan.price;
+            OwnBerth?.dock==MyBerth && InsideHome(OwnBerth,local.Body.position) && local.Profile.Balance>=plan.price;
         void BuyHousePlan()
         {
             var home=OwnBerth?.book;
@@ -521,7 +532,8 @@ namespace BelowTheSurface.Multiplayer
             var image=ledger.Q<Image>("portrait");
             image.image=plan==null?null:Resources.Load<Texture2D>(plan.Preview);
             image.scaleMode=ScaleMode.ScaleToFit;
-            ledger.Q<Label>("equipped").text="Your house    ·    "+home.Plan.name;
+            bool shared=TryCrewLodge(OwnBerth,out _);
+            ledger.Q<Label>("equipped").text=(shared?"Crew house    ·    ":"Your house    ·    ")+home.Plan.name;
             ledger.Q<Label>("product").text=plan?.name??"Plans unavailable";
             Pager(houseTier-1,4);
             string detail="",action="Unavailable",note="This house preview is unavailable.";
@@ -529,11 +541,12 @@ namespace BelowTheSurface.Multiplayer
             {
                 int count=plan.tanks.Length;
                 int gain=plan.Capacity-home.capacity;
-                detail=$"{count} {(count==1?"tank":"tanks")}    ·    Room for {plan.Capacity} fish";
-                detail+=gain>0?$"\n{home.capacity} → {plan.Capacity} fish   ·   +{gain} slots":$"\nMain tank width    {plan.tanks[0].Size.x:0.#} m";
+                detail=$"{count} {(count==1?"tank":"tanks")}    ·    {plan.Capacity} spaces";
+                detail+=$"\nFish up to {HarborLog.Limit(plan,0):0.00} m"+(gain>0?$"    ·    +{gain} spaces":"");
                 action=current?(home.Tier==4?"Fully upgraded":"Current house"):houseTier<home.Tier?"Owned":
                     locked?$"Locked    ${plan.price:N0}":confirm?$"Confirm    ${plan.price:N0}":$"Upgrade    ${plan.price:N0}";
-                note=current && Time.time<noticeUntil && !InsideHome(OwnBerth,local.Body.position)?telegram:
+                note=shared?"Only the owner can upgrade this lodge. Your balance stays yours.":
+                    current && Time.time<noticeUntil && !InsideHome(OwnBerth,local.Body.position)?telegram:
                     current && home.Tier==4?"Your house is fully upgraded.":
                     houseTier<=home.Tier?"Select Next to see the next house.":
                     locked?$"Upgrade to {HousePlan.Get(houseTier-1)?.name} first.":
@@ -600,7 +613,8 @@ namespace BelowTheSurface.Multiplayer
             int split=heading.IndexOf(' ')+1;
             title.text=heading.Substring(0,split)+"<color=#FFC375>"+heading.Substring(split)+"</color>";
             title.EnableInClassList("wide",heading.Length>14);
-            ledger.Q<Label>("house-level").text=h.Tier.ToString();
+            var shown=TryCrewLodge(b,out var crewHome)?crewHome.book:h;
+            ledger.Q<Label>("house-level").text=shown.Tier.ToString();
             ledger.Q<Label>("house-money").text=$"${local.Profile.Balance:N0}";
             ledger.Q("house-start").EnableInClassList("active",chapter==HousePage);
             ledger.Q("house-fish").EnableInClassList("active",chapter==1);
@@ -627,11 +641,11 @@ namespace BelowTheSurface.Multiplayer
             if(!InShipwright)CloseShipwright();
             if(chapter==DeskPage)
             {
-                FillDesk(h);
+                FillDesk(shown);
                 Pager(0,1);
-                Guide(h.Plan.name+"    ·    Choose Marine lab to study fish and collect income.");
+                Guide(shown.Plan.name+"    ·    Choose Marine lab to study fish and collect income.");
             }
-            else if(chapter==HousePage)FillHouseShop(h);
+            else if(chapter==HousePage)FillHouseShop(shown);
             else FillListings(b);
             displayedState=LedgerState();
         }
@@ -736,14 +750,14 @@ namespace BelowTheSurface.Multiplayer
                 bool owned=h.Owns(n);
                 bool chosen=n>=6 && h.vessel==n-5;
                 string name=n<6?HarborLog.styleNames[n]:HarborLog.fleetNames[n-6];
-                string note=n switch{0=>"Striped stone tower and copper lantern",1=>"Palms and flowering shrubs",2=>"Warm lights along the pier",3=>"Rear lagoon    ·    6 to 18 fish",4=>"Chart table and a model ship",5=>"Shell crest at the bow",6=>"Ivory yacht",7=>"Square-rigged pirate ship",8=>"Ocean research tender",9=>"Reinforced icebreaker",_=>"Brass exploration submersible"};
+                string note=n switch{0=>"Striped stone tower and copper lantern",1=>"Palms and flowering shrubs",2=>"Warm lights along the pier",3=>"6 to 18 spaces    ·    Same length limit",4=>"Chart table and a model ship",5=>"Shell crest at the bow",6=>"Ivory yacht",7=>"Square-rigged pirate ship",8=>"Ocean research tender",9=>"Reinforced icebreaker",_=>"Brass exploration submersible"};
                 Line(name,note,!owned?$"Buy   ${HarborLog.costs[n]:N0}":n<6?"Built":chosen?"Moored":"Moor",
                     !owned?()=>Order(4,n):n>=6 && !chosen?()=>Order(5,n):null,model:n,
                     enabled:canManage && (n<5 || !Race) && (owned || local.Profile.Balance>=HarborLog.costs[n]));
             }
             void Repair(int site,string title,int stage,string first,string last)
             {
-                bool permit=atHome && b.id==MyBerth && InsideHome(b,local.Body.position);
+                bool permit=atHome && b.id==MyBerth && CanStudy(b,local.Body.position);
                 var part=h.haul.Count>0?h.haul[0]:null;
                 int ticket=part?.ticket??0;
                 bool accept=repairSite==site && repairTicket==ticket && ticket>0 && repairStage==stage;
@@ -1215,8 +1229,8 @@ namespace BelowTheSurface.Multiplayer
                 {
                     var log=h.Lab;
                     var rate=log.Income(h,Resolve);
-                    bool inside=b.planted && InsideHome(b,local.Body.position);
                     bool canStudy=CanStudy(b,local.Body.position);
+                    bool inside=canStudy;
                     int rev=log.revision;
                     Action SendLab(int op,int arg=0,int target=0)=>()=>Order(op,arg,target,rev);
                     Filter("Earnings",0);
@@ -1425,7 +1439,7 @@ namespace BelowTheSurface.Multiplayer
                             break;
                     }
                     Guide(!canStudy?"Visit your home desk to collect income and conduct research.":
-                        !inside?"Shared lodge    ·    Your research is personal. The owner manages the displays.":$"{log.points} research points    ·    {h.Plan.name}");
+                        b.dock!=b.id?"Crew lodge    ·    Your research and rewards are personal.":$"{log.points} research points    ·    {h.Plan.name}");
                     break;
                 }
                 case 0:
@@ -1538,7 +1552,7 @@ namespace BelowTheSurface.Multiplayer
                     }
                     if(!Race && listingGroup==6)
                     {
-                        bool home=atHome && InsideHome(b,local.Body.position);
+                        bool home=atHome && CanStudy(b,local.Body.position);
                         int revision=h.petRevision;
                         for(int i=1;i<=2;i++)
                         {
@@ -1648,30 +1662,92 @@ namespace BelowTheSurface.Multiplayer
                     {
                         bool here=b.dock==card.id;
                         bool visit=!here && card.id==MyBerth && b.dock!=0;
-                        Line(card.name+(card.id==MyBerth?"   ·   Your island":""),$"Level {card.book.Tier}  ·  {card.book.Plan.name}    /    {card.book.tank.Count} fish    /    {card.book.cups} {(card.book.cups==1?"cup":"cups")}",
+                        Line(card.name+(card.id==MyBerth?"   ·   Your island":""),$"Level {card.book.Tier}  ·  {card.book.Plan.name}    /    {card.book.tank.Count(e=>e.aquarium>0)} fish    /    {card.book.cups} {(card.book.cups==1?"cup":"cups")}",
                             here?"You’re here":visit?"Go home":"Via bridge",visit?()=>Order(0,card.id):null,house:card.book.Plan.Preview);
                     }
                     break;
                 case 1:
                 {
-                    var plan=h.Plan;
+                    bool withCrew=TryCrewLodge(b,out var crewHome);
+                    if(collectionPage is CrewTankPage or CrewResidentsPage)
+                    {
+                        if(withCrew)
+                        {
+                            CrewTankRows(b,crewHome,(title,note,button,click,portrait)=>Line(title,note,button,click,portrait));
+                            if(count==0)EmptyCollection(collectionPage==CrewResidentsPage?"Room to grow":"Share a favorite catch",
+                                collectionPage==CrewResidentsPage?"Share a copy from Crew tank or switch aquariums.":
+                                "Catch a fish first. You can share a copy from your hand, kept fish or journal.");
+                            break;
+                        }
+                        collectionPage=viewTank=0;
+                    }
+                    // A guest can furnish a gallery that does not exist at home.
+                    // Use one book for the selected tank and all of its capacity checks.
+                    var tankBook=withCrew && collectionPage==6?crewHome.book:h;
+                    var plan=tankBook.Plan;
                     int revision=b.tankRevision;
-                    if(viewTank>plan.tanks.Length)viewTank=0;
+                    if((uint)viewTank>plan.tanks.Length)viewTank=0;
                     int target=viewTank;
-                    bool space=h.tank.Count<h.capacity && h.Available(target)>0;
+                    bool space=tankBook.Available(target)>0;
                     var records=local.Profile.Journal.Where(r=>r.caught>0 && r.longest>0).ToList();
-                    var displayed=h.tank.Select(e=>e.species).ToHashSet();
-                    int slots=target==0?h.capacity:plan.tanks[target-1].slots;
-                    int used=target==0?h.tank.Count:h.Count(target);
-                    Filter($"Kept ({h.kept.Count})",0);
-                    Filter($"Unlocked ({records.Count})",1);
-                    Filter($"In tanks ({used}/{slots})",2);
+                    var displayed=h.PersonalSpecies();
+                    int slots=target==0?tankBook.capacity:plan.tanks[target-1].slots;
+                    int used=slots-tankBook.Room(target);
+                    if(withCrew)Filter("Crew tank",CrewTankPage);
+                    Filter(withCrew?"Kept":$"Kept ({h.kept.Count})",0);
+                    Filter(withCrew?"Unlocked":$"Unlocked ({records.Count})",1);
+                    Filter(withCrew?"My tanks":$"In tanks ({used}/{slots})",2);
                     Filter("Tagging",3);
                     if(!Race)
                     {
                         var hitch=h.Passenger;
                         Filter(hitch.Riding?"Net •":"Net",4);
                         Filter("Studies",5);
+                        Filter("Tank decor",6);
+                        if(collectionPage==6)
+                        {
+                            var destination=withCrew?crewHome:b;
+                            var tanks=plan.tanks;
+                            int number=Mathf.Max(1,target),ticket=h.reefRevision,turn=destination.reefTurn;
+                            int showing=destination.ReefStyle(number);
+                            bool taken=withCrew && showing!=0 && destination.Sponsor(number)!=b.id;
+                            bool editable=withCrew?CanStudy(b,local.Body.position):canManage;
+                            void PlaceStyle(int style)
+                            {
+                                var order=new CoopInput{type="harbor",slot=withCrew?CrewReef:124,specimen=style,
+                                    aquarium=number,rescueTarget=destination.id,revision=ticket,cargoRevision=turn};
+                                if(!school.Replica && peers.TryGetValue(MyBerth,out var buyer))HarborOrder(MyBerth,buyer,order);
+                                else Send(order);
+                                nextRefresh=Time.time+.27f;
+                            }
+                            Tool(tanks[number-1].name+(tanks.Length>1?"  ›":""),()=>{
+                                viewTank=number%tanks.Length+1;
+                                FirstListing();
+                            },false,tanks.Length>1,"tank-filter");
+                            if(showing!=0 && !taken)Tool("Remove",()=>PlaceStyle(0),false,editable);
+                            Guide(!editable?"Visit the lodge to decorate.":
+                                taken?"Another crewmate decorated this tank. Choose an empty one or ask them to clear it.":
+                                withCrew?"You keep what you buy. Lend it to the crew’s tank until you leave the session.":
+                                "Buy once with fishing earnings. Place in any of your tanks for free. Fish keep all their swimming space.");
+                            for(int k=1;k<HarborLog.ReefNames.Length;k++)
+                            {
+                                int style=k;
+                                bool installed=showing==style,owned=h.UnlockedReef(style);
+                                int price=HarborLog.ReefPrices[style];
+                                string description=style switch
+                                {
+                                    1=>"A fluted shell cradles a pearl among sea grasses.",
+                                    2=>"A working harbor light above a tiny timber landing.",
+                                    3=>"A copper-trimmed sailing ship on a bed of sea grass.",
+                                    _=>"A drowned portico with a golden scallop over the arch."
+                                };
+                                Line(HarborLog.ReefNames[style],description,
+                                    installed?"Placed":owned?(withCrew?"Lend":"Place"):$"Buy  ${price:N0}",
+                                    installed?null:()=>PlaceStyle(style),
+                                    house:"Haven/"+ReefArt[style]+"View",enabled:editable && !taken && (owned || local.Profile.Balance>=price));
+                            }
+                            break;
+                        }
                         if(collectionPage==5)
                         {
                             Guide("Indoor fish fill the silhouettes. Journal displays, tidepool fish and nursing parents stay out.");
@@ -1682,14 +1758,15 @@ namespace BelowTheSurface.Multiplayer
                                 Line(NacreLog.Title(i)+(complete?"   ·   Framed":""),string.Join("   ·   ",NacreLog.Hints[i]),"Arrange",()=>OpenNacre(which));
                             }
                             Line("Night shift","Move a shelter and watch your indoor catches change places.","Light tank",()=>OpenNacre(3));
-                            if(b.dock==b.id && homesArt.ContainsKey(b.id))
+                            if(TryLodge(b,out var moonHome) && homesArt.ContainsKey(moonHome.id))
                             {
-                                int basin=moonSelection=Mathf.Clamp(moonSelection,0,plan.tanks.Length-1);
+                                var banks=moonHome.book.Plan.tanks;
+                                int basin=moonSelection=Mathf.Clamp(moonSelection,0,banks.Length-1);
                                 var live=moonTank;
-                                Line("In your lodge   ·   "+plan.tanks[basin].name,
+                                Line((withCrew?"Crew lodge   ·   ":"In your lodge   ·   ")+banks[basin].name,
                                     live==null?"Walk up to the real tank. Use [ for light, ] to move the arch and backslash for size.":live.Board,
                                     live?.moon==true?"Daylight":"Moonlight",()=>ViewMoonTank(basin),
-                                    takeBack:plan.tanks.Length>1?()=>{EndMoonTank();moonSelection=(basin+1)%plan.tanks.Length;FillLedger();}:null,
+                                    takeBack:banks.Length>1?()=>{EndMoonTank();moonSelection=(basin+1)%banks.Length;FillLedger();}:null,
                                     alternate:"Next tank");
                                 if(live!=null)
                                 {
@@ -1725,15 +1802,15 @@ namespace BelowTheSurface.Multiplayer
                             viewTank=(target+1)%(plan.tanks.Length+1);
                             FirstListing();
                         },false,plan.tanks.Length>1,"tank-filter");
-                        bool pending=h.kept.Count>0 || records.Any(e=>!displayed.Contains(e.speciesId));
+                        bool pending=h.kept.Any(e=>h.Fitting(target,e.fish.length)!=0) ||
+                            records.Any(e=>!displayed.Contains(e.speciesId) && h.Fitting(target,e.longest)!=0);
                         Tool(space?"Add all":"Full",()=>Order(19,0,target,revision),false,space && pending && canManage,"fill-tanks");
                     }
                     Guide(collectionPage==3?"Look for rare markings on your catches. Equip a fish at sea to tag it.":
                         !canManage?"Go home or board your boat to manage fish.":
-                        collectionPage==2?"Take back returns a real catch to your pack. Removed journal fish can be displayed again.":
+                        collectionPage==2?"Take back returns a catch to your pack. Off-display catches wait safely for a larger tank.":
                         !space?"No space left. Open In tanks to take a fish back.":
-                        collectionPage==0?$"You can keep {HarborLog.KeepLimit} catches safe from Sell All. Add all places kept fish first.":
-                        "Add all fills empty spaces with kept catches first, then one of each missing species.");
+                        $"Up to {h.TankLimit(target):0.00} m per fish. Large catches need more space. Add all skips fish that won’t fit.");
                     var held=bag.SelectedSlot;
                     int slot=bag.SelectedIndex;
                     bool equipped=held?.Item && held.Catches.Count>0;
@@ -1741,9 +1818,10 @@ namespace BelowTheSurface.Multiplayer
                     if(equipped && (collectionPage==0 || collectionPage==3 && tag))
                     {
                         string key=SpecimenKey(held);
-                        Line(held.Item.DisplayName,$"In hand   ·   {held.HeldCatch.Grade(held.Item)}   ·   {held.HeldLength*100:0} cm",
-                            tag?"Tag & release":space?"Add to tank":"Full",tag?()=>Order(8,slot):
-                            space && canManage?()=>Order(2,slot,target,revision,key):null,()=>held.Portrait(0,local.Profile));
+                        bool fits=h.Fitting(target,held.HeldLength)>0;
+                        Line(held.Item.DisplayName,tag || fits?$"In hand   ·   {held.HeldLength*100:0} cm   ·   {HarborLog.SpaceText(held.HeldLength)}":
+                            h.TankHint(target,held.HeldLength),tag?"Tag & release":fits?"Add to tank":space?"Won’t fit":"Full",
+                            tag?()=>Order(8,slot):fits && canManage?()=>Order(2,slot,target,revision,key):null,()=>held.Portrait(0,local.Profile));
                     }
                     if(collectionPage==0)
                     {
@@ -1752,9 +1830,11 @@ namespace BelowTheSurface.Multiplayer
                             var item=Resolve(entry.species);
                             if(!item){Line("Species unavailable","Saved in your collection.");continue;}
                             int id=entry.fish.exhibitId;
-                            Line(item.DisplayName,$"{entry.fish.length*100:0} cm   ·   {entry.fish.Grade(item)}   ·   {entry.fish.depth:0.#} m deep",
-                                space?"Add to tank":"Take back",!canManage?null:space?()=>Order(17,id,target,revision):()=>Order(20,id,0,revision),
-                                ()=>entry.fish.Portrait(item),takeBack:canManage && space?()=>Order(20,id,0,revision):null);
+                            bool fits=h.Fitting(target,entry.fish.length)>0;
+                            Line(item.DisplayName,fits?$"{entry.fish.length*100:0} cm   ·   {entry.fish.Grade(item)}   ·   {HarborLog.SpaceText(entry.fish.length)}":
+                                h.TankHint(target,entry.fish.length),
+                                fits?"Add to tank":"Take back",!canManage?null:fits?()=>Order(17,id,target,revision):()=>Order(20,id,0,revision),
+                                ()=>entry.fish.Portrait(item),takeBack:canManage && fits?()=>Order(20,id,0,revision):null);
                         }
                         if(count==0)EmptyCollection("Keep your favorite catches","Choose Keep or Keep all at the fish market. Your catches will appear here, ready for the aquarium.");
                     }
@@ -1765,8 +1845,10 @@ namespace BelowTheSurface.Multiplayer
                             var item=Resolve(record.speciesId);
                             if(!item)continue;
                             bool shown=displayed.Contains(record.speciesId);
-                            Line(item.DisplayName,$"Journal display   ·   Best catch {record.longest*100:0} cm",
-                                shown?"On display":space?"Add to tank":"Full",!shown && space && canManage?
+                            bool fits=h.Fitting(target,record.longest)>0;
+                            Line(item.DisplayName,shown || fits?$"Best catch {record.longest*100:0} cm   ·   {HarborLog.SpaceText(record.longest)}":
+                                h.TankHint(target,record.longest),
+                                shown?"On display":fits?"Add to tank":space?"Won’t fit":"Full",!shown && fits && canManage?
                                 ()=>Order(18,0,target,revision,record.speciesId):null,()=>item.Icon);
                         }
                         if(count==0)EmptyCollection("Catch your first fish","Catch a species once to unlock a display copy. You can put it in your tank even if you sell the catch.");
@@ -1779,13 +1861,13 @@ namespace BelowTheSurface.Multiplayer
                             var bank=plan.tanks[j-1];
                             int number=j;
                             bool multi=plan.tanks.Length>1;
-                            Line(bank.name,$"{h.Count(j)} / {bank.slots} fish    ·    Full size up to {(plan.tier==1?(j==1?2.55f:1.84f):bank.Fit):0.00} m",
+                            Line(bank.name,$"{h.Room(j)} / {bank.slots} spaces free    ·    Up to {h.TankLimit(j):0.00} m",
                                 !multi?null:target==0?"View":"All tanks",multi?()=>{viewTank=target==0?number:0;FirstListing();}:null,model:3);
                             foreach(var jar in h.tank.Where(e=>e.aquarium==number))
                             {
                                 var item=Resolve(jar.species);
                                 if(!item){Line("Unavailable species","Catch safely stored.");continue;}
-                                string type=jar.replica?"Journal display":jar.fish.Grade(item);
+                                string type=jar.DisplayType(item);
                                 bool offer=!Race && atHome && (jar.outdoors || h.Outside<HarborLog.PoolLimit && h.PondCandidate(jar,item));
                                 string place=jar.outdoors?$"Pool {h.Outside}/3":bank.name;
                                 Line(item.DisplayName,$"{jar.fish.length*100:0} cm   ·   {type}   ·   {place}",jar.replica?"Remove":"Take back",
@@ -1797,7 +1879,8 @@ namespace BelowTheSurface.Multiplayer
                         foreach(var jar in h.tank.Where(e=>e.aquarium==0))
                         {
                             var item=Resolve(jar.species);
-                            if(item)Line(item.DisplayName,"Saved outside the full tanks","Take back",canManage?()=>Order(3,jar.fish.exhibitId,0,revision):null,()=>item.Icon);
+                            if(item)Line(item.DisplayName,"Off display   ·   "+h.TankHint(0,jar.fish.length),jar.replica?"Remove":"Take back",
+                                canManage?()=>Order(3,jar.fish.exhibitId,0,revision):null,()=>item.Icon);
                         }
                         if(used==0)Guide("Choose a fish from Kept or Unlocked, or select Add all to fill the tank.");
                     }

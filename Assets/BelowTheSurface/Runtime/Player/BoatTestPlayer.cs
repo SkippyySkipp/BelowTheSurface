@@ -602,6 +602,13 @@ namespace BelowTheSurface.Player
 
         private void UpdateSwimmingState()
         {
+            // Waves can wash over the landing. Keep dry feet planted until
+            // the player actually steps off the boarding surface.
+            if (pressure && pressure.AtHarbor && IsGrounded && transform.position.y >= pressure.SeaLevel)
+            {
+                IsSwimming = false;
+                return;
+            }
             if (FulmarLine.Walk(transform.position + Vector3.up * .82f) || Boats.DivingBell.Dry(transform.position + Vector3.up * .82f) || !WaterHeightSampler.TrySample(transform.position, out WaterSample water))
             {
                 IsSwimming = false;
@@ -1012,7 +1019,10 @@ namespace BelowTheSurface.Player
             if (IsGrounded)
                 lastGroundedTime = simulationTime;
 
-            Rigidbody candidate = hitGround && hit.rigidbody && hit.rigidbody.TryGetComponent<Boats.BoatController>(out _) ? hit.rigidbody : null;
+            // A berthed hull is a stationary harbor floor. Keep shore poses
+            // in world space so a teammate casting off cannot move our feet.
+            Rigidbody candidate = hitGround && (!pressure || !pressure.AtHarbor) && hit.rigidbody &&
+                hit.rigidbody.TryGetComponent<Boats.BoatController>(out _) ? hit.rigidbody : null;
             if (candidate)
             {
                 // Convert the smaller probe sphere to capsule clearance on a pitched hull.

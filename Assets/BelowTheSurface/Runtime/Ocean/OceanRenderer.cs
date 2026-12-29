@@ -228,34 +228,34 @@ namespace BelowTheSurface.Ocean
             properties.SetVector("_BTS_Lead",LeadUniform);
             iceWake?.Bind(properties,iceRefreezeSeconds);
             if (foamTexture) properties.SetTexture("_BreakerFoam", foamTexture);
-            if (Vessel) properties.SetMatrix("_CockpitWorldToLocal", Vessel.transform.worldToLocalMatrix);
+            if (Vessel) properties.SetMatrix("_CockpitWorldToLocal", Vessel.WaterToHull);
             properties.SetVector("_FleetHull", Vessel ? Vessel.OceanFootprint : Vector4.zero);
             properties.SetVector("_PierRow", PierRow);
             if (OtherVessel)
             {
-                properties.SetMatrix("_OtherWorldToLocal", OtherVessel.transform.worldToLocalMatrix);
+                properties.SetMatrix("_OtherWorldToLocal", OtherVessel.WaterToHull);
                 properties.SetVector("_OtherHull", OtherVessel.OceanFootprint);
                 properties.SetFloat("_TwoVessels", SixthVessel ? 5 : FifthVessel ? 4 : FourthVessel ? 3 : ThirdVessel ? 2 : 1);
             }
             else properties.SetFloat("_TwoVessels",0);
             if(ThirdVessel)
             {
-                properties.SetMatrix("_ThirdWorldToLocal",ThirdVessel.transform.worldToLocalMatrix);
+                properties.SetMatrix("_ThirdWorldToLocal",ThirdVessel.WaterToHull);
                 properties.SetVector("_ThirdHull",ThirdVessel.OceanFootprint);
             }
             if(FourthVessel)
             {
-                properties.SetMatrix("_FourthWorldToLocal",FourthVessel.transform.worldToLocalMatrix);
+                properties.SetMatrix("_FourthWorldToLocal",FourthVessel.WaterToHull);
                 properties.SetVector("_FourthHull",FourthVessel.OceanFootprint);
             }
             if(FifthVessel)
             {
-                properties.SetMatrix("_FifthWorldToLocal",FifthVessel.transform.worldToLocalMatrix);
+                properties.SetMatrix("_FifthWorldToLocal",FifthVessel.WaterToHull);
                 properties.SetVector("_FifthHull",FifthVessel.OceanFootprint);
             }
             if(SixthVessel)
             {
-                properties.SetMatrix("_SixthWorldToLocal",SixthVessel.transform.worldToLocalMatrix);
+                properties.SetMatrix("_SixthWorldToLocal",SixthVessel.WaterToHull);
                 properties.SetVector("_SixthHull",SixthVessel.OceanFootprint);
             }
             BindSurface(settings, properties, highDetail, WaveTime, Storm, waves, shapes, motion);

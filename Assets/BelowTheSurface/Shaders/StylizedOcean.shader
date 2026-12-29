@@ -44,6 +44,7 @@ Shader "BelowTheSurface/StylizedOcean"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
+            #include "MarineAir.hlsl"
 
             TEXTURE2D(_RippleSlopes);
             SAMPLER(sampler_RippleSlopes);
@@ -301,11 +302,31 @@ Shader "BelowTheSurface/StylizedOcean"
                         clip(abs(hull.x)-beam+.036);
                     }
                 }
-                else if (hull.w > .5 && hull.z > -2.62 && hull.z < 2.74 && hull.y > -.42 && hull.y < 2.8)
+                else if (hull.w > .5 && abs(hull.x)<.94 && hull.z > -2.68 && hull.z < 2.78 && hull.y > -.42 && hull.y < 2.8)
                 {
-                    float beam = .83 - .09 * max(0, -hull.z - 1.2)
-                        - .26 * max(0, hull.z - 1.06) - .41 * max(0, hull.z - 2.08);
-                    clip(abs(hull.x) - beam);
+                    // Both skiffs use the stations in ArtSource/Tidefin/build.py.
+                    // Undo the raked stem/transom, then fit the beam and raised
+                    // keel at this wave height, not the width of the gunwale.
+                    bool bow=hull.z>0;
+                    float end=bow?1.9:1.8;
+                    float reach=abs(hull.z);
+                    float tail=max(0,reach-end);
+                    float rake=(bow?.3927:.2246)*saturate(.646-.84*hull.y);
+                    float s=reach-tail+2*tail/(1+sqrt(saturate(1-4*rake*tail)));
+                    float square=s*s, cube=square*s;
+                    float rocker=.006985*cube;
+                    float keel=hull.y+.437-rocker;
+                    if(keel<.01 || s>=(bow?2.78:2.68))return;
+                    float beam=.923+(bow?-square*(.047+.00265*cube):s*(.0146-.0297*s));
+                    float sheer=(bow?.044:.035)*square;
+                    // Interpolate the four lower planks, leaving the cut
+                    // inside their thickness even beside the narrow bow.
+                    float spread=.22+.42*saturate(keel/.132)
+                        +.20*saturate((keel-.132)/(.216+.34*sheer-rocker))
+                        +.106*saturate((hull.y+.089-.34*sheer)/(.213+.21*sheer))
+                        +.054*saturate((hull.y-.124-.55*sheer)/(.161+.225*sheer));
+                    float inset=.032+(bow?.018*saturate((s-2.47)/.3):0);
+                    clip(abs(hull.x)+inset-(.04+(beam-.04)*spread));
                 }
             }
 
@@ -647,8 +668,14 @@ Shader "BelowTheSurface/StylizedOcean"
                     half gleam=exp2(-across*across*1.16-.19*max(0,advance))*smoothstep(.56,2,advance);
                     color+=half3(3.06,1.77,.38)*ripple*gleam*(1-_BTS_Phantom.z)*_BTS_Phantom.w;
                 }
-                // SurfaceAir already includes the mist bank and the rain front.
-                color = MixFog(color, input.fogFactor);
+                // The waves already carry the low, long-distance band of
+                // clear haze above. Preserve the scene's outer fade here.
+                if (_BTS_SurfaceVeil.x > 0)
+                {
+                    half farAir = saturate((eyeDistance - _BTS_SurfaceVeil.y) * _BTS_SurfaceVeil.z);
+                    color = MarineHorizon(lerp(color, unity_FogColor.rgb, farAir), eyeDistance);
+                }
+                else color = MixFog(color, input.fogFactor);
                 half alpha = lerp(_SurfaceParams.x, 1.0h, saturate(0.90h * (1 - shallow) + fresnel + foam));
                 return half4(color, max(alpha,frost));
             }

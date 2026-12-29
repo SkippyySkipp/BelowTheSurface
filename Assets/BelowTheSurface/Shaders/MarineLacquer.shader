@@ -43,6 +43,7 @@ Shader "BelowTheSurface/Marine Lacquer"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "DiveBeams.hlsl"
             #include "BoatWeather.hlsl"
+            #include "MarineAir.hlsl"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
@@ -113,6 +114,7 @@ Shader "BelowTheSurface/Marine Lacquer"
             }
             half4 Frag(Varyings i) : SV_Target
             {
+                MarineCoverage(i.clip.xy,_PassageHaze);
                 if (_Fleet>1.5)
                 {
                     half facing=saturate(dot(normalize(i.normal),GetWorldSpaceNormalizeViewDir(i.world)));
@@ -125,7 +127,7 @@ Shader "BelowTheSurface/Marine Lacquer"
                         half3 lens=SaltglassLamp(saturate((i.uv.x-.125)*4),frac(8*(i.uv.y-.83)/.12),facing,heat,burn);
                         half3 cold=half3(.029,.024,.019)+_BTS_SkyTint.rgb*(.032+.23*rim+.082*heat);
                         half3 glassColor=lerp(cold,lens,saturate(_Power));
-                        return half4(lerp(MixFog(glassColor,i.aoFog.y),unity_FogColor.rgb,_PassageHaze),1);
+                        return half4(MixFog(glassColor,i.aoFog.y),1);
                     }
                     // Separate UV chips for coloured running lights and switched cabin glass.
                     half accent = step(.736,i.uv.x);
@@ -168,7 +170,7 @@ Shader "BelowTheSurface/Marine Lacquer"
                             }
                         }
                     }
-                    return half4(lerp(MixFog(litGlass,i.aoFog.y),unity_FogColor.rgb,_PassageHaze),1);
+                    return half4(MixFog(litGlass,i.aoFog.y),1);
                 }
                 // Match ArtSource/Tidefin's trim sheet. Timber, rope and canvas use the long strips.
                 float2 chip=floor((i.uv*2048-float2(1024,1344))/float2(256,176));
@@ -354,12 +356,68 @@ Shader "BelowTheSurface/Marine Lacquer"
                 }
                 // Gentle roll-off protects ivory panels in clear noon sun.
                 lit/=1+.23*max(0,lit-.562);
-                return half4(lerp(MixFog(lit,i.aoFog.y),unity_FogColor.rgb,_PassageHaze),1);
+                return half4(MixFog(lit,i.aoFog.y),1);
             }
             ENDHLSL
         }
         UsePass "Universal Render Pipeline/Lit/ShadowCaster"
-        UsePass "Universal Render Pipeline/Lit/DepthOnly"
-        UsePass "Universal Render Pipeline/Lit/DepthNormals"
+        // Both surface families use the same URP depth passes. Apply the
+        // visibility test before URP writes a depth or an occlusion normal.
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ZWrite On ColorMask R Cull [_Cull]
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex DepthOnlyVertex
+            #pragma fragment HullDepth
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/DepthOnlyPass.hlsl"
+            #include "MarineAir.hlsl"
+            half _PassageHaze;
+            half HullDepth(Varyings i):SV_Target
+            {
+                MarineCoverage(i.positionCS.xy,_PassageHaze);
+                return DepthOnlyFragment(i);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormals" }
+            ZWrite On Cull [_Cull]
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex DepthNormalsVertex
+            #pragma fragment HullNormal
+            #pragma shader_feature_local _NORMALMAP
+            #pragma multi_compile_instancing
+            #pragma multi_compile _ LOD_FADE_CROSSFADE
+            #pragma multi_compile _ _WRITE_SMOOTHNESS
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitInput.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/Shaders/LitDepthNormalsPass.hlsl"
+            #include "MarineAir.hlsl"
+            half _PassageHaze;
+            void HullNormal(Varyings i,out half4 normal:SV_Target0
+                #ifdef _WRITE_RENDERING_LAYERS
+                ,out uint layers:SV_Target1
+                #endif
+            )
+            {
+                MarineCoverage(i.positionCS.xy,_PassageHaze);
+                #ifdef _WRITE_RENDERING_LAYERS
+                    DepthNormalsFragment(i,normal,layers);
+                #else
+                    DepthNormalsFragment(i,normal);
+                #endif
+            }
+            ENDHLSL
+        }
     }
 }

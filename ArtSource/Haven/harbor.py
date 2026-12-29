@@ -82,7 +82,7 @@ def iceberg():
 def wharf():
     for j in range(10):
         y=-1.665+.37*j
-        box((0,y,.011),(3.694,.362,.19),0 if j==0 else 1)
+        box((0,y,.011),(3.694,.362,.19),1 if j%4 else 0)
         for s in (-1,1):
             post((s*1.64,y,.103),.026,.01,11,False,6)
     for s in (-1,1):
@@ -103,7 +103,7 @@ def wharf_post(light):
         binding(Z*.438,.166,3,.026)
         lantern(Z*(.71+.301*1.03),1.03)
     else:
-        for j in range(4):band(Z*(.34+j*.053),.178,.053,10,10)
+        binding(Z*.34,.166,4,.026)
         band(Z*.694,.18,.064,3,10)
         band(Z*.755,.155,.041,7,10)
         band(Z*.795,.094,.022,2,10)
@@ -113,7 +113,7 @@ def wharf_rail():
     # Woven seizings at the ends.
     for j,s in [(0,1),(-1,-1)]:
         p=path[j]+X*s*.20-Z*.024
-        tube([p-X*.046,p+X*.046],.056,10,8)
+        tube([p-X*.046,p+X*.046],.056,12,8)
 def cove():
     # Littoral shelf with a broken basalt skirt and a pale tide line
     for z,r,h,c in [(-4.8,13,4.4,4),(-.51,12.8,.36,5),(-.21,12.47,.21,12)]:
@@ -237,7 +237,7 @@ def dress(objects):
         layer=m.uv_layers.active.data
         model=ob.name.removesuffix('Solid').removesuffix('Trim')
         residence=model in ('Pavilion','Manor','Estate')
-        architecture=residence or model.startswith('Marine') or model in ('WharfLight','Cove','Gallery','Seaward','Windrose','Outcrop','HarborDesk','FishLectern','TideKey','SeaPalm','OldLight','Breakwater')
+        architecture=residence or model.startswith(('Marine','Lagoon')) or model in ('WharfLight','WharfDeck','WharfPost','WharfRail','SkiffGangway','WorkGangway','Cove','Gallery','Seaward','Windrose','Outcrop','HarborDesk','FishLectern','TideKey','SeaPalm','OldLight','Breakwater')
         if architecture:
             fabrics=getattr(kit.detail,'fabrics',{}) if ob.name.endswith('Trim') else {}
             # Additional two channels identify a surface and a per-piece tonal
@@ -359,6 +359,21 @@ if '--tidepool' in sys.argv:
 if '--windwatch' in sys.argv:
     from windwatch import build_windwatch
     build_windwatch()
+    sys.exit(0)
+if '--gangways' in sys.argv:
+    from gangway import build_gangways
+    if os.getenv('BTS_VAULT_OUT'):
+        kit.out=Path(os.environ['BTS_VAULT_OUT']).resolve()
+        kit.out.mkdir(parents=True,exist_ok=True)
+    build_gangways()
+    random.seed(18491)
+    lanterns.clear()
+    for key,make in [('WharfDeck',wharf),('WharfPost',lambda:wharf_post(False)),('WharfRail',wharf_rail)]:
+        export(key,make,0)
+    sys.exit(0)
+if '--lagoon' in sys.argv:
+    from lagoon import build_lagoon
+    build_lagoon()
     sys.exit(0)
 if '--drifter' in sys.argv:
     from drifter import build_drifter

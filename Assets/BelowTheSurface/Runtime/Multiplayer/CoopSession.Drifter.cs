@@ -87,15 +87,26 @@ namespace BelowTheSurface.Multiplayer
             readonly Transform[] legs,claws;
             float hello,notice;
             bool close;
-            internal static Vector3 Spot(HousePlan plan)=>new(3.084f,plan.floor,-1.651f);
+            // Back the cabinet into the starboard window bay. In the larger
+            // halls use the solid panel just before the study door, clear of
+            // the gallery steps and the kitchen. Bed origin is the sand.
+            internal const float Sand=.902f;
+            internal static Vector3 Spot(HousePlan plan)
+            {
+                if(plan.tier==1)return new Vector3(5.773f,plan.floor+Sand,-1.192f);
+                float wall=plan.tanks[0].Size.x*.5f+.355f;
+                float bay=plan.tanks[1].Centre.z*2;
+                return new Vector3(wall-.56f,plan.floor+Sand,bay+2.544f);
+            }
 
             internal Drifter(Transform parent,HousePlan plan,int species)
             {
                 bed=NewPart("Shore shelter",parent,Spot(plan));
-                FoundryPart("DrifterBed",bed,Vector3.zero);
+                bed.localRotation=Quaternion.Euler(0,90,0);
+                Haven("LagoonShelter",bed,Vector3.down*Sand);
                 kind=species;
                 if(kind is not (1 or 2))return;
-                pet=NewPart("Shore friend",bed,Vector3.up*.151f);
+                pet=NewPart("Shore friend",bed,new Vector3(0,.093f,-.076f));
                 Transform Shell(string piece,Transform joint,Vector3 offset)
                 {
                     var item=FoundryPart("Drifter"+piece,joint,offset);
@@ -149,11 +160,11 @@ namespace BelowTheSurface.Multiplayer
                 float walk=Mathf.Clamp01(Mathf.Min(t-7,31-t));
                 float arc=Mathf.Clamp01((t-7)/24)*Mathf.PI*2;
                 mood=play?"Playing":wave>0?"Greeting":walk>0?"Exploring":"Resting";
-                // Walk out onto the planks and back up over the lip of the basket.
-                float x=.136f*Mathf.Sin(arc),z=.829f*(1-Mathf.Cos(arc));
-                float pad=1-Mathf.SmoothStep(0,1,(new Vector2(x,z).magnitude-.2f)/.13f);
+                // Skitter between the shells. Keep the walking feet on the
+                // sand, clear of the lamp, lip and the mouth of the cave.
+                float x=.154f*Mathf.Sin(arc),z=-.076f-.029f*(1-Mathf.Cos(arc));
                 float gait=time*10;
-                pet.localPosition=new Vector3(x,.093f+.062f*pad+.006f*walk*Mathf.Abs(Mathf.Cos(gait))+.003f*Mathf.Sin(time*2.7f),z);
+                pet.localPosition=new Vector3(x,.093f+.006f*walk*Mathf.Abs(Mathf.Cos(gait))+.003f*Mathf.Sin(time*2.7f),z);
                 pet.localRotation=Quaternion.Euler((1-walk)*4-8*wave,19+Mathf.Sin(arc)*42,walk*3*Mathf.Sin(gait));
                 for(int i=0;i<legs.Length;i++)
                 {
@@ -172,9 +183,10 @@ namespace BelowTheSurface.Multiplayer
 
         void VisitDrifter(Berth b)
         {
-            if(!ledgerOpen || b.dock!=b.id || b.id!=MyBerth || !homesArt.TryGetValue(b.id,out var home) || home.shelter?.pet==null)return;
+            if(!ledgerOpen || b.id!=MyBerth || b.book.pet is not (1 or 2) || !CanStudy(b,local.Body.position) ||
+                !homesArt.TryGetValue(b.dock,out var home) || home.shelter==null)return;
             StopViewing();
-            observedPlot=b.id;
+            observedPlot=b.dock;
             observing=7;
             researchRoom=NewPart("Drifter view",transform,Vector3.up*3600);
             petPortrait=new Drifter(researchRoom,b.book.Plan,b.book.pet);
@@ -194,11 +206,11 @@ namespace BelowTheSurface.Multiplayer
         }
         void FollowDrifter(Berth b)
         {
-            if(!homesArt.TryGetValue(b.id,out var home) || home.shelter?.pet==null){StopViewing();return;}
+            if(!CanStudy(b,local.Body.position) || !homesArt.ContainsKey(b.dock)){StopViewing();return;}
             var pet=petPortrait;
             if(pet==null || pet.kind!=b.book.pet || !pet.pet){StopViewing();return;}
             pet.Act(OceanRenderer.Active.WaveTime,pet.bed.position,b.greetUntil);
-            pet.pet.localPosition=Vector3.up*(.154f+.004f*Mathf.Sin(OceanRenderer.Active.WaveTime*2.7f));
+            pet.pet.localPosition=new Vector3(0,.093f+.003f*Mathf.Sin(OceanRenderer.Active.WaveTime*2.7f),-.076f);
             var center=pet.pet.position+Vector3.up*.059f;
             researchLens.transform.position=center+pet.bed.rotation*new Vector3(-.31f,.224f,-.692f);
             researchLens.transform.LookAt(center);

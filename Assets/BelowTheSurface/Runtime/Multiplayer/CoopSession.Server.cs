@@ -233,7 +233,8 @@ namespace BelowTheSurface.Multiplayer
 
                 motor.DeckWork = 0;
                 if (peer.Diver.Health.IsDead) motor.Hooked = false;
-                if (boat.Bell.Out || peer.WinchUntil <= Time.unscaledTime || peer.Diver.Health.IsDead || peer.Diver.Profile.Focus != Station.Anchor)
+                if (boat.Bell.Out || peer.WinchUntil <= Time.unscaledTime || peer.Diver.Profile.AtHarbor ||
+                    peer.Diver.Health.IsDead || peer.Diver.Profile.Focus != Station.Anchor)
                 {
                     // Focus can flicker over a wave. Only releasing interact should
                     // arm the opposite stroke. ZipUntil tracks the raw held E key.

@@ -23,11 +23,23 @@ namespace BelowTheSurface.Inventory
 
     [Serializable] internal sealed class Exhibit
     {
+        internal const byte CrewOrigin=4;
         public string species;
         public int aquarium; // One-based, zero in saves from before housing.
         public FishCatch fish;
         public bool outdoors;
         public bool replica; // Journal displays have no inventory or sale value.
+        public string lender; // Saved locally for reconnects. Never sent to other players.
+        // Origin is public so clients can distinguish copies after lender redaction.
+        internal bool CrewDisplay=>replica && fish.origin==CrewOrigin;
+        internal string DisplayType(ItemDefinition kind)=>CrewDisplay?"Crew display":replica?"Journal display":fish.Grade(kind);
+        internal Exhibit PublicDisplay()
+        {
+            if(string.IsNullOrEmpty(lender))return this;
+            var copy=(Exhibit)MemberwiseClone();
+            copy.lender=null;
+            return copy;
+        }
         internal Exhibit(string key,FishCatch specimen){species=key;fish=specimen;}
     }
 
@@ -95,6 +107,8 @@ namespace BelowTheSurface.Inventory
             var view=(HarborLog)MemberwiseClone();
             view.campaigns=null;
             view.loft=loft?.Project(own);
+            if(tank!=null && tank.Any(e=>!string.IsNullOrEmpty(e.lender)))
+                view.tank=tank.Select(e=>e.PublicDisplay()).ToList();
             if(own)return view;
             // Visitors see solved badges. The host alone replays saved proofs to answer hints.
             view.stageBook=stageBook==null?null:new Playbill{clear=stageBook.clear};
@@ -130,12 +144,10 @@ namespace BelowTheSurface.Inventory
         public HousePlan Plan=>HousePlan.Get(Tier,Owns(3))??HousePlan.Get(1,Owns(3));
         public int capacity=>Plan.Capacity;
         public int Count(int id)=>tank.Count(e=>e.aquarium==id);
+        internal HashSet<string> PersonalSpecies()=>tank.Where(e=>e.aquarium>0 && !e.CrewDisplay).Select(e=>e.species).ToHashSet();
         public int Available(int preferred=0)
         {
-            var list=Plan.tanks;
-            if(preferred>0)return preferred<=list.Length && Count(preferred)<list[preferred-1].slots?preferred:0;
-            for(int k=1;k<=list.Length;k++)if(Count(k)<list[k-1].slots)return k;
-            return 0;
+            return Fitting(preferred,.01f);
         }
         public void Arrange()
         {
@@ -153,18 +165,22 @@ namespace BelowTheSurface.Inventory
                 if(e.fish.exhibitId>0 && ids.Add(e.fish.exhibitId))continue;
                 e.fish.exhibitId=++serial;
             }
-            foreach(var e in tank)
+            bool Place(Exhibit e,int index)
             {
-                int index=e.aquarium-1;
-                if((uint)index>=used.Length || used[index]>=Plan.tanks[index].slots)e.aquarium=0;
-                else used[index]++;
+                float length=e.fish.length;
+                if((uint)index>=used.Length || !float.IsFinite(length) || length<=0 ||
+                   length>Limit(Plan,index) || used[index]+Spaces(length)>Plan.tanks[index].slots)return false;
+                used[index]+=Spaces(length);
+                e.aquarium=index+1;
+                return true;
             }
+            // Honour valid assignments first. Earlier saves may have a giant
+            // in a small room. Keep the same exhibit, including its nursery
+            // history, accessible off display until a larger tank is available.
+            foreach(var e in tank)if(!Place(e,e.aquarium-1))e.aquarium=0;
             foreach(var e in tank)
-            {
-                if(e.aquarium!=0)continue;
-                int id=Available();
-                if(id!=0)e.aquarium=id; // Over-cap legacy specimens remain retrievable.
-            }
+                if(e.aquarium==0)
+                    for(int i=0;i<used.Length;i++)if(Place(e,i))break;
         }
         public static readonly string[] titles={"Diver","Storm Chaser","Guardian Slayer","Treasure Hunter","Marine Biologist","The Untouchable","Golden Hook","King of the Deep","Ocean Legend","Regatta Champion","Keeper of the Signal"};
         public static readonly string[] fleetNames={"Clipper","Corsair","Survey","Icebow","Nautilus"};
@@ -315,7 +331,7 @@ namespace BelowTheSurface.Inventory
             var h=Harbor;
             if(slot!=inventory.SelectedIndex || selected==null || selected.Catches.Count==0 ||
                 !selected.Item || !selected.Item.IsFish || h.Plan.tier!=h.Tier || target<1 ||
-                h.tank.Count>=h.capacity || h.Available(target)==0)return false;
+                h.Fitting(target,selected.HeldLength)==0)return false;
             var specimen=selected.HeldCatch;
             if(!float.IsFinite(specimen.length) || specimen.length<=0)return false;
             if(specimen.exhibitId<=0 || h.tank.Concat(h.kept).Any(e=>e.fish.exhibitId==specimen.exhibitId))specimen.exhibitId=++h.serial;
@@ -323,6 +339,26 @@ namespace BelowTheSurface.Inventory
             return CommitExhibit(()=>{
                 h.tank.Add(new Exhibit(selected.Item.ItemId,specimen){aquarium=target});
                 inventory.DropOneFish();
+                return true;
+            });
+        }
+        // A crewmate lends the appearance only. Nothing crosses inventories,
+        // so a disconnect or rollback can never duplicate a sellable catch.
+        internal bool DisplayCrewFish(string lender,ItemDefinition species,FishCatch source,int target)
+        {
+            var h=Harbor;
+            if(string.IsNullOrEmpty(lender) || !species || !species.IsFish || !species.HasModel ||
+                !float.IsFinite(source.length) || source.length<=0 || target<1 ||
+                h.Plan.tier!=h.Tier || h.Fitting(target,source.length)!=target || h.serial==int.MaxValue ||
+                h.tank.Any(e=>e.lender==lender && e.species==species.ItemId && e.aquarium>0))return false;
+            return CommitExhibit(()=>{
+                var fish=new FishCatch
+                {
+                    exhibitId=++h.serial,origin=Exhibit.CrewOrigin,length=source.length,mutation=source.mutation,scarred=source.scarred,
+                    condition=source.condition,stormTint=source.stormTint,iced=source.iced,gale=source.gale,
+                    bloodMoon=source.bloodMoon,electrified=source.electrified,corrupted=source.corrupted
+                };
+                h.tank.Add(new Exhibit(species.ItemId,fish){replica=true,aquarium=target,lender=lender});
                 return true;
             });
         }
@@ -341,7 +377,7 @@ namespace BelowTheSurface.Inventory
         {
             var h=Harbor;
             if(next==null || next.tier!=h.Tier+1 || next!=HousePlan.Get(next.tier) || OnlineCargo!=null ||
-                next.price>Balance || next.Capacity<h.tank.Count || StagingExhibit)return false;
+                next.price>Balance || StagingExhibit)return false;
             int old=h.house;
             var assignments=h.tank.Select(e=>e.aquarium).ToArray();
             var balance=data.balance;

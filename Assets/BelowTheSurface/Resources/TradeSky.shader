@@ -139,7 +139,10 @@ Shader "BelowTheSurface/TradeSky"
                 // The sea and distant islands both scatter toward _Horizon.
                 // Let the weather close over the low cloud bank as well, so
                 // a fully obscured mountain cannot cut a silhouette into it.
-                float sheet=smoothstep(0,.00027,_BTS_WeatherAir.w);
+                // The mountains lose contrast at their own 500–800 m
+                // range. Close the cloud bank at the same optical depth
+                // or a bright mountain-shaped cutout remains in light mist.
+                float sheet=1-exp2(-_BTS_WeatherAir.w*610*610);
                 float edge=lerp(smoothstep(-.008,.075,d.y),smoothstep(.26,.58,d.y),sheet);
                 return half4(lerp(_Horizon,sky*(1-.52*storm),edge),1);
             }

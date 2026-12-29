@@ -35,6 +35,11 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         "$runtime/CoopSession.HarpReef.cs",
         "$runtime/CoopSession.Server.cs",
         "$runtime/CoopSession.Harbor.cs",
+        "$runtime/CoopSession.HarborMenu.cs",
+        "$runtime/CoopSession.CrewAquarium.cs",
+        "$runtime/CoopSession.Weather.cs",
+        'Assets/BelowTheSurface/Runtime/Inventory/FishingProfile.Harbor.cs',
+        'Assets/BelowTheSurface/Runtime/Inventory/FishingProfile.Lagoon.cs',
         'Assets/BelowTheSurface/Runtime/Inventory/FishingProfile.SignalTable.cs'
     )) {
         if ((Get-FileHash -LiteralPath "$project/$sourcePath").Hash -ne
@@ -87,6 +92,16 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
         $sent=@(Select-String -LiteralPath "$work/pair$stamp-0.log" -Pattern '^PAIR DOCK ' | ForEach-Object Line)
         if ($sent.Count -ne 1 -or $observed.Count -ne 1 -or $sent[0] -cne $observed[0]) {
             throw "The visitor and captain disagree on the shared pier. Compare both PAIR DOCK entries."
+        }
+        $display=@(Select-String -LiteralPath $log -Pattern '^PAIR TANK ' | ForEach-Object Line)
+        $hostDisplay=@(Select-String -LiteralPath "$work/pair$stamp-0.log" -Pattern '^PAIR TANK ' | ForEach-Object Line)
+        if ($display.Count -ne 1 -or $hostDisplay.Count -ne 1 -or $display[0] -cne $hostDisplay[0]) {
+            throw "The crew aquarium snapshots disagree. Compare both PAIR TANK entries."
+        }
+        $reef=@(Select-String -LiteralPath $log -Pattern '^PAIR REEF ' | ForEach-Object Line)
+        $hostReef=@(Select-String -LiteralPath "$work/pair$stamp-0.log" -Pattern '^PAIR REEF ' | ForEach-Object Line)
+        if ($reef.Count -ne 1 -or $hostReef.Count -ne 1 -or $reef[0] -cne $hostReef[0]) {
+            throw "The loaned aquarium decorations differ between captain and guest."
         }
     }
     if ($Step -in 4,5) {
