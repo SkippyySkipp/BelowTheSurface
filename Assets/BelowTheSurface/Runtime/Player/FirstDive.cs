@@ -354,6 +354,7 @@ namespace BelowTheSurface.Player
                 if(camera)
                 {
                     buoys??=new PassageBuoys();
+                    buoys.Warnings(camera,p.Boat,sea);
                     if(p.NeedsDiveSite)
                         buoys.FirstStop(camera,p.Boat);
                     else buoys.Chart(camera,p.Boat,sea,p.Destination);

@@ -17,6 +17,11 @@ public partial class HousingCheck
     // actual character controller, live boat and harbor colliders throughout.
     void VerifyMooringCrew()
     {
+        if(Environment.GetCommandLineArgs().Contains("-outerRevisit"))
+        {
+            CheckOuterRevisit();
+            return;
+        }
         var peers=(IDictionary)Get(session,"peers");
         var island=((IDictionary)Get(session,"homesArt"))[1];
         var boat=p.Boat;
@@ -397,7 +402,6 @@ public partial class HousingCheck
         Set(crew,"poweredWinch",false);
         var priorClear=boat.ClearCourse;
         boat.ClearCourse=null;
-        boat.SoundingLimit=float.PositiveInfinity;
         var interpolation=hull.interpolation;
         hull.interpolation=RigidbodyInterpolation.None;
         var counter=boat.transform.InverseTransformPoint(p.StationPoint(FishingProfile.Station.Gear));
@@ -703,6 +707,7 @@ public partial class HousingCheck
             Pilot(1,1,1,0);
             for(int tick=0;tick<100;tick++)controller.PassageMotion(slip,1f/60,tick/60f);
             Check(controller.TransitSpeed==boat.SpeedAt(boat.DriveLimit),"full drive bank respects speed cap "+tier);
+            CheckOpenWater(boat,controller,slip,initial);
             boat.ClearCourse=clearance;
             Pilot(1,2);
             Check(boat.Driver==0 && boat.Throttle==0 && boat.Rudder==0 && boat.WinchDirection==0 &&
@@ -762,13 +767,206 @@ public partial class HousingCheck
             "lateral-only and southbound travel retain upgrades on reload");
     }
 
+    // Visit two neighbouring sectors and come back after evicting the chart.
+    // Positions are synthetic, but clearance, terrain, loot and receipts use
+    // the real voyage objects. This only runs in the disposable housing test.
+    void CheckOuterRevisit()
+    {
+        var sea=OceanRenderer.Active;
+        var ship=p.Boat;
+        var controller=ship.GetComponent<BoatController>();
+        var known=new System.Collections.Generic.HashSet<int>();
+        int shelf=-1,tooDeep=0;
+        for(int index=5;index<117;index++)
+        {
+            var bank=OffshoreBank.Sector(sea.FloorSeed,-2,index);
+            var site=Seafloor.At(sea,bank.wreck.x,bank.wreck.z,0);
+            known.Add(bank.shape);
+            Check(site.entry?.id==bank.salvage && site.position==bank.wreck+Vector3.up*(sea.Settings.waterLevel-bank.depth) &&
+                site.depth>=site.entry.minimumDepth && site.entry.variations[site.variation],"outer salvage "+index);
+            if(site.depth>p.DepthLimit)
+            {
+                long cash=p.Balance;
+                Check(!p.CanReach(site.position) && p.SurveySite(site,null,p)==null && p.Balance==cash,
+                    "sailing over a deep wreck never grants its salvage "+index);
+                tooDeep++;
+            }
+            if(shelf<0 && bank.depth<=p.DepthLimit && !p.Surveyed(site.Key))shelf=index;
+        }
+        Check(shelf>=5 && known.Count==OffshoreBank.Shapes,"all bank profiles and reachable starter cache");
+        Check(tooDeep>0,"starter equipment still protects the dive limit");
+        if(shelf<0)return;
+        var sites=new System.Collections.Generic.List<Seafloor.Site>();
+        float elapsed=0;
+        string claimed=null;
+        float speed=ship.SpeedAt(6);
+        foreach(int z in new[]{shelf,shelf+1,shelf})
+        {
+            Call(sea.Discoveries,"Reset",sea);
+            var bank=OffshoreBank.Sector(sea.FloorSeed,-2,z);
+            var bearing=(bank.centre-bank.wreck).normalized;
+            var heading=Quaternion.LookRotation(bearing);
+            float available=-1;
+            float water=sea.Settings.waterLevel;
+            Vector3 key=bank.wreck+Vector3.up*(water-bank.depth);
+            for(float gap=108;gap>0;gap-=speed/60)
+            {
+                elapsed+=1f/60;
+                var point=bank.wreck-bearing*gap;
+                var loaded=OffshoreBank.At(sea.FloorSeed,point);
+                if(!loaded.Exists || loaded.centre!=bank.centre)continue;
+                if(available<0 && controller.UnderKeel(bank.centre,heading,out _)<0 &&
+                    Mathf.Abs(Seafloor.Height(key)-key.y)<.01f)available=elapsed;
+            }
+            sites.Clear();
+            Seafloor.Nearby(sea,key,12,sites);
+            Check(available>=0 && available<elapsed && sites.Count==1 && sites[0].entry.id==bank.salvage,
+                "cold chart and collision ready before arrival "+z);
+            if(sites.Count==0)continue;
+            var site=sites[0];
+            if(z==shelf)
+            {
+                if(claimed==null)
+                {
+                    Check(p.SurveySite(site,null,p)!=null && p.Surveyed(site.Key),"first wreck survey pays");
+                    claimed=site.Key;
+                }
+                else
+                {
+                    long cash=p.Balance;
+                    Check(claimed==site.Key && p.Surveyed(claimed) && p.SurveySite(site,null,p)==null &&
+                        p.Balance==cash,"return restores discovery without paying again");
+                }
+            }
+            Debug.Log(FormattableString.Invariant($"BANK VISIT {z} {elapsed:F3} {available:F3} {bank.shape} {site.Key} {p.Surveyed(site.Key)}"));
+        }
+        float closest=float.PositiveInfinity;
+        int visits=0;
+        for(int block=8;block<40;block++)
+        for(int side=-1;side<=1;side+=2)
+        for(int t=0;t<128;t++)
+        {
+            if(!PassingFleet.TryPassage(sea,block,side,t,390,300,out var traffic))continue;
+            var bank=OffshoreBank.At(sea.FloorSeed,traffic.point);
+            if(!bank.Exists)continue;
+            visits++;
+            closest=Mathf.Min(closest,bank.ShoreDistance(traffic.point));
+        }
+        Check(visits>1000 && closest>11,$"merchant keel clearance {closest:F1} in {visits} samples");
+        var clip=Resources.Load<AudioClip>("DiveSounds/BreakwaterHorn");
+        Check(clip && clip.length>2 && clip.loadState!=AudioDataLoadState.Failed,"warning horn imported");
+        Debug.Log($"BANK CHART {known.Count} profiles, peak speed {speed}, nearest merchant {closest}, checks {visits}, deep sites {tooDeep}");
+    }
+
+    void CheckOpenWater(BoatPrefab boat,BoatController motorBoat,Vector3 origin,Quaternion rotation)
+    {
+        var sea=OceanRenderer.Active;
+        var clear=boat.ClearCourse;
+        float throttle=boat.Throttle,turn=boat.Rudder,anchor=boat.AnchorDown;
+        float top=boat.SpeedAt(boat.Installed);
+        int tier=boat.HullTier;
+        boat.SailingSize(out float beam,out float bow,out _);
+        try
+        {
+            boat.Rudder=0;
+            boat.Throttle=1;
+            var dirs=new[]{Vector3.right,Vector3.left,Vector3.forward,Vector3.back,
+                new Vector3(1,0,1).normalized,new Vector3(-1,0,-1).normalized,
+                new Vector3(1,0,-1).normalized,new Vector3(-1,0,1).normalized};
+            foreach(var dir in dirs)
+            {
+                int hz=dir.z==0?30:dir.x==0?60:120;
+                float dt=1f/hz,peak=0,minimum=top,change=0;
+                var start=dir*((ReturnCurrent.Start-9)/ReturnCurrent.Radius(dir));
+                motorBoat.PlaceMoored(origin,Quaternion.LookRotation(dir));
+                var point=start;
+                Vector3 previous=default;
+                bool returning=false;
+                for(int i=0;i<hz*32;i++)
+                {
+                    var velocity=motorBoat.PassageMotion(point,dt,i*dt)/dt;
+                    float range=ReturnCurrent.Radius(point);
+                    if(range>ReturnCurrent.Start)
+                    {
+                        peak=Mathf.Max(peak,range);
+                        minimum=Mathf.Min(minimum,velocity.magnitude);
+                        change=Mathf.Max(change,(velocity-previous).magnitude);
+                    }
+                    if(peak>ReturnCurrent.Start+28 && range<ReturnCurrent.Start-1)
+                    {
+                        returning=true;
+                        break;
+                    }
+                    previous=velocity;
+                    point+=velocity*dt;
+                }
+                Debug.Log(FormattableString.Invariant($"TIDAL {tier} hz={hz} dir={dir} peak={peak:F2} min={minimum:F3} change={change:F4} return={returning}"));
+                Check(returning && peak<ReturnCurrent.ChartExtent-50 && change<top*dt*3.5f &&
+                    minimum>top*.045f,"smooth full power return "+tier+" "+dir);
+                boat.AnchorDown=1;
+                Check(motorBoat.PassageMotion(point,dt,0)==Vector3.zero,"anchor holds in current "+tier);
+                boat.AnchorDown=0;
+            }
+
+            // An actual powered bow into a rotated pier face, then glancing along it.
+            var wall=Quaternion.Euler(0,37,0);
+            boat.ClearCourse=(_,at,_)=>Vector3.Dot(at,wall*Vector3.forward)>0 ?
+                new HullContact(wall*Vector3.back,true):default;
+            var facing=wall*Vector3.forward;
+            var pos=-facing*7;
+            motorBoat.PlaceMoored(origin,wall);
+            bool deflected=false;
+            for(int i=0;i<180;i++)
+            {
+                var move=motorBoat.PassageMotion(pos,1f/60,i/60f);
+                if(Vector3.Dot(move,facing)<-.001f)deflected=true;
+                pos+=move;
+            }
+            Check(deflected && Vector3.Dot(pos,facing)<=0,"fender cushions the bow "+tier);
+            pos=-facing*2;
+            motorBoat.PlaceMoored(origin,wall*Quaternion.Euler(0,64,0));
+            for(int i=0;i<180;i++)pos+=motorBoat.PassageMotion(pos,1f/60,i/60f);
+            Check(Vector3.Dot(pos,wall*Vector3.right)>top && Vector3.Dot(pos,facing)<=0,"glancing pier slide "+tier);
+            boat.ClearCourse=null;
+            var bank=OffshoreBank.Sector(sea.FloorSeed,tier-11,6+tier);
+            var wreck=Seafloor.At(sea,bank.wreck.x,bank.wreck.z,0);
+            Check(wreck.entry?.id==bank.salvage && Mathf.Abs(Seafloor.Height(bank.wreck)+bank.depth-sea.Settings.waterLevel)<.01f,
+                "charted wreck fits bank "+tier);
+            var toward=(bank.centre-bank.wreck).normalized;
+            var bearing=Quaternion.LookRotation(toward);
+            motorBoat.PlaceMoored(origin,bearing);
+            var atSea=bank.wreck-toward*bow;
+            for(int i=0;i<900;i++)atSea+=motorBoat.PassageMotion(atSea,1f/60,i/60f);
+            float room=motorBoat.UnderKeel(atSea,bearing,out _);
+            boat.Throttle=-1;
+            var before=atSea;
+            for(int i=0;i<180;i++)atSea+=motorBoat.PassageMotion(atSea,1f/60,i/60f);
+            Check(room>=0 && room<2 && Vector3.Dot(before-atSea,toward)>1,
+                $"ground on reef and reverse {tier} room={room} backing={Vector3.Dot(before-atSea,toward)}");
+            var outbound=Vector3.forward*5;
+            boat.Throttle=1;
+            motorBoat.PlaceMoored(origin,Quaternion.identity);
+            for(int i=0;i<6*60;i++)outbound+=motorBoat.PassageMotion(outbound,1f/60,i/60f);
+            Check(outbound.z>Seafloor.ShelfCenter(sea.FloorSeed,0,0)+5,"sail past the basic suit stop "+tier);
+        }
+        finally
+        {
+            motorBoat.PlaceMoored(origin,rotation);
+            boat.Throttle=throttle;
+            boat.Rudder=turn;
+            boat.AnchorDown=anchor;
+            boat.ClearCourse=clear;
+            motor.HoldWheel();
+        }
+    }
+
     // Use the real steering path without relying on whether this random
     // world has already streamed a particular arch into the physics scene.
     void CheckRockPassages(BoatPrefab boat,BoatController controller,Vector3 slip,Quaternion initial)
     {
         var sea=OceanRenderer.Active;
         var saved=sea.vault;
-        float stroke=boat.Stroke,throttle=boat.Throttle,rudder=boat.Rudder,limit=boat.SoundingLimit;
+        float stroke=boat.Stroke,throttle=boat.Throttle,rudder=boat.Rudder;
         bool manual=boat.Manual;
         var centre=new Vector3(93,0,56);
         var site=new FarSound{teeth=centre,revision=1};
@@ -781,8 +979,6 @@ public partial class HousingCheck
         try
         {
             sea.vault=new TideVault{sound=site};
-            // The synthetic chart is outside the first suit's Z limit.
-            boat.SoundingLimit=float.PositiveInfinity;
             boat.Rudder=0;
             boat.Throttle=1;
             boat.Manual=false;
@@ -826,7 +1022,7 @@ public partial class HousingCheck
                 for(int i=0;i<600 && Vector3.Dot(point-gap,along)<aft+3;i++)
                     point+=controller.PassageMotion(point,1f/60,i/60f);
                 Check(Vector3.Dot(point-gap,along)>aft+2,
-                    $"sail through {PilotSketch.Passes[cut]} hull {boat.HullTier} at {point-gap} limit was {limit}");
+                    $"sail through {PilotSketch.Passes[cut]} hull {boat.HullTier} at {point-gap}");
             }
             Face(along);
             var near=centre+site.Beam*(4.32f+beam)-along*bow;
@@ -839,7 +1035,6 @@ public partial class HousingCheck
         finally
         {
             sea.vault=saved;
-            boat.SoundingLimit=limit;
             boat.Manual=manual;
             boat.Stroke=stroke;
             boat.Throttle=throttle;

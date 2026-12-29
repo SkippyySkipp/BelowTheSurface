@@ -83,8 +83,25 @@ namespace BelowTheSurface.Multiplayer
                     service="Anchor down! Let go to find your rope.";
                 if(boat.Bell.Out)service="Raise the diving bell";
                 else if(!boat.AllAboard)service="Waiting for crew";
-                else if(boat.SoundingLimit<=hull.position.z+.1f && boat.Throttle>0 && !near)
-                    service="Deeper water needs a better suit";
+                else if(boat.AnchorDown==0 && ReturnCurrent.Radius(hull.position)>=ReturnCurrent.Warning)
+                    service=ReturnCurrent.Radius(hull.position)>=ReturnCurrent.Start ?
+                        "Strong current · Steer back    [Space] Anchor" : "Red buoys · Current ahead    [Space] Anchor";
+                else if(!near && !local.Profile.NeedsDiveSite && boat.WinchDirection==0 &&
+                    OceanRenderer.Active is {HasFloor:true} sea)
+                {
+                    var bank=OffshoreBank.At(sea.FloorSeed,hull.position);
+                    if(bank.Exists)
+                    {
+                        float shore=bank.ShoreDistance(hull.position);
+                        if(shore<22 && boat.AnchorDown==0)service="Shallow reef · Back out [S]    [Space] Anchor";
+                        else if(shore<85 && DiscoveryCatalog.Current && DiscoveryCatalog.Current.density>0)
+                        {
+                            var offset=bank.wreck-hull.position;
+                            float m=new Vector2(offset.x,offset.z).magnitude;
+                            if(m<60)service=$"Gold buoy · Wreck {bank.depth:0} m deep    "+service;
+                        }
+                    }
+                }
                 string gap=Screen.safeArea.width<900?"\n":"    ";
                 return $"[W/S] Forward / back    [A/D] Turn{gap}{service}    [{local.Interaction.InteractKey}] Let go";
             }
@@ -271,7 +288,7 @@ namespace BelowTheSurface.Multiplayer
 
         // Keel samples cover the beam, bow and stern. The house and
         // pier are in their own local frame and may be streamed out remotely.
-        bool SafeCourse(BoatPrefab vessel,Vector3 at,Quaternion heading)
+        HullContact SafeCourse(BoatPrefab vessel,Vector3 at,Quaternion heading)
         {
             vessel.SailingSize(out float beam,out float bow,out float aft);
             var forward=heading*Vector3.forward;
@@ -281,16 +298,18 @@ namespace BelowTheSurface.Multiplayer
             {
                 var point=at+forward*Mathf.Lerp(-aft+beam*.5f,bow-beam*.5f,(float)i/steps);
                 float width=i==steps?beam*.58f:beam;
-                if(sea && sea.HasFloor && sea.ReefAt(point,width,out var shoal) && shoal.crown.y>point.y-1)return false;
+                if(sea && sea.HasFloor && sea.ReefAt(point,width,out var shoal) && shoal.crown.y>point.y-1)
+                    return new HullContact(point-shoal.crown);
                 foreach(var port in berths.Values)
                 {
                     if(!port.planted || (point-port.coast).sqrMagnitude>85*85)continue;
                     var local=port.Local(point);
-                    if(Mathf.Abs(local.x)<Mathf.Max(3,port.pierWidth*.5f)+width && local.z>-PierEnd-port.pierDepth-width && local.z<0)return false;
-                    if(Mathf.Abs(local.x)<19+width && local.z>-10-width && local.z<32+width)return false;
+                    var face=HullContact.BoxFace(local,Mathf.Max(3,port.pierWidth*.5f)+width,-PierEnd-port.pierDepth-width,0);
+                    if(face==default)face=HullContact.BoxFace(local,19+width,-10-width,32+width);
+                    if(face!=default)return new HullContact(port.Rotation*face,true);
                 }
             }
-            return true;
+            return default;
         }
     }
 }

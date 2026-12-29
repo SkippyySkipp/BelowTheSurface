@@ -220,7 +220,6 @@ namespace BelowTheSurface.Multiplayer
             var start=Slip(shore,boat);
             var facing=BerthHeading(shore);
             var forward=facing*Vector3.forward;
-            float limit=Mathf.Max(start.z+9,Ocean.Seafloor.ShelfCenter(sea.FloorSeed,0,start.x));
             Vector3? best=null;
             for(int sign=1;sign>=-1;sign-=2)
             {
@@ -228,10 +227,11 @@ namespace BelowTheSurface.Multiplayer
                 for(int metres=2;metres<=28;metres+=2)
                 {
                     var point=start+forward*(sign*metres);
-                    if(point.z>limit || !SafeCourse(boat,point,facing) ||
+                    if(Ocean.ReturnCurrent.Radius(point)>=Ocean.ReturnCurrent.Warning || SafeCourse(boat,point,facing).Blocked ||
                        !crew.controller.ClearOfStacks(previous,point,facing))break;
                     previous=point;
-                    if(metres<12 || Ocean.Seafloor.Height(point)>sea.Settings.waterLevel-7)continue;
+                    float depth=sea.Settings.waterLevel-Ocean.Seafloor.Height(point);
+                    if(metres<12 || depth<7 || depth>14)continue;
                     point.y=sea.Settings.waterLevel;
                     best=point;
                 }

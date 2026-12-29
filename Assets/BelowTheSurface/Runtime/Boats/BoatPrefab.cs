@@ -332,8 +332,7 @@ namespace BelowTheSurface.Boats
         internal int Driver;
         internal bool Manual, Berthing;
         internal float Throttle, Rudder, Stroke;
-        internal float SoundingLimit = float.PositiveInfinity;
-        internal System.Func<BoatPrefab, Vector3, Quaternion, bool> ClearCourse;
+        internal System.Func<BoatPrefab, Vector3, Quaternion, HullContact> ClearCourse;
         internal const string SuitLock="The player with the weakest suit needs a better one";
         internal const string CrewLock="Everyone get on this boat";
         internal string WinchLock;
@@ -396,8 +395,8 @@ namespace BelowTheSurface.Boats
         internal bool ResumedRoute { get; private set; }
         // The pier is a temporary berth, never a new ocean checkpoint.
         internal Vector3? PassagePoint { get; set; }
-        static bool ValidRoute(float z) => z > 0 && z < 100000;
-        static bool ValidCourse(float x,float z)=>Mathf.Abs(x)<100000 && Mathf.Abs(z)<100000;
+        static bool ValidRoute(float z) => z > 0 && z < Ocean.ReturnCurrent.ChartExtent;
+        static bool ValidCourse(float x,float z)=>Mathf.Abs(x)<Ocean.ReturnCurrent.ChartExtent && Mathf.Abs(z)<Ocean.ReturnCurrent.ChartExtent;
         internal bool RecordCourse;
         float CourseX=>PassagePoint?.x??GetComponent<Rigidbody>().position.x;
 

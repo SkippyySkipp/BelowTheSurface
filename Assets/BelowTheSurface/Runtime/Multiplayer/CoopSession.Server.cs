@@ -219,13 +219,8 @@ namespace BelowTheSurface.Multiplayer
             boat.AllAboard &= !boat.Uncrewed;
             bool guided=sea && sea.HasFloor && !boat.Uncrewed;
             float distance=guided ? Ocean.Seafloor.ShelfCenter(sea.FloorSeed,shelf,hull.position.x)-hull.position.z : float.PositiveInfinity;
-            boat.SoundingLimit=guided ? Ocean.Seafloor.ShelfCenter(sea.FloorSeed,shelf,hull.position.x) : float.PositiveInfinity;
-            if (boat.Manual && guided)
-            {
-                var shore=HomePort(current);
-                // Always let the crew reach the pier and turn around at it.
-                if(shore!=null)boat.SoundingLimit=Mathf.Max(boat.SoundingLimit,Slip(shore,boat).z+9);
-            }
+            // Only the unattended diving passage chooses a stop for the crew.
+            // A helmsman can explore beyond any suit's safe diving depth.
             bool locked=guided && !boat.Manual && (shelf==0 || distance<=Inventory.FishingProfile.DropLead);
             boat.WinchLock=locked ? Boats.BoatPrefab.SuitLock :
                 !boat.AllAboard ? Boats.BoatPrefab.CrewLock : null;

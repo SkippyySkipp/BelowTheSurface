@@ -86,7 +86,8 @@ namespace BelowTheSurface.Ocean
             float relief=(ridges*.92f+rolls*.78f+sand*.27f)*amplitude;
             float apron=4*plunge*(1-plunge);
             float bench=apron*amplitude*(.55f*Mathf.Sin(13*u)+.54f*sand);
-            return owner.Settings.waterLevel-depth-relief-bench;
+            float sea=owner.Settings.waterLevel;
+            return OffshoreBank.At(seed,new Vector3(x,0,z)).Bed(x,z,sea,sea-depth-relief-bench);
         }
     }
 }

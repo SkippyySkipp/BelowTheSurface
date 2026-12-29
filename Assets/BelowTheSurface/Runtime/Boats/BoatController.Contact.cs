@@ -1,0 +1,133 @@
+using BelowTheSurface.Ocean;
+using UnityEngine;
+using static UnityEngine.Mathf;
+
+namespace BelowTheSurface.Boats
+{
+    internal readonly struct HullContact
+    {
+        internal readonly Vector3 normal;
+        internal readonly bool timber;
+        internal bool Blocked=>normal.sqrMagnitude>.5f;
+        internal HullContact(Vector3 away,bool dock=false)
+        {
+            away.y=0;
+            normal=away.sqrMagnitude<.000001f ? Vector3.right : away.normalized;
+            timber=dock;
+        }
+
+        // Signed nearest face, in the pier's local horizontal frame.
+        internal static Vector3 BoxFace(Vector3 p,float half,float low,float high)
+        {
+            float side=half-Abs(p.x),end=Min(p.z-low,high-p.z);
+            if(side<=0 || end<=0)return default;
+            if(side<end)return Vector3.right*Sign(p.x);
+            return p.z-low<high-p.z?Vector3.back:Vector3.forward;
+        }
+    }
+
+    public sealed partial class BoatController
+    {
+        ReturnCurrent tide;
+        Vector3 cushion;
+        float cushionTime;
+        void ResetContact()
+        {
+            tide=default;
+            cushion=default;
+            cushionTime=0;
+        }
+
+        // The same measurements drive shore drag, grounding and yaw clearance.
+        // Test the whole waterline, including reverse travel on the longest hull.
+        internal float UnderKeel(Vector3 centre,Quaternion heading,out Vector3 away)
+        {
+            away=default;
+            var sea=OceanRenderer.Active;
+            if(!sea || !sea.HasFloor)return float.PositiveInfinity;
+            var bank=OffshoreBank.At(sea.FloorSeed,centre);
+            if(!bank.Exists || bank.ShoreDistance(centre)>50)return float.PositiveInfinity;
+            expedition.SailingSize(out float width,out float bow,out float aft);
+            var fore=heading*Vector3.forward;
+            int steps=Clamp(CeilToInt((bow+aft)/Max(1,width)),3,14);
+            float clearance=float.PositiveInfinity;
+            var nearest=centre;
+            for(int i=0;i<=steps;i++)
+            {
+                float beam=i==steps ? width*.58f : width;
+                var sample=centre+fore*Lerp(-aft+width*.72f,bow-width*.58f,(float)i/steps);
+                float distance=bank.ShoreDistance(sample)-beam;
+                if(distance>=clearance)continue;
+                clearance=distance;
+                nearest=sample;
+            }
+            // The bank falls away at 39 cm per metre from the exposed reef.
+            float draft=Lerp(.55f,1.6f,HullWeight);
+            if(clearance<6)
+            {
+                const float e=.2f;
+                away=new Vector3(bank.ShoreDistance(nearest+Vector3.right*e)-bank.ShoreDistance(nearest-Vector3.right*e),
+                    0,bank.ShoreDistance(nearest+Vector3.forward*e)-bank.ShoreDistance(nearest-Vector3.forward*e));
+            }
+            return clearance-(draft-.24f)/.39f;
+        }
+
+        HullContact Contact(Vector3 from,Vector3 to,Quaternion heading)
+        {
+            if(!ClearOfStacks(from,to,heading,out var normal))return new HullContact(normal);
+            var obstacle=expedition.ClearCourse?.Invoke(expedition,to,heading)??default;
+            if(obstacle.Blocked)return obstacle;
+            float room=UnderKeel(to,heading,out normal);
+            // An old checkpoint or a refit may leave the keel touching sand.
+            // Always allow a move that increases clearance.
+            if(room<=0 && room<=UnderKeel(from,restRotation,out _))return new HullContact(normal);
+            return default;
+        }
+
+        Vector3 Sail(Vector3 from,Vector3 velocity,float dt)
+        {
+            bool free=expedition.Underway && !expedition.Uncrewed && expedition.AllAboard &&
+                !expedition.Bell.Out && expedition.WinchDirection>=0 && expedition.AnchorDown<1;
+            if(!free)ResetContact();
+            else
+            {
+                float afloat=1-expedition.AnchorDown;
+                velocity=tide.Apply(from,velocity,expedition.SpeedAt(expedition.Installed),dt,afloat*afloat);
+                if(cushionTime>0)
+                {
+                    velocity+=cushion*(Clamp01(cushionTime/.32f)*afloat);
+                    cushionTime=Max(0,cushionTime-dt);
+                }
+            }
+            if(velocity.sqrMagnitude<.00000001f)return default;
+            float depth=UnderKeel(from,restRotation,out var bank);
+            if(depth<4 && Vector3.Dot(velocity,bank)<0)
+                velocity*=Lerp(.16f,1,SmoothStep(0,1,depth/4));
+            // Sweep even during a long tick. Recheck the slide against the
+            // other faces so a corner never pushes the stern through a pier.
+            int steps=Max(1,CeilToInt(velocity.magnitude*dt/.38f));
+            var stride=velocity*(dt/steps);
+            var delta=Vector3.zero;
+            for(int i=0;i<steps;i++)
+            {
+                var point=from+delta;
+                var hit=Contact(point,point+stride,restRotation);
+                if(!hit.Blocked){delta+=stride;continue;}
+                float into=Max(0,-Vector3.Dot(velocity,hit.normal));
+                float impact=into/Max(.001f,velocity.magnitude);
+                float slip=Clamp01(1-impact*impact);
+                forwardSpeed=slip<.035f?0:forwardSpeed*Exp(-impact*impact*4*dt);
+                var slide=(stride-hit.normal*Vector3.Dot(stride,hit.normal))*.89f;
+                if(free && hit.timber && into>.7f && cushionTime<=0)
+                {
+                    cushionTime=.32f;
+                    cushion=hit.normal*Min(1.9f,into*.32f);
+                    slide+=cushion*(dt/steps);
+                }
+                if(slide.sqrMagnitude<1e-10f || Contact(point,point+slide,restRotation).Blocked)break;
+                delta+=slide;
+            }
+            return delta;
+        }
+    }
+}

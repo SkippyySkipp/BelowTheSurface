@@ -11,6 +11,7 @@ using ButtonKey=UnityEngine.InputSystem.Key;
 using BelowTheSurface.Boats;
 using BelowTheSurface.Inventory;
 using BelowTheSurface.Multiplayer;
+using BelowTheSurface.Ocean;
 using BelowTheSurface.Player;
 
 // Run-PassagePair.ps1 -Fleet. After admission neither client reads the other
@@ -25,6 +26,10 @@ public sealed partial class PassagePair
     CoopSession.Berth port;
     Keyboard keyboard;
     FleetViewCheck turnCamera;
+    // Only the isolated -Tidal runner redirects the tide's sampling point.
+    // Leave the actual hull, input, pilot, passengers and collisions live.
+    public static Vector3? TideLocation;
+    bool tidal;
     float end;
     int Seat=>Stage+1;
 
@@ -117,6 +122,22 @@ public sealed partial class PassagePair
         float forward=Vector3.Dot(delta,Quaternion.Euler(0,yaw,0)*Vector3.forward);
         Debug.Log($"CREW STEER {tier} driver={Seat} forward={forward:F3} yaw={angle:F2} "+Status());
         Check(forward>.15f && (Stage==0?angle:-angle)>1 && ship.Driver==Seat,"throttle and turn "+Status());
+        if(tidal && Stage==0)
+        {
+            Step("ride offshore current "+tier,9);
+            yield return new WaitForSecondsRealtime(.28f);
+            var inshore=port.Rotation*Vector3.forward;
+            var axis=Mathf.Abs(inshore.z)>Mathf.Abs(inshore.x)?
+                Vector3.forward*Mathf.Sign(inshore.z):Vector3.right*Mathf.Sign(inshore.x);
+            var before=ship.transform.position;
+            TideLocation=axis*(ReturnCurrent.Start+42);
+            yield return new WaitForSecondsRealtime(.62f);
+            TideLocation=axis*(ReturnCurrent.Start-8);
+            float push=Vector3.Dot(before-ship.transform.position,axis);
+            Check(push>.11f && ship.AllAboard && ship.Driver==1 && visitor.DeckFrame==ship.transform,
+                "current carries both sailors "+push+" "+Status());
+            Debug.Log(FormattableString.Invariant($"FLEET TIDE {tier} push={push:F3}"));
+        }
         for(int stroke=0;stroke<2;stroke++)
         {
             int goal=1-stroke;
@@ -134,6 +155,7 @@ public sealed partial class PassagePair
                 yield return null;
             }
             Check(ship.Underway==(goal==0) && !ship.AutoDrop && !sailor.IsSwimming,"winch completed "+Status());
+            TideLocation=null;
             if(tier==1 && goal==1)
             {
                 Check(account.NeedsDiveSite && !ship.InDiveZone,"early drop keeps the lesson active "+Status());
@@ -236,6 +258,8 @@ public sealed partial class PassagePair
         sailor=(BoatTestPlayer)Get(Get(s,"local"),"Motor");
         account=sailor.GetComponent<FishingProfile>();
         ship=account.Boat;
+        tidal=Array.IndexOf(Environment.GetCommandLineArgs(),"-pairTidal")>=0;
+        TideLocation=null;
         account.GuideRequest(FishingProfile.Lesson.Restart);
         turnCamera=gameObject.AddComponent<FleetViewCheck>();
         InputSystem.settings=Instantiate(InputSystem.settings);
@@ -256,6 +280,14 @@ public sealed partial class PassagePair
                 yield return new WaitForSecondsRealtime(.6f);
             }
             while(ship.HullTier!=tier || !account.AtHarbor || !((IDictionary)Get(s,"berths")).Contains(1))yield return null;
+            if(tidal)
+            {
+                var sea=OceanRenderer.Active;
+                var bank=OffshoreBank.Sector(sea.FloorSeed,tier-11,6+tier);
+                var site=Seafloor.At(sea,bank.wreck.x,bank.wreck.z,0);
+                Check(site.entry?.id==bank.salvage,"chart contains the predicted wreck "+tier);
+                Debug.Log(FormattableString.Invariant($"FLEET BANK {tier} {bank.centre.x} {bank.centre.z} {bank.shape} {site.Key} {site.variation} {site.loot:R}"));
+            }
             do
             {
                 yield return null;

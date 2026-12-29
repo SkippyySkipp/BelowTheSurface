@@ -5,7 +5,7 @@ namespace BelowTheSurface.Boats
 {
     [DisallowMultipleComponent]
     [RequireComponent(typeof(Rigidbody))]
-    public sealed class BoatController : MonoBehaviour
+    public sealed partial class BoatController : MonoBehaviour
     {
         [SerializeField] private BoatProfile profile;
         [SerializeField] private bool lockHorizontalMovement = true;
@@ -41,6 +41,7 @@ namespace BelowTheSurface.Boats
             var mode=body.interpolation;
             body.interpolation=RigidbodyInterpolation.None;
             forwardSpeed=helmTurn=0;
+            ResetContact();
             dropSpeed=-1;
             coasting=false;
             swell=default;
@@ -56,6 +57,7 @@ namespace BelowTheSurface.Boats
             if (!body) body = GetComponent<Rigidbody>();
             if (!expedition) EnableDrift(GetComponent<BoatPrefab>());
             helmTurn=0;
+            ResetContact();
             if (simulate)
             {
                 restRotation = Quaternion.Euler(0, body.rotation.eulerAngles.y, 0);
@@ -208,13 +210,17 @@ namespace BelowTheSurface.Boats
             Mathf.InverseLerp(10,36,expedition.BowLength+expedition.SternLength) : 0;
 
         internal bool ClearOfStacks(Vector3 from,Vector3 at,Quaternion heading)
+            =>ClearOfStacks(from,at,heading,out _);
+
+        bool ClearOfStacks(Vector3 from,Vector3 at,Quaternion heading,out Vector3 normal)
         {
+            normal=default;
             var sea=OceanRenderer.Active;
             var chart=sea ? sea.vault?.sound : null;
             if(chart==null || chart.teeth==default)return true;
             var along=chart.Sightline;
             const float buffer=.32f;
-            if(!FarSound.BlocksHull(chart.teeth,along,expedition,at,heading,buffer))return true;
+            if(!FarSound.BlocksHull(chart.teeth,along,expedition,at,heading,out normal,buffer))return true;
             // A restore or refit can leave a hull just inside the safety margin.
             // Let it manoeuvre free, but never through the rock itself.
             return FarSound.BlocksHull(chart.teeth,along,expedition,from,restRotation,buffer) &&
@@ -238,7 +244,6 @@ namespace BelowTheSurface.Boats
                 // key-up or reversal so no old turn leaks into the next command.
                 if(turn*helmTurn<=0)helmTurn=0;
                 helmTurn=Mathf.MoveTowards(helmTurn,turn,dt/.12f);
-                var clear=expedition.ClearCourse;
                 if(helmTurn!=0)
                 {
                     float top=Mathf.Max(.01f,expedition.SpeedAt(expedition.Installed));
@@ -248,23 +253,12 @@ namespace BelowTheSurface.Boats
                     // Normalise the accumulated heading to keep turns and travel
                     // length stable on long passages with thousands of steering steps.
                     var heading=(Quaternion.AngleAxis(helmTurn*rate*dt,Vector3.up)*restRotation).normalized;
-                    if(ClearOfStacks(point,point,heading) && (clear==null || clear(expedition,point,heading)))restRotation=heading;
+                    if(!Contact(point,point,heading).Blocked)restRotation=heading;
                 }
                 UpdatePassageSpeed(dt);
-                if(Mathf.Abs(forwardSpeed)<.0001f)return Vector3.zero;
                 Vector3 axis=restRotation*Vector3.forward*Mathf.Sign(forwardSpeed);
                 float resistance=OceanRenderer.Active ? OceanRenderer.Active.HullFactor(point,axis,now) : 1;
-                Vector3 motion=axis*(Mathf.Abs(forwardSpeed)*resistance*dt);
-                // Permit turning back even when a new crew member's suit has
-                // a shallower limit than the point where they joined.
-                if(motion.z>0 && point.z+motion.z>expedition.SoundingLimit)
-                    motion.z=Mathf.Max(0,expedition.SoundingLimit-point.z);
-                if(!ClearOfStacks(point,point+motion,restRotation) || clear!=null && !clear(expedition,point+motion,restRotation))
-                {
-                    forwardSpeed=0;
-                    return Vector3.zero;
-                }
-                return motion;
+                return Sail(point,axis*(Mathf.Abs(forwardSpeed)*resistance),dt);
             }
             UpdatePassageSpeed(dt);
             float current=OceanRenderer.Active && !expedition.Uncrewed && expedition.AllAboard &&

@@ -91,6 +91,16 @@ namespace BelowTheSurface.Ocean
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 var end = feet+step;
+                var sea=OceanRenderer.Active;
+                if(sea && sea.HasFloor && end.y>sea.Settings.waterLevel-3)
+                {
+                    var bank=OffshoreBank.At(sea.FloorSeed,end);
+                    if(bank.Exists && bank.ShoreDistance(end)<.42f && bank.ShoreDistance(end)<bank.ShoreDistance(feet))
+                    {
+                        step.x=step.z=0;
+                        end=feet+step;
+                    }
+                }
                 float floor = Height(end)+.12f;
                 if (floor <= end.y) return step;
                 float dy = floor-feet.y;
@@ -474,6 +484,7 @@ namespace BelowTheSurface.Ocean
             {
                 var p = corner + new Vector3(Width*stream.Roll(),0,Width*stream.Roll());
                 p.y = TileHeight(p.x-corner.x,p.z-corner.z,out _);
+                if(p.y>sea-2)continue;
                 float t = book.Blend(sea-p.y,out var lower,out var upper);
                 var band = stream.Roll() < t ? upper : lower;
                 float cover = Mathf.PerlinNoise(p.x*.067f + (tile.seed&1023),p.z*.067f+19);

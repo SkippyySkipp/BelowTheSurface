@@ -11,6 +11,8 @@ namespace BelowTheSurface.Ocean
     {
         readonly Mesh[] mountains = new Mesh[6], shores = new Mesh[8];
         readonly Mesh menuPass;
+        readonly Mesh[] banks=new Mesh[OffshoreBank.Shapes];
+        readonly Builder coast=new();
         readonly Material paint = new(Resources.Load<Shader>("OuterIsles"));
         readonly MaterialPropertyBlock block = new();
         static readonly int Island = Shader.PropertyToID("_Island");
@@ -132,6 +134,22 @@ namespace BelowTheSurface.Ocean
                 return;
             }
             int seed = sea.FloorSeed;
+            // These islands are fixed in the world, unlike the skyline. Build
+            // each profile only once and keep the visible set camera-local.
+            int east=OffshoreBank.Column(eye.x),north=FloorToInt(eye.z/OffshoreBank.Span);
+            for(int dx=-2;dx<=2;dx++)
+            for(int dz=-2;dz<=2;dz++)
+            {
+                var bank=OffshoreBank.Sector(seed,east+dx,north+dz);
+                if(!bank.Exists)continue;
+                var p=bank.centre+Vector3.up*y;
+                float range=Vector3.Distance(eye,p);
+                if(range>=506)continue;
+                float visibility=1-SmoothStep(0,1,InverseLerp(390,506,range));
+                block.SetVector(Island,new Vector4(1,passage,visibility,bank.turn/360));
+                var mesh=banks[bank.shape]??=coast.Bank(bank.shape);
+                Graphics.RenderMesh(draw,mesh,0,Matrix4x4.TRS(p,Quaternion.Euler(0,bank.turn,0),new(1,visibility,1)));
+            }
             int band = FloorToInt(eye.z/400);
             for (int k=band-5; k<=band+5; k++)
             for (int side=-1; side<=1; side+=2)
@@ -171,6 +189,7 @@ namespace BelowTheSurface.Ocean
             foreach (var m in mountains) Object.Destroy(m);
             Object.Destroy(menuPass);
             foreach (var m in shores) Object.Destroy(m);
+            foreach (var m in banks) if(m)Object.Destroy(m);
             Object.Destroy(paint);
         }
 
@@ -385,6 +404,71 @@ namespace BelowTheSurface.Ocean
             // Keep the tower, timberwork and pennant in the headland mesh. The
             // tiny fittings read as bands of colour at sailing distance.
             const int Rock=1, Ivory=4, Red=5, Glass=6, Iron=7, Brass=10, Cedar=11, Teal=12, Flag=13;
+
+            internal Mesh Bank(int form)
+            {
+                rng=new System.Random(8321+form*3217);
+                const int n=104;
+                float height=6.4f+form%3*3.5f+Roll(0,1.7f);
+                int row=points.Count;
+                for(int ring=0;ring<10;ring++)
+                {
+                    float t=ring switch{0=>-3/height,1=>0,2=>.09f,3=>.17f,4=>.26f,
+                        5=>.52f,6=>.68f,7=>.84f,8=>.975f,_=>1};
+                    float width=ring switch{0=>1.12f,1=>1,2=>.96f,3=>.83f,4=>.79f,
+                        5=>.72f,6=>.74f,7=>.64f,8=>.51f,_=>.32f};
+                    for(int j=0;j<n;j++)
+                    {
+                        float a=j*Turn/n;
+                        float strata=Sin(a*4+form)*.52f+.32f*Sin(a*8-form)+Roll(-.24f,.24f);
+                        float fold=.12f*Cos(a*3-form)+.075f*Sin(a*7+form)+.04f*Cos(a*16);
+                        float r=OffshoreBank.Radius(form,a)*width*(ring>1?1+.079f*strata+fold*t:1);
+                        float shoulder=Sin(a+form)*.31f+fold;
+                        float rise=ring is >1 and <10 ? t*(1+shoulder*Sin(t*1.72f)*(ring==9?.13f:1)) : t;
+                        float y=height*(rise+(ring is >1 and <9?.083f*strata:0));
+                        Vertex(new Vector3(Cos(a)*r,y,Sin(a)*r),Rock,t);
+                    }
+                    if(ring>0)Join(row+(ring-1)*n,n);
+                }
+                Cap(n,new Vector3(0,height,0),Rock,1);
+                // Stagger vertical seams, headlands and green ledges. Each
+                // foot overlaps the rock and stays within the keel clearance.
+                for(int i=0;i<45;i++)
+                {
+                    float a=i*Turn/45+Roll(-.043f,.043f);
+                    float radius=OffshoreBank.Radius(form,a);
+                    float high=height*(.5f+.32f*Sin(a*3-form)+.095f*Cos(a*7));
+                    float size=Roll(1.28f,3.53f);
+                    float inset=size*1.01f+Roll(-.18f,.65f);
+                    Bluff((radius-inset)*Cos(a),(radius-inset)*Sin(a),size,Max(.72f,high*Roll(.38f,1.04f)));
+                }
+                // Roots and the lantern's stone footing are sunk into the cap.
+                bool beacon=form%3==0;
+                for(int i=0;i<(beacon?12:29);i++)
+                {
+                    float a=Roll(0,Turn),d=Roll(beacon?.27f:.03f,.48f)*OffshoreBank.Radius(form,a);
+                    float top=height*(1+Sin(a+form)*.24f*InverseLerp(.3f,.48f,d/OffshoreBank.Radius(form,a)));
+                    Fir(new Vector3(d*Cos(a),top-.44f,d*Sin(a)),Roll(2.1f,5.8f));
+                }
+                if(beacon)
+                {
+                    var p=new Vector3(0,height-.52f,0);
+                    Spire(p,2.25f,1.91f,.93f,Rock,24);
+                    Spire(p+Vector3.up*.84f,1.58f,1.19f,3.8f,Ivory,28);
+                    Spire(p+Vector3.up*4.6f,1.21f,1.02f,1.8f,Red,28);
+                    Spire(p+Vector3.up*6.36f,1.04f,.96f,1.24f,Ivory,28);
+                    Spire(p+Vector3.up*7.56f,1.51f,1.54f,.23f,Iron,28);
+                    Spire(p+Vector3.up*7.79f,.86f,.86f,1.24f,Glass,16);
+                    for(int k=0;k<10;k++)
+                    {
+                        float a=Turn*k/10;
+                        Spire(p+new Vector3(.86f*Cos(a),7.77f,.86f*Sin(a)),.052f,.052f,1.31f,Iron);
+                    }
+                    Spire(p+Vector3.up*9,1.1f,.18f,.85f,Teal,24);
+                    Spire(p+Vector3.up*9.77f,.17f,.046f,.67f,Brass);
+                }
+                return Finish("Outer bank "+form);
+            }
 
             void Panel(Vector3 a, Vector3 b, Vector3 c, Vector3 d, int kind, float u=0, float v=1)
             {

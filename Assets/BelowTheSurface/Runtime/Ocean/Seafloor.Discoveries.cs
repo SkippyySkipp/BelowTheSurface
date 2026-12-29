@@ -162,6 +162,22 @@ namespace BelowTheSurface.Ocean
                     cell.z * 19349663 ^ layer * 83492791 ^ 0x57ab463))
                 };
                 random.Roll(); random.Roll();
+                var bank=OffshoreBank.At(seed,new Vector3((cell.x+.5f)*Width,0,(cell.z+.5f)*Width));
+                if(bank.WreckCell(cell) && atlas.density>0)
+                {
+                    var band=owner.Biomes.At(bank.depth);
+                    foreach(var entry in atlas.entries)
+                    {
+                        if(entry.id!=bank.salvage || !entry.Eligible(band,bank.depth))continue;
+                        // Use the normal survey, treasure, interaction and save paths.
+                        // Give the wreck priority over random neighbouring foundations.
+                        return new Site{entry=entry,cell=cell,seed=seed,rank=3,
+                            position=bank.wreck+Vector3.up*(owner.Settings.waterLevel-bank.depth),
+                            depth=bank.depth,rotation=Quaternion.Euler(0,bank.turn,0),
+                            variation=(int)(random.Roll()*entry.variations.Length),loot=random.Roll(),
+                            tier=band.requiredTier,catchValue=band.catchValue};
+                    }
+                }
                 bool nursery = layer == 0 && cell.x == -1 && cell.z == 0;
                 float draw = random.Roll();
                 if (draw >= atlas.density && (!nursery || atlas.density <= 0)) return default;

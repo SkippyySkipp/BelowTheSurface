@@ -6,10 +6,12 @@ param(
     [Parameter(Mandatory)][string]$HostProject,
     [Parameter(Mandatory)][string]$GuestProject,
     [switch]$Fleet,
+    [switch]$Tidal,
     [switch]$FirstDive
 )
 $ErrorActionPreference = 'Stop'
-if ($FirstDive) { $Fleet=$true }
+if ($FirstDive -and $Tidal) { throw 'Use one voyage per run.' }
+if ($FirstDive -or $Tidal) { $Fleet=$true }
 . "$PSScriptRoot/Wait-UnchartedClose.ps1"
 $editor = (Get-Item -LiteralPath $Unity).FullName
 $work = (Get-Item -LiteralPath $HostProject).FullName
@@ -48,6 +50,16 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         "$runtime/CoopSession.cs",
         "$runtime/SteamWorld.cs",
         'Assets/BelowTheSurface/Runtime/Boats/BoatController.cs',
+        'Assets/BelowTheSurface/Runtime/Boats/BoatController.Contact.cs',
+        'Assets/BelowTheSurface/Runtime/Ocean/ReturnCurrent.cs',
+        'Assets/BelowTheSurface/Runtime/Ocean/OffshoreBank.cs',
+        'Assets/BelowTheSurface/Runtime/Ocean/OuterIsles.cs',
+        'Assets/BelowTheSurface/Runtime/Ocean/Seafloor.Discoveries.cs',
+        'Assets/BelowTheSurface/Runtime/Ocean/Seafloor.Shelves.cs',
+        'Assets/BelowTheSurface/Runtime/Ocean/Seafloor.cs',
+        'Assets/BelowTheSurface/Runtime/Ocean/PassingFleet.cs',
+        'Assets/BelowTheSurface/Runtime/Ocean/ShipTeeth.cs',
+        'Assets/BelowTheSurface/Resources/DiveSounds/BreakwaterHorn.wav',
         'Assets/BelowTheSurface/Runtime/Boats/BoatPrefab.cs',
         'Assets/BelowTheSurface/Runtime/Boats/BoatPrefab.Helm.cs',
         'Assets/BelowTheSurface/Runtime/Player/BoatTestPlayer.cs',
@@ -71,6 +83,7 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         }
     }
     $inputs=@('LocalDiveNetwork.cs','CoopSession.Client.cs')
+    if ($Tidal) { $inputs+='..\Boats\BoatController.Contact.cs' }
     if ($Fleet) { $inputs+=@('CoopSession.Helm.cs','CoopSession.Server.cs','../Player/BoatTestPlayer.cs') }
     foreach ($name in $inputs) {
         $file = (Get-Item -LiteralPath "$project/$runtime/$name").FullName
@@ -87,6 +100,9 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         # A headless editor has no focused window. Route the fixture's virtual
         # keyboard through the standard input readers in these two copies only.
         if ($Fleet) {
+            if ($name -like '*BoatController.Contact.cs') {
+                $copy=$copy.Replace('tide.Apply(from,','tide.Apply(global::PassagePair.TideLocation??from,')
+            }
             $copy=$copy.Replace('Application.isFocused','(Application.isFocused || Application.isBatchMode)')
             if ($name -eq 'CoopSession.Server.cs') {
                 # PublishWorld runs before the host processes the next winch step.
@@ -105,6 +121,7 @@ function Start-PassageEditor([string]$Directory,[int]$Step) {
     Write-Host "Passage $Step   $log"
     $arguments = '-projectPath "{0}" -batchmode -force-d3d11 -logFile "{1}" -diveStudy -executeMethod PassagePair.Run -pairPass {2} -pairBeacon "{3}"' -f $Directory,$log,$Step,$beacon
     if ($Fleet) { $arguments += ' -pairFleet -job-worker-count 4' }
+    if ($Tidal) { $arguments += ' -pairTidal' }
     if ($FirstDive) { $arguments += ' -firstVoyage' }
     Start-Process -WindowStyle Hidden -PassThru -FilePath $editor -ArgumentList $arguments
 }
@@ -219,6 +236,14 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
     Wait-UnchartedClose $Directory $log
 }
 function Confirm-FleetSnapshots([string]$CaptainLog,[string]$VisitorLog) {
+    if ($Tidal) {
+        $banks=@(Select-String -LiteralPath $CaptainLog -Pattern '^FLEET BANK ' | ForEach-Object Line)
+        $replicas=@(Select-String -LiteralPath $VisitorLog -Pattern '^FLEET BANK ' | ForEach-Object Line)
+        $tides=@(Select-String -LiteralPath $CaptainLog -Pattern '^FLEET TIDE ')
+        if ($banks.Count -ne 18 -or $replicas.Count -ne 18 -or $tides.Count -ne 18 -or
+            (Compare-Object $banks $replicas -SyncWindow 0)) { throw 'Missing currents or mismatched island charts' }
+        Write-Host "Both crews charted the same 18 islands and rode the current on all hulls."
+    }
     $site=@(Select-String -LiteralPath $CaptainLog -Pattern '^FLEET SITE ' | ForEach-Object Line)
     $copy=@(Select-String -LiteralPath $VisitorLog -Pattern '^FLEET SITE ' | ForEach-Object Line)
     if ($site.Count -ne 1 -or $copy.Count -ne 1 -or $site[0] -cne $copy[0]) {

@@ -35,7 +35,12 @@ namespace BelowTheSurface.Ocean
         // Use chart data even when the distant colliders have streamed out.
         internal static bool BlocksHull(Vector3 centre,Vector3 along,BoatPrefab vessel,
             Vector3 at,Quaternion heading,float margin=0)
+            =>BlocksHull(centre,along,vessel,at,heading,out _,margin);
+
+        internal static bool BlocksHull(Vector3 centre,Vector3 along,BoatPrefab vessel,
+            Vector3 at,Quaternion heading,out Vector3 normal,float margin=0)
         {
+            normal=default;
             if(centre==default || Mathf.Abs(at.x-centre.x)>64 || Mathf.Abs(at.z-centre.z)>64)return false;
             vessel.SailingSize(out float width,out float bow,out float aft);
             var fore=heading*Vector3.forward;
@@ -51,9 +56,17 @@ namespace BelowTheSurface.Ocean
             for(int k=-1;k<=1;k++)
             {
                 var d=delta-across*(k*StackSpacing);
-                if(Mathf.Abs(Vector3.Dot(d,across))<=StackWidth+width*c+length*s &&
-                   Mathf.Abs(Vector3.Dot(d,fore))<=length+StackDepth*c+StackWidth*s &&
-                   Mathf.Abs(Vector3.Dot(d,side))<=width+StackWidth*c+StackDepth*s)return true;
+                float x=Vector3.Dot(d,across),z=Vector3.Dot(d,along);
+                float overX=StackWidth+width*c+length*s-Mathf.Abs(x);
+                if(overX<0)continue;
+                float overFore=length+StackDepth*c+StackWidth*s-Mathf.Abs(Vector3.Dot(d,fore));
+                float overSide=width+StackWidth*c+StackDepth*s-Mathf.Abs(Vector3.Dot(d,side));
+                if(overFore<0 || overSide<0)continue;
+                float overZ=StackDepth+length*c+width*s-Mathf.Abs(z);
+                normal=overX<overZ ? across*Mathf.Sign(x) : along*Mathf.Sign(z);
+                if(Mathf.Min(overFore,overSide)<Mathf.Min(overX,overZ))
+                    normal=overFore<overSide?fore*Mathf.Sign(Vector3.Dot(d,fore)):side*Mathf.Sign(Vector3.Dot(d,side));
+                return true;
             }
             return false;
         }
