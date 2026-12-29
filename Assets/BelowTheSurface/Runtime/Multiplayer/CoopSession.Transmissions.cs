@@ -47,7 +47,10 @@ namespace BelowTheSurface.Multiplayer
             replaying=local.Profile.GetComponent<FishingHUD>();
         }
 
+        // A moored hull can be walked from the ramp before departure. Its
+        // crew is still ashore for story objectives and cannot use the sea radio.
         bool RadioAvailable() => !leaving && !panel && local!=null && local.Motor && local.Motor.enabled &&
+            local.Profile && !local.Profile.AtHarbor &&
             !local.Health.IsDead && !local.Motor.MenuOpen && !local.Inventory.MenuOpen &&
             !local.Inventory.IsOpen && !local.Motor.InGuardianAttack && local.Interaction.enabled && (!DiveDisplay.Active || !DiveDisplay.Active.IsLoading);
 
@@ -159,7 +162,7 @@ namespace BelowTheSurface.Multiplayer
             int tier=local.Profile.Suit.tier;
             var deck=ship.transform.position;
             float now=Time.unscaledTime;
-            bool aboard=local.Profile.OnDeck;
+            bool aboard=local.Profile.DeckDisplay;
             bool moored=ship.AnchorDown>=1 && ship.WinchDirection>=0;
             var touch=Touchscreen.current?.primaryTouch;
             var tap=touch?.position.ReadValue()??Vector2.zero;

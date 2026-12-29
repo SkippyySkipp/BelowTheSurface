@@ -59,11 +59,45 @@ namespace BelowTheSurface.Ocean
             return true;
         }
 
+        // Use planted berths, including those whose meshes are culled. Hosts
+        // and guests must agree even if the centre of the flock is off screen.
+        struct Lodge
+        {
+            internal Vector3 origin;
+            internal Quaternion toLocal;
+            internal float halfWidth, rear, height;
+        }
+        readonly Lodge[] lodges = new Lodge[Multiplayer.CoopSession.Capacity];
+        int lodgeCount;
+        internal void ClearLodges() => lodgeCount = 0;
+        internal void RegisterLodge(Multiplayer.CoopSession.Berth berth)
+        {
+            if (lodgeCount >= lodges.Length || berth.book?.Plan is not { } plan) return;
+            // Include the forward portico, eaves, roof lanterns and their finials.
+            lodges[lodgeCount++] = new Lodge
+            {
+                origin = berth.coast, toLocal = Quaternion.Inverse(berth.Rotation),
+                halfWidth = plan.width + 1, rear = plan.back + 1,
+                height = berth.coast.y + (plan.tier switch { 4 => 20.5f, 3 => 17.5f, 2 => 13.5f, _ => 9.5f })
+            };
+        }
+
         // Conservative clearances protect bird wings from rigging and decking.
         // They use deterministic traffic routes, including on a headless host.
         internal float BirdClearance(Vector3 point, float clock, float approach = 14f)
         {
             float height = settings.waterLevel;
+            for (int i = 0; i < lodgeCount; ++i)
+            {
+                ref readonly Lodge lodge = ref lodges[i];
+                Vector3 offset = point - lodge.origin;
+                if (Mathf.Abs(offset.x) > 78 || Mathf.Abs(offset.z) > 78) continue;
+                Vector3 local = lodge.toLocal * offset;
+                float gap = Mathf.Max(Mathf.Abs(local.x) - lodge.halfWidth, Mathf.Max(-9f - local.z, local.z - lodge.rear));
+                // Wings and beak must clear the gable before a dive can begin.
+                float blend = Mathf.InverseLerp(2.5f, Mathf.Max(22f, approach), gap);
+                height = Mathf.Max(height, Mathf.SmoothStep(lodge.height, settings.waterLevel, blend));
+            }
             for (int n = 0; n < Multiplayer.CoopSession.Capacity; n++)
             {
                 var boat = BreachHull(n);

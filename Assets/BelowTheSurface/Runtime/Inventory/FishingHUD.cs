@@ -277,7 +277,7 @@ namespace BelowTheSurface.Inventory
                 if(section==Section.Suits)
                 {
                     if(page<=profile.SuitIndex) CargoAction("appearance",page);
-                    else if(profile.NextSuit!=null) CargoAction("suit",profile.NextSuit.tier);
+                    else if(page==profile.SuitIndex+1 && profile.NextSuit!=null) CargoAction("suit",profile.NextSuit.tier);
                 }
                 if (section == Section.Hull)
                 {
@@ -400,7 +400,7 @@ namespace BelowTheSurface.Inventory
         private void RefreshSuit()
         {
             var active = profile.Suit;
-            int last=profile.SuitIndex+(profile.NextSuit!=null ? 1 : 0);
+            int last=profile.Catalog.suits.Length-1;
             page=Mathf.Clamp(page,0,last);
             RefreshSuitRequirement();
             Visible(Find<UI.VisualElement>("pages"),true);
@@ -408,6 +408,14 @@ namespace BelowTheSurface.Inventory
             Find<UI.Button>("next").SetEnabled(page<last);
             Caption("page").text=$"{page+1} / {last+1}";
             var selected=profile.Catalog.suits[page];
+            if(page>profile.SuitIndex+1)
+            {
+                string depth = selected.pressureBalanced ? "Pressure balanced" : $"Safe to {selected.safeDepth:0} m";
+                Preview(selected.icon,$"Preview   ·   Level {selected.tier}   ·   ${selected.price:N0}",selected.displayName,
+                    $"{selected.description}\n{depth}   ·   Air lasts {selected.oxygenEfficiency:0.##}×", "Locked",false);
+                note.text=$"Buy {profile.Catalog.suits[page-1].displayName} first. Your equipped suit stays on.";
+                return;
+            }
             if(page<=profile.SuitIndex)
             {
                 bool equipped=selected==profile.Appearance;
@@ -569,21 +577,33 @@ namespace BelowTheSurface.Inventory
                 Visible(listings[i].root, section == Section.DiveGear || food || i < 3);
             if (food)
             {
+                ShowPage(2 * listings.Length, "");
                 int count = inventory.FoodCount;
+                bool full = count >= inventory.FoodCapacity;
                 for (int i = 0; i < 3; i++)
                 {
-                    var item = ItemDefinition.Food(i);
-                    int price = profile.FoodCost(i);
-                    bool full = count >= PlayerInventory.FoodLimit;
+                    int tier = 3 * page + i;
+                    var item = ItemDefinition.Food(tier);
+                    int price = profile.FoodCost(tier);
+                    int need = ItemDefinition.FeedSuit(tier);
+                    bool locked = profile.Suit.tier < need;
                     listings[i].Set(item.Icon, item.DisplayName, item.Description, $"${price:N0}",
-                        full ? "Full" : "Buy", !full && profile.Balance >= price);
+                        locked ? $"Suit {need}" : full ? "Full" : "Buy", !locked && !full && profile.Balance >= price);
+                }
+                note.text = $"Food   {count} / {inventory.FoodCapacity}    ·    Select bait and press {inventory.DropFishKey} underwater.";
+                if (page == 1)
+                {
+                    int cost = profile.FoodPackCost;
+                    listings[3].Set(kit.silo.icon, "Bait canister", cost > 0 ?
+                        $"Carry {inventory.FoodCapacity} → {inventory.FoodCapacity + PlayerInventory.FoodLimit} portions" : "Carry 12 portions",
+                        cost > 0 ? $"${cost:N0}" : "", cost > 0 ? "Upgrade" : "Owned", cost > 0 && profile.Balance >= cost);
+                    return;
                 }
                 string range = profile.AttractorLevel == profile.AttractorLimit ? $"{profile.AttractorRange:0} m range" :
                     $"Next range   {profile.NextRange:0} m";
                 GearRow(3, "Fish attractor", $"Works underwater   ·   {range}",
                     profile.AttractorLevel, profile.AttractorLimit, profile.AttractorCost,
                     TackleCatalog.Tier(kit.beacons, profile.AttractorLevel + 1).icon);
-                note.text = $"Food   {count} / {PlayerInventory.FoodLimit}    ·    Select food and press {inventory.DropFishKey} underwater.";
                 return;
             }
             if (deck)
@@ -748,7 +768,7 @@ namespace BelowTheSurface.Inventory
                 int rank = profile.Expedition.harness, cost = profile.HarnessPrice;
                 int preview = Mathf.Min(3,rank+1);
                 listings[3].Set(EquipmentCatalog.Get(Gear.Pack).At(preview).icon,$"Lift harness    {rank}/3",
-                    $"Carry {2*preview} more fish. Fish slow you down {20*preview}% less.",
+                    $"Adds {2*preview} fish slots. Cuts the swim penalty for carrying fish by {20*preview}%.",
                     cost == 0 ? "Owned" : $"{cost} marks", cost == 0 ? "Max" : "Buy",
                     cost > 0 && profile.Expedition.marks >= cost,rank,3);
                 note.text = $"{profile.Expedition.marks} marks   ·   Do quests for marks. Every 30 fish gives 1 mark ({profile.Expedition.ordinaryFish}/30).";
@@ -978,8 +998,9 @@ namespace BelowTheSurface.Inventory
             }
             if (food)
             {
-                if (item == 3) CargoAction("attractor", profile.AttractorLevel);
-                else CargoAction("buyFood", item);
+                if (item != 3) CargoAction("buyFood", item + 3 * page);
+                else if (page == 1) CargoAction("foodPack", profile.FoodPack);
+                else CargoAction("attractor", profile.AttractorLevel);
                 return;
             }
             if (item == 3)
@@ -1490,9 +1511,9 @@ namespace BelowTheSurface.Inventory
             Caption("left-value").text = $"{profile.VacuumCount} / {profile.VacuumLimit}";
             var finds=FishingProfile.Treasures;
             ShowPage(finds.Length,"");
-            note.text = e.hoards>=finds.Length ? "You found all the treasures! Chests still give money and plants." :
-                ChestChart ? "Open the map in your journal [J] and follow it to the next treasure." :
-                "Beat the guards. Find the map upstairs. Each chest gives a prize.";
+            note.text = e.hoards>=finds.Length ? "All rewards earned. More chests still give money and plants." :
+                $"Rewards   {e.hoards}/{finds.Length}   ·   " + (ChestChart ? "Follow the gold arrow on the map in [J]." :
+                "Defeat the guards and take the map upstairs.");
             for(int i=0;i<listings.Length;i++)
             {
                 int slot=page*listings.Length+i;
@@ -1500,7 +1521,7 @@ namespace BelowTheSurface.Inventory
                 var find=finds[slot];
                 bool found=e.hoards>slot;
                 var row=listings[i];
-                row.Set(null,find.title,find.benefit,$"Chest {slot+1}",found?"Active":slot==e.hoards?"Next":"Locked",false);
+                row.Set(null,find.title,find.benefit,$"Chest {slot+1}",found?"Earned":slot==e.hoards?(ChestChart?"Available":"Next"):"Locked",false);
                 row.icon.image=Resources.Load<Texture2D>("GuardianLoot/"+find.icon+"Icon");
                 row.icon.tintColor=Color.white;
             }
@@ -1667,7 +1688,7 @@ namespace BelowTheSurface.Inventory
                 }
                 ShowPage(evidence.Count+cut,"Drop the anchor. Use the radio. Dive to the signal.");
                 note.text=FrameCount==3?"Three cameras. One suit. Who moved it from the safe to the cave?":
-                    FrameCount!=0?$"The last photograph   ·   {FrameCount} of 3   ·   Check Uncharted Waters for the next lens.":
+                    FrameCount!=0?$"The last photograph   ·   {FrameCount} of 3   ·   Check Exploration for the next lens.":
                     HasRelief?"Oriel   ·   Read in rising pearl order.":CutEvidence!=0?"Morrow Cut   ·   "+HarborLog.Bits(CutEvidence)+" of 3 recovered":"Follow the signal. Find both clues.";
                 for(int i=0;i<listings.Length;i++)
                 {

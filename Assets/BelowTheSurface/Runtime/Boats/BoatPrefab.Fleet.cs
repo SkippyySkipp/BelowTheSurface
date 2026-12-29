@@ -51,11 +51,10 @@ namespace BelowTheSurface.Boats
             : new Color(1,.84f,.55f);
         // A sailor waiting at the harbor needs the water cut out of the
         // boarding hull. The host may simultaneously be viewing the voyage.
-        internal Transform HarborWaterMask;
-        internal Matrix4x4 WaterToHull => HarborWaterMask && HarborWaterMask.gameObject.activeInHierarchy
-            ? HarborWaterMask.worldToLocalMatrix : transform.worldToLocalMatrix;
+        internal Matrix4x4 WaterToHull => transform.worldToLocalMatrix;
         internal Vector4 OceanFootprint => HasWorkDeck
-            ? new Vector4(HalfBeam,BowLength,SternLength,MetalHull ? 1.55f : 2.05f) : Vector4.zero;
+            ? new Vector4(HalfBeam,BowLength,SternLength,MetalHull ? 1.55f : 2.05f)
+            : Expanded ? new Vector4(0,0,0,WideScale) : Vector4.zero;
 
         internal static string HullName(int tier) => tier switch
         {
@@ -82,13 +81,14 @@ namespace BelowTheSurface.Boats
         // drum pivots once so the drums seat on the new beds in either context.
         private Vector3 anchorHub, rescueHub;
         internal Vector3 WinchOffset(bool rope) => HasWorkDeck
-            ? WorkTarget(rope) - (rope ? rescueHub : anchorHub) : Vector3.zero;
+            ? WorkTarget(rope) - (rope ? rescueHub : anchorHub)
+            : Expanded ? Vector3.right * (rope ? .51f : -.44f) : Vector3.zero;
         private Vector3 WorkTarget(bool rope) => rope
             ? new Vector3(HalfBeam-.15f,.634f,-1.663f)
             : new Vector3(.115f-HalfBeam,.558f,1.84f);
         internal Vector3 RescuePoint(int side) => transform.TransformPoint(HasWorkDeck
-            ? new Vector3(side*(HalfBeam+.61f),0,0) : new Vector3(side*1.42f,0,.5f));
-        internal float KeelClearance => HasWorkDeck ? HalfBeam+.31f : 1.15f;
+            ? new Vector3(side*(HalfBeam+.61f),0,0) : new Vector3(side*(SkiffWidth+.48f),0,.5f));
+        internal float KeelClearance => HasWorkDeck ? HalfBeam+.31f : SkiffWidth+.21f;
         internal bool SwimStep(Vector3 swimmer, out Vector3 grip, out Vector3 outward)
         {
             var p = transform.InverseTransformPoint(swimmer);
@@ -168,6 +168,7 @@ namespace BelowTheSurface.Boats
             lockerOrigin = locker.localPosition;
             baitOrigin = bait.localPosition;
             smallHull = deck.GetComponentsInChildren<BoxCollider>(true);
+            SaveStations();
             return true;
         }
 
@@ -180,12 +181,16 @@ namespace BelowTheSurface.Boats
             if (lifeRing)
                 lifeRing.localPosition = ringOrigin + (active
                     ? rescueWinch.InverseTransformVector(transform.TransformVector(0,.164f,0)) : Vector3.zero);
-            market.localPosition = active ? new Vector3(HalfBeam-.51f,.147f,1.52f) : marketOrigin;
+            market.localPosition = active ? new Vector3(HalfBeam-.51f,.147f,1.52f) :
+                marketOrigin + Vector3.right*(Expanded ? .6188f : 0);
             marketBox.size = active ? new Vector3(.56f,.524f,.675f) : marketSize;
             marketBox.center = active ? new Vector3(0,.174f,0) : marketCenter;
-            locker.localPosition = active ? new Vector3(1.026f,.378f,-2.53f) : lockerOrigin;
-            bait.localPosition = active ? new Vector3(-1.026f,.46f,-2.53f) : baitOrigin;
+            locker.localPosition = active ? new Vector3(1.026f,.378f,-2.53f) :
+                lockerOrigin + Vector3.right*(Expanded ? .648f : 0);
+            bait.localPosition = active ? new Vector3(-1.026f,.46f,-2.53f) :
+                baitOrigin + Vector3.left*(Expanded ? .645f : 0);
             if (smallMask) smallMask.enabled = !active;
+            if (!active) FitStations();
             foreach (var c in smallHull)
                 if (c.transform != locker && c.transform != bait) c.enabled = !active;
 
@@ -230,7 +235,8 @@ namespace BelowTheSurface.Boats
             float Width(float z) => w-(w-.098f)*Mathf.Pow(Mathf.Clamp01((z-shoulder)/(bow-shoulder)),MetalHull ? 1.55f : 2.05f);
             Box("Main deck",new(0,-.43f,(shoulder-2.99f)*.5f),new(w*2,.98f,shoulder+2.99f));
             Box("Stern",new(0,-.352f,-(stern+2.99f)*.5f),new(2*w-.31f,.824f,stern-2.99f));
-            Box("Port generator",new(.399f-w,.68f,-1.516f),new(.677f,1.24f,1.172f));
+            Box("Port switches",new(.245f-w,.58f,-1.516f),new(.264f,1.04f,.444f));
+            Box("Steering post",new(PilotSide,.53f,1.23f),new(.34f,.96f,.31f));
             Box("Port windlass",new(.155f-w,.534f,1.84f),new(.574f,.95f,.788f));
             Box("Rescue reel",new(w-.155f,.52f,-1.705f),new(.551f,.92f,.78f));
             Box("Hose coupling",new(-.65f,.582f,-2.54f),new(.148f,1.058f,.152f));

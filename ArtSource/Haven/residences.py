@@ -7,7 +7,7 @@ from roof import rose
 from finery import visor, pot, louvers, canted, cascade_bank, branches, aquarium_fan
 from lodge import wheel, tackle
 from salon import cloth
-import salon, json
+import salon, json, os
 
 # Shared decorative vocabulary. The portico, roof and room plans differ by tier.
 LR=(-1,1)
@@ -134,6 +134,7 @@ def roof(x,y0,y1,r,eave,lift,style=0):
     for y in lines(y0,y1,math.ceil((y1-y0)/2.2)):
         plank(x,y,at(1,0,y).z+.173,.338,.117,.251,7)
     tube([ridge[0]-Z*.341,ridge[0]+Z*.115,ridge[0]+Z*.527],[.194,.161,.018],7,6)
+    return at
 
 def lantern_tower(p,r,h):
     n=12
@@ -274,6 +275,65 @@ def chandelier(x,y,z,r,drop):
     lantern(p-Z*.33,1.16)
     post(p+Z*.71,.039,drop,11,False,6)
 
+def joinery(rake,r,eave):
+    # The cross beams are hung from the clerestory, never from the ships'
+    # trophies. Stop before the panorama glass. A continuous ridge carries
+    # the two lantern chains between frames.
+    last=back-[0,0,3.94,5.19,6.77][level]-4.12
+    crown=lambda y:rake(1,0,y)-Z*.37
+    spar([crown(y) for y in lines(-7.48,back+.31,36)],.29,.36,1,True)
+    belt=floor+upper+3.81
+    tie=eave+(.9 if upper else .56)
+    for y in lines(-3.15,last,level):
+        apex=crown(y)
+        plank(0,y,tie,2*half+.18,.304,.305,0,True)
+        # Raised centre boss, paired shoulders and pegged joinery.
+        beam(P(0,y,tie-.08),apex,.249,.272,1,True,up=Y)
+        for s in LR:
+            x=s*half
+            top=rake(s,half/r,y)-Z*.215
+            low=min(tie-.112,belt-.06)
+            beam(P(x,y,low),top,.301,.329,0,True,up=Y)
+            plank(x,y,belt+.052,.374,.431,.185,1)
+            plank(x,y,belt-.036,.391,.44,.062,7)
+            # Rib hugs each curved roof profile, including the raised rear.
+            path=[rake(s,t*half/r,y)-Z*.325 for t in lines(0,1,18)]
+            spar(path,.269,.241,1,True,Y)
+            # The knees bear directly on the lower beam and the hanging stile.
+            knee=P(x,y,min(tie+.871,top.z-.025))
+            spar([knee+X*(-s*1.14*t*t)+Z*((tie-knee.z)*(1-(1-t)**2))
+                for t in lines(0,1,8)],.173,.174,1,True,Y)
+            beam(P(s*half*.48,y,tie),P(0,y,apex.z-1.24),.179,.173,0,True)
+            for offset in (.079,.49):
+                x=s*half*(1-offset)
+                plank(x,y,tie,.148,.325,.337,11)
+                for side in LR:
+                    head=P(x,y+side*.151,tie)
+                    tube([head,head+Y*side*.038],[.055,.038],7,8)
+        for z,rad,depth,c in [(-.214,.224,.18,1),(-.234,.229,.037,7),(.204,.212,.067,7)]:
+            post(P(0,y,tie+z),rad,depth,c,False,8)
+    return crown
+
+def pendant(p,size):
+    # The underside of a gallery board is 368 mm below its walking surface.
+    # The original rod projected another 407 mm *above* that surface.
+    end=floor+(upper-.348 if upper else 3.861)
+    if abs(p.x)<half-.15 and (not upper or p.y<8.04):
+        # These lamps sit beside an open stairwell / passage. Carry them on
+        # short wall arms instead of sending a hanger up through empty space.
+        edge=P(math.copysign(half+.102,p.x),p.y,end)
+        seat=P(p.x,p.y,end-.04)
+        beam(edge,seat,.142,.145,1,True)
+        tube([edge,seat-Z*.27,seat],.03,7,8)
+        end=seat.z
+    foot=p.z+.277*size
+    assert foot<end and (not upper or end<floor+upper-.30)
+    post(P(p.x,p.y,foot),.027,end-foot,11,False,8)
+    mount=P(p.x,p.y,end)
+    tube([mount-Z*.122,mount-Z*.059,mount-Z*.045,mount],[.042,.078,.128,.128],7,10)
+    post(p+Z*(.299*size),.046,.051,7,False,8)
+    lantern(p,size)
+
 def entrance():
     estate=level==4
     xarc=3.26 if estate else 2.82
@@ -298,17 +358,21 @@ def entrance():
         banner(P((xarc+r-.49)*.5*s,front-.36,eave-.39),1.33 if not estate else 1.49,2.84 if not estate else 3.92)
         fern(P((xarc+r-.41)*.5*s,front-.27,floor+.039),1.04)
         if level>2:garland(P((r-.52)*s,front-.31,eave+.18),2.57)
-    roof(0,front-.144,back+.62,r,eave,3.13 if not estate else 4.22,level-2)
+    rake=roof(0,front-.144,back+.62,r,eave,3.13 if not estate else 4.22,level-2)
     medallion(P(0,front-.34,eave+.654),1.382 if not estate else 1.94)
-    chandelier(0,-6.202,spring+.399,.624,eave-spring+2.1)
-    # Collar ties follow the length of the hall.
-    for y in lines(-3.15,back-.91,6):
-        plank(0,y,eave-.14,2*half,.24,.25,0,True)
-        for s in LR:
-            beam((s*half,y,eave-.28),(s*.11,y,eave+2.47),.134,.176,1,True)
+    crown=joinery(rake,r,eave)
+    chandelier(0,-6.202,spring+.399,.624,crown(-6.202).z-spring-1.109)
     for s in LR:
-        cx=s*(half+width)*.5
-        rad=(width-half)*.5+.44
+        # Carry the side of the lifted roof down to the portico lintel.
+        # A flat board here left a triangular strip of sky at the shoulders.
+        lip=lines(front,-4.71,12)
+        wallTop=[rake(s,half/r,y).z-.145 for y in lip]
+        sweep([[P(x,y,z) for x,z in [(s*half-.092,eave-.083),(s*half-.092,top),
+            (s*half+.092,top),(s*half+.092,eave-.083)]] for y,top in zip(lip,wallTop)],0,True)
+        beam((s*half,front,eave-.061),(s*half,-4.71,eave-.061),.259,.174,1,True)
+        # Tuck the blue side slates behind the clerestory on single-storey homes.
+        cx=s*((half+width)*.5+(0 if estate else .29))
+        rad=(width-half)*.5+(.44 if estate else .15)
         base=floor+3.89+upper
         # A continuous lower hip, cut by the estate's projecting balcony gables.
         if not estate:
@@ -335,9 +399,19 @@ def entrance():
             if not estate:
                 beam((x,-7.46,floor+3.88),(x,-4.74,floor+4.12),.206,.195,0,True)
             if i in (0,3):bracket(P(x,-7.52,floor+2.51),1.24)
-        awn(P(s*(r-.33),-5.18,floor+(4.23 if estate else 3.89)),P(s*(width-1.49),-5.18,floor+3.74),2.71,14 if estate else 10,1.51 if estate else 1.04)
+        awn(P(s*(r-.33),-5.18,floor+(3.65 if estate else 3.89)),P(s*(width-1.49),-5.18,floor+3.74),2.71,14 if estate else 10,1.51 if estate else 1.04)
         if estate:
-            awn(P(.22*s,-4.1,eave+4.26),P(s*(half+3),-4.11,eave+4.22),1.57,14,1.64)
+            # Pick up the high edge of each pennant from the raised ridge. The
+            # old flat edge ran through both the slate and the interior lining.
+            peak=rake(1,0,-4.1).z+.75
+            if s<0:
+                for y in (-4.1,-5.67):
+                    foot=rake(1,0,y).z+.081
+                    post(P(0,y,foot),.092,peak-foot+.167,0,True)
+                    orb(P(0,y,peak+.159),.123,7,9)
+                beam((0,-5.67,peak),(0,-4.1,peak),.163,.176,1,True)
+            awn(P(.043*s,-4.1,peak),P(s*(half+3),-4.1,eave+4.22),1.57,14,1.09)
+            beam((s*(half+3),-5.68,eave+4.265),(s*(half+3),-4.1,eave+4.265),.097,.097,1)
             flag(P(s*(half+3),-5.63,eave+4.2),1.41)
             post(P(s*(half+3),-5.63,base-.13),.088,eave+4.42-base,0)
         if level==2:
@@ -346,7 +420,24 @@ def entrance():
     if level==2:
         lantern_tower(P(width-4.96,-1.29,floor+6.12),1.71,2.39)
     elif level==3:
-        lantern_tower(P(0,3.44,eave+3.09),2.02,1.81)
+        # Fit the cupola to the actual raised ridge. The old fixed height
+        # left its gold base exposed inside the hall. Follow the curved slate
+        # with a ring of timber staves carrying a level brass sill.
+        seat=rake(1,0,3.44).z+.143
+        skirt=[]
+        for j in range(12):
+            d=direction(j,12)*1.923
+            atY=d.y+3.44
+            root=rake(1,abs(d.x)/r,atY).z-.062
+            skirt.append((P(d.x,atY,root),P(d.x,atY,seat+.05)))
+        for a,b in zip(skirt,skirt[1:]+skirt[:1]):
+            # Closed stave section with a narrow interior return.
+            def section(pair):
+                lo,hi=pair
+                offset=P(-lo.x,3.44-lo.y)*.047
+                return [lo,hi,hi+offset,lo+offset]
+            sweep([section(a),section(b)],0,True)
+        lantern_tower(P(0,3.44,seat),2.02,1.81)
         for x in (-width+4,half+3):
             plank(x,3,base+2.5,.84,.78,4.28,0,True)
             for z in (4.195,4.62):plank(x,3,base+z,1.03,.99,.17,1,True)
@@ -354,6 +445,7 @@ def entrance():
         for s in LR:
             lantern_tower(P(s*(half+3.57),-1.23,base+2.61),2.12,2.96)
             garland(P(s*(half+3.61),-7.41,floor+upper+.26),1.93)
+    return crown
 
 def panel(a,b,h,windows=False):
     d=(b-a).normalized();mid=(a+b)*.5;length=(b-a).length
@@ -377,7 +469,7 @@ def panel(a,b,h,windows=False):
         run(2.262,.064,0)
         run(3.05+(h-3.05)*.5,h-3.05,3)
     else:
-        for i in range(5):run(h*(i+.5)/5,h/5+.003,0 if i%3 else 3)
+        for i in range(5):run(h*(i+.5)/5,h/5,0 if i%3 else 3)
     for z,c,t in [(.085,1,.13),(.184,7,.034),(h-.169,1,.153)]:
         run(z,t,c,.202)
 
@@ -512,8 +604,7 @@ def services(s,z):
         else:
             tube([q-X*.21,q+X*.21],.036,0,6)
             tube([q+X*.171-Y*.121,q+X*.171+Y*.121],.079,11,7)
-    lantern(P(x,-3.1,z+2.84),1)
-    post(P(x,-3.1,z+3.09),.023,.82,11,False)
+    pendant(P(x,-3.1,z+2.84),1)
     if s==-1:
         tackle(P(x,-4.37,z+.087))
     else:
@@ -570,8 +661,7 @@ def wings(s):
     for y in [-.85,studyY-.88,studyEnd+.69]:
         for x in [start,(outer+inner)/2]:
             q=P(x*s,y,z+2.955)
-            lantern(q,.933)
-            post(q+Z*.296,.031,.861,11,False)
+            pendant(q,.933)
 
 def upper_deck(s):
     z=floor+upper
@@ -611,7 +701,7 @@ def upper_deck(s):
     compass(cx,14.37,z,1.61)
     chandelier(cx,14.37,z+3.02,.752,.54)
 
-def interior():
+def interior(crown):
     flooring(0,(back-4.74)/2,floor,width*2,back+4.74,True)
     for s in LR:
         wings(s)
@@ -620,22 +710,25 @@ def interior():
             # Boarded soffit. The arched front screens open to the great hall.
             plank(s*(width+half)/2,(back-4.74)/2,floor+3.99,width-half,back+4.74,.291,0,True)
         # Close the clerestory above the side passages, including the rear gable.
-        for y in lines(-4.74,back,6):
-            beam((s*half,y,floor+3.64+upper),(s*half,y,floor+5.22+upper),.18,.2,0,True)
+        for y in (-4.74,back):
+            beam((s*half,y,floor+3.81+upper),(s*half,y,floor+5.22+upper),.18,.2,0,True)
         # Ridge lift is higher inland. Lap the frieze behind the rake to seal the joint.
         for zz in (4.014,4.541,5.068,5.595,6.122):
-            plank(s*half,(back-4.74)/2,floor+zz+upper,.23,back+4.77,.548,3,True)
+            plank(s*half,(back-4.74)/2,floor+zz+upper,.23,back+4.77,.53,3,True)
         for zz in (4.17,4.713,5.25):
             plank(s*(width-.041),(back-4.74)/2,floor+zz+upper,.188,back+4.75,.56,0,True)
-        plank(s*half,(back-4.74)/2,floor+3.81+upper,.282,back+4.79,.095,7)
+        plank(s*half,(back-4.74)/2,floor+3.826+upper,.342,back+4.79,.201,0,True)
+        plank(s*(half+.167),(back-4.74)/2,floor+3.778+upper,.041,back+4.79,.033,7)
+        plank(s*(half-.167),(back-4.74)/2,floor+3.778+upper,.041,back+4.79,.033,7)
         for y in (-4.78,back):
             # A stepped cornice under the eaves of each side wing.
             plank(s*(width+half)*.5,y,floor+3.88+upper,width-half,.283,.269,1,True)
         if upper:
             # Timber-lined ceilings above the libraries and upper tanks.
+            plank(s*(width+half)*.5,(back-4.72)/2,floor+upper+4.144,width-half,back+4.72,.078,3,True)
             for j in range(16):
                 yy=-4.72+(back+4.72)*(j+.5)/16
-                plank(s*(width+half)*.5,yy,floor+upper+4,width-half,(back+4.72)/16+.018,.274,0,True)
+                plank(s*(width+half)*.5,yy,floor+upper+4,width-half,(back+4.72)/16-.005,.274,0,True)
                 if j%2:plank(s*(width+half)*.5,yy,floor+upper+3.804,width-half,.244,.154,1,True)
         for y in (-.01,bay+.15):
             if not upper:column(P(s*(half-.341),y,floor),4.91,.194)
@@ -666,16 +759,14 @@ def interior():
                 louvers(p+Z*1.92,s,.583)
                 pot(p-X*.44*s-Y*.71,.95)
             q=p-X*s*.328+Z*2.918
-            lantern(q,1.123)
-            tube([p+Z*3.35,q+Z*.414,q+Z*.273],.044,7,6)
+            pendant(q,1.123)
         pot(P(s*(half-1.27),face-.746,floor),1.318)
         if upper:pot(P(s*(half-2.21),9.37,floor+upper),.843)
         else:banner(P(s*(half-.53),bay-.231,floor+3.51),.86,1.461)
     for s in LR:
         for y in [bay+1.09,face-1.89]:
             p=P(s*(half-.63),y,floor+2.94)
-            post(p,.032,1.577,11,False)
-            lantern(p,1.18)
+            pendant(p,1.18)
     plank(0,face-.19,floor+.293,length+.42,.54,.132,1)
     # Upholstered crescent seats around the brass floor rose.
     cy=bay*.544
@@ -686,7 +777,8 @@ def interior():
             a=i*.219
             block(1.955*s*cos(a),cy+1.955*sin(a),floor+.419,.857,.632,.838)
     compass(0,cy,floor,1.185)
-    chandelier(0,cy,floor+(5.111 if upper else 3.915),1.042,4.7 if upper else 2.9)
+    z=floor+(5.111 if upper else 3.915)
+    chandelier(0,cy,z,1.042,crown(cy).z-z-.71)
     compass(0,cy-4.34,floor,1.37)
     mark('Hall',0,cy,floor)
     mark('Panorama',0,face-1.72,floor)
@@ -697,9 +789,16 @@ def interior():
     # Keep the two upgraded display galleries over their own wings.
     if upper:
         for s in LR:rail(P(s*(half-2.48),back-7.11,floor+upper),P(s*half,back-7.11,floor+upper),8)
+        # Both lamp pairs sit directly below walkable gallery returns. Check
+        # the actual trim vertices rather than relying on mount dimensions.
+        for v in kit.detail.v:
+            if floor+upper+.002<v.z<floor+upper+.7 and abs(abs(v.x)-(half-.63))<.18:
+                assert min(abs(v.y-bay-1.09),abs(v.y-face+1.89))>.18,('gallery penetration',v)
 
 def build(dress):
     global level,plan,floor,steps,width,half,back,bay,upper
+    target=Path(os.environ.get('BTS_VAULT_OUT',out)).resolve()
+    target.mkdir(exist_ok=True,parents=True)
     specs=[('Pavilion','Harbor Pavilion',5000,15.66,5.36,17.8,7.4,4),
            ('Manor','Captain’s Manor',25000,18.64,6.48,20.72,8.62,7),
            ('Estate','Grand Harbor Estate',100000,21.55,7.91,24.13,9.97,12)]
@@ -713,8 +812,8 @@ def build(dress):
             desk=[-3.62,round(floor+.94,4),-3.52],rooms=[],blocks=[],tanks=[])
         kit.body=Part();kit.detail=Part()
         approach()
-        entrance()
-        interior()
+        crown=entrance()
+        interior(crown)
         assert sum(t['slots'] for t in plan['tanks'])==[0,0,25,50,100][level]
         print('MODEL',key,len(kit.body.v),len(kit.detail.v),flush=True)
         objects=[kit.body.make(key+'Solid'),kit.detail.make(key+'Trim')]
@@ -725,13 +824,15 @@ def build(dress):
             ob.select_set(True)
             assert len(ob.data.uv_layers)==3 and all(p.area>0 for p in ob.data.polygons)
         bpy.context.view_layer.objects.active=objects[0]
-        bpy.ops.export_scene.fbx(filepath=str(out/(key+'.fbx')),use_selection=True,bake_anim=False,
+        bpy.ops.export_scene.fbx(filepath=str(target/(key+'.fbx')),use_selection=True,bake_anim=False,
             apply_scale_options='FBX_SCALE_UNITS',bake_space_transform=True,axis_forward='-Z',axis_up='Y',
             use_triangles=True,mesh_smooth_type='OFF')
         plan['lamps']=[dict(x=round(x,3),y=round(z,3),z=round(y,3),size=round(w,3)) for x,y,z,w in lanterns]
-        (out/(key+'Plan.json')).write_text(json.dumps(plan,ensure_ascii=False,indent=1),encoding='utf8')
+        (target/(key+'Plan.json')).write_text(json.dumps(plan,ensure_ascii=False,indent=1),encoding='utf8')
         print('EXPORTED',key,sum(len(m.data.polygons) for m in objects),len(lanterns),flush=True)
         for ob in objects:ob.location.x=56*(level-2)
     if not sys.argv[-1].isdigit():
-        bpy.ops.wm.save_as_mainfile(filepath=str(Path(__file__).with_name('Residences.blend')),compress=True)
+        source=Path(os.environ.get('BTS_HAVEN_SOURCE',Path(__file__).parent)).resolve()
+        source.mkdir(exist_ok=True,parents=True)
+        bpy.ops.wm.save_as_mainfile(filepath=str(source/'Residences.blend'),compress=True,relative_remap=False)
 

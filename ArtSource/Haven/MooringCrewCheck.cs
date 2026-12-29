@@ -18,7 +18,28 @@ public partial class HousingCheck
         var peers=(IDictionary)Get(session,"peers");
         var island=((IDictionary)Get(session,"homesArt"))[1];
         var boat=p.Boat;
-        var passage=boat.PassagePoint.Value;
+        // Use a new, private hold for every run. The paid upgrade and all
+        // 18 refits must remain repeatable on the same disposable project.
+        var origin=boat.PassagePoint;
+        boat.LoadHold("qa.mooring.hold."+Guid.NewGuid().ToString("N"));
+        boat.PassagePoint=origin;
+        var passage=boat.transform.position;
+        var hull=boat.GetComponent<Rigidbody>();
+        var controller=boat.GetComponent<BoatController>();
+        var crew=Get(session,"primary");
+        void Pilot(int id,int command,float throttle=0,float rudder=0)
+        {
+            Call(session,"PilotCommand",id,peers[id],new CoopInput{slot=command,z=throttle,x=rudder});
+        }
+        void Dock(int skipper)
+        {
+            Call(session,"UpdateWinch");
+            Pilot(skipper,4);
+            Check((float)Get(crew,"approachDuration")>0,"validated docking near home");
+            for(int i=0;i<320 && (float)Get(crew,"approachDuration")>0;i++)Call(session,"DockingStep",crew,1f/60);
+            Check(boat.Driver==0 && boat.AnchorDown==1 && b.shipDock==1 && p.AtHarbor &&
+                Vector3.Distance(boat.transform.position,passage)<.035f,"gentle alignment and hands free");
+        }
         var rig=motor.GetComponent<DiveInteraction>();
         var hud=motor.GetComponent<FishingHUD>();
         var diver=Get(peer,"Diver");
@@ -91,10 +112,24 @@ public partial class HousingCheck
         Check(rig.PierAction=="Set Sail","pier shortcut offered");
         Act(1);
         Check(!p.AtHarbor && !boat.PassagePoint.HasValue && Vector3.Distance(boat.transform.position,passage)<.05f &&
-            Vector3.Distance(motor.transform.position,boat.PlayerSpawns[0].position)<.05f,"pier shortcut resumes voyage");
+            boat.Driver==1 && motor.HelmBoat==boat && boat.Manual &&
+            Vector3.Distance(motor.transform.position,boat.transform.TransformPoint(boat.HelmSeat))<.05f,
+            "pier shortcut takes helm without moving the boat");
         Call(hud,"UpdateSigns");
         Check(signs.All(label=>label && label.transform.parent.gameObject.activeSelf),"sea stations return on departure");
-        Call(session,"DockAt",peer,peer);
+        Pilot(1,1,1,1);
+        motor.SetMenuOpen(true);
+        Call(session,"PilotKeysAtSea",new object[]{null});
+        Call(session,"SteeringAction",true);
+        Check(boat.Driver==1 && boat.Throttle==0 && boat.Rudder==0 && motor.OnDeck,
+            "menu neutralizes steering without letting a click release the helm");
+        motor.SetMenuOpen(false);
+        Call(session,"SteeringAction",true);
+        Check(boat.Driver==0 && !motor.HelmBoat,"release restores walking with equipment intact");
+        Pilot(1,0);
+        Act(0,1);
+        Check(!p.AtHarbor && boat.Driver==1,"deprecated return order cannot teleport the crew");
+        Dock(1);
         Refresh();
         Place(motor,-Pier()+1);
         Walk(motor,true,60,"walk aboard before crew departure");
@@ -123,35 +158,150 @@ public partial class HousingCheck
         gm.Replica=false;
         Call(session,"BoardAtPier",visitor);
         Refresh();
-        var waiting=(Transform)Get(island,"boardingHull");
-        Check(!gp.AtHarbor && p.AtHarbor && b.shipDock==0 && waiting && waiting.gameObject.activeInHierarchy &&
-            boat.WaterToHull==waiting.worldToLocalMatrix &&
-            !waiting.GetComponentInChildren<BoatController>() && !waiting.GetComponentInChildren<Rigidbody>() &&
-            waiting.GetComponentInChildren<Collider>() && (SystemInfo.graphicsDeviceType==UnityEngine.Rendering.GraphicsDeviceType.Null ||
-            waiting.GetComponentInChildren<MeshRenderer>()),"passive harbor copy keeps the dock walkable with one voyage");
-        for(int j=0;j<40;j++)motor.StepNetworkInput(Vector2.zero,0,b.heading,0,false,1f/60);
-        Call(session,"DisplayHarbor");
-        Check(motor.BoardingRevision==before && Vector3.Distance(motor.transform.position,localFeet)<.09f &&
-            motor.IsGrounded && rig.PierAction=="Join Crew","teammate leaves without pulling the waiting sailor along");
+        var ramp=(Transform)Get(island,"gangway");
+        Check(!gp.AtHarbor && !p.AtHarbor && b.shipDock==0 && !ramp.gameObject.activeInHierarchy &&
+            boat.WaterToHull==boat.transform.worldToLocalMatrix &&
+            !((Transform)Get(island,"root")).Find("Moored crew boat") &&
+            boat.Driver==2 && gm.HelmBoat==boat && motor.DeckFrame==boat.transform &&
+            Vector3.Distance(motor.transform.position,localFeet)<.05f && guestCard.dock==0,
+            "one live hull takes everyone on deck without moving a waiting passenger");
+        Pilot(1,0);Pilot(1,1,1,1);Pilot(1,2);
+        Check(boat.Driver==2 && boat.Throttle==0 && boat.Rudder==0,"passenger cannot steal or override controls");
+        Pilot(2,1,float.NaN,1);
+        Check(boat.Rudder==0,"non-finite helm commands rejected");
+        Pilot(2,1,1,1);
+        Check(boat.Throttle==1 && boat.Rudder==1 && !session.MayDrive(2,0),"helm commands stay host authoritative");
+        var saved=hull.position;
+        var heading=hull.rotation;
+        var manifest=boat.Storage;
+        boat.AnchorDown=0;
+        boat.WinchDirection=0;
+        boat.Underway=true;
+        Set(crew,"poweredWinch",false);
+        var priorClear=boat.ClearCourse;
+        boat.ClearCourse=null;
+        boat.SoundingLimit=float.PositiveInfinity;
+        var interpolation=hull.interpolation;
+        hull.interpolation=RigidbodyInterpolation.None;
+        var counter=boat.transform.InverseTransformPoint(p.StationPoint(FishingProfile.Station.Gear));
+        counter.y=boat.HelmSeat.y;
+        counter=boat.SafeDeckPoint(counter,.22f);
+        motor.RestoreMotion(boat.transform.TransformPoint(counter),Vector3.zero,0,0,10,hull);
+        Check(p.SetAdminBalance(175000) && p.Near(FishingProfile.Station.Gear),"purchaser reaches the live boat shop");
+        long priorBalance=p.Balance;
+        int price=boat.Cost(4,p.Cargo);
+        bool bought=false;
+        motor.SetMenuOpen(true);
+        var stance=motor.RiderPoint;
+        float angle=Mathf.DeltaAngle(hull.rotation.eulerAngles.y,motor.transform.eulerAngles.y);
+        float drift=0,rotationError=0,maxSpeed=0;
+        for(int frame=0;frame<510;frame++)
+        {
+            float step=frame==300?.235f:1f/60;
+            var delta=controller.PassageMotion(hull.position,step,frame*step);
+            if(frame==300)
+            {
+                bool near=p.Near(FishingProfile.Station.Gear);
+                bought=p.CargoAction("pump",4);
+                Debug.Log($"MOOR purchase near={near} applied={bought} price={price} before={priorBalance} after={p.Balance} worldDistance={Vector3.Distance(p.transform.position,p.StationPoint(FishingProfile.Station.Gear)):F3}");
+            }
+            hull.position+=delta+Vector3.up*.08f*Mathf.Cos(frame*.27f);
+            var keel=(Quaternion)Get(controller,"restRotation");
+            hull.rotation=keel*Quaternion.Euler(14*Mathf.Sin(frame*.22f),0,16*Mathf.Cos(frame*.31f));
+            motor.StepNetworkInput(Vector2.up,1,90,0,true,step);
+            gm.StepNetworkInput(Vector2.up,1,90,0,true,step);
+            drift=Mathf.Max(drift,Vector3.Distance(motor.RiderPoint,stance));
+            maxSpeed=Mathf.Max(maxSpeed,controller.TransitSpeed);
+            rotationError=Mathf.Max(rotationError,Mathf.Abs(Mathf.DeltaAngle(angle,
+                Mathf.DeltaAngle(hull.rotation.eulerAngles.y,motor.transform.eulerAngles.y))));
+        }
+        Check(bought && price>0 && p.Balance==priorBalance-price,"live anchor upgrade debited once during transit");
+        Check(drift<.01f && rotationError<.15f && motor.OnDeck && gm.OnDeck && maxSpeed>0 &&
+            Mathf.Abs(maxSpeed-boat.SpeedAt(boat.Installed))<.02f && manifest==boat.Storage,
+            $"shop purchase at speed with full turns and storm roll, relative drift {drift:F5} m yaw {rotationError:F4}°");
+        Pilot(2,1,-1,0);
+        for(int tick=0;tick<240;tick++)controller.PassageMotion(hull.position,1f/60,tick/60f);
+        Check(controller.TransitSpeed<0,"reverse thrust brakes and runs astern");
+        Pilot(2,1,0,0);
+        motor.SetMenuOpen(false);
+        hull.interpolation=interpolation;
+        boat.ClearCourse=priorClear;
+        controller.PlaceMoored(saved,heading);
+        gm.HoldWheel();
+        motor.HoldDockingPose();
+
+        // Sail clear of the docking radius into legal water, then physically
+        // return on the same bearing. No hull placement in either leg.
+        float outbound=(heading*Vector3.forward).z>0?-1:1;
+        void RunLeg(float thrust,bool leaving)
+        {
+            Pilot(2,1,thrust,0);
+            for(int tick=0;tick<1440;tick++)
+            {
+                var distance=Vector3.Distance(hull.position,saved);
+                if(leaving?distance>13:distance<4)return;
+                Call(session,"UpdateWinch");
+                var step=controller.PassageMotion(hull.position,1f/30,tick/30f);
+                hull.position+=step;
+                gm.HoldWheel();
+                motor.HoldDockingPose();
+            }
+        }
+        RunLeg(outbound,true);
+        Pilot(2,4);
+        Check(Vector3.Distance(hull.position,saved)>13 && boat.Driver==2 && !boat.Berthing,
+            "a distant docking request cannot teleport the vessel");
+        RunLeg(-outbound,false);
+        Check(Vector3.Distance(hull.position,saved)<4,"sail home against the actual progression and pier constraints");
+        Dock(2);
+        Refresh();
+        Check(b.shipDock==1 && guestCard.shipDock==1 && ramp.gameObject.activeInHierarchy &&
+            (bool)Call(session,"AtPier",guestCard,guest),"docking restores the live deck under the crew");
+        Call(session,"PopulationChanged",3);
+        Refresh();
+        Check(boat.Expanded && boat.GetComponent<Rigidbody>()==hull && boat.Storage==manifest,"three crew expand the same skiff");
+        Place(motor,-Pier()+1);
+        Walk(motor,true,60,"expanded skiff boarding");
         Frame("CrewGangway",new Vector3(0,1.83f,-16.31f),new Vector3(0,-.44f,-21.3f),66);
-        Walk(motor,false,60,"walk off while crew away");
-        Walk(motor,true,60,"walk back while crew away");
-        Act(1);
-        Check(!p.AtHarbor && !gp.AtHarbor && b.dock==0 && guestCard.dock==0 &&
-            Vector3.Distance(boat.transform.position,passage)<.05f,"deck joins the same voyage");
-        Call(session,"DockAt",visitor,visitor);
+        Call(session,"PopulationChanged",2);
         Refresh();
-        Check(gp.AtHarbor && !p.AtHarbor && !boat.PassagePoint.HasValue &&
-            boat.WaterToHull==boat.transform.worldToLocalMatrix,"one crew member can return independently");
+        Check(!boat.Expanded && boat.Storage==manifest && (bool)Call(session,"AtPier",b,diver),
+            "shrinking to two remaps occupants to the same physical deck");
+        CheckHelmPacket();
+        // An offshore disconnect must vacate the wheel without losing the
+        // shared vessel. Grow the same voyage through all six real motors.
         Place(gm,-Pier()+1);
-        Walk(gm,true,30,"remote walk onto hidden host-side deck");
-        Call(session,"DockAt",peer,peer);
-        Refresh();
-        Check(b.shipDock==1 && guestCard.shipDock==1 && !waiting.gameObject.activeSelf &&
-            (bool)Call(session,"AtPier",guestCard,guest),"last sailor home restores the live deck under the guest");
-        peers.Remove(2);
-        gp.gameObject.SetActive(false);
-        Destroy(gp.gameObject);
+        Call(session,"BoardAtPier",visitor);
+        Check(boat.Driver==2 && motor.DeckFrame==boat.transform && !p.AtHarbor,"remote skipper casts off");
+        boat.AnchorDown=0; boat.WinchDirection=0; boat.Underway=true;
+        Set(crew,"poweredWinch",false);
+        Call(session,"RemovePeer",2);
+        Check(boat.Driver==0 && boat.AutoDrop && boat.WinchDirection==1 && boat.Storage==manifest,
+            "interrupted steering lets go and brakes on disconnect");
+        int reconnect=2;
+        for(int id=reconnect;id<=6;id++)
+        {
+            var traveler=Call(session,"SpawnDiver",id-1,true);
+            var profile=(FishingProfile)Get(traveler,"<Profile>k__BackingField");
+            profile.Load("qa.mooring."+Guid.NewGuid().ToString("N"));
+            var sailor=Activator.CreateInstance(peer.GetType(),true);
+            Set(sailor,"Diver",traveler);Set(sailor,"Seat",id-1);Set(sailor,"Id",id);
+            peers.Add(id,sailor);
+            Call(session,"ArriveAtHarbor",id,sailor);
+            Call(session,"PopulationChanged",id);
+            var passenger=profile.GetComponent<BoatTestPlayer>();
+            Check(!profile.AtHarbor && passenger.DeckFrame==boat.transform && motor.DeckFrame==boat.transform &&
+                boat.Expanded==(id>=3) && boat.Driver==0 && boat.GetComponent<Rigidbody>()==hull,
+                "live crew "+id+" fit same hull without claiming controls");
+        }
+        for(int id=6;id>=2;id--)Call(session,"RemovePeer",id);
+        Check(!boat.Expanded && motor.OnDeck && boat.Storage==manifest && peers.Count==1,
+            "crew falls back to one without dropping passenger or hold");
+        motor.RestoreMotion(boat.transform.TransformPoint(boat.HelmSeat),Vector3.zero,0,0,10,hull);
+        motor.SetNetworkState(false,true,0);
+        Pilot(1,0);
+        Check(boat.Driver==1,"remaining player takes the vacated helm");
+        Dock(1);
         for(int tier=1;tier<=BoatPrefab.HullCount;tier++)
         {
             if(tier>1)Check(boat.TryUpgradeHull(tier),"real refit "+tier);
@@ -168,12 +318,30 @@ public partial class HousingCheck
             var slip=boat.transform.position;
             Call(boat.GetComponent<BoatController>(),"FixedUpdate");
             Walk(motor,true,tier%2==0?60:30,"walk on "+tier);
-            Check((bool)Call(session,"AtPier",b,diver) && boat.PassagePoint==passage &&
+            Check((bool)Call(session,"AtPier",b,diver) && boat.PassagePoint.HasValue &&
                 Vector3.Distance(slip,boat.transform.position)<.01f,"board prompt and stable mooring "+tier);
             motor.SetNetworkState(false,false,0);
             Check(!(bool)Call(session,"AtPier",b,diver),"airborne launch rejected "+tier);
             motor.SetNetworkState(false,true,0);
             Walk(motor,false,tier%2==0?30:60,"walk off "+tier);
+            passage=slip;
+            Place(motor,-end+1);
+            Call(session,"BoardAtPier",peer);
+            Pilot(1,1,1,0);
+            boat.AnchorDown=0;
+            boat.WinchDirection=0;
+            boat.Underway=true;
+            Set(crew,"poweredWinch",false);
+            var motion=controller.PassageMotion(hull.position,.1f,2);
+            Check(boat.Driver==1 && motor.HelmBoat==boat && motion.sqrMagnitude>.000001f &&
+                Vector3.Dot(motion,hull.rotation*Vector3.forward)>0 && boat.Storage==manifest,
+                "helm pulls clear of pier with existing upgrades "+tier);
+            Pilot(1,1,0,0);
+            var away=b.Rotation*Vector3.back*2;
+            controller.PlaceMoored(slip+away,hull.rotation);
+            motor.HoldWheel();
+            Dock(1);
+            Place(motor,-end+1);
         }
         Walk(motor,true,60,"last workboat launch");
         var plank=boat.transform.InverseTransformPoint(motor.transform.position);
@@ -183,6 +351,45 @@ public partial class HousingCheck
             Vector3.Distance(boat.transform.InverseTransformPoint(motor.transform.position),plank)<.025f &&
             Vector3.Dot(facing,Quaternion.Inverse(boat.transform.rotation)*motor.transform.forward)>.999f,
             "walk-on departure preserves deck position and view");
+
+        // Exercise a legacy cargo record and the newer two-axis checkpoint.
+        // Only the scratch project's newly allocated, unique key is written.
+        var slot="qa.sailing."+Guid.NewGuid().ToString("N");
+        var old=JsonUtility.FromJson<BoatPrefab.Hold>(JsonUtility.ToJson(boat.Storage));
+        old.charted=false;
+        old.routeZ=457;
+        PlayerPrefs.SetString(slot+".cargo",JsonUtility.ToJson(old));
+        boat.LoadHold(slot);
+        Check(hull.position.z==457 && boat.HullTier==BoatPrefab.HullCount && !boat.RecordCourse,
+            "legacy northbound checkpoint and purchased hull survive");
+        boat.RecordCourse=true;
+        controller.PlaceMoored(new Vector3(-35,0,-15),Quaternion.identity);
+        boat.CheckpointRoute(-15);
+        controller.PlaceMoored(new Vector3(17,0,-15),Quaternion.identity);
+        boat.CheckpointRoute(-15);
+        controller.PlaceMoored(Vector3.zero,Quaternion.identity);
+        boat.LoadHold(slot);
+        Check(hull.position.x==17 && hull.position.z==-15 && boat.HullTier==BoatPrefab.HullCount &&
+            boat.RecordCourse && boat.Storage.dropLevel==old.dropLevel,
+            "lateral-only and southbound travel retain upgrades on reload");
+    }
+
+    void CheckHelmPacket()
+    {
+        var test=new WorldState {
+            boatRotation=Quaternion.identity, driver=23, rudder=-127, throttle=120, stroke=254,winchFlags=192,
+            twoBoats=true,second=new VesselState{boatRotation=Quaternion.identity,driver=31,throttle=-110,rudder=11,stroke=9},
+            dive=new CoopSession.DiveState{pearls=Array.Empty<Vector3>()},
+            divers=new[]{new DiverPose{id=1,health=100,oxygen=90}},
+            fish=Array.Empty<FishSchool.FishPose>(),drops=Array.Empty<FishSchool.DropPose>() };
+        var bytes=SteamWorld.Pack(SteamWorld.Encode(test));
+        var decoded=SteamWorld.Decode(bytes,bytes.Length);
+        Check(decoded.driver==23 && decoded.throttle==120 && decoded.rudder==-127 &&
+            decoded.winchFlags==192 && decoded.stroke==254 && decoded.second.driver==31 &&
+            decoded.second.throttle==-110 && decoded.second.rudder==11 && decoded.second.stroke==9,
+            "signed two-vessel helm snapshots and stroke timing survive Steam packet round trip");
+        bytes=SteamWorld.Movement(new CoopInput{holdingMenu=true});
+        Check(SteamWorld.Movement(bytes,bytes.Length).holdingMenu,"menu hold retained in compact movement stream");
     }
 }
 #endif

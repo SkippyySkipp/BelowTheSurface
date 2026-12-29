@@ -72,6 +72,7 @@ namespace BelowTheSurface.Multiplayer
             }
             // Presentation only. Never load a collection, wallet or entitlement from another player.
             public int keelDesign;
+            public bool wayfinder;
             public int dressIndex,dressLens;
             public bool simmering,fed;
             public int jacketRevision;
@@ -185,8 +186,19 @@ namespace BelowTheSurface.Multiplayer
             berths[id]=b;
             m.arrived=true;
             peer.Diver.Profile.AtShipyard=()=>CanRefit(b,peer.Diver);
-            if(!DockAt(peer,peer))
-                Tell(id,"No clear harbor nearby. Try returning from your deck in open water.");
+            var crew=CrewFor(peer.Seat/Seats);
+            if(!Race && crew.mooredAt==0 && HomePort(crew)!=null)
+            {
+                // A late arrival joins the one existing voyage. They cannot
+                // request this again from shore or recall the boat remotely.
+                b.dock=b.shipDock=0;
+                peer.Diver.Profile.AtHarbor=false;
+                var at=CrewSpawn(crew.boat,peer.Seat%Seats);
+                PlacePassenger(crew,peer,at.position,false);
+                peer.Diver.Motor.RestoreLook(Quaternion.Euler(0,crew.hull.rotation.eulerAngles.y,0),7);
+            }
+            else if(!DockAt(peer,peer))
+                Tell(id,"No clear harbor nearby. Sail farther into open water.");
             nextHarbor=0;
         }
         // Keep individual character saves, but only plant one plot for a shared boat.
@@ -286,8 +298,6 @@ namespace BelowTheSurface.Multiplayer
                     DockAt(visitor,host);
                     Tell(pair.Key,"Set Sail from the pier before diving.");
                 }
-                else if(CrewFor(visitor.Seat/Seats).mooredAt==0)
-                    MoorFishingBoat(visitor);
             }
             if(Time.time<nextHarbor)return;
             nextHarbor=Time.time+.65f;
@@ -325,6 +335,9 @@ namespace BelowTheSurface.Multiplayer
                 }
                 b.name=d.Nickname;b.book=h;b.catalog=catalogSize;b.known=p.Journal.Count;
                 if(!server && d==local)b.keelDesign=FleetPaint.Equipped;
+                // The shared vessel flies its skipper's pennant. This is a display
+                // flag, never an ownership or currency update from a joining player.
+                b.wayfinder = id == 1 && WayfinderOwned();
                 if(b.planted)SizePier(b,p.Boat);
                 b.eligible=p.StoryRewards || journal?.storyComplete==true || p.NextSuit==null || h.beyond;
                 if(b.eligible && !h.beyond){h.beyond=true;p.SaveHarbor();}
@@ -416,6 +429,11 @@ namespace BelowTheSurface.Multiplayer
                 route.Matches(b.pack) && priorCard.dock==b.dock)b.airship=route;
             b.book.Arrange();
             berths[b.id]=b;
+            // A borrowed decoration changes the host's tank even when the
+            // visitor's account and personal collection have not changed.
+            if (ledgerOpen && chapter==1 && collectionPage==6 && b.id==OwnBerth?.dock &&
+                (priorCard?.reefTurn!=b.reefTurn || priorCard?.book?.reefRevision!=b.book.reefRevision))
+                FillLedger();
             var crew=CrewFor(b.seat/Seats);
             if(crew!=null)crew.mooredAt=b.shipDock;
             if(b.id==MyBerth)
@@ -484,7 +502,15 @@ namespace BelowTheSurface.Multiplayer
             // A room exit can immediately follow a cue or switch. StageCommand
             // still checks the peer, seat, room and revision on the host.
             bool hatchExit=input.slot==119 && input.aquarium is >=0 and <=7 && n==-2 && b.id==id && !Race;
-            if(!hatchExit && Time.unscaledTime<m.orderAt || b.book!=h || d.Health.IsDead || d.Motor.Carried ||
+            // An acknowledged loan can be put away immediately, even if the
+            // round trip was faster than the normal shop throttle. Only the
+            // active sponsor may close this exact revision, once. LendReef
+            // revalidates ownership, location and both revisions below.
+            bool returnLoan=input.slot==CrewReef && n==0 && !Race &&
+                TryCrewLodge(b,out var destination) && input.rescueTarget==destination.id &&
+                destination.Sponsor(input.aquarium)==id && destination.reefTurn==input.cargoRevision &&
+                input.revision==h.reefRevision;
+            if(!hatchExit && !returnLoan && Time.unscaledTime<m.orderAt || b.book!=h || d.Health.IsDead || d.Motor.Carried ||
                 d.Motor.Carrying || d.Motor.Struggling || d.Motor.InGuardianAttack)return;
             if(!hatchExit)m.orderAt=Time.unscaledTime+.18f;
             string result="Return to your deck or island first.";
@@ -525,7 +551,7 @@ namespace BelowTheSurface.Multiplayer
                 case 122 when !Race && atHome && b.id==id && input.aquarium==b.dock && n is >=0 and <3:
                     if(WashFocus(b,d)!=n || !h.Cabinet.Beachcomb(n,berths[b.dock].book.poolStage,input.revision))return;
                     p.SaveHarbor();
-                    result=PetrelCabinet.Names[n+3]+" found. Inspect the glass in Uncharted Waters.";
+                    result=PetrelCabinet.Names[n+3]+" found. Inspect the glass in Exploration.";
                     break;
                 case 121 when !Race && (atHome || b.dock==0 && AtChartDesk(d)) && b.id==id:
                     if(!StartPack(peer,b,input))return;
@@ -793,14 +819,9 @@ namespace BelowTheSurface.Multiplayer
                     b.canRevision++;
                     result=b.staging?"Aim at clear sand with 70 air. Placing a cache shares 40 units.":"Cache stowed.";
                     break;
-                case 0 when n==id:
-                    if(!peers.TryGetValue(n,out var host) || !host.Harbor.arrived)break;
-                    if(d.Motor.IsSwimming || d.Motor.Climbing || (!safe && b.dock==0))
-                    {result="Board your boat before returning to harbor.";break;}
-                    if(b.dock==0 && p.Boat.Bell.Out && !p.Boat.Bell.Wreck)
-                    {result="Raise the diving bell before returning to harbor.";break;}
-                    if(!DockAt(peer,host)){result="Sail farther into open water first.";break;}
-                    result=n==id?"Welcome back to Saltglass Harbor.":"Visiting "+host.Diver.Nickname+"’s lodge.";
+                case 0:
+                    // Obsolete return-home requests must never move a player or the vessel.
+                    result="Use the helm to sail to your pier.";
                     break;
                 case 1 when b.dock!=0 && !d.Motor.IsSwimming && !d.Motor.Climbing:
                     result=BoardAtPier(peer);

@@ -94,11 +94,6 @@ namespace BelowTheSurface.Inventory
                 return true;
             }
             if (action == "relay") return Boat && AtLights && Boat.Bell.SetLight(Boat,slot);
-            if (action == "treat")
-            {
-                if (slot == 1 && AtBerth) return health.Treat(true);
-                return slot == 0 && motor.OnDeck && Focus == Station.Storage && health.Treat(false);
-            }
             if (action == "habitatHose")
             {
                 if (!AtSocket(false) || !HasVacuum || slot != (ChamberHose ? 0 : 1)) return false;

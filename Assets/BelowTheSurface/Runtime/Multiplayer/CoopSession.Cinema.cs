@@ -338,6 +338,8 @@ namespace BelowTheSurface.Multiplayer
             chapterIndex=-1;
             if(!journal.completed.Contains(id))journal.completed.Add(id);
             journal.storyComplete=journal.completed.Contains("finale");
+            if (id=="finale" && WayfinderOwned())
+                Tell(1,"Story complete   ·   Wayfinder pennant unlocked on your boats");
             SaveSignal();
             chapterIndex=journal.Next(screenplay);
         }

@@ -678,7 +678,8 @@ namespace BelowTheSurface.Multiplayer
                 choice = SurveyAction;
                 if(MermaidCourt.IsCastle(target) && !landmarks[target.cell].court.order.Cleared)
                     return $"Chest sealed  ·  {landmarks[target.cell].court.order.Remaining} guards left  ·  Use a knife or spear";
-                prompt = MermaidCourt.IsCastle(target) ? "[E] Open mermaid chest" : "[E]  Survey " + target.entry.title;
+                prompt = MermaidCourt.IsCastle(target) ? "[E] Open mermaid chest" :
+                    target.TreasureGrade > 0 ? "[E] " + target.CofferName + "   ·   " + target.entry.title : "[E]  Survey " + target.entry.title;
             }
             if (prompt == null)
             {
@@ -760,7 +761,8 @@ namespace BelowTheSurface.Multiplayer
                 if(castle && !landmarks[site.cell].court.order.Cleared)return;
                 Vector3? chart=castle && !d.Profile.Surveyed(site.Key) && d.Profile.WantsChart(site)
                     ? ChartDestination(site,d.Profile.DepthLimit) : null;
-                string receipt = d.Profile.SurveySite(site,chart);
+                var ledger = !Race && peers.TryGetValue(1, out var skipper) ? skipper.Diver.Profile : null;
+                string receipt = d.Profile.SurveySite(site,chart,ledger);
                 if (receipt != null)
                 {
                     d.Interaction.PlayDiveAction(false);

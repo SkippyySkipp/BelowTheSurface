@@ -35,6 +35,24 @@ namespace BelowTheSurface.Multiplayer
         VisualElement screen;
         Label instruments;
 
+        readonly Dictionary<BoatPrefab,Transform> pennants = new();
+        void SetWayfinder(BoatPrefab boat, bool show)
+        {
+            pennants.TryGetValue(boat, out var flag);
+            if (!show)
+            {
+                if (flag) Destroy(flag.gameObject);
+                pennants.Remove(boat);
+                return;
+            }
+            if (!flag) pennants[boat] = flag = Haven("WayfinderJack",boat.transform,Vector3.zero);
+            // The lamp and stem are fixed to the centre line even on a wide skiff.
+            flag.localPosition = boat.HasWorkDeck
+                ? new Vector3(0,boat.MetalHull ? .774f : .994f,boat.BowLength-.06f)
+                : new Vector3(0,1.93f,2.757f);
+            flag.localRotation = Quaternion.Euler(0,boat.HasWorkDeck ? 128 : 156,0);
+        }
+
         void SetProw(BoatPrefab boat,bool show)
         {
             if(prows.TryGetValue(boat,out var old))

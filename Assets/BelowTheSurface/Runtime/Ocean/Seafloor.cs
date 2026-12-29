@@ -680,7 +680,10 @@ namespace BelowTheSurface.Ocean
                 receiveShadows = false, lightProbeUsage = LightProbeUsage.Off };
             wisps.SetFloat("_DriftClock",ocean.WaveTime);
             quality = OceanRenderer.SceneryQuality;
-            if (ocean.Settings.waterLevel-eye.y>-.5f)
+            // A camera under a crest can still be above mean sea level.
+            // Keep the descent scenery through that wave, including photos.
+            if (eye.y < ocean.Settings.waterLevel+.5f || eye.y < ocean.Settings.waterLevel+5 &&
+                eye.y < OceanWaveMath.Sample(ocean.Settings,eye,ocean.WaveTime).height+.5f)
             {
                 descent??=new DeepWater();
                 descent.Draw(camera,ocean,frustum,quality);
@@ -837,11 +840,10 @@ namespace BelowTheSurface.Ocean
                 if (!entry.Key.sways) relief.Cull(group,model);
                 if (group.Count == 0) continue;
                 draw.material = finishes[entry.Key];
-                if (quality == 0)
-                {
-                    fade.SetFloat("_FadeDistance",DrawRange(entry.Key));
-                    draw.matProps = fade;
-                }
+                // The garden shader settles the last 16% into the planted
+                // pivot. Apply that same taper at every active draw distance.
+                fade.SetFloat("_FadeDistance",DrawRange(entry.Key));
+                draw.matProps = fade;
                 for (int first = 0; first < group.Count; first += 500)
                     Graphics.RenderMeshInstanced(draw, model, 0, group,
                         Mathf.Min(500,group.Count-first), first);

@@ -14,6 +14,28 @@ namespace BelowTheSurface.Multiplayer
         internal event Action<string> MissionPassed;
         internal event Action<string> FinaleReached;
 
+        string pennantKey;
+        bool pennantUnlocked;
+        // A local cosmetic survives slot removal. Only the separate, verified
+        // PlayFab entitlement is allowed to activate functional Story bonuses.
+        bool WayfinderOwned()
+        {
+            if (server || !steam || !steam.Hosting) return false;
+            if (pennantKey == null)
+            {
+                pennantKey = "BelowTheSurface.Wayfinder." + (steam.Ready ? steam.Account : "offline");
+                pennantUnlocked = PlayerPrefs.GetInt(pennantKey) == 1;
+            }
+            if (pennantUnlocked) return true;
+            bool finished = steam.Mode == SteamDiveLobby.Voyage.Story && journal is { storyComplete:true } &&
+                journal.completed?.Contains("finale") == true;
+            if (!finished && !(steam.Archive && steam.Archive.FreeSeas)) return false;
+            pennantUnlocked = true;
+            PlayerPrefs.SetInt(pennantKey,1);
+            PlayerPrefs.Save();
+            return true;
+        }
+
         void StoryTick()
         {
             if(Time.unscaledTime<updateStory)return;
@@ -95,7 +117,7 @@ namespace BelowTheSurface.Multiplayer
                 Line(1,"Bigger pack! Carry 10% more fish");
                 Line(2,"Improved vacuum motor   +10% suction speed");
                 Line(3,"Rope on? Hold R to get pulled back");
-                Line(4,"Use your rewards in Cooperative");
+                Line(4,"Wayfinder pennant   ·   Flies on your bow");
             }
             else if(chapterIndex>=0 && signalLoad==null && RadioAvailable() &&
                     (chapterIndex==0 || (ScreeningAvailable || !local.Profile.Learning) && RouteOpen))

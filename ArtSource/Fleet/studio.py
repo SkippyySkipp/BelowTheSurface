@@ -46,7 +46,7 @@ def portrait(b,name,obs,output,fast,detail=None):
         bpy.ops.render.render(write_still=True)
     if detail:
         photo(name+'Deck.png',(1,-.2,2.7))
-        photo(name+'Dynamo.png',(-1,-.39,.23),detail,2.57)
+        photo(name+'PortRail.png',(-1,-.39,.23),detail,2.57)
     photo(name+('Trial.png' if fast else 'View.png'),(1,-.525,.352))
 
 

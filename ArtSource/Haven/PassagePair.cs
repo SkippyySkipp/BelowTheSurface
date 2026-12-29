@@ -476,7 +476,9 @@ public sealed class PassagePair : MonoBehaviour
         string identity=null;
         for(int visit=1;visit<=5;visit++)
         {
-            Step("waiting for guest "+visit,230);
+            // A new Unity process must finish its package scan before joining.
+            // Once admitted, each action retains its own gameplay deadline.
+            Step("waiting for guest "+visit,610);
             int id=visit+1;
             int pending=0;
             while(!peers.Contains(id))
@@ -603,20 +605,40 @@ public sealed class PassagePair : MonoBehaviour
                 profile.Harbor.house=3;
                 profile.Harbor.Arrange();
                 Set(s,"nextHarbor",0f);
-                Step("waiting for pier request");
+                Step("guest helms the final approach");
                 Check(peers.Contains(id) && visitor,"guest still connected after recovery");
                 var hull=profile.Boat;
-                visitor.Board(hull.PlayerSpawns[1]);
-                visitor.SetNetworkState(false,true,0);
-                visitor.AcceptReplicaPose(visitor.transform.position,Vector3.zero,0,hull.GetComponent<Rigidbody>());
-                visitor.CorrectOwner();
+                var port=(CoopSession.Berth)((IDictionary)Get(s,"berths"))[1];
+                var berth=(Vector3)typeof(CoopSession).GetMethod("Slip",BindingFlags.Static|BindingFlags.NonPublic)
+                    .Invoke(null,new object[]{port,hull});
+                var steering=hull.GetComponent<BelowTheSurface.Boats.BoatController>();
+                // Stage the last three metres in open water. The guest must
+                // claim the wheel and request docking on the real connection.
+                steering.PlaceMoored(berth+port.Rotation*Vector3.back*3,port.Rotation*Quaternion.Euler(0,90,0));
+                void AtStation(BoatTestPlayer actor,Vector3 feet)
+                {
+                    actor.RestoreMotion(feet,Vector3.zero,0,0,10,hull.GetComponent<Rigidbody>());
+                    actor.SetNetworkState(false,true,0);
+                    actor.RestoreLook(Quaternion.Euler(0,hull.transform.eulerAngles.y,0),8);
+                    actor.CorrectOwner();
+                }
+                AtStation(skipper,hull.PlayerSpawns[0].position);
+                AtStation(visitor,hull.transform.TransformPoint(hull.HelmSeat));
+                while(hull.Driver!=id)
+                {
+                    if(!peers.Contains(id))throw new InvalidOperationException("connection closed before taking the helm");
+                    yield return null;
+                }
+                Check(visitor.HelmBoat==hull && skipper.HelmBoat==null,"only the requesting guest is piloting");
                 var card=(CoopSession.Berth)Get(Get(peer,"Harbor"),"card");
                 while(!guest.AtHarbor || card.dock==0)
                 {
                     if(!peers.Contains(id))throw new InvalidOperationException("connection closed before pier request");
                     yield return null;
                 }
-                Check(card.dock==1 && !card.planted,"Crew member uses the shared pier");
+                Check(card.dock==1 && !card.planted && hull.Driver==0 && profile.AtHarbor &&
+                    Vector3.Distance(hull.transform.position,berth)<.08f,"crew docked at one aligned, shared pier");
+                Debug.Log("PAIR MOOR host");
                 var home=(CoopSession.Berth)((IDictionary)Get(s,"berths"))[card.dock];
                 bool pin=record.trackPetrel;
                 while(record.trackPetrel==pin)yield return null;
@@ -1243,11 +1265,18 @@ public sealed class PassagePair : MonoBehaviour
             Step("boarding after rescue");
             while(!motor.Aboard)yield return null;
             yield return new WaitForSecondsRealtime(.64f);
-            Call(s,"Send",new CoopInput{type="harbor",slot=0,specimen=Stage+1});
+            while(!motor.HelmBoat)
+            {
+                Call(s,"Send",new CoopInput{type="steerBoat",slot=0});
+                yield return new WaitForSecondsRealtime(.21f);
+            }
+            Check(motor.HelmBoat.Driver==(int)Get(s,"myId"),"guest receives helm authority");
+            Call(s,"Send",new CoopInput{type="steerBoat",slot=4});
             Step("arrive at shared pier");
             CoopSession.Berth Own()=>(CoopSession.Berth)Get(s,"OwnBerth");
             while(Own().dock==0)yield return null;
-            Check(Own().dock==1 && !Own().planted,"Shared lodge on guest");
+            Check(Own().dock==1 && !Own().planted && !motor.HelmBoat,"shared lodge and released helm on guest");
+            Debug.Log("PAIR MOOR guest");
             yield return new WaitForSecondsRealtime(.45f);
             Call(s,"Send",new CoopInput{type="harbor",slot=41});
             yield return new WaitForSecondsRealtime(.5f);
@@ -1329,8 +1358,15 @@ public sealed class PassagePair : MonoBehaviour
                 Debug.Log($"PAIR REEF {loan.id} 3 {loan.Sponsor(3)} {loan.ReefStyle(3)}");
                 var gallery=((IDictionary)Get(s,"homesArt"))[1];
                 while(!((Transform)Get(gallery,"props")).Find("LagoonPearl(Clone)"))yield return null;
-                yield return new WaitForSecondsRealtime(.39f);
-                Choose(desk.Q("collection-tools").Query<Button>().ToList().First(button=>button.text=="Remove"));
+                Debug.Log($"PAIR LOAN ready tank={Get(s,"viewTank")} page={Get(s,"collectionPage")} open={Get(s,"ledgerOpen")} actions={string.Join(",",desk.Q("entries").Query<Button>().ToList().Select(v=>v.text+"="+v.enabledInHierarchy))}");
+                // The replica and menu can refresh on different frames. Wait for
+                // the actual control within the current step's timeout.
+                Button removeLoan;
+                while ((removeLoan = desk.Q("entries").Query<Button>().ToList()
+                        .FirstOrDefault(button => button.text=="Remove" && button.enabledInHierarchy)) == null)
+                    yield return null;
+                Choose(removeLoan);
+                Debug.Log("PAIR LOAN sent removal");
                 while(House().Sponsor(3)!=0)yield return null;
                 Check(Mine.UnlockedReef(1) && House().ReefStyle(3)==0,"putting away a loan keeps the decoration");
                 Call(s,"CloseLedger");

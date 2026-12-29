@@ -32,6 +32,13 @@ public class FleetCheck : MonoBehaviour
 
     public static void Run()
     {
+        // Let the editor finish initializing its search indexes before switching scenes.
+        if (Application.isBatchMode)
+            EditorApplication.delayCall += () => EditorApplication.delayCall += OpenTestScene;
+        else OpenTestScene();
+    }
+    static void OpenTestScene()
+    {
         SessionState.SetBool("fleetCheck",true);
         EditorSceneManager.OpenScene("Assets/BelowTheSurface/Scenes/OceanTest.unity");
         EditorApplication.EnterPlaymode();
@@ -2914,29 +2921,34 @@ public class FleetCheck : MonoBehaviour
                         health.ApplyNetworkState(priorHealth);
                     }
                     for(int trial=0;trial<site.prizes.Length;trial++)Pursuit(trial);
-                    if(h.kind==Legend.Kraken)
+                    if(h.kind is Legend.Kraken or Legend.Megalodon)
                     {
-                        // In this chart the fifth prize used to sweep a captured
-                        // diver into the curtain of an unopened mermaid court.
+                        // These world seeds swept a held diver through an unopened court.
+                        bool shark=h.kind==Legend.Megalodon;
+                        int slot=shark ? 3 : 4;
                         var original=site;
                         var habitat=sea.HuntingGrounds;
                         int originalSeed=sea.FloorSeed;
                         try
                         {
-                            sea.FloorSeed=1404509632;
+                            sea.FloorSeed=shark ? 82407982 : 1404509632;
                             sea.HuntingGrounds=LegendHunt.All.Select(hunt=>new LegendGrounds(sea,hunt)).ToArray();
                             sites[i]=site=sea.HuntingGrounds[i];
-                            var point=site.prizes[4];
+                            var point=site.prizes[slot];
                             var ruin=Seafloor.At(sea,point.x,point.z,0);
                             var oldFeet=point-Vector3.up*(site.center.y-sea.Settings.waterLevel+h.depth+
                                 motor.View.position.y-motor.transform.position.y);
+                            // The portico interrupts a sideways sweep at the tower,
+                            // while the Kraken's longer vertical swing hits the roof.
                             var down=Vector3.down*rig.sweep.y;
-                            Check(MermaidCourt.IsCastle(ruin) &&
-                                (MermaidCourt.Passage(profile,oldFeet,down)-down).sqrMagnitude>=.49f,
-                                "original unraised trajectory crosses a locked court");
+                            var planar=Vector3.ProjectOnPlane(oldFeet-ruin.position,Vector3.up);
+                            Check(MermaidCourt.IsCastle(ruin) && (shark
+                                    ? planar.magnitude<MermaidCourt.Radius && oldFeet.y<ruin.position.y+MermaidCourt.Roof
+                                    : (MermaidCourt.Passage(profile,oldFeet,down)-down).sqrMagnitude>=.49f),
+                                h.name+" unraised trajectory conflicts with a locked court");
                             Check(point.y>ruin.position.y+MermaidCourt.Roof+2.9f,
-                                "Kraken relic keeps a held diver above the closed court");
-                            Pursuit(4);
+                                h.name+" relic keeps a held diver above the closed court");
+                            Pursuit(slot);
                         }
                         finally
                         {
@@ -3763,12 +3775,12 @@ public class FleetCheck : MonoBehaviour
         profile.Load(null);
         Stand(0,-1.42f);
         Aim(Station.Gear);
-        profile.SetAdminBalance(140);
+        profile.SetAdminBalance(profile.NextSuit.price);
         Check(!profile.CargoAction("suit",2) && profile.CatchesToLevel(4)==30,"Sovereign level lock");
         profile.SetDevLevel(4);
-        profile.SetAdminBalance(139);
+        profile.SetAdminBalance(profile.NextSuit.price - 1);
         Check(!profile.CargoAction("suit",2),"Sovereign funds lock");
-        profile.SetAdminBalance(140);
+        profile.SetAdminBalance(profile.NextSuit.price);
         Check(profile.CargoAction("suit",2) && profile.Balance==0 && profile.Destination==1,"Sovereign sets course");
         var launch=body.position;
         Check(profile.CargoAction("appearance",0) && profile.SuitIndex==1 && profile.Appearance==profile.Catalog.suits[0],"appearance does not downgrade");
@@ -4943,8 +4955,9 @@ public class FleetCheck : MonoBehaviour
                 var patient=profile.GetComponent<PlayerHealth>();
                 patient.ApplyDamage(76);
                 Check(patient.Critical && motor.Injured && !patient.IsDead,"critical injury");
-                Check(profile.CargoAction("treat",1)&&patient.CurrentHealth==74&&!patient.Critical,"medical bed");
-                Check(!profile.CargoAction("treat",1),"treatment cooldown");
+                profile.SurfaceRecovery(10);
+                Check(patient.CurrentHealth==24 && !profile.CargoAction("treat",1) && !profile.CargoAction("treat",0),
+                    "submerged cabin blocks automatic recovery and retired treatment commands");
                 patient.RestoreHealth(100);
                 Advance(new(0,-.5f,3.1f),true,55);
                 Advance(lockPos,true,85);
@@ -5115,8 +5128,8 @@ public class FleetCheck : MonoBehaviour
                 i++;
             }
             Check(i==3,"three LODs");
-            var controllers=hull.GetComponentsInChildren<MarineFixture>().Where(x=>x.name=="Breaker lever").Count();
-            Check(controllers==(n>=3?2:0),"breakers "+tag);
+            var controllers=hull.GetComponentsInChildren<LODGroup>().Count(x=>x.name=="Rocker");
+            Check(controllers==(n>=3?2:1),"breakers "+tag);
             Check(boat.RiggingSource.bounds.size.x<20f,"model fits parallel launch lanes "+tag);
             Debug.Log("FLEET "+n+" "+tag+" / "+boat.RiggingSource.bounds.size+" / "+profile.Balance+" / winch "+hull.InverseTransformPoint(boat.Windlass.position).ToString("F3"));
             if(n<3){
@@ -5278,7 +5291,7 @@ public class FleetCheck : MonoBehaviour
             Check(count>0&&mean/count>0&&mean/count<.91f,"low waterline "+tag);
             var finish=new MaterialPropertyBlock();
             boat.RiggingSource.GetPropertyBlock(finish);
-            Check(finish.GetVector("_Dynamo").z==1&&finish.GetFloat("_Power")==1,"loaded generator "+tag);
+            Check(boat.Storage.floodLit&&finish.GetFloat("_Power")==1,"both breakers on "+tag);
             {
                 if(boat.HasAftDeck)
                 {
@@ -5320,7 +5333,7 @@ public class FleetCheck : MonoBehaviour
                 else Picture(tag,new(-17.7f,5.73f,8.8f),new(0,1.56f,.09f),n<7?23:n<11?26:28);
                 if(n==6){
                     Picture("Rescue",new(.12f,1.431f,-.937f),new(w-.16f,.69f,-1.71f),49);
-                    Picture("Dynamo",new(.39f,1.286f,-.934f),new(.423f-w,.81f,-1.49f),53);
+                    Picture("LightControls",new(.39f,1.286f,-.934f),new(.423f-w,.81f,-1.49f),53);
                     Picture("Walkway",new(-5.35f,7.331f,1.388f),new(0,.26f,.28f),48);
                     Picture("Anchor",new(.465f-w+1.16f,1.585f,1.086f),new(.16f-w,.81f,1.73f),52);
                 }
@@ -5331,7 +5344,7 @@ public class FleetCheck : MonoBehaviour
             Check(profile.CargoAction("floodlight",0)&&!boat.Storage.floodLit,"flood off "+tag);
             yield return null;
             boat.RiggingSource.GetPropertyBlock(finish);
-            Check(finish.GetVector("_Dynamo").z==0&&finish.GetFloat("_Power")==0,"generator at rest "+tag);
+            Check(!boat.Storage.floodLit&&finish.GetFloat("_Power")==0,"both breakers off "+tag);
             if(n==6){
                 for(int k=0;k<14;k++)yield return null;
                 Picture("Idle",new(.39f,1.286f,-.934f),new(.423f-w,.81f,-1.49f),53);

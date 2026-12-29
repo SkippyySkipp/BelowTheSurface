@@ -177,7 +177,7 @@ namespace BelowTheSurface.Multiplayer
         private void PopulationChanged(int count)
         {
             count = Mathf.Clamp(count,1,Capacity);
-            for(int n=0;n<=LastBoat;n++)CrewFor(n).boat.Divers=Race?1:count;
+            for(int n=0;n<=LastBoat;n++)FitPassengers(CrewFor(n),Race?1:count);
             school.SetPopulation(count);
             if (!server) local.Root.GetComponent<Inventory.FishingHUD>().RefreshOnline();
         }
@@ -223,7 +223,11 @@ namespace BelowTheSurface.Multiplayer
             state.anchorDown = vessel.AnchorDown;
             state.anchorBottom = crew.anchorBottom;
             state.direction = vessel.WinchDirection;
-            state.winchFlags=(byte)((vessel.AutoDrop?1:0)|(vessel.WinchLock==BoatPrefab.SuitLock?2:0)|
+            state.driver=vessel.Berthing?VesselState.Berthing:vessel.Driver;
+            state.throttle=(sbyte)Mathf.RoundToInt(vessel.Throttle*127);
+            state.rudder=(sbyte)Mathf.RoundToInt(vessel.Rudder*127);
+            state.stroke=(byte)Mathf.RoundToInt(vessel.Stroke*255);
+            state.winchFlags=(byte)((vessel.Manual?64:0)|(vessel.Expanded?128:0)|(vessel.AutoDrop?1:0)|(vessel.WinchLock==BoatPrefab.SuitLock?2:0)|
                 (vessel.WinchLock==BoatPrefab.CrewLock?4:0)|(vessel.Underway?8:0)|(vessel.AllAboard?16:0)|(vessel.Uncrewed?32:0));
         }
 
@@ -233,6 +237,14 @@ namespace BelowTheSurface.Multiplayer
             // Show the winch at the same buffered instant as the guest's hull.
             crew.playbackAnchor = Mathf.Lerp(from.anchorDown,to.anchorDown,t);
             if (crew.controller && crew.controller.enabled) return;
+            if(crew.boat.Driver>0 && crew.boat.Driver==to.driver && from.driver==to.driver)
+            {
+                // Use the same buffered time as the hull. Interpolate through
+                // stroke phase zero instead of rowing backwards at each wrap.
+                crew.boat.Stroke=Mathf.Repeat(Mathf.LerpAngle(from.stroke*(360f/255),to.stroke*(360f/255),t)/360,1);
+                crew.boat.Rudder=Mathf.Lerp(from.rudder,to.rudder,t)/127;
+                crew.boat.Throttle=Mathf.Lerp(from.throttle,to.throttle,t)/127;
+            }
             // A harbor transfer is instantaneous. Never interpolate through the intervening reefs.
             if((to.boatPoint-from.boatPoint).sqrMagnitude>12*12)t=1;
             crew.hull.position = Vector3.Lerp(from.boatPoint, to.boatPoint, t);

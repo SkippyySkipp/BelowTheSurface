@@ -159,19 +159,29 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private FishRarity rarity;
         internal int FoodTier { get; private set; }
         public bool IsFood => useEffect == ItemUseEffect.FishFood;
-        private static readonly ItemDefinition[] foods = new ItemDefinition[3];
+        internal int BaitModel => FoodTier switch { 3 => 1, 4 => 2, 5 => 0, _ => FoodTier };
+        internal const int FoodTypes = 6;
+        private static readonly ItemDefinition[] foods = new ItemDefinition[FoodTypes];
+        internal static float FeedRadius(int tier) => tier switch { 3 => 1.3f, 4 => 1.6f, 5 => 2f, _ => 1f };
+        internal static float FeedDuration(int tier) => tier switch { 3 => 1.2f, 4 => 1.5f, 5 => 1.8f, _ => 1f };
+        internal static int FeedSuit(int tier) => tier switch { 3 => 3, 4 => 5, 5 => 8, _ => 1 };
 
         // Stable IDs let saves, boat cargo and network slots share the same definitions.
         internal static ItemDefinition Food(int tier)
         {
             if (foods[tier]) return foods[tier];
             var item = CreateInstance<ItemDefinition>();
-            string label = tier == 0 ? "Flakes" : tier == 1 ? "Krill pellets" : "Squid chum";
-            float speed = tier == 0 ? 1f : tier == 1 ? 1.5f : 2.5f;
-            item.Configure("fish_food_" + tier, label, $"Brings fish closer at {speed:0.#}x speed", 3,
+            string label = tier switch
+            {
+                0 => "Flakes", 1 => "Krill pellets", 2 => "Squid chum",
+                3 => "Lantern krill mix", 4 => "Premium squid chum", _ => "Abyss expedition bait"
+            };
+            float speed = tier switch { 0 => 1f, 1 => 1.5f, 2 => 2.5f, 3 => 2.75f, 4 => 3f, _ => 3.5f };
+            item.Configure("fish_food_" + tier, label,
+                $"{10 * FeedRadius(tier):0} m radius   ·   {10 * FeedDuration(tier):0} s   ·   {speed:0.##}× speed", 3,
                 ItemUseEffect.FishFood, speed);
-            var piece = TackleCatalog.Current.food[tier];
             item.FoodTier = tier;
+            var piece = TackleCatalog.Current.food[item.BaitModel];
             item.icon = piece.icon;
             item.heldModel = piece.model;
             item.heldScale = 1f;

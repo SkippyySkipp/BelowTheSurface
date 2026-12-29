@@ -14,26 +14,7 @@ namespace BelowTheSurface.Player
         [Header("Critical injury")]
         [SerializeField, Min(1)] internal float criticalThreshold = 30;
         [SerializeField, Range(.2f,1)] internal float injuredSpeed = .53f;
-        [SerializeField, Min(1)] internal float treatmentCooldown = 45;
         internal bool Critical => !IsDead && CurrentHealth < criticalThreshold;
-        internal float NextTreatment { get; private set; }
-        internal bool Treat(bool bedside)
-        {
-            if (IsDead || Time.time < NextTreatment || (CurrentHealth >= MaximumHealth &&
-                (!bedside || vitals.Oxygen >= vitals.MaximumOxygen))) return false;
-            RestoreHealth(bedside ? 50 : 20);
-            if (bedside) vitals.RefillOxygen();
-            NextTreatment = Time.time + treatmentCooldown;
-            var inventory = GetComponent<Inventory.PlayerInventory>();
-            if (inventory)
-                foreach (var item in inventory.StarterDefinitions)
-                    if (item && item.UseEffect == Inventory.ItemUseEffect.RestoreHealth)
-                    {
-                        GetComponent<DiveInteraction>()?.PlayTreatment(item);
-                        break;
-                    }
-            return true;
-        }
 
         [Header("Suffocation")]
         [SerializeField] private PlayerVitals vitals;

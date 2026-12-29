@@ -71,7 +71,7 @@ namespace BelowTheSurface.Multiplayer
             site.revision=1;
             p.Harbor.petrel=site;
             p.SaveHarbor();
-            Tell(1,"The Petrel   ·   K  /  Uncharted Waters to follow the sparks.",null);
+            Tell(1,"The Petrel   ·   K  /  Exploration to follow the sparks.",null);
         }
 
         void ReleaseTideVault()
@@ -225,7 +225,7 @@ namespace BelowTheSurface.Multiplayer
                 if(!v.open || h.returnPlan || Time.time<openingUntil)return;
                 h.returnPlan=true;
                 ServiceCredit(d,0,"Recovered Petrel chart");
-                Tell(id,"Return-air computer learned   ·   At home, fit it in K  /  Uncharted Waters.",null);
+                Tell(id,"Return-air computer learned   ·   At home, fit it in K  /  Exploration.",null);
             }
             else
             {

@@ -16,7 +16,7 @@ namespace BelowTheSurface.Inventory
             "Buried parts +5 condition, capped at 100. Scan −1 m.","Study +1 RP. Scan −2 m."};
         internal static readonly string[] Tasks={"Survey a fresh site or recover the Petrel plan.",
             "Recover buried metal or a Gannet pump.","Study a live fish or release a rescued giant."};
-        internal static readonly string[] Stations={"Tess","Oren","Marine lab"};
+        internal static readonly string[] Stations={"Tess","Oren","Lab"};
         internal static readonly int[] Marks={1,4,9};
         internal static readonly string[] Titles={"Visitor","Hand","Fellow","Warden"};
         internal int Count(int id)=>id==0?survey:id==1?salvage:care;

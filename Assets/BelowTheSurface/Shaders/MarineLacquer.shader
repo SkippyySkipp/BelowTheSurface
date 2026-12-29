@@ -4,6 +4,8 @@ Shader "BelowTheSurface/Marine Lacquer"
     {
         [MainTexture] _BaseMap ("Carved timber and paint atlas", 2D) = "white" {}
         [Normal] _BumpMap ("Surface relief", 2D) = "bump" {}
+        [NoScaleOffset] _Tooling ("Metal, roughness and fine relief", 2D) = "gray" {}
+        [ToggleUI] _Tooled ("Use tooling", Float) = 0
         _BumpScale ("Relief", Range(0,1)) = 0.8
         _BaseColor ("Tint", Color) = (1,1,1,1)
         [HideInInspector] _Fleet ("Fleet surface", Float) = 0
@@ -14,7 +16,6 @@ Shader "BelowTheSurface/Marine Lacquer"
         [HideInInspector] _PassageHaze ("Distant shipping", Float) = 0
         _Astral ("Astral finish", Float) = 0
         [HideInInspector] _Reactor ("Orbital core", Vector) = (0,0,0,0)
-        [HideInInspector] _Dynamo ("Dynamo face and load", Vector) = (0,0,0,0)
         [HideInInspector] _Inlay ("Pigment and relief", 2D) = "gray" {}
         [HideInInspector] _Register ("Scale, elevation, vessel, cell", Vector) = (0,0,0,0)
         [HideInInspector] _HullInk ("Hull", Color) = (1,1,1,1)
@@ -47,13 +48,14 @@ Shader "BelowTheSurface/Marine Lacquer"
 
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             TEXTURE2D(_BumpMap); SAMPLER(sampler_BumpMap);
+            TEXTURE2D(_Tooling);
             float4 _BTS_SurfaceLight, _BTS_SkyTint;
             CBUFFER_START(UnityPerMaterial)
             half4 _BaseColor;
             half _BumpScale, _Fleet, _Power, _Astral;
-            half _PassageHaze;
+            half _PassageHaze, _Tooled;
             half4 _Paint, _Brightwork, _Signal;
-            float4 _Dynamo, _Reactor, _Register;
+            float4 _Reactor, _Register;
             half4 _HullInk, _StripeInk, _FoilInk;
             CBUFFER_END
             #include "FleetInlay.hlsl"
@@ -72,35 +74,6 @@ Shader "BelowTheSurface/Marine Lacquer"
             Varyings Vert(float3 p : POSITION, half3 n : NORMAL, half4 t : TANGENT, float2 uv : TEXCOORD0, half4 c : COLOR)
             {
                 Varyings o;
-                // Use the axes of the painted needles and steel rotor in flotilla.py.
-                // Keep the glass bezels, red calibration ticks and safety cage fixed.
-                float x=p.x-_Dynamo.x;
-                if (_Fleet==1 && x>.041 && x<.125 && p.y<.86 && p.z<-1.1 && p.z>-1.92)
-                {
-                    float2 tile=floor((uv*2048-float2(1024,1344))/float2(256,176));
-                    int chip=(int)(tile.x+tile.y*4);
-                    bool large=p.y>.60;
-                    float2 hub=large ? float2(.777,-1.516) : float2(.449,-1.811);
-                    float2 d=p.yz-hub;
-                    bool needle=chip==5 && x>.106 && abs(dot(d,float2(.756,.654)))<.008 &&
-                        dot(d,d)<.011;
-                    float2 fan=float2(.456,-1.278);
-                    bool rotor=chip==1 && x<.061 && distance(p.yz,fan)<.131;
-                    if (needle || rotor)
-                    {
-                        float age=max(0,_Time.y-_Dynamo.w);
-                        float load=lerp(_Dynamo.y,_Dynamo.z,1-exp2(-12*age)*cos(14*age));
-                        float angle=rotor ? _Time.y*(_Dynamo.z>0 ? 5 : 0)
-                            : load*((large ? 1.83 : 1.37)+.018*sin(_Time.y*11));
-                        float s,c;
-                        sincos(angle,s,c);
-                        float2x2 turn=float2x2(c,-s,s,c);
-                        if (rotor) hub=fan;
-                        p.yz=hub+mul(turn,p.yz-hub);
-                        n.yz=mul(turn,n.yz);
-                        t.yz=mul(turn,t.yz);
-                    }
-                }
                 VertexPositionInputs pos=GetVertexPositionInputs(p);
                 o.clip=pos.positionCS;
                 o.world=pos.positionWS;
@@ -180,6 +153,16 @@ Shader "BelowTheSurface/Marine Lacquer"
                 half enamel=(code==14 || code==6 || code==5 || code==15 || code==12);
                 half3 col=SAMPLE_TEXTURE2D(_BaseMap,sampler_BaseMap,i.uv).rgb*_BaseColor.rgb;
                 half3 norm=UnpackNormalScale(SAMPLE_TEXTURE2D(_BumpMap,sampler_BumpMap,i.uv),_BumpScale);
+                // The small-scale tangent relief follows the same grain direction
+                // as the shared trim atlas. Use its roughness for lobe width.
+                half rough=.48;
+                if (_Tooled>.5)
+                {
+                    half4 detail=SAMPLE_TEXTURE2D(_Tooling,sampler_BaseMap,i.uv);
+                    metal=detail.r;
+                    rough=detail.g;
+                    norm.xy+=(detail.ba*2-1)*(code<0 ? .61h : 2.9h);
+                }
                 half3 n=normalize(i.normal);
                 half3 t=normalize(i.tangent.xyz);
                 half3 b=cross(n,t)*i.tangent.w;
@@ -285,8 +268,9 @@ Shader "BelowTheSurface/Marine Lacquer"
                 half3 horizonTint=lerp(half3(1,1,1),.19+.96*_BTS_SkyTint.rgb,_BTS_SurfaceLight.w*.75);
                 sky*=(.06+.94*daylight)*horizonTint;
                 half shine=metal*.69+enamel*.085+glass*.24+(code<0?.037:.02);
+                shine*=1.24-.5*rough;
                 half3 specTint=lerp(half3(1,1,1),col*1.54,metal);
-                half highlight=pow(saturate(dot(r,sun.direction)),lerp(40,195,metal+glass));
+                half highlight=pow(saturate(dot(r,sun.direction)),lerp(40,195,saturate(metal+glass))*(1.48-rough));
                 lit+=sky*specTint*(shine+edge*.38)*ao;
                 lit+=sun.color*highlight*shine*specTint*sunVisibility*ao*2.5;
                 if (glass)
@@ -311,13 +295,6 @@ Shader "BelowTheSurface/Marine Lacquer"
                     float3 d=p-float3(1.32,1.6,clamp(p.z,-5.14,-2.83));
                     half spill=exp2(-2.82*dot(d,d));
                     lit+=ao*((.24+col)*warm*spill*_Power+col*half3(.044,.061,.109)*(1-daylight));
-                    if (_Dynamo.z>0 && i.local.x<-.68 && p.z<-1.02 && p.z>-2.06)
-                    {
-                        // Warm instrument lighting and blue return light from the second breaker.
-                        float3 dial=i.local-float3(_Dynamo.x+.13,.763,-1.516);
-                        half panel=exp2(-12*dot(dial,dial));
-                        lit+=panel*(.045+.64*col)*lerp(half3(.94,.63,.24),half3(.4,.83,1),1-_Power);
-                    }
                     // Reflected water along the flanks and a fine cool rim on rolled edges.
                     lit+=ao*daylight*(half3(.036,.079,.12)*edge+
                         half3(.017,.042,.051)*saturate(.85-p.y)*(1-abs(n.y)));

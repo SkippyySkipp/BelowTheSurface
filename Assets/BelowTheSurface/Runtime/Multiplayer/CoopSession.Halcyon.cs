@@ -96,12 +96,18 @@ namespace BelowTheSurface.Multiplayer
                 {
                     for(int j=0;j<8;j++)
                         if(j!=3)Block(shell,new Vector3(s*1.192f,-.207f,-6.687f+j*1.321f),new Vector3(.771f,1.312f,.679f));
-                    var wing=Put("Wing",new Vector3(s*1.45f,2.04f,1.18f));
-                    wing.localScale=new Vector3(s,1,1);
+                    var wing=NewPart("Wing",root,new Vector3(s*1.45f,2.04f,1.18f));
+                    // Keep the collider hierarchy right-handed. Reflect just the artwork.
+                    if(!server)
+                    {
+                        var frame=NewPart("Wing skin",wing,Vector3.zero);
+                        frame.localScale=new Vector3(s,1,1);
+                        FoundryPart("HalcyonWing",frame,Vector3.zero);
+                    }
                     for(int n=0;n<6;n++)
                     {
                         float t=(n+.5f)/6;
-                        Block(wing,new Vector3(7.76f*t,.509f*t*t,-2.293f*t-.586f*t*t),
+                        Block(wing,new Vector3(s*7.76f*t,.509f*t*t,-2.293f*t-.586f*t*t),
                             new Vector3(1.295f,.54f-.271f*t,3.882f-2.774f*t));
                     }
                     var motor=Put("Engine",new Vector3(4.33f*s,1.174f,1.229f));

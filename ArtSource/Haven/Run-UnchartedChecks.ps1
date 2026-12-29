@@ -53,7 +53,7 @@ function New-UnchartedCopy([string]$Name,[string]$Company,[bool]$Tests) {
     }
     Copy-Item -LiteralPath "$source/ArtSource/LastSignal/DialogueCheck.cs" -Destination $assets
     Copy-Item -LiteralPath "$source/ArtSource/Biomes/GardenSurvey.cs" -Destination $assets
-    foreach ($name in 'NetworkCheck','ReefCheck','FleetCheck') {
+    foreach ($name in 'NetworkCheck','ReefCheck','FleetCheck','HelmArtCheck') {
         Copy-Item -LiteralPath "$source/ArtSource/Fleet/Tests/$name.cs" -Destination $assets
     }
     $compare=(& git -C $source show c702a53:Assets/BelowTheSurface/Runtime/Multiplayer/SteamWorld.cs | Out-String)
@@ -83,7 +83,7 @@ function Invoke-UnchartedCheck([string]$Project,[string]$Name,[string]$Method,[s
     $seconds=[Math]::Round(([DateTime]::UtcNow-$start).TotalSeconds)
     $ok=$task.ExitCode -eq 0 -and (Test-Path -LiteralPath $log) -and
         (Select-String -LiteralPath $log -Pattern $Success -Quiet) -and
-        !(Select-String -LiteralPath $log -Pattern 'error CS\d+|^Shader error|^HOME MISS|^FOUNDRY FAIL|^TITLE MISS|^Assertion failed|^Pre-baked collision is disabled on |^Build Finished, Result: (Failed|Cancelled)|^Build failed|^(\w+\.)*\w*Exception:' -Quiet)
+        !(Select-String -LiteralPath $log -Pattern 'error CS\d+|^Shader error|^Only custom filters can be played|^BoxCollider does not support negative|^CollisionMeshData|^HOME MISS|^FOUNDRY FAIL|^TITLE MISS|^Assertion failed|^Pre-baked collision is disabled on |^Build Finished, Result: (Failed|Cancelled)|^Build failed|^(\w+\.)*\w*Exception:' -Quiet)
     $result=if($ok){'PASS'}else{'REVIEW'}
     "$($start.ToString('o'))`t$seconds`t$Name`t$($task.ExitCode)`t$result" | Add-Content -LiteralPath $results -Encoding UTF8
     if (!$ok) { throw "Review $log" }
@@ -121,6 +121,9 @@ if ($gameplay) {
     Invoke-UnchartedCheck $work 'Playback' 'MeridianPlaybackCheck.Run' '' '^MERIDIAN PLAYBACK PASS'
     Invoke-UnchartedCheck $work 'ReturnAir' 'ReturnAirCheck.Run' '-quit' '^RETURN AIR PASS'
     Invoke-UnchartedCheck $work 'ShelterCrew' 'HousingCheck.Run' '-settleEditor -shelterCrew' '^-shelterCrew PASS issues 0'
+    Invoke-UnchartedCheck $work 'RaftersAndSnow' 'HousingCheck.Run' '-settleEditor -rafters -snowCrew' '^-rafters PASS issues 0'
+    Invoke-UnchartedCheck $work 'Compass' 'HousingCheck.Run' '-settleEditor -compass' '^COMPASS PASS issues 0'
+    Invoke-UnchartedCheck $work 'Helm' 'HelmArtCheck.Run' '' '^HELM ART DONE 0 failed'
     Invoke-UnchartedCheck $work 'MooringCrew' 'HousingCheck.Run' '-settleEditor -mooringCrew' '^-mooringCrew PASS issues 0'
     Invoke-UnchartedCheck $work 'LagoonCrew' 'HousingCheck.Run' '-settleEditor -lagoonCrew' '^LAGOON PASS issues 0'
     Invoke-UnchartedCheck $work 'Salvage' 'HousingCheck.Run' '-settleEditor -vault -salvageStudy' '^PETREL PASS issues 0'

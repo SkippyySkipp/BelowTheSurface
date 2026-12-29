@@ -551,30 +551,7 @@ for i,(a,color,title) in enumerate([(1.73,orange,'MARKET'),(2.89,kelp,'LIGHTS'),
         for x in (-.31,.31):B(x,-.139,-.245,.067,.211,.376,gold)
         B(0,-.124,-.43,.131,.124,.049,copper)
         front(0,-.127,-.46,.029,ink)
-# Canvas recovery berth with piped bolster, brass rails and cardiograph.
-a=-2.94;n=unit(a);u=unit(a+pi/2);p=n*3.21
-for h,w,l,d,m in [(-.95,.895,1.98,.68,marine),(-.575,1.03,2.15,.177,rubber),(-.457,1,2.12,.166,ivory),(-.35,.973,1.54,.115,blue)]:
-    plate(p+Y*h,u,-n,w,l,d,m,.115)
-for i in (-1,1):
-    for z in (-.756,.754):
-        box(p+u*(i*.436)+n*z-Y*.925,.071,.625,.087,copper,a)
-        for y in (-1.146,-.756):
-            stud(p+u*(i*.475)+n*z+Y*y,u*i,.03,gold)
-for z in (-.895,-.781,.389):
-    box(p+n*z-Y*.286,.959,.021,.038,trim,a)
-for s in (-1,1):
-    tube([p+u*s*.488+n*z+Y*y for y,z in [(-.58,.36),(-.15,.36),(-.091,.289),(-.091,-.71),(-.15,-.78),(-.58,-.78)]],.032,gold)
-    for z in (-.78,.36):disk(p+u*s*.488+n*z-Y*.374,Y,.048,.1,rubber)
-for i in range(2):box(p-Y*.282,.354 if i else .119,.022,.119 if i else .354,ivory,a)
-plate(p+n*.744-Y*.263,u,-n,.832,.433,.241,ivory,.29)
-# End-mounted monitor stays within the berth footprint.
-q=p+Y*.182+n*.864
-for w,h,z,d,c in [(.956,.586,0,.18,teak),(.906,.531,-.093,.078,gold),(.873,.49,-.141,.041,monitor)]:
-    plate(q+n*z,-u,Y,w,h,d,c)
-for x in (-.35,.35):tube([p+u*x+n*.894-Y*.441,p+u*x+n*.894],.044,copper)
-label(q-n*.171+Y*.149,u,Y,'MED BAY',.014,display)
-tube([q+u*x+Y*y-n*.173 for x,y in [(-.376,-.051),(-.26,-.051),(-.206,.009),(-.159,-.051),(-.056,-.051),(-.027,-.129),
-       (0,.078),(.048,-.176),(.071,-.051),(.162,-.051),(.214,.002),(.26,-.051),(.36,-.051)]],.009,mint,5)
+# Leave this arc open for a diver carrying an injured crewmate.
 # Bottle rack, pressure regulators, hoses and individual brass isolation wheels.
 for i in range(3):
     a=.52+.103*i;n=unit(a);u=unit(a+pi/2);q=n*3.83

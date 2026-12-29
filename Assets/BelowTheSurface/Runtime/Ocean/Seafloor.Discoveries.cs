@@ -16,8 +16,17 @@ namespace BelowTheSurface.Ocean
             public float Radius => MermaidCourt.IsCastle(this) ? MermaidCourt.Radius : entry.radius;
             public int catchValue;
             public string Key => $"{seed}.{cell.x}.{cell.y}.{cell.z}.{entry.id}";
-            public Vector3 CacheOffset(int index) => entry.interactions[index] +
-                (MermaidCourt.IsCastle(this) ? Vector3.up * (MermaidCourt.VaultY + .115f) : Vector3.zero);
+            // Use the existing seeded roll. Pooling and streaming never reroll a find.
+            public int TreasureGrade => MermaidCourt.IsCastle(this) ? 0 : loot >= .98f ? 2 : loot >= .90f ? 1 : 0;
+            public string CofferName => TreasureGrade == 2 ? "Crown of tides" : TreasureGrade == 1 ? "Starfall cache" : "Salvage";
+            public Vector3 CacheOffset(int index)
+            {
+                var p = entry.interactions[index];
+                if (MermaidCourt.IsCastle(this)) return p + Vector3.up * (MermaidCourt.VaultY + .115f);
+                // Leave raised foundations clear. These sites have exposed sediment under the lid.
+                if (entry.id is "whale" or "wyrm" or "skiff" or "geode") p.y -= .115f;
+                return p;
+            }
             public Vector3 Point(int index) => position + rotation * CacheOffset(index);
         }
 
@@ -154,13 +163,17 @@ namespace BelowTheSurface.Ocean
                 };
                 random.Roll(); random.Roll();
                 bool nursery = layer == 0 && cell.x == -1 && cell.z == 0;
-                if (random.Roll() >= atlas.density && (!nursery || atlas.density <= 0)) return default;
+                float draw = random.Roll();
+                if (draw >= atlas.density && (!nursery || atlas.density <= 0)) return default;
                 // Most of the upper shelf is sloped. Try another sheltered spot before
                 // leaving a cell empty, without relaxing any of the clearance checks.
                 for (int i = 0; i < (layer == 0 ? 3 : 1); i++)
                 {
                     var proposal = Fit(owner, atlas, cell, nursery, ref random);
-                    if (proposal.entry != null) return proposal;
+                    if (proposal.entry == null) continue;
+                    // Preserve the guaranteed training site, royal courts, seed sequence and claim keys.
+                    if (!nursery && !MermaidCourt.IsCastle(proposal) && draw >= atlas.density * .75f) return default;
+                    return proposal;
                 }
                 return default;
             }

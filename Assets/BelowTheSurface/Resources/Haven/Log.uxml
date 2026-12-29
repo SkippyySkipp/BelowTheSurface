@@ -35,7 +35,7 @@
                 <ui:Button name="house-start" text="House upgrades" class="action active"/>
                 <ui:Button name="house-fish" text="Fish collection" class="action"/>
                 <ui:Button name="house-decor" text="Visits &amp; decor" class="action"/>
-                <ui:Button name="marine" text="Marine lab" class="action"/>
+                <ui:Button name="marine" text="Lab" class="action"/>
                 <ui:Button name="house-ships" text="Shipwright" class="action"/>
                 <ui:Button name="field-open" text="Field guide" class="action"/>
             </ui:VisualElement>

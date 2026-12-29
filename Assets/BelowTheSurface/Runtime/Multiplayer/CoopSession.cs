@@ -15,8 +15,8 @@ namespace BelowTheSurface.Multiplayer
     {
         // Older guests reconstruct different relay gates, hulls and cargo.
         // Reject them before moving a boat or applying an inventory revision.
-        internal const ushort SteamProtocol=56;
-        private int Version => steam ? SteamProtocol : lanGuest || lan != null ? 50 : 44;
+        internal const ushort SteamProtocol=57;
+        private int Version => steam ? SteamProtocol : lanGuest || lan != null ? 51 : 45;
         private bool Race => steam && steam.Mode==SteamDiveLobby.Voyage.Competitive;
         private int Seats => Race ? 1 : Capacity;
         internal const int Capacity = 6;
@@ -151,6 +151,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 local.Interaction.FieldGuidance=FieldHint;
                 local.Interaction.SetSail=UseHarborPoint;
+                local.Interaction.SteeringAction=SteeringAction;
             }
             if (!server) boat.gameObject.AddComponent<BoatLighting>().Setup(boat, motor.View);
             if (server) StartServer();

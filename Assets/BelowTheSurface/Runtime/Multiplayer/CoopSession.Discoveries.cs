@@ -14,6 +14,31 @@ namespace BelowTheSurface.Multiplayer
             public GameObject root;
             public Renderer trim;
             public GameObject[] caches;
+            public Transform[] clasps;
+            public int grade;
+
+            public void FitCaches(bool draw)
+            {
+                // Pooled landmarks retain only their current fittings. Different sites
+                // can reuse the same wreck but must never inherit another site's crown.
+                int next = draw ? site.TreasureGrade : 0;
+                for (int i = 0; i < caches.Length; i++)
+                {
+                    var mount = caches[i].transform;
+                    mount.localPosition = site.CacheOffset(i);
+                    if (grade == next) continue;
+                    if (clasps != null && clasps[i])
+                    {
+                        clasps[i].gameObject.SetActive(false);
+                        Destroy(clasps[i].gameObject);
+                    }
+                    if (next == 0) continue;
+                    clasps ??= new Transform[caches.Length];
+                    clasps[i] = Haven(next == 2 ? "Coronation" : "Starfall", mount, Vector3.zero);
+                    clasps[i].localRotation = Quaternion.identity;
+                }
+                grade = next;
+            }
             public string key;
             public int seen;
             public CourtWatch court;
@@ -88,8 +113,7 @@ namespace BelowTheSurface.Multiplayer
                     mark.site = site;
                     mark.key = site.Key;
                     mark.root.transform.SetPositionAndRotation(site.position, site.rotation);
-                    for (int i = 0; i < mark.caches.Length; i++)
-                        mark.caches[i].transform.localPosition = site.CacheOffset(i);
+                    mark.FitCaches(!server);
                     PrepareReef(mark,castle);
                     if(castle)PrepareSeal(mark);
                     mark.root.SetActive(true);

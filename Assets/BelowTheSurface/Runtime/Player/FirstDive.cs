@@ -192,7 +192,7 @@ namespace BelowTheSurface.Player
             counter = boarding ? "2 / 2" : "1 / 2";
             copy = !boarding ? "Use [WASD] to follow the marker to the end of the pier." :
                 action == "Set Sail" || action == "Join Crew" ?
-                    $"Press [{interact}] here or on deck to {action.ToLowerInvariant()}. Tap [K] for Go to House or hold [K] to return." :
+                    $"Press [{interact}] here or on deck to {action.ToLowerInvariant()}. Use [WASD] at the helm. Sail back and press [R] by your pier." :
                     $"Press [{interact}] to reach your boat’s pier. Follow the marker there to set sail.";
             if (!camera) camera = Camera.main;
             Pin(pier,boardingPoint);
@@ -273,9 +273,17 @@ namespace BelowTheSurface.Player
                         ready ? $"The boat stops in about {remaining} m." :
                         route ? "Watch for the red buoy. The boat anchors at the crew’s suit limit." :
                         "Hold [E] at the winch to drop anchor before diving. The boat waits for everyone to board.";
+                    if(boat.Manual && !boat.Bell.Out && !waiting && !lowering)
+                    {
+                        header=boat.Driver==0?"TAKE THE HELM":raising?"AT ANCHOR":arriving?"AT THE BUOY":"UNDER WAY";
+                        copy=boat.Driver==0?"Approach the helm and press [E] to steer.":
+                            raising?"The pilot can raise the anchor with [Space].":
+                            arriving?"Press [Space] to drop anchor here. Turn back to revisit shallower water.":
+                            "Steer with [WASD]. Press [Space] to anchor. Press [R] at your pier to dock.";
+                    }
                     if (!boat.Bell.Out && (raising || lowering || arriving || ready))
                     {
-                        Pin(p.Boat.transform, p.StationPoint(Station.Anchor));
+                        Pin(p.Boat.transform, boat.Manual ? boat.transform.TransformPoint(boat.HelmGrip) : p.StationPoint(Station.Anchor));
                         if (!camera) camera = Camera.main;
                     }
                     opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
@@ -330,7 +338,7 @@ namespace BelowTheSurface.Player
                 case Lesson.Sell when returning:
                 case Lesson.Board:
                     float side = Mathf.Sign(p.Boat.transform.InverseTransformPoint(eye.position).x);
-                    Pin(p.Boat.transform, p.Boat.transform.TransformPoint(new Vector3(side * (p.Boat.HasWorkDeck ? p.Boat.HalfBeam : 1.08f),.1f,0)));
+                    Pin(p.Boat.transform, p.Boat.transform.TransformPoint(new Vector3(side * (p.Boat.HasWorkDeck ? p.Boat.HalfBeam : p.Boat.SkiffWidth+.14f),.1f,0)));
                     break;
                 case Lesson.Sell: Pin(p.Boat.transform, p.StationPoint(Station.Market)); break;
                 case Lesson.Gear: Pin(p.Boat.transform, p.StationPoint(Station.Gear)); break;
@@ -343,9 +351,10 @@ namespace BelowTheSurface.Player
                 _ => "0 / 1"
             };
             copy = step switch {
+                Lesson.Walk when p.GetComponent<BoatTestPlayer>().HelmBoat => "Steer with [WASD]. Press [E] to let go and walk to the marker.",
                 Lesson.Walk => "Use [WASD] to walk to the marker.",
                 Lesson.Anchor => "Hold [E] at the marker to lower the anchor.",
-                Lesson.Rope => "Press [T] at the marker to put on your rope. On deck, tap [K] and choose Go to House.",
+                Lesson.Rope => "Press [T] at the marker to put on your rope. Take the helm with [E]. Sail home and press [R] near your pier.",
                 Lesson.Swim => "Jump into the water. Hold [Space] to swim up.",
                 Lesson.Depth => $"{Net(bag)}. Hold [Shift] to dive to 5 m or deeper.",
                 Lesson.Fish when !vitals.HeadUnderwater => "Dive below the surface with [Shift]. Look around for a fish.",

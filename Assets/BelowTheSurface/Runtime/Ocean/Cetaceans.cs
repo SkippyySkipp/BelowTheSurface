@@ -264,12 +264,13 @@ namespace BelowTheSurface.Ocean
             droplets.UploadMeshData(true);
         }
 
-        internal void Draw(Vector3 point,float age,bool breath,float visibility)
+        internal void Draw(Vector3 point,float age,bool breath,float visibility,float scale=1)
         {
             if(age<0 || age>(breath?2.9f:1.2f))return;
             block.Clear();
             block.SetVector(Jet,new Vector4(age,breath?1:0,breath?1.8f:.25f,visibility));
-            Graphics.DrawMesh(droplets,point,Quaternion.identity,spray,0,null,0,block,ShadowCastingMode.Off,false);
+            Graphics.DrawMesh(droplets,Matrix4x4.TRS(point,Quaternion.identity,Vector3.one*scale),
+                spray,0,null,0,block,ShadowCastingMode.Off,false);
         }
 
         public void Dispose()

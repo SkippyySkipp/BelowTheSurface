@@ -111,6 +111,7 @@ namespace BelowTheSurface.Boats
         void LateUpdate()
         {
             if (HeadlessHull) return;
+            AnimateHelm();
             int count=Installed;
             if (count!=fitted || stern!=HullTier) FitDrives(count);
             if (fitted==0 || Time.deltaTime<=0) return;
@@ -137,6 +138,7 @@ namespace BelowTheSurface.Boats
 
         void OnDestroy()
         {
+            oarSpray?.Dispose();
             foreach (var m in driveFinish) if(m) Destroy(m);
         }
     }

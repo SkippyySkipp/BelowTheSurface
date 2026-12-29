@@ -4,15 +4,15 @@ Rebuild with `python ArtSource/Equipment/pacing.py`. Each row uses 4,096 seeded 
 
 | Route | First pack | Sovereign | Eclipse | Oracle | Furnace | Prism | Hadal | Breakwater | Finish P10–P90 | Level-only wait P90 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Previous prices | 2.5 | 14.1 | 28.6 | 52.8 | 77.4 | 99.8 | 119.9 | 143.6 | 137.7–151.2 | 0.0 |
-| Solo | 1.2 | 7.5 | 17.6 | 34.1 | 53.3 | 71.0 | 89.1 | 109.5 | 104.4–116.3 | 0.0 |
-| Fast sweeps | 1.1 | 6.2 | 14.2 | 28.7 | 45.4 | 60.7 | 76.3 | 94.0 | 89.6–100.0 | 0.0 |
-| Slow sweeps | 2.3 | 11.1 | 23.3 | 43.1 | 66.1 | 87.6 | 109.2 | 133.7 | 127.7–141.6 | 0.0 |
-| Stay at Gardens | 1.2 | 7.5 | 17.6 | 41.3 | 61.0 | 78.7 | 96.8 | 117.2 | 112.0–124.0 | 0.0 |
-| Three players | 1.2 | 7.5 | 17.6 | 34.1 | 54.7 | 72.5 | 90.6 | 111.1 | 105.8–117.7 | 0.0 |
-| Six players | 1.2 | 7.5 | 17.6 | 34.1 | 56.9 | 74.9 | 92.8 | 113.3 | 108.0–120.1 | 0.0 |
-| Essentials | 1.2 | 7.7 | 20.3 | 41.5 | 67.1 | 90.4 | 116.4 | 145.5 | 138.2–155.1 | 1.8 |
-| All personal tools | 1.2 | 8.5 | 20.3 | 37.7 | 58.1 | 75.0 | 93.8 | 113.4 | 108.4–119.9 | 0.0 |
+| Previous prices | 2.5 | 14.3 | 30.6 | 56.7 | 81.4 | 103.8 | 123.9 | 147.5 | 141.8–155.0 | 0.0 |
+| Solo | 1.2 | 7.6 | 18.1 | 36.2 | 55.2 | 72.8 | 91.0 | 111.5 | 106.3–118.4 | 0.0 |
+| Fast sweeps | 1.1 | 6.2 | 15.0 | 30.5 | 47.2 | 62.2 | 78.2 | 95.7 | 91.1–101.5 | 0.0 |
+| Slow sweeps | 2.3 | 11.2 | 23.8 | 45.4 | 68.2 | 89.4 | 111.1 | 135.9 | 129.6–144.1 | 0.0 |
+| Stay at Gardens | 1.2 | 7.6 | 18.1 | 44.9 | 64.4 | 82.2 | 100.2 | 120.6 | 115.3–127.7 | 0.0 |
+| Three players | 1.2 | 7.6 | 18.1 | 36.2 | 56.4 | 74.5 | 92.5 | 112.8 | 107.7–119.8 | 0.0 |
+| Six players | 1.2 | 7.6 | 18.1 | 36.2 | 58.8 | 76.9 | 94.8 | 115.2 | 110.0–122.3 | 0.0 |
+| Essentials | 1.2 | 7.8 | 21.1 | 43.5 | 69.3 | 92.7 | 118.7 | 147.8 | 140.6–156.9 | 1.8 |
+| All personal tools | 1.2 | 8.6 | 20.8 | 39.2 | 59.5 | 76.5 | 95.2 | 114.9 | 109.8–121.3 | 0.0 |
 
 The first pack is the first purchase. Core route buys pack, tank, fins, net and drive as offered, then Crownfin before Furnace. Essentials buys only pack, tank and fins. Crew rows model the buyer paying the whole shared premium, with identical individual catch rates. The previous-price row uses the same new sailing rules to isolate economy changes.
 
@@ -24,19 +24,19 @@ Estimated additional fishing time at 500 m with complete core equipment. No star
 
 | Hull | Solo cost | Minutes | Cumulative | Six-player buyer cumulative |
 |---|---:|---:|---:|---:|
-| Minnow | 12,000 | 1.9 | 1.9 | 3.3 |
-| Sunskip | 16,000 | 2.5 | 4.4 | 7.7 |
-| Bluebell | 20,000 | 3.1 | 7.5 | 13.1 |
-| Verdigris | 24,000 | 3.8 | 11.3 | 19.7 |
-| Marigold | 28,000 | 4.4 | 15.7 | 27.4 |
-| Spindrift | 33,000 | 5.2 | 20.8 | 36.4 |
-| Petrel | 38,000 | 5.9 | 26.8 | 46.8 |
-| Sounder | 43,000 | 6.7 | 33.5 | 58.6 |
-| Starveil | 49,000 | 7.7 | 41.2 | 72.0 |
-| Redshift | 55,000 | 8.6 | 49.8 | 87.1 |
-| Iceblink | 62,000 | 9.7 | 59.5 | 104.1 |
-| Brasswake | 69,000 | 10.8 | 70.3 | 123.0 |
-| Koiwind | 76,000 | 11.9 | 82.2 | 143.8 |
-| Manta | 84,000 | 13.1 | 95.3 | 166.8 |
-| Hadal | 93,000 | 14.6 | 109.9 | 192.3 |
-| Solstice | 103,000 | 16.1 | 126.0 | 220.5 |
+| Minnow | 12,000 | 1.9 | 1.9 | 3.2 |
+| Sunskip | 16,000 | 2.5 | 4.3 | 7.6 |
+| Bluebell | 20,000 | 3.1 | 7.4 | 13.0 |
+| Verdigris | 24,000 | 3.7 | 11.1 | 19.5 |
+| Marigold | 28,000 | 4.3 | 15.4 | 27.0 |
+| Spindrift | 33,000 | 5.1 | 20.5 | 36.0 |
+| Petrel | 38,000 | 5.9 | 26.4 | 46.2 |
+| Sounder | 43,000 | 6.6 | 33.1 | 57.9 |
+| Starveil | 49,000 | 7.6 | 40.6 | 71.1 |
+| Redshift | 55,000 | 8.5 | 49.1 | 86.0 |
+| Iceblink | 62,000 | 9.6 | 58.7 | 102.7 |
+| Brasswake | 69,000 | 10.7 | 69.4 | 121.4 |
+| Koiwind | 76,000 | 11.7 | 81.1 | 141.9 |
+| Manta | 84,000 | 13.0 | 94.1 | 164.6 |
+| Hadal | 93,000 | 14.4 | 108.4 | 189.8 |
+| Solstice | 103,000 | 15.9 | 124.4 | 217.6 |

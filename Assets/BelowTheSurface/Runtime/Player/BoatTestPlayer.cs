@@ -234,8 +234,51 @@ namespace BelowTheSurface.Player
         internal Vector3 PhysicsPoint => Riding
             ? groundPlatform.position + groundPlatform.rotation * RiderPoint
             : transform.position;
+        // Compare points from the same pose. Simulation may be several
+        // fixed steps ahead of the rendered store after a purchase hitch.
+        internal bool NearStation(Transform deck,Vector3 station,float reach)
+        {
+            Vector3 delta=DeckFrame==deck ?
+                RiderPoint-Quaternion.Inverse(deck.rotation)*(station-deck.position) :
+                transform.position-station;
+            return delta.sqrMagnitude<=reach*reach;
+        }
         private int cursorLockFrame = -1;
         private bool menuOpen;
+        internal Boats.BoatPrefab HelmBoat { get; set; }
+
+        // Do not sweep a stationary capsule along a moving deck. A long
+        // purchase frame can already have moved the rail past the player.
+        // Preserve an exact hull-space stance while the menu or helm owns input.
+        private bool StandFast(bool held)
+        {
+            if (!OnDeck || Carried || !held && !HelmBoat && !(pressure && pressure.Boat && pressure.Boat.Berthing))
+                return false;
+            var rotation=groundPlatform.rotation;
+            if (!bootsPlanted)
+            {
+                stance=Quaternion.Inverse(previousPlatformRotation)*(transform.position-previousPlatformPosition);
+                bootsPlanted=true;
+            }
+            if (HelmBoat && HelmBoat.transform==groundPlatform.transform)
+                stance=Vector3.Scale(HelmBoat.HelmSeat,groundPlatform.transform.lossyScale);
+            float yaw=transform.eulerAngles.y+Mathf.DeltaAngle(previousPlatformRotation.eulerAngles.y,rotation.eulerAngles.y);
+            previousPlatformPosition=groundPlatform.position;
+            previousPlatformRotation=rotation;
+            transform.SetPositionAndRotation(previousPlatformPosition+rotation*stance,Quaternion.Euler(0,yaw,0));
+            MovementAmount=verticalVelocity=0;
+            movementVelocity=platformDelta=Vector3.zero;
+            lastGroundedTime=simulationTime;
+            lastJumpPressedTime=float.NegativeInfinity;
+            return true;
+        }
+        internal void HoldWheel() => StandFast(false);
+        internal void HoldDockingPose() => StandFast(true);
+        internal void InvalidateBoardingRails()
+        {
+            cachedRailBoat=spareRailBoat=null;
+            boardingRails=spareRails=null;
+        }
         private bool wantsCursorLock;
 #if UNITY_EDITOR
         private bool restoreGameView;
@@ -357,8 +400,11 @@ namespace BelowTheSurface.Player
             if (Replica || ServerControlled || InGuardianAttack || RaftSeat) return;
             simulationTime = Time.time;
             stepSeconds = Time.deltaTime;
-            PrepareMovement();
-            HandleMovement();
+            if (!StandFast(menuOpen))
+            {
+                PrepareMovement();
+                HandleMovement();
+            }
 
             swimAnimation?.SetMovementState(IsSwimming, MovementAmount);
         }
@@ -395,7 +441,7 @@ namespace BelowTheSurface.Player
             float nearest = 1.95f * 1.95f;
             foreach (var rail in boardingRails)
             {
-                if (!rail || !rail.enabled) continue;
+                if (!rail || !rail.enabled || !rail.gameObject.activeInHierarchy) continue;
                 Vector3 local = rail.transform.InverseTransformPoint(transform.position) - rail.center;
                 float length = rail.size.z * .5f;
                 if (Mathf.Abs(local.z) > length + .15f) continue;
@@ -503,6 +549,7 @@ namespace BelowTheSurface.Player
 
         public void SetMenuOpen(bool open)
         {
+            if (open && !menuOpen) bootsPlanted=false;
             menuOpen = open;
             if (ServerControlled || RemoteAvatar) return;
             wantsCursorLock = !open;
@@ -512,14 +559,15 @@ namespace BelowTheSurface.Player
             SetCursorLocked(wantsCursorLock && isActiveAndEnabled && Application.isFocused);
         }
 
-        public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds, bool weights = false)
+        public void StepNetworkInput(Vector2 move, float vertical, float yaw, float lookPitch, bool jump, float seconds, bool weights = false, bool holdingMenu = false)
         {
             if (Climbing || InGuardianAttack || RaftSeat) return;
             stepSeconds = seconds;
             simulationTime += seconds;
-            transform.rotation = Quaternion.Euler(0, yaw, 0);
+            if (!holdingMenu && !menuOpen) transform.rotation = Quaternion.Euler(0, yaw, 0);
             pitch = Mathf.Clamp(lookPitch, pitchLimits.x, pitchLimits.y);
             view.localRotation = Quaternion.Euler(pitch, 0, 0);
+            if (StandFast(menuOpen || holdingMenu)) return;
             PrepareMovement();
             ReadJump(jump, jump || vertical > 0);
             MoveWithInput(Vector2.ClampMagnitude(move, 1), Mathf.Clamp(vertical, -1, 1), weights);
@@ -1068,7 +1116,14 @@ namespace BelowTheSurface.Player
             Vector3 relative = transform.position - previousPlatformPosition;
             Vector3 target = groundPlatform.position + rotationDelta * relative;
             platformDelta = target - transform.position;
-            transform.Rotate(Vector3.up, Mathf.DeltaAngle(0f, rotationDelta.eulerAngles.y), Space.World);
+            transform.Rotate(Vector3.up, Mathf.DeltaAngle(previousPlatformRotation.eulerAngles.y,groundPlatform.rotation.eulerAngles.y), Space.World);
+            // While walking across a fast turning deck, separate the rigid
+            // change of reference frame from the capsule's own collision sweep.
+            if (OnDeck && platformDelta.sqrMagnitude > .09f)
+            {
+                transform.position=target;
+                platformDelta=Vector3.zero;
+            }
             previousPlatformPosition = groundPlatform.position;
             previousPlatformRotation = groundPlatform.rotation;
         }

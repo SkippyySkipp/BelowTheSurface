@@ -16,13 +16,7 @@ Shader "BelowTheSurface/Tidal Garden"
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
-        Pass
-        {
-            HLSLPROGRAM
-            #pragma target 3.5
-            #pragma vertex Vert
-            #pragma fragment Frag
-            #pragma multi_compile_instancing
+        HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../../Shaders/WaterColumn.hlsl"
             #include "../../Shaders/Echo.hlsl"
@@ -149,6 +143,41 @@ Shader "BelowTheSurface/Tidal Garden"
                 }
                 return o;
             }
+            // All cameras see the same swaying fronds, advancing tile edges
+            // and close leaf cutout in colour, normal and depth textures.
+            void GardenCoverage(float2 pixel,float dist)
+            {
+                if (_Colony>.5 && dist<.64)
+                {
+                    float grain=frac(52.982*frac(dot(pixel,float2(.06711,.005837))));
+                    clip(smoothstep(.23,.64,dist)-grain);
+                }
+            }
+            struct GardenDepth
+            {
+                float4 clip : SV_POSITION;
+                float3 world : TEXCOORD0;
+                half3 normal : TEXCOORD1;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+            GardenDepth GardenProjection(Input input)
+            {
+                Varyings surface=Vert(input);
+                GardenDepth o;
+                UNITY_TRANSFER_INSTANCE_ID(input,o);
+                o.clip=surface.clip;
+                o.world=surface.world;
+                o.normal=surface.normal;
+                return o;
+            }
+        ENDHLSL
+        Pass
+        {
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile_instancing
             float4 _PelagicWeather;
             half4 Frag(Varyings i) : SV_Target
             {
@@ -168,7 +197,11 @@ Shader "BelowTheSurface/Tidal Garden"
                 float ledge = _Colony>.5 ? 0 : 1-saturate(i.tint.a);
                 float bedWeight = _Colony>.5 ? deep : max(deep,.94);
                 if (rockShell) ledge=.97;
-                n = normalize(lerp(n,smoothN,max(weight*bedWeight,.84*ledge)));
+                // The bed's shared vertex normals agree across tile edges.
+                // Mixing a different face normal into each triangle before
+                // selecting a projection made the sand split at every diagonal.
+                float sediment = _Colony>.5 ? 0 : (_BTS_RockTint.a>1.5 ? 1 : saturate(i.tint.a));
+                n = normalize(lerp(n,smoothN,max(sediment,max(weight*bedWeight,.84*ledge))));
                 half relief = 0;
                 float t = _Time.y;
                 float2 q = p.xz + p.y*.24;
@@ -186,12 +219,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 half ground = _Colony > .5 ? 1 : saturate(i.tint.a);
                 if (_Colony > .5)
                 {
-                    // Softly clear close-up leaves from the camera without a transparent pass.
-                    if (dist < .64)
-                    {
-                        float grain = frac(52.982 * frac(dot(i.clip.xy,float2(.06711,.005837))));
-                        clip(smoothstep(.23,.64,dist)-grain);
-                    }
+                    GardenCoverage(i.clip.xy,dist);
                     half3 paint = SAMPLE_TEXTURE2D(_Atlas,sampler_Atlas,i.uv).rgb;
                     half3 carved = SAMPLE_TEXTURE2D(_Relief,sampler_Relief,i.uv).xyz * 2 - 1;
                     half3 bitangent = cross(i.normal,i.tangent.xyz) * i.tangent.w;
@@ -280,11 +308,13 @@ Shader "BelowTheSurface/Tidal Garden"
                 {
                     half3 shale = lerp(half3(.045,.035,.105),half3(.055,.15,.16),sun);
                     shale *= .79+.22*sin(p.y*4+mottling)+.16*mottling;
-                    bed = SAMPLE_TEXTURE2D(_Footprint,sampler_Footprint,frac(p.xz/24)).rg;
+                    float2 footprintUV=p.xz/24;
+                    bed = SAMPLE_TEXTURE2D_GRAD(_Footprint,sampler_Footprint,frac(footprintUV),
+                        ddx(footprintUV),ddy(footprintUV)).rg;
                     bed *= ground*(1-_LowDetail*smoothstep(10,21,dist));
                     // Two scales of the same seamless print break up the sediment.
                     float2 flow = float2(.86*q.x+.52*q.y,-.52*q.x+.86*q.y);
-                    float wall = 1-smoothstep(.12,.62,abs(n.y));
+                    float wall = 1-smoothstep(.16,.79,abs(n.y));
                     float2 face = float2(.76*p.x+.85*p.z,p.y+.07*mottling);
                     // Interpolate pigments, never metre coordinates. Blending
                     // two projections' UVs stretches a single stroke across a
@@ -295,10 +325,18 @@ Shader "BelowTheSurface/Tidal Garden"
                     float strata = flow.y*8.7 + sin(flow.x*2.14);
                     if (wall>.001)
                     {
-                        half3 side = SAMPLE_TEXTURE2D(_Brush,sampler_Brush,face*.063).rgb-.5;
-                        float2 pore = face*.224 + .17*side.g + .026*sin(face.yx*1.54);
-                        wash = lerp(wash,side,wall);
-                        brush = lerp(brush,SAMPLE_TEXTURE2D(_Brush,sampler_Brush,pore).rgb-.5,wall);
+                        // Project independently onto the two vertical planes.
+                        // A single diagonal projection collapsed to a stripe
+                        // on banks parallel to its axis.
+                        float2 u=float2(p.x,face.y),v=float2(-p.z,face.y);
+                        half3 alongX=SAMPLE_TEXTURE2D(_Brush,sampler_Brush,u*.063).rgb-.5;
+                        half3 alongZ=SAMPLE_TEXTURE2D(_Brush,sampler_Brush,v*.063).rgb-.5;
+                        float2 px=u*.224+.17*alongX.g+.026*sin(u.yx*1.54);
+                        float2 pz=v*.224+.17*alongZ.g+.026*sin(v.yx*1.54);
+                        float blend=n.x*n.x/max(.001,dot(n.xz,n.xz));
+                        wash=lerp(wash,lerp(alongX,alongZ,blend),wall);
+                        brush=lerp(brush,lerp(SAMPLE_TEXTURE2D(_Brush,sampler_Brush,px).rgb,
+                            SAMPLE_TEXTURE2D(_Brush,sampler_Brush,pz).rgb,blend)-.5,wall);
                     }
                     strata += mottling + 4*wash.g;
                     float band = face.y*8.7+sin(face.x*2.14)+mottling+4*wash.g;
@@ -530,6 +568,51 @@ Shader "BelowTheSurface/Tidal Garden"
                 half bloom=_BTS_Eddy.z*saturate((1-distance(p,_BTS_Tide.xyz)*_BTS_Tide.w)*4);
                 lit+=half3(.04,.52,.43)*bloom*(.12+.44*saturate(_Sway+_Colony))*(.85+.15*sin(t*1.7+q.x)*cos(q.y*3));
                 return half4(lerp(fog,lit,visibility)+ShelfEcho(p,n,eye),1);
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthOnly"
+            Tags { "LightMode"="DepthOnly" }
+            ZWrite On ColorMask R
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex GardenProjection
+            #pragma fragment BedDepth
+            #pragma multi_compile_instancing
+            half BedDepth(GardenDepth i) : SV_Target
+            {
+                GardenCoverage(i.clip.xy,distance(i.world,_WorldSpaceCameraPos));
+                return i.clip.z;
+            }
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "DepthNormals"
+            Tags { "LightMode"="DepthNormals" }
+            ZWrite On
+            HLSLPROGRAM
+            #pragma target 3.5
+            #pragma vertex GardenProjection
+            #pragma fragment BedNormals
+            #pragma multi_compile_instancing
+            #pragma multi_compile_fragment _ _GBUFFER_NORMALS_OCT
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/RenderingLayers.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/PackNormalsTexture.hlsl"
+            void BedNormals(GardenDepth i,out half4 normal:SV_Target0
+                #ifdef _WRITE_RENDERING_LAYERS
+                ,out uint layers:SV_Target1
+                #endif
+            )
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                GardenCoverage(i.clip.xy,distance(i.world,_WorldSpaceCameraPos));
+                normal=half4(PackNormalWSToTexture(normalize(i.normal)),0);
+                #ifdef _WRITE_RENDERING_LAYERS
+                layers=EncodeMeshRenderingLayer();
+                #endif
             }
             ENDHLSL
         }

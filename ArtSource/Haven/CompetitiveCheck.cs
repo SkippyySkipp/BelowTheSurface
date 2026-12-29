@@ -223,11 +223,15 @@ public partial class HousingCheck
         Check(b.dock==0 && b.shipDock==0 && motor.Aboard && cards[7].shipDock==7,"player sails only own boat");
         Refresh();
         bool Hidden(int id)=>((Transform)Get(art[id],"root")).GetComponentsInChildren<Renderer>().All(x=>x.forceRenderingOff);
-        Check(cards.Keys.All(Hidden) && BelowTheSurface.Ocean.OceanRenderer.Active.PierRow==Vector4.zero,
-            "all six lodges, channel props and bridges disappear for the sailor");
+        Check(!cards.Keys.Any(Hidden) && BelowTheSurface.Ocean.OceanRenderer.Active.PierRow!=Vector4.zero,
+            "nearby captain still sees the six lodges and bridge alignment");
         Check(Bridges()==5 && ((Transform)Get(art[7],"root")).GetComponentInChildren<Collider>(),
             "guest bridge and house collision still live while host sails");
-        Act(0,1);
+        Call(session,"UpdateWinch");
+        Call(session,"PilotCommand",1,peer,new CoopInput{slot=4});
+        var pilotCrew=Get(session,"primary");
+        for(int step=0;step<360 && (float)Get(pilotCrew,"approachDuration")>0;step++)
+            Call(session,"DockingStep",pilotCrew,1f/60);
         Refresh();
         Check(!cards.Keys.Any(Hidden) && BelowTheSurface.Ocean.OceanRenderer.Active.PierRow!=Vector4.zero,"six houses and bridges visible on return");
         Check(b.dock==1 && b.shipDock==1 && b.coast==origin,"return to same competitive pier");

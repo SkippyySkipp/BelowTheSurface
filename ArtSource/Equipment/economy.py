@@ -1,6 +1,7 @@
 """Recalculate the expedition balance worksheet. Python 3.10+ and PyYAML."""
 from pathlib import Path
 import math
+import json
 import re
 from ctypes import c_float
 import yaml
@@ -31,6 +32,8 @@ starter_pack = int(number(scene, "startingFishCapacity"))
 starter_air = number(scene, "maximumOxygen")
 cooldown = number(scene, "catchInterval")
 hull = int(number("Prefabs/Boats/Tidefin.prefab", "crownfinPrice"))
+ships = json.loads((root/"Resources/Fleet/Flotilla.json").read_text(encoding="utf-8-sig"))["ships"]
+hull_prices = [0, 0, hull] + [v["price"] for v in ships]
 xp_step = int(re.search(r"const int XpPerLevel = (\d+)", (root/"Runtime/Inventory/FishingProfile.cs").read_text(encoding="utf-8-sig"))[1])
 
 # Scenario assumptions, in seconds and metres. Change these for sensitivity tests.
@@ -113,8 +116,20 @@ def cache_gold(band):
         if area["title"] not in site["biomes"] or site["minimumDepth"] > depth(band):
             continue
         loot = site["loot"]
-        expected = sum(i["weight"]*round(i["saleMultiplier"]*area["catchValue"]) for i in loot)
-        total += site["weight"]*expected/sum(i["weight"] for i in loot)
+        # The grade and loot use the same roll. Integrate their joint intervals.
+        # The first variation of these two ruins is a court with its own rules.
+        court = 1/len(site["variations"]) if site["id"] in ("portico", "sanctum") else 0
+        norm = sum(i["weight"] for i in loot)
+        expected = lower = 0
+        for item in loot:
+            upper = lower + item["weight"]/norm
+            rate = item["saleMultiplier"]
+            expected += court*(upper-lower)*round(rate*area["catchValue"])
+            for a,b,multiple in ((0,.90,1),(.90,.98,2),(.98,1,4)):
+                share = max(0, min(upper,b)-max(lower,a))
+                expected += (1-court)*share*round(max(.7,rate)*multiple*area["catchValue"])
+            lower = upper
+        total += site["weight"]*expected
         weight += site["weight"]
     return total/weight if weight else 0
 
@@ -122,7 +137,7 @@ def cache_gold(band):
 def rate(band, suit, gear, kind):
     if kind in (SONAR, CLAW):
         # Search time falls with scan radius. No first-survey bonus or repeated sites.
-        seconds = cache_search/(1+gear[SONAR]/45)+2*max(0,cache_offset-gear[CLAW])/(swim*(1+gear[FINS]))+3
+        seconds = (cache_search/.75)/(1+gear[SONAR]/45)+2*max(0,cache_offset-gear[CLAW])/(swim*(1+gear[FINS]))+3
         return 60*cache_gold(band)/seconds
     count, seconds, proceeds = dive(band,suit,gear)
     if kind == HOLD:
@@ -150,10 +165,10 @@ def route(search=sweep_search):
                     cash -= cost
                     outlay += cost
                     buys += 1
-            if boat < target["requiredBoatTier"] and cash >= hull:
-                cash -= hull
-                outlay += hull
-                boat = 2
+            while boat < target["requiredBoatTier"] and cash >= hull_prices[boat+1]:
+                boat += 1
+                cash -= hull_prices[boat]
+                outlay += hull_prices[boat]
             if cash >= target["price"] and boat >= target["requiredBoatTier"] and level>=target["requiredLevel"]:
                 cash -= target["price"]
                 break
@@ -182,15 +197,17 @@ if __name__ == '__main__':
     line("## Trip averages and suit milestones")
     line()
     line("The sample route buys available pack, oxygen, fins, net and propulsion upgrades before the next suit. "
-         "The first Crownfin requirement adds the whole hull price to that stage. Carry forward spare gold and XP. "
+         "Buy the required hulls in order. Carry forward spare gold and XP. Timings exclude relic hunts, sailing and optional quests. "
          "One expedition is a dive from the deck through sale. Equipment intervals exclude suits and the hull.")
     line()
     line("| Suit | Fishing ground | Gold per dive | Min per dive | Gold/min | Gear buys | Min per buy | Gear + hull | Next suit | Dives to suit | Min to suit |")
     line("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     stages = route()
     for s,(trips,amount,seconds,buys,outlay) in enumerate(stages,1):
-        line(f"| {s} | {bands[zone_for(s)]['title']} | {amount/trips:,.0f} | {seconds/60/trips:.2f} | {amount*60/seconds:,.0f} | "
-             f"{buys} | {seconds/60/buys:.2f} | {outlay:,} | {suits[s]['price']:,} | {trips} | {seconds/60:.1f} |")
+        stats = f"{amount/trips:,.0f} | {seconds/60/trips:.2f} | {amount*60/seconds:,.0f}" if trips else "— | — | —"
+        cadence = f"{seconds/60/buys:.2f}" if buys else "—"
+        line(f"| {s} | {bands[zone_for(s)]['title']} | {stats} | "
+             f"{buys} | {cadence} | {outlay:,} | {suits[s]['price']:,} | {trips} | {seconds/60:.1f} |")
     trips,amount,seconds,buys,outlay=map(sum,zip(*stages))
     line()
     line(f"Across {trips} dives the route averages **{amount/trips:,.0f} gold per dive**, **{seconds/trips/60:.2f} minutes per dive** "
@@ -289,7 +306,7 @@ if __name__ == '__main__':
          "Ignore acceleration, grace time, obstructions and pressure slowdown.")
     line(f"- Assume {sweep_search} s per aimed sweep and a {extra_fish_chance:.0%} conditional chance per additional fish inside the net radius. "
          "In darkness, assume longer beams save up to a quarter of search time. Fog, water clarity and terrain can reduce the benefit.")
-    line(f"- For cache runs assume {cache_search} s search divided by (1 + scan radius / 45), a {cache_offset} m approach each way minus claw reach, "
+    line(f"- For cache runs assume {cache_search} s base search divided by 0.75 for lower density and by (1 + scan radius / 45), a {cache_offset} m approach each way minus claw reach, "
          "and 3 s interaction. Weight eligible structures and loot by Atlas.asset. For storage amortize a "
          f"{market_time} s market stop across a full Crownfin hold. Selling directly after every dive removes this benefit.")
     line("- Suit 8 improves air efficiency on the way to the Dark Lands and unlocks the last tools and mastery. "

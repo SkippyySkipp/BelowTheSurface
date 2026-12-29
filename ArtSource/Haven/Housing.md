@@ -70,6 +70,12 @@ Review the produced House2, House3 and House4 PNGs in the copy's root. The previ
 
 ## Unity review
 
+Run `HousingCheck.Run -settleEditor -rafters -snowCrew` in the disposable project with all the `*CrewCheck.cs` fixtures. The **RaftersAndSnow** check captures each entry and pendant row, both upstairs gallery views and the Estate exterior. It checks that a gull approaching the eaves from either side clears the roof even when the house is rotated. The snow sequence covers water contact, submerged and dry objects, trails, recovery, the underwater sky transition, a turned hull and reversing. Both checks can also run separately.
+
+The ceiling hangers in `residences.py` stop against the soffit, 368 mm below the upper walking surface. Their brass mounts lap into the backing timber. The export checks the trim vertices above both rows of pendants. To review a rebuild without changing the live project, set `BTS_VAULT_OUT` to a separate directory for the FBXs and plans and `BTS_HAVEN_SOURCE` to a separate directory for `Residences.blend`. Compare the exported plan files with the originals before replacing the three FBXs. Keep the Unity metadata files in place.
+
+Inspect `House4PierBelow.png`, `House4PierSeat.png` and `House4ShoreBelow.png` for gaps under the steps, breaks in the bracing and silhouettes showing through rocks. `PierFootings` builds one bank per landing from its width, rear wall and local seabed samples. Its stones and seaweed share the reef material and leave the existing collision and swim surfaces intact. Keep the Garden shader’s leaf cutout and vertex motion shared across its colour, depth and normal passes so underwater light stops at the same surface in each view.
+
 [Curved seating](Review/House1Sofa.png) · [Compass inlay](Review/House1Compass.png) · [Equipment rack](Review/House2Rack.png) · [Pavilion upgrade](Review/House2Plans.png) · [Manor upgrade](Review/House3Plans.png) · [Estate upgrade](Review/House4Plans.png)
 
 | Exterior | Approach | Atrium | Main tank | Bedroom | Captain’s office | Station | Purchase screen | Walkthrough |

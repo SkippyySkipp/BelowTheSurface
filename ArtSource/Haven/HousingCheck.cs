@@ -210,6 +210,7 @@ public partial class HousingCheck:MonoBehaviour
         {
             p.GuideRequest(FishingProfile.Lesson.Skip);
             Move(new Vector3(0,.19f,-17.51f));Act(1);
+            Call(session,"PilotCommand",1,peer,new CoopInput{slot=2});
             Market();
             Check(b.dock==0 && motor.Aboard && p.Near(FishingProfile.Station.Market) && p.Focus==FishingProfile.Station.Market,"sail to boat market");
             MarketQuotes();
@@ -319,7 +320,14 @@ public partial class HousingCheck:MonoBehaviour
             hud.Show(false);
             Check(((VisualElement)Get(hud,"view")).Q<Button>("keep-all").style.display.value==DisplayStyle.None,"bulk actions hidden from journal");
             hud.Close();
-            Act(0,1);
+            motor.SetNetworkState(false,true,0);
+            motor.AcceptReplicaPose(p.Boat.transform.TransformPoint(p.Boat.HelmSeat),Vector3.zero,0,aboard);
+            Call(session,"PilotCommand",1,peer,new CoopInput{slot=0});
+            Call(session,"UpdateWinch");
+            Call(session,"PilotCommand",1,peer,new CoopInput{slot=4});
+            var crew=Get(session,"primary");
+            for(int i=0;i<360 && (float)Get(crew,"approachDuration")>0;i++)
+                Call(session,"DockingStep",crew,1f/60);
             Check(b.dock==1,"return with collection");
             Move(new Vector3(0,.19f,-4.38f));
             Call(session,"DisplayHarbor");
@@ -477,11 +485,13 @@ public partial class HousingCheck:MonoBehaviour
                 yield break;
             }
             Check(book.Tier==1 && book.capacity==6 && p.AtHarbor,"starter lodge");
-            var mode=Environment.GetCommandLineArgs().FirstOrDefault(x=>x is "-mooringCrew" or "-shelterCrew");
+            var mode=Environment.GetCommandLineArgs().FirstOrDefault(x=>x is "-mooringCrew" or "-shelterCrew" or "-rafters" or "-snowCrew");
             if(mode!=null)
             {
                 if(mode=="-mooringCrew")VerifyMooringCrew();
                 if(mode=="-shelterCrew")VerifyShelterCrew();
+                if(mode=="-rafters")VerifyRafters();
+                if(Environment.GetCommandLineArgs().Contains("-snowCrew"))VerifySnow();
                 Debug.Log(mode+" "+(failures==0?"PASS":"FAIL")+" issues "+failures);
                 EditorApplication.Exit(failures>0?1:0);
                 yield break;
@@ -502,16 +512,17 @@ public partial class HousingCheck:MonoBehaviour
             EditorApplication.Exit(failures>0?1:0);
             yield break;
         }
-        if(Environment.GetCommandLineArgs().Contains("-menus"))
+        if(Environment.GetCommandLineArgs().Contains("-menus") || Environment.GetCommandLineArgs().Contains("-compass"))
         {
-            var sequence=Menus();
+            bool compass = Environment.GetCommandLineArgs().Contains("-compass");
+            var sequence=compass ? CompassRun() : Menus();
             while(true)
             {
                 try{if(!sequence.MoveNext())break;}
                 catch(Exception ex){Fail(ex);yield break;}
                 yield return sequence.Current;
             }
-            Debug.Log("MENUS "+(failures==0?"PASS":"FAIL")+" issues "+failures);
+            Debug.Log((compass ? "COMPASS " : "MENUS ")+(failures==0?"PASS":"FAIL")+" issues "+failures);
             EditorApplication.Exit(failures>0?1:0);
             yield break;
         }

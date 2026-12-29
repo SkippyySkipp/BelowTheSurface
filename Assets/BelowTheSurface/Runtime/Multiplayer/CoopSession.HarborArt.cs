@@ -11,9 +11,8 @@ namespace BelowTheSurface.Multiplayer
         sealed class Island
         {
             public Transform root,landing,props,ship,wharf,museum;
-            public Transform gangway,boardingHull;
+            public Transform gangway;
             public float gangwayDepth;
-            public int boardingFinish;
             public int lastInlay;
             public readonly Transform[] glassRim=new Transform[3];
             public Vector2 pierSize;
@@ -45,7 +44,17 @@ namespace BelowTheSurface.Multiplayer
         readonly Dictionary<int,(Vector3 point,GameObject root)> stationsArt=new();
         readonly List<int> expiredArt=new();
         Material glass;
-        bool ViewingHarbor=>!server && OwnBerth is {dock: >0};
+        bool ViewingHarbor
+        {
+            get
+            {
+                if(server || local==null || OwnBerth==null)return false;
+                if(OwnBerth.dock>0)return true;
+                foreach(var port in berths.Values)
+                    if(port.planted && (local.Body.position-port.coast).sqrMagnitude<285*285)return true;
+                return false;
+            }
+        }
 
         // Solo and replica clients can suspend the entire plot. A hosting diver
         // must keep the authoritative floors active while a guest is ashore.
@@ -151,7 +160,6 @@ namespace BelowTheSurface.Multiplayer
                 }
                 livery.SetColor("_Brightwork",new Color(.99f,.69f,.31f));
                 livery.SetFloat("_Power",1);
-                livery.SetVector("_Dynamo",new Vector4(-100,0,0,0));
                 // The modular pier uses its own pivot, outside the lodge's eave shadow.
                 if(pier)livery.SetFloat("_Offshore",4);
                 else if(offshore || name=="Outcrop")
@@ -662,7 +670,9 @@ namespace BelowTheSurface.Multiplayer
         static readonly int RoomFoot=Shader.PropertyToID("_BTS_LockerFoot");
         void HarborArt()
         {
-            float time=OceanRenderer.Active.WaveTime;
+            var sea=OceanRenderer.Active;
+            float time=sea.WaveTime;
+            sea.ClearLodges();
             bool visible=ViewingHarbor;
             if(moonTank!=null)UpdateMoonTank(visible);
             if(!server)
@@ -685,13 +695,15 @@ namespace BelowTheSurface.Multiplayer
                 {
                     vessel.HarborPaint(b.book.paint,b.keelDesign);
                     SetProw(vessel,b.book.Owns(5));
+                    SetWayfinder(vessel,b.wayfinder);
                 }
                 if(b.planted)
                 {
+                    sea.RegisterLodge(b);
                     BuildHome(b);
                     if(visible && homesArt.TryGetValue(b.id,out var home))ShowHomeMarkers(b,home);
                     var a=homesArt[b.id];
-                    FitBoardingHull(a,b);
+                    SetGangway(a,b);
                     if(visible && !Race && b.id==OwnBerth.dock && b.book.loft?.regatta is >0 and <=27 &&
                        (local.Body.position-b.coast).sqrMagnitude<60*60)
                     {

@@ -45,6 +45,7 @@ Shader "BelowTheSurface/StylizedOcean"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "MarineAir.hlsl"
+            #include "WaterColumn.hlsl"
 
             TEXTURE2D(_RippleSlopes);
             SAMPLER(sampler_RippleSlopes);
@@ -74,39 +75,48 @@ Shader "BelowTheSurface/StylizedOcean"
             }
             float3 _BTS_MoonDirection;
             TEXTURE2D(_IceCrossings);
+            TEXTURE2D(_SnowContacts);
+            SAMPLER(sampler_SnowContacts);
+            float4 _IcePoses[6], _IceLatest[6], _SnowArea;
+
+            float crossing(float2 p, float ragged, float clock, int row)
+            {
+                int cell=(int)floor(p.y*_IceTiming.x);
+                float4 mark=LOAD_TEXTURE2D(_IceCrossings,int2(cell & (int)_IceTiming.y,row));
+                float age=(clock-mark.w)*_IceTiming.z;
+                if(mark.y<=0 || mark.z!=cell || age<0 || age>=1)return 0;
+                // The margins crust first, then smaller islands meet across the middle.
+                float healed=smoothstep(.09,1,age);
+                float width=(mark.y+.92)*(1-.83*healed);
+                float iceEdge=width-abs(p.x-mark.x)+ragged*(1+healed);
+                return smoothstep(-.38,.31,iceEdge)*(1-healed*healed);
+            }
 
             float brokenIce(float2 p, float ragged, float clock, int last)
             {
                 float openWater=0;
-                int cell=(int)floor(p.y*_IceTiming.x);
-                int column=cell & (int)_IceTiming.y;
                 [loop] for(int lane=0;lane<=last;lane++)
                 {
                     float4 hull=_IceHulls[lane];
-                    if(hull.y<=0 || p.y>hull.w+.44)continue;
+                    if(hull.y<=0)continue;
+                    float4 pose=_IcePoses[lane];
+                    float2 relative=p-pose.xy;
+                    float along=dot(relative,pose.zw)+pose.y;
+                    float across=relative.x*pose.w-relative.y*pose.z;
                     // The bow splits the ice at the waterline. An anchored
                     // boat displaces just its own outline, never a full lane.
-                    float bowDistance=hull.w-p.y;
-                    float sternDistance=p.y-hull.z;
+                    float bowDistance=hull.w-along;
+                    float sternDistance=along-hull.z;
                     float taper=saturate(bowDistance/max(.1,(hull.w-hull.z)*.39));
                     float extent=(hull.y+.92)*sqrt(taper*(2-taper));
-                    float side=extent-abs(p.x-hull.x);
+                    float side=extent-abs(across);
                     float margin=min(side,min(bowDistance+.04,sternDistance+.54));
                     float cut=smoothstep(-.38,.31,margin+ragged);
                     openWater=max(openWater,cut);
 
-                    if(sternDistance>.5 || sternDistance< -_IceTiming.w)continue;
-                    float4 mark=LOAD_TEXTURE2D(_IceCrossings,int2(column,lane));
-                    if(mark.y<=0 || mark.z!=cell)continue;
-                    float age=(clock-mark.w)*_IceTiming.z;
-                    if(age<0 || age>=1)continue;
-                    // The margins crust first, then smaller islands meet
-                    // across the middle. Water remains clear by the stern.
-                    float healed=smoothstep(.09,1,age);
-                    float width=(mark.y+.92)*(1-.83*healed);
-                    float iceEdge=width-abs(p.x-mark.x)+ragged*(1+healed);
-                    float opening=smoothstep(-.38,.31,iceEdge)*(1-healed*healed);
-                    openWater=max(openWater,opening);
+                    float2 ages=(clock-_IceLatest[lane].xy)*_IceTiming.z;
+                    if(ages.x<1)openWater=max(openWater,crossing(p,ragged,clock,lane));
+                    if(ages.y<1)openWater=max(openWater,crossing(p.yx,ragged,clock,lane+6));
                 }
                 return openWater;
             }
@@ -131,7 +141,6 @@ Shader "BelowTheSurface/StylizedOcean"
             SAMPLER(sampler_BTS_Banks);
             float _BTS_Underwater;
             float _BTS_ViewerDepth;
-            half4 _BTS_WaterTint;
             float4 _DiveSun;
             float _BTS_DiveLight;
             float4x4 _CockpitWorldToLocal;
@@ -302,7 +311,7 @@ Shader "BelowTheSurface/StylizedOcean"
                         clip(abs(hull.x)-beam+.036);
                     }
                 }
-                else if (hull.w > .5 && abs(hull.x)<.94 && hull.z > -2.68 && hull.z < 2.78 && hull.y > -.42 && hull.y < 2.8)
+                else if (hull.w > .5 && abs(hull.x)<.94*max(1,shape.w) && hull.z > -2.68 && hull.z < 2.78 && hull.y > -.42 && hull.y < 2.8)
                 {
                     // Both skiffs use the stations in ArtSource/Tidefin/build.py.
                     // Undo the raked stem/transom, then fit the beam and raised
@@ -326,7 +335,7 @@ Shader "BelowTheSurface/StylizedOcean"
                         +.106*saturate((hull.y+.089-.34*sheer)/(.213+.21*sheer))
                         +.054*saturate((hull.y-.124-.55*sheer)/(.161+.225*sheer));
                     float inset=.032+(bow?.018*saturate((s-2.47)/.3):0);
-                    clip(abs(hull.x)+inset-(.04+(beam-.04)*spread));
+                    clip(abs(hull.x)+inset-(.04+(beam-.04)*max(1,shape.w)*spread));
                 }
             }
 
@@ -372,6 +381,17 @@ Shader "BelowTheSurface/StylizedOcean"
                 [branch] if(_BTS_Lead.z>0 && distance(xz,_BTS_Lead.xy)<19)iceLip=iceDistance(xz);
                 half plate=1-smoothstep(-.055,.055,iceLip);
                 half rime=exp2(-abs(iceLip)*1.87);
+                half2 contacts=0;
+                [branch] if (_SnowArea.w>0 && _PelagicWeather.x>.001)
+                {
+                    float2 uv=(xz-_SnowArea.xy+.036*chop.xy)*_SnowArea.z;
+                    float2 edge=min(uv,1-uv);
+                    if(min(edge.x,edge.y)>0)
+                        contacts=SAMPLE_TEXTURE2D_LOD(_SnowContacts,sampler_SnowContacts,uv,0).rg*
+                            smoothstep(0,.065,min(edge.x,edge.y));
+                    // Feather torn snow with the same moving grain as the sea.
+                    contacts.r=smoothstep(.09,.86,contacts.r+.06*(fine.b-.5)+.09*(chop.b-.5));
+                }
                 half4 streak = 0;
                 [branch] if (_BTS_Passage.x > .5)
                 {
@@ -414,6 +434,17 @@ Shader "BelowTheSurface/StylizedOcean"
                     half3 underside = lerp(_DeepColor.rgb * _BTS_DiveLight, sky, 0.15h + 0.85h * skyWindow);
                     underside = lerp(underside, _BTS_WaterTint.rgb * _BTS_DiveLight * (.32 + .54*skyWindow), .47*_BTS_WaterTint.a);
                     underside = lerp(underside,streak.rgb,.75*streak.a);
+                    [branch] if (_PelagicWeather.x>.001)
+                    {
+                        half winterGrain=.42*broad.b+.31*chop.b+.27*fine.b;
+                        half hole=max(contacts.x,brokenIce(xz,.34*(.5-winterGrain),_OceanTime,(int)_TwoVessels));
+                        float2 cells=floe(xz*.21+.057*sin(xz.yx*1.7)+.06*winterGrain);
+                        half split=smoothstep(.02,.066,cells.x+.035*(winterGrain-.45));
+                        half snow=_PelagicWeather.x*(1-hole)*lerp(split,.91,smoothstep(65,159,eyeDistance));
+                        if(_BTS_Lead.z>0)snow*=smoothstep(_BTS_Lead.z-.32,_BTS_Lead.z+2.7,length(xz-_BTS_Lead.xy));
+                        underside=lerp(underside,half3(.09,.26,.39)*(.52+.37*winterGrain+.26*cells.y)*_BTS_DiveLight,snow);
+                        underside+=contacts.y*half3(.11,.19,.22)*_BTS_DiveLight*_PelagicWeather.x;
+                    }
                     [branch] if(iceLip<3)
                     {
                         float2 cell=floe(xz*.37+.063*broad.xy);
@@ -423,10 +454,23 @@ Shader "BelowTheSurface/StylizedOcean"
                         underside=lerp(underside,blue*(.33+.67*_BTS_DiveLight)+half3(.19,.49,.56)*fissure,plate);
                         underside+=rime*half3(.18,.45,.51)*(.48+.52*chop.b);
                     }
-                    underside = lerp(unity_FogColor.rgb, underside, transmission);
-                    // Fade distant surface fragments into the underwater light gradient.
-                    half visibility = 0.96h * exp2(-eyeDistance * 0.042);
-                    return half4(underside, visibility);
+                    // Attenuate the refracted light rather than the surface's
+                    // coverage. Reducing alpha here exposed dry scenery through
+                    // distant wave crests, particularly below the ice.
+                    [branch] if(eyeDistance<16)
+                    {
+                        // The first metre above the wave occludes skylight at
+                        // contact. Continue the shadow of posts and the pier
+                        // across the underside without showing dry geometry.
+                        float2 uv=input.screenPos.xy/max(input.screenPos.w,.0001);
+                        float hitZ=LinearEyeDepth(SampleSceneDepth(uv),_ZBufferParams);
+                        float gap=max(0,hitZ-input.viewDepth)*eyeDistance/max(.001,input.viewDepth);
+                        half shade=(1-smoothstep(.06,1.84,gap))*(1-smoothstep(8,16,eyeDistance));
+                        underside*=lerp(half3(1,1,1),half3(.33,.42,.49),shade);
+                    }
+                    transmission*=WaterTransmission(eyeDistance);
+                    underside = lerp(WaterScatter(viewDir), underside, transmission);
+                    return half4(underside,1);
                 }
 
                 float2 screenUV = input.screenPos.xy / max(input.screenPos.w, 0.0001);
@@ -568,7 +612,7 @@ Shader "BelowTheSurface/StylizedOcean"
                     float scuff=exp2(-chip.x*33)*(1-smoothstep(17,68,eyeDistance));
                     float shelf=smoothstep(.02,.066,fissure);
                     float ragged=.44*(.5-grain)+.34*(.24-saturate(fracture.x))+.12*(.25-saturate(chip.x));
-                    float edge=1-brokenIce(xz,ragged,_OceanTime,(int)_TwoVessels);
+                    float edge=1-max(contacts.x,brokenIce(xz,ragged,_OceanTime,(int)_TwoVessels));
                     frost=_PelagicWeather.x*edge*lerp(shelf,.91,smoothstep(65,159,eyeDistance));
                     float crystal=saturate(.31+.39*grain+.24*fracture.y+.21*scuff+.28*exp2(-fissure*15));
                     float3 ice=lerp(float3(.125,.36,.47),float3(.93,1,1.07),crystal);
@@ -576,6 +620,7 @@ Shader "BelowTheSurface/StylizedOcean"
                     // Displace slush from the entire thick plate, including its openings.
                     if(_BTS_Lead.z>0)frost*=smoothstep(_BTS_Lead.z-.32,_BTS_Lead.z+2.7,length(xz-_BTS_Lead.xy)+.87*sin(xz.x*1.44+xz.y*.37)+.74*sin(xz.y*1.51));
                     color=lerp(color,ice,frost);
+                    color=lerp(color,_FoamColor.rgb*sqrt(illumination),.67*contacts.y*_PelagicWeather.x);
                 }
                 [branch] if (iceLip<2)
                 {

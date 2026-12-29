@@ -197,25 +197,29 @@ namespace BelowTheSurface.Ocean
                 fish.returning = true;
             }
         }
-        internal Vector3 ScatterFood(Transform eye, float speed)
+        internal Vector3 ScatterFood(Transform eye, float speed, int tier = 0)
         {
             if (Replica) return eye.position;
             var point = eye.position + eye.forward * 1.9f;
             point.y = Mathf.Min(point.y, WaterHeightSampler.Sample(point).height - .9f);
             FoodScattered?.Invoke(point);
+            float radius = feedingRadius * ItemDefinition.FeedRadius(tier);
+            float until = Time.time + feedingSeconds * ItemDefinition.FeedDuration(tier);
             reefSerial=reefSerial==int.MaxValue?1:reefSerial+1;
             foreach (var fish in school)
             {
                 if (!fish.body.gameObject.activeSelf || fish.returnAt > 0 ||
-                    (fish.body.position - point).sqrMagnitude > feedingRadius * feedingRadius) continue;
+                    (fish.body.position - point).sqrMagnitude > radius * radius) continue;
                 fish.food = point;
                 fish.foodSpeed = speed;
-                fish.feedingUntil = Time.time + feedingSeconds;
+                // A fresh throw replaces the target and timer, including when another diver fed the fish.
+                fish.feedingUntil = until;
                 fish.returning = true;
                 if(fish.zone==zones[0] && !fish.prize && !fish.escort && fish.tideSlot==0 && !fish.falseBait)
                 {
                     fish.reefMeal=reefSerial;
-                    fish.reefUntil=reefEnd=fish.feedingUntil;
+                    // Keep the timed reef challenge identical for every bait.
+                    fish.reefUntil=reefEnd=Time.time + feedingSeconds;
                 }
             }
             return point;
@@ -412,15 +416,30 @@ namespace BelowTheSurface.Ocean
             bool snowing = OceanRenderer.Snowing;
             if (snowing || snowyLastFrame)
             {
+                var sea=OceanRenderer.Active;
                 foreach (var fish in school)
                 {
                     if (!fish.body || snowing && !fish.body.gameObject.activeInHierarchy) continue;
                     ReefIce.Display(fish.body,ref fish.ice,snowing);
+                    if (snowing) SnowFish(sea,fish.body,fish.length);
                 }
+                if (snowing)
+                    foreach (var drop in drops)
+                    {
+                        if (!drop.body || !drop.body.gameObject.activeInHierarchy) continue;
+                        if (drop.stack.Item.IsFish) SnowFish(sea,drop.body,Replica?drop.displayLength:DropLength(drop.stack));
+                        else sea.TouchSnow(drop.body,drop.body.position,.22f,.14f);
+                    }
             }
             snowyLastFrame = snowing;
             Shader.SetGlobalColor("_StormVeins",OceanRenderer.Gale && OceanRenderer.Active ?
                 OceanRenderer.Active.FrontColor : Color.clear);
+        }
+
+        static void SnowFish(OceanRenderer sea,Transform body,float length)
+        {
+            float half=Mathf.Clamp(length*.21f,.08f,.88f);
+            sea.TouchSnow(body,body.position,Mathf.Clamp(length*.39f+.12f,.21f,1.42f),half);
         }
 
         // The fish share palette materials with deck equipment. Only replace them
@@ -912,7 +931,7 @@ namespace BelowTheSurface.Ocean
             public int id;
             public bool swimming;
             internal System.Action<PlayerInventory> tagged;
-            public float age;
+            public float age,displayLength;
             public Vector3 course;
         }
         private readonly List<LooseDrop> drops = new();
@@ -975,7 +994,7 @@ namespace BelowTheSurface.Ocean
                 {
                     var body = CreateCaughtDrop(kind, pose.length, pose.appearance);
                     body.SetParent(transform, true);
-                    drop = new LooseDrop {body=body, id=pose.id, stack=new InventorySlot(kind, 1, System.Array.Empty<FishCatch>()),
+                    drop = new LooseDrop {body=body, id=pose.id, displayLength=pose.length, stack=new InventorySlot(kind, 1, System.Array.Empty<FishCatch>()),
                         swimming=pose.swimming && kind.IsFish, tail=body.GetChild(0).Find("Tail")};
                     mirroredDrops.Add(pose.id, drop);
                 }

@@ -411,8 +411,18 @@ public class HarborCheck:MonoBehaviour
                 UnityEngine.InputSystem.Key.E,UnityEngine.InputSystem.Key.J,
                 rig.DeparturePier,rig.BoardingPoint,rig.DepartureAction);
         }
-        void KeyAt(float seconds,bool down=false,bool up=false,bool cancel=false)=>
-            Call(session,"HarborGesture",down,!up,up,cancel,seconds);
+        void DockByHelm()
+        {
+            motor.SetNetworkState(false,true,0);
+            motor.AcceptReplicaPose(p.Boat.transform.TransformPoint(p.Boat.HelmSeat),Vector3.zero,0,p.Boat.GetComponent<Rigidbody>());
+            if(p.Boat.Driver==0)Call(session,"PilotCommand",1,peer,new CoopInput{slot=0});
+            Call(session,"UpdateWinch");
+            Call(session,"PilotCommand",1,peer,new CoopInput{slot=4});
+            var sailing=Get(session,"primary");
+            for(int frame=0;frame<360 && (float)Get(sailing,"approachDuration")>0;frame++)Call(session,"DockingStep",sailing,1f/60);
+            Sync();
+            Check(p.AtHarbor && home.shipDock==1 && p.Boat.Driver==0,"docking hands the ship back to the pier");
+        }
         bool LogVisible()=>(bool)Get(session,"ledgerOpen");
         void Coast(string label)
         {
@@ -462,66 +472,35 @@ public class HarborCheck:MonoBehaviour
         Walk();
         Guide();
         Check((string)Get(tutor,"title")=="Set Sail" && ((string)Get(tutor,"copy")).Contains("[E]") &&
-            ((string)Get(tutor,"copy")).Contains("hold [K]") && ((string)Get(tutor,"copy")).Contains("Go to House"),"tutorial explains both return routes");
+            ((string)Get(tutor,"copy")).Contains("[WASD]") && ((string)Get(tutor,"copy")).Contains("[R]"),"tutorial explains steering and docking");
         rig.SetSail();
         Guide();
         Check(!(bool)Get(tutor,"atPierLesson") && rig.DeparturePier==null && p.Learning,"original lessons continue at sea");
-        Check(!Plot(1).gameObject.activeSelf && session.WeatherShelter(home.coast).w==0,"harbor and weather shelter absent offshore");
+        Check(Plot(1).gameObject.activeSelf,"the house is visible when sailing nearby");
         Coast("AfterSail");
         Check(!p.AtHarbor && home.dock==0 && Vector3.Distance(p.Boat.transform.position,motor.transform.position)<10,"pier interaction launches crew member");
         p.GuideRequest(FishingProfile.Lesson.Skip);
         Deck();
         Sync();
         Check(!p.AtHarbor,"harbor simulation does not repeat arrival");
-        KeyAt(1,true);
-        Check(!LogVisible(),"K down never opens the menu at sea");
-        KeyAt(1.11f,up:true);
-        Check(LogVisible() && home.dock==0 && (bool)Get(session,"passagePrompt"),"tap K offers Go to House");
-        Call(session,"CloseLedger");
-        KeyAt(2,true);KeyAt(2.6f,up:true);
-        Check(!LogVisible() && home.dock==0,"cancel hold without opening a menu");
-        KeyAt(3,true);KeyAt(3.7f,cancel:true);KeyAt(4.1f);
-        Check(!LogVisible() && home.dock==0,"escape or focus loss cancels return");
-        var passage=p.Boat.transform.position;
-        Set(m,"orderAt",0f);
-        KeyAt(5,true);KeyAt(5.67f);
-        Check(!LogVisible() && home.dock==0,"hold progress stays on the boat");
-        KeyAt(5.93f);
-        Check(p.AtHarbor && home.dock==1 && !LogVisible() && p.Boat.PassagePoint==passage &&
-            Get(session,"returningHome").ToString()=="Waiting","holding K redocks at home without menu");
-        Guide();
-        Check(Plot(1).gameObject.activeSelf && !(bool)Get(tutor,"visible"),"home restored and skipped tutorial stays hidden");
-        Coast("Returned");
-        int once=home.revision;
-        KeyAt(6.05f);
-        Check(Get(session,"returningHome").ToString()=="Reveal","transition reveals arrived home");
-        KeyAt(6.55f);KeyAt(7,up:true);
-        Check(Get(session,"returningHome").ToString()=="Idle" && !LogVisible() && home.revision==once,
-            "held key sends one order and never reopens ledger");
-        KeyAt(8,true);
-        Check(LogVisible(),"shore shortcut still opens menu");
-        Call(session,"CloseLedger");
-        Walk();rig.SetSail();Deck();Sync();
-        motor.SetNetworkState(true,false,0);
-        KeyAt(9,true);KeyAt(10);KeyAt(10.1f,up:true);
-        Check(!LogVisible() && home.dock==0 && ((string)Get(session,"telegram")).Contains("Board"),"hold cannot escape a dive");
-        Act(0,1);
-        Check(home.dock==0 && motor.IsSwimming,"no harbor escape while diving");
-        Deck();
-        var shipPos=p.Boat.transform.position;
         var firstCoast=home.coast;
-        Set(m,"orderAt",0f);
-        KeyAt(11,true);KeyAt(11.12f,up:true);
-        var travel=((VisualElement)Get(session,"ledger")).Q<Button>("return-now");
-        Check(LogVisible() && travel.enabledSelf && travel.text=="Go to House","deck prompt shows return");
-        travel.Focus();
-        using(var submit=NavigationSubmitEvent.GetPooled())
-        {
-            submit.target=travel;
-            travel.SendEvent(submit);
-        }
-        Check(!LogVisible() && Get(session,"returningHome").ToString()=="Waiting","Go to House starts crossing");
-        Check(home.dock==1 && home.coast==firstCoast && p.Boat==boat && boat.PassagePoint==shipPos && Vector3.Distance(slip,boat.transform.position)<.5f,"return re-docks same hull and retains passage");
+        var shipPos=boat.transform.position;
+        Call(session,"OpenHarborMenu",home);
+        var travel=((VisualElement)Get(session,"ledger")).Q<Button>("travel");
+        Check(LogVisible() && home.dock==0 && !(bool)Get(session,"passagePrompt") && travel.text=="Home bearing",
+            "K opens the harbor ledger at sea without a teleport option");
+        Call(session,"Travel");
+        Check(!LogVisible() && !p.AtHarbor && Vector3.Distance(shipPos,boat.transform.position)<.01f,
+            "home bearing closes the ledger without changing vessel location");
+        motor.SetNetworkState(true,false,0);
+        Act(0,1);
+        Check(home.dock==0 && motor.IsSwimming,"obsolete return order cannot escape a dive");
+        DockByHelm();
+        Guide();
+        Check(Plot(1).gameObject.activeSelf && !(bool)Get(tutor,"visible"),"moored home and skipped tutorial");
+        Coast("Returned");
+        Check(home.dock==1 && home.coast==firstCoast && p.Boat==boat && boat.PassagePoint.HasValue && Vector3.Distance(slip,boat.transform.position)<.5f,"return re-docks same hull and retains passage");
+        motor.AcceptReplicaPose(pier,Vector3.zero,0,null);
         Call(session,"ShowLedger");
         travel=((VisualElement)Get(session,"ledger")).Q<Button>("travel");
         Check(!travel.enabledSelf && travel.text=="Walk to the pier","no menu departure away from fishing boat");
@@ -532,7 +511,7 @@ public class HarborCheck:MonoBehaviour
         Call(session,"ShowLedger");
         Check(travel.enabledSelf && travel.text=="Set Sail","pier menu shows launch");
         Call(session,"Travel");
-        Check(home.dock==0 && !p.AtHarbor && Vector3.Distance(shipPos,boat.transform.position)<.2f && !boat.PassagePoint.HasValue,"sail resumes original route");
+        Check(home.dock==0 && !p.AtHarbor && Vector3.Distance(shipPos,boat.transform.position)<.2f && !boat.PassagePoint.HasValue,"sail departs from the live slip");
         Deck();
         // Exercise the same authority path as a late join without a live Steam socket.
         var visitor=Activator.CreateInstance(peer.GetType(),true);
@@ -543,23 +522,23 @@ public class HarborCheck:MonoBehaviour
         peers.Add(2,visitor);
         Call(session,"ArriveAtHarbor",2,visitor);
         var guestCard=(CoopSession.Berth)Get(Get(visitor,"Harbor"),"card");
-        Check(guestProfile.AtHarbor && guestCard.dock==1 && !p.AtHarbor && !guestCard.planted && art.Count==1,"late join shares one co-op pier without moving host");
-        var sharedPoint=home.World(home.book.Plan.Desk-Vector3.up*.95f+Vector3.forward*.91f);
-        Check((int)Call(session,"HarborPoint",guestCard,sharedPoint)==-1 &&
-            (bool)Call(session,"CanStudy",guestCard,sharedPoint),"shared desk opens the full lodge menu while the host is offshore");
+        var guestMotor=guestProfile.GetComponent<BoatTestPlayer>();
+        Check(!guestProfile.AtHarbor && guestCard.dock==0 && !p.AtHarbor && !guestCard.planted && art.Count==1 &&
+            guestMotor.DeckFrame==boat.transform,"late join boards the active vessel without moving its pilot");
         Call(session,"UpdateWinch");
-        Check(p.Boat.AllAboard && !p.Boat.Uncrewed,"guest ashore does not hold crew winch");
+        Check(p.Boat.AllAboard && !p.Boat.Uncrewed,"late crew member already counted aboard");
         Call(session,"HarborArt");
         Check(Plot(1).gameObject.activeInHierarchy && Plot(1).GetComponentsInChildren<Collider>().Length>0 &&
-            Plot(1).GetComponentsInChildren<Renderer>().All(x=>x.forceRenderingOff) &&
-            Plot(1).GetComponentsInChildren<Light>().All(x=>!x.enabled),"offshore host hides guest home but keeps guest floor");
-        var guestMotor=guestProfile.GetComponent<BoatTestPlayer>();
-        guestMotor.SetNetworkState(false,true,0);
-        guestMotor.AcceptReplicaPose(home.World(new Vector3(0,.2f,-17)),Vector3.zero,0,null);
+            Plot(1).GetComponentsInChildren<Renderer>().Any(x=>!x.forceRenderingOff),"nearby helm keeps lodge and guest floor visible");
         Check(guestCard.shipDock==0 && !boat.PassagePoint.HasValue,"late join leaves active fishing boat at sea");
         Call(session,"BoardAtPier",visitor);
-        Check(!guestProfile.AtHarbor && Vector3.Distance(guestProfile.transform.position,p.Boat.PlayerSpawns[1].position)<.2f,"guest sails into assigned seat");
-        Call(session,"DockAt",peer,visitor);
+        Check(!guestProfile.AtHarbor && guestCard.dock==0 && boat.Driver==1,
+            "late join cannot create another ship or claim the boat at sea");
+        DockByHelm();
+        var sharedPoint=home.World(home.book.Plan.Desk-Vector3.up*.95f+Vector3.forward*.91f);
+        Check((int)Call(session,"HarborPoint",guestCard,sharedPoint)==-1 &&
+            (bool)Call(session,"CanStudy",guestCard,sharedPoint),"shared desk opens the full lodge menu on return");
+        motor.AcceptReplicaPose(pier,Vector3.zero,0,null);
         peers.Remove(2);
         guestProfile.gameObject.SetActive(false);
         Destroy(guestProfile.gameObject);
@@ -673,7 +652,8 @@ public class HarborCheck:MonoBehaviour
         Act(2,0);
         for(int j=0;j<12;j++)
             h.tank.Add(new Exhibit(species[j%6].ItemId,new FishCatch(species[j%6],.83f+.06f*(j%4),10){mutation=(byte)(j%8)}));
-        Act(0,1);
+        DockByHelm();
+        motor.AcceptReplicaPose(pier,Vector3.zero,0,null);
         Check(home.planted && Vector3.Distance(home.coast,motor.transform.position)<12,"board island");
         Physics.SyncTransforms();
         var gallery=GameObject.Find("Gallery(Clone)");
@@ -736,7 +716,8 @@ public class HarborCheck:MonoBehaviour
         Check(Physics.Raycast(motor.transform.position+Vector3.up,Vector3.down,2,BoatTestPlayer.EnvironmentMask),"walkable landing");
         Walk();Act(1);
         Check(Vector3.Distance(motor.transform.position,p.Boat.transform.position)<10,"board home boat");
-        Deck();Act(0,1);
+        Deck();DockByHelm();
+        motor.AcceptReplicaPose(pier,Vector3.zero,0,null);
         for(int step=0;step<150 && home.Local(motor.transform.position).z<1.6f;step++)
             motor.StepNetworkInput(Vector2.up,0,home.heading,0,false,1f/30);
         Check(motor.IsGrounded && home.Local(motor.transform.position).z>=1.6f,"walk between the curved couches to the rear aquarium");

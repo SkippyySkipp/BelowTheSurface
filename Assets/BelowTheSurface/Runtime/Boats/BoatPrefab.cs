@@ -30,8 +30,10 @@ namespace BelowTheSurface.Boats
         {
             public List<Cargo> contents = new();
             public bool crownfin, divingBell;
-            // Travel is along +Z. Lanes, sea height and wave tilt belong to this session.
-            public float routeZ;
+            // Older checkpoints only recorded a northbound distance. Keep it
+            // readable and opt into the second coordinate on manual voyages.
+            public float routeZ, routeX;
+            public bool charted;
             public PressureHull pressureHull;
             public int bellPressure, bellLowering, bellRetrieval, bellGlow, propellers;
             public bool windward, undertow; // Read pre-flotilla saves.
@@ -121,11 +123,6 @@ namespace BelowTheSurface.Boats
             if (!PrepareHull()) return;
             if (HasWorkDeck && livery != null)
             {
-                // Only upload changes when a switch moves. The two needles and
-                // impeller share the hull mesh and run in the vertex shader.
-                float load = (Storage.deckLit ? .37f : 0) + (Storage.floodLit ? .63f : 0);
-                float previous = livery.GetVector("_Dynamo").z;
-                livery.SetVector("_Dynamo",new Vector4(.718f-HalfBeam,previous,load,Time.time));
                 livery.SetFloat("_Power",Storage.deckLit ? 1 : 0);
             }
             foreach (var part in hullParts)
@@ -151,19 +148,31 @@ namespace BelowTheSurface.Boats
             if (Storage.hullTier >= 2 || HasWorkDeck) Storage.crownfin = true;
             if (!HasWorkDeck) Storage.floodLit = false;
             Storage.hullTier = HullTier;
-            if (displayedHull == HullTier || !PrepareHull()) return;
+            if (rigReady && displayedHull == HullTier && wideRig == Expanded || !PrepareHull()) return;
+            if (smallHull == null && !BindDeck()) return;
+            var refit = Expanded && !HeadlessHull ? Resources.Load<GameObject>("Fleet/" + HullName(HullTier) + "Expanded") : null;
+            if (Expanded && !HeadlessHull && !refit)
+            {
+                Debug.LogError($"{HullName(HullTier)} expanded model is missing.", this);
+                return;
+            }
             if (HasWorkDeck && !PrepareWorkDeck(HullTier))
             {
                 Debug.LogError($"{HullName(HullTier)} model or deck bindings are missing.", this);
                 return;
             }
-            if (HasWorkDeck || displayedHull >= 3) FitDeck();
+            FitDeck();
+            if (smallMask)
+                smallMask.GetComponent<MeshFilter>().sharedMesh = refit
+                    ? refit.transform.Find("WaterSeal").GetComponent<MeshFilter>().sharedMesh : standardSeal;
             int lod = 0;
             foreach (var part in hullParts)
             {
                 var source = HasWorkDeck ? prepared[lod] : part.upgrade;
+                part.filter.sharedMesh = refit
+                    ? refit.transform.Find($"{HullName(HullTier)}Expanded_LOD{lod}").GetComponent<MeshFilter>().sharedMesh
+                    : HasCrownfin ? source.sharedMesh : part.original;
                 lod++;
-                part.filter.sharedMesh = HasCrownfin ? source.sharedMesh : part.original;
                 var renderer = part.filter.GetComponent<MeshRenderer>();
                 for (int i=0; i<renderer.sharedMaterials.Length; i++) renderer.SetPropertyBlock(null,i);
                 renderer.SetPropertyBlock(livery);
@@ -177,6 +186,7 @@ namespace BelowTheSurface.Boats
             }
             if (!HeadlessHull && hullVisuals.TryGetComponent<LODGroup>(out var group)) group.RecalculateBounds();
             displayedHull = HullTier;
+            RefreshHelm();
             if(inlay>0)RefreshFinish();
         }
 
@@ -250,7 +260,7 @@ namespace BelowTheSurface.Boats
         [SerializeField] private Vector3 ropePoint = new(.46f, .53f, 1.94f);
         [SerializeField] private Vector3 anchorPoint = new(-.46f, .53f, 1.94f);
         [SerializeField, Min(.5f)] private float bowReach = 1.65f;
-        internal Vector3 Bow(bool rope) => transform.TransformPoint(HasWorkDeck ? WorkTarget(rope) : rope ? ropePoint : anchorPoint);
+        internal Vector3 Bow(bool rope) => transform.TransformPoint(HasWorkDeck ? WorkTarget(rope) : (rope ? ropePoint : anchorPoint) + WinchOffset(rope));
         internal bool AtBow(Player.BoatTestPlayer motor, bool rope)
         {
             var origin = motor.transform.position;
@@ -280,7 +290,7 @@ namespace BelowTheSurface.Boats
             if (!HasWorkDeck)
             {
                 local.z = Mathf.Clamp(local.z,-1.94f+pad,1.98f-pad);
-                width = .695f;
+                width = SkiffWidth - .245f;
             }
             else
             {
@@ -294,6 +304,13 @@ namespace BelowTheSurface.Boats
             return local;
         }
         internal bool Underway, AllAboard, AutoDrop;
+        // Zero means nobody has the controls. The host owns propulsion, clients
+        // receive the same signed oar / wheel input and stroke phase for display.
+        internal int Driver;
+        internal bool Manual, Berthing;
+        internal float Throttle, Rudder, Stroke;
+        internal float SoundingLimit = float.PositiveInfinity;
+        internal System.Func<BoatPrefab, Vector3, Quaternion, bool> ClearCourse;
         internal const string SuitLock="The player with the weakest suit needs a better one";
         internal const string CrewLock="Everyone get on this boat";
         internal string WinchLock;
@@ -357,10 +374,17 @@ namespace BelowTheSurface.Boats
         // The pier is a temporary berth, never a new ocean checkpoint.
         internal Vector3? PassagePoint { get; set; }
         static bool ValidRoute(float z) => z > 0 && z < 100000;
+        static bool ValidCourse(float x,float z)=>Mathf.Abs(x)<100000 && Mathf.Abs(z)<100000;
+        internal bool RecordCourse;
+        float CourseX=>PassagePoint?.x??GetComponent<Rigidbody>().position.x;
 
         internal void LoadHold(string key, float? launchZ=null)
         {
             PassagePoint = null;
+            Driver=0;
+            Manual=Berthing=false;
+            Throttle=Rudder=Stroke=0;
+            ClearCourse=null;
             holdKey = key + ".cargo";
             // Older saves have sale totals but no species or specimen records.
             Storage = PlayerPrefs.HasKey(holdKey) ? JsonUtility.FromJson<Hold>(PlayerPrefs.GetString(holdKey)) :
@@ -373,11 +397,13 @@ namespace BelowTheSurface.Boats
                 Storage.contents[index]=old;
             }
             Storage.contents.RemoveAll(c => c.item is "fishing_net" or ItemDefinition.KnifeId or ItemDefinition.SpearId);
-            ResumedRoute = ValidRoute(Storage.routeZ);
+            RecordCourse = !launchZ.HasValue && Storage.charted && ValidCourse(Storage.routeX,Storage.routeZ);
+            ResumedRoute = RecordCourse || ValidRoute(Storage.routeZ);
             if (ResumedRoute || launchZ.HasValue)
             {
                 var p = transform.position;
                 p.z = ResumedRoute ? Storage.routeZ : launchZ.Value;
+                if (RecordCourse) p.x=Storage.routeX;
                 transform.position = p;
                 GetComponent<Rigidbody>().position = p;
             }
@@ -404,13 +430,25 @@ namespace BelowTheSurface.Boats
         internal void CheckpointRoute(float z)
         {
             z = PassagePoint?.z ?? z;
-            if (holdKey == null || !ValidRoute(z) || Mathf.Abs(Storage.routeZ - z) < .01f) return;
+            if(holdKey==null || !(RecordCourse?ValidCourse(CourseX,z):ValidRoute(z)))return;
+            if(Mathf.Abs(Storage.routeZ-z)<.01f && (!RecordCourse ||
+                Storage.charted && Mathf.Abs(Storage.routeX-CourseX)<.01f))return;
             WriteHold(z);
         }
 
         void WriteHold(float z)
         {
-            if (ValidRoute(z)) Storage.routeZ = z;
+            if(RecordCourse && ValidCourse(CourseX,z))
+            {
+                Storage.charted=true;
+                Storage.routeX=CourseX;
+                Storage.routeZ=z;
+            }
+            else if(!RecordCourse && ValidRoute(z))
+            {
+                Storage.routeZ=z;
+                Storage.charted=false;
+            }
             PlayerPrefs.SetString(holdKey, JsonUtility.ToJson(Storage));
             PlayerPrefs.Save();
         }

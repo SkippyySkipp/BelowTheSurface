@@ -6,14 +6,14 @@ Active minutes to each suit. The final column is the 10th–90th percentile rang
 
 | Route | Sovereign | Eclipse | Oracle | Furnace | Prism | Hadal | Breakwater | Range |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Core, no weather bonus | 7.5 | 17.6 | 34.1 | 53.3 | 71.0 | 89.1 | 109.5 | 104.4–116.3 |
-| Core, storm bonus | 7.4 | 16.4 | 31.8 | 48.3 | 64.4 | 79.9 | 98.6 | 91.9–105.8 |
-| All weapon ranks, no bonus | 7.5 | 18.4 | 36.8 | 56.9 | 75.7 | 95.6 | 115.9 | 110.8–122.3 |
-| Weapon ranks and six kits, no bonus | 7.5 | 18.7 | 37.3 | 58.1 | 76.7 | 96.9 | 117.3 | 112.0–123.8 |
-| Weapon ranks and six kits | 7.4 | 17.5 | 34.1 | 52.7 | 69.0 | 85.9 | 104.9 | 98.0–112.2 |
-| Four divers, same kit, hull buyer | 7.4 | 17.5 | 34.1 | 54.3 | 71.5 | 88.5 | 106.5 | 100.1–114.4 |
-| Fast sweeps, same kit | 6.2 | 14.0 | 28.9 | 45.2 | 59.2 | 74.2 | 90.4 | 85.1–96.9 |
-| Slow sweeps, same kit | 10.1 | 22.8 | 43.3 | 65.6 | 85.4 | 106.0 | 128.3 | 119.6–138.0 |
+| Core, no weather bonus | 7.6 | 18.1 | 36.2 | 55.2 | 72.8 | 91.0 | 111.5 | 106.3–118.4 |
+| Core, storm bonus | 7.4 | 16.6 | 32.8 | 50.0 | 65.7 | 82.0 | 99.6 | 93.5–107.6 |
+| All weapon ranks, no bonus | 7.6 | 18.7 | 38.2 | 58.6 | 77.2 | 97.0 | 117.3 | 111.9–124.4 |
+| Weapon ranks and six kits, no bonus | 7.6 | 19.6 | 39.8 | 60.4 | 79.1 | 99.2 | 119.6 | 114.4–126.4 |
+| Weapon ranks and six kits | 7.4 | 18.2 | 36.3 | 54.3 | 71.4 | 88.3 | 106.2 | 99.5–114.7 |
+| Four divers, same kit, hull buyer | 7.4 | 18.2 | 36.3 | 56.6 | 72.8 | 90.7 | 108.9 | 102.3–117.1 |
+| Fast sweeps, same kit | 6.2 | 14.9 | 30.6 | 46.6 | 60.7 | 76.0 | 91.9 | 85.6–98.6 |
+| Slow sweeps, same kit | 10.1 | 23.2 | 45.9 | 66.8 | 87.8 | 108.6 | 130.9 | 122.0–139.8 |
 
 The full route budgets $10,600 for all weapon ranks and $3,150 for six medical kits consumed over the route. It buys the knife after Sovereign, adds the spear after Eclipse and finishes recall after Crownfin. No field purchase gates an existing suit or hull.
 

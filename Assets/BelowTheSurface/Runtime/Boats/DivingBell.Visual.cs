@@ -388,12 +388,9 @@ namespace BelowTheSurface.Boats
                 float z = i*.5f;
                 Solid(new(0,-1.39f,z),new(2*Mathf.Sqrt(18.42f-z*z),.18f,.504f));
             }
-            foreach (float a in new[]{1.73f,-1.73f,2.89f,-.63f,-2.94f})
-            {
-                bool med = a == -2.94f;
-                Solid(new Vector3(Mathf.Sin(a),0,Mathf.Cos(a))*(med?3.21f:3.51f)-Vector3.up*.63f,
-                    med ? new(1,1,2.11f) : new(1.24f,1.42f,.84f),a*Mathf.Rad2Deg);
-            }
+            foreach (float a in new[]{1.73f,-1.73f,2.89f,-.63f})
+                Solid(new Vector3(Mathf.Sin(a),0,Mathf.Cos(a))*3.51f-Vector3.up*.63f,
+                    new(1.24f,1.42f,.84f),a*Mathf.Rad2Deg);
             solids = System.Array.FindAll(model.GetComponentsInChildren<Collider>(),c=>c.enabled);
             if (Headless)
             {

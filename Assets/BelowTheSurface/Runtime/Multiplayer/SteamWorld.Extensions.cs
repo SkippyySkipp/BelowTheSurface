@@ -19,7 +19,7 @@ namespace BelowTheSurface.Multiplayer
             w.Write(input.x); w.Write(input.z); w.Write(input.vertical);
             w.Write(input.yaw); w.Write(input.pitch); w.Write(input.rescueTarget);
             w.Write((byte)((input.jump?1:0)|(input.rescue?2:0)|(input.winch?4:0)|
-                (input.airlock?8:0)|(input.releaseCarry?16:0)|(input.weights?32:0)));
+                (input.airlock?8:0)|(input.releaseCarry?16:0)|(input.weights?32:0)|(input.holdingMenu?64:0)));
             return stream.GetBuffer();
         }
 
@@ -32,7 +32,7 @@ namespace BelowTheSurface.Multiplayer
                 vertical=r.ReadSingle(),yaw=r.ReadSingle(),pitch=r.ReadSingle(),rescueTarget=r.ReadInt32()};
             byte flags=r.ReadByte();
             m.jump=(flags&1)!=0; m.rescue=(flags&2)!=0; m.winch=(flags&4)!=0;
-            m.airlock=(flags&8)!=0; m.releaseCarry=(flags&16)!=0; m.weights=(flags&32)!=0;
+            m.airlock=(flags&8)!=0; m.releaseCarry=(flags&16)!=0; m.weights=(flags&32)!=0; m.holdingMenu=(flags&64)!=0;
             return m;
         }
 

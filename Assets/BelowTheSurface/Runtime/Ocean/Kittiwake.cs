@@ -215,7 +215,7 @@ namespace BelowTheSurface.Ocean
             int trip=FloorToInt((clock+period*.5f)/period);
             float t=clock-period*trip;
             if(baitfish && baitfish.gameObject.activeSelf && (t<0 || t>5 || lastPlunge!=trip))baitfish.gameObject.SetActive(false);
-            if(Abs(t)>=10.5f || sea.Climate.winter>.5f)
+            if(Abs(t)>=10.5f)
             {
                 if(baitfish && baitfish.gameObject.activeSelf)baitfish.gameObject.SetActive(false);
                 return;
@@ -228,13 +228,23 @@ namespace BelowTheSurface.Ocean
                 uint roll=PelagicClimate.Hash(sea.FloorSeed^431,trip);
                 float angle=(roll&1023)*(PI*2/1024);
                 feedingHeading=new Vector3(Sin(angle),0,Cos(angle));
-                feedingPoint=home+new Vector3(((roll&1024)==0?1:-1)*(15+((roll>>11)&7)),0,((roll>>14)&31)-15f);
+                var offset=new Vector3(((roll&1024)==0?1:-1)*(15+((roll>>11)&7)),0,((roll>>14)&31)-15f);
+                // Commit to a clear diving lane before the flock becomes
+                // visible. The final height check still protects moving craft.
+                for(int i=0;i<8;i++)
+                {
+                    feedingPoint=home+offset;
+                    if(sea.BirdClearance(feedingPoint,now)<=home.y+.01f &&
+                       WinterLead.Edge(sea.packIce,feedingPoint)>5)break;
+                    offset=Quaternion.Euler(0,45,0)*offset;
+                }
             }
             float blend=SmoothStep(0,1,InverseLerp(-4,-1,t))*(1-SmoothStep(0,1,InverseLerp(1,5,t)));
             float altitude=15+2*Sin(trip*2.7f);
             var centre=feedingPoint+feedingHeading*(t*8.4f);
             float wave=blend>0 ? WaterHeightSampler.Sample(centre).height : home.y;
             float obstacle=sea.BirdClearance(centre,now,14)-home.y;
+            if(sea.packIce.y>0)obstacle=Max(obstacle,3*SmoothStep(0,1,InverseLerp(4,0,WinterLead.Edge(sea.packIce,centre))));
             centre.y=Max(Lerp(home.y,wave,blend)+PlungeHeight(t,altitude),
                 Max(home.y,wave)-.79f+1.75f*obstacle);
             float slope=(PlungeHeight(t+.035f,altitude)-PlungeHeight(t-.035f,altitude))/.07f;
@@ -247,6 +257,8 @@ namespace BelowTheSurface.Ocean
             if(t< -1 || t>5)return;
 
             var bill=Bill(centre,facing,scale);
+            if(sea.HasSnowSurface && obstacle<.05f)
+                sea.TouchSnow(flock,Abs(bill.y-wave)<Abs(centre.y-wave)?bill:centre,.39f,.29f);
             if(lastPlunge!=trip && Abs(t)<.85f && obstacle<.05f && bill.y<wave-.12f)
             {
                 lastPlunge=trip;
@@ -350,6 +362,7 @@ namespace BelowTheSurface.Ocean
             var center=raid.point+heading*(t*8.55f)+Vector3.up*(1.31f*t*t)-Bill(Vector3.zero,facing,1.42f);
             float clearance=sea.BirdClearance(center,now,Lerp(4f,14f,Clamp01(Abs(t))));
             center.y=Max(center.y,clearance+Lerp(-.65f,.75f,InverseLerp(0,.5f,clearance-home.y)));
+            if(sea.HasSnowSurface)sea.TouchSnow(this,Bill(center,facing,1.42f),.34f,.19f);
             flock.Draw(center,facing,now*13,SmoothStep(.11f,1,(t+.82f)*2),SmoothStep(.69f,.08f,(t+.96f)*2),1.42f);
             if(!prize)return;
             prize.gameObject.SetActive(true);

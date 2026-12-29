@@ -42,7 +42,8 @@ namespace BelowTheSurface.Ocean
                     Legend.Leviathan=>-6+Rand()*4,
                     _=>-4+Rand()*6
                 };
-                c.y=drift?seaY-1.22f:Min(seaY-6,Max(bed+1.16f,c.y+rise));
+                // Suspended weed rafts mark the deep bell field just above the patrol.
+                c.y=drift?Min(seaY-6,Max(bed+10,c.y+7.8f+rise)):Min(seaY-6,Max(bed+1.16f,c.y+rise));
                 if(!drift && (c.y<=bed+.6f || DeepWater.ClearStone(c,r+.7f)!=c))continue;
                 bool room=true;
                 foreach(var other in shapes)if(Flat(c,other.crown)<r+other.radius+1.6f)room=false;

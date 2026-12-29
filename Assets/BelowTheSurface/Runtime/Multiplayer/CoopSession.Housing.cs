@@ -203,7 +203,7 @@ namespace BelowTheSurface.Multiplayer
                 lod.RecalculateBounds();
                 var skirt=Haven("Skirt",a.root,new Vector3(0,-2.67f,(plan.back-6)*.5f));
                 skirt.localScale=new Vector3(plan.width*.115f,Mathf.Max(4,b.coast.y-Seafloor.Height(b.coast)),(plan.back+7)*.058f);
-                if(!server)PierFootings.Approach(a.root,plan.width);
+                if(!server)PierFootings.Approach(a.root,plan.width,plan.back);
                 DressRear(a);
                 var hull=NewPart("Rooms",a.root,Vector3.zero);
                 foreach(var box in plan.blocks)

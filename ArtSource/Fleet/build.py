@@ -96,6 +96,13 @@ def render(obs):
     bpy.ops.render.render(write_still=True)
 
 b.low.hide_render=True
+# Both skiffs have separate moving oars. The wider hull is re-lofted at
+# every station with nineteen planks, keeping the same center canopy.
+b.oars=lambda:None
+expanded='--expanded' in sys.argv
+if expanded:
+    b.breadth=1.68
+    b.stations=[(y,.04+(w-.04)*b.breadth,h) for y,w,h in b.stations]
 
 def regatta():
     # Add carved fittings to the two small hulls, preserving every existing station.
@@ -152,12 +159,14 @@ def regatta():
         flag((0,2.553,3.286),.816,'blue')
         beacon((0,2.553,3.314),.058)
 
+choices=set(sys.argv[sys.argv.index('--')+1:])&{'1','2'} if '--' in sys.argv else set()
 for N in (1,2):
-    if '--' in sys.argv and str(N) not in sys.argv[sys.argv.index('--')+1:]:continue
+    if choices and str(N) not in choices:continue
     small='Tidefin' if N==1 else 'Crownfin'
     tag=f'Hull{N:02}'
     target=game/'Models/Boats'/small
-    b.ship=b.body.name=small
+    b.ship=small+('Expanded' if expanded else '')
+    b.body.name=small
     metal=gold
     old_build,old_rig,old_stage=b.build_hull,b.rig,b.staging
     images={}
@@ -183,8 +192,13 @@ for N in (1,2):
         levels.append(obs)
     seal=b.water_seal()
     b.export(levels,seal)
-    shutil.copyfile(tmp/(small+'.fbx'),target/(small+'.fbx'))
-    render(levels[0])
+    shutil.copyfile(tmp/(b.ship+'.fbx'),(out if expanded else target)/(b.ship+'.fbx'))
+    if expanded:
+        for node in images:node.image.pack()
+        b.low.hide_viewport=True
+        bpy.ops.wm.save_as_mainfile(filepath=str(here/(b.ship+'.blend')),compress=True,copy=True)
+        b.low.hide_viewport=False
+    elif '--model-only' not in sys.argv:render(levels[0])
     for node,image in images.items():node.image=image
     b.build_hull,b.rig,b.staging=old_build,old_rig,old_stage
     b.body.name='Tidefin'

@@ -202,6 +202,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void UpdateWinch()
         {
+            if (ServiceWheel(current))return;
             int hands = 0;
             boat.Uncrewed = true;
             boat.AllAboard = true;
@@ -218,11 +219,18 @@ namespace BelowTheSurface.Multiplayer
             boat.AllAboard &= !boat.Uncrewed;
             bool guided=sea && sea.HasFloor && !boat.Uncrewed;
             float distance=guided ? Ocean.Seafloor.ShelfCenter(sea.FloorSeed,shelf,hull.position.x)-hull.position.z : float.PositiveInfinity;
-            bool locked=guided && (shelf==0 || distance<=Inventory.FishingProfile.DropLead);
+            boat.SoundingLimit=guided ? Ocean.Seafloor.ShelfCenter(sea.FloorSeed,shelf,hull.position.x) : float.PositiveInfinity;
+            if (boat.Manual && guided)
+            {
+                var shore=HomePort(current);
+                // Always let the crew reach the pier and turn around at it.
+                if(shore!=null)boat.SoundingLimit=Mathf.Max(boat.SoundingLimit,Slip(shore,boat).z+9);
+            }
+            bool locked=guided && !boat.Manual && (shelf==0 || distance<=Inventory.FishingProfile.DropLead);
             boat.WinchLock=locked ? Boats.BoatPrefab.SuitLock :
                 !boat.AllAboard ? Boats.BoatPrefab.CrewLock : null;
             float lead=Mathf.Min(15f,1f+.2f*hull.linearVelocity.magnitude*boat.dropSeconds/Boats.BoatPrefab.Factor(boat.Level(4)));
-            if(boat.Underway && (boat.Uncrewed || guided && (shelf==0 || distance<=lead)))
+            if(boat.Underway && (boat.Uncrewed || !boat.Manual && guided && (shelf==0 || distance<=lead)))
                 boat.AutoDrop=true;
             if(!boat.Underway && boat.WinchDirection<0 && boat.AnchorDown<1 && (locked || boat.Uncrewed))
                 boat.AutoDrop=true;
@@ -233,7 +241,7 @@ namespace BelowTheSurface.Multiplayer
 
                 motor.DeckWork = 0;
                 if (peer.Diver.Health.IsDead) motor.Hooked = false;
-                if (boat.Bell.Out || peer.WinchUntil <= Time.unscaledTime || peer.Diver.Profile.AtHarbor ||
+                if (motor.HelmBoat || boat.Bell.Out || peer.WinchUntil <= Time.unscaledTime || peer.Diver.Profile.AtHarbor ||
                     peer.Diver.Health.IsDead || peer.Diver.Profile.Focus != Station.Anchor)
                 {
                     // Focus can flicker over a wave. Only releasing interact should
@@ -244,11 +252,16 @@ namespace BelowTheSurface.Multiplayer
                 if (peer.FinishedStroke || boat.AutoDrop ||
                     !boat.Underway && (locked || !boat.AllAboard)) continue;
                 if (boat.WinchDirection == 0) boat.WinchDirection = boat.AnchorDown >= 1 ? -1 : 1;
-                if (hands == 0 && authority) authority.HandOver(myCrew, peer.Diver == local ? 1 : peer.Id);
+                if (hands == 0 && authority && !boat.Manual) authority.HandOver(myCrew, peer.Diver == local ? 1 : peer.Id);
                 motor.DeckWork = boat.WinchDirection;
                 hands++;
             }
-            if(boat.AutoDrop) hands=1;
+            if(current.poweredWinch && boat.WinchDirection<0 && (!boat.AllAboard || boat.Bell.Out))
+            {
+                boat.AutoDrop=true;
+                boat.WinchDirection=1;
+            }
+            if(boat.AutoDrop || current.poweredWinch) hands=Mathf.Max(hands,1);
             if (hands == 0) return;
             bool drop = boat.WinchDirection > 0;
             float speed = Boats.BoatPrefab.Factor(boat.Level(drop ? 4 : 5)) * (1 + .5f * (hands - 1));
@@ -259,6 +272,7 @@ namespace BelowTheSurface.Multiplayer
             // round to the endpoint. The motor still requires a fully raised anchor.
             if (Mathf.Abs(boat.AnchorDown - end) > .005f) return;
             boat.AnchorDown = end;
+            current.poweredWinch=false;
             boat.AutoDrop=false;
             boat.Underway = !drop;
             if (drop) boat.CheckpointRoute(hull.position.z);
@@ -423,6 +437,7 @@ namespace BelowTheSurface.Multiplayer
                 case "reserveAir": UseReserve(id,peer,input); break;
                 case "hydroplane": OpenFoil(id,peer,input); break;
                 case "ascentVest": PullTab(id,peer,input); break;
+                case "steerBoat": PilotCommand(id,peer,input); break;
                 case "skyHelm": SteerAirship(id,peer,input); break;
                 case "hitch": HandleHitch(id,peer,input); break;
                 case "readPearl": ReadPearl(id,peer,input); break;
@@ -462,7 +477,7 @@ namespace BelowTheSurface.Multiplayer
                         peer.ZipUntil = input.airlock ? now + .22f : 0;
                         peer.WinchUntil = input.winch ? now + .45f : 0;
                         diver.Motor.StepNetworkInput(new Vector2(Mathf.Clamp(input.x, -1, 1), Mathf.Clamp(input.z, -1, 1)),
-                            input.vertical, input.yaw % 360, input.pitch, input.jump, MovementStep, input.weights);
+                            input.vertical, input.yaw % 360, input.pitch, input.jump, MovementStep, input.weights, input.holdingMenu);
                     }
                     break;
                 case "board":
@@ -475,7 +490,6 @@ namespace BelowTheSurface.Multiplayer
                 case "releaseBoard": diver.Motor.DropFromRail(); break;
                 case "relay":
                 case "brew":
-                case "treat":
                 case "habitatRope":
                 case "habitatHose":
                 case "powerOptic":
@@ -496,6 +510,7 @@ namespace BelowTheSurface.Multiplayer
                 case "field":
                 case "appearance":
                 case "suit":
+                case "foodPack":
                 case "buyFood":
                 case "sonar":
                 case "drive":
@@ -649,6 +664,8 @@ namespace BelowTheSurface.Multiplayer
             if (!peers.Remove(id, out var peer)) return;
             if(peer.Harbor.card.litter!=0)ReturnReefPiece(peer.Harbor.card,Wreck?.reef);
             var vessel=CrewFor(peer.Seat/Seats);
+            if(vessel.boat.Driver==id)ReleaseWheel(vessel,peer);
+            PassHomePort(vessel,peer.Harbor.card);
             if(vessel.mooredAt==id)LeavePier(vessel);
             screening.Remove(id);
             signalDirty=true;
@@ -836,7 +853,7 @@ namespace BelowTheSurface.Multiplayer
                 slots = diver.Inventory.Slots.Select(slot => new CoopSlot { item = slot.Item ? slot.Item.ItemId : null,
                     count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
                 suitId = diver.Profile.Suit.id, storyRewards=diver.Profile.StoryRewards, supportsGear = true, finLevel = diver.Profile.FinLevel, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
-                attractorLevel = diver.Profile.AttractorLevel,
+                attractorLevel = diver.Profile.AttractorLevel, foodPack = diver.Profile.FoodPack,
                 expedition = diver.Profile.Expedition,
                 netLevel = diver.Profile.NetLevel, weightLevel = diver.Profile.WeightLevel,
                 devSwimStep = diver.Motor.DevSwimStep, devGod = diver.Profile.GodMode, devAir = diver.Vitals.UnlimitedOxygen,

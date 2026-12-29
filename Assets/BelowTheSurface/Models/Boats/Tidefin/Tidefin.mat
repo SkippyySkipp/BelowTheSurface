@@ -44,6 +44,10 @@ Material:
         m_Texture: {fileID: 2800000, guid: e5ab34a18bd7cde4bac7291f71e53345, type: 3}
         m_Scale: {x: 1, y: 1}
         m_Offset: {x: 0, y: 0}
+    - _Tooling:
+        m_Texture: {fileID: 2800000, guid: eab625b0117743bcb7c26ab304ee9369, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     - _BumpMap:
         m_Texture: {fileID: 2800000, guid: 82b02072fed551d41a185e531d4139b7, type: 3}
         m_Scale: {x: 1, y: 1}
@@ -102,6 +106,7 @@ Material:
         m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
+    - _Tooled: 1
     - _AddPrecomputedVelocity: 0
     - _AlphaClip: 0
     - _AlphaToMask: 0
@@ -145,7 +150,6 @@ Material:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
     - _Brightwork: {r: 1, g: 0.69, b: 0.31999996, a: 1}
     - _Color: {r: 1, g: 1, b: 1, a: 1}
-    - _Dynamo: {r: 0, g: 0, b: 0, a: 0}
     - _EmissionColor: {r: 0.182, g: 0.153, b: 0.14, a: 1}
     - _FoilInk: {r: 1, g: 1, b: 1, a: 1}
     - _HullInk: {r: 1, g: 1, b: 1, a: 1}

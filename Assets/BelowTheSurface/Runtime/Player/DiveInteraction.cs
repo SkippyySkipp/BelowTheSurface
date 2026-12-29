@@ -41,6 +41,7 @@ namespace BelowTheSurface.Player
         internal System.Action SetSail;
         internal string MarineHint;
         internal System.Action MarineAction;
+        internal System.Func<bool,string> SteeringAction;
         internal string PierAction;
         internal Transform DeparturePier;
         internal Vector3 BoardingPoint;
@@ -116,7 +117,7 @@ namespace BelowTheSurface.Player
             if (Time.time < nextFood) return $"Fish food ready in {Mathf.CeilToInt(nextFood - Time.time)}s";
             nextFood = Time.time + foodCooldown;
             var portion = inventory.SelectedSlot;
-            var point = school.ScatterFood(eye, portion.Item.EffectAmount);
+            var point = school.ScatterFood(eye, portion.Item.EffectAmount, portion.Item.FoodTier);
             PickUpLocal = transform.InverseTransformPoint(point);
             Cast(portion.Item);
             inventory.RemoveOne(portion);
@@ -276,6 +277,15 @@ namespace BelowTheSurface.Player
                     else ReceiveFeedback(lamp ? "Equip a lamp at Dive gear" : "Equip goggles at Dive gear");
                 }
             }
+            // A held fish, feeder or repeated cast must never eat the pilot's
+            // release press. Keep the equipped slot intact for the walk back.
+            if (motor.HelmBoat)
+            {
+                dropping=-1;
+                var instructions=SteeringAction?.Invoke(active && pressed);
+                Show(active && !pressed ? instructions : null);
+                return;
+            }
             bool dropPressed = active && keyboard[inventory.DropFishKey].wasPressedThisFrame;
             if (dropPressed && CanFeed)
             {
@@ -298,6 +308,11 @@ namespace BelowTheSurface.Player
             if (!motor.enabled || inventory.IsOpen)
             {
                 Show(null);
+                return;
+            }
+            if (SteeringAction?.Invoke(active && pressed) is string helm)
+            {
+                Show(active && !pressed ? helm : null);
                 return;
             }
             if (profile.AtHarbor && PierAction!=null)
@@ -428,19 +443,7 @@ namespace BelowTheSurface.Player
                         (tier==3 ? $"\n[B] {location}    [P] {mode}    [Arrows] Aim" : ""));
                     return;
                 }
-                if (profile.AtBerth)
-                {
-                    if (pressed) profile.RequestEquipment("treat",1);
-                    float delay = health.NextTreatment - Time.time;
-                    Show(delay > 0 ? $"Heal again in {delay:0} s" : "[E] Heal here   +50 health and air");
-                    return;
-                }
                 var focus = profile.Focus;
-                if (motor.OnDeck && focus == FishingProfile.Station.Storage && health.CurrentHealth < health.MaximumHealth)
-                {
-                    if (keyboard?.rKey.wasPressedThisFrame == true) profile.RequestEquipment("treat",0);
-                    if (!pressed) { Show("[E] Boat storage   [R] Heal   +20 health"); return; }
-                }
                 if (focus is FishingProfile.Station.DeckLight or FishingProfile.Station.Floodlight)
                 {
                     bool flood = focus == FishingProfile.Station.Floodlight;

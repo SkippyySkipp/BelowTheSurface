@@ -25,6 +25,7 @@ namespace BelowTheSurface.Boats
         HullSwell swell;
         private float forwardSpeed;
         private float dropSpeed = -1f;
+        private bool coasting;
         internal void EnableDrift(BoatPrefab boat)
         {
             expedition = boat;
@@ -40,6 +41,7 @@ namespace BelowTheSurface.Boats
             body.interpolation=RigidbodyInterpolation.None;
             forwardSpeed=0;
             dropSpeed=-1;
+            coasting=false;
             swell=default;
             restRotation=heading;
             body.position=point;
@@ -56,8 +58,9 @@ namespace BelowTheSurface.Boats
             {
                 restRotation = Quaternion.Euler(0, body.rotation.eulerAngles.y, 0);
                 swell = default;
-                forwardSpeed = Mathf.Max(0, speed);
+                forwardSpeed = expedition.Manual ? speed : Mathf.Max(0, speed);
                 dropSpeed = -1f;
+                coasting=false;
             }
             body.isKinematic = !simulate || Anchored;
             body.interpolation = simulate ? RigidbodyInterpolation.Interpolate : RigidbodyInterpolation.None;
@@ -164,6 +167,8 @@ namespace BelowTheSurface.Boats
             }
             if (count == 0) return;
             var next = body.position;
+            if (expedition && expedition.Manual)
+                next += PassageMotion(next,Time.fixedDeltaTime,Time.time);
             Quaternion rotation;
             if (wide)
             {
@@ -185,7 +190,7 @@ namespace BelowTheSurface.Boats
                     Mathf.Lerp(7, 21, OceanRenderer.Storm) * Mathf.Deg2Rad, 0);
                 rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend);
             }
-            if (expedition)next+=PassageMotion(next,Time.fixedDeltaTime,Time.time);
+            if (expedition && !expedition.Manual) next+=PassageMotion(next,Time.fixedDeltaTime,Time.time);
             body.MovePosition(next);
             body.MoveRotation(rotation);
         }
@@ -195,6 +200,39 @@ namespace BelowTheSurface.Boats
         internal Vector3 PassageMotion(Vector3 point,float dt,float now)
         {
             if(!enabled || !expedition || dt<=0)return Vector3.zero;
+            if (expedition.Manual)
+            {
+                bool ready=expedition.Driver>0 && !expedition.Uncrewed && expedition.AllAboard &&
+                    !expedition.Bell.Out && expedition.Underway && expedition.AnchorDown==0;
+                float drive=ready ? expedition.Throttle : 0;
+                float turn=ready ? expedition.Rudder : 0;
+                float effort=Mathf.Max(Mathf.Abs(turn),Mathf.Abs(drive));
+                expedition.Stroke=Mathf.Repeat(expedition.Stroke+dt*effort*.86f,1);
+                // Differential strokes can spin a skiff at rest. Large vessels
+                // turn more slowly, especially without water over the rudder.
+                float top=Mathf.Max(.01f,expedition.SpeedAt(expedition.Installed));
+                float rate=expedition.HasWorkDeck ?
+                    Mathf.Lerp(22,43,Mathf.Clamp01(Mathf.Abs(forwardSpeed)/top)) *
+                    Mathf.Lerp(1,.67f,Mathf.InverseLerp(10,36,expedition.BowLength+expedition.SternLength)) : 62;
+                var heading=Quaternion.AngleAxis(turn*rate*dt,Vector3.up)*restRotation;
+                var clear=expedition.ClearCourse;
+                if(turn!=0 && (clear==null || clear(expedition,point,heading)))restRotation=heading;
+                UpdatePassageSpeed(dt);
+                if(Mathf.Abs(forwardSpeed)<.0001f)return Vector3.zero;
+                Vector3 axis=restRotation*Vector3.forward*Mathf.Sign(forwardSpeed);
+                float resistance=OceanRenderer.Active ? OceanRenderer.Active.HullFactor(point,axis,now) : 1;
+                Vector3 motion=axis*(Mathf.Abs(forwardSpeed)*resistance*dt);
+                // Permit turning back even when a new crew member's suit has
+                // a shallower limit than the point where they joined.
+                if(motion.z>0 && point.z+motion.z>expedition.SoundingLimit)
+                    motion.z=Mathf.Max(0,expedition.SoundingLimit-point.z);
+                if(clear!=null && !clear(expedition,point+motion,restRotation))
+                {
+                    forwardSpeed=0;
+                    return Vector3.zero;
+                }
+                return motion;
+            }
             UpdatePassageSpeed(dt);
             float current=OceanRenderer.Active && !expedition.Uncrewed && expedition.AllAboard &&
                 !expedition.Bell.Out && expedition.Underway && expedition.AnchorDown==0 ?
@@ -206,7 +244,7 @@ namespace BelowTheSurface.Boats
         {
             float down = expedition.AnchorDown;
             bool dropping = expedition.Underway && down > 0 && down < 1 && expedition.WinchDirection > 0;
-            if (!dropping) dropSpeed = -1f;
+            if (!dropping) coasting=false;
             if (expedition.Uncrewed || down >= 1 || expedition.WinchDirection < 0 || (down > 0 && !dropping))
             {
                 forwardSpeed = 0;
@@ -222,14 +260,17 @@ namespace BelowTheSurface.Boats
             {
                 // Brake hardest at first, then coast until the last link pays out.
                 // The curve averages 20% of entry speed over a complete stroke.
-                if (dropSpeed < 0) dropSpeed = forwardSpeed;
+                if (!coasting){dropSpeed=forwardSpeed; coasting=true;}
                 float left = 1-down;
                 float squared = left*left;
                 float coast = dropSpeed * left * (.1f + .9f*squared*squared);
-                forwardSpeed = Mathf.Min(forwardSpeed,coast);
+                forwardSpeed = Mathf.Sign(coast)*Mathf.Min(Mathf.Abs(forwardSpeed),Mathf.Abs(coast));
                 return;
             }
-            forwardSpeed = Mathf.MoveTowards(forwardSpeed,expedition.SpeedAt(expedition.Installed),acceleration*dt);
+            float throttle=expedition.Manual ? (expedition.Driver>0 ? expedition.Throttle : 0) : 1;
+            float target=expedition.SpeedAt(expedition.Installed)*throttle*(throttle<0 ? .58f : 1);
+            bool braking=Mathf.Abs(target)<Mathf.Abs(forwardSpeed) || target*forwardSpeed<0;
+            forwardSpeed=Mathf.MoveTowards(forwardSpeed,target,(braking?deceleration:acceleration)*dt);
         }
 
         private void FixedUpdate()

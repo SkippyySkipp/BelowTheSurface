@@ -90,7 +90,7 @@ namespace BelowTheSurface.Multiplayer
             b.origin=peer.Diver.Profile.Boat.PassagePoint??peer.Diver.Profile.Boat.transform.position;
             b.routeSeed=UnityEngine.Random.Range(1,100000000);
             if(!FindStation(b,peer.Diver.Profile))return "No clear anchorage. Try deeper water.";
-            return "Uncharted Waters · follow the bearing to the first cache.";
+            return "Exploration · follow the bearing to the first cache.";
         }
         bool FindStation(Berth b,FishingProfile p)
         {

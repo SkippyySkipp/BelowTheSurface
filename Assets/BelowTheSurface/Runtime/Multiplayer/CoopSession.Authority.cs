@@ -32,7 +32,7 @@ namespace BelowTheSurface.Multiplayer
             if (!peers.TryGetValue(id, out var peer) || peer.Seat / Seats != slot || peer.Diver.Health.IsDead)
                 return false;
             var vessel = CrewFor(slot).boat;
-            return !peer.Diver.Profile.AtHarbor && !vessel.Uncrewed && (vessel.Underway || vessel.WinchDirection != 0);
+            return !vessel.Manual && !peer.Diver.Profile.AtHarbor && !vessel.Uncrewed && (vessel.Underway || vessel.WinchDirection != 0);
         }
 
         readonly byte[] directPose = new byte[DirectView.Size];
@@ -119,6 +119,15 @@ namespace BelowTheSurface.Multiplayer
             var crew=CrewFor(slot);
             var vessel = crew.boat;
             bool riding = frame.Has(Riding), climbing = frame.Has(Climbing);
+            if(motor.HelmBoat)
+            {
+                // A piloting client may look around but cannot drive a second
+                // avatar or alter their deck-space position through pose input.
+                peer.Acknowledged=frame.sequence;
+                motor.RestoreLook(Quaternion.Euler(0,frame.yaw,0),frame.pitch);
+                motor.HoldWheel();
+                return;
+            }
             // The dock never grants a ride on the voyage hull. Only the
             // confirmed Set Sail transition changes the boarding revision.
             if (diver.Profile.AtHarbor && (riding || climbing))

@@ -28,7 +28,7 @@ namespace BelowTheSurface.Ocean
             new(Legend.Kraken,"Kraken","Ink pearls",4,3,40,3.7f,15,2,4.3f,"Keep clear of its arms"),
             new(Legend.Twins,"Scylla & Charybdis","Oath rings",5,4,88,4.1f,13,2.4f,3.8f,"Avoid the whirlpool"),
             new(Legend.Midgard,"Jörmungandr","World scales",6,4,124,5.6f,16,1.8f,3.5f,"Circle behind its head"),
-            new(Legend.Monk,"Umibōzu","Drowned bells",7,4,9,4.4f,16,1.8f,3,"Swim slowly in the dark"),
+            new(Legend.Monk,"Umibōzu","Drowned bells",7,4,144,4.4f,16,1.8f,3,"Swim slowly in the dark"),
             new(Legend.Leviathan,"Leviathan","Ember plates",9,5,172,5.1f,17,1.75f,4,"Evade its burning gaze"),
             new(Legend.Dreamer,"Cthulhu","Dream shards",12,5,218,4.1f,17,2.3f,4.4f,"Look away from its eyes")
         };
@@ -144,10 +144,9 @@ namespace BelowTheSurface.Ocean
             float bed=Seafloor.Height(site);
             for(int i=0;i<12;i++)bed=Max(bed,Seafloor.Height(site+Radial(i*PI/6)*14));
             site.y=Min(level-6.5f,Max(site.y,bed+5));
-            // The Kraken swims 21 m above this shelf. A court on the same
-            // shelf has a sealed 20 m roof and taller solid towers. Keep the
-            // whole relic circuit in open water even before the palace streams.
-            if(hunt.kind==Legend.Kraken)
+            // Both early hunts can cross an unopened court. Allow for the
+            // sealed 20 m roof and the taller towers before the palace streams.
+            if(hunt.kind is Legend.Megalodon or Legend.Kraken)
             {
                 var sites=new System.Collections.Generic.List<Seafloor.Site>();
                 Seafloor.Nearby(sea,site,56,sites);

@@ -111,10 +111,10 @@ namespace BelowTheSurface.Multiplayer
                 string prefix=(r.stage+1)+" / 4   ·   ";
                 if(a.home)
                 {
-                    title.text=prefix+"Landfall   ·   "+(a.Score+r.score)+" points";
+                    title.text=prefix+"Landfall   ·   Stage complete   ·   "+(a.Score+r.score)+" points";
                     var next=r.Snapshot();
                     next.Finish(a,beach?.run);
-                    help.text="E   Save   ·   R   Retry   ·   "+next.Aid;
+                    help.text="E   Save progress   ·   R   Retry stage   ·   "+next.Aid;
                     return;
                 }
                 if(a.lost)return;

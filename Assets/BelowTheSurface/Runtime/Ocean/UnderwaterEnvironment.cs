@@ -524,7 +524,11 @@ namespace BelowTheSurface.Ocean
             float waveTime = ocean && ocean.Settings == settings ? ocean.WaveTime : Time.time;
             WaterSample sample = OceanWaveMath.Sample(settings, viewer.position, waveTime);
             float depth = sample.height - viewer.position.y;
-            bool underwater = depth > 0.05f;
+            // Head bob and wave sampling can straddle the meniscus on
+            // alternating frames. Hold the current sky/fog inside a narrow
+            // band; keep the depth sent to the water column non-negative.
+            bool underwater = depth > (wasUnderwater ? -.025f : .05f);
+            if(underwater)depth=Mathf.Max(0,depth);
             float pocket=OceanRenderer.Pocket(viewer.position);
             cabinAir = Boats.DivingBell.PublishAir(viewer.position) || pocket>0 || observer && observer.InPelican;
 

@@ -234,7 +234,7 @@ namespace BelowTheSurface.Multiplayer
             book.watches|=mask;
             d.Profile.SaveHarbor();
             nextHarbor=0;
-            Tell(id,NightWatch.Entry(kind)+"   ·   K / Uncharted Waters");
+            Tell(id,NightWatch.Entry(kind)+"   ·   K / Exploration");
         }
         bool CanReadPearl(Diver d,NightWatch w,float reach)
         {

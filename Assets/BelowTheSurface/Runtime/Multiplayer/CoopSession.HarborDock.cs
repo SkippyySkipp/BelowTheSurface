@@ -55,7 +55,6 @@ namespace BelowTheSurface.Multiplayer
                 !Physics.Raycast(d.Body.position+Vector3.up*.22f,Vector3.down,out var hit,.62f,
                     Player.BoatTestPlayer.EnvironmentMask,QueryTriggerInteraction.Ignore))return false;
             if(home.gangway && hit.transform.IsChildOf(home.gangway))return true;
-            if(home.boardingHull && hit.transform.IsChildOf(home.boardingHull))return true;
             var resident=CrewFor(island.seat/Seats);
             return resident!=null && resident.mooredAt==island.id && hit.rigidbody==resident.hull;
         }
@@ -64,7 +63,7 @@ namespace BelowTheSurface.Multiplayer
         // across the open head. The skiff boards just forward of its port oar.
         // The workboats' float points sit .26 hull units higher in still water.
         const float SkiffOffset=.79f;
-        static float Rail(BoatPrefab boat)=>boat.HasWorkDeck?boat.HalfBeam:.94f;
+        static float Rail(BoatPrefab boat)=>boat.HasWorkDeck?boat.HalfBeam:boat.SkiffWidth;
         static Vector3 Slip(Berth shore,BoatPrefab boat)
         {
             float beam=Rail(boat)*boat.transform.lossyScale.x;
@@ -103,69 +102,13 @@ namespace BelowTheSurface.Multiplayer
             if(skiff)Span(2.22f,3.16f,-.488f,-1.198f,false);
         }
 
-        // The voyage owns exactly one controller, hold and route. When that
-        // boat is away, leave its fitted hull and walking surfaces at the pier
-        // for the next sailor. Never clone components that run gameplay.
-        void FitBoardingHull(Island home,Berth b)
+        // Only the live boat can be boarded. When the crew departs, draw
+        // the gangway in rather than creating a second copy of their ship.
+        void SetGangway(Island home,Berth shore)
         {
-            var crew=CrewFor(b.seat/Seats);
-            if(crew==null)return;
-            var boat=crew.boat;
-            var slip=Slip(b,boat);
-            bool present=(crew.hull.position-slip).sqrMagnitude<.16f;
-            int finish=System.HashCode.Combine(boat.HullTier,b.keelDesign,b.book.paint,b.pierDepth);
-            if(home.boardingHull && home.boardingFinish!=finish)
-            {
-                home.boardingHull.gameObject.SetActive(false);
-                Destroy(home.boardingHull.gameObject);
-                home.boardingHull=null;
-            }
-            if(home.boardingHull)
-            {
-                bool needed=!present;
-                if(home.boardingHull.gameObject.activeSelf!=needed)home.boardingHull.gameObject.SetActive(needed);
-                boat.HarborWaterMask=ViewingHarbor && !present?home.boardingHull:null;
-                return;
-            }
-            if(present || !ViewingHarbor && (school.Replica || !OccupiedPier(b.id)))return;
-            var docked=home.boardingHull=NewPart("Moored crew boat",home.root,b.Local(slip));
-            docked.rotation=BerthHeading(b);
-            docked.localScale=boat.transform.lossyScale;
-            boat.HarborWaterMask=ViewingHarbor?docked:null;
-            home.boardingFinish=finish;
-            home.visibilityVersion=null;
-            foreach(var source in boat.GetComponentsInChildren<BoxCollider>())
-            {
-                if(!source.enabled || source.isTrigger || source.attachedRigidbody!=crew.hull)continue;
-                var part=NewPart(source.name,docked,boat.transform.InverseTransformPoint(source.transform.position));
-                part.localRotation=Quaternion.Inverse(boat.transform.rotation)*source.transform.rotation;
-                part.localScale=source.transform.lossyScale/boat.transform.lossyScale.x;
-                Block(part,source.center,source.size);
-            }
-            if(!server && boat.RiggingSource)
-            {
-                var art=boat.RiggingSource.transform.parent;
-                var copy=Instantiate(art,docked,false);
-                var block=new MaterialPropertyBlock();
-                foreach(var src in art.GetComponentsInChildren<MeshRenderer>(true))
-                {
-                    var target=copy.Find(src.name)?.GetComponent<MeshRenderer>();
-                    if(!target)continue;
-                    src.GetPropertyBlock(block);
-                    target.SetPropertyBlock(block);
-                    for(int slot=0;slot<src.sharedMaterials.Length;slot++)
-                    {
-                        src.GetPropertyBlock(block,slot);
-                        if(!block.isEmpty)target.SetPropertyBlock(block,slot);
-                    }
-                }
-            }
-        }
-
-        bool OccupiedPier(int id)
-        {
-            foreach(var peer in peers.Values)if(peer.Harbor.card.dock==id)return true;
-            return false;
+            if(!home.gangway)return;
+            bool ready=CrewFor(shore.seat/Seats)?.mooredAt==shore.id;
+            if(home.gangway.gameObject.activeSelf!=ready)home.gangway.gameObject.SetActive(ready);
         }
 
         bool ClearToRefit(Berth shore)
@@ -198,7 +141,7 @@ namespace BelowTheSurface.Multiplayer
             var crew=CrewFor(slot);
             var boat=crew.boat;
             var shore=LodgeOwner(owner).Harbor.card;
-            if(!shore.planted || crew.mooredAt!=0)return;
+            if(!shore.planted || crew.mooredAt!=0 || crew.approachDuration>0)return;
             SizePier(shore,boat);
             foreach(var other in peers.Values)
             {
@@ -206,7 +149,9 @@ namespace BelowTheSurface.Multiplayer
                 if(other.Diver.Motor.VisitSlot==slot+1)return;
             }
             if(authority)authority.HandOver(slot,1);
-            boat.PassagePoint=crew.hull.position;
+            boat.Manual=false;
+            crew.harborOrigin=crew.hull.position;
+            boat.PassagePoint=crew.harborOrigin;
             crew.passageHeading=Quaternion.Euler(0,crew.hull.rotation.eulerAngles.y,0);
             crew.mooredAt=shore.id;
             boat.Uncrewed=true;
@@ -228,6 +173,33 @@ namespace BelowTheSurface.Multiplayer
             ShiftHull(crew,passage,crew.passageHeading);
             PublishMooring(crew);
         }
+        // A dedicated co-op crew can outlive its first member. The surviving
+        // skipper keeps the same map location, never the previous owner's save.
+        void PassHomePort(Crew crew,Berth former)
+        {
+            if(Race || !former.planted)return;
+            Berth next=null;
+            foreach(var member in peers.Values)
+            {
+                var berth=member.Harbor.card;
+                if(member.Diver.Profile.Boat==crew.boat && member.Harbor.arrived && (next==null || berth.seat<next.seat))next=berth;
+            }
+            if(next==null)return;
+            next.coast=former.coast;
+            next.heading=former.heading;
+            next.pierWidth=former.pierWidth;
+            next.pierDepth=former.pierDepth;
+            next.shoreSeed=former.shoreSeed;
+            next.planted=true;
+            former.planted=false;
+            if(crew.mooredAt==former.id)crew.mooredAt=next.id;
+            foreach(var member in peers.Values)
+                if(member.Harbor.card.dock==former.id)member.Harbor.card.dock=next.id;
+            berths[next.id]=next;
+            if(homesArt.TryGetValue(former.id,out var old))old.root.gameObject.SetActive(false);
+            PublishMooring(crew);
+        }
+
         void PublishMooring(Crew crew)
         {
             foreach(var other in peers.Values)
@@ -239,37 +211,188 @@ namespace BelowTheSurface.Multiplayer
         {
             var b=peer.Harbor.card;
             if(!AtPier(b,peer.Diver))return "Set sail from the pier or walk onto the boat.";
-            if(Race && b.dock!=b.id)
-                return DockAt(peer,peer)?"Back home. Walk to your boat to set sail.":"Your home pier is unavailable.";
             var crew=CrewFor(peer.Seat/Seats);
-            var d=peer.Diver;
-            var shore=berths[b.dock];
-            var target=Slip(shore,crew.boat);
-            var feet=Quaternion.Inverse(BerthHeading(shore))*(d.Body.position-target);
-            float facing=d.Body.eulerAngles.y-shore.heading-90,look=d.Motor.Pitch;
-            bool onDeck=feet.y>.01f && feet.y<.26f && !crew.boat.Underway &&
-                Mathf.Abs(feet.x)<Rail(crew.boat)*crew.boat.transform.lossyScale.x-.25f;
-            if(crew.mooredAt!=0)
+            var vessel=crew.boat;
+            if(crew.mooredAt==0)return "Your boat is at sea. Wait here for your crew.";
+            if(crew.mooredAt!=b.dock || Race && b.dock!=b.id)return "Walk across the bridge to your own pier.";
+            var port=berths[b.dock];
+            if((crew.hull.position-Slip(port,vessel)).sqrMagnitude>.32f)return "Wait for the boat to reach the pier.";
+            // Validate before touching the mooring. Don't retract the ramp
+            // under someone who hasn't reached the deck yet.
+            foreach(var other in peers.Values)
             {
-                if(crew.mooredAt!=b.dock)
-                {
-                    if(peers.TryGetValue(crew.mooredAt,out var captain))DockAt(peer,captain);
-                    return "Your boat is at the crew pier. Walk to the end to set sail.";
-                }
-                if(Vector3.ProjectOnPlane(crew.hull.position-target,Vector3.up).sqrMagnitude>4)
-                    return "Wait for the boat to reach the pier.";
-                LeavePier(crew);
+                if(other==peer || other.Harbor.card.dock!=port.id)continue;
+                var feet=port.Local(other.Diver.Body.position);
+                if(feet.z>-PierEnd-port.pierDepth+.12f)continue;
+                if(other.Diver.Profile.Boat!=vessel || !StandingOnHull(crew,other.Diver))
+                    return "Wait for everyone to clear the gangway.";
             }
-            SetSail(peer);
-            // An explicit launch from the deck keeps the sailor over the same
-            // plank, looking the same way. The pier and moving-ship shortcut
-            // still use the assigned safe crew spawn.
-            if(onDeck)
+            bool takeHelm=!StandingOnHull(crew,peer.Diver) || AtWheel(peer.Diver,vessel);
+            vessel.PassagePoint=null;
+            crew.mooredAt=0;
+            vessel.Manual=true;
+            vessel.RecordCourse=!Race;
+            vessel.ClearCourse=SafeCourse;
+            vessel.Uncrewed=false;
+            vessel.AllAboard=true;
+            if(authority)authority.HandOver(peer.Seat/Seats,1);
+            foreach(var other in peers.Values)
             {
-                d.Motor.RestoreMotion(crew.hull.position+crew.hull.rotation*feet,Vector3.zero,0,0,10,crew.hull);
-                d.Motor.RestoreLook(Quaternion.Euler(0,crew.hull.rotation.eulerAngles.y+facing,0),look);
+                var diver=other.Diver;
+                if(other.Harbor.card.dock!=port.id || diver.Profile.Boat!=vessel ||
+                    other!=peer && !StandingOnHull(crew,diver))continue;
+                other.Harbor.card.dock=0;
+                diver.Profile.AtHarbor=false;
+                if(other==peer && takeHelm)TakeWheel(crew,b.id,peer);
+                else PlacePassenger(crew,other,diver.Body.position,false);
             }
-            return "Back aboard · Hold K to return to harbor.";
+            if(takeHelm)
+            {
+                vessel.WinchDirection=-1;
+                crew.poweredWinch=true;
+            }
+            PublishMooring(crew);
+            if(homesArt.TryGetValue(port.id,out var home))SetGangway(home,port);
+            return takeHelm?"Casting off · [W/S] Ahead / reverse · [A/D] Turn":"Walk to the helm and press [E] to steer.";
+        }
+
+        static bool StandingOnHull(Crew crew,Diver d)
+        {
+            if(!d.Motor.IsGrounded || d.Motor.IsSwimming || d.Motor.Climbing)return false;
+            var local=crew.boat.transform.InverseTransformPoint(d.Body.position);
+            return Mathf.Abs(local.x)<=Rail(crew.boat)-.12f && local.y>-.08f && local.y<.65f &&
+                (crew.boat.SafeDeckPoint(local,.05f)-local).sqrMagnitude<.09f;
+        }
+        static void PlacePassenger(Crew crew,Peer peer,Vector3 point,bool ashore)
+        {
+            var motor=peer.Diver.Motor;
+            motor.RestoreMotion(point,Vector3.zero,0,0,10,ashore?null:crew.hull);
+            motor.SetNetworkState(false,true,0);
+            motor.CorrectOwner();
+            peer.OwnerDistance=3;
+            peer.LastMoveAt=Time.unscaledTime;
+        }
+
+        void StartApproach(Crew crew,Peer skipper,Berth shore)
+        {
+            var vessel=crew.boat;
+            ReleaseWheel(crew,skipper);
+            crew.poweredWinch=false;
+            vessel.AutoDrop=false;
+            vessel.WinchDirection=0;
+            crew.Moor();
+            vessel.Berthing=true;
+            crew.approach=crew.hull.position;
+            crew.approachHeading=crew.hull.rotation;
+            crew.approachTime=0;
+            crew.approachDuration=Mathf.Clamp(1+Vector3.Distance(crew.approach,Slip(shore,vessel))*.14f,1.2f,5);
+            vessel.PassagePoint=crew.approach;
+        }
+
+        void DockingStep(Crew crew,float dt)
+        {
+            var shore=HomePort(crew);
+            var vessel=crew.boat;
+            if(shore==null)
+            {
+                crew.approachDuration=0;
+                vessel.Berthing=false;
+                vessel.PassagePoint=null;
+                return;
+            }
+            crew.approachTime+=dt;
+            bool secured=crew.approachTime>=crew.approachDuration;
+            float phase=Mathf.Clamp01(crew.approachTime/crew.approachDuration);
+            var slip=Slip(shore,vessel);
+            var heading=BerthHeading(shore);
+            // Complete the turn outside the ramp before drawing alongside.
+            float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.68f,phase));
+            var offshore=slip+shore.Rotation*Vector3.back*
+                (Mathf.Abs(Mathf.Sin(Quaternion.Angle(crew.approachHeading,heading)*.5f*Mathf.Deg2Rad))*BoatReach(vessel));
+            var staging=Vector3.Lerp(crew.approach,offshore,Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.45f,phase)));
+            var point=Vector3.Lerp(staging,slip,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,1,phase)));
+            var next=Quaternion.Slerp(crew.approachHeading,heading,turn);
+            crew.controller.PlaceMoored(point,next);
+            foreach(var member in peers.Values)
+            {
+                var d=member.Diver;
+                if(d.Profile.Boat!=vessel || d.Profile.AtHarbor || d.Motor.DeckFrame!=vessel.transform)continue;
+                var motor=d.Motor;
+                motor.HoldDockingPose();
+                if(!secured)continue;
+                var feet=motor.PhysicsPoint;
+                float yaw=d.Body.eulerAngles.y;
+                d.Profile.AtHarbor=true;
+                member.Harbor.card.dock=shore.id;
+                PlacePassenger(crew,member,feet,true);
+                motor.RestoreLook(Quaternion.Euler(0,yaw,0),motor.Pitch);
+            }
+            if(!secured)return;
+            crew.approachDuration=0;
+            vessel.Berthing=false;
+            crew.mooredAt=shore.id;
+            // Keep the voyage seed point from which this lodge was placed.
+            // Saving the slip itself would move the house on every reload.
+            vessel.PassagePoint=crew.harborOrigin;
+            vessel.Manual=false;
+            vessel.Uncrewed=true;
+            vessel.AllAboard=false;
+            crew.Moor();
+            if(homesArt.TryGetValue(shore.id,out var home))SetGangway(home,shore);
+            PublishMooring(crew);
+        }
+
+        // A shipwright upgrade can also be bought at the onboard counter.
+        // Preserve every valid foothold, correcting only the changed contour
+        // or the helmsman's seat. Don't reset the deck velocity or the hold.
+        void RefitRiders(Crew crew)
+        {
+            var vessel=crew.boat;
+            var scale=vessel.transform.lossyScale;
+            foreach(var peer in peers.Values)
+            {
+                var motor=peer.Diver.Motor;
+                motor.InvalidateBoardingRails();
+                if(motor.DeckFrame!=vessel.transform || !motor.IsGrounded)continue;
+                var at=motor.RiderPoint/scale.x;
+                var mapped=motor.HelmBoat?vessel.HelmSeat:vessel.SafeDeckPoint(at,.31f/scale.x);
+                if((mapped-at).sqrMagnitude<.000001f)continue;
+                PlacePassenger(crew,peer,crew.hull.position+crew.hull.rotation*Vector3.Scale(mapped,scale),false);
+            }
+            var lodge=HomePort(crew);
+            if(lodge!=null)SizePier(lodge,vessel);
+        }
+
+        // Refit the existing root only when crew size crosses a hull boundary.
+        // Seat locations and rails are authored before the prefab's uniform scale.
+        void FitPassengers(Crew crew,int count)
+        {
+            var vessel=crew.boat;
+            vessel.Divers=count;
+            if(vessel.Expanded==(count>=3 && !vessel.HasWorkDeck))return;
+            var before=crew.hull.position;
+            var rotation=crew.hull.rotation;
+            float width=Rail(vessel);
+            var scale=vessel.transform.lossyScale;
+            vessel.FitCrew(count);
+            if(!server)local?.Motor.InvalidateBoardingRails();
+            if(school && school.Replica)return;
+            if(crew.mooredAt!=0 && berths.TryGetValue(crew.mooredAt,out var berth))TieUp(crew,berth);
+            foreach(var peer in peers.Values)
+            {
+                var d=peer.Diver;
+                if(d.Profile.Boat!=vessel)continue;
+                var motor=d.Motor;
+                motor.InvalidateBoardingRails();
+                var offset=Quaternion.Inverse(rotation)*(motor.PhysicsPoint-before)/scale.x;
+                bool ashore=d.Profile.AtHarbor;
+                if(ashore ? crew.mooredAt==0 || peer.Harbor.card.dock!=crew.mooredAt || !motor.IsGrounded ||
+                    Mathf.Abs(offset.x)>width-.09f || Mathf.Abs(offset.z)>2.35f || Mathf.Abs(offset.y)>.63f :
+                    motor.DeckFrame!=vessel.transform)continue;
+                offset.x*=Rail(vessel)/width;
+                offset=motor.HelmBoat?vessel.HelmSeat:vessel.SafeDeckPoint(offset,.31f/scale.x);
+                PlacePassenger(crew,peer,crew.hull.position+crew.hull.rotation*Vector3.Scale(offset,scale),ashore);
+            }
         }
 
         void DisplayMoorings()
@@ -279,9 +402,6 @@ namespace BelowTheSurface.Multiplayer
                 var crew=CrewFor(slot);
                 var boat=crew.boat;
                 berths.TryGetValue(crew.mooredAt,out var berth);
-                if(ViewingHarbor && berth==null)
-                    foreach(var shore in berths.Values)
-                        if(shore.planted && shore.seat/Seats==slot){berth=shore;break;}
                 if(!ViewingHarbor || berth==null || !homesArt.TryGetValue(berth.id,out var home))
                 {
                     crew.aftSpring?.Hide();
@@ -294,7 +414,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     var post=berth.World(new Vector3(MooringX(berth)*side,.46f,-PierEnd-berth.pierDepth+.18f));
                     float length=boat.HasWorkDeck?(side>0?boat.BowLength:boat.SternLength):0;
-                    var frame=home.boardingHull && home.boardingHull.gameObject.activeSelf?home.boardingHull:boat.transform;
+                    var frame=boat.transform;
                     float station=boat.HasWorkDeck?Mathf.Min(length*.44f,MooringX(berth)*1.18f/frame.lossyScale.z):
                         side>0?1.46f:1.03f;
                     var rail=frame.TransformPoint(-Rail(boat)*.94f,boat.HasWorkDeck?.49f:.47f,

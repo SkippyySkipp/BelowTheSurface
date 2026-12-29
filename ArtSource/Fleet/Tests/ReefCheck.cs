@@ -19,6 +19,13 @@ public class ReefCheck : MonoBehaviour
     static object Call(object o,string name,params object[] args)=>o.GetType().GetMethod(name,Flags).Invoke(o,args);
     public static void Run()
     {
+        // Let the editor finish initializing its search indexes before switching scenes.
+        if (Application.isBatchMode)
+            EditorApplication.delayCall += () => EditorApplication.delayCall += OpenTestScene;
+        else OpenTestScene();
+    }
+    static void OpenTestScene()
+    {
         SessionState.SetBool("testReef",true);
         EditorSceneManager.OpenScene("Assets/BelowTheSurface/Scenes/OceanTest.unity");
         EditorApplication.EnterPlaymode();
@@ -57,7 +64,22 @@ public class ReefCheck : MonoBehaviour
         }
         rig.SetSail.Invoke();
         for(int n=0;n<15;n++)yield return null;
-        try { Check(!motor.GetComponent<FishingProfile>().AtHarbor,"departed from pier"); Exercise(); Debug.Log("REEF PASS"); EditorApplication.Exit(0); }
+        // Casting off directly from the pier assigns the pilot. Release with the
+        // same host command as E before presenting specimens to the diver.
+        if(motor.HelmBoat)
+        {
+            var peer=((IDictionary)Read(session,"peers"))[1];
+            Call(session,"PilotCommand",1,peer,new CoopInput{slot=2});
+            yield return null;
+        }
+        try
+        {
+            Check(!motor.GetComponent<FishingProfile>().AtHarbor,"departed from pier");
+            Check(!motor.HelmBoat,"released paddles to handle fish");
+            Exercise();
+            Debug.Log("REEF PASS");
+            EditorApplication.Exit(0);
+        }
         catch(System.Exception ex) { Debug.LogError("REEF FAIL "+ex); EditorApplication.Exit(1); }
     }
     static void Check(bool ok,string label)

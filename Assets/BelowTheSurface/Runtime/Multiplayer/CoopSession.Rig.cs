@@ -15,13 +15,17 @@ namespace BelowTheSurface.Multiplayer
             internal readonly Rigidbody hull;
             internal readonly BoatController controller;
             internal readonly Dictionary<int,Peer> members = new(4);
-            internal int target, reserved, mooredAt;
+            internal int target, reserved, mooredAt, riderTier;
             internal readonly Ballot poll=new();
-            internal Quaternion passageHeading;
+            internal Quaternion passageHeading, approachHeading;
+            internal Vector3 approach, harborOrigin;
+            internal float approachTime, approachDuration, lastHelmInput;
+            internal bool poweredWinch;
             internal RescueLine foreSpring,aftSpring;
             internal Crew(BoatPrefab vessel)
             {
                 boat = vessel;
+                riderTier=vessel.HullTier;
                 hull = vessel.GetComponent<Rigidbody>();
                 controller = vessel.GetComponent<BoatController>();
             }
@@ -59,12 +63,14 @@ namespace BelowTheSurface.Multiplayer
             private Transform rescueCoil;
             private RescueLine winchFeed;
             private int ropeGrade = -1, rigTier;
+            private bool rigExpanded;
 
             private void UpdateRescueCoil()
             {
                 int grade = RescueLine.Grade(boat);
-                if (rescueCoil && ropeGrade == grade && rescueCoil.parent == boat.transform && rigTier == boat.HullTier) return;
-                if (rigTier != boat.HullTier && vacuumDock) vacuumDock.Style(boat);
+                if (rescueCoil && ropeGrade == grade && rescueCoil.parent == boat.transform && rigTier == boat.HullTier && rigExpanded==boat.Expanded) return;
+                if ((rigTier != boat.HullTier || rigExpanded!=boat.Expanded) && vacuumDock) vacuumDock.Style(boat);
+                rigExpanded=boat.Expanded;
                 rigTier = boat.HullTier;
                 anchorRope?.Refit(boat.WinchOffset(false));
                 if (rescueCoil) Destroy(rescueCoil.gameObject);

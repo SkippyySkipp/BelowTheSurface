@@ -75,6 +75,51 @@ def build(args):
         href = copy(file, "scenes/" + source + ".png")
         plates.append(dict(name=name, file=href, group=section, section="world", material=caption))
 
+    if args.comparison:
+        for name, detail, before, after in (
+            ("Estate gallery", "Follow the walkway past the balustrade and look up to the roof beams.",
+             "Estate-Before", "Estate-After"),
+            ("Under the pier", "Timber braces, shallow rock shelves and the light at the waterline.",
+             "Pier-Before", "Pier-Below")):
+            paths = [args.comparison / (stem + ".png") for stem in (before, after)]
+            if all(p.is_file() for p in paths):
+                old, current = (copy(p, "scenes/" + p.name) for p in paths)
+                plates.append(dict(name=name, file=current, earlier=old, changed=True,
+                                   group="Harbor comparison", section="world", material=detail))
+    if args.helm:
+        for role, caption in (("Driver", "Outside view of the steering position."),
+                              ("Hands3", "First-person grip during a turn."),
+                              ("Bridge", "Sightlines from the working deck."),
+                              ("Panel", "Lamp controls and switch position."),
+                              ("Stowed", "Clear deck after releasing the oars."),
+                              ("Windlass", "Roller support and line guide."),
+                              ("Rescue", "Rescue line clearance.")):
+            for photo in sorted(args.helm.glob("*-" + role + ".png")):
+                name = title(photo.stem.split("-")[0])
+                scene(name, caption, photo.stem, "Helm · " + role, args.helm)
+    if args.lodge:
+        for tier in range(1, 5):
+            for view in ("Aisle", "Lanterns", "West", "Gallery", "Exterior", "RafterPeak", "SnowTrack",
+                         "SnowCatch", "SnowHealing", "SnowRecovered", "SeaBelow", "IceBelow",
+                         "PierBelow", "ShoreBelow", "PierSeat"):
+                scene(f"House {tier} · {title(view)}", "Captured in Play Mode.",
+                      f"House{tier}{view}", "Harbor", args.lodge)
+    if args.compass:
+        for name, stem, info in (
+            ("Wayfinder", "1Wayfinder", "Finishing Story unlocks a pennant for the bow."),
+            ("Starfall", "1Coffer1", "Sea glass and brass mark this double payout."),
+            ("Crown of tides", "1Coffer2", "The gold crown marks a fourfold payout."),
+            ("Bait canister", "CompassFood", "Higher tiers bring fish in from farther away."),
+            ("Suit preview", "CompassSuits", "Look ahead without changing the equipped suit.")):
+            scene(name, info, "House" + stem, "Navigation", args.compass)
+    if args.coast:
+        for light in ("Clear", "Mist", "Fog"):
+            scene(light, "The same sightline under different weather.", light, "Atmosphere", args.coast)
+
+    if args.paint:
+        for page in ("Cases", "Locker", "Rates", "Stock", "Wallet", "Weather1", "Weather2", "Weather3"):
+            scene(title(page), "Shipwright interface in the isolated test profile.",
+                  "HousePaint" + page, "Cosmetics", args.paint)
     for name, stem, note in (
         ("A flight across the caldera", "FlightCrew", "Check the broken shoreline, crown and foam line."),
         ("Ridge approach", "FlightRidge", "Check the gaps between outcrops through the haze."),
@@ -116,6 +161,8 @@ def build(args):
         for light, label in enumerate(("Daylight", "Lanterns", "Squall"), 1):
             scene(f"Hull {i:02} · {label}", "Inspect the boarding step, reflections and painted trim.",
                   f"Sea{i:02}-{light}", "Sea trial", (args.paint or args.captain) / "Library" / "Shipwright")
+    highlights = ("Harbor comparison", "Harbor", "Atmosphere", "Navigation")
+    plates.sort(key=lambda entry: highlights.index(entry["group"]) if entry["group"] in highlights else len(highlights))
     load(args.captain / args.studio, args.prior, "workshop")
     load((args.animals or args.captain) / args.fauna, args.fish, "wildlife")
     data = json.dumps(plates, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
@@ -178,7 +225,7 @@ figure figcaption{margin:0 0 8px}.source{word-break:break-word;color:#c4dbd5;fon
 <script>
 const data=/*PLATES*/, $=id=>document.getElementById(id), modal=$('modal'), size=24;
 const notes={
- world:"Open a game view or use the group menu to compare districts, ship finishes, weather and shorelines.",
+ world:"Open a game view or use the group menu to compare ship finishes, weather and shorelines.",
  workshop:"Explore the imported models in two views. Shared libraries show their parts side by side. The size readout for those files describes the layout on this page.",
  wildlife:"The in-game sculptor built each offshore fish. This collection also includes the six coastal fish, whales, dolphins and the relics found at guardian sites.",
  revised:"Compare views that differ from the earlier capture. Lighting, movement and camera settings can also change a picture."
@@ -191,7 +238,7 @@ function elem(type,cls,value){
 }
 function img(d,old=false){
  const im=elem('img');im.alt=(old?'Earlier ':'')+d.name;
- im.src=d.section==='world'?d.file:d.file+(old?'old':'')+(flipped?'b':'a')+'.jpg';
+ im.src=d.section==='world'?(old?d.earlier:d.file):d.file+(old?'old':'')+(flipped?'b':'a')+'.jpg';
  return im;
 }
 function open(i){
@@ -253,7 +300,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("captain", "visitor", "destination"):
         parser.add_argument(key, type=Path)
-    for key in ("prior", "fish", "animals", "voyage", "paint"):
+    for key in ("prior", "fish", "animals", "voyage", "paint", "helm", "lodge", "compass", "coast", "comparison"):
         parser.add_argument("--"+key, type=Path)
     parser.add_argument("--studio", default="Studio")
     parser.add_argument("--fauna", default="Fauna")

@@ -17,6 +17,20 @@ namespace BelowTheSurface.Multiplayer
         internal const byte Tag = 0xfe;
         private static Encoding Utf8 => SteamDiveChannel.Utf8;
 
+        static void WriteHelm(BinaryWriter writer, VesselState vessel)
+        {
+            writer.Write(vessel.driver);
+            writer.Write(vessel.throttle);
+            writer.Write(vessel.rudder);
+            writer.Write(vessel.stroke);
+        }
+        static void ReadHelm(BinaryReader reader, VesselState vessel)
+        {
+            vessel.driver=reader.ReadInt32();
+            vessel.throttle=reader.ReadSByte();
+            vessel.rudder=reader.ReadSByte();
+            vessel.stroke=reader.ReadByte();
+        }
         private static void Put(this BinaryWriter w, Vector3 p) { w.Write(p.x); w.Write(p.y); w.Write(p.z); }
         private static void Put(this BinaryWriter w, Quaternion q) { w.Write(q.x); w.Write(q.y); w.Write(q.z); w.Write(q.w); }
         private static Vector3 Point(this BinaryReader r)
@@ -61,7 +75,7 @@ namespace BelowTheSurface.Multiplayer
             w.Write(recent);
             if(recent) { w.Write(s.lightning); w.Put(s.bolt); w.Write(s.boltAt); }
             w.Write(s.bellDepth); w.Write(s.bellDirection); w.Write(s.bellBlocked);
-            w.Write(s.anchorDown); w.Put(s.anchorBottom); w.Write(s.direction); w.Write(s.winchFlags);
+            w.Write(s.anchorDown); w.Put(s.anchorBottom); w.Write(s.direction); w.Write(s.winchFlags); WriteHelm(w,s);
             Habitat(w,s);
             w.Write((byte)s.LastBoat);
             for(int n=1;n<=s.LastBoat;n++)
@@ -69,7 +83,7 @@ namespace BelowTheSurface.Multiplayer
                 var b=s.Vessel(n);
                 w.Put(b.boatPoint); w.Put(b.boatRotation); w.Write(b.manualTarget);
                 w.Write(b.bellDepth); w.Write(b.bellDirection); w.Write(b.bellBlocked);
-                w.Write(b.anchorDown); w.Put(b.anchorBottom); w.Write(b.direction); w.Write(b.winchFlags);
+                w.Write(b.anchorDown); w.Put(b.anchorBottom); w.Write(b.direction); w.Write(b.winchFlags); WriteHelm(w,b);
                 Habitat(w,b);
             }
             w.Write(s.migration.id ?? "");
@@ -221,7 +235,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if(r.ReadBoolean()) { s.lightning=r.ReadInt32(); s.bolt=r.Point(); s.boltAt=r.ReadSingle(); }
             s.bellDepth=r.ReadSingle(); s.bellDirection=r.ReadInt32(); s.bellBlocked=r.ReadBoolean();
-            s.anchorDown=r.ReadSingle(); s.anchorBottom=r.Point(); s.direction=r.ReadInt32(); s.winchFlags=r.ReadByte();
+            s.anchorDown=r.ReadSingle(); s.anchorBottom=r.Point(); s.direction=r.ReadInt32(); s.winchFlags=r.ReadByte(); ReadHelm(r,s);
             Habitat(r,s);
             int lastBoat=r.ReadByte();
             if(lastBoat>=CoopSession.Capacity)throw new InvalidDataException();
@@ -234,6 +248,7 @@ namespace BelowTheSurface.Multiplayer
                     anchorDown=r.ReadSingle(),anchorBottom=r.Point(),direction=r.ReadInt32(),winchFlags=r.ReadByte() };
                 if (!float.IsFinite(b.boatPoint.sqrMagnitude) || !float.IsFinite(Quaternion.Dot(b.boatRotation,b.boatRotation)))
                     throw new InvalidDataException();
+                ReadHelm(r,b);
                 Habitat(r,b);
                 if(n==1)s.second=b;else if(n==2)s.third=b;else if(n==3)s.fourth=b;else if(n==4)s.fifth=b;else s.sixth=b;
             }

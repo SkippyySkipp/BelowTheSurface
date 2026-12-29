@@ -82,6 +82,7 @@ namespace BelowTheSurface.Multiplayer
             bool shortcut = !adminKeyDown && (held || keyboard?.f3Key.wasPressedThisFrame == true);
             adminKeyDown = held;
             bool escape = keyboard?.escapeKey.wasPressedThisFrame == true;
+            PilotKeysAtSea(keyboard);
             if (HarborKeys(keyboard,escape)) { }
             else if (devOpen && (shortcut || escape || local.Health.IsDead)) ClosePanel();
             else if (shortcut && (panel || !local.Motor.MenuOpen)) OpenAdmin();
@@ -366,7 +367,7 @@ namespace BelowTheSurface.Multiplayer
         {
             var keyboard = readKeys ? Keyboard.current : null;
             var input = new CoopInput { type = "move", sequence = ++sequence, yaw = local.Body.eulerAngles.y, pitch = local.Motor.Pitch,
-                jump = readKeys && pendingJump };
+                holdingMenu=local.Motor.MenuOpen || !readKeys, jump = readKeys && pendingJump };
             if (keyboard != null)
             {
                 input.winch = WinchKey;
@@ -397,7 +398,7 @@ namespace BelowTheSurface.Multiplayer
         private void Predict(CoopInput input)
         {
             local.Motor.StepNetworkInput(new Vector2(input.x, input.z), input.vertical, input.yaw,
-                input.pitch, input.jump, MovementStep, input.weights);
+                input.pitch, input.jump, MovementStep, input.weights, input.holdingMenu);
         }
 
         private static float Axis(bool positive, bool negative) => (positive ? 1 : 0) - (negative ? 1 : 0);
@@ -553,6 +554,12 @@ namespace BelowTheSurface.Multiplayer
             boat.Underway=(state.winchFlags&8)!=0;
             boat.AllAboard=(state.winchFlags&16)!=0;
             boat.Uncrewed=(state.winchFlags&32)!=0;
+            boat.Manual=(state.winchFlags&64)!=0;
+            boat.Berthing=state.driver==VesselState.Berthing;
+            boat.Driver=Mathf.Max(0,state.driver);
+            boat.Throttle=state.throttle/127f;
+            boat.Rudder=state.rudder/127f;
+            boat.Stroke=state.stroke/255f;
             boat.WinchLock=(state.winchFlags&2)!=0?BoatPrefab.SuitLock:(state.winchFlags&4)!=0?BoatPrefab.CrewLock:null;
             crew.target = state.manualTarget;
         }
@@ -593,6 +600,12 @@ namespace BelowTheSurface.Multiplayer
             if (boat.Divers != state.divers.Length) PopulationChanged(state.divers.Length);
             ApplyVessel(primary,state);
             for(int n=1;n<=state.LastBoat;n++)ApplyVessel(CrewFor(n),state.Vessel(n));
+            for(int i=0;i<=state.LastBoat;i++)
+            {
+                var vessel=state.Vessel(i);
+                FitPassengers(CrewFor(i),(vessel.winchFlags&128)!=0?Mathf.Max(3,state.divers.Length):Race?1:Mathf.Min(2,state.divers.Length));
+            }
+            local.Motor.HelmBoat=boat.Driver==myId?boat:null;
             local.Motor.CabinSeat = myId;
             int helpers = 0;
             foreach (var diver in state.divers)
@@ -684,7 +697,7 @@ namespace BelowTheSurface.Multiplayer
                     {
                         correction = Vector3.ClampMagnitude(correction - shift, .25f);
                     }
-                    local.Motor.RestoreLook(facing, look);
+                    local.Motor.RestoreLook(warped?Quaternion.Euler(0,pose.yaw,0):facing, warped?pose.pitch:look);
                     if (!placed) nextInput = Time.unscaledTime;
                     placed = true;
                     local.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
@@ -705,6 +718,8 @@ namespace BelowTheSurface.Multiplayer
                     avatar.Profile.AssignVessel(CrewFor(pose.crew).boat);
                     BindOtherDeck(avatar);
                 }
+                var driving=CrewFor(pose.crew).boat;
+                avatar.Motor.HelmBoat=driving.Driver==pose.id?driving:null;
                 avatar.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
                 avatar.Health.ApplyNetworkState(pose.health);
                 avatar.Nickname = pose.nickname;
@@ -766,6 +781,7 @@ namespace BelowTheSurface.Multiplayer
             if (local.Profile.GodMode != (admin && state.devGod))
                 local.Profile.SetGodMode(admin && state.devGod);
             local.Profile.SetAttractor(state.attractorLevel);
+            local.Profile.SetFoodPack(state.foodPack);
             local.Profile.GearAvailable = state.supportsGear;
             local.Profile.EquipSuit(state.suitId);
             local.Profile.SetGear(state.tankLevel, state.hasVacuum);
@@ -982,15 +998,9 @@ namespace BelowTheSurface.Multiplayer
             if (panel || local == null || local.Health.IsDead) return;
 
             if(ledgerOpen)return;
-            if(returningHome is CrossingState.Waiting or CrossingState.Reveal)
-            {
-                DrawPassage();
-                return;
-            }
             DrawHarbor();
             DrawFinder();
             DrawTracing();
-            DrawPassage();
             DrawCrew();
             if(ExpeditionMode)ShowStory();
             DrawImpostor();

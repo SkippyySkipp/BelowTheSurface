@@ -36,7 +36,7 @@ MonoBehaviour:
     requiredLevel: 4
     requiredBoatTier: 1
     pressureBalanced: 0
-    price: 140
+    price: 120
     safeDepth: 32
     permittedDepth: 40
     resistance: 4
@@ -52,7 +52,7 @@ MonoBehaviour:
     requiredLevel: 9
     requiredBoatTier: 1
     pressureBalanced: 0
-    price: 1150
+    price: 980
     safeDepth: 120
     permittedDepth: 150
     resistance: 15

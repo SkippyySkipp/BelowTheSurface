@@ -68,7 +68,7 @@ public partial class HousingCheck
         Button RowButton(string text)=>entries.Query<Button>().ToList().First(x=>x.text==text);
         Check(panel.Q<ScrollView>()==null && panel.Q("ledger")==null && extras.childCount==6 &&
             extras.Children().OfType<Button>().Select(button=>button.text).SequenceEqual(
-                new[]{"Uncharted Waters","Guardian trials","Ocean events","Harbor Cup","Titles","Crew"}),
+                new[]{"Exploration","Bosses","Ocean events","Leaderboard","Titles","Crew"}),
             "single sheet with six harbor tabs and no scroll view");
         for(int j=0;j<7;j++)yield return null;
         var anchor=tabs.worldBound;

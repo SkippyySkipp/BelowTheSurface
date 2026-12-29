@@ -319,9 +319,18 @@ namespace BelowTheSurface.Boats
             Vector3 start = Mount(boat) + hull.TransformVector(-.058f,.046f,0);
             Vector3 drum = winch.bounds.center + hull.TransformVector(-.054f,.067f,0);
             Add(start);
-            Bend(start + hull.TransformVector(-.078f,0,.024f),
-                start + hull.TransformVector(-.084f,-.049f,.075f), 7);
-            Bend(drum + hull.TransformVector(0,.04f,-.11f), drum, 7);
+            // Unwind from the coil and arrive tangent to the drum. A single
+            // cubic keeps the feed above the bolster without an unsupported kink.
+            Vector3 a=start+hull.TransformVector(-.063f,boat.HasWorkDeck?-.012f:0,.076f);
+            Vector3 b=drum+hull.TransformVector(0,.014f,-.105f);
+            for(int i=1;i<=14;i++)
+            {
+                float t=i/14f;
+                var middle=Vector3.Lerp(a,b,t);
+                var fromCoil=Vector3.Lerp(Vector3.Lerp(start,a,t),middle,t);
+                var toReel=Vector3.Lerp(middle,Vector3.Lerp(b,drum,t),t);
+                Add(Vector3.Lerp(fromCoil,toReel,t));
+            }
             Draw(hull.up);
         }
 
@@ -354,6 +363,22 @@ namespace BelowTheSurface.Boats
 
         void Draw(Vector3 normal)
         {
+            var sea=Ocean.OceanRenderer.Active;
+            if(sea && sea.HasSnowSurface)
+            {
+                // Find where the suspended line enters the water, including
+                // during recall when its inboard end tracks the moving reel.
+                float level=sea.Settings.waterLevel;
+                for(int j=1; j<path.Count; ++j)
+                {
+                    var a=path[j-1]; var b=path[j];
+                    if((a.y-level)*(b.y-level)>0)continue;
+                    var p=Vector3.Lerp(a,b,Mathf.InverseLerp(a.y,b.y,level));
+                    float wave=Ocean.WaterHeightSampler.Sample(p).height;
+                    sea.TouchSnow(this,Vector3.Lerp(a,b,Mathf.InverseLerp(a.y,b.y,wave)),.2f,.19f);
+                    break;
+                }
+            }
             vertices.Clear();
             normals.Clear();
             uv.Clear();

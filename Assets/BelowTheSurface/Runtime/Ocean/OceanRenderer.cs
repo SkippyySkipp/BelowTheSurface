@@ -227,6 +227,7 @@ namespace BelowTheSurface.Ocean
             properties.Clear();
             properties.SetVector("_BTS_Lead",LeadUniform);
             iceWake?.Bind(properties,iceRefreezeSeconds);
+            if (iceWake != null && followTarget) iceWake.imprints.Bind(properties, followTarget.position, WaveTime);
             if (foamTexture) properties.SetTexture("_BreakerFoam", foamTexture);
             if (Vessel) properties.SetMatrix("_CockpitWorldToLocal", Vessel.WaterToHull);
             properties.SetVector("_FleetHull", Vessel ? Vessel.OceanFootprint : Vector4.zero);

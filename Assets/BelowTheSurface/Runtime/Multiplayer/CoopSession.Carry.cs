@@ -32,7 +32,6 @@ namespace BelowTheSurface.Multiplayer
             if (m.Carrying)
             {
                 if (AtHandoff(diver)) return "[Hold E] Move friend through airlock   [R] Let go";
-                if (diver.Profile.AtBerth) return "[Hold E] Heal friend   [R] Let go";
                 return "[R] Put down teammate";
             }
             if (PlayerHost || server)
@@ -90,17 +89,13 @@ namespace BelowTheSurface.Multiplayer
                     injured.Motor.AssistedStep(diver.Body.TransformPoint(offset),6);
                     CreditEffort(h,patient,Time.deltaTime);
                     if (!hold || h.MustRelease) continue;
-                    if (AtHandoff(diver) || diver.Profile.AtBerth)
+                    if (AtHandoff(diver))
                     {
                         h.GripTime += Time.deltaTime;
                         if (h.GripTime < .65f) continue;
-                        if (AtHandoff(diver))
-                        {
-                            patient.TransferUntil = Time.time + 12 + 2*boat.pumpSeconds + 4*boat.unzipSeconds;
-                            patient.TransferStage = 1;
-                            boat.Bell.Lock.owner = h.Patient;
-                        }
-                        else injured.Health.Treat(true);
+                        patient.TransferUntil = Time.time + 12 + 2*boat.pumpSeconds + 4*boat.unzipSeconds;
+                        patient.TransferStage = 1;
+                        boat.Bell.Lock.owner = h.Patient;
                         Release(h,patient);
                         h.MustRelease = true;
                     }

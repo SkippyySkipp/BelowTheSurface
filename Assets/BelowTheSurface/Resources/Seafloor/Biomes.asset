@@ -25,7 +25,7 @@ MonoBehaviour:
     plankton: {r: 1, g: 0.9372549, b: 0.6862745, a: 1}
     spillColor: {r: 0.49, g: 0.007, b: 0.11, a: 1}
     magma: 0
-    catchValue: 12
+    catchValue: 10
     density: 0.043
     particles: 0.68
     jellyChance: 0
@@ -220,7 +220,7 @@ MonoBehaviour:
     plankton: {r: 0.69803923, g: 1, b: 0.5411765, a: 1}
     spillColor: {r: 0.49, g: 0.007, b: 0.11, a: 1}
     magma: 0
-    catchValue: 32
+    catchValue: 26
     density: 0.058
     particles: 1
     jellyChance: 0
@@ -417,7 +417,7 @@ MonoBehaviour:
     plankton: {r: 1, g: 0.4745098, b: 0.92941177, a: 1}
     spillColor: {r: 0.49, g: 0.007, b: 0.11, a: 1}
     magma: 0
-    catchValue: 78
+    catchValue: 65
     density: 0.052
     particles: 1.22
     jellyChance: 0.84
@@ -606,7 +606,7 @@ MonoBehaviour:
     plankton: {r: 1, g: 0.7882353, b: 0.42352942, a: 1}
     spillColor: {r: 0.48, g: 0.14426105, b: 0.012089691, a: 0.48}
     magma: 0
-    catchValue: 155
+    catchValue: 136
     density: 0.042
     particles: 0.86
     jellyChance: 0

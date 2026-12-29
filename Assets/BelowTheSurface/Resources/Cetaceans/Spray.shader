@@ -25,7 +25,7 @@ Shader "BelowTheSurface/Blow"
                 float a=seed.x*119.47;
                 float2 circle=float2(sin(a),cos(a));
                 float spread=lerp(.45+seed.z*1.1,.22+seed.y*2.52,plume);
-                float3 p=TransformObjectToWorld(float3(0,0,0));
+                float3 p=0;
                 p.xz+=circle*spread*lerp(sqrt(t),t,plume);
                 // Two angled jets break into drift and a spray of sharp flecks.
                 p.x+=_Jet.z*t*t+plume*sign(seed.x-.5)*(.09+.48*t);
@@ -34,6 +34,7 @@ Shader "BelowTheSurface/Blow"
                 float size=lerp(.019+seed.y*.052,.088+t*.96,mist)*(1-t*t);
                 float2 extent=float2(1,lerp(.63+.3*seed.z,1,mist))*size;
                 p+=mul((float3x3)UNITY_MATRIX_I_V,float3(uv*extent,0));
+                p=TransformObjectToWorld(p);
                 o.pos=TransformWorldToHClip(p);
                 o.uv=uv;
                 o.fade=half2(step(0,age)*(1-t)*lerp(.84,.24,mist)*_Jet.w,ComputeFogFactor(o.pos.z));

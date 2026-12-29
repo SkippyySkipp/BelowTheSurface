@@ -10,6 +10,7 @@ namespace BelowTheSurface.Player
         private readonly Dictionary<string, AudioClip> clips = new();
         private readonly AudioSource[] effects = new AudioSource[12];
         private AudioSource surface, deep;
+        private GameObject seaBus;
         private readonly AudioSource[] habitats = new AudioSource[2];
         private BoatTestPlayer diver;
         private PlayerVitals vitals;
@@ -61,20 +62,30 @@ namespace BelowTheSurface.Player
             Chat = PlayerPrefs.GetInt("BTS.Chat", 1) == 1;
             InputDevice = PlayerPrefs.GetString("BTS.Input", "");
             foreach (var clip in Resources.LoadAll<AudioClip>("DiveSounds")) clips[clip.name] = clip;
+            // Adding a source to a live object with a Unity filter can trigger playback
+            // during AddComponent itself, before playOnAwake can be set. Construct the
+            // entire mixer offline and attach the low pass only after configuring its inputs.
+            seaBus = new GameObject("Sea ambience");
+            seaBus.SetActive(false);
+            seaBus.transform.SetParent(transform, false);
             surface = Loop("Swell");
-            hush=gameObject.AddComponent<AudioLowPassFilter>();
-            hush.enabled=false;
             deep = Loop("Below");
+            rigWind = Loop("KestrelWind");
             for (int i = 0; i < habitats.Length; i++)
             {
-                habitats[i] = gameObject.AddComponent<AudioSource>();
+                habitats[i] = seaBus.AddComponent<AudioSource>();
+                habitats[i].playOnAwake = false;
                 habitats[i].loop = true;
                 habitats[i].volume = 0;
             }
+            hush=seaBus.AddComponent<AudioLowPassFilter>();
+            hush.enabled=false;
+            seaBus.SetActive(true);
             for (int i = 0; i < effects.Length; i++)
             {
                 var source = new GameObject("Dive effect").AddComponent<AudioSource>();
                 source.transform.SetParent(transform);
+                source.playOnAwake = false;
                 source.dopplerLevel = 0;
                 source.minDistance = 2;
                 source.maxDistance = 16;
@@ -85,15 +96,33 @@ namespace BelowTheSurface.Player
 
         private AudioSource Loop(string name)
         {
-            var source = gameObject.AddComponent<AudioSource>();
+            if (!clips.TryGetValue(name, out var clip) || !clip || clip.samples <= 0 ||
+                clip.loadState == AudioDataLoadState.Failed ||
+                (clip.loadState == AudioDataLoadState.Unloaded && !clip.LoadAudioData())) return null;
+            var source = seaBus.AddComponent<AudioSource>();
+            source.playOnAwake = false;
             source.loop = true;
             source.volume = 0;
-            if (clips.TryGetValue(name, out var clip))
-            {
-                source.clip = clip;
-                source.Play();
-            }
+            source.clip = clip;
             return source;
+        }
+
+        private static void FadeLoop(AudioSource source, float gain, float step)
+        {
+            if (!source || !source.clip || source.clip.loadState != AudioDataLoadState.Loaded) return;
+            if (gain > 0 && !source.isPlaying && !AudioListener.pause) source.Play();
+            source.volume = Mathf.MoveTowards(source.volume, gain, step);
+            if (source.volume == 0 && source.isPlaying) source.Stop();
+        }
+
+        // Reuse positional channels. A paddle entering the water is much quieter than a dive.
+        internal static void Paddle(Vector3 at, float strength)
+        {
+            if (strength > .015f) Play("Splash", .18f * Mathf.Clamp01(strength), at);
+        }
+        internal static void Breaker(Vector3 at, bool on)
+        {
+            Play(on ? "Click" : "RimTap", .22f, at);
         }
 
         internal static void Follow(BoatTestPlayer player)
@@ -217,11 +246,7 @@ namespace BelowTheSurface.Player
                 }
             }
             if (!ladder) lastRung = -1;
-            if (target > 0 && !rigWind) rigWind = Loop("KestrelWind");
-            if (!rigWind) return;
-            if (target > 0 && rigWind.clip && !rigWind.isPlaying) rigWind.Play();
-            rigWind.volume = Mathf.MoveTowards(rigWind.volume, target, Time.unscaledDeltaTime * (submerged ? 1.8f : .39f));
-            if (rigWind.volume == 0 && rigWind.isPlaying) rigWind.Stop();
+            FadeLoop(rigWind, target, Time.unscaledDeltaTime * (submerged ? 1.8f : .39f));
         }
 
         bool inPocket;
@@ -241,9 +266,9 @@ namespace BelowTheSurface.Player
             MixHabitat(submerged);
             MixKestrel(sheltered, submerged);
             float blend = Time.unscaledDeltaTime * 2;
-            surface.volume = Mathf.MoveTowards(surface.volume, SeaGain * Effects * DialogueBed * (sheltered ? .012f : submerged ? .018f*openSea : .34f), blend);
+            FadeLoop(surface, SeaGain * Effects * DialogueBed * (sheltered ? .012f : submerged ? .018f*openSea : .34f), blend);
             float quiet=(listener ? Mathf.Lerp(.4f,.067f,listener.guardianFear) : .4f)*(1-.88f*lunarDread);
-            deep.volume = Mathf.MoveTowards(deep.volume, submerged ? SeaGain * DialogueBed * Effects * quiet * openSea : 0, blend);
+            FadeLoop(deep, submerged ? SeaGain * DialogueBed * Effects * quiet * openSea : 0, blend);
             if (!diver || !diver.enabled) return;
             float now = Time.time;
             if (swimming != diver.IsSwimming)

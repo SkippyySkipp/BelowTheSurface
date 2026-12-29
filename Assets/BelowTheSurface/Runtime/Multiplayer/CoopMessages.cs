@@ -19,7 +19,7 @@ namespace BelowTheSurface.Multiplayer
         public int sequence;
         public int version, slot, specimen, revision, aquarium;
         public float x, z, vertical, yaw, pitch;
-        public bool jump, rescue, winch, airlock, releaseCarry, weights;
+        public bool jump, rescue, winch, airlock, releaseCarry, weights, holdingMenu;
         public int cargoRevision, rescueTarget, quotePlayers, boatRevision;
     }
 
@@ -66,6 +66,12 @@ namespace BelowTheSurface.Multiplayer
     {
         public int manualTarget;
         public byte winchFlags;
+        // Positive ids own the wheel. Zero is vacant and the negative value
+        // holds passengers on deck for the final mooring manoeuvre.
+        internal const int Berthing=-1;
+        public int driver;
+        public sbyte throttle, rudder;
+        public byte stroke;
         public float anchorDown;
         public Boats.DivingBell.LightBank lights;
         public Boats.CabinLock bellLock;
@@ -168,7 +174,7 @@ namespace BelowTheSurface.Multiplayer
         public long relics;
         public string[] giants;
         public string feedback, suitId;
-        public int packLevel, finLevel, attractorLevel;
+        public int packLevel, finLevel, attractorLevel, foodPack;
         public int netLevel, weightLevel;
         public ExpeditionProgress expedition;
         public CoopSession.CourtOrder court;

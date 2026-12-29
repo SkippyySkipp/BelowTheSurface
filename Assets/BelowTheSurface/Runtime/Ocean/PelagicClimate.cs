@@ -159,10 +159,11 @@ namespace BelowTheSurface.Ocean
                 }
                 var p=b.transform.position;
                 var scale=b.transform.lossyScale;
-                float beam=(b.HasWorkDeck?b.HalfBeam:1.26f)*scale.x;
+                float beam=(b.HasWorkDeck?b.HalfBeam:.94f*Max(1,b.OceanFootprint.w)+.32f)*scale.x;
                 float stern=(b.HasWorkDeck?b.SternLength:2.62f)*scale.z;
                 float bow=(b.HasWorkDeck?b.BowLength:3.1f)*scale.z;
-                iceWake.Track(i,b,new Vector4(p.x,beam,p.z-stern,p.z+bow),now);
+                var forward=b.transform.forward;
+                iceWake.Track(i,b,new Vector4(p.x,beam,p.z-stern,p.z+bow),now,new(forward.x,forward.z),stern);
             }
             Track(0,Vessel);Track(1,OtherVessel);Track(2,ThirdVessel);
             Track(3,FourthVessel);Track(4,FifthVessel);Track(5,SixthVessel);

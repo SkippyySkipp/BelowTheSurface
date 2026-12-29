@@ -219,7 +219,7 @@ namespace BelowTheSurface.Multiplayer
             peer.NextDiveAction=Time.unscaledTime+.28f;
             d.Profile.SaveHarbor();
             nextHarbor=0;
-            Tell(id,PetrelCabinet.Names[input.slot]+"   /   Inspect at home in Uncharted Waters.",null);
+            Tell(id,PetrelCabinet.Names[input.slot]+"   /   Inspect at home in Exploration.",null);
         }
     }
 }

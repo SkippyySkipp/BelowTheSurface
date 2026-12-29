@@ -72,6 +72,7 @@ namespace BelowTheSurface.Inventory
         internal int StandardCapacity => startingFishCapacity+BackpackBonus;
         public int FishCapacity => WithStoryBonus(StandardCapacity);
         internal const int FoodLimit = 3;
+        internal int FoodCapacity { get; set; } = FoodLimit;
         internal int FoodCount
         {
             get
@@ -180,7 +181,7 @@ namespace BelowTheSurface.Inventory
             get
             {
                 foreach (var starter in starterItems) if (starter.item) yield return starter.item;
-                for (int i = 0; i < 3; i++) yield return ItemDefinition.Food(i);
+                for (int i = 0; i < ItemDefinition.FoodTypes; i++) yield return ItemDefinition.Food(i);
                 for(int i=0;i<4;i++)yield return KitDefinition(i);
                 yield return ItemDefinition.FieldWeapon(0);
                 yield return ItemDefinition.FieldWeapon(1);
@@ -465,7 +466,7 @@ namespace BelowTheSurface.Inventory
         {
             if (item == null || item.Weapon!=0 || item.IsScooter || item.KitTier>=0 || IsOxygenItem(item) || amount <= 0) return amount;
             int overflow = item.IsFish ? Mathf.Clamp(amount - Mathf.Max(0, FishCapacity - FishCount), 0, amount) : 0;
-            if (item.IsFood) overflow = Mathf.Clamp(amount - Mathf.Max(0, FoodLimit - FoodCount), 0, amount);
+            if (item.IsFood) overflow = Mathf.Clamp(amount - Mathf.Max(0, FoodCapacity - FoodCount), 0, amount);
             int remaining = amount - overflow;
             if (item.MaximumStack > 1)
             {

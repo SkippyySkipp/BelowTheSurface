@@ -35,7 +35,7 @@ namespace BelowTheSurface.Multiplayer
             }
             var log=diver.Profile.Study;
             if(log.landed!=0)return "Deliver your last capture first.";
-            if(log.lines<=0)return "Buy a line in Marine lab at your house.";
+            if(log.lines<=0)return "Buy a line in Lab at your house.";
             dive.handler=id;
             dive.phase=Hunt.Restraining;
             return "Keep your net out and stay within 5 m.";
@@ -99,7 +99,7 @@ namespace BelowTheSurface.Multiplayer
             log.aboard=true;
             log.revision++;
             d.Profile.SaveHarbor();
-            CombatNotice(d,"Secured   ·   K → Harbor menu → Marine lab → Predators");
+            CombatNotice(d,"Secured   ·   K → Harbor menu → Lab → Predators");
             nextHarbor=0;
         }
         sealed class LiveAnimal

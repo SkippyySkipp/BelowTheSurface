@@ -48,7 +48,7 @@ namespace BelowTheSurface.Boats
         private Transform viewer, rig;
         private MaterialPropertyBlock lanternTint;
         private bool wasLit, wasFlooded, deckReady;
-        private bool crown, warned, generator;
+        private bool crown, warned, workPanel, wide;
         private int tier;
         private readonly Transform[] breakers = new Transform[2];
         private MarineFixture deck, underwater, radio, cooler;
@@ -58,8 +58,8 @@ namespace BelowTheSurface.Boats
         private static readonly Color Amber = new(1,.65f,.29f);
 
         internal static Vector3 Switch(BoatPrefab owner, bool flood) => owner.HasWorkDeck
-            ? new Vector3(.804f-owner.HalfBeam,.776f,-1.516f + (flood ? .265f : -.265f))
-            : new Vector3(0,1.02f,2.56f);
+            ? new Vector3(.334f-owner.HalfBeam,.712f,-1.516f + (flood ? -.105f : .105f))
+            : new Vector3(0,1.006f,2.515f);
 
         internal void Setup(BoatPrefab owner, Transform camera)
         {
@@ -72,59 +72,17 @@ namespace BelowTheSurface.Boats
 
         private MarineFixture Control(bool flood)
         {
-            var panel = MarineFixture.At(rig, flood ? "Flood switch" : "Deck switch", Switch(boat,flood));
-            panel.transform.localRotation = Quaternion.Euler(0,generator ? 90 : 180,0);
-            if (generator)
-            {
-                // Physical breaker in a recessed socket in the cast housing. A lit
-                // jewel and the handle position both indicate the replicated state.
-                panel.Disc(Vector3.zero,.077f,.025f,Brass,16);
-                panel.Disc(new(0,0,.014f),.065f,.02f,Rubber,16);
-                panel.Disc(new(0,.065f,.018f),.028f,.029f,Slate);
-                panel.Disc(new(0,.065f,.037f),.019f,.018f,Lens);
-                var handle = MarineFixture.At(panel.transform,"Breaker lever",new(0,-.015f,.023f));
-                breakers[flood ? 1 : 0] = handle.transform;
-                handle.Disc(new(0,0,.03f),.017f,.094f,Brass,10);
-                handle.Box(new(0,0,.082f),new(.124f,.053f,.041f),Rubber);
-                handle.Box(new(0,0,.099f),new(.103f,.045f,.024f),flood ? new Color(.09f,.77f,.96f) : new Color(1,.51f,.087f));
-                if (flood)
-                {
-                    for (int i=-3;i<=3;i++)
-                    {
-                        float crest = .005f*Mathf.Sin(i*1.22f);
-                        for (int j=-1;j<=1;j+=2)
-                            handle.Box(new(i*.011f,crest+j*.007f,.113f),new(.011f,.005f,.005f),Lens);
-                    }
-                }
-                else
-                {
-                    handle.Disc(new(0,0,.114f),.009f,.006f,Lens);
-                    for (int i=0;i<8;i++)
-                    {
-                        float a=i*Mathf.PI*.25f;
-                        handle.Disc(new(Mathf.Cos(a)*.017f,Mathf.Sin(a)*.017f,.114f),.003f,.006f,Edge,6);
-                    }
-                }
-                for (int s=-1; s<=1; s+=2)
-                    handle.Box(new(.059f*s,0,.084f),new(.014f,.054f,.046f),Brass);
-                handle.Finish();
-                handle.Illuminate(flood ? Color.cyan : Amber,1.1f);
-                panel.Finish();
-                return panel;
-            }
-            panel.Box(new(0,0,-.071f),new(.17f,.22f,.12f),Slate);
-            panel.Box(Vector3.zero,new(.15f,.20f,.03f),Brass);
-            panel.Box(new(0,-.025f,.024f),new(.088f,.11f,.028f),Rubber);
-            panel.Box(new(0,-.02f,.05f),new(.077f,.045f,.043f),flood ? Enamel : Edge);
-            panel.Disc(new(0,.06f,.02f),.022f,.023f,Lens);
-            for (int side=-1;side<=1;side+=2)
-            {
-                panel.Disc(new(.057f*side,.079f,.018f),.007f,.009f,Edge,6);
-                panel.Disc(new(.057f*side,-.079f,.018f),.007f,.009f,Edge,6);
-                panel.Box(new(.054f*side,-.026f,.022f),new(.009f,.081f,.015f),Slate);
-            }
-            panel.Finish();
-            return panel;
+            var socket=MarineFixture.At(rig,flood?"Hull wash":"Deck light",Switch(boat,flood));
+            socket.transform.localRotation=Quaternion.Euler(0,workPanel ? -90 : 0,0);
+            // Matching the spindle and lens recess in Fleet/helm.py keeps the
+            // interactive aim point, emissive lens and rotating part together.
+            socket.Disc(new(0,.065f,-.011f),.016f,.01f,Lens,16);
+            socket.Finish();
+            var rocker=boat.Fitting("Rocker",socket.transform,Vector3.zero);
+            breakers[flood ? 1 : 0]=rocker;
+            bool closed=flood ? boat.Storage.floodLit : boat.Storage.deckLit;
+            rocker.localRotation=Quaternion.Euler(closed ? 34 : -34,0,0);
+            return socket;
         }
 
         private void Refit()
@@ -135,10 +93,14 @@ namespace BelowTheSurface.Boats
                 Destroy(rig.gameObject);
             }
             crown = boat.HasCrownfin;
-            generator = boat.HasWorkDeck;
+            wide = boat.Expanded;
+            workPanel = boat.HasWorkDeck;
             tier = boat.HullTier;
             rig = new GameObject("Marine electrical").transform;
             rig.SetParent(transform,false);
+            var plate=boat.Fitting(workPanel ? "Panel" : "BowSwitch",rig,workPanel ?
+                new Vector3(.245f-boat.HalfBeam,.726f,-1.516f) : new Vector3(0,1.02f,2.604f));
+            if(workPanel)plate.localRotation=Quaternion.Euler(0,-90,0);
             deck = Control(false);
             var fittings=FitLamps();
             for (int i=0; i < (crown ? 3 : 1); i++)
@@ -146,7 +108,7 @@ namespace BelowTheSurface.Boats
                 // Use the authored swing lantern and Crownfin's two stern cages.
                 Vector3 point = i == 0 ? new Vector3(.272f,1.265f,3.158f) :
                     new Vector3(i == 1 ? -.91f : .91f,1.86f,-2.12f);
-                if (generator)
+                if (workPanel)
                     point = i == 0 ? new Vector3(0,1.535f,boat.BowLength-.34f) :
                         new Vector3((i == 1 ? -1 : 1)*boat.CabinLampOffset,1.596f,-2.823f);
                 // Retain the existing light budget. Where a ship has several
@@ -164,7 +126,7 @@ namespace BelowTheSurface.Boats
             }
             deckReady = false;
             if (!crown) return;
-            if (generator)
+            if (workPanel)
             {
                 FitFloodlights();
                 // Hold the buoy upright in a pair of brass saddles on the reel table.
@@ -179,10 +141,10 @@ namespace BelowTheSurface.Boats
                 cradle.Finish();
             }
             // Crownfin retains the weather warning in the canopy. No pedestal
-            // or generator occupies the skiff's port aisle.
-            radio = MarineFixture.At(rig,"Gale receiver",generator ?
-                new Vector3(.245f-boat.HalfBeam,1.357f,-1.516f) : new Vector3(-.543f,1.917f,-.872f));
-            if (generator)
+            // or machinery occupies the skiff's port aisle.
+            radio = MarineFixture.At(rig,"Gale receiver",workPanel ?
+                new Vector3(.245f-boat.HalfBeam,1.207f,-1.516f) : new Vector3(-.543f,1.917f,-.872f));
+            if (workPanel)
             {
                 radio.transform.localRotation = Quaternion.Euler(0,90,0);
                 for (int s=-1; s<=1; s+=2)
@@ -212,7 +174,8 @@ namespace BelowTheSurface.Boats
             radio.Box(new(.118f,-.031f,.139f),new(.005f,.019f,.006f),Edge);
             for (int i=0;i<5;i++) radio.Box(new(-.05f,.005f-i*.017f,.103f),new(.172f,.007f,.013f),Brass);
             radio.Finish();
-            cooler = MarineFixture.At(rig,"Cold hold compressor",generator ? new Vector3(-1.026f,.414f,-2.18f) : new Vector3(-.59f,.51f,-2.08f));
+            cooler = MarineFixture.At(rig,"Cold hold compressor",workPanel ? new Vector3(-1.026f,.414f,-2.18f) :
+                wide ? new Vector3(-.33f,.51f,-2.43f) : new Vector3(-.59f,.51f,-2.08f));
             cooler.Box(Vector3.zero,new(.27f,.4f,.21f),Enamel);
             cooler.Box(new(.062f,-.201f,-.05f),new(.42f,.049f,.28f),Slate);
             cooler.Box(new(0,-.28f,0),new(.21f,.158f,.16f),Rubber);
@@ -247,7 +210,7 @@ namespace BelowTheSurface.Boats
         private void LateUpdate()
         {
             if (!boat || !viewer) return;
-            if (!rig || tier != boat.HullTier)
+            if (!rig || tier != boat.HullTier || wide != boat.Expanded)
             {
                 Refit();
                 Weather.BindLamps(rig);
@@ -259,6 +222,12 @@ namespace BelowTheSurface.Boats
             bool lit = boat.Storage.deckLit;
             if (!deckReady || lit != wasLit || wasFlooded != boat.Storage.floodLit)
             {
+                if(deckReady && near)
+                {
+                    if(lit!=wasLit)DiveAudio.Breaker(boat.SwitchPoint(false),lit);
+                    if(workPanel && wasFlooded!=boat.Storage.floodLit)
+                        DiveAudio.Breaker(boat.SwitchPoint(true),boat.Storage.floodLit);
+                }
                 deckReady = true;
                 wasLit = lit;
                 wasFlooded = boat.Storage.floodLit;
@@ -277,16 +246,15 @@ namespace BelowTheSurface.Boats
                 cooler.gameObject.SetActive(boat.ChillLevel > 0);
                 SignalGale();
             }
-            if (generator)
+            bool flood = boat.Storage.floodLit;
+            for (int i=0; i<(workPanel ? 2 : 1); i++)
             {
-                bool flood = boat.Storage.floodLit;
-                for (int i=0;i<breakers.Length;i++)
-                {
-                    bool on = i==0 ? lit : flood;
-                    float angle = on ? -34f : 34f;
-                    breakers[i].localRotation = Quaternion.RotateTowards(breakers[i].localRotation,
-                        Quaternion.Euler(angle,0,0),Time.deltaTime*588f);
-                }
+                bool on = i==0 ? lit : flood;
+                breakers[i].localRotation=Quaternion.RotateTowards(breakers[i].localRotation,
+                    Quaternion.Euler(on ? 34 : -34,0,0),Time.deltaTime*588f);
+            }
+            if (workPanel)
+            {
                 underwater.Illuminate(Color.cyan,flood ? 2 : 0);
                 for (int i=0;i<3;i++)
                 {

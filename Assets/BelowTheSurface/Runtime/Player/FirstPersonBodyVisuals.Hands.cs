@@ -216,7 +216,8 @@ namespace BelowTheSurface.Player
             leftGrip=rightGrip=.12f*(1-swim)+.27f*run;
             pullingLine=false;
             bool climb=movement.Climbing;
-            bool busy=climb || movement.Struggling || task>.01f;
+            var helm=movement.HelmBoat;
+            bool busy=climb || movement.Struggling || task>.01f || helm;
             if (busy && motion==Motion.Treat) actionStart=-10;
             bool treating=Treating;
             bool trophy = liftedItem && liftedFish.TwoHands && liftFrame;
@@ -243,7 +244,7 @@ namespace BelowTheSurface.Player
             bool vacuum = ShowVacuum;
             bool otherAction = (motion is Motion.Grab or Motion.Pearl && Age < .8f) ||
                 (motion==Motion.Cast && Age<.19f);
-            bool showHeld = field==0 && !HandsBusy && !occluded && !(trophy && Age>=NetHandoff) &&
+            bool showHeld = !helm && field==0 && !HandsBusy && !occluded && !(trophy && Age>=NetHandoff) &&
                 !(heldFish.TwoHands && vacuum) && !(equipped && equipped.IsFish && otherAction);
             if (held && held.gameObject.activeSelf != showHeld) held.gameObject.SetActive(showHeld);
             draw=MoveTowards(draw,busy || (treating && !HoldingKit) ? 0 : 1,dt*4.8f);
@@ -392,6 +393,12 @@ namespace BelowTheSurface.Player
             ScooterPose(eye,sight,occluded || busy || HandsBusy || vacuum || field!=0 || otherAction);
             CoilPose(eye,sight,occluded || busy || HandsBusy || vacuum || field!=0 || otherAction);
             BrushPose(eye,sight,occluded || busy || HandsBusy || vacuum || field!=0 || otherAction);
+            if (helm)
+            {
+                for (int side=-1; side<=1; side+=2)
+                    if (helm.HelmHand(side,out var spot,out var wrist))
+                        Reach(side<0 ? left : right,spot,wrist,1,.91f);
+            }
             left.fingers.Set(left.glove,-1,leftGrip);
             bool scissors=ShowThrow(eye,sight,occluded || busy || HandsBusy || vacuum || field!=0 || otherAction);
             right.fingers.Set(right.glove,1,rightGrip,scissors);

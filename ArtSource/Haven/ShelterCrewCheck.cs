@@ -113,9 +113,17 @@ public partial class HousingCheck
                 "guest loan charges the buyer once and leaves both saved layouts alone");
             var view=JsonUtility.FromJson<CoopSession.Berth>(b.Snapshot(false));
             Check(view.ReefStyle(1)==1 && view.Sponsor(1)==2 && view.reefTurn==b.reefTurn,"loan visible to crew");
-            Send(Loan(0));
+            // An immediate click on the updated button must survive the
+            // general shop cooldown. Replaying it cannot remove the next loan.
+            var putAway=Loan(0);
+            Set(mooring,"orderAt",Time.unscaledTime+.18f);
+            Call(session,"HandleInput",2,putAway,null);
             Check(b.ReefStyle(1)==0 && b.Sponsor(1)==0 && card.book.UnlockedReef(1),"put away loan without losing the purchase");
+            Call(session,"HandleInput",2,Loan(1),null);
+            Check(b.ReefStyle(1)==0 && profile.Balance==guestCash,"cannot bypass placement throttle");
             Send(Loan(1));
+            Send(putAway);
+            Check(b.ReefStyle(1)==1 && b.Sponsor(1)==2 && profile.Balance==guestCash,"expired return cannot remove a new loan");
             View(false);
             Set(m,"orderAt",0f);
             Call(session,"HarborOrder",1,peer,new CoopInput{slot=124,specimen=0,aquarium=1,revision=book.reefRevision,cargoRevision=b.reefTurn});

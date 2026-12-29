@@ -1,0 +1,262 @@
+using BelowTheSurface.Boats;
+using BelowTheSurface.Ocean;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace BelowTheSurface.Multiplayer
+{
+    public sealed partial class CoopSession
+    {
+        enum HelmOrder { Take, Thrust, Release, Anchor, Dock }
+        Vector2 lastCourse;
+        float nextCourse;
+        int sentWheel;
+
+        Berth HomePort(Crew crew)
+        {
+            foreach(var card in berths.Values)
+                if(card.planted && CrewFor(card.seat/Seats)==crew)return card;
+            return null;
+        }
+
+        static float BoatReach(BoatPrefab vessel) =>
+            (vessel.HasWorkDeck ? Mathf.Max(vessel.BowLength,vessel.SternLength) : 2.34f)*vessel.transform.lossyScale.z;
+
+        static bool AtWheel(Diver diver,BoatPrefab vessel)
+        {
+            var motor=diver.Motor;
+            if(!motor.IsGrounded || motor.IsSwimming || motor.Climbing || motor.Carried || motor.Carrying ||
+                motor.InGuardianAttack || diver.Health.IsDead || motor.VisitingDeck)return false;
+            var point=vessel.transform.InverseTransformPoint(motor.PhysicsPoint);
+            var offset=Vector3.Scale(point-vessel.HelmSeat,vessel.transform.lossyScale);
+            if(Mathf.Abs(offset.y)>.55f || offset.sqrMagnitude>2.05f*2.05f)return false;
+            // Require facing the station unless already standing in the seat.
+            var to=vessel.transform.TransformPoint(vessel.HelmGrip)-motor.View.position;
+            return offset.sqrMagnitude<.46f*.46f || Vector3.Dot(motor.View.forward,to.normalized)>.58f;
+        }
+
+        bool InApproach(Crew crew,Berth home)
+        {
+            if(home==null || crew.mooredAt!=0 || crew.boat.PassagePoint.HasValue)return false;
+            var target=Slip(home,crew.boat);
+            float reach=Mathf.Max(10,BoatReach(crew.boat)+4);
+            return (target-crew.hull.position).sqrMagnitude<=reach*reach &&
+                home.Local(crew.hull.position).z<-PierEnd-home.pierDepth-.8f;
+        }
+
+        string HomeBearing(Crew crew)
+        {
+            var home=HomePort(crew);
+            if(home==null)return "Home pier unavailable";
+            var vector=Slip(home,crew.boat)-crew.hull.position;
+            float turn=Vector3.SignedAngle(Vector3.ProjectOnPlane(crew.hull.rotation*Vector3.forward,Vector3.up),
+                Vector3.ProjectOnPlane(vector,Vector3.up),Vector3.up);
+            string bearing=Mathf.Abs(turn)<5?"ahead":$"{Mathf.Abs(turn):0}° {(turn>0?"right":"left")}";
+            return $"Home {vector.magnitude:0} m  ·  {bearing}";
+        }
+
+        string SteeringAction(bool pressed)
+        {
+            if(current==null || OwnBerth==null || local.Health.IsDead || local.Motor.MenuOpen)return null;
+            if(boat.Berthing && local.Motor.DeckFrame==boat.transform)return "Drawing alongside…";
+            if(boat.Driver==MyBerth)
+            {
+                if(pressed)SendHelm(HelmOrder.Release);
+                var home=HomePort(current);
+                string service=InApproach(current,home)?"[R] Dock at pier":
+                    boat.WinchDirection!=0 ? $"Anchor {boat.AnchorDown*100:0}%" :
+                    boat.AnchorDown>0 ? "[Space] Raise anchor" : "[Space] Drop anchor";
+                if(boat.Bell.Out)service="Raise the diving bell";
+                else if(!boat.AllAboard)service="Waiting for crew";
+                else if(boat.SoundingLimit<=hull.position.z+.1f && boat.Throttle>0 && !InApproach(current,home))
+                    service="Deeper water needs a better suit";
+                return $"[W/S] Ahead / reverse    [A/D] Turn    {service}    [E] Let go";
+            }
+            if(!AtWheel(local,boat))return null;
+            if(OwnBerth.dock!=0 ? !AtPier(OwnBerth,local) : local.Motor.DeckFrame!=boat.transform)return null;
+            if(boat.Driver!=0)return null;
+            if(pressed)SendHelm(HelmOrder.Take);
+            return OwnBerth.dock!=0?"[E] Take helm and set sail":boat.HasWorkDeck?"[E] Take the helm":"[E] Take the oars";
+        }
+
+        void SendHelm(HelmOrder order,Vector2 course=default)
+        {
+            var input=new CoopInput{type="steerBoat",slot=(int)order,x=course.x,z=course.y};
+            if(!school.Replica && peers.TryGetValue(MyBerth,out var peer))PilotCommand(MyBerth,peer,input);
+            else Send(input);
+        }
+
+        void PilotKeysAtSea(Keyboard keys)
+        {
+            if(current==null || boat.Driver!=MyBerth || local.Health.IsDead)
+            {
+                sentWheel=0;
+                return;
+            }
+            bool reading=keys!=null && !local.Motor.MenuOpen && !local.Inventory.IsOpen &&
+                !local.Inventory.MenuOpen && !panel && !ledgerOpen && Application.isFocused;
+            if(reading && keys.rKey.wasPressedThisFrame && InApproach(current,HomePort(current)))
+            {
+                SendHelm(HelmOrder.Dock);
+                return;
+            }
+            if(reading && keys.spaceKey.wasPressedThisFrame)SendHelm(HelmOrder.Anchor);
+            var course=reading?new Vector2(Axis(keys.dKey.isPressed,keys.aKey.isPressed),
+                Axis(keys.wKey.isPressed,keys.sKey.isPressed)):Vector2.zero;
+            if(sentWheel==MyBerth && lastCourse==course && Time.unscaledTime<nextCourse)return;
+            lastCourse=course;
+            sentWheel=MyBerth;
+            nextCourse=Time.unscaledTime+.22f;
+            SendHelm(HelmOrder.Thrust,course);
+        }
+
+        void PilotCommand(int id,Peer peer,CoopInput input)
+        {
+            var crew=CrewFor(peer.Seat/Seats);
+            var vessel=crew.boat;
+            var d=peer.Diver;
+            if(id<=0 || d.Profile.Boat!=vessel || d.Health.IsDead || d.Motor.InGuardianAttack ||
+                !float.IsFinite(input.x) || !float.IsFinite(input.z) || crew.approachDuration>0)return;
+            var order=(HelmOrder)input.slot;
+            if(order==HelmOrder.Take)
+            {
+                if(vessel.Driver!=0 || !AtWheel(d,vessel))return;
+                if(d.Profile.AtHarbor)
+                {
+                    if(!AtPier(peer.Harbor.card,d))return;
+                    Tell(id,BoardAtPier(peer));
+                    return;
+                }
+                if(d.Motor.DeckFrame!=vessel.transform || crew.mooredAt!=0)return;
+                TakeWheel(crew,id,peer);
+                return;
+            }
+            if(vessel.Driver!=id || d.Motor.DeckFrame!=vessel.transform || d.Profile.AtHarbor)return;
+            switch(order)
+            {
+                case HelmOrder.Thrust:
+                    crew.lastHelmInput=Time.unscaledTime;
+                    vessel.Throttle=Mathf.Clamp(input.z,-1,1);
+                    vessel.Rudder=Mathf.Clamp(input.x,-1,1);
+                    break;
+                case HelmOrder.Release:
+                    ReleaseWheel(crew,peer);
+                    break;
+                case HelmOrder.Anchor:
+                    if(vessel.Bell.Out || !vessel.AllAboard || vessel.WinchDirection!=0)break;
+                    vessel.WinchDirection=vessel.AnchorDown>=1?-1:1;
+                    crew.poweredWinch=true;
+                    break;
+                case HelmOrder.Dock:
+                    var port=HomePort(crew);
+                    if(!InApproach(crew,port))break;
+                    if(vessel.Bell.Out || !vessel.AllAboard)
+                    {
+                        Tell(id,"Bring the entire crew and diving bell aboard before docking.");
+                        break;
+                    }
+                    foreach(var passenger in peers.Values)
+                    {
+                        var member=passenger.Diver;
+                        if(member.Profile.Boat==vessel && !member.Profile.AtHarbor && !member.Motor.OnDeck)
+                        {
+                            Tell(id,"Wait for everyone to have both feet on deck.");
+                            return;
+                        }
+                    }
+                    StartApproach(crew,peer,port);
+                    break;
+            }
+        }
+
+        void TakeWheel(Crew crew,int id,Peer peer)
+        {
+            var vessel=crew.boat;
+            vessel.Manual=true;
+            vessel.RecordCourse=!Race;
+            vessel.Driver=id;
+            if(authority)authority.HandOver(peer.Seat/Seats,1);
+            vessel.ClearCourse=SafeCourse;
+            crew.lastHelmInput=Time.unscaledTime;
+            var motor=peer.Diver.Motor;
+            var body=crew.hull;
+            var feet=body.position+body.rotation*Vector3.Scale(vessel.HelmSeat,vessel.transform.lossyScale);
+            motor.RestoreMotion(feet,Vector3.zero,0,0,10,body);
+            motor.RestoreLook(Quaternion.Euler(0,body.rotation.eulerAngles.y,0),8);
+            motor.SetNetworkState(false,true,0);
+            motor.CorrectOwner();
+            motor.HelmBoat=vessel;
+            motor.HoldWheel();
+        }
+
+        static void ReleaseWheel(Crew crew,Peer peer)
+        {
+            if(peer!=null)peer.Diver.Motor.HelmBoat=null;
+            crew.boat.Driver=0;
+            crew.boat.Throttle=crew.boat.Rudder=0;
+            crew.poweredWinch=false;
+            if(crew.boat.AnchorDown>=1)crew.boat.WinchDirection=0;
+            if(crew.boat.AnchorDown<1)
+            {
+                crew.boat.AutoDrop=true;
+                crew.boat.WinchDirection=1;
+            }
+        }
+
+        // Input, never a position, is leased to the driver. A missing command
+        // brakes promptly, a disconnected or incapacitated pilot lets go.
+        bool ServiceWheel(Crew crew)
+        {
+            if(crew.riderTier!=crew.boat.HullTier)
+            {
+                crew.riderTier=crew.boat.HullTier;
+                RefitRiders(crew);
+            }
+            if(crew.approachDuration>0)
+            {
+                DockingStep(crew,Time.deltaTime);
+                return true;
+            }
+            var vessel=crew.boat;
+            if(vessel.Driver==0)return false;
+            float silent=Time.unscaledTime-crew.lastHelmInput;
+            if(!peers.TryGetValue(vessel.Driver,out var peer) || silent>3 || peer.Diver.Health.IsDead ||
+                peer.Diver.Profile.Boat!=vessel || peer.Diver.Profile.AtHarbor || peer.Diver.Motor.InGuardianAttack ||
+                peer.Diver.Motor.DeckFrame!=vessel.transform || peer.Diver.Motor.Carried)
+            {
+                ReleaseWheel(crew,peer);
+                return false;
+            }
+            if(silent>.68f)vessel.Throttle=vessel.Rudder=0;
+            peer.Diver.Motor.HoldWheel();
+            return false;
+        }
+
+        // Keel samples cover the beam, bow and stern. The house and
+        // pier are in their own local frame and may be streamed out remotely.
+        bool SafeCourse(BoatPrefab vessel,Vector3 at,Quaternion heading)
+        {
+            var scale=vessel.transform.lossyScale;
+            float beam=Rail(vessel)*scale.x;
+            float bow=(vessel.HasWorkDeck?vessel.BowLength:2.25f)*scale.z;
+            float aft=(vessel.HasWorkDeck?vessel.SternLength:2.15f)*scale.z;
+            var forward=heading*Vector3.forward;
+            var sea=OceanRenderer.Active;
+            int steps=Mathf.Clamp(Mathf.CeilToInt((bow+aft)/Mathf.Max(beam,1.3f)),3,8);
+            for(int i=0;i<=steps;i++)
+            {
+                var point=at+forward*Mathf.Lerp(-aft+beam*.5f,bow-beam*.5f,(float)i/steps);
+                float width=i==steps?beam*.58f:beam;
+                if(sea && sea.HasFloor && sea.ReefAt(point,width,out var shoal) && shoal.crown.y>point.y-1)return false;
+                foreach(var port in berths.Values)
+                {
+                    if(!port.planted || (point-port.coast).sqrMagnitude>85*85)continue;
+                    var local=port.Local(point);
+                    if(Mathf.Abs(local.x)<Mathf.Max(3,port.pierWidth*.5f)+width && local.z>-PierEnd-port.pierDepth-width && local.z<0)return false;
+                    if(Mathf.Abs(local.x)<19+width && local.z>-10-width && local.z<32+width)return false;
+                }
+            }
+            return true;
+        }
+    }
+}

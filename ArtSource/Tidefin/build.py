@@ -175,6 +175,7 @@ def loop(p,x,y,r,c,n=10):
     cord([p+x*cos(k*2*pi/n)+y*sin(k*2*pi/n) for k in range(n+1)],r,c)
 # The sheer, breadth and rake are independently faired at each station.
 # Positive station runs from the narrow stem to the square transom.
+breadth=1.
 stations=[(-2.84,.045,.946),(-2.65,.257,.874),(-2.35,.482,.779),(-1.97,.657,.691),
           (-1.52,.784,.626),(-1.04,.867,.59),(-.5,.909,.574),(.06,.923,.57),
           (.59,.92,.586),(1.14,.904,.61),(1.66,.864,.654),(2.1,.821,.71),(2.47,.78,.78),(2.71,.744,.836)]
@@ -250,7 +251,7 @@ def build_hull():
             rings.append([V((s*(a.x-.009),a.y-.049,a.z-.007)),V((s*a.x,a.y+.024,a.z-.007)),
                           V((s*b.x,b.y+.024,b.z+.005)),V((s*(b.x-.009),b.y-.049,b.z+.005))])
         sweep(rings,c,.52)
-    beam((-.767,2.71,.78),(.767,2.71,.78),.156,.154,'cedar',.022)
+    beam((-.767*breadth,2.71,.78),(.767*breadth,2.71,.78),.156,.154,'cedar',.022)
     # Lower keel and closing garboards
     rings=[]
     for y,w,height in stations:
@@ -277,6 +278,7 @@ def build_hull():
                 studs(line(y,4,s)+V((s*.012,0,.034)),s*X,.014,iron)
     # Shaped longitudinal deck. Endpoints follow the inside of the hull.
     def sole_ends(x):
+        x/=breadth
         contour=[(-2.49,.075),(-2.25,.308),(-1.91,.495),(-1.49,.618),(-1.0,.715),
                  (-.51,.762),(.58,.773),(1.13,.748),(1.64,.70),(2.0,.647),(2.54,.572)]
         left,right=contour[0][0],contour[-1][0]
@@ -284,21 +286,22 @@ def build_hull():
             if a<=abs(x)<=b:left=u+(v-u)*(abs(x)-a)/(b-a)
             if b<=abs(x)<=a:right=u+(v-u)*(abs(x)-a)/(b-a)
         return left,right
-    for i in range(-5,6):
-        w=.134
+    count=9 if breadth>1 else 5
+    for i in range(-count,count+1):
+        w=1.474*breadth/(count*2+1)
         x=i*w
         rings=[[V((x+dx,sole_ends(x+dx)[k],.012+z)) for dx,z in border(w,.064,.006 if lod<2 else 0)] for k in (0,1)]
         sweep(rings,['deck','cedar','deck','oak','deck'][i%5],.88)
-        if not lod and abs(i)<5:
+        if not lod and abs(i)<count:
             for y in [-1.14,.97]:studs((x,y,.044),Z,.01,iron)
-    sweep([[V((x,y,z)) for x,z in border(w*2,.035,0)] for y,w in
+    sweep([[V((x,y,z)) for x,z in border(w*2*breadth,.035,0)] for y,w in
            [(-2.43,.09),(-2.05,.37),(-1.48,.584),(-.92,.69),(-.2,.736),(.7,.74),(1.8,.655),(2.48,.559)]],'dark')
     for y,z,w in [(2.10,.14,1.32),(2.39,.14,1.19),(-1.69,.17,1.195),(-1.91,.17,1.045),(-2.11,.17,.858)]:
-        beam((-w/2,y,z-.041),(w/2,y,z-.041),.291 if y>0 else .219,.082,'deck')
-    beam((-.624,-1.56,.092),(.624,-1.56,.092),.061,.148,'oak')
-    beam((-.64,1.95,.092),(.64,1.95,.092),.057,.148,'oak')
+        beam((-w*breadth/2,y,z-.041),(w*breadth/2,y,z-.041),.291 if y>0 else .219,.082,'deck')
+    beam((-.624*breadth,-1.56,.092),(.624*breadth,-1.56,.092),.061,.148,'oak')
+    beam((-.64*breadth,1.95,.092),(.64*breadth,1.95,.092),.057,.148,'oak')
     for y,w in [(-2.19,.824),(-2.38,.577),(-2.55,.32),(-2.69,.137)]:
-        beam((-w/2,y,.36),(w/2,y,.36),.187,.094,'honey' if y==-2.19 else 'cedar',.014)
+        beam((-w*breadth/2,y,.36),(w*breadth/2,y,.36),.187,.094,'honey' if y==-2.19 else 'cedar',.014)
     beam((-.422,-2.13,.263),(.422,-2.13,.263),.065,.236,'oak')
     if not lod:
         for s in [-1,1]:
@@ -445,7 +448,8 @@ def canopy():
             cord([(s*.805,2.46,1.85),(s*.738,2.73,1.39),(s*.68,2.764,.764)],.018)
             # Rig the valance over the open deck from the standing knees.
             beam((s*.715,2.35,1.21),(s*.789,1.515,1.574),.055,.061,'cedar')
-            cord([(s*.764,1.51,1.60),(s*.797,1.344,1.15),(s*.85,1.09,.59)],.014)
+            end=at(1.09)[0]-.053
+            cord([(s*.764,1.51,1.60),(s*(.797+(end-.85)*.43),1.344,1.15),(s*end,1.09,.59)],.014)
     beam((-1.019,2.453,1.898),(1.019,2.453,1.898),.104,.108,'cedar',.016)
     beam((-.803,1.595,1.538),(.803,1.595,1.538),.057,.062,'oak',.011)
     group('05 • Salt-stained mullet awning')
@@ -660,9 +664,20 @@ def rigging():
             cord([p,p+V((.011,.012,-.045)),p+V((.024,-.009,-.07))],.009)
             collar(p-Z*.023,Z,.016,bronze,.029,5)
 def gear():
-    cask((.338,2.252,.142))
-    crate((-.314,2.239,.143),.468,.454,.566)
-    crate((-.564,.762,.049),.344,.56,.468,True)
+    # Keep the middle clear between the awning braces on the six-person stern.
+    cask((.983 if breadth>1 else .338,2.252,.142))
+    crate((-.962 if breadth>1 else -.314,2.239,.143),.468,.454,.566)
+    if breadth>1:
+        group('21 • Stern kneeling boards and outer chocks')
+        for s in (-1,1):
+            for y in (1.982,2.507):
+                beam((s*.715,y,.204),(s*1.205,y,.204),.058,.089,'dark',.009)
+                for x in (.749,1.17):studs((s*x,y,.248),Z,.013,bronze)
+            # Braced risers catch the canopy's forward stays on the wider hull.
+            beam((s*.851,1.06,.043),(s*.851,1.06,.618),.067,.075,'oak',.007)
+            beam((s*.851,1.06,.26),(s*1.433,1.06,.523),.069,.054,'cedar',.009)
+            for z in (.084,.553,.615):collar((s*.851,1.06,z),Z,.057,gold,.028,10)
+    crate((-.564-.91*(breadth-1),.762,.049),.344,.56,.468,True)
     if not lod:
         group('12 • Coil on the foredeck')
         pts=[]

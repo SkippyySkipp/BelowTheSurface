@@ -50,7 +50,7 @@ namespace BelowTheSurface.Inventory
             public long relics;
             public int packLevel;
             public ExpeditionProgress expedition;
-            public int tankLevel, finLevel, attractorLevel;
+            public int tankLevel, finLevel, attractorLevel, foodPack;
             public int netLevel, weightLevel;
             public int silentLevel, levelOffset;
             public bool rescueDisabled, chamberRescue;
@@ -126,18 +126,6 @@ namespace BelowTheSurface.Inventory
                 if (!InCabin || !motor.IsGrounded) return false;
                 Vector3 target = Boat.Bell.Point(Boat,new(.86f,.245f,-3.43f)) - motor.StationEye;
                 return target.sqrMagnitude < 4.3f && Vector3.Dot(target.normalized,motor.View.forward) > .87f;
-            }
-        }
-        internal bool AtBerth
-        {
-            get
-            {
-                if (!InCabin || !motor.IsGrounded) return false;
-                // Use the accessible foot of the berth. Its centre moves farther
-                // than arm's reach behind the collision rail on wider cabins.
-                var point = Boat.Bell.Point(Boat,new(-.54f,-.31f,-2.68f));
-                var delta = point - motor.StationEye;
-                return delta.sqrMagnitude < 4.2f && Vector3.Dot(delta.normalized,motor.View.forward) > .88f;
             }
         }
         internal bool InCabin => Boat && Boat.HasBell && Boat.Bell.Ready &&
@@ -244,8 +232,21 @@ namespace BelowTheSurface.Inventory
         {
             TrackDive();
             TickPressure(Time.deltaTime);
+            SurfaceRecovery(Time.deltaTime);
             UpdateAutomaticLamp();
             if(empUntil>0 && !Jammed) { empUntil=0; UpdateLightDetection(); }
+        }
+
+        // One authoritative clock for solo and host-simulated divers, independent
+        // of input, snapshots or menu state. Dry pressure chambers are not the surface.
+        internal void SurfaceRecovery(float seconds)
+        {
+            if (!(seconds > 0) || !float.IsFinite(seconds) || !health || !health.isActiveAndEnabled ||
+                health.IsDead || health.CurrentHealth >= health.MaximumHealth || OnlineCargo != null ||
+                !motor || !vitals || motor.IsSwimming || motor.Climbing || motor.Carried || !motor.IsGrounded ||
+                vitals.HeadUnderwater || vitals.DepthMeters > .05f || InCabin || InPelican ||
+                (!AtHarbor && !motor.OnDeck)) return;
+            health.RestoreHealth(5f * seconds);
         }
 
         // Count elapsed time once per frame, independent of incoming movement packets.
@@ -298,7 +299,7 @@ namespace BelowTheSurface.Inventory
             if (action == "brew") return Brew(index);
             if (action == "craft") return CraftWeapon(index);
             if (action is "field" or "appearance") return FieldAction(action,index);
-            if (action is "buyOptic" or "equipOptic" or "powerOptic" or "deckLight" or "floodlight" or "refrigerate" or "bellBuy" or "bellMove" or "bellDial" or "bellPanel" or "bellHome" or "propeller" or "bellUpgrade" or "habitatHose" or "habitatRope" or "treat" or "relay" or "bellOptics" or "supply" or "panel")
+            if (action is "buyOptic" or "equipOptic" or "powerOptic" or "deckLight" or "floodlight" or "refrigerate" or "bellBuy" or "bellMove" or "bellDial" or "bellPanel" or "bellHome" or "propeller" or "bellUpgrade" or "habitatHose" or "habitatRope" or "relay" or "bellOptics" or "supply" or "panel")
                 return EquipmentAction(action, index);
             if (action == "suit")
             {
@@ -314,9 +315,21 @@ namespace BelowTheSurface.Inventory
                 SuitPurchased?.Invoke();
                 return true;
             }
+            if (action == "foodPack")
+            {
+                int cost = FoodPackCost;
+                if (OnlineCargo != null || !Near(Station.Gear) || !health || health.IsDead ||
+                    index != FoodPack || cost <= 0 || Balance < cost) return false;
+                PurchaseGear(action+"."+index, cost);
+                SetFoodPack(index + 1);
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
             if (action == "buyFood")
             {
-                if (index < 0 || index >= 3 || !Near(Station.Gear) || inventory.FoodCount >= PlayerInventory.FoodLimit)
+                if (OnlineCargo != null || !health || health.IsDead || index < 0 || index >= ItemDefinition.FoodTypes ||
+                    !Near(Station.Gear) || Suit.tier < ItemDefinition.FeedSuit(index) || inventory.FoodCount >= inventory.FoodCapacity)
                     return false;
                 int cost = FoodCost(index);
                 if (Balance < cost || inventory.AddItem(ItemDefinition.Food(index)) != 0) return false;
@@ -401,7 +414,19 @@ namespace BelowTheSurface.Inventory
         [SerializeField, Min(1)] private int vacuumPrice = 450;
         [SerializeField, Min(1)] private float hoseLength = 100;
         [SerializeField] private Vector3Int foodPrices = new Vector3Int(10, 25, 50);
-        internal int FoodCost(int tier) => Mathf.Max(1, foodPrices[tier]);
+        internal int FoodCost(int tier) => tier switch
+        {
+            0 or 1 or 2 => Mathf.Max(1, foodPrices[tier]), 3 => 180, 4 => 650, 5 => 2000, _ => 0
+        };
+        private static readonly int[] FoodPackPrices = { 350, 2400, 12000 };
+        internal int FoodPack => data.foodPack;
+        internal int FoodPackCost => FoodPack < FoodPackPrices.Length ? FoodPackPrices[FoodPack] : 0;
+        internal void SetFoodPack(int level)
+        {
+            data.foodPack = Mathf.Clamp(level, 0, FoodPackPrices.Length);
+            inventory.FoodCapacity = PlayerInventory.FoodLimit * (1 + data.foodPack);
+        }
+
         [Header("Portable fish attractor")]
         [SerializeField] private int[] attractorPrices = { 1000, 2400, 3800, 6800, 14200 };
         [SerializeField] private float[] attractorRanges = { 10, 15, 20, 30, 40 };
@@ -634,6 +659,7 @@ namespace BelowTheSurface.Inventory
             SetOptics(unlock ? EquipmentCatalog.Get(Gear.Lamp).Count + 1 : 1, unlock ? 2 : 0, unlock ? Optic : 1, unlock && OpticOn);
             data.silentLevel = unlock ? SilentLimit : 0;
             SetAttractor(unlock ? AttractorLimit : 0);
+            SetFoodPack(unlock ? FoodPackPrices.Length : 0);
             SetGear(unlock ? MaximumTankLevel : 0, unlock);
             if (!unlock) VacuumTaken = false;
             Cargo.capacityLevel = unlock ? Boat.MaxLevel(0) : 0;
@@ -668,7 +694,7 @@ namespace BelowTheSurface.Inventory
             motor.enabled && !motor.IsSwimming && motor.IsGrounded &&
             (station != Station.Floodlight || Boat.HasWorkDeck) &&
             (station == Station.Anchor || station == Station.Rope ? Boat.AtBow(motor, station == Station.Rope) :
-            (transform.position - StationPoint(station)).sqrMagnitude <= stationReach * stationReach);
+            motor.NearStation(Boat.transform,StationPoint(station),stationReach));
 
         private void Awake()
         {
@@ -743,6 +769,7 @@ namespace BelowTheSurface.Inventory
             SetFins(data.finLevel);
             SetTools(data.netLevel, data.weightLevel, loading: true);
             SetAttractor(data.attractorLevel);
+            SetFoodPack(data.foodPack);
             SetGear(data.tankLevel, data.vacuum);
             inventory.ReconcileWeapons(Expedition.knife,Expedition.spear,Expedition.scooter);
             kitReadyAt=0;
@@ -806,7 +833,7 @@ namespace BelowTheSurface.Inventory
             return sessionFinds.Contains(key);
         }
 
-        internal string SurveySite(Ocean.Seafloor.Site site, Vector3? chart=null)
+        internal string SurveySite(Ocean.Seafloor.Site site, Vector3? chart=null, FishingProfile sharedLedger=null)
         {
             if (site.entry == null || OnlineCargo != null || !CanReach(site.position) ||
                 Suit.tier < site.tier || site.depth > DepthLimit) return null;
@@ -815,6 +842,13 @@ namespace BelowTheSurface.Inventory
             var record = Surveys.Find(s => s.id == site.entry.id);
             var loot = site.entry.Roll(site.loot);
             float factor = loot.saleMultiplier + (record == null ? site.entry.surveyBonus : 0);
+            bool royal = Ocean.MermaidCourt.IsCastle(site);
+            // The crew shares one cash find. Every diver can still document the site.
+            // Royal courts have separate personal locks and treasure maps.
+            string claim = "salvage." + key;
+            bool claimed = !royal && sharedLedger && (sharedLedger.Surveyed(claim) || sharedLedger.Surveyed(key));
+            if (!royal)
+                factor = claimed ? 0 : Mathf.Max(.7f, factor) * (site.TreasureGrade == 2 ? 4 : site.TreasureGrade == 1 ? 2 : 1);
             int award = Mathf.Max(0, Mathf.RoundToInt(site.catchValue * factor));
             if (data.balance > long.MaxValue - award) return null;
             if (record == null)
@@ -829,13 +863,19 @@ namespace BelowTheSurface.Inventory
             record.lastKey = key;
             record.artifact = loot.artifact;
             Harbor.treasures++;
+            if (!royal && sharedLedger && !claimed)
+            {
+                if (sharedLedger.saveKey == null) sharedLedger.sessionFinds.Add(claim);
+                else PlayerPrefs.SetInt(sharedLedger.saveKey + ".site." + claim, 1);
+            }
             if (saveKey == null) sessionFinds.Add(key);
             else PlayerPrefs.SetInt(saveKey + ".site." + key,1);
             string special=Ocean.MermaidCourt.IsCastle(site) ? CastleSpoils(site,chart)+"  ·  " : "";
             Credit(award);
             Save();
             Sold?.Invoke();
-            return special+loot.artifact + (award > 0 ? $"   +${award}" : "   ·   Logged") + "   [J]";
+            if (!royal && site.TreasureGrade > 0) special = site.CofferName + "   ·   ";
+            return special+loot.artifact + (award > 0 ? $"   +${award}" : claimed ? "   ·   Crew paid, survey logged" : "   ·   Logged") + "   [J]";
         }
 
         public void ApplyNetworkState(long balance, Discovery[] journal, Func<string, ItemDefinition> resolve, bool announce,

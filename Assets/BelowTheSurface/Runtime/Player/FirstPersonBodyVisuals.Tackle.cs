@@ -279,7 +279,7 @@ namespace BelowTheSurface.Player
 
         private IEnumerator ScatterBait(ItemDefinition item, Vector3 target)
         {
-            int tier = item.FoodTier;
+            int tier = item.BaitModel;
             yield return new WaitForSeconds(.16f);
             if (!body || !isActiveAndEnabled) yield break;
             var prefab = TackleCatalog.Current.portions[tier].model;

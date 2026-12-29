@@ -23,7 +23,7 @@ namespace BelowTheSurface.Multiplayer
         // lifetime, so the net and knife remain usable while it is away.
         static byte SelectedWeapon(Diver d)
         {
-            if (d.Health.IsDead || d.Motor.Carrying || d.Motor.Carried || d.Motor.Climbing) return 0;
+            if (d.Health.IsDead || d.Motor.HelmBoat || d.Motor.Carrying || d.Motor.Carried || d.Motor.Climbing) return 0;
             var kit=d.Profile.Expedition;
             return d.Inventory.EquippedWeapon switch
             {
@@ -209,7 +209,7 @@ namespace BelowTheSurface.Multiplayer
         void DisplayTools()
         {
             var kb=Keyboard.current;
-            if(kb!=null && local.Motor.HasGameplayPointer && !local.Inventory.IsOpen && !local.Inventory.MenuOpen &&
+            if(kb!=null && !local.Motor.HelmBoat && local.Motor.HasGameplayPointer && !local.Inventory.IsOpen && !local.Inventory.MenuOpen &&
                 !panel && !local.Health.IsDead)
             {
                 int request=kb.hKey.wasPressedThisFrame ? 0 :
@@ -231,6 +231,15 @@ namespace BelowTheSurface.Multiplayer
 
         void Present(Diver d)
         {
+            var sea=OceanRenderer.Active;
+            if(sea && sea.HasSnowSurface && d.Motor && !d.Health.IsDead)
+            {
+                // Same presentation path for the local diver, host peers and
+                // interpolated remote avatars. The motor's origin is at the feet.
+                if(!d.Motor.Aboard)
+                    sea.TouchSnow(d.Body,d.Body.position+Vector3.up*.84f,.66f,.89f);
+                if(d.tool>=Flying)sea.TouchSnow(d,d.tip,d.knifeInFlight?.21f:.26f,.24f);
+            }
             if(!d.Visuals) return;
             d.Inventory.FieldHeld=d.tool is Knife or Spear || d.knifeInFlight || (d.tool>=Flying && d.Inventory.EquippedWeapon==Spear);
             byte forge=school.Replica && d!=local ? d.remoteForge : d.Profile.Expedition.ForgeMask;

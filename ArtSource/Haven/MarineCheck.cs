@@ -212,13 +212,13 @@ public partial class HousingCheck
         p.AtHarbor=false;
         b.dock=0;
         motor.AcceptReplicaPose(p.Boat.PlayerSpawns[0].position,Vector3.zero,0,p.Boat.GetComponent<Rigidbody>());
-        Call(session,"HarborGesture",true,true,false,false,14f);
-        Call(session,"HarborGesture",false,false,true,false,14.16f);
+        Call(session,"OpenHarborMenu",b);
         for(int j=0;j<6;j++)yield return null;
-        Check(active.Q<Button>("return-now").enabledSelf && active.Q<Button>("return-now").text=="Go to House","Go to House available while aboard");
+        Check(active.Q<Button>("travel").text=="Home bearing" && active.Q("return-sheet").style.display.value==DisplayStyle.None,
+            "harbor offers course home without a teleport");
         EndUI("Passage");
-        Submit(active.Q<Button>("stay"));
-        Check(!(bool)Get(session,"ledgerOpen") && b.dock==0,"stay button dismisses return");
+        Submit(active.Q<Button>("travel"));
+        Check(!(bool)Get(session,"ledgerOpen") && b.dock==0,"home bearing preserves boat location");
         motor.SetNetworkState(true,false,0);
         motor.GetComponent<PlayerVitals>().ApplyNetworkState(95f,4f);
         eye.position=aim-b.Rotation*Vector3.forward*1.68f;

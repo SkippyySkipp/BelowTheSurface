@@ -34,6 +34,15 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         "$runtime/CoopSession.Redstart.cs",
         "$runtime/CoopSession.HarpReef.cs",
         "$runtime/CoopSession.Server.cs",
+        "$runtime/CoopSession.Helm.cs",
+        "$runtime/CoopSession.HarborDock.cs",
+        "$runtime/CoopSession.Crews.cs",
+        "$runtime/CoopMessages.cs",
+        "$runtime/CoopSession.cs",
+        "$runtime/SteamWorld.cs",
+        'Assets/BelowTheSurface/Runtime/Boats/BoatController.cs',
+        'Assets/BelowTheSurface/Runtime/Boats/BoatPrefab.Helm.cs',
+        'Assets/BelowTheSurface/Runtime/Player/BoatTestPlayer.cs',
         "$runtime/CoopSession.Harbor.cs",
         "$runtime/CoopSession.HarborMenu.cs",
         "$runtime/CoopSession.CrewAquarium.cs",
@@ -71,6 +80,16 @@ function Start-PassageEditor([string]$Directory,[int]$Step) {
 }
 function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Process) {
     $log = Join-Path $Directory "pair$stamp-$Step.log"
+    # A reconnect launches a fresh editor, just like the initial guest. Do
+    # not count package loading or a shader import as time spent in the game.
+    if ($Step -ge 2) {
+        $bootUntil=[DateTime]::UtcNow.AddMinutes(10)
+        while (!$Process.HasExited -and [DateTime]::UtcNow -lt $bootUntil) {
+            if ((Test-Path -LiteralPath $log) -and
+                (Select-String -LiteralPath $log -Quiet -Pattern "^PAIR $Step loading OceanTest")) { break }
+            Start-Sleep -Seconds 1
+        }
+    }
     if (!$Process.WaitForExit(250000)) { throw "Passage $Step timed out" }
     if ($Process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR PASS $Step ") -or
         (Select-String -LiteralPath $log -Quiet -Pattern '^PAIR (FAIL|TIMEOUT|DISCONNECTED|SETUP)|^Assertion failed|^Shader error|^CollisionMeshData|^(\w+\.)*\w*Exception:|error CS\d+')) {
@@ -102,6 +121,12 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
         $hostReef=@(Select-String -LiteralPath "$work/pair$stamp-0.log" -Pattern '^PAIR REEF ' | ForEach-Object Line)
         if ($reef.Count -ne 1 -or $hostReef.Count -ne 1 -or $reef[0] -cne $hostReef[0]) {
             throw "The loaned aquarium decorations differ between captain and guest."
+        }
+    }
+    if ($Step -in 0,4) {
+        $role=if($Step -eq 0){'host'}else{'guest'}
+        if (!(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR MOOR $role$")) {
+            throw "Missing guest-controlled docking in $log"
         }
     }
     if ($Step -in 4,5) {
