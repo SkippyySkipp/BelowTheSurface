@@ -230,7 +230,7 @@ Use a new disposable copy of Assets, Packages and ProjectSettings. Close the cop
 
 Place the following test sources in the root of the scratch Assets folder.
 
-- From ArtSource/Haven use HousingCheck.cs, HarborCheck.cs, CompetitiveCheck.cs, HarborGalleryCheck.cs, MarineCheck.cs, TideVaultCheck.cs, OwnershipCheck.cs, PaintCheck.cs, all files matching *CrewCheck.cs, TitleCheck.cs, PassageBench.cs, PassagePair.cs and FoundryCheck.cs. Copy ArtSource/Haven/PETREL.md to Library/PetrelManifest.md in the scratch project for the model audit.
+- From ArtSource/Haven use HousingCheck.cs, HarborCheck.cs, CompetitiveCheck.cs, HarborGalleryCheck.cs, MarineCheck.cs, TideVaultCheck.cs, OwnershipCheck.cs, PaintCheck.cs, all files matching *CrewCheck.cs, TitleCheck.cs, PassageBench.cs, PassagePair.cs, FleetPair.cs and FoundryCheck.cs. Copy ArtSource/Haven/PETREL.md to Library/PetrelManifest.md in the scratch project for the model audit.
 - From ArtSource/LastSignal use DialogueCheck.cs.
 - From ArtSource/Fleet/Tests use FleetCheck.cs, ReefCheck.cs and NetworkCheck.cs.
 
@@ -420,11 +420,13 @@ Run 257 disconnected the fourth visitor during nursery inspection. The host's LA
 
 ## Two local players
 
-Copy PassagePair.cs from ArtSource/Haven into the root of Assets in two separate, already imported and closed test projects. Set the host company to **UnchartedIsolatedQA** and the guest company to **UnchartedGuestQA** before the initial imports. Use matching project code. With the Unity executable and both paths assigned, run from the repository root.
+Copy PassagePair.cs and FleetPair.cs from ArtSource/Haven into the root of Assets in two separate, already imported and closed test projects. Set the host company to **UnchartedIsolatedQA** and the guest company to **UnchartedGuestQA** before the initial imports. Use matching project code. With the Unity executable and both paths assigned, run from the repository root.
 
 ```powershell
 & .\ArtSource\Haven\Run-PassagePair.ps1 -Unity $editor -HostProject $hostCopy -GuestProject $guestCopy
 ```
+
+For the two-player boat test, add `-Fleet` to that command. Each editor must finish all 18 hulls in order. The host refits and places both sailors at the start of the gangway. They walk aboard, the host walks back to launch from the pier, both take turns steering and cycling the powered anchor, and the guest docks. The fixture calls the interact actions, supplies keyboard input for walking, steering, the anchor and docking, and speeds up powered winch travel. The runner temporarily allows keyboard input in the two unfocused test editors and logs the corresponding world snapshots. Use `HousingCheck.Run -settleEditor -mooringCrew` for the opposite launch order, the hand winch and jumping during a lift.
 
 The runner checks project identities and temporarily restricts the test listener to loopback. It bypasses network discovery, keeps a stable standalone identity across guest launches and restores those two source files in the test copies in a finally block. The game exchanges real framed LAN messages. The fixture supplies some player positions, dial settings and certification. The fixture explicitly initializes the display controller after the initial guest return failed to load in batch mode.
 

@@ -29,7 +29,7 @@ Write-Host "Results in $out"
 $results=Join-Path $out 'runs.tsv'
 "Start UTC`tDuration seconds`tRun`tExit`tResult" | Set-Content -LiteralPath $results -Encoding UTF8
 $fixtureNames=@('OwnershipCheck','HousingCheck','MarineCheck','HarborCheck','HarborGalleryCheck',
-    'CompetitiveCheck','TitleCheck','TideVaultCheck','FieldbookCheck','PaintCheck','PassageBench','PassagePair','FoundryCheck',
+    'CompetitiveCheck','TitleCheck','TideVaultCheck','FieldbookCheck','PaintCheck','PassageBench','PassagePair','FleetPair','FoundryCheck',
     'MeridianActingCheck','MeridianPlaybackCheck','MoonTankCheck','SideCurrentsCheck','StudioProof','ProofCheck','AnimalProof','ModelAudit','MistCheck','PlayerCollisionCheck')
 $fixtureNames+=@(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*CrewCheck.cs' | Select-Object -ExpandProperty BaseName)
 function New-UnchartedCopy([string]$Name,[string]$Company,[bool]$Tests) {

@@ -461,6 +461,85 @@ public partial class HousingCheck
         Pilot(1,0);
         Check(boat.Driver==1,"remaining player takes the vacated helm");
         Dock(1);
+        // Reverse the roles from the LAN run. The captain walks on and
+        // the guest casts off from the pier. Exercise the physical winch too.
+        var mate=Call(session,"SpawnDiver",1,true);
+        var other=(FishingProfile)Get(mate,"<Profile>k__BackingField");
+        other.Load("qa.windlass."+Guid.NewGuid().ToString("N"));
+        var hand=other.GetComponent<BoatTestPlayer>();
+        var second=Activator.CreateInstance(peer.GetType(),true);
+        Set(second,"Diver",mate);Set(second,"Seat",1);Set(second,"Id",2);
+        peers.Add(2,second);
+        Call(session,"ArriveAtHarbor",2,second);
+        Call(session,"PopulationChanged",2);
+        void Crank(object who,FishingProfile owner,BoatTestPlayer actor)
+        {
+            var station=FishingProfile.Station.Anchor;
+            var spot=boat.HasWorkDeck?new Vector3(.931f-boat.HalfBeam,.1f,1.62f):new Vector3(0,.09f,1.25f);
+            actor.RestoreMotion(boat.transform.TransformPoint(spot),Vector3.zero,0,0,10,hull);
+            actor.SetNetworkState(false,true,0);
+            var look=Quaternion.LookRotation(owner.StationPoint(station)-actor.StationEye);
+            actor.RestoreLook(Quaternion.Euler(0,look.eulerAngles.y,0),look.eulerAngles.x);
+            string label=$"hull {boat.HullTier} sailor {(actor==motor?1:2)}";
+            Check(owner.Focus==station && actor.OnDeck,"reach anchor "+label);
+            float facing=hand.transform.eulerAngles.y;
+            void TickPassenger(bool jump=false)=>hand.StepNetworkInput(Vector2.zero,0,facing,0,jump,1f/60);
+            foreach(int goal in new[]{1,0})
+            {
+                Set(who,"ZipUntil",Time.unscaledTime+.45f);
+                Set(who,"WinchUntil",Time.unscaledTime+.45f);
+                Call(session,"UpdateWinch");
+                Check(actor.DeckWork==(goal==1?1:-1),"start hand stroke "+goal+" "+label);
+                if(goal==0 && actor==motor)
+                {
+                    // A passenger jumping while the anchor comes up must stay
+                    // in the boat frame, without counting as grounded in flight.
+                    for(int f=0;f<12;f++)TickPassenger();
+                    var start=hand.RiderPoint;
+                    for(int f=0;f<24;f++)TickPassenger();
+                    var aim=hand.RiderPoint;
+                    TickPassenger(true);
+                    Check(!hand.OnDeck && hand.DeckFrame==hull.transform && !boat.Underway,
+                        "keep jumping passenger during the lift "+label);
+                    for(int f=0;f<90;f++)TickPassenger();
+                    var landing=hand.RiderPoint;
+                    Check(hand.OnDeck && hand.DeckFrame==hull.transform &&
+                        Vector3.Distance(aim,start)<.04f && Vector3.Distance(aim,landing)<.1f,
+                        "land on same plank while raising anchor "+label);
+                    Debug.Log(FormattableString.Invariant($"MOOR jump {boat.HullTier} {start.x:R} {start.y:R} {start.z:R} {aim.x:R} {aim.y:R} {aim.z:R} {landing.x:R} {landing.y:R} {landing.z:R}"));
+                }
+                int ticks=Mathf.CeilToInt(7f/Mathf.Max(.001f,Time.deltaTime));
+                for(int k=0;k<ticks && boat.AnchorDown!=goal;k++)Call(session,"UpdateWinch");
+                Call(session,"UpdateWinch");
+                Check(boat.AnchorDown==goal && boat.WinchDirection==0 && actor.DeckWork==0 &&
+                    boat.Underway==(goal==0) && boat.TransitGuard==(goal==0),
+                    "hold cannot reverse completed stroke "+goal+" "+label);
+                Set(who,"WinchUntil",0f);
+                Set(who,"ZipUntil",0f);
+                Call(session,"UpdateWinch");
+                if(goal==1 && actor==motor)
+                {
+                    // Force one missed ground cast at rest, then verify that
+                    // an intentional jump still releases an anchored deck.
+                    for(int f=0;f<12;f++)TickPassenger();
+                    var mask=Get(hand,"harborMask");
+                    try
+                    {
+                        Set(hand,"harborMask",~0);
+                        Call(hand,"ProbeGround");
+                    }
+                    finally { Set(hand,"harborMask",mask); }
+                    Check(hand.OnDeck && hand.DeckFrame==hull.transform,"retain stationary passenger on missed cast "+label);
+                    TickPassenger(true);
+                    Call(session,"UpdateWinch");
+                    Check(!hand.DeckFrame && !boat.AllAboard && boat.WinchLock==BoatPrefab.CrewLock,
+                        "allow anchored jump and engage crew lock "+label);
+                    for(int f=0;f<90;f++)TickPassenger();
+                    Call(session,"UpdateWinch");
+                    Check(hand.OnDeck && boat.AllAboard && boat.WinchLock==null,"clear crew lock on landing "+label);
+                }
+            }
+        }
         for(int tier=1;tier<=BoatPrefab.HullCount;tier++)
         {
             if(tier>1)Check(boat.TryUpgradeHull(tier),"real refit "+tier);
@@ -477,6 +556,24 @@ public partial class HousingCheck
             var slip=boat.transform.position;
             Call(boat.GetComponent<BoatController>(),"FixedUpdate");
             Walk(motor,true,tier%2==0?60:30,"walk on "+tier);
+            Place(hand,-end+.96f);
+            passage=slip;
+            Call(session,"BoardAtPier",second);
+            for(int f=0;f<180 && boat.WinchDirection<0;f++)Call(session,"UpdateWinch");
+            Check(boat.Driver==2 && hand.HelmBoat==boat && motor.OnDeck && boat.AnchorDown==0 &&
+                !other.AtHarbor && !p.AtHarbor,"guest launches with captain on board "+tier);
+            Pilot(2,2);
+            Crank(peer,p,motor);
+            Crank(second,other,hand);
+            hand.RestoreMotion(boat.transform.TransformPoint(boat.HelmSeat),Vector3.zero,0,0,10,hull);
+            hand.SetNetworkState(false,true,0);
+            Pilot(2,0);
+            Check(boat.Driver==2 && hand.HelmBoat==boat,"guest retakes helm after winch "+tier);
+            Dock(2);
+            Check(other.AtHarbor && !hand.HelmInput,"guest returns to pier "+tier);
+            Place(hand,-end+3);
+            Place(motor,-end+1);
+            Walk(motor,true,tier%2==0?30:60,"walk on after handoff "+tier);
             Check((bool)Call(session,"AtPier",b,diver) && boat.PassagePoint.HasValue &&
                 Vector3.Distance(slip,boat.transform.position)<.01f,"board prompt and stable mooring "+tier);
             var savedGuide=p.Guide;
@@ -560,6 +657,8 @@ public partial class HousingCheck
             Dock(1);
             Place(motor,-end+1);
         }
+        Call(session,"RemovePeer",2);
+        Call(session,"PopulationChanged",1);
         Walk(motor,true,60,"last workboat launch");
         var plank=boat.transform.InverseTransformPoint(motor.transform.position);
         var facing=Quaternion.Inverse(boat.transform.rotation)*motor.transform.forward;

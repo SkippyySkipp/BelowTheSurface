@@ -1082,11 +1082,14 @@ namespace BelowTheSurface.Player
                 deckCorrection = lift - hit.distance + (controller.skinWidth + .005f +
                     (controller.radius - radius) * (1 - up)) / up;
             }
-            else if (groundPlatform && WalkingDeck is Boats.BoatPrefab ridingBoat && ridingBoat && ridingBoat.TransitGuard &&
+            else if (groundPlatform && WalkingDeck is Boats.BoatPrefab ridingBoat && ridingBoat &&
+                (ridingBoat.TransitGuard || bootsPlanted && (!pressure || !pressure.AtHarbor)) &&
                 groundPlatform.transform == ridingBoat.transform)
             {
                 // A pitching gunwale can obscure the ground probe for a step. Preserve the
                 // existing ride across that seam, never attach a swimmer or a boarding diver.
+                // At anchor only stationary feet get this grace. Walking and jumping
+                // still let a player leave, including through the boarding notches.
                 float scale = groundPlatform.transform.lossyScale.x;
                 Vector3 local = Quaternion.Inverse(groundPlatform.rotation) *
                     (transform.position + platformDelta - groundPlatform.position) / scale;

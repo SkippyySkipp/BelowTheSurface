@@ -4,7 +4,8 @@
 param(
     [Parameter(Mandatory)][string]$Unity,
     [Parameter(Mandatory)][string]$HostProject,
-    [Parameter(Mandatory)][string]$GuestProject
+    [Parameter(Mandatory)][string]$GuestProject,
+    [switch]$Fleet
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/Wait-UnchartedClose.ps1"
@@ -30,6 +31,10 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         (Get-FileHash -LiteralPath "$PSScriptRoot/PassagePair.cs").Hash) {
         throw 'Install the current PassagePair.cs at the root of both scratch Assets folders.'
     }
+    if ((Get-FileHash -LiteralPath "$project/Assets/FleetPair.cs").Hash -ne
+        (Get-FileHash -LiteralPath "$PSScriptRoot/FleetPair.cs").Hash) {
+        throw 'Install the current FleetPair.cs with PassagePair.cs.'
+    }
     foreach ($sourcePath in @(
         "$runtime/CoopSession.Redstart.cs",
         "$runtime/CoopSession.HarpReef.cs",
@@ -41,6 +46,7 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         "$runtime/CoopSession.cs",
         "$runtime/SteamWorld.cs",
         'Assets/BelowTheSurface/Runtime/Boats/BoatController.cs',
+        'Assets/BelowTheSurface/Runtime/Boats/BoatPrefab.cs',
         'Assets/BelowTheSurface/Runtime/Boats/BoatPrefab.Helm.cs',
         'Assets/BelowTheSurface/Runtime/Player/BoatTestPlayer.cs',
         "$runtime/CoopSession.Harbor.cs",
@@ -56,7 +62,9 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
             throw "Refresh the crew gameplay files in the isolated project. Stale file $sourcePath"
         }
     }
-    foreach ($name in @('LocalDiveNetwork.cs','CoopSession.Client.cs')) {
+    $inputs=@('LocalDiveNetwork.cs','CoopSession.Client.cs')
+    if ($Fleet) { $inputs+=@('CoopSession.Helm.cs','CoopSession.Server.cs','../Player/BoatTestPlayer.cs') }
+    foreach ($name in $inputs) {
         $file = (Get-Item -LiteralPath "$project/$runtime/$name").FullName
         if ((Get-FileHash -LiteralPath $file).Hash -ne (Get-FileHash -LiteralPath "$repository/$runtime/$name").Hash) {
             throw "The source of the disposable copy has changed at $name"
@@ -68,6 +76,18 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         $copy = $source.Replace('listener=new(IPAddress.Any,0)','listener=new(IPAddress.Loopback,0)')
         $copy = $copy.Replace('discovery=new UdpClient(Port)','discovery=new UdpClient(new IPEndPoint(IPAddress.Loopback,0))')
         $copy = $copy -replace '(?<=#if )UNITY_EDITOR(?=\s+// Editor Players may share PlayerPrefs\.)','false'
+        # A headless editor has no focused window. Route the fixture's virtual
+        # keyboard through the standard input readers in these two copies only.
+        if ($Fleet) {
+            $copy=$copy.Replace('Application.isFocused','(Application.isFocused || Application.isBatchMode)')
+            if ($name -eq 'CoopSession.Server.cs') {
+                # PublishWorld runs before the host processes the next winch step.
+                # Record exactly what was sent rather than sampling later in Update.
+                $at='var state=CaptureWorld();'
+                if (!$copy.Contains($at)) { throw 'Missing snapshot capture' }
+                $copy=$copy.Replace($at,$at+' UnityEngine.Debug.Log(System.FormattableString.Invariant($"CREW STATE {state.snapshotId} {state.boatPoint.x:R} {state.boatPoint.y:R} {state.boatPoint.z:R} {state.driver} {local.Profile.CargoCount} {state.anchorDown:R} {primary.boat.HullTier}"));')
+            }
+        }
         if ($copy -eq $source) { throw "Expected setup unavailable in $name" }
         $changes += [pscustomobject]@{ File=$file; Original=[IO.File]::ReadAllBytes($file); TestCopy=$copy }
     }
@@ -76,6 +96,7 @@ function Start-PassageEditor([string]$Directory,[int]$Step) {
     $log = Join-Path $Directory "pair$stamp-$Step.log"
     Write-Host "Passage $Step   $log"
     $arguments = '-projectPath "{0}" -batchmode -force-d3d11 -logFile "{1}" -diveStudy -executeMethod PassagePair.Run -pairPass {2} -pairBeacon "{3}"' -f $Directory,$log,$Step,$beacon
+    if ($Fleet) { $arguments += ' -pairFleet -job-worker-count 4' }
     Start-Process -WindowStyle Hidden -PassThru -FilePath $editor -ArgumentList $arguments
 }
 function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Process) {
@@ -90,10 +111,20 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
             Start-Sleep -Seconds 1
         }
     }
-    if (!$Process.WaitForExit(250000)) { throw "Passage $Step timed out" }
+    $timeout=if ($Fleet) { 1200000 } else { 250000 }
+    if (!$Process.WaitForExit($timeout)) { throw "Passage $Step timed out" }
     if ($Process.ExitCode -ne 0 -or !(Select-String -LiteralPath $log -Quiet -Pattern "^PAIR PASS $Step ") -or
         (Select-String -LiteralPath $log -Quiet -Pattern '^PAIR (FAIL|TIMEOUT|DISCONNECTED|SETUP)|^Assertion failed|^Shader error|^CollisionMeshData|^(\w+\.)*\w*Exception:|error CS\d+')) {
         throw "Passage $Step failed. Check $log"
+    }
+    if ($Fleet) {
+        $tested=@(Select-String -LiteralPath $log -Pattern "^FLEET PAIR $Step hull=(\d+) PASS")
+        if (($tested | ForEach-Object { $_.Matches[0].Groups[1].Value }) -join ',' -ne ((1..18) -join ',')) {
+            throw "Incomplete fleet on side $Step in $log"
+        }
+        Write-Host "Fleet $Step passed $($tested.Count) boats"
+        Wait-UnchartedClose $Directory $log
+        return
     }
     $required = switch ($Step) {
         0 { 'chart'; 'disconnect' }
@@ -171,6 +202,36 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
     (Select-String -LiteralPath $log -Pattern '^PAIR PASS').Line
     Wait-UnchartedClose $Directory $log
 }
+function Confirm-FleetSnapshots([string]$CaptainLog,[string]$VisitorLog) {
+    # Compare the same published tick on each side. The guest may skip
+    # intermediate snapshots when several arrive in one rendered frame.
+    $published=@{}
+    foreach ($sample in Select-String -LiteralPath $CaptainLog -Pattern '^CREW STATE ') {
+        $state=$sample.Line.Split(' ')
+        $published[$state[2]]=$sample.Line
+    }
+    $matched=0
+    $seen=@{}
+    foreach ($sample in Select-String -LiteralPath $VisitorLog -Pattern '^CREW STATE ') {
+        $state=$sample.Line.Split(' ')
+        $tick=$state[2]
+        if (!$published.ContainsKey($tick)) { continue }
+        # Both use round-trip floats and the invariant culture. Cargo is
+        # unchanged during this route. The hull refit arrives separately.
+        $sent=$published[$tick].Split(' ')
+        if (($sent[3..8] -join ' ') -cne ($state[3..8] -join ' ')) {
+            throw "Fleet mismatch at tick $tick. Host $($published[$tick]), guest $($sample.Line)"
+        }
+        if ($sent[6] -in '1','2' -and $sent[9] -eq $state[9]) { $seen[$sent[9]+'-'+$sent[6]]=$true }
+        $matched++
+    }
+    foreach ($hull in 1..18) {
+        foreach ($driver in 1,2) {
+            if (!$seen["$hull-$driver"]) { throw "No shared snapshot of player $driver steering hull $hull" }
+        }
+    }
+    Write-Host "Fleet synchronized on $matched matching ticks with both drivers on every hull."
+}
 $captain=$null
 $diver=$null
 try {
@@ -178,6 +239,7 @@ try {
     # Pay the guest editor's import and compilation cost before starting the
     # host clock. No gameplay state is exchanged until normal LAN admission.
     $diver = Start-PassageEditor $other 1
+    if ($Fleet) { $captain = Start-PassageEditor $work 0 }
     $firstLog = Join-Path $other "pair$stamp-1.log"
     # Only compilation and first scene setup get this allowance. Once
     # connected, the same passage and movement timeouts still apply.
@@ -192,13 +254,18 @@ try {
         Start-Sleep -Seconds 1
     }
     if (!$ready) { throw "The first guest editor did not finish preparing. Check $firstLog" }
-    $captain = Start-PassageEditor $work 0
+    if (!$captain) { $captain = Start-PassageEditor $work 0 }
     $until = (Get-Date).AddMinutes(10)
     while (!(Test-Path -LiteralPath $beacon) -and !$captain.HasExited -and (Get-Date) -lt $until) {
         Start-Sleep -Seconds 1
     }
     if (!(Test-Path -LiteralPath $beacon)) { throw 'The isolated host did not open.' }
     Confirm-Passage $other 1 $diver
+    if ($Fleet) {
+        Confirm-Passage $work 0 $captain
+        Confirm-FleetSnapshots "$work/pair$stamp-0.log" "$other/pair$stamp-1.log"
+        return
+    }
     foreach ($step in 2,3,4,5) {
         if ($captain.HasExited) { throw "The host exited before visit $step" }
         $diver = Start-PassageEditor $other $step

@@ -19,7 +19,7 @@ using BelowTheSurface.Player;
 // ephemeral TCP port and the disposable session code. All game state and
 // requests go through the game's LAN stream and its normal message handlers.
 [DefaultExecutionOrder(45)]
-public sealed class PassagePair : MonoBehaviour
+public sealed partial class PassagePair : MonoBehaviour
 {
     const string Host="UnchartedIsolatedQA",Guest="UnchartedGuestQA",Flag="Petrel.Pair";
     const BindingFlags Any=BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic;
@@ -224,6 +224,7 @@ public sealed class PassagePair : MonoBehaviour
     }
     void Update()
     {
+        if(fleetRun && s)ObserveFleet();
         if(limit>0 && (!s || !s.enabled || !string.IsNullOrEmpty(DiveDisplay.SessionError)))
         {
             Debug.LogError("PAIR DISCONNECTED "+Stage+" "+phase+" "+DiveDisplay.SessionError);
@@ -417,7 +418,8 @@ public sealed class PassagePair : MonoBehaviour
     {
         Step("loading OceanTest",75);
         s=FindAnyObjectByType<CoopSession>();
-        var test=Stage==0?HostRoute():GuestRoute();
+        fleetRun=Environment.GetCommandLineArgs().Contains("-pairFleet");
+        var test=fleetRun?FleetSteps():Stage==0?HostRoute():GuestRoute();
         while(true)
         {
             bool more;

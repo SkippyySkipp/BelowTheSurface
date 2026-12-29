@@ -279,7 +279,9 @@ namespace BelowTheSurface.Boats
         }
 
         internal float AnchorDown = 1;
-        internal bool TransitGuard => AnchorDown < 1 && (WinchDirection >= 0 || Underway);
+        // Keep the crew attached throughout the lift too. Underway stays false
+        // until the last link clears, but one lost footing reverses a powered lift.
+        internal bool TransitGuard => AnchorDown < 1 || WinchDirection < 0;
 
         // Constrain the capsule in moving deck space, including the open boarding notches.
         // Use the same contour on the host and on a predicting client.
