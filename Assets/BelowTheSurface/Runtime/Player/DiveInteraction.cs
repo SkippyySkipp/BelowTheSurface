@@ -193,8 +193,21 @@ namespace BelowTheSurface.Player
         [SerializeField] private FirstDive firstDive = new();
         private void OnDestroy(){if(thread)Destroy(thread);firstDive.Dispose();}
 
+        private string helmHint;
+
         private void OnGUI()
         {
+            if (motor && motor.HelmInput)
+            {
+                // The only overlay at the controls. The ordinary gameplay canvas
+                // (including the station prompt) is hidden for this pilot.
+                if (motor.HelmBoat && !motor.MenuOpen && !health.IsDead && !string.IsNullOrEmpty(helmHint))
+                {
+                    var safe=Screen.safeArea;
+                    InteractionText.Draw(new Rect(safe.xMin,Screen.height-safe.yMin-72,safe.width,60),helmHint);
+                }
+                return;
+            }
             firstDive.Draw();
             if (Event.current.type != EventType.Repaint || !motor || !motor.enabled || motor.ServerControlled ||
                 motor.RemoteAvatar || motor.MenuOpen || inventory.IsOpen || Cursor.lockState != CursorLockMode.Locked ||
@@ -231,7 +244,7 @@ namespace BelowTheSurface.Player
         private void LateUpdate()
         {
             if(motor && motor.Pressurized){Show(null);return;}
-            firstDive.Tick(motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
+            firstDive.Tick(!motor.HelmInput && motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
                 !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal,DeparturePier,BoardingPoint,DepartureAction);
             aimingAtFish = false;
             rankTag=null;
@@ -252,6 +265,14 @@ namespace BelowTheSurface.Player
             if (inventory.MenuOpen && (!hud || !hud.Open)) return;
             var keyboard = Keyboard.current;
             bool pressed = keyboard != null && keyboard[interact].wasPressedThisFrame;
+            helmHint=null;
+            if (motor.HelmInput)
+            {
+                dropping=-1;
+                if (motor.HelmBoat) helmHint=SteeringAction?.Invoke(active && pressed);
+                Show(null);
+                return;
+            }
             if (hud && hud.Open)
             {
                 if (pressed || keyboard != null && (keyboard[journal].wasPressedThisFrame || keyboard.escapeKey.wasPressedThisFrame))
@@ -276,15 +297,6 @@ namespace BelowTheSurface.Player
                         profile.RequestEquipment("powerOptic", profile.OpticOn ? 0 : profile.Optic);
                     else ReceiveFeedback(lamp ? "Equip a lamp at Dive gear" : "Equip goggles at Dive gear");
                 }
-            }
-            // A held fish, feeder or repeated cast must never eat the pilot's
-            // release press. Keep the equipped slot intact for the walk back.
-            if (motor.HelmBoat)
-            {
-                dropping=-1;
-                var instructions=SteeringAction?.Invoke(active && pressed);
-                Show(active && !pressed ? instructions : null);
-                return;
             }
             bool dropPressed = active && keyboard[inventory.DropFishKey].wasPressedThisFrame;
             if (dropPressed && CanFeed)
@@ -746,7 +758,7 @@ namespace BelowTheSurface.Player
         internal string RescueHint { get; set; }
         private void Show(string label)
         {
-            if (!motor.MenuOpen && !motor.Climbing && motor.enabled && !inventory.IsOpen && Time.time >= feedbackUntil)
+            if (!motor.HelmInput && !motor.MenuOpen && !motor.Climbing && motor.enabled && !inventory.IsOpen && Time.time >= feedbackUntil)
                 label ??= RescueHint ?? ReefHint;
             var panel = prompt.transform.parent.gameObject;
             if (panel.activeSelf != (label != null)) panel.SetActive(label != null);

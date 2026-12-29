@@ -245,7 +245,7 @@ namespace BelowTheSurface.Multiplayer
                 ((RectTransform)label.GetChild(0)).sizeDelta=new Vector2(width,5);
             }
             var distance=pos.magnitude;
-            bool visible=!ledgerOpen && !local.Motor.MenuOpen && !local.Inventory.IsOpen &&
+            bool visible=!local.Motor.HelmInput && !ledgerOpen && !local.Motor.MenuOpen && !local.Inventory.IsOpen &&
                 distance<425 && (pos.z< -8 || Mathf.Abs(pos.x)>a.plan.width+3 || pos.z>a.plan.back+4);
             // Seen lengthwise along a bridge, show the nearer neighbor instead
             // of drawing several names over the same roof.

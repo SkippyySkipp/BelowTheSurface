@@ -20,7 +20,7 @@ namespace BelowTheSurface.Multiplayer
             internal Quaternion passageHeading, approachHeading;
             internal Vector3 approach, harborOrigin;
             internal float approachTime, approachDuration, lastHelmInput;
-            internal bool poweredWinch;
+            internal bool poweredWinch, castingOff;
             internal RescueLine foreSpring,aftSpring;
             internal Crew(BoatPrefab vessel)
             {

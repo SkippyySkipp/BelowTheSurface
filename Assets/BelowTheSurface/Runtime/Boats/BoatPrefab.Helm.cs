@@ -14,6 +14,16 @@ namespace BelowTheSurface.Boats
         const float PilotSide=-.68f;
         internal Vector3 HelmSeat => HasWorkDeck ? new(PilotSide,.06f,.70f) : new(0,.044f,.485f);
         internal Vector3 HelmGrip => HasWorkDeck ? new(PilotSide,.97f,1.021f) : new(0,.98f,.72f);
+        internal bool InHelmReach(BoatTestPlayer motor)
+        {
+            var point=transform.InverseTransformPoint(motor.PhysicsPoint);
+            var offset=Vector3.Scale(point-HelmSeat,transform.lossyScale);
+            if(Mathf.Abs(offset.y)>.55f || offset.sqrMagnitude>2.05f*2.05f)return false;
+            // At the seat E belongs to the helm even when looking at the bow.
+            var to=transform.TransformPoint(HelmGrip)-motor.View.position;
+            return offset.sqrMagnitude<.46f*.46f || Vector3.Dot(motor.View.forward,to.normalized)>.58f;
+        }
+
         internal void FitCrew(int count)
         {
             wideCrew=count>=3;

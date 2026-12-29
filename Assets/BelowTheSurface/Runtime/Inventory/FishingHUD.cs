@@ -1098,13 +1098,14 @@ namespace BelowTheSurface.Inventory
             if (!signs[0]) return;
             // The dock has one Set Sail / Join Crew prompt. Keep sea-only
             // station labels off the moored boat until departure.
-            bool visible = !profile.AtHarbor && motor.enabled && !Open && !motor.IsSwimming && !motor.MenuOpen && !inventory.IsOpen;
+            bool visible = !motor.HelmInput && !profile.AtHarbor && motor.enabled && !Open && !motor.IsSwimming && !motor.MenuOpen && !inventory.IsOpen;
             var focus = visible ? (int)profile.Focus : -1;
             for (int i = 0; i < signs.Length; i++)
             {
                 var sign = signs[i].transform.parent;
-                if (sign.gameObject.activeSelf != visible) sign.gameObject.SetActive(visible);
-                if (!visible) continue;
+                bool show = visible && (i != 4 || !profile.AtFreeHelm);
+                if (sign.gameObject.activeSelf != show) sign.gameObject.SetActive(show);
+                if (!show) continue;
                 var target = (FishingProfile.Station)(i < 3 ? i : i - 1);
                 float height = i == 3 ? .61f : target == FishingProfile.Station.Storage ? .75f : .46f;
                 if (sign.parent != profile.Boat.transform) sign.SetParent(profile.Boat.transform, false);
@@ -1152,7 +1153,7 @@ namespace BelowTheSurface.Inventory
                 float t = Mathf.Clamp01((Time.unscaledTime - popup.start) / 1.65f);
                 xp.transform.parent.SetPositionAndRotation(popup.origin + Vector3.up * (.48f * t), motor.View.rotation);
                 xp.color = Color.Lerp(Gold, Color.clear, Mathf.InverseLerp(.65f, 1, t));
-                if (t >= 1) xp.gameObject.SetActive(false);
+                if (motor.HelmInput || t >= 1) xp.gameObject.SetActive(false);
             }
             UpdateSigns();
             if (Open && (!motor.enabled || (shipyard ? !profile.CanRefit : market && !profile.Near(station)))) Close();

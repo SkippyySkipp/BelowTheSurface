@@ -615,6 +615,11 @@ public sealed class PassagePair : MonoBehaviour
                 // Stage the last three metres in open water. The guest must
                 // claim the wheel and request docking on the real connection.
                 steering.PlaceMoored(berth+port.Rotation*Vector3.back*3,port.Rotation*Quaternion.Euler(0,90,0));
+                hull.Manual=true;
+                hull.AutoDrop=false;
+                hull.WinchDirection=0;
+                hull.AnchorDown=0;
+                hull.Underway=true;
                 void AtStation(BoatTestPlayer actor,Vector3 feet)
                 {
                     actor.RestoreMotion(feet,Vector3.zero,0,0,10,hull.GetComponent<Rigidbody>());
@@ -630,6 +635,11 @@ public sealed class PassagePair : MonoBehaviour
                     yield return null;
                 }
                 Check(visitor.HelmBoat==hull && skipper.HelmBoat==null,"only the requesting guest is piloting");
+                while(hull.Driver==id)yield return null;
+                Check(hull.Driver==0 && !visitor.HelmBoat && !hull.AutoDrop && hull.WinchDirection==0 &&
+                    hull.AnchorDown==0 && hull.Underway,"guest release leaves the host's anchor up");
+                while(hull.Driver!=id)yield return null;
+                Check(!skipper.HelmInput && visitor.HelmBoat==hull,"guest retakes the helm without locking the host");
                 var card=(CoopSession.Berth)Get(Get(peer,"Harbor"),"card");
                 while(!guest.AtHarbor || card.dock==0)
                 {
@@ -661,6 +671,7 @@ public sealed class PassagePair : MonoBehaviour
                 Check(peers.Contains(id) && guest.Optic==visitorLens && profile.Optic==skipperLens &&
                     !home.locker && !card.locker,"both loadouts retained");
                 Step("teammate lends an aquarium display",52);
+                int savedReefs=record.reefOwned;
                 {
                     // Seed only the visitor's private reserve. Both orders must come
                     // from the other editor via the ordinary UI and network path.
@@ -669,7 +680,6 @@ public sealed class PassagePair : MonoBehaviour
                     var source=new Exhibit(kind.ItemId,sample);
                     int previous=home.book.tank.Count;
                     record.kept.Insert(0,source);
-                    int savedReefs=record.reefOwned;
                     record.reefOwned|=1<<1;
                     card.tankRevision++;card.revision++;Set(s,"nextHarbor",0f);
                     Check((bool)Call(s,"LightningShelter",Get(peer,"Diver")),"shared lodge shelters the network guest while the owner is offshore");
@@ -689,8 +699,6 @@ public sealed class PassagePair : MonoBehaviour
                     Debug.Log($"PAIR REEF {home.id} 3 {home.Sponsor(3)} {home.ReefStyle(3)}");
                     while(peers.Contains(id) && home.Sponsor(3)!=0)yield return null;
                     Check(peers.Contains(id) && home.ReefStyle(3)==0 && record.UnlockedReef(1),"loan returned to guest");
-                    record.reefOwned=savedReefs;
-                    card.tankRevision++;card.revision++;Set(s,"nextHarbor",0f);
                 }
                 Step("personal grants at shared table");
                 // Isolate the last contribution on a nearly complete crew ledger.
@@ -705,7 +713,11 @@ public sealed class PassagePair : MonoBehaviour
                 Check(ledger.board==FieldService.Target && guestAccount.share>0 && !guestAccount.paid,
                     "guest finishes a shared target, no automatic claim");
                 while((guestAccount.claimed&8)==0 && peers.Contains(id))yield return null;
-                Check(guest.Balance==guestCash+125,"visitor receives only their first tier");
+                Check(peers.Contains(id) && guest.Balance==guestCash+125,"visitor receives only their first tier");
+                // The guest sends this claim only after checking its returned loan.
+                // Earlier cleanup could revoke the test fixture in the return snapshot.
+                record.reefOwned=savedReefs;
+                card.tankRevision++;card.revision++;Set(s,"nextHarbor",0f);
                 while(!guestAccount.paid && peers.Contains(id))yield return null;
                 while(guestAccount.path!=2 && peers.Contains(id))yield return null;
                 Check(guest.Balance==guestCash+1025 && record.Lab.points==guestPoints+5 && guestAccount.paid,
@@ -1271,6 +1283,19 @@ public sealed class PassagePair : MonoBehaviour
                 yield return new WaitForSecondsRealtime(.21f);
             }
             Check(motor.HelmBoat.Driver==(int)Get(s,"myId"),"guest receives helm authority");
+            var steeringBoat=motor.HelmBoat;
+            var gameplay=(Canvas)Get(motor.GetComponent<PlayerInventory>().HUD,"canvas");
+            Check(!gameplay.enabled && motor.HelmInput,"only the remote pilot's helm controls are visible");
+            Call(s,"SteeringAction",true);
+            while(motor.HelmBoat)yield return null;
+            yield return new WaitForSecondsRealtime(.33f);
+            Check(gameplay.enabled && !motor.HelmInput && steeringBoat.AnchorDown==0 &&
+                steeringBoat.WinchDirection==0 && !steeringBoat.AutoDrop,"guest HUD restored with no anchor drop");
+            while(!motor.HelmBoat)
+            {
+                Call(s,"Send",new CoopInput{type="steerBoat",slot=0});
+                yield return new WaitForSecondsRealtime(.21f);
+            }
             Call(s,"Send",new CoopInput{type="steerBoat",slot=4});
             Step("arrive at shared pier");
             CoopSession.Berth Own()=>(CoopSession.Berth)Get(s,"OwnBerth");

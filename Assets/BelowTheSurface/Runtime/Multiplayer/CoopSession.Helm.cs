@@ -27,12 +27,7 @@ namespace BelowTheSurface.Multiplayer
             var motor=diver.Motor;
             if(!motor.IsGrounded || motor.IsSwimming || motor.Climbing || motor.Carried || motor.Carrying ||
                 motor.InGuardianAttack || diver.Health.IsDead || motor.VisitingDeck)return false;
-            var point=vessel.transform.InverseTransformPoint(motor.PhysicsPoint);
-            var offset=Vector3.Scale(point-vessel.HelmSeat,vessel.transform.lossyScale);
-            if(Mathf.Abs(offset.y)>.55f || offset.sqrMagnitude>2.05f*2.05f)return false;
-            // Require facing the station unless already standing in the seat.
-            var to=vessel.transform.TransformPoint(vessel.HelmGrip)-motor.View.position;
-            return offset.sqrMagnitude<.46f*.46f || Vector3.Dot(motor.View.forward,to.normalized)>.58f;
+            return vessel.InHelmReach(motor);
         }
 
         bool InApproach(Crew crew,Berth home)
@@ -61,16 +56,23 @@ namespace BelowTheSurface.Multiplayer
             if(boat.Berthing && local.Motor.DeckFrame==boat.transform)return "Drawing alongside…";
             if(boat.Driver==MyBerth)
             {
-                if(pressed)SendHelm(HelmOrder.Release);
+                if(pressed)
+                {
+                    local.Motor.HelmKeyHeld=true;
+                    SendHelm(HelmOrder.Release);
+                    return string.Empty;
+                }
                 var home=HomePort(current);
-                string service=InApproach(current,home)?"[R] Dock at pier":
-                    boat.WinchDirection!=0 ? $"Anchor {boat.AnchorDown*100:0}%" :
-                    boat.AnchorDown>0 ? "[Space] Raise anchor" : "[Space] Drop anchor";
+                bool near=InApproach(current,home);
+                string service=boat.WinchDirection!=0 ? $"Anchor {boat.AnchorDown*100:0}%" :
+                    boat.AnchorDown>0 ? "[Space] Raise anchor" :
+                    near ? "[R] Dock at pier" : "[Space] Drop anchor";
                 if(boat.Bell.Out)service="Raise the diving bell";
                 else if(!boat.AllAboard)service="Waiting for crew";
-                else if(boat.SoundingLimit<=hull.position.z+.1f && boat.Throttle>0 && !InApproach(current,home))
+                else if(boat.SoundingLimit<=hull.position.z+.1f && boat.Throttle>0 && !near)
                     service="Deeper water needs a better suit";
-                return $"[W/S] Ahead / reverse    [A/D] Turn    {service}    [E] Let go";
+                string gap=Screen.safeArea.width<790?"\n":"    ";
+                return $"[W/S] Ahead / reverse    [A/D] Turn{gap}{service}    [E] Let go";
             }
             if(!AtWheel(local,boat))return null;
             if(OwnBerth.dock!=0 ? !AtPier(OwnBerth,local) : local.Motor.DeckFrame!=boat.transform)return null;
@@ -88,13 +90,17 @@ namespace BelowTheSurface.Multiplayer
 
         void PilotKeysAtSea(Keyboard keys)
         {
+            if(keys==null || !keys[local.Interaction.InteractKey].isPressed)local.Motor.HelmKeyHeld=false;
             if(current==null || boat.Driver!=MyBerth || local.Health.IsDead)
             {
                 sentWheel=0;
                 return;
             }
+            if(telegram==WalkToHelm)noticeUntil=0;
             bool reading=keys!=null && !local.Motor.MenuOpen && !local.Inventory.IsOpen &&
                 !local.Inventory.MenuOpen && !panel && !ledgerOpen && Application.isFocused;
+            // Letting go wins over a simultaneous Space or dock press.
+            if(reading && keys[local.Interaction.InteractKey].wasPressedThisFrame)return;
             if(reading && keys.rKey.wasPressedThisFrame && InApproach(current,HomePort(current)))
             {
                 SendHelm(HelmOrder.Dock);
@@ -124,7 +130,7 @@ namespace BelowTheSurface.Multiplayer
                 if(d.Profile.AtHarbor)
                 {
                     if(!AtPier(peer.Harbor.card,d))return;
-                    Tell(id,BoardAtPier(peer));
+                    if(BoardAtPier(peer) is string notice)Tell(id,notice);
                     return;
                 }
                 if(d.Motor.DeckFrame!=vessel.transform || crew.mooredAt!=0)return;
@@ -185,16 +191,30 @@ namespace BelowTheSurface.Multiplayer
             motor.RestoreLook(Quaternion.Euler(0,body.rotation.eulerAngles.y,0),8);
             motor.SetNetworkState(false,true,0);
             motor.CorrectOwner();
+            peer.WinchUntil=peer.ZipUntil=peer.RescueUntil=0;
+            motor.DeckWork=0;
             motor.HelmBoat=vessel;
             motor.HoldWheel();
         }
 
         static void ReleaseWheel(Crew crew,Peer peer)
         {
-            if(peer!=null)peer.Diver.Motor.HelmBoat=null;
+            if(peer!=null)
+            {
+                peer.Diver.Motor.HelmBoat=null;
+                peer.WinchUntil=peer.ZipUntil=peer.RescueUntil=0;
+                peer.FinishedStroke=true;
+            }
             crew.boat.Driver=0;
             crew.boat.Throttle=crew.boat.Rudder=0;
-            crew.poweredWinch=false;
+        }
+
+        // Letting go intentionally only cuts thrust. A lost pilot still needs
+        // the safety brake, including when a powered lift was in progress.
+        static void EmergencyStop(Crew crew,Peer peer)
+        {
+            ReleaseWheel(crew,peer);
+            crew.castingOff=crew.poweredWinch=false;
             if(crew.boat.AnchorDown>=1)crew.boat.WinchDirection=0;
             if(crew.boat.AnchorDown<1)
             {
@@ -224,7 +244,7 @@ namespace BelowTheSurface.Multiplayer
                 peer.Diver.Profile.Boat!=vessel || peer.Diver.Profile.AtHarbor || peer.Diver.Motor.InGuardianAttack ||
                 peer.Diver.Motor.DeckFrame!=vessel.transform || peer.Diver.Motor.Carried)
             {
-                ReleaseWheel(crew,peer);
+                EmergencyStop(crew,peer);
                 return false;
             }
             if(silent>.68f)vessel.Throttle=vessel.Rudder=0;

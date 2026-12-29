@@ -85,7 +85,7 @@ namespace BelowTheSurface.Multiplayer
             PilotKeysAtSea(keyboard);
             if (HarborKeys(keyboard,escape)) { }
             else if (devOpen && (shortcut || escape || local.Health.IsDead)) ClosePanel();
-            else if (shortcut && (panel || !local.Motor.MenuOpen)) OpenAdmin();
+            else if (shortcut && (panel || !local.Motor.MenuOpen && !local.Motor.HelmInput)) OpenAdmin();
             else if (escape)
             {
                 if (!panel)
@@ -219,7 +219,7 @@ namespace BelowTheSurface.Multiplayer
                     ? Vector3.Lerp(a.shark, b.shark, t) : b.shark;
             }
             UpdateNetworkReadout();
-            bool hasInput = !local.Motor.MenuOpen && !panel && Application.isFocused && !local.Health.IsDead;
+            bool hasInput = !local.Motor.HelmInput && !local.Motor.MenuOpen && !panel && Application.isFocused && !local.Health.IsDead;
             if (hasInput && HookKey) Send(new CoopInput { type = "hook" });
             if (authority)
             {
@@ -605,7 +605,7 @@ namespace BelowTheSurface.Multiplayer
                 var vessel=state.Vessel(i);
                 FitPassengers(CrewFor(i),(vessel.winchFlags&128)!=0?Mathf.Max(3,state.divers.Length):Race?1:Mathf.Min(2,state.divers.Length));
             }
-            local.Motor.HelmBoat=boat.Driver==myId?boat:null;
+            local.Motor.HelmBoat=myId>0 && boat.Driver==myId?boat:null;
             local.Motor.CabinSeat = myId;
             int helpers = 0;
             foreach (var diver in state.divers)
@@ -995,7 +995,7 @@ namespace BelowTheSurface.Multiplayer
         {
             if (server || !enabled) return;
             if(stage!=null){ShowSignal();return;}
-            if (panel || local == null || local.Health.IsDead) return;
+            if (panel || piloting || local == null || local.Health.IsDead || local.Motor.HelmInput) return;
 
             if(ledgerOpen)return;
             DrawHarbor();

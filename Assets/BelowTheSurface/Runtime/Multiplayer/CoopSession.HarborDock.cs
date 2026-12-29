@@ -127,6 +127,7 @@ namespace BelowTheSurface.Multiplayer
         static void ShiftHull(Crew crew,Vector3 point,Quaternion rotation)
         {
             var boat=crew.boat;
+            crew.castingOff=crew.poweredWinch=false;
             boat.WinchDirection=0;
             boat.AutoDrop=false;
             boat.AnchorDown=1;
@@ -207,6 +208,7 @@ namespace BelowTheSurface.Multiplayer
             nextHarbor=0;
         }
 
+        const string WalkToHelm = "Walk to the helm and press [E] to steer.";
         string BoardAtPier(Peer peer)
         {
             var b=peer.Harbor.card;
@@ -246,14 +248,14 @@ namespace BelowTheSurface.Multiplayer
                 if(other==peer && takeHelm)TakeWheel(crew,b.id,peer);
                 else PlacePassenger(crew,other,diver.Body.position,false);
             }
-            if(takeHelm)
-            {
-                vessel.WinchDirection=-1;
-                crew.poweredWinch=true;
-            }
+            // Both launch routes release the mooring. Walking aboard first
+            // leaves the helm free and the throttle idle until somebody takes it.
+            vessel.WinchDirection=-1;
+            crew.castingOff=crew.poweredWinch=true;
             PublishMooring(crew);
             if(homesArt.TryGetValue(port.id,out var home))SetGangway(home,port);
-            return takeHelm?"Casting off · [W/S] Ahead / reverse · [A/D] Turn":"Walk to the helm and press [E] to steer.";
+            // The live control hint replaces the departure message at the helm.
+            return takeHelm ? null : WalkToHelm;
         }
 
         static bool StandingOnHull(Crew crew,Diver d)
@@ -277,7 +279,7 @@ namespace BelowTheSurface.Multiplayer
         {
             var vessel=crew.boat;
             ReleaseWheel(crew,skipper);
-            crew.poweredWinch=false;
+            crew.castingOff=crew.poweredWinch=false;
             vessel.AutoDrop=false;
             vessel.WinchDirection=0;
             crew.Moor();

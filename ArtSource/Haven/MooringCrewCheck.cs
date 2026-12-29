@@ -3,6 +3,8 @@ using System;
 using System.Collections;
 using System.Linq;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using BelowTheSurface.Boats;
 using BelowTheSurface.Inventory;
 using BelowTheSurface.Multiplayer;
@@ -115,8 +117,67 @@ public partial class HousingCheck
             boat.Driver==1 && motor.HelmBoat==boat && boat.Manual &&
             Vector3.Distance(motor.transform.position,boat.transform.TransformPoint(boat.HelmSeat))<.05f,
             "pier shortcut takes helm without moving the boat");
-        Call(hud,"UpdateSigns");
-        Check(signs.All(label=>label && label.transform.parent.gameObject.activeSelf),"sea stations return on departure");
+        var canvas=(Canvas)Get(bag.HUD,"canvas");
+        var overlay=(UnityEngine.UIElements.VisualElement)Get(bag.HUD,"hud");
+        void CheckPilotView(bool piloting,string label)
+        {
+            Call(hud,"UpdateSigns");
+            Call(bag.HUD,"LateUpdate");
+            Check(overlay.ClassListContains("hidden")==piloting && canvas.enabled!=piloting &&
+                signs.Where((_,i)=>i!=4).All(sign=>sign.transform.parent.gameObject.activeSelf!=piloting) &&
+                signs[4].transform.parent.gameObject.activeSelf==(!piloting && !p.AtFreeHelm),label);
+        }
+        CheckPilotView(true,"only helm controls on departure");
+        Call(rig,"LateUpdate");
+        Check(Get(rig,"helmHint") is string controls && controls.Contains("[W/S]") && controls.Contains("[E] Let go") &&
+            !controls.Contains("Hold E"),"helm hint remains readable without a locked mouse");
+        float castTime=0;
+        for(int i=0;i<180 && boat.WinchDirection<0;i++)
+        {
+            Call(session,"UpdateWinch");
+            castTime+=Time.deltaTime;
+        }
+        Check(boat.Underway && boat.AnchorDown==0 && castTime<=.7f+Time.deltaTime &&
+            !(bool)Get(crew,"castingOff"),$"short pier cast-off {castTime:F3}s");
+        // Drive the actual kinematic hull, including water sampling and its
+        // rotation filter. Heading-only tests would miss a delayed visual bow.
+        var simulation=Physics.simulationMode;
+        var renderMode=hull.interpolation;
+        var startTurn=hull.rotation;
+        var portCheck=boat.ClearCourse;
+        try
+        {
+            Physics.simulationMode=SimulationMode.Script;
+            hull.interpolation=RigidbodyInterpolation.None;
+            boat.ClearCourse=null;
+            Pilot(1,1,1,1);
+            float dt=Time.fixedDeltaTime;
+            float maxError=0,footSlip=0;
+            var planted=motor.RiderPoint;
+            int count=Mathf.CeilToInt(.55f/dt);
+            for(int tick=0;tick<count;tick++)
+            {
+                Call(controller,"FixedUpdate");
+                Physics.Simulate(dt);
+                motor.HoldWheel();
+                var flat=Quaternion.FromToRotation(hull.rotation*Vector3.up,Vector3.up)*hull.rotation;
+                maxError=Mathf.Max(maxError,Quaternion.Angle(flat,(Quaternion)Get(controller,"restRotation")));
+                footSlip=Mathf.Max(footSlip,Vector3.Distance(motor.RiderPoint,planted));
+            }
+            float swing=Mathf.DeltaAngle(startTurn.eulerAngles.y,hull.rotation.eulerAngles.y);
+            float advanced=Vector3.Distance(Vector3.ProjectOnPlane(hull.position-passage,Vector3.up),Vector3.zero);
+            Check(swing>39 && advanced>.5f && maxError<.1f && footSlip<.01f,
+                $"rowing through waves advances {advanced:F3}m and turns {swing:F2}° with {maxError:F3}° bow lag, {footSlip:F5}m foot slip");
+        }
+        finally
+        {
+            Physics.simulationMode=simulation;
+            hull.interpolation=renderMode;
+            boat.ClearCourse=portCheck;
+            controller.PlaceMoored(passage,startTurn);
+            motor.HoldWheel();
+        }
+
         Pilot(1,1,1,1);
         motor.SetMenuOpen(true);
         Call(session,"PilotKeysAtSea",new object[]{null});
@@ -124,8 +185,73 @@ public partial class HousingCheck
         Check(boat.Driver==1 && boat.Throttle==0 && boat.Rudder==0 && motor.OnDeck,
             "menu neutralizes steering without letting a click release the helm");
         motor.SetMenuOpen(false);
-        Call(session,"SteeringAction",true);
-        Check(boat.Driver==0 && !motor.HelmBoat,"release restores walking with equipment intact");
+        var keys=InputSystem.AddDevice<Keyboard>();
+        try
+        {
+            void Press(params Key[] held)
+            {
+                InputSystem.QueueStateEvent(keys,new KeyboardState(held));
+                InputSystem.Update();
+                Call(session,"PilotKeysAtSea",keys);
+            }
+            var selected=bag.SelectedIndex;
+            Press(Key.E,Key.Space,Key.I,Key.J,Key.Digit3);
+            Call(bag,"Update");
+            Call(rig,"LateUpdate");
+            // Headless Game views have no locked cursor. Dispatch the same release intent.
+            if(motor.HelmBoat)Call(session,"SteeringAction",true);
+            Check(boat.Driver==0 && !motor.HelmBoat && !bag.IsOpen && !hud.Open && bag.SelectedIndex==selected,
+                "release restores walking with equipment intact");
+            CheckPilotView(true,"keep station UI hidden during release");
+            Call(rig,"LateUpdate");
+            Check(Get(rig,"helmHint")==null && !((Get(session,"telegram") as string)?.Contains("[W/S]")??false),
+                "no stale helm overlay on release");
+            for(int j=0;j<4;j++)
+            {
+                Press(Key.E);
+                Call(session,"UpdateWinch");
+            }
+            Check(motor.HelmInput && p.Focus==FishingProfile.Station.None && !boat.AutoDrop &&
+                boat.WinchDirection==0 && boat.AnchorDown==0 && boat.Underway,"held E cannot drop anchor");
+            Press();
+            Check(!motor.HelmInput && p.AtFreeHelm,"key-up restores interaction at the free helm");
+            CheckPilotView(false,"HUD restored with no competing anchor over the seat");
+            var atSeat=motor.transform.position;
+            motor.RestoreMotion(boat.transform.TransformPoint(new Vector3(0,boat.HelmSeat.y,1.25f)),
+                Vector3.zero,0,0,10,hull);
+            motor.SetNetworkState(false,true,0);
+            var look=Quaternion.LookRotation(p.StationPoint(FishingProfile.Station.Anchor)-motor.StationEye);
+            motor.RestoreLook(Quaternion.Euler(0,look.eulerAngles.y,0),look.eulerAngles.x);
+            Check(p.Focus==FishingProfile.Station.Anchor,"walk to the bow to aim at the winch");
+            CheckPilotView(false,"anchor sign available at the winch");
+            Set(peer,"ZipUntil",Time.unscaledTime+.25f);
+            Set(peer,"WinchUntil",Time.unscaledTime+.25f);
+            Call(session,"UpdateWinch");
+            Check(boat.WinchDirection==1 && motor.DeckWork==1,"fresh winch press works after release");
+            Set(peer,"ZipUntil",0f);
+            Set(peer,"WinchUntil",0f);
+            boat.WinchDirection=0;
+            boat.AnchorDown=0;
+            motor.RestoreMotion(atSeat,Vector3.zero,0,0,10,hull);
+            motor.SetNetworkState(false,true,0);
+        }
+        finally { InputSystem.RemoveDevice(keys); }
+        Pilot(1,0);
+        Pilot(1,3);
+        Check(boat.WinchDirection==1 && (bool)Get(crew,"poweredWinch") && !boat.AutoDrop,
+            "deliberate anchor command starts a drop");
+        Pilot(1,2);
+        Call(session,"UpdateWinch");
+        Check(!boat.AutoDrop && boat.AnchorDown>0,"a requested drop continues when the pilot steps away");
+        boat.AnchorDown=1;
+        Call(session,"UpdateWinch");
+        Pilot(1,0);
+        Pilot(1,3);
+        Check(boat.WinchDirection==-1 && !boat.AutoDrop && !(bool)Get(crew,"castingOff"),"normal anchor lift at sea");
+        Pilot(1,2);
+        Call(session,"UpdateWinch");
+        Check(boat.WinchDirection==-1 && !boat.AutoDrop && boat.AnchorDown<1,
+            "voluntary release does not reverse a powered lift");
         Pilot(1,0);
         Act(0,1);
         Check(!p.AtHarbor && boat.Driver==1,"deprecated return order cannot teleport the crew");
@@ -165,6 +291,7 @@ public partial class HousingCheck
             boat.Driver==2 && gm.HelmBoat==boat && motor.DeckFrame==boat.transform &&
             Vector3.Distance(motor.transform.position,localFeet)<.05f && guestCard.dock==0,
             "one live hull takes everyone on deck without moving a waiting passenger");
+        CheckPilotView(false,"passenger retains station signs and HUD during guest steering");
         Pilot(1,0);Pilot(1,1,1,1);Pilot(1,2);
         Check(boat.Driver==2 && boat.Throttle==0 && boat.Rudder==0,"passenger cannot steal or override controls");
         Pilot(2,1,float.NaN,1);
@@ -336,7 +463,55 @@ public partial class HousingCheck
             Check(boat.Driver==1 && motor.HelmBoat==boat && motion.sqrMagnitude>.000001f &&
                 Vector3.Dot(motion,hull.rotation*Vector3.forward)>0 && boat.Storage==manifest,
                 "helm pulls clear of pier with existing upgrades "+tier);
-            Pilot(1,1,0,0);
+            CheckPilotView(true,"pilot view "+tier);
+            var initial=hull.rotation;
+            var clearance=boat.ClearCourse;
+            boat.ClearCourse=null;
+            float limit=boat.SpeedAt(boat.Installed);
+            float yaw=0,runUp=0;
+            foreach(int hz in new[]{30,60,120})
+            {
+                float dt=1f/hz;
+                controller.PlaceMoored(slip,initial);
+                Pilot(1,1,1,0);
+                int ticks=0;
+                while(controller.TransitSpeed<limit-.001f && ticks<2*hz)
+                    controller.PassageMotion(slip,dt,++ticks*dt);
+                runUp=ticks*dt;
+                Check(Mathf.Abs(controller.TransitSpeed-limit)<.001f &&
+                    runUp<=(boat.HasWorkDeck?1.65f:.95f)+dt,"accelerate to rated speed "+tier+" at "+hz);
+                Pilot(1,1,1,1);
+                for(int tick=0;tick<hz;tick++)controller.PassageMotion(slip,dt,tick*dt);
+                var turned=(Quaternion)Get(controller,"restRotation");
+                float right=Mathf.DeltaAngle(initial.eulerAngles.y,turned.eulerAngles.y);
+                Check(right>(boat.HasWorkDeck?45:88) && right<97 && (yaw==0 || Mathf.Abs(right-yaw)<1.5f),
+                    "responsive one-second turn "+tier+" at "+hz);
+                yaw=right;
+                Pilot(1,1,0,0);
+                for(int tick=0;tick<hz;tick++)controller.PassageMotion(slip,dt,tick*dt);
+                var stopped=(Quaternion)Get(controller,"restRotation");
+                Check(turned.Equals(stopped) && Quaternion.Angle(turned,stopped)<.1f &&
+                    controller.TransitSpeed==0,$"no steering drift or thrust after key-up {tier} at {hz} (speed {controller.TransitSpeed:F5}, turn {Quaternion.Angle(turned,stopped):F5})");
+                Pilot(1,1,0,-1);
+                for(int tick=0;tick<hz;tick++)controller.PassageMotion(slip,dt,tick*dt);
+                Check(Mathf.DeltaAngle(turned.eulerAngles.y,((Quaternion)Get(controller,"restRotation")).eulerAngles.y)<-30 &&
+                    controller.TransitSpeed==0,"pivot left at rest "+tier+" at "+hz);
+            }
+            Debug.Log($"MOOR handling hull={tier} rated={limit:F2}m/s runup={runUp:F3}s turn={yaw:F1}deg");
+            int screws=boat.Storage.propellers;
+            boat.Storage.propellers=boat.DriveLimit;
+            controller.PlaceMoored(slip,initial);
+            Pilot(1,1,1,0);
+            for(int tick=0;tick<100;tick++)controller.PassageMotion(slip,1f/60,tick/60f);
+            Check(controller.TransitSpeed==boat.SpeedAt(boat.DriveLimit),"full drive bank respects speed cap "+tier);
+            boat.ClearCourse=clearance;
+            Pilot(1,2);
+            Check(boat.Driver==0 && boat.Throttle==0 && boat.Rudder==0 && boat.WinchDirection==0 &&
+                !boat.AutoDrop && boat.AnchorDown==0,"stepping off controls never orders a drop "+tier);
+            for(int tick=0;tick<60;tick++)controller.PassageMotion(slip,1f/60,tick/60f);
+            Check(controller.TransitSpeed==0 && boat.AnchorDown==0,"unattended helm brakes without anchoring "+tier);
+            boat.Storage.propellers=screws;
+            Pilot(1,0);
             var away=b.Rotation*Vector3.back*2;
             controller.PlaceMoored(slip+away,hull.rotation);
             motor.HoldWheel();
@@ -351,6 +526,18 @@ public partial class HousingCheck
             Vector3.Distance(boat.transform.InverseTransformPoint(motor.transform.position),plank)<.025f &&
             Vector3.Dot(facing,Quaternion.Inverse(boat.transform.rotation)*motor.transform.forward)>.999f,
             "walk-on departure preserves deck position and view");
+
+        for(int i=0;i<180 && boat.WinchDirection<0;i++)Call(session,"UpdateWinch");
+        Check(boat.Driver==0 && boat.AnchorDown==0 && boat.Underway &&
+            controller.PassageMotion(hull.position,.1f,2)==Vector3.zero,
+            "walk-on cast-off waits for a pilot without requiring a second anchor lift");
+        motor.RestoreMotion(boat.transform.TransformPoint(boat.HelmSeat),Vector3.zero,0,0,10,hull);
+        motor.SetNetworkState(false,true,0);
+        Pilot(1,0);
+        Pilot(1,1,1,0);
+        Check(boat.Driver==1 && Vector3.Dot(controller.PassageMotion(hull.position,.1f,2),
+            hull.rotation*Vector3.forward)>0,"walk-on pilot can go ahead immediately");
+        Pilot(1,2);
 
         // Exercise a legacy cargo record and the newer two-axis checkpoint.
         // Only the scratch project's newly allocated, unique key is written.

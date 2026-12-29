@@ -70,9 +70,15 @@ public class HarborCheck:MonoBehaviour
             Call(session,"Order",14,0,0,0,null);
             Call(session,"DisplayHelm");
             Check(home.pilot && (bool)Get(session,"piloting"),"launch controls connected");
-            Call(session,"HandleInput",1,new CoopInput{type="harbor",slot=15,z=1,vertical=1},null);
-            for(int j=0;j<10;j++)Call(session,"TickLaunches");
             var launch=((IDictionary)Get(session,"launches"))[1];
+            float before=(float)Get(launch,"yaw");
+            Call(session,"HandleInput",1,new CoopInput{type="harbor",slot=15,x=1,z=1,vertical=1},null);
+            Call(session,"TickLaunches");
+            float dt=Mathf.Min(Time.deltaTime,.1f);
+            Check(Mathf.DeltaAngle(before,(float)Get(launch,"yaw"))>60*dt &&
+                (float)Get(launch,"speed")>4*dt,"collector launch responds to rudder and throttle");
+            Call(session,"HandleInput",1,new CoopInput{type="harbor",slot=15,z=1,vertical=1},null);
+            for(int j=1;j<10;j++)Call(session,"TickLaunches");
             Check((float)Get(launch,"depth")>0,"submersible depth control");
             FindAnyObjectByType<UnderwaterEnvironment>().SetHour(OceanRenderer.Active,23);
         }
@@ -420,7 +426,12 @@ public class HarborCheck:MonoBehaviour
             Call(session,"PilotCommand",1,peer,new CoopInput{slot=4});
             var sailing=Get(session,"primary");
             for(int frame=0;frame<360 && (float)Get(sailing,"approachDuration")>0;frame++)Call(session,"DockingStep",sailing,1f/60);
-            Sync();
+            // A synthetic late joiner has no transport. Inspect both local
+            // berths here, then broadcast after removing it. PassagePair covers
+            // the same docking transition with a connected guest.
+            if(peers.Count==1)Sync();
+            else Check(((CoopSession.Berth)Get(Get(peers[2],"Harbor"),"card")).dock==1,
+                "docking returns the guest to the shared pier");
             Check(p.AtHarbor && home.shipDock==1 && p.Boat.Driver==0,"docking hands the ship back to the pier");
         }
         bool LogVisible()=>(bool)Get(session,"ledgerOpen");
@@ -552,9 +563,16 @@ public class HarborCheck:MonoBehaviour
         var histogram=new int[8];
         for(int n=0;n<10000;n++){FishCatch f=default;f.RollMutation(n);histogram[f.mutation]++;}
         Check(histogram.SequenceEqual(new[]{9823,100,40,20,10,4,2,1}),"all mutation intervals");
+        // Size and capacity are independent. A 1.22 m specimen exceeds
+        // the 1.20 m starter lagoon even with all six spaces empty.
+        var oversized=new FishCatch(species[5],1.22f,5);
+        bag.ApplyNetworkSlots(new[]{new InventorySlot(species[5],1,oversized)},0);
+        Act(2,0);
+        Check(h.tank.Count==0 && bag.FishCount==1 && bag.SelectedSlot.HeldLength==oversized.length,
+            "oversized starter fish stays in the pack");
         for(int j=0;j<7;j++)
         {
-            var fish=new FishCatch(species[j%6],.87f+.07f*j,5){iced=j==2,gale=j==6,stormTint=2};
+            var fish=new FishCatch(species[j%6],.75f+.07f*j,5){iced=j==2,gale=j==6,stormTint=2};
             fish.RollMutation(odds[j]);
             bag.ApplyNetworkSlots(new[]{new InventorySlot(species[j%6],1,fish)},0);
             Act(2,0);
@@ -648,13 +666,16 @@ public class HarborCheck:MonoBehaviour
         p.ReceiveRelics(initial);
         wet.ApplyNetworkState(98,0);Deck();
         h.crowns=127;h.events=127;
-        bag.ApplyNetworkSlots(new[]{new InventorySlot(species[5],1,new FishCatch(species[5],1.43f,6){mutation=7,gale=true,stormTint=2})},0);
+        bag.ApplyNetworkSlots(new[]{new InventorySlot(species[5],1,new FishCatch(species[5],1.20f,6){mutation=7,gale=true,stormTint=2})},0);
         Act(2,0);
         for(int j=0;j<12;j++)
             h.tank.Add(new Exhibit(species[j%6].ItemId,new FishCatch(species[j%6],.83f+.06f*(j%4),10){mutation=(byte)(j%8)}));
         DockByHelm();
         motor.AcceptReplicaPose(pier,Vector3.zero,0,null);
         Check(home.planted && Vector3.Distance(home.coast,motor.transform.position)<12,"board island");
+        // Apply the twelve newly seeded display specimens before inspecting
+        // the gallery. This whole exercise runs within one player frame.
+        Call(session,"HarborArt");
         Physics.SyncTransforms();
         var gallery=GameObject.Find("Gallery(Clone)");
         var finish=Resources.Load<Material>("Haven/Saltglass");
@@ -666,7 +687,8 @@ public class HarborCheck:MonoBehaviour
             "lamp bake survived import");
         var island=((IDictionary)Get(session,"homesArt"))[1];
         var display=(IList)Get(island,"fish");
-        Check(display.Count==18 && h.Count(1)==18 && h.Plan.tanks.Length==1,"rear lagoon fully populated");
+        Check(display.Count==18 && h.Count(1)==18 && h.Plan.tanks.Length==1,
+            $"rear lagoon fully populated (models {display.Count}, assigned {h.Count(1)}, stored {h.tank.Count}, rooms {h.Plan.tanks.Length})");
         var lodge=(Transform)Get(island,"root");
         var desk=lodge.Find("Harbor desk");
         // The keepsake tray and the service seal have their own materials.
@@ -717,10 +739,14 @@ public class HarborCheck:MonoBehaviour
         Walk();Act(1);
         Check(Vector3.Distance(motor.transform.position,p.Boat.transform.position)<10,"board home boat");
         Deck();DockByHelm();
-        motor.AcceptReplicaPose(pier,Vector3.zero,0,null);
+        // Reposition the local controller before walking, including the physics
+        // pose. AcceptReplicaPose only sets a remote avatar's transform.
+        motor.RestoreMotion(pier,Vector3.zero,0,0,10,null);
+        motor.SetNetworkState(false,true,0);
+        Physics.SyncTransforms();
         for(int step=0;step<150 && home.Local(motor.transform.position).z<1.6f;step++)
             motor.StepNetworkInput(Vector2.up,0,home.heading,0,false,1f/30);
-        Check(motor.IsGrounded && home.Local(motor.transform.position).z>=1.6f,"walk between the curved couches to the rear aquarium");
+        Check(motor.IsGrounded && home.Local(motor.transform.position).z>=1.6f,$"walk between the curved couches to the rear aquarium, feet {home.Local(motor.transform.position)}, grounded {motor.IsGrounded}, menu {motor.MenuOpen}");
         for(int step=0;step<150 && home.Local(motor.transform.position).z> -7.6f;step++)
             motor.StepNetworkInput(Vector2.up,0,180+home.heading,0,false,1f/30);
         Check(motor.IsGrounded && home.Local(motor.transform.position).z<= -7.6f,"walk back through arch to the pier");

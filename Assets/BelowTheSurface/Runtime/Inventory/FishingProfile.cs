@@ -130,10 +130,13 @@ namespace BelowTheSurface.Inventory
         }
         internal bool InCabin => Boat && Boat.HasBell && Boat.Bell.Ready &&
             Boats.DivingBell.Room(Boat.Bell.Local(Boat,transform.position));
+        internal bool AtFreeHelm => Boat && Boat.Driver==0 && motor.DeckFrame==Boat.transform &&
+            Boat.InHelmReach(motor);
         internal Station Focus
         {
             get
             {
+                if (motor.HelmInput || AtFreeHelm) return Station.None;
                 Station best = Station.None;
                 float score = .90f;
                 for (int i = 0; i <= (int)Station.Floodlight; i++)

@@ -26,6 +26,7 @@ namespace BelowTheSurface.Inventory
         [SerializeField] private StarterItem[] starterItems = Array.Empty<StarterItem>();
         [SerializeField] private PlayerHealth health;
         private BoatTestPlayer motor;
+        internal bool HelmInput => motor && motor.HelmInput;
         [SerializeField] private Key toggleKey = Key.I;
         [SerializeField] private Key useSelectedKey = Key.G;
         [SerializeField] private Key dropFishKey = Key.Q;
@@ -121,7 +122,7 @@ namespace BelowTheSurface.Inventory
                 if (IsOpen) SetOpen(false);
                 return;
             }
-            if (MenuOpen) return;
+            if (MenuOpen || HelmInput) return;
             if (keyboard != null)
             {
                 for (int index = 0; index < Mathf.Min(SlotCapacity, 9); index++)

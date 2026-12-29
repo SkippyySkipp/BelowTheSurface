@@ -187,7 +187,7 @@ namespace BelowTheSurface.Multiplayer
         }
 
         private bool ReleaseKey => BowInput && UnityEngine.InputSystem.Keyboard.current?.rKey.isPressed == true;
-        private bool BowInput => Application.isFocused && !panel && !local.Motor.MenuOpen && !local.Inventory.IsOpen && !local.Health.IsDead;
+        private bool BowInput => !local.Motor.HelmInput && Application.isFocused && !panel && !local.Motor.MenuOpen && !local.Inventory.IsOpen && !local.Health.IsDead;
         private bool Interacting => BowInput && UnityEngine.InputSystem.Keyboard.current?.eKey.isPressed == true;
         private bool RescueKey => rescueTarget != 0 && Interacting && local.Profile.Focus == Station.Rope;
         private bool WinchKey => Interacting && local.Profile.Focus == Station.Anchor;
@@ -266,13 +266,14 @@ namespace BelowTheSurface.Multiplayer
             bool drop = boat.WinchDirection > 0;
             float speed = Boats.BoatPrefab.Factor(boat.Level(drop ? 4 : 5)) * (1 + .5f * (hands - 1));
             float end = drop ? 1f : 0f;
-            boat.AnchorDown = Mathf.MoveTowards(boat.AnchorDown, end,
-                Time.deltaTime * speed / (drop ? boat.dropSeconds : boat.reelSeconds));
+            // Slipping a mooring line is quicker than weighing anchor at sea.
+            float seconds=drop ? boat.dropSeconds : current.castingOff ? .7f : boat.reelSeconds;
+            boat.AnchorDown = Mathf.MoveTowards(boat.AnchorDown, end, Time.deltaTime * speed / seconds);
             // Seat the last half-percent on the same tick the display would
             // round to the endpoint. The motor still requires a fully raised anchor.
             if (Mathf.Abs(boat.AnchorDown - end) > .005f) return;
             boat.AnchorDown = end;
-            current.poweredWinch=false;
+            current.castingOff=current.poweredWinch=false;
             boat.AutoDrop=false;
             boat.Underway = !drop;
             if (drop) boat.CheckpointRoute(hull.position.z);
@@ -664,7 +665,7 @@ namespace BelowTheSurface.Multiplayer
             if (!peers.Remove(id, out var peer)) return;
             if(peer.Harbor.card.litter!=0)ReturnReefPiece(peer.Harbor.card,Wreck?.reef);
             var vessel=CrewFor(peer.Seat/Seats);
-            if(vessel.boat.Driver==id)ReleaseWheel(vessel,peer);
+            if(vessel.boat.Driver==id)EmergencyStop(vessel,peer);
             PassHomePort(vessel,peer.Harbor.card);
             if(vessel.mooredAt==id)LeavePier(vessel);
             screening.Remove(id);

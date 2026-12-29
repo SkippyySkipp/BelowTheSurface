@@ -246,6 +246,10 @@ namespace BelowTheSurface.Player
         private int cursorLockFrame = -1;
         private bool menuOpen;
         internal Boats.BoatPrefab HelmBoat { get; set; }
+        // A pilot's interact press belongs to the helm through key-up, even if
+        // the host confirms release while the button is still down.
+        internal bool HelmKeyHeld { get; set; }
+        internal bool HelmInput => HelmBoat || HelmKeyHeld;
 
         // Do not sweep a stationary capsule along a moving deck. A long
         // purchase frame can already have moved the rail past the player.

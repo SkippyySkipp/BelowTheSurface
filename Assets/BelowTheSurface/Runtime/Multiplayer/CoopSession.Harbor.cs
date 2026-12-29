@@ -956,7 +956,7 @@ namespace BelowTheSurface.Multiplayer
             // A lease on a selected inventory slot expires after any exhibit command.
             if(input.slot is 2 or 3 or 17 or 18 or 19 or 20 or 64)b.tankRevision++;
             nextHarbor=0;
-            Tell(id,result);
+            if(result!=null)Tell(id,result);
         }
         bool OnIsland(Vector3 pos)=>berths.Values.Any(b=>OnShore(b,pos));
         bool PlaceHome(Berth b,Diver d)

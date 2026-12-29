@@ -131,7 +131,10 @@ namespace BelowTheSurface.Multiplayer
                     SendTender(l);
                     continue;
                 }
-                l.yaw=Mathf.Repeat(l.yaw+(quiet>.5f?0:l.rudder)*47*dt,360);
+                // Free sailing responds like the wheel on deck. Timed courses
+                // keep their authored turning circles and braking distances.
+                float turnRate=l.test==null ? 70 : 47;
+                l.yaw=Mathf.Repeat(l.yaw+(quiet>.5f?0:l.rudder)*turnRate*dt,360);
                 int effective=l.test?.Boat(b.book.Pilot)??b.book.vessel;
                 float top=effective switch{1=>8.8f,2=>6.2f,3=>7,4=>5.7f,_=>5.2f};
                 if(l.test?.course==3)top=2.62f;
@@ -143,7 +146,8 @@ namespace BelowTheSurface.Multiplayer
                     l.brake=false;
                     if(l.test!=null){l.test.rush=0;l.test.armed=false;}
                 }
-                l.speed=Mathf.MoveTowards(l.speed,quiet>.5f || l.brake?0:top*Mathf.Max(-.5f,l.throttle),3.5f*dt);
+                float response=l.test==null ? top/(l.brake || quiet>.5f ? .65f : 1.2f) : 3.5f;
+                l.speed=Mathf.MoveTowards(l.speed,quiet>.5f || l.brake?0:top*Mathf.Max(-.5f,l.throttle),response*dt);
                 var heading=Quaternion.Euler(0,l.yaw,0)*Vector3.forward;
                 var q=l.point+heading*(l.speed*dt);
                 if(quiet<=.5f && l.test!=null)q+=l.test.Boost(l,heading,dt);
@@ -205,6 +209,7 @@ namespace BelowTheSurface.Multiplayer
             DrawTrial(b,l,ship);
         }
         int lastPilotButtons;
+        Vector3 lastPilotAxes;
         void PilotKeys(Keyboard kb,bool end)
         {
             // Transmit both edges immediately. Two short Q taps otherwise
@@ -212,16 +217,19 @@ namespace BelowTheSurface.Multiplayer
             bool focused=kb!=null && Application.isFocused && !end;
             int buttons=focused?(kb.gKey.isPressed?1:0)+(kb.hKey.isPressed?2:0)+(kb.eKey.isPressed?4:0)+
                 (kb.qKey.isPressed?8:0)+(kb.rKey.isPressed?16:0)+(kb.bKey.isPressed?32:0):0;
-            if(!end && buttons==lastPilotButtons && controlTime>Time.unscaledTime)return;
+            var axes=focused?new Vector3(kb.dKey.ReadValue()-kb.aKey.ReadValue(),
+                kb.leftCtrlKey.ReadValue()-kb.spaceKey.ReadValue(),kb.wKey.ReadValue()-kb.sKey.ReadValue()):Vector3.zero;
+            if(!end && buttons==lastPilotButtons && axes==lastPilotAxes && controlTime>Time.unscaledTime)return;
             lastPilotButtons=buttons;
+            lastPilotAxes=axes;
             controlTime=Time.unscaledTime+.1f;
             var input=new CoopInput{type="harbor",slot=15,releaseCarry=end,specimen=buttons};
             if(focused)
             {
                 input.aquarium=(kb.eKey.isPressed?1:0)-(kb.qKey.isPressed?1:0);
-                input.x=kb.dKey.ReadValue()-kb.aKey.ReadValue();
-                input.z=kb.wKey.ReadValue()-kb.sKey.ReadValue();
-                input.vertical=kb.leftCtrlKey.ReadValue()-kb.spaceKey.ReadValue();
+                input.x=axes.x;
+                input.z=axes.z;
+                input.vertical=axes.y;
             }
             if(!school.Replica && peers.TryGetValue(MyBerth,out var peer))HarborOrder(MyBerth,peer,input);
             else Send(input);

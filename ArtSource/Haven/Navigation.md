@@ -6,18 +6,22 @@ Walk down the ramp and onto the deck. Use **E** at the oars or wheel to take con
 
 | Control | Action |
 | --- | --- |
-| E at the helm | Take control or let go. A second diver can take over after you release it. |
+| E at the helm | Take control or let go. Letting go cuts thrust and leaves the anchor alone. A second diver can take over. |
 | W / S | Go ahead or reverse. |
 | A / D | Turn. Sail back along your own route to get home. |
 | Space at the helm | Raise or drop the anchor. The original hand winch still works. |
 | R at the home approach | Bring the boat alongside and align the ramp. Follow the docking prompt. |
-| K | Open the harbor menu, including the Shipwright. Sailing home is now a physical trip. |
+| K while off the helm | Open the harbor menu, including the Shipwright. Sailing home is now a physical trip. |
 | E at a light control | Toggle the selected lights. The skiffs use a bow switch. Larger hulls have separate controls. |
 | Q with bait selected underwater | Release a portion. The most recent bait replaces the previous effect. |
 
 Tidefin and Crownfin use animated oars. Their wider decks appear at three crew members and shrink back at two. The switch is free and keeps the same boat, cargo, equipment and progression. The other sixteen playable hulls have working wheels. A co-op household shares one vessel. Rival crews keep their own boats.
 
-You can open a shop while the hull turns or rolls. Steering input goes neutral while the menu is open. The deck continues to carry you. Return to dry footing on your boat or at home to recover **5 HP per second**. Swimming and submerged cabins give no passive recovery. Healing items still work.
+Both routes cast off in about 0.7 seconds. If you start from the deck away from the controls, the boat waits for someone to take the helm. While steering, you see only the driving controls. Press **Esc** for the menu or **E** to stand up. Release **E** before using the winch. Walk up to it and hold **E** again to operate it by hand. The safety anchor still engages if the pilot disconnects or becomes incapacitated.
+
+The collector fleet also responds to steering and throttle changes immediately. Timed trials keep their course-specific handling.
+
+Passengers can open a shop while the hull turns or rolls. The deck continues to carry you. Return to dry footing on your boat or at home to recover **5 HP per second**. Swimming and submerged cabins give no passive recovery. Healing items still work.
 
 ## Exploring
 
@@ -81,5 +85,11 @@ Unity 6000.7.0f1 built the Windows client and Linux dedicated server. Two deprec
 | Physics and audio | All 24 discovery meshes and 21 structure checks passed in the standalone player. Rays hit both sides of every Halcyon wing box in both versions. The pump wind loaded once and the missing-clip test added no empty channels. |
 | Art | 811 imported models and 1,799 meshes had complete normals, tangents, UVs and material bindings. The 20 helm configurations passed the grip and equipment checks. Shipwright covered 23 hull previews, 69 moving exposures and eight shop pages. |
 | Seabed culling | The existing visibility test skipped 6,925 of 116,649 colony submissions and 1,823,042 triangles across 96 fixed views. These totals measure skipped work. No frame-rate gain was measured. |
+
+### Helm and anchor retest
+
+[The mooring run](MooringCrewCheck.cs) passed 503 checks in OceanTest. It covered all 18 playable hulls at 30, 60 and 120 simulation steps per second, both departure routes, key release, a second winch press, powered lifts, pilot loss and passenger access. The starter skiff reached its 6.2 m/s rating in 0.95 seconds and turned 90.6° in the first second at full speed at 120 Hz. The largest vessel took 1.575 seconds to reach its rating and turned 50.4° under the same conditions. The speed ratings and upgrade prices stayed the same.
+
+[The two-process run](PassagePair.cs) passed 408 checks across the host and five visits. The visitor took control, let go with the anchor up, regained the normal HUD, took control again and docked. The host remained a passenger throughout the maneuver.
 
 Live Steam and PlayFab, partner checkout, six separate machines and performance on target hardware still require external testing. The lighting review used controlled model views and selected gameplay cameras. Procedural placements and weather combinations vary by voyage.

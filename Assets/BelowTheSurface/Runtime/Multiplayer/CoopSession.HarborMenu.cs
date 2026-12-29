@@ -84,6 +84,7 @@ namespace BelowTheSurface.Multiplayer
         }
         bool HarborKeys(Keyboard kb,bool escape)
         {
+            if(local.Motor.HelmInput && !ledgerOpen)return false;
             bool key=kb?.kKey.wasPressedThisFrame==true;
             if(piloting){PilotKeys(kb,escape||key);return true;}
             if(ledgerOpen && readingBook)

@@ -24,6 +24,7 @@ namespace BelowTheSurface.Boats
         [SerializeField, Range(3f,10f)] float stormTilt = 5.4f;
         HullSwell swell;
         private float forwardSpeed;
+        private float helmTurn;
         private float dropSpeed = -1f;
         private bool coasting;
         internal void EnableDrift(BoatPrefab boat)
@@ -39,7 +40,7 @@ namespace BelowTheSurface.Boats
             // Reset interpolation and swell together so the deck never sweeps across the ocean.
             var mode=body.interpolation;
             body.interpolation=RigidbodyInterpolation.None;
-            forwardSpeed=0;
+            forwardSpeed=helmTurn=0;
             dropSpeed=-1;
             coasting=false;
             swell=default;
@@ -54,6 +55,7 @@ namespace BelowTheSurface.Boats
         {
             if (!body) body = GetComponent<Rigidbody>();
             if (!expedition) EnableDrift(GetComponent<BoatPrefab>());
+            helmTurn=0;
             if (simulate)
             {
                 restRotation = Quaternion.Euler(0, body.rotation.eulerAngles.y, 0);
@@ -188,12 +190,22 @@ namespace BelowTheSurface.Boats
                 next.y = Mathf.Lerp(next.y, height / count + Mathf.Clamp(heave / count * .12f, -.19f, .19f), blend);
                 Vector3 up = Vector3.RotateTowards(Vector3.up, normal.normalized,
                     Mathf.Lerp(7, 21, OceanRenderer.Storm) * Mathf.Deg2Rad, 0);
-                rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend);
+                // Filter wave tilt without lagging behind the direction of travel.
+                // Smoothing the entire rotation made a skiff keep turning after key-up.
+                if (expedition && expedition.Manual)
+                {
+                    up = Vector3.Slerp(body.rotation * Vector3.up, up, blend);
+                    rotation = Quaternion.FromToRotation(Vector3.up, up) * restRotation;
+                }
+                else rotation = Quaternion.Slerp(body.rotation, Quaternion.FromToRotation(Vector3.up, up) * restRotation, blend);
             }
             if (expedition && !expedition.Manual) next+=PassageMotion(next,Time.fixedDeltaTime,Time.time);
             body.MovePosition(next);
             body.MoveRotation(rotation);
         }
+
+        float HullWeight => expedition.HasWorkDeck ?
+            Mathf.InverseLerp(10,36,expedition.BowLength+expedition.SternLength) : 0;
 
         // Keep engine speed independent of the local resistance. The next
         // driver receives that speed and applies the current exactly once.
@@ -208,15 +220,22 @@ namespace BelowTheSurface.Boats
                 float turn=ready ? expedition.Rudder : 0;
                 float effort=Mathf.Max(Mathf.Abs(turn),Mathf.Abs(drive));
                 expedition.Stroke=Mathf.Repeat(expedition.Stroke+dt*effort*.86f,1);
-                // Differential strokes can spin a skiff at rest. Large vessels
-                // turn more slowly, especially without water over the rudder.
-                float top=Mathf.Max(.01f,expedition.SpeedAt(expedition.Installed));
-                float rate=expedition.HasWorkDeck ?
-                    Mathf.Lerp(22,43,Mathf.Clamp01(Mathf.Abs(forwardSpeed)/top)) *
-                    Mathf.Lerp(1,.67f,Mathf.InverseLerp(10,36,expedition.BowLength+expedition.SternLength)) : 62;
-                var heading=Quaternion.AngleAxis(turn*rate*dt,Vector3.up)*restRotation;
+                // A short ramp gives fine corrections on taps. Centre immediately on
+                // key-up or reversal so no old turn leaks into the next command.
+                if(turn*helmTurn<=0)helmTurn=0;
+                helmTurn=Mathf.MoveTowards(helmTurn,turn,dt/.12f);
                 var clear=expedition.ClearCourse;
-                if(turn!=0 && (clear==null || clear(expedition,point,heading)))restRotation=heading;
+                if(helmTurn!=0)
+                {
+                    float top=Mathf.Max(.01f,expedition.SpeedAt(expedition.Installed));
+                    float speed=Mathf.Abs(forwardSpeed)/top;
+                    float rate=expedition.HasWorkDeck ?
+                        Mathf.Lerp(46,68,speed)*Mathf.Lerp(1,.73f,HullWeight) : 96;
+                    // Normalise the accumulated heading to keep turns and travel
+                    // length stable on long passages with thousands of steering steps.
+                    var heading=(Quaternion.AngleAxis(helmTurn*rate*dt,Vector3.up)*restRotation).normalized;
+                    if(clear==null || clear(expedition,point,heading))restRotation=heading;
+                }
                 UpdatePassageSpeed(dt);
                 if(Mathf.Abs(forwardSpeed)<.0001f)return Vector3.zero;
                 Vector3 axis=restRotation*Vector3.forward*Mathf.Sign(forwardSpeed);
@@ -268,9 +287,18 @@ namespace BelowTheSurface.Boats
                 return;
             }
             float throttle=expedition.Manual ? (expedition.Driver>0 ? expedition.Throttle : 0) : 1;
-            float target=expedition.SpeedAt(expedition.Installed)*throttle*(throttle<0 ? .58f : 1);
+            float top=expedition.SpeedAt(expedition.Installed);
+            float target=top*throttle*(throttle<0 ? .58f : 1);
             bool braking=Mathf.Abs(target)<Mathf.Abs(forwardSpeed) || target*forwardSpeed<0;
-            forwardSpeed=Mathf.MoveTowards(forwardSpeed,target,(braking?deceleration:acceleration)*dt);
+            float rate=braking ? deceleration : acceleration;
+            if(expedition.Manual)
+            {
+                // A propeller upgrade should not mean waiting longer to get moving.
+                // Workboats carry more momentum, especially the longest hulls.
+                float seconds=expedition.HasWorkDeck ? Mathf.Lerp(1.25f,1.65f,HullWeight) : .95f;
+                rate=Mathf.Max(rate,top/(braking ? seconds*.52f : seconds));
+            }
+            forwardSpeed=Mathf.MoveTowards(forwardSpeed,target,rate*dt);
         }
 
         private void FixedUpdate()

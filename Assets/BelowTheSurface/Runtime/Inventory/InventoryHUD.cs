@@ -5,6 +5,7 @@ using Text = UnityEngine.UI.Text;
 
 namespace BelowTheSurface.Inventory
 {
+    [DefaultExecutionOrder(60)] // Resolve local helm ownership before showing any HUD.
     public sealed class InventoryHUD : MonoBehaviour
     {
         [SerializeField] private PlayerInventory inventory;
@@ -19,7 +20,7 @@ namespace BelowTheSurface.Inventory
         internal void ShowStandings(string text, bool visible, bool held)
         {
             standings ??= new Multiplayer.RaceStandings(hud);
-            visible &= !inventory.IsOpen && !inventory.MenuOpen;
+            visible &= !inventory.HelmInput && !inventory.IsOpen && !inventory.MenuOpen;
             ViewingStandings = visible && held;
             standings.Show(text,visible,held);
         }
@@ -279,6 +280,13 @@ namespace BelowTheSurface.Inventory
             RestoreCanvas();
         }
 
+        private void HideCanvas()
+        {
+            if (!canvas || !canvas.enabled) return;
+            canvas.enabled = false;
+            hidingCanvas = true;
+        }
+
         private void RestoreCanvas()
         {
             if (hidingCanvas && canvas) canvas.enabled = true;
@@ -341,7 +349,9 @@ namespace BelowTheSurface.Inventory
         private void LateUpdate()
         {
             if (!menu || !inventory || hud == null || pack == null) return;
-            bool show = !inventory.IsOpen && !inventory.MenuOpen && (!canvas || canvas.enabled);
+            if (inventory.HelmInput) HideCanvas();
+            else if (!inventory.IsOpen) RestoreCanvas();
+            bool show = !inventory.HelmInput && !inventory.IsOpen && !inventory.MenuOpen && (!canvas || canvas.enabled);
             hud.EnableInClassList("hidden", !show);
             if(show)
             {
@@ -364,16 +374,9 @@ namespace BelowTheSurface.Inventory
             var parent=open ? strip : hud;
             if (bar.parent!=parent) parent.Add(bar);
             guides.style.display=open ? DisplayStyle.None : DisplayStyle.Flex;
-            if (!open)
-            {
-                Cancel();
-                RestoreCanvas();
-            }
-            else if (canvas && canvas.enabled)
-            {
-                canvas.enabled = false;
-                hidingCanvas = true;
-            }
+            if (!open) Cancel();
+            if (open || inventory.HelmInput) HideCanvas();
+            else RestoreCanvas();
             int used = 0;
             for (int i = 0; i < cells.Length; i++)
             {
