@@ -34,6 +34,22 @@ public partial class HousingCheck
         var hull=boat.GetComponent<Rigidbody>();
         var controller=boat.GetComponent<BoatController>();
         var crew=Get(session,"primary");
+        Vector3? firstBuoy=null;
+        void CheckDestination()
+        {
+            var point=boat.FirstDiveSite.Value;
+            var sea=OceanRenderer.Active;
+            var local=b.Local(point);
+            float gap=Seafloor.FirstShelfLip(sea.FloorSeed,point.x)-point.z;
+            float depth=sea.Settings.waterLevel-Seafloor.Height(point);
+            float beyond=sea.Settings.waterLevel-Seafloor.Height(point+b.Rotation*Vector3.back*32);
+            Debug.Log($"MOOR buoy seed={sea.FloorSeed} local={local} point={point} gap={gap:F2} depth={depth:F2} beyond={beyond:F2}");
+            Check(Mathf.Abs(local.x)<.02f && local.z<-Pier()-12,"buoy straight out from the centre of the pier");
+            firstBuoy??=point;
+            Check(firstBuoy.Value==point,"the same buoy position after a refit");
+            Check(gap is >=1.49f and <=3.51f && depth is >=7 and <=14 && beyond>depth+5,
+                "buoy on the shallow side of the first drop");
+        }
         void Pilot(int id,int command,float throttle=0,float rudder=0)
         {
             Call(session,"PilotCommand",id,peers[id],new CoopInput{slot=command,z=throttle,x=rudder});
@@ -162,6 +178,9 @@ public partial class HousingCheck
             Physics.simulationMode=SimulationMode.Script;
             hull.interpolation=RigidbodyInterpolation.None;
             var mark=boat.FirstDiveSite.Value;
+            CheckDestination();
+            Check(((PassageBuoys)Get(lesson,"buoys")).FirstStop(Camera.main,boat)==1,
+                "one first dive buoy visible from the berth");
             p.ReceiveGuide(3);
             Check(p.NeedsDiveSite,"repair old automatic anchor credit at the dock");
             p.ReceiveGuide(7);
@@ -187,11 +206,13 @@ public partial class HousingCheck
             Check(boat.AnchorDown==1 && p.NeedsDiveSite && p.Unseen(FishingProfile.Lesson.Fish) &&
                 ((string)Get(rig,"helmHint")).Contains("Raise anchor"),"anchoring at the pier cannot skip the voyage");
             FinishStroke();
-            float course=Mathf.Sign(Vector3.Dot(mark-passage,startTurn*Vector3.forward));
-            Pilot(1,1,course);
-            for(int f=0;f<900 && !boat.InDiveZone;f++)
+            for(int f=0;f<2100 && !boat.InDiveZone;f++)
             {
+                float bearing=Vector3.SignedAngle(hull.rotation*Vector3.forward,
+                    Vector3.ProjectOnPlane(mark-hull.position,Vector3.up),Vector3.up);
+                Pilot(1,1,1,Mathf.Abs(bearing)>2 ? Mathf.Sign(bearing) : 0);
                 hull.position+=controller.PassageMotion(hull.position,1f/60,Time.time);
+                hull.rotation=(Quaternion)Get(controller,"restRotation");
                 Call(session,"UpdateWinch");
             }
             Call(p,"TrackDive");
@@ -623,6 +644,7 @@ public partial class HousingCheck
             Call(session,"BoardAtPier",second);
             Check(boat.FirstDiveSite.HasValue && boat.FirstDiveDistance>BoatPrefab.DiveRadius,
                 "first dive charted away from the pier "+tier);
+            CheckDestination();
             for(int f=0;f<180 && boat.WinchDirection<0;f++)Call(session,"UpdateWinch");
             Check(boat.Driver==2 && hand.HelmBoat==boat && motor.OnDeck && boat.AnchorDown==0 &&
                 !other.AtHarbor && !p.AtHarbor,"guest launches with captain on board "+tier);

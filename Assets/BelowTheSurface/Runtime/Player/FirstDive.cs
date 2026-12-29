@@ -195,7 +195,7 @@ namespace BelowTheSurface.Player
             header="FIRST DIVE";
             counter=$"{step+1} / {Titles.Length}";
             title=down ? "Raise the anchor" : dropping ? "Lowering anchor" :
-                inside ? "Drop anchor here" : "Sail to the gold marker";
+                inside ? "Drop anchor here" : "Sail to the buoy";
             progress=inside ? "Here!" : $"{Mathf.CeilToInt(vessel.FirstDiveDistance)} m";
             string controls=vessel.HasWorkDeck ? "wheel" : "oars";
             if(free && !pilotMarker && (!inside || down || p.AtFreeHelm))
@@ -203,7 +203,7 @@ namespace BelowTheSurface.Player
                 markerLabel=vessel.HasWorkDeck ? "Wheel" : "Oars";
                 Pin(vessel.transform,vessel.transform.TransformPoint(vessel.HelmGrip));
                 copy=p.AtFreeHelm ? $"Press [{interact}] to take the {controls}. " +
-                    (down ? "Then press [Space] to raise the anchor." : inside ? "Then press [Space] to drop anchor." : "Follow the gold marker.") :
+                    (down ? "Then press [Space] to raise the anchor." : inside ? "Then press [Space] to drop anchor." : "Follow the buoy's gold light.") :
                     $"Go to the {controls}. Face them and press [{interact}] to steer.";
                 return;
             }
@@ -214,15 +214,17 @@ namespace BelowTheSurface.Player
                 copy=$"Face the anchor and hold [{interact}] until it stops.";
                 return;
             }
-            mark=site+Vector3.up*.8f;
+            // Frame the light. Keep the body of the buoy visible below the label.
+            site.y=WaterHeightSampler.Sample(site).height+2.63f;
+            mark=site;
             siteMarker=true;
             siteMetres=Mathf.CeilToInt(vessel.FirstDiveDistance);
-            markerLabel=inside ? "Dive spot" : "First dive";
+            markerLabel=inside ? "Dive spot" : "Dive buoy";
             kelpMarker=inside;
-            copy=down ? "Have the pilot press [Space] to raise the anchor. Follow the gold marker." :
+            copy=down ? "Have the pilot press [Space] to raise the anchor. Follow the gold light." :
                 dropping ? "Wait for the anchor to reach the bottom." :
                 inside ? "Have the pilot press [Space] to drop the anchor here." :
-                "Stay aboard. Your pilot needs to reach the gold marker.";
+                "Stay aboard. Look for the buoy straight out from the pier.";
         }
 
         private void HarborLesson(FishingProfile p, Transform pier, Vector3 boardingPoint, string action, Key interact, float dt)
@@ -600,7 +602,8 @@ namespace BelowTheSurface.Player
                 }
                 int m = siteMarker ? siteMetres : Mathf.RoundToInt(Vector3.Distance(camera.transform.position,point));
                 float width = markerLabel == null ? 72 : 174;
-                var distance = new Rect(Mathf.Clamp(center.x-width*.5f,8,w-width-8),center.y+22,width,24);
+                float labelY = siteMarker && !edge && center.y>54 ? center.y-48 : center.y+22;
+                var distance = new Rect(Mathf.Clamp(center.x-width*.5f,8,w-width-8),labelY,width,24);
                 VoyageOverlay.Glass(distance,.45f,8);
                 panel.Text(distance,siteMarker && kelpMarker ? "Dive spot · Here!" :
                     markerLabel == null ? $"{m} m" : $"{markerLabel} · {m} m away",15,kelpMarker ? markerInk : ink);

@@ -210,32 +210,44 @@ namespace BelowTheSurface.Multiplayer
             nextHarbor=0;
         }
 
-        // Pick once, on the authority. Prefer a straight trip from the helm.
-        // Each test uses the real keel, including the stern when backing out.
+        // The boat is tied broadside. Follow the centre of the pier out from
+        // the house, independent of which end of the boat faces the helm.
         Vector3? ChartFirstDive(Crew crew,Berth shore)
         {
             var sea=Ocean.OceanRenderer.Active;
             if(Race || !sea || !sea.HasFloor)return null;
             var boat=crew.boat;
-            var start=Slip(shore,boat);
-            var facing=BerthHeading(shore);
-            var forward=facing*Vector3.forward;
+            var forward=shore.Rotation*Vector3.back;
+            var facing=Quaternion.LookRotation(forward);
+            var origin=shore.coast;
+            origin.y=sea.Settings.waterLevel;
+            float berthDistance=Vector3.Dot(Slip(shore,boat)-origin,forward);
+            boat.SailingSize(out float beam,out _,out float stern);
+            var previous=origin+forward*berthDistance;
             Vector3? best=null;
-            for(int sign=1;sign>=-1;sign-=2)
+            // Keep a safe short route for a returning crew with a home facing
+            // away from the nursery. Never send them down the length of the dock.
+            bool towardDrop=forward.z>.35f && previous.z<Ocean.Seafloor.FirstShelfLip(sea.FloorSeed,previous.x);
+            int range=towardDrop?160:28;
+            // Sample at fixed distances from the house so refitting the hull
+            // or extending the pier doesn't move the light along the shelf.
+            const int step=2;
+            int first=(Mathf.FloorToInt(berthDistance/step)+1)*step;
+            for(int distance=first;distance<=berthDistance+range;distance+=step)
             {
-                var previous=start;
-                for(int metres=2;metres<=28;metres+=2)
-                {
-                    var point=start+forward*(sign*metres);
-                    if(Ocean.ReturnCurrent.Radius(point)>=Ocean.ReturnCurrent.Warning || SafeCourse(boat,point,facing).Blocked ||
-                       !crew.controller.ClearOfStacks(previous,point,facing))break;
-                    previous=point;
-                    float depth=sea.Settings.waterLevel-Ocean.Seafloor.Height(point);
-                    if(metres<12 || depth<7 || depth>14)continue;
-                    point.y=sea.Settings.waterLevel;
-                    best=point;
-                }
-                if(best.HasValue)break;
+                var point=origin+forward*distance;
+                float metres=distance-berthDistance;
+                if(towardDrop && point.z>Ocean.Seafloor.FirstShelfLip(sea.FloorSeed,point.x)-1.5f)break;
+                if(Ocean.ReturnCurrent.Radius(point)>=Ocean.ReturnCurrent.Warning ||
+                    !crew.controller.ClearOfStacks(previous,point,facing))break;
+                previous=point;
+                // Allow room to swing the stern away from the pier before
+                // checking a hull turned squarely onto the outbound course.
+                if(metres<stern+beam)continue;
+                if(SafeCourse(boat,point,facing).Blocked || crew.controller.UnderKeel(point,facing,out _)<=0)break;
+                if(metres<12)continue;
+                float depth=sea.Settings.waterLevel-Ocean.Seafloor.Height(point);
+                if(depth is >=7 and <=14)best=point;
             }
             return best;
         }
@@ -272,7 +284,6 @@ namespace BelowTheSurface.Multiplayer
             }
             bool takeHelm=!vessel.OnMooredDeck(peer.Diver.Motor) || AtWheel(peer.Diver,vessel);
             vessel.FirstDiveSite=ChartFirstDive(crew,port);
-            vessel.FirstDiveHeading=BerthHeading(port).eulerAngles.y;
             vessel.FirstDiveMoored=false;
             vessel.PassagePoint=null;
             crew.mooredAt=0;

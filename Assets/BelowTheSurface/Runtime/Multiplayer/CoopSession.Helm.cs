@@ -73,11 +73,12 @@ namespace BelowTheSurface.Multiplayer
                     var delta=boat.FirstDiveSite.Value-hull.position;
                     var bearing=Vector3.SignedAngle(Vector3.ProjectOnPlane(hull.rotation*Vector3.forward,Vector3.up),
                         Vector3.ProjectOnPlane(delta,Vector3.up),Vector3.up);
+                    float tolerance=Mathf.Clamp(Mathf.Atan2(BoatPrefab.DiveRadius*.6f,boat.FirstDiveDistance)*Mathf.Rad2Deg,3,12);
                     service=boat.AnchorDown>0 ? "[Space] Raise anchor and try again" :
                         boat.InDiveZone ? "[Space] Drop anchor here!" :
-                        Mathf.Abs(bearing)>155 ? "Back up with [S] toward the marker" :
-                        Mathf.Abs(bearing)>12 ? (bearing>0 ? "Turn right [D] to the marker" : "Turn left [A] to the marker") :
-                        "Hold [W] toward the gold marker";
+                        Mathf.Abs(bearing)>155 ? "Back up with [S] toward the buoy" :
+                        Mathf.Abs(bearing)>tolerance ? (bearing>0 ? "Hold [W] + [D] to turn right" : "Hold [W] + [A] to turn left") :
+                        "Hold [W] toward the buoy";
                 }
                 else if(local.Profile.Learning && local.Profile.NextLesson==Inventory.FishingProfile.Lesson.Rope && boat.FirstDiveSite.HasValue && boat.AnchorDown>=1)
                     service="Anchor down! Let go to find your rope.";

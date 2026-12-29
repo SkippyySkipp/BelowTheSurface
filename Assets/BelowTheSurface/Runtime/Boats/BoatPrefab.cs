@@ -282,7 +282,6 @@ namespace BelowTheSurface.Boats
         // One stationary target per departure. The host awards the stop only
         // when a deliberate stroke finishes here, after the boat has coasted.
         internal Vector3? FirstDiveSite;
-        internal float FirstDiveHeading;
         internal bool FirstDiveMoored;
         Rigidbody diveHull;
         internal const float DiveRadius=8;

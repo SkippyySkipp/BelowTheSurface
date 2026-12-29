@@ -48,6 +48,9 @@ namespace BelowTheSurface.Ocean
 
         static float Ramp(int seed,int i) => (i<3?8:13)+Offset(seed+331,i)*(i<3?4:9);
 
+        // Edge lies halfway down the slope. Use its shallow end for a first dive.
+        internal static float FirstShelfLip(int seed,float x) => Edge(seed,0,x)-Ramp(seed,0);
+
         internal static float ShelfCenter(int seed,int index,float x)
         {
             return index<=0 ? 19 : .5f*(Edge(seed,index-1,x)+Edge(seed,index,x));

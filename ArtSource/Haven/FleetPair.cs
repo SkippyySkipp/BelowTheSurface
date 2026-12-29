@@ -201,17 +201,23 @@ public sealed partial class PassagePair
             ship.AnchorDown>0 || ship.WinchDirection!=0)yield return null;
         var site=ship.FirstDiveSite.Value;
         Debug.Log(FormattableString.Invariant($"FLEET SITE {site.x:F3} {site.y:F3} {site.z:F3}"));
-        Step("sail to the first dive",32);
-        if(Stage==0)
-        {
-            yield return new WaitForSecondsRealtime(.6f);
-            var course=Vector3.Dot(site-ship.transform.position,ship.transform.forward);
-            Keys(course>0 ? ButtonKey.W : ButtonKey.S);
-        }
+        float gap=Seafloor.FirstShelfLip(OceanRenderer.Active.FloorSeed,site.x)-site.z;
+        Check(Mathf.Abs(port.Local(site).x)<.02f && port.Local(site).z<-end-12 && gap is >=1.49f and <=3.51f,
+            "one shared destination on the pier centreline before the drop");
+        Step("sail to the first dive",50);
+        if(Stage==0)yield return new WaitForSecondsRealtime(.6f);
         while(!ship.InDiveZone)
         {
             Require(ship.Driver==1 && sailor.OnDeck && account.NeedsDiveSite &&
                 ship.FirstDiveSite==site,"lost first waypoint "+Status());
+            if(Stage==0)
+            {
+                var cue=(string)Call(s,"SteeringAction",false);
+                if(cue.Contains("[W] + [D]"))Keys(ButtonKey.W,ButtonKey.D);
+                else if(cue.Contains("[W] + [A]"))Keys(ButtonKey.W,ButtonKey.A);
+                else if(cue.Contains("[S] toward"))Keys(ButtonKey.S);
+                else Keys(ButtonKey.W);
+            }
             yield return null;
         }
         if(Stage==0)

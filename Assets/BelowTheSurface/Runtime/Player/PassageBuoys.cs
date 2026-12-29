@@ -54,17 +54,8 @@ namespace BelowTheSurface.Player
             void Lamp(Vector3 p,Color signal)
             {
                 p.y=y;
-                var deck=hull*(p-centre);
-                float gap=Max(Abs(deck.x)-beam,Max(deck.z-bow,-deck.z-aft));
-                float alpha=ModelOpacity(Distance(eye,p),y-eye.y)*SmoothStep(0,1,InverseLerp(.4f,2.2f,gap));
-                if(alpha<=0)return;
-                var water=WaterHeightSampler.Sample(p);
-                p.y=water.height;
-                lensBlock.SetColor("_Signal",signal);
-                lensBlock.SetFloat("_Visibility",alpha);
-                var tilt=Quaternion.FromToRotation(up,Vector3.Slerp(up,water.normal,.58f));
-                Graphics.RenderMesh(draw,buoy,0,Matrix4x4.TRS(p,tilt,one));
-                count++;
+                count+=DrawLamp(draw,p,signal,ModelOpacity(Distance(eye,p),y-eye.y),
+                    hull*(p-centre),beam,bow,aft);
             }
             if(outer)
             {
@@ -89,34 +80,38 @@ namespace BelowTheSurface.Player
             }
             return count;
         }
-        internal void FirstStop(Camera camera,Boats.BoatPrefab boat)
+        int DrawLamp(RenderParams draw,Vector3 p,Color signal,float opacity,Vector3 deck,float beam,float bow,float aft)
         {
-            var centre=boat.FirstDiveSite.Value;
-            var course=Quaternion.Euler(0,boat.FirstDiveHeading,0);
-            // Fixed corners leave the approach open. Reuse the brass signal
-            // lamps and the same wave samples as the rest of the passage.
+            // Fade the buoy out under the hull instead of poking through the deck.
+            float gap=Max(Abs(deck.x)-beam,Max(deck.z-bow,-deck.z-aft));
+            float alpha=opacity*SmoothStep(0,1,InverseLerp(.4f,2.2f,gap));
+            if(alpha<=0)return 0;
+            var water=WaterHeightSampler.Sample(p);
+            p.y=water.height;
+            lensBlock.SetColor("_Signal",signal);
+            lensBlock.SetFloat("_Visibility",alpha);
+            var tilt=Quaternion.FromToRotation(up,Vector3.Slerp(up,water.normal,.58f));
+            Graphics.RenderMesh(draw,buoy,0,Matrix4x4.TRS(p,tilt,one));
+            return 1;
+        }
+        internal int FirstStop(Camera camera,Boats.BoatPrefab boat)
+        {
+            if(boat.FirstDiveSite is not Vector3 point)return 0;
+            var eye=camera.transform.position;
+            var signal=boat.InDiveZone ? new Color(.3f,1,.78f) : new Color(1,.72f,.1f);
+            var deck=Quaternion.Euler(0,-boat.transform.eulerAngles.y,0)*(point-boat.transform.position);
+            boat.SailingSize(out float beam,out float bow,out float aft);
             var draw=new RenderParams(enamel) { camera=camera, matProps=lensBlock, receiveShadows=false,
                 shadowCastingMode=ShadowCastingMode.Off };
-            float half=Boats.BoatPrefab.DiveRadius*.70710678f;
-            var eye=camera.transform.position;
-            lensBlock.SetColor("_Signal",boat.InDiveZone ? new Color(.3f,1,.78f) : new Color(1,.72f,.1f));
-            for(int i=0;i<4;i++)
-            {
-                var point=centre+course*new Vector3((i&1)==0 ? half : -half,0,(i&2)==0 ? half : -half);
-                float opacity=ModelOpacity(Distance(eye,point),centre.y-eye.y);
-                if(opacity<=0)continue;
-                lensBlock.SetFloat("_Visibility",opacity);
-                var sample=WaterHeightSampler.Sample(point);
-                point.y=sample.height;
-                var tilt=Quaternion.FromToRotation(up,Vector3.Slerp(up,sample.normal,.58f));
-                Graphics.RenderMesh(draw,buoy,0,Matrix4x4.TRS(point,tilt,one));
-            }
+            // Only the first dive light needs to be visible all the way from the pier.
+            return DrawLamp(draw,point,signal,Fade(Distance(eye,point),point.y-eye.y,180),deck,beam,bow,aft);
         }
-        internal static float ModelOpacity(float distance,float depth=0)
+        internal static float ModelOpacity(float distance,float depth=0) => Fade(distance,depth,Range);
+        static float Fade(float distance,float depth,float range)
         {
             // Blend back to the short discovery range below the waves.
             float dive=SmoothStep(0,1,InverseLerp(0,6,depth));
-            return 1-SmoothStep(0,1,InverseLerp(Lerp(48,24,dive),Lerp(Range,36,dive),distance));
+            return 1-SmoothStep(0,1,InverseLerp(Lerp(range*.75f,24,dive),Lerp(range,36,dive),distance));
         }
 
         // Only draw physical lamps. The depth buffer hides them behind cabins and terrain.

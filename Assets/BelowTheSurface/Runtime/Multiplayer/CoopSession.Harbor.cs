@@ -18,7 +18,6 @@ namespace BelowTheSurface.Multiplayer
             public int[] crewDisplays;
             public bool hasDiveSite;
             public Vector3 diveSite;
-            public float diveHeading;
             // Temporary installations belong to the crew member's voyage.
             // They never set an unlock bit or debit the lodge owner's save.
             public int loanLayout,reefTurn;
@@ -320,7 +319,6 @@ namespace BelowTheSurface.Multiplayer
                 var h=p.Harbor;
                 b.hasDiveSite=p.Boat.FirstDiveSite.HasValue;
                 b.diveSite=p.Boat.FirstDiveSite.GetValueOrDefault();
-                b.diveHeading=p.Boat.FirstDiveHeading;
                 if(h.Lab.Settle(h,Now,Resolve))
                 {
                     if(h.tank.Count>0 || h.Lab.sanctuary?.Count>0 || h.Lab.cooldown>0)p.SaveHarbor();
@@ -449,7 +447,6 @@ namespace BelowTheSurface.Multiplayer
                     new PaidJobs(priorCard.book).Confirm(p,b.book);
                 p.AtHarbor=b.dock!=0;
                 p.Boat.FirstDiveSite=b.hasDiveSite ? b.diveSite : null;
-                p.Boat.FirstDiveHeading=b.diveHeading;
                 p.SyncLab(b.book.Lab);
                 p.marketReplica=b.book;
                 p.replicaWindow=b.marketWindow;
