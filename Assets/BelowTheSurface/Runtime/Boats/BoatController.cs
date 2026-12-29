@@ -207,6 +207,20 @@ namespace BelowTheSurface.Boats
         float HullWeight => expedition.HasWorkDeck ?
             Mathf.InverseLerp(10,36,expedition.BowLength+expedition.SternLength) : 0;
 
+        bool ClearOfStacks(Vector3 from,Vector3 at,Quaternion heading)
+        {
+            var sea=OceanRenderer.Active;
+            var chart=sea ? sea.vault?.sound : null;
+            if(chart==null || chart.teeth==default)return true;
+            var along=chart.Sightline;
+            const float buffer=.32f;
+            if(!FarSound.BlocksHull(chart.teeth,along,expedition,at,heading,buffer))return true;
+            // A restore or refit can leave a hull just inside the safety margin.
+            // Let it manoeuvre free, but never through the rock itself.
+            return FarSound.BlocksHull(chart.teeth,along,expedition,from,restRotation,buffer) &&
+                !FarSound.BlocksHull(chart.teeth,along,expedition,at,heading);
+        }
+
         // Keep engine speed independent of the local resistance. The next
         // driver receives that speed and applies the current exactly once.
         internal Vector3 PassageMotion(Vector3 point,float dt,float now)
@@ -234,7 +248,7 @@ namespace BelowTheSurface.Boats
                     // Normalise the accumulated heading to keep turns and travel
                     // length stable on long passages with thousands of steering steps.
                     var heading=(Quaternion.AngleAxis(helmTurn*rate*dt,Vector3.up)*restRotation).normalized;
-                    if(clear==null || clear(expedition,point,heading))restRotation=heading;
+                    if(ClearOfStacks(point,point,heading) && (clear==null || clear(expedition,point,heading)))restRotation=heading;
                 }
                 UpdatePassageSpeed(dt);
                 if(Mathf.Abs(forwardSpeed)<.0001f)return Vector3.zero;
@@ -245,7 +259,7 @@ namespace BelowTheSurface.Boats
                 // a shallower limit than the point where they joined.
                 if(motion.z>0 && point.z+motion.z>expedition.SoundingLimit)
                     motion.z=Mathf.Max(0,expedition.SoundingLimit-point.z);
-                if(clear!=null && !clear(expedition,point+motion,restRotation))
+                if(!ClearOfStacks(point,point+motion,restRotation) || clear!=null && !clear(expedition,point+motion,restRotation))
                 {
                     forwardSpeed=0;
                     return Vector3.zero;
@@ -256,7 +270,10 @@ namespace BelowTheSurface.Boats
             float current=OceanRenderer.Active && !expedition.Uncrewed && expedition.AllAboard &&
                 !expedition.Bell.Out && expedition.Underway && expedition.AnchorDown==0 ?
                 OceanRenderer.Active.HullFactor(point,Vector3.forward,now):1;
-            return Vector3.forward*(forwardSpeed*current*dt);
+            var travel=Vector3.forward*(forwardSpeed*current*dt);
+            if(forwardSpeed==0 || ClearOfStacks(point,point+travel,restRotation))return travel;
+            forwardSpeed=0;
+            return Vector3.zero;
         }
 
         private void UpdatePassageSpeed(float dt)

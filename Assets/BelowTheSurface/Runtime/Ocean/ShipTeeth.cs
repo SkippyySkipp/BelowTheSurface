@@ -1,22 +1,64 @@
 using System;
-using UnityEngine;
+using BelowTheSurface.Boats;
 using BelowTheSurface.Ocean;
+using UnityEngine;
 
 namespace BelowTheSurface.Ocean
 {
     internal sealed partial class FarSound
     {
         public Vector3 teeth;
+        internal const float StackSpacing=22, PillarOffset=2.641f;
+        internal static readonly Vector3 PillarSize=new(2.69f,7.416f,3.161f);
+        static readonly float StackWidth=PillarOffset+PillarSize.x*.5f, StackDepth=PillarSize.z*.5f;
         internal Vector3 Eyepiece=>quay+new Vector3(-11.774f,1.59f,-1.384f);
         internal Vector3 Rim=>new(Eyepiece.x,quay.y-.70f,Eyepiece.z);
         internal Vector3 Sightline=>(teeth-Rim).normalized;
         internal Vector3 Beam=>Vector3.Cross(Vector3.up,Sightline);
-        internal Vector3 Stack(int n)=>teeth+Beam*((n-1)*22);
-        internal Vector3 Gap(int n)=>teeth+Beam*(n==0?-11:11);
+        internal Vector3 Stack(int n)=>teeth+Beam*((n-1)*StackSpacing);
+        internal Vector3 Gap(int n)=>teeth+Beam*((n==0?-.5f:.5f)*StackSpacing);
         internal Vector3 Keyhole(int n)=>Stack(n==0?1:2)+Vector3.up*2.38f;
         internal Vector3 MarkEye(int n)=>Eyepiece-(Keyhole(n)-Eyepiece).normalized*1.199f;
         internal Vector3 Anchorage(int n)=>Gap(n)+Sightline*17+Beam*(n==0?-4:4);
-        internal bool FindTeeth(TideVault v,OceanRenderer sea,Predicate<Vector3> busy)
+        // A guided passage follows +Z at a fixed X. Project all three rock
+        // footprints onto that axis, including the outer edges of rotated stacks.
+        internal static bool BlocksLane(Vector3 centre,Vector3 along,float x,float halfWidth)
+        {
+            float reach=halfWidth+Mathf.Abs(along.z)*StackWidth+Mathf.Abs(along.x)*StackDepth;
+            for(int k=-1;k<=1;k++)
+                if(Mathf.Abs(centre.x+along.z*(k*StackSpacing)-x)<=reach)return true;
+            return false;
+        }
+
+        // The keyholes are for sighting, not sailing. Test each stack separately
+        // on both pairs of horizontal axes so both navigable cuts stay open.
+        // Use chart data even when the distant colliders have streamed out.
+        internal static bool BlocksHull(Vector3 centre,Vector3 along,BoatPrefab vessel,
+            Vector3 at,Quaternion heading,float margin=0)
+        {
+            if(centre==default || Mathf.Abs(at.x-centre.x)>64 || Mathf.Abs(at.z-centre.z)>64)return false;
+            vessel.SailingSize(out float width,out float bow,out float aft);
+            var fore=heading*Vector3.forward;
+            fore.y=0;
+            fore.Normalize();
+            var side=Vector3.Cross(Vector3.up,fore);
+            var across=Vector3.Cross(Vector3.up,along);
+            var delta=at+fore*((bow-aft)*.5f)-centre;
+            float length=(bow+aft)*.5f+margin;
+            width+=margin;
+            float c=Mathf.Abs(Vector3.Dot(fore,along)),s=Mathf.Abs(Vector3.Dot(fore,across));
+            if(Mathf.Abs(Vector3.Dot(delta,along))>StackDepth+length*c+width*s)return false;
+            for(int k=-1;k<=1;k++)
+            {
+                var d=delta-across*(k*StackSpacing);
+                if(Mathf.Abs(Vector3.Dot(d,across))<=StackWidth+width*c+length*s &&
+                   Mathf.Abs(Vector3.Dot(d,fore))<=length+StackDepth*c+StackWidth*s &&
+                   Mathf.Abs(Vector3.Dot(d,side))<=width+StackWidth*c+StackDepth*s)return true;
+            }
+            return false;
+        }
+
+        internal bool FindTeeth(TideVault v,OceanRenderer sea,Predicate<Vector3> busy,Func<Vector3,Vector3,bool> obstructs)
         {
             if(teeth!=default)return false;
             for(int i=0;i<117;i++)
@@ -27,7 +69,7 @@ namespace BelowTheSurface.Ocean
                 float r=48+i/9*8;
                 var point=Rim+along*r;
                 bool Near(Vector3 p,int radius=41)=>p!=default && (p-point).sqrMagnitude<radius*radius;
-                if(gorge!=null && Near(gorge.at,56) || Near(derrick) || Near(railway) || Near(strip) || Near(throat) || Near(oriel) ||
+                if(obstructs(point,along) || gorge!=null && Near(gorge.at,56) || Near(derrick) || Near(railway) || Near(strip) || Near(throat) || Near(oriel) ||
                     Near(v.origin) || busy(point) || v.gannet!=null && Near(v.gannet.crossing) ||
                     v.morrow!=null && Near(v.morrow.center) || v.reef!=null && Near(v.reef.origin))continue;
                 bool clear=true;
@@ -35,7 +77,8 @@ namespace BelowTheSurface.Ocean
                 // in the open lanes. A buried site below a sailing lane can coexist.
                 for(int k=-1;clear && k<=1;k++)
                 {
-                    var p=point+beam*(k*22);
+                    var p=point+beam*(k*StackSpacing);
+                    if(k!=0 && busy(p)){clear=false;break;}
                     float h=Seafloor.Height(p);
                     if(!float.IsFinite(h) || h>p.y-4.7f || h<p.y-(k<0?44:59) || WinterLead.Overhead(p) ||
                        sea.ReefAt(p,5,out _) || Seafloor.Reserved(sea,p.x,p.z,0,5))clear=false;
@@ -43,7 +86,7 @@ namespace BelowTheSurface.Ocean
                 for(int k=-1;clear && k<=1;k+=2)
                     for(int j=-3;clear && j<=5;j++)
                     {
-                        var p=point+beam*(k*11)+along*(j*5.4f);
+                        var p=point+beam*(k*StackSpacing*.5f)+along*(j*5.4f);
                         float h=Seafloor.Height(p);
                         if(!float.IsFinite(h) || h>p.y-3.8f || WinterLead.Overhead(p) ||
                            sea.ReefAt(p,5.9f,out _))clear=false;

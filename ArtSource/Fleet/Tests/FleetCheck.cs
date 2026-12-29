@@ -18,6 +18,9 @@ public class FleetCheck : MonoBehaviour
 {
     int fails,checks;
     int tick;
+    // Add -marigold to FleetCheck.Run to replay the Ship's Teeth collision.
+    const int MarigoldSeed=-619020383;
+    static bool MarigoldReplay=>System.Environment.GetCommandLineArgs().Contains("-marigold");
     public static void RunRejoin()
     {
         SessionState.SetBool("fleetRejoin",true);
@@ -52,6 +55,8 @@ public class FleetCheck : MonoBehaviour
         int probe=Mathf.Max(1,System.Guid.NewGuid().GetHashCode()&0x3fffffff);
         // Positive IDs exercise the saved local host path. Stay outside every player slot.
         DiveDisplay.SaveSlot=SessionState.GetBool("fleetRejoin",false) ? 1000000+probe : -probe;
+        if(MarigoldReplay)
+            PlayerPrefs.SetInt(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".shelfSeed",MarigoldSeed);
     }
 
     [RuntimeInitializeOnLoadMethod]
@@ -3145,6 +3150,30 @@ public class FleetCheck : MonoBehaviour
 
     // Every connection now starts on land. The moored hull is a projection of
     // the saved passage. Launch it before measuring or changing its world pose.
+    void CheckOldStrait(CoopSession session,Vector3 launch)
+    {
+        var sea=OceanRenderer.Active;
+        var vault=sea.vault;
+        var site=vault?.sound;
+        Check(sea.FloorSeed==MarigoldSeed && site!=null && site.teeth!=default,"Marigold chart generated");
+        if(site==null || site.teeth==default)return;
+        bool Clear()=>site.teeth!=default && !FarSound.BlocksLane(site.teeth,site.Sightline,launch.x,10);
+        Check(Clear(),"new chart keeps every stack out of the launch lane");
+
+        // The old generator selected the 64 m, 30 degree candidate. Its
+        // left stack was on deck at spawn 3. Simulate a previously saved chart.
+        var quay=site.quay;
+        site.teeth=site.Rim+Quaternion.Euler(0,30,0)*Vector3.left*64;
+        Check(!Clear() && Mathf.Abs(site.Stack(0).x-launch.x)<2.1f,"legacy outer stack intersects course");
+        int revision=site.revision;
+        Call(session,"ShipTeeth",vault,site);
+        Check(Clear() && site.quay==quay && site.revision==revision+1,"repair obstructed chart without moving quay");
+        var repaired=site.teeth;
+        Call(session,"ShipTeeth",vault,site);
+        Check(site.teeth==repaired && site.revision==revision+1,"clear chart stays put on next update");
+        Physics.SyncTransforms();
+    }
+
     void Sail(CoopSession session,BoatTestPlayer motor)
     {
         var p=motor.GetComponent<FishingProfile>();
@@ -5174,6 +5203,7 @@ public class FleetCheck : MonoBehaviour
                 for(int k=0;k<8;k++)Move(Vector2.zero);
                 Check(motor.OnDeck&&Mathf.Abs(hull.InverseTransformPoint(motor.transform.position).x)<w-.45f,"landing "+tag+" "+sign);
             }
+            if(n==7 && MarigoldReplay)CheckOldStrait(session,launch);
             foreach(var sp in boat.PlayerSpawns)
             {
                 motor.Board(sp);

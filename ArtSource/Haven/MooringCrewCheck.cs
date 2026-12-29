@@ -508,6 +508,7 @@ public partial class HousingCheck
             var initial=hull.rotation;
             var clearance=boat.ClearCourse;
             boat.ClearCourse=null;
+            CheckRockPassages(boat,controller,slip,initial);
             float limit=boat.SpeedAt(boat.Installed);
             float yaw=0,runUp=0;
             foreach(int hz in new[]{30,60,120})
@@ -600,6 +601,92 @@ public partial class HousingCheck
         Check(hull.position.x==17 && hull.position.z==-15 && boat.HullTier==BoatPrefab.HullCount &&
             boat.RecordCourse && boat.Storage.dropLevel==old.dropLevel,
             "lateral-only and southbound travel retain upgrades on reload");
+    }
+
+    // Use the real steering path without relying on whether this random
+    // world has already streamed a particular arch into the physics scene.
+    void CheckRockPassages(BoatPrefab boat,BoatController controller,Vector3 slip,Quaternion initial)
+    {
+        var sea=OceanRenderer.Active;
+        var saved=sea.vault;
+        float stroke=boat.Stroke,throttle=boat.Throttle,rudder=boat.Rudder,limit=boat.SoundingLimit;
+        bool manual=boat.Manual;
+        var centre=new Vector3(93,0,56);
+        var site=new FarSound{teeth=centre,revision=1};
+        boat.SailingSize(out float beam,out float bow,out float aft);
+        void Face(Vector3 axis)
+        {
+            site.quay=centre-axis*72+new Vector3(11.774f,.7f,1.384f);
+            controller.PlaceMoored(slip,Quaternion.LookRotation(axis));
+        }
+        try
+        {
+            sea.vault=new TideVault{sound=site};
+            // The synthetic chart is outside the first suit's Z limit.
+            boat.SoundingLimit=float.PositiveInfinity;
+            boat.Rudder=0;
+            boat.Throttle=1;
+            boat.Manual=false;
+            Face(Vector3.forward);
+            var approach=site.Stack(2)-Vector3.forward*(bow+1.94f);
+            for(int i=0;i<30;i++)approach+=controller.PassageMotion(approach,1f/30,i/30f);
+            Check(controller.TransitSpeed==0 && site.Stack(2).z-approach.z>bow+1.58f,
+                "guided passage stops before the outer rock "+boat.HullTier);
+
+            boat.Manual=true;
+            var along=Quaternion.Euler(0,-60,0)*Vector3.forward;
+            for(int k=0;k<3;k++)
+            {
+                Face(along);
+                var rock=site.Stack(k);
+                var start=rock-along*(bow+2.6f);
+                var point=start;
+                for(int i=0;i<60;i++)point+=controller.PassageMotion(point,1f/30,i/30f);
+                Check(controller.TransitSpeed==0 && Vector3.Dot(point-start,along)>.1f &&
+                    Vector3.Dot(rock-point,along)>bow+1.58f,"bow stops at rotated stack "+k+" hull "+boat.HullTier);
+                boat.Throttle=-1;
+                Check(Vector3.Dot(controller.PassageMotion(point,1f/30,2),along)<0,"can reverse clear "+k+" hull "+boat.HullTier);
+                boat.Throttle=1;
+            }
+            Face(along);
+            var tight=centre-along*(bow+1.70f);
+            boat.Throttle=-1;
+            Check(Vector3.Dot(controller.PassageMotion(tight,1f/60,0),along)<0,
+                "reverse from a close saved position "+boat.HullTier);
+            var stern=centre+along*(aft+2.6f);
+            for(int i=0;i<60;i++)stern+=controller.PassageMotion(stern,1f/30,i/30f);
+            float distance=Vector3.Dot(stern-centre,along)-aft;
+            Check(controller.TransitSpeed==0 && distance>1.58f && distance<2.5f,
+                "stern stops when reversing at the stack "+boat.HullTier);
+            boat.Throttle=1;
+            for(int cut=0;cut<2;cut++)
+            {
+                Face(along);
+                var gap=site.Gap(cut);
+                var point=gap-along*(bow+3);
+                for(int i=0;i<600 && Vector3.Dot(point-gap,along)<aft+3;i++)
+                    point+=controller.PassageMotion(point,1f/60,i/60f);
+                Check(Vector3.Dot(point-gap,along)>aft+2,
+                    $"sail through {PilotSketch.Passes[cut]} hull {boat.HullTier} at {point-gap} limit was {limit}");
+            }
+            Face(along);
+            var near=centre+site.Beam*(4.32f+beam)-along*bow;
+            boat.Throttle=0;
+            boat.Rudder=-1;
+            for(int i=0;i<30;i++)controller.PassageMotion(near,1f/30,i/30f);
+            Check(Quaternion.Angle((Quaternion)Get(controller,"restRotation"),Quaternion.LookRotation(along))<2,
+                "turn cannot sweep bow into rock "+boat.HullTier);
+        }
+        finally
+        {
+            sea.vault=saved;
+            boat.SoundingLimit=limit;
+            boat.Manual=manual;
+            boat.Stroke=stroke;
+            boat.Throttle=throttle;
+            boat.Rudder=rudder;
+            controller.PlaceMoored(slip,initial);
+        }
     }
 
     void CheckHelmPacket()

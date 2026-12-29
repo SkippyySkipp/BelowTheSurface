@@ -41,14 +41,42 @@ namespace BelowTheSurface.Multiplayer
             lookout=strait=null;archAt=default;
             pilotCrossings.Clear();tracing=0;
         }
+        bool ObstructsPassage(Vector3 centre,Vector3 along)
+        {
+            for(int i=0;i<=LastBoat;i++)
+            {
+                var crew=CrewFor(i);
+                if(crew?.boat==null)continue;
+                // Reserve the whole launch lane, even with only a skiff in it.
+                // The player can refit to the widest hull before returning here.
+                if(FarSound.BlocksLane(centre,along,crew.launchX,LaunchSpacing*.5f) ||
+                   FarSound.BlocksHull(centre,along,crew.boat,crew.hull.position,crew.hull.rotation))return true;
+                if(crew.boat.PassagePoint is Vector3 passage &&
+                   FarSound.BlocksHull(centre,along,crew.boat,passage,crew.passageHeading))return true;
+            }
+            return false;
+        }
         void ShipTeeth(TideVault v,FarSound site)
         {
-            if(site.teeth==default && !school.Replica && Time.time>=archCheck)
+            if(!school.Replica)
             {
-                archCheck=Time.time+51;
-                if(site.FindTeeth(v,OceanRenderer.Active,Conflict)){site.revision++;SaveCut();}
+                // Older charts can already have a stack across the route. Only
+                // re-site the rocks. The quay, sketch and earned crossings stay put.
+                bool blocked=site.teeth!=default && ObstructsPassage(site.teeth,site.Sightline);
+                if(blocked)site.teeth=default;
+                if(site.teeth==default && (blocked || Time.time>=archCheck))
+                {
+                    archCheck=Time.time+51;
+                    if(site.FindTeeth(v,OceanRenderer.Active,Conflict,ObstructsPassage) || blocked)
+                    {site.revision++;SaveCut();}
+                }
             }
-            if(site.teeth==default){pilotCrossings.Clear();return;}
+            if(site.teeth==default)
+            {
+                if(strait)ClearTeeth();
+                pilotCrossings.Clear();
+                return;
+            }
             if(!school.Replica)AdvancePacket(site,PhaseOfFront());
             if(archAt!=site.teeth || Offing(site.teeth)>238*238)
             {
@@ -63,11 +91,11 @@ namespace BelowTheSurface.Multiplayer
                 strait.SetPositionAndRotation(site.teeth,rot);
                 for(int i=0;i<3;i++)
                 {
-                    var mount=NewPart("Arch",strait,Vector3.right*((i-1)*22));
+                    var mount=NewPart("Arch",strait,Vector3.right*((i-1)*FarSound.StackSpacing));
                     if(i==0)mount.localScale=new Vector3(1,.724f,1);
                     for(int flank=-1;flank<=1;flank+=2)
                     {
-                        Block(mount,new Vector3(flank*2.641f,.014f,0),new Vector3(2.69f,7.416f,3.161f));
+                        Block(mount,new Vector3(flank*FarSound.PillarOffset,.014f,0),FarSound.PillarSize);
                         Block(mount,new Vector3(flank*2.461f,-34.147f,0),new Vector3(3.747f,61.8f,4.923f));
                     }
                     Block(mount,Vector3.up*4.51f,new Vector3(5.743f,1.59f,2.147f));

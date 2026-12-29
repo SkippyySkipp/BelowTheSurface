@@ -260,10 +260,7 @@ namespace BelowTheSurface.Multiplayer
         // pier are in their own local frame and may be streamed out remotely.
         bool SafeCourse(BoatPrefab vessel,Vector3 at,Quaternion heading)
         {
-            var scale=vessel.transform.lossyScale;
-            float beam=Rail(vessel)*scale.x;
-            float bow=(vessel.HasWorkDeck?vessel.BowLength:2.25f)*scale.z;
-            float aft=(vessel.HasWorkDeck?vessel.SternLength:2.15f)*scale.z;
+            vessel.SailingSize(out float beam,out float bow,out float aft);
             var forward=heading*Vector3.forward;
             var sea=OceanRenderer.Active;
             int steps=Mathf.Clamp(Mathf.CeilToInt((bow+aft)/Mathf.Max(beam,1.3f)),3,8);

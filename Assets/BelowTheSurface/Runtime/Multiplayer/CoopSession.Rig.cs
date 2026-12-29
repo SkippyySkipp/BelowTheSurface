@@ -14,6 +14,7 @@ namespace BelowTheSurface.Multiplayer
             internal readonly BoatPrefab boat;
             internal readonly Rigidbody hull;
             internal readonly BoatController controller;
+            internal readonly float launchX;
             internal readonly Dictionary<int,Peer> members = new(4);
             internal int target, reserved, mooredAt, riderTier;
             internal readonly Ballot poll=new();
@@ -27,6 +28,7 @@ namespace BelowTheSurface.Multiplayer
                 boat = vessel;
                 riderTier=vessel.HullTier;
                 hull = vessel.GetComponent<Rigidbody>();
+                launchX=hull.position.x;
                 controller = vessel.GetComponent<BoatController>();
             }
 

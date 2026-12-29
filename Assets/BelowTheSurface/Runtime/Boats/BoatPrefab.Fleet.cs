@@ -38,6 +38,14 @@ namespace BelowTheSurface.Boats
         internal float HalfBeam => Current.beam;
         internal float BowLength => Current.bow;
         internal float SternLength => Current.stern;
+        // World-space waterline, measured from the hull pivot (not the deck centre).
+        internal void SailingSize(out float beam,out float bow,out float aft)
+        {
+            var scale=transform.lossyScale;
+            beam=(HasWorkDeck?HalfBeam:SkiffWidth)*scale.x;
+            bow=(HasWorkDeck?BowLength:2.25f)*scale.z;
+            aft=(HasWorkDeck?SternLength:2.15f)*scale.z;
+        }
         internal bool HasAftDeck => HasWorkDeck && Current.aftDeck > 0;
         internal float CabinLampOffset => HasAftDeck ? HalfBeam - Current.sideDeck + .11f : HalfBeam - .311f;
         internal bool MetalHull => Storage.fleetTier is >= 9 and <= 11 || (HasWorkDeck && Current.style == "foil");
