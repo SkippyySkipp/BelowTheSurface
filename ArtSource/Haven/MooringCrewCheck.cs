@@ -129,6 +129,9 @@ public partial class HousingCheck
         }
         CheckPilotView(true,"only helm controls on departure");
         Call(rig,"LateUpdate");
+        var lesson=(FirstDive)Get(rig,"firstDive");
+        Check(Get(lesson,"buoys")!=null && !(bool)Get(lesson,"visible"),
+            "pilot keeps world buoys without a tutorial overlay");
         Check(Get(rig,"helmHint") is string controls && controls.Contains("[W/S]") && controls.Contains("[E] Let go") &&
             !controls.Contains("Hold E"),"helm hint remains readable without a locked mouse");
         float castTime=0;
@@ -216,6 +219,18 @@ public partial class HousingCheck
             Press();
             Check(!motor.HelmInput && p.AtFreeHelm,"key-up restores interaction at the free helm");
             CheckPilotView(false,"HUD restored with no competing anchor over the seat");
+            int guide=p.Guide;
+            var vitals=motor.GetComponent<PlayerVitals>();
+            void RefreshGuide()=>lesson.Tick(true,p,bag,vitals,null,motor.View,rig.InteractKey,rig.JournalKey);
+            p.ReceiveGuide(1);
+            RefreshGuide();
+            Check(((string)Get(lesson,"copy")).Contains("[Space]") && Get(lesson,"mark")==null,
+                "at the oars the first dive explains Space without a competing winch marker");
+            motor.SetNetworkState(true,false,0);
+            RefreshGuide();
+            Check((string)Get(lesson,"markerLabel")=="Climb here" && ((string)Get(lesson,"copy")).Contains("surface"),
+                "an early jump points a novice back to the boarding rail");
+            motor.SetNetworkState(false,true,0);
             var atSeat=motor.transform.position;
             motor.RestoreMotion(boat.transform.TransformPoint(new Vector3(0,boat.HelmSeat.y,1.25f)),
                 Vector3.zero,0,0,10,hull);
@@ -223,6 +238,10 @@ public partial class HousingCheck
             var look=Quaternion.LookRotation(p.StationPoint(FishingProfile.Station.Anchor)-motor.StationEye);
             motor.RestoreLook(Quaternion.Euler(0,look.eulerAngles.y,0),look.eulerAngles.x);
             Check(p.Focus==FishingProfile.Station.Anchor,"walk to the bow to aim at the winch");
+            RefreshGuide();
+            Check((string)Get(lesson,"markerLabel")=="Winch" && ((string)Get(lesson,"copy")).Contains("hold"),
+                "winch tutorial follows the actual station after walking forward");
+            p.ReceiveGuide(guide);
             CheckPilotView(false,"anchor sign available at the winch");
             Set(peer,"ZipUntil",Time.unscaledTime+.25f);
             Set(peer,"WinchUntil",Time.unscaledTime+.25f);
@@ -230,10 +249,21 @@ public partial class HousingCheck
             Check(boat.WinchDirection==1 && motor.DeckWork==1,"fresh winch press works after release");
             Set(peer,"ZipUntil",0f);
             Set(peer,"WinchUntil",0f);
-            boat.WinchDirection=0;
-            boat.AnchorDown=0;
+            float partialDrop=boat.AnchorDown;
+            Call(session,"UpdateWinch");
+            Check(partialDrop>0 && partialDrop<1 && boat.AnchorDown==partialDrop,
+                "letting go pauses the hand winch");
             motor.RestoreMotion(atSeat,Vector3.zero,0,0,10,hull);
             motor.SetNetworkState(false,true,0);
+            Pilot(1,0);
+            Pilot(1,3);
+            Call(session,"UpdateWinch");
+            Check(boat.AnchorDown>partialDrop && boat.WinchDirection==1 && (bool)Get(crew,"poweredWinch"),
+                "Space resumes a partial hand stroke without reversing it");
+            Pilot(1,2);
+            Set(crew,"poweredWinch",false);
+            boat.WinchDirection=0;
+            boat.AnchorDown=0;
         }
         finally { InputSystem.RemoveDevice(keys); }
         Pilot(1,0);

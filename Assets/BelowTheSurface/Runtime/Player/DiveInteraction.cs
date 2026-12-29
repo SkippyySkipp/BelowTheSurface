@@ -60,6 +60,10 @@ namespace BelowTheSurface.Player
                 return;
             }
             var item = inventory.SelectedSlot is { IsEmpty:false } slot ? slot.Item : null;
+            // Keep the equipment selected. Only advertise actions that can work here.
+            if (item && ((item.IsFood || item.IsNet) && !(motor.IsSwimming && vitals.HeadUnderwater) ||
+                item.UseEffect == ItemUseEffect.RestoreHealth && health && health.CurrentHealth >= health.MaximumHealth))
+                item = null;
             int pump=profile.UsingVacuum ? 1 : profile.VacuumInHand && !inventory.NetEquipped ? motor.IsSwimming ? 2 : 3 : 0;
             string full=pump!=0 ? VacuumStatus : null;
             var key = (item, pump, profile.Optic, RescuePickerOpen, motor.IsSwimming && profile.ActiveWeights>0,
@@ -73,7 +77,7 @@ namespace BelowTheSurface.Player
                     item.IsNet ? $"[{interact}] Scoop fish" :
                     RescuePickerOpen ? "" :
                     item.IsFish ? $"[{inventory.DropFishKey}] Drop one   ·   Hold for all fish" :
-                    item.IsFood ? $"[{inventory.DropFishKey}] Scatter underwater" :
+                    item.IsFood ? $"[{inventory.DropFishKey}] Scatter food" :
                     item.UseEffect == ItemUseEffect.RestoreHealth ? $"[Left click] or [{inventory.UseKey}] Heal" :
                     item.UseEffect != ItemUseEffect.None ? $"[{inventory.UseKey}] Use" : "";
                 // Underwater the interaction prompt owns the full message.
@@ -244,8 +248,9 @@ namespace BelowTheSurface.Player
         private void LateUpdate()
         {
             if(motor && motor.Pressurized){Show(null);return;}
+            bool piloting = motor.HelmBoat && !motor.MenuOpen && !motor.RemoteAvatar && !motor.ServerControlled;
             firstDive.Tick(!motor.HelmInput && motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
-                !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal,DeparturePier,BoardingPoint,DepartureAction);
+                !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal,DeparturePier,BoardingPoint,DepartureAction,piloting);
             aimingAtFish = false;
             rankTag=null;
             aimInk=new Color(.44f,1,.8f);
@@ -280,7 +285,10 @@ namespace BelowTheSurface.Player
                 Show(null);
                 return;
             }
-            if (hud && motor.enabled && keyboard != null && keyboard[journal].wasPressedThisFrame)
+            // Only the open panel can consume its close press. A menu, a rescue
+            // picker or the frame that regains focus cannot also scoop or trade.
+            pressed &= active;
+            if (active && hud && keyboard[journal].wasPressedThisFrame)
             {
                 hud.Show(false);
                 Show(null);
@@ -624,7 +632,10 @@ namespace BelowTheSurface.Player
 
         public void ReceiveFeedback(string message)
         {
-            if(message!=null && message.StartsWith(Precise,System.StringComparison.Ordinal))Stitch();
+            // A second scoop during the short recovery has no result. Keep the
+            // first hit's instructions visible until the next real response.
+            if (string.IsNullOrEmpty(message)) return;
+            if(message.StartsWith(Precise,System.StringComparison.Ordinal))Stitch();
             feedback = message;
             feedbackUntil = Time.time + 1.15f;
         }
@@ -679,10 +690,10 @@ namespace BelowTheSurface.Player
             if(resistance!=null)
             {
                 nextCatch=Time.time+catchInterval;
-                Intake=null;
-                IntakeLength=0;
-                IntakeAppearance=0;
-                LastMotion=vacuum?Motion.Vacuum:Motion.Scoop;
+                // A resisted scoop is still a swing. Advance the same sequence
+                // that drives the diver's hands and the other players' view.
+                PickUpLocal = transform.InverseTransformPoint(school.PositionAt(index));
+                StartMotion(vacuum ? Motion.Vacuum : Motion.Scoop);
                 return resistance;
             }
             var species = school.SpeciesAt(index);

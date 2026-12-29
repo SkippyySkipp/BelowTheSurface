@@ -21,6 +21,7 @@ namespace BelowTheSurface.Player
         private VisualElement modes,freeMenu,credits;
         private Label slotStatus;
         private bool launching, restoring;
+        private System.Action goBack;
         private string returnMessage;
 
         internal static void Open(Scene scene, System.Action<VisualElement> bindPause = null)
@@ -205,7 +206,8 @@ namespace BelowTheSurface.Player
             }
             more.clicked+=()=>{page++;RefreshSaves();};
             back.clicked+=()=>Show(saveOrigin);
-            root.Q<Button>("cancel-delete").clicked += () => { pendingSlot = -1; Show(saves); };
+            void CancelDelete() { pendingSlot = -1; Show(saves); }
+            root.Q<Button>("cancel-delete").clicked += CancelDelete;
             root.Q<Button>("confirm-delete").clicked += () =>
             {
                 if (pendingSlot < 0 || steam.Busy || restoring || launching) return;
@@ -217,6 +219,15 @@ namespace BelowTheSurface.Player
             modes=root.Q("modes");
             credits=root.Q("credits");
             freeMenu=root.Q("free-menu");
+            goBack=()=>
+            {
+                if(launching || restoring || steam.Busy || steam.AdmissionPending)return;
+                if(cabin!=null){cabin.Back();return;}
+                if(!deleteSave.ClassListContains("hidden"))CancelDelete();
+                else if(!saves.ClassListContains("hidden"))Show(saveOrigin);
+                else if(!freeMenu.ClassListContains("hidden"))Show(modes);
+                else if(home.ClassListContains("hidden"))Show(home);
+            };
             hostButton.clicked += () => Show(modes);
             root.Q<Button>("expansions").clicked+=()=>
             {
@@ -428,7 +439,9 @@ namespace BelowTheSurface.Player
         private void Update()
         {
             if (!steam || steamStatus == null) return;
-            cabin?.Tick();
+            if(UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame==true)
+                goBack?.Invoke();
+            else cabin?.Tick();
             if(launching)
             {
                 slotStatus.text=steam.Hosting?"Loading ocean…":steam.AdmissionPending?steam.Archive.Status:steam.Status;

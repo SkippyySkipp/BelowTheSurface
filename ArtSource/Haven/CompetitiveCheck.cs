@@ -175,9 +175,14 @@ public partial class HousingCheck
         Check(b.dock==1,"visits by bridge");
         Cross(1,2);
         var remote=cards[2];
-        Move(b.Local(remote.coast)+new Vector3(0,.12f,-17.48f));
+        var homeHull=p.Boat.transform.position;
         Act(1);
-        Check(b.dock==1 && b.shipDock==1 && remote.shipDock==2,"visitor pier returns home without sailing");
+        Check(b.dock==2 && b.shipDock==1,"bridge crossing alone cannot request a return");
+        Move(b.Local(remote.coast)+new Vector3(0,.12f,-17.48f-remote.pierDepth));
+        Act(1);
+        Check(b.dock==1 && b.shipDock==1 && remote.shipDock==2 && p.AtHarbor &&
+            p.Boat.transform.position==homeHull && Mathf.Abs(b.Local(motor.transform.position).x)<2,
+            "visitor pier returns home without sailing");
         Cross(1,2);
         for(int j=0;j<230 && remote.Local(motor.transform.position).z< -1;j++)
             motor.StepNetworkInput(Vector2.up,0,b.heading,0,false,1f/30);
@@ -227,7 +232,10 @@ public partial class HousingCheck
             "nearby captain still sees the six lodges and bridge alignment");
         Check(Bridges()==5 && ((Transform)Get(art[7],"root")).GetComponentInChildren<Collider>(),
             "guest bridge and house collision still live while host sails");
-        Call(session,"UpdateWinch");
+        // The competitive server distributes all connected peers among their
+        // vessels before it evaluates each winch and the all-aboard rule.
+        Call(session,"UpdateCrews");
+        Check(p.Boat.AllAboard && p.Boat.Driver==1,"owner aboard with every rival still ashore");
         Call(session,"PilotCommand",1,peer,new CoopInput{slot=4});
         var pilotCrew=Get(session,"primary");
         for(int step=0;step<360 && (float)Get(pilotCrew,"approachDuration")>0;step++)

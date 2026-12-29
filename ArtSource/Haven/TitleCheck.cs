@@ -8,6 +8,8 @@ using BelowTheSurface.Player;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.UIElements;
 
 // Start on the real loading scene with an inactive Steam component. Never call
@@ -64,11 +66,24 @@ public sealed class TitleCheck : MonoBehaviour
     }
     Button Named(string title)
     {
-        var matches=Root.Q("expansion-shelf").Query<Button>().ToList().Where(b=>b.text==title).ToArray();
+        var matches=Root.Q("expansion-shelf").Query<Button>().ToList().Where(b=>
+            (b.Q<Label>(className:"pass-action-label")?.text??b.text)==title).ToArray();
         if(matches.Length==1)return matches[0];
         Debug.LogError($"TITLE FAIL {matches.Length} controls named {title}");
         EditorApplication.Exit(2);
         return null;
+    }
+    static bool Readable(Button button,int slot,VisualElement page)
+    {
+        if(button.style.display.value!=DisplayStyle.Flex)return true;
+        var number=button.Q<Label>(className:"pass-number");
+        var caption=button.Q<Label>(className:"pass-action-label");
+        if(number==null || caption==null || string.IsNullOrWhiteSpace(caption.text))return false;
+        var size=caption.MeasureTextSize(caption.text,0,VisualElement.MeasureMode.Undefined,0,VisualElement.MeasureMode.Undefined);
+        return Inside(button,page) && Inside(number,button) && Inside(caption,button) &&
+            number.text==(slot+1).ToString() && number.pickingMode==PickingMode.Ignore &&
+            caption.pickingMode==PickingMode.Ignore && number.worldBound.xMax<caption.worldBound.xMin &&
+            caption.layout.width+1>=size.x && caption.layout.height+1>=size.y;
     }
     IEnumerator Click(Button button)
     {
@@ -105,6 +120,9 @@ public sealed class TitleCheck : MonoBehaviour
         deadline=Time.realtimeSinceStartup+160;
         for(int i=0;i<12;i++)yield return null;
         panel=GameObject.Find("Lantern Watch").GetComponent<UIDocument>();
+        var menu=panel.GetComponent<LanternWatchMenu>();
+        const BindingFlags flags=BindingFlags.NonPublic|BindingFlags.Instance;
+        var backStep=(Action)typeof(LanternWatchMenu).GetField("goBack",flags).GetValue(menu);
         var inactive=SteamDiveLobby.Active;
         var field=typeof(SteamDiveLobby).GetField("initialized",BindingFlags.Instance|BindingFlags.NonPublic);
         Check(!inactive.enabled && !(bool)field.GetValue(inactive),"no service initialization");
@@ -118,6 +136,16 @@ public sealed class TitleCheck : MonoBehaviour
             for(int i=0;i<6;i++)yield return null;
             Capture(output,"Start"+w);
             Check(Inside(Root.Q<Button>("expansions"),Root) && Inside(Root.Q<Button>("quit"),Root),"all home choices "+w);
+            yield return Click(Root.Q<Button>("host"));
+            yield return Click(Root.Q<Button>("free"));
+            yield return Click(Root.Q<Button>("cooperative"));
+            backStep();
+            Check(!Root.Q("free-menu").ClassListContains("hidden"),"back from slots returns to mode choice "+w);
+            backStep();
+            Check(!Root.Q("modes").ClassListContains("hidden"),"back from multiplayer "+w);
+            backStep();
+            for(int k=0;k<3;k++)yield return null;
+            Check(Inside(Root.Q<Button>("host"),Root),"back to title "+w);
             yield return Click(Root.Q<Button>("settings"));
             yield return Click(Root.Q<Button>("audio-tab"));
             var mute=Root.Q<Toggle>("mute-dialogue");
@@ -151,6 +179,24 @@ public sealed class TitleCheck : MonoBehaviour
                 Check(page.Query<Button>().ToList().Where(b=>b.enabledInHierarchy && b.worldBound.width>0).All(b=>Inside(b,page)),"button bounds "+visit);
                 if(j==0)Capture(output,"Browse"+w);
                 yield return Click(Named("Try voyage"));
+                var cabin=(ExpansionCabin)typeof(LanternWatchMenu).GetField("cabin",flags).GetValue(menu);
+                var run=(PackRun)typeof(ExpansionCabin).GetField("playing",flags).GetValue(cabin);
+                int previous=run.version;
+                backStep();
+                for(int k=0;k<4;k++)yield return null;
+                Check(Inside(Named("Resume"),page) && Inside(Named("Return to shelf"),page) &&
+                    !Named("End voyage").enabledInHierarchy,"pause blocks voyage inputs "+visit);
+                if(j==0)Capture(output,"Pause"+w);
+                if(j==1)backStep();
+                else yield return Click(Named("Resume"));
+                yield return null;
+                Check(Named("End voyage").enabledInHierarchy && run.version==previous &&
+                    page.focusController.focusedElement!=Named("End voyage") &&
+                    ReferenceEquals(run,typeof(ExpansionCabin).GetField("playing",flags).GetValue(cabin)),
+                    "resume keeps the exact trial "+visit);
+                var options=(Button[])typeof(ExpansionCabin).GetField("actions",flags).GetValue(cabin);
+                Check(options.Select((b,n)=>Readable(b,n,page)).All(ok=>ok),
+                    "visible actions have readable text, shortcuts and clickable bounds "+visit);
                 if(game==0)
                 {
                     yield return Click(Named("Walk deck"));
@@ -160,7 +206,41 @@ public sealed class TitleCheck : MonoBehaviour
                     yield return Click(Named("Set span"));
                     yield return Click(Named("Overview"));
                     Check(Named("Canvas").enabledInHierarchy,"restore overview "+w);
-                    yield return Click(Named("Canvas"));
+                    // A batch editor has no foreground Game view. Route this virtual
+                    // keyboard through the same input updates as a focused player.
+                    var local=InputSystem.settings;
+                    var previousRouting=local.editorInputBehaviorInPlayMode;
+                    var previousFocus=local.backgroundBehavior;
+                    local.editorInputBehaviorInPlayMode=InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                    local.backgroundBehavior=InputSettings.BackgroundBehavior.IgnoreFocus;
+                    var keys=InputSystem.AddDevice<Keyboard>();
+                    try
+                    {
+                        int index=Array.IndexOf(options,Named("Canvas"));
+                        int beforeShortcut=run.version;
+                        var shortcut=typeof(ExpansionCabin).GetMethod("Shortcut",flags);
+                        // Observe a neutral frame first. Let the player loop advance the
+                        // device so the control has real previous and current states.
+                        InputSystem.QueueStateEvent(keys,new KeyboardState());
+                        yield return null;
+                        Check(!(bool)shortcut.Invoke(cabin,new object[]{keys}) && run.version==beforeShortcut,
+                            "idle keyboard leaves the voyage alone "+w);
+                        InputSystem.QueueStateEvent(keys,new KeyboardState(Key.Digit1+index));
+                        yield return null;
+                        // A focused game view already dispatched this key during Update.
+                        if(run.version==beforeShortcut)shortcut.Invoke(cabin,new object[]{keys});
+                        Check(keys[Key.Digit1+index].wasPressedThisFrame && run.version==beforeShortcut+1,
+                            "one number press operates one displayed station "+w);
+                        yield return null;
+                        Check(keys[Key.Digit1+index].isPressed && !(bool)shortcut.Invoke(cabin,new object[]{keys}) &&
+                            run.version==beforeShortcut+1,"holding the number does not repeat the action "+w);
+                    }
+                    finally
+                    {
+                        InputSystem.RemoveDevice(keys);
+                        local.editorInputBehaviorInPlayMode=previousRouting;
+                        local.backgroundBehavior=previousFocus;
+                    }
                 }
                 if(game==1)
                 {

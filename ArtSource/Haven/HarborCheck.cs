@@ -483,7 +483,8 @@ public class HarborCheck:MonoBehaviour
         Walk();
         Guide();
         Check((string)Get(tutor,"title")=="Set Sail" && ((string)Get(tutor,"copy")).Contains("[E]") &&
-            ((string)Get(tutor,"copy")).Contains("[WASD]") && ((string)Get(tutor,"copy")).Contains("[R]"),"tutorial explains steering and docking");
+            ((string)Get(tutor,"copy")).Contains("[WASD]") && ((string)Get(tutor,"copy")).Contains("[Space]") &&
+            ((string)Get(tutor,"copy")).Contains("[R]"),"tutorial explains steering, anchoring and docking");
         rig.SetSail();
         Guide();
         Check(!(bool)Get(tutor,"atPierLesson") && rig.DeparturePier==null && p.Learning,"original lessons continue at sea");

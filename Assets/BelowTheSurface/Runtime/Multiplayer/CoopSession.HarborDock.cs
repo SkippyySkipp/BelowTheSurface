@@ -216,7 +216,15 @@ namespace BelowTheSurface.Multiplayer
             var crew=CrewFor(peer.Seat/Seats);
             var vessel=crew.boat;
             if(crew.mooredAt==0)return "Your boat is at sea. Wait here for your crew.";
-            if(crew.mooredAt!=b.dock || Race && b.dock!=b.id)return "Walk across the bridge to your own pier.";
+            // At another captain's pier, the explicit Return action moves only
+            // the visitor to their own landing. Neither ship casts off.
+            if(Race && b.dock!=b.id)
+            {
+                if(crew.mooredAt!=b.id || !b.planted || !DockAt(peer,peer))
+                    return "Walk across the bridge to your own pier.";
+                return null;
+            }
+            if(crew.mooredAt!=b.dock)return "Walk across the bridge to your own pier.";
             var port=berths[b.dock];
             if((crew.hull.position-Slip(port,vessel)).sqrMagnitude>.32f)return "Wait for the boat to reach the pier.";
             // Validate before touching the mooring. Don't retract the ramp

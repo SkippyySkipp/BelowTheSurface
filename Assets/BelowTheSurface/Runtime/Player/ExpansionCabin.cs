@@ -1,6 +1,7 @@
 using System;
 using BelowTheSurface.Multiplayer;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 using Object=UnityEngine.Object;
 
@@ -53,7 +54,11 @@ namespace BelowTheSurface.Player
         }
 #endif
         readonly VisualElement box,left,right,toolbar,controls,library;
+        readonly VisualElement pause;
+        readonly Button resume;
+        readonly Label pauseNote;
         readonly Button[] list=new Button[TidalShelf.Count],actions=new Button[6];
+        readonly Label[] actionNames=new Label[6];
         VisualElement expedition;
         readonly Button trial,launch,save,load,choosePlan,design,walk,swim,rotate,districtToggle;
         readonly Label title,detail,rights,tag,status,story,price,guide;
@@ -72,7 +77,7 @@ namespace BelowTheSurface.Player
         int replacing=-1;
         int page,model,slot;
         float next;
-        bool panel,atlas;
+        bool panel,atlas,paused;
         TidalShelf.Watch watching;
         ulong reader;
         internal bool Open=>panel;
@@ -127,6 +132,8 @@ namespace BelowTheSurface.Player
             image.AddToClassList("pass-screen");
             right.Add(image);
             status=Copy(right,"","pass-hint");
+            status.focusable=true;
+            status.tabIndex=-1;
             guide=Copy(right,"","pass-copy");
             story=Copy(right,"","pass-feedback");
             controls=Add(right,"pass-row");
@@ -134,6 +141,10 @@ namespace BelowTheSurface.Player
             {
                 int n=i;
                 actions[i]=Pick(controls,"",()=>Drive(n));
+                actions[i].AddToClassList("pass-station");
+                Copy(actions[i],(i+1).ToString(),"pass-number").pickingMode=PickingMode.Ignore;
+                actionNames[i]=Copy(actions[i],"","pass-action-label");
+                actionNames[i].pickingMode=PickingMode.Ignore;
             }
             toolbar=Add(right,"pass-row");
             trial=Pick(toolbar,"Try voyage",()=>Begin(true));
@@ -160,6 +171,14 @@ namespace BelowTheSurface.Player
             load=Pick(library,"Load",LoadPlan);
             save=Pick(library,"Save plan",SavePlan);
             rights=Copy(right,"","pass-caption");
+            pause=Add(box,"pass-pause");
+            pause.name="voyage-pause";
+            pause.style.display=DisplayStyle.None;
+            var card=Add(pause,"pass-pause-card");
+            Copy(card,"Voyage paused","pass-hint");
+            pauseNote=Copy(card,"","pass-copy");
+            resume=Pick(card,"Resume",()=>SetPaused(false));
+            Pick(card,"Return to shelf",()=>Select(page),"pass-exit");
             anchor=new GameObject("Expansion studio").transform;
             anchor.SetParent(mount,false);anchor.localPosition=new Vector3(0,4860,0);
             camera=new GameObject("Studio lens").AddComponent<Camera>();
@@ -234,6 +253,7 @@ namespace BelowTheSurface.Player
         internal void Select(int id)
         {
             if(id<0 || id>=list.Length)return;
+            if(paused)SetPaused(false);
             ulong current=shelf.Observer;
             if(displayedAccount!=current)
             {
@@ -287,7 +307,7 @@ namespace BelowTheSurface.Player
             trial.text=active?"End voyage":"Try voyage";
             design.style.display=active?DisplayStyle.None:DisplayStyle.Flex;
             launch.style.display=active?DisplayStyle.None:DisplayStyle.Flex;
-            tag.text="Design "+(run.model+1);
+            tag.text=active ? "Esc  Pause" : "Design "+(run.model+1);
             story.text=active?"":run.Guide();
             Refresh(active);
         }
@@ -341,7 +361,7 @@ namespace BelowTheSurface.Player
                 {
                     actions[i].SetEnabled(i<2);
                     actions[i].style.display=i<2?DisplayStyle.Flex:DisplayStyle.None;
-                    actions[i].text=i==0?"Previous":i==1?"Next":"";
+                    actionNames[i].text=i==0?"Previous":i==1?"Next":"";
                 }
                 return;
             }
@@ -350,7 +370,7 @@ namespace BelowTheSurface.Player
             {
                 string label=i==5 && playing.OffersPractice?"Practice":i<options.Length?options[i]:"";
                 actions[i].style.display=label.Length==0?DisplayStyle.None:DisplayStyle.Flex;
-                actions[i].text=label.Length>0 && (playing.InRegion || i==5)?(i+1)+"  "+label:label;
+                actionNames[i].text=label;
                 actions[i].SetEnabled(label.Length!=0);
             }
             if(playing.InRegion)
@@ -405,7 +425,7 @@ namespace BelowTheSurface.Player
             var captions=playing.Actions();
             for(int i=0;i<5;i++)
             {
-                actions[i].text=scene.RailLabel(playing,i,captions[i]);
+                actionNames[i].text=scene.RailLabel(playing,i,captions[i]);
                 actions[i].SetEnabled(scene.AtStation(playing,i));
             }
         }
@@ -491,6 +511,44 @@ namespace BelowTheSurface.Player
             else Refresh(true);
             if(!playing.trial && !shelf.Save(playing,owner))story.text="Save unavailable. Check access and local storage.";
         }
+        void SetPaused(bool value)
+        {
+            paused=value;
+            left.SetEnabled(!value);
+            right.SetEnabled(!value);
+            pause.style.display=value?DisplayStyle.Flex:DisplayStyle.None;
+            // Do not leave the player's next Submit on the End voyage button.
+            if(!value){status.Focus();return;}
+            pauseNote.text=playing.trial ? "Returning to the shelf ends this trial." :
+                "Resume here or return to the shelf. Continue loads your last saved checkpoint.";
+            resume.Focus();
+        }
+
+        internal void Back()
+        {
+            if(!panel)return;
+            if(paused){SetPaused(false);return;}
+            if(scene.Reading){ChangeView();return;}
+            if(controls.style.display.value==DisplayStyle.Flex){SetPaused(true);return;}
+            if(replacing>=0){replacing=-1;story.text="Replacement canceled.";return;}
+            close?.Invoke();
+        }
+
+        // The shelf and the harbor desk use the same six keys. Hidden actions,
+        // unavailable stations and digits typed into a design code never fire.
+        bool Shortcut(Keyboard keys)
+        {
+            if(keys==null || paused || controls.style.display.value!=DisplayStyle.Flex)return false;
+            for(int i=0;i<actions.Length;i++)
+            {
+                if(!keys[Key.Digit1+i].wasPressedThisFrame)continue;
+                if(actions[i].enabledInHierarchy && actions[i].style.display.value==DisplayStyle.Flex)
+                    Drive(i);
+                return true;
+            }
+            return false;
+        }
+
         internal void Tick()
         {
             if(!panel)return;
@@ -501,7 +559,8 @@ namespace BelowTheSurface.Player
                 if(!shelf.Permit(playing,owner)){Select(page);story.text="Access changed. Your prior save is preserved.";return;}
                 if(shelf.Check(page,out _)!=displayedAccess)RefreshAccess();
             }
-            if((playing.CanExplore || playing.OffersPractice) && !scene.Reading)
+            if(paused || Shortcut(Application.isFocused?Keyboard.current:null))return;
+            if(controls.style.display.value==DisplayStyle.Flex && (playing.CanExplore || playing.OffersPractice) && !scene.Reading)
             {
                 if(playing.InRegion && CoopSession.PackVista.TogglePressed()){ChangeDistrictCamera();return;}
                 if(scene.Traversing)scene.DrawDistrict(playing,Mathf.Min(.1f,Time.unscaledDeltaTime));

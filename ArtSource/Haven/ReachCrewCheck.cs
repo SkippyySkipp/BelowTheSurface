@@ -88,8 +88,8 @@ public partial class HousingCheck
                         Call(cabin,"Show",voyage,true);
                         for(int j=0;j<6;j++)yield return null;
                         var buttons=(UnityEngine.UIElements.Button[])Get(cabin,"actions");
-                        Check(buttons[0].enabledSelf && buttons[0].text.Contains(voyage.RegionStory.Left) &&
-                            buttons[1].enabledSelf && buttons[1].text.Contains(voyage.RegionStory.Right) &&
+                        Check(buttons[0].enabledSelf && ActionCaption(buttons[0]).Contains(voyage.RegionStory.Left) &&
+                            buttons[1].enabledSelf && ActionCaption(buttons[1]).Contains(voyage.RegionStory.Right) &&
                             !buttons[2].enabledSelf && buttons[4].enabledSelf,"Decision buttons "+game);
                         EndUI("Dilemma"+game);
                     }

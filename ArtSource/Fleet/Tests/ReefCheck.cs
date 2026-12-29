@@ -341,11 +341,19 @@ public class ReefCheck : MonoBehaviour
         var a=owner.GetComponent<PlayerInventory>();
         var b=guest.GetComponent<PlayerInventory>();
         long start=owner.Balance;
+        long visitorStart=guest.Balance;
+        void Ledger(string point)
+        {
+            Debug.Log($"REEF LEDGER {point} {owner.Balance-start} {guest.Balance-visitorStart} "+
+                      $"{a.FishCount} {b.FishCount} {owner.Expedition.voyages} {guest.Expedition.voyages}");
+        }
+        Ledger("start");
         Move(owner,true);
         a.AddFish(fish,.44f,3);
         Check(owner.Run==Stage.One && owner.RunTask=="Catch two fish","one catch advances simple Reef run");
         a.AddFish(fish,.42f,4);
         Check(owner.Run==Stage.Pair && owner.RunCash==25 && owner.RunMarks==2,"two of the same fish complete Reef run");
+        Ledger("pair");
         var simpleCard=new FirstDive();
         Call(simpleCard,"ReefCard",owner,.1f);
         Check(Read(simpleCard,"weatherCopy")==null,"first quest has no bonus card");
@@ -394,6 +402,35 @@ public class ReefCheck : MonoBehaviour
         b.ToggleSlot(netKey);
         guest.VacuumTaken=hadVacuum;
         guest.SetGear(guest.TankLevel,ownedVacuum);
+        // Exercise a two-scoop fish at the same unobstructed point, then put
+        // the real specimen back for the network and payout assertions below.
+        int previous=heavyIndex;
+        Check(school.GuideFish(eye,guest,ref previous)==mark,"guide keeps a clear target through a small aim change");
+        var resistant=Instantiate(big);
+        resistant.SetSpecies(PelagicCatalog.Edition+PelagicCatalog.PerBand+18,big.Rarity,1);
+        var sample=liveSchool[heavyIndex];
+        float delay=(float)Read(interaction,"nextCatch");
+        int motion=interaction.ActionSequence,carried=b.FishCount;
+        Set(sample,"species",resistant);
+        try
+        {
+            Check(school.GuideFish(eye,guest,ref previous)!=mark,"starter marker releases a resistant target");
+            var strike=(string)Call(interaction,"TakeFish",heavyIndex);
+            Check(strike!=null && strike.Contains("again") && interaction.ActionSequence==motion+1 &&
+                interaction.LastMotion==DiveInteraction.Motion.Scoop && !interaction.Intake && b.FishCount==carried,
+                "first scoop animates without claiming the fish");
+            interaction.ReceiveFeedback(strike);
+            interaction.ReceiveFeedback((string)Call(interaction,"TakeFish",heavyIndex));
+            Check((string)Read(interaction,"feedback")==strike && interaction.ActionSequence==motion+1 &&
+                b.FishCount==carried,"recovery press keeps the second scoop cue and cannot double-catch");
+        }
+        finally
+        {
+            Set(sample,"species",big);
+            Set(sample,"dazed",0f);
+            Set(interaction,"nextCatch",delay);
+            Destroy(resistant);
+        }
         var result=interaction.ExecuteNetworkAction(false,false,heavyIndex+1,school.TargetSpecies(heavyIndex));
         Check(result!=null && result.Contains("Heavy"),"server validates aim and nets live heavy: "+result);
         Check(!school.Catch(heavyIndex,a),"second diver cannot double catch");
@@ -415,18 +452,22 @@ public class ReefCheck : MonoBehaviour
         guest.GetComponent<BoatTestPlayer>().Carried=true;
         Move(guest,false);
         Check(guest.Balance==guestStart,"carried diver waits for handoff");
+        Ledger("carried");
         guest.GetComponent<BoatTestPlayer>().Carried=false;
         Move(guest,false);
         Move(guest,false);
         Check(guest.Balance==guestStart+25 && guest.Run==Stage.Open && guest.Expedition.voyages==1 && b.FishCount==2,"mixed pair pays once, keeps both fish");
         Check(owner.Balance==start,"guest payout isolated");
+        Ledger("guest");
         Move(owner,false);
         Check(owner.Balance==start+25 && owner.Run==Stage.Open && owner.Expedition.voyages==1,"pair payout");
+        Ledger("owner");
         owner.GuideRequest(FishingProfile.Lesson.Restart);
         owner.Load(key);
         Check(owner.Run==Stage.Open && owner.Expedition.voyages==1 && owner.Balance==start+25,"restart and reload preserve award");
         guest.Load(key+".guest");
         Check(guest.Run==Stage.Open && guest.Expedition.voyages==1 && guest.Balance==guestStart+25,"guest rejoin preserves award");
+        Ledger("reload");
         guest.Load(key+".retry");
         foreach (var lesson in new[]{FishingProfile.Lesson.Walk,FishingProfile.Lesson.Anchor,FishingProfile.Lesson.Rope,
             FishingProfile.Lesson.Swim,FishingProfile.Lesson.Depth,FishingProfile.Lesson.Fish,FishingProfile.Lesson.Board,

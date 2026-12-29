@@ -17,6 +17,7 @@ using BelowTheSurface.Multiplayer;
 public partial class HousingCheck:MonoBehaviour
 {
     const BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic|BindingFlags.Public;
+    static string ActionCaption(Button action)=>action.Q<Label>(className:"pass-action-label")?.text??"";
     static object Get(object o,string f)=>o.GetType().GetField(f,flags).GetValue(o);
     static void Set(object o,string f,object v)=>o.GetType().GetField(f,flags).SetValue(o,v);
     static object Call(object o,string f,params object[] args)=>o.GetType().GetMethod(f,flags).Invoke(o,args);

@@ -20,8 +20,26 @@
 .pass-choice:hover, .pass-key:hover, .pass-exit:hover { background-color: #245162; }
 .pass-choice.pass-current, .pass-choice.pass-current:hover { background-color: #ffc375; color: #092235; -unity-font-style: bold; }
 .pass-key:disabled { opacity: 0.44; }
+.pass-station { flex-direction: row; align-items: center; padding: 6px 10px 6px 6px; }
+.pass-action-label { margin: 0; padding: 0; color: #ffeed8; font-size: 17px; }
+.pass-number {
+    width: 20px; height: 22px; flex-shrink: 0;
+    margin: 0 6px 0 0; padding: 0; border-radius: 4px; -unity-text-align: middle-center;
+    font-size: 14px; -unity-font-style: bold; color: #ffca7c; background-color: #092432;
+}
 .pass-screen { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-height: 216px; background-color: #071f29; margin: 7px 0 9px 0; }
 .pass-hint { font-size: 21px; color: #fff1d9; -unity-font-style: bold; }
 .pass-feedback { font-size: 17px; color: #ffcb7c; min-height: 26px; }
+.pass-pause {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    align-items: center; justify-content: center; background-color: rgba(3, 16, 23, 0.76);
+}
+.pass-pause-card {
+    width: 410px; max-width: 90%; padding: 24px 28px; background-color: #0b2633;
+    border-radius: 12px; border-width: 2px; border-color: #ffc375;
+}
+.pass-pause-card .pass-copy { margin: 9px 0 17px 0; }
+.pass-pause-card .pass-key, .pass-pause-card .pass-exit { margin: 4px 0; }
+.pass-pause-card .pass-key:focus, .pass-pause-card .pass-exit:focus { background-color: #ffc375; color: #092235; }
 .pass-recipe { width: 150px; font-size: 16px; margin-right: 10px; }
 .pass-recipe .unity-text-field__input { background-color: #102f42; color: #c0e3ec; padding: 8px; border-width: 0; }

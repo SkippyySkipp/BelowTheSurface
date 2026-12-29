@@ -257,7 +257,7 @@ public partial class HousingCheck
                 stage.Swim(trip,false);
                 Press(3);Press(trip.CalfTarget);Press(4);Press(2);Press(3);
                 yield return Frame("CalfEscort");
-                Check(trip.calfLeg==4 && trip.calfPass==2 && controls[4].text=="Lead","wall escort from the swim view");
+                Check(trip.calfLeg==4 && trip.calfPass==2 && ActionCaption(controls[4])=="Lead","wall escort from the swim view");
             }
             else
             {

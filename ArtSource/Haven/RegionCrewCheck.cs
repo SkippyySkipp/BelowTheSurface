@@ -162,14 +162,14 @@ public partial class HousingCheck
             var r=RegionVoyage(0);
             Call(cabin,"Show",r,true);
             var buttons=(UnityEngine.UIElements.Button[])Get(cabin,"actions");
-            Check(buttons.Length==6 && buttons[5].enabledSelf && buttons[5].text.Contains("Expeditions"),"Title expedition control");
+            Check(buttons.Length==6 && buttons[5].enabledSelf && ActionCaption(buttons[5]).Contains("Expeditions"),"Title expedition control");
             RegionMove(r,5);RegionMove(r,0);
             foreach(char step in "3332331222")RegionMove(r,step-'0');
             Call(cabin,"Refresh",true);
             for(int i=0;i<7;i++)yield return null;
             var view=(UnityEngine.UIElements.VisualElement)Get(cabin,"expedition");
             Check(view!=null && view.worldBound.width>500 && view.worldBound.height>=210 &&
-                buttons[5].text.Contains("Log") && buttons[5].worldBound.xMax<=root.worldBound.xMax,"Rendered district and six choices fit");
+                ActionCaption(buttons[5]).Contains("Log") && buttons[5].worldBound.xMax<=root.worldBound.xMax,"Rendered district and six choices fit");
             EndUI("RegionChart");
             yield return TraverseDistrict(cabin,0,"33323");
             Call(cabin,"Show",r,true);
@@ -194,7 +194,7 @@ public partial class HousingCheck
                 var trial=RegionVoyage(game,true);
                 Call(cabin,"Show",trial,true);
                 yield return null;
-                Check(buttons[5].enabledSelf && buttons[5].text.Contains("Practice"),"trial practice button "+game);
+                Check(buttons[5].enabledSelf && ActionCaption(buttons[5]).Contains("Practice"),"trial practice button "+game);
                 Call(cabin,"Drive",5);
                 Check(trial.InField && trial.trial && trial.regionPage==0 && trial.Sane,"trial through title controls "+game);
                 if(!trial.InField)continue;

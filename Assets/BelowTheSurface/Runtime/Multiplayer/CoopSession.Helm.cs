@@ -64,14 +64,15 @@ namespace BelowTheSurface.Multiplayer
                 }
                 var home=HomePort(current);
                 bool near=InApproach(current,home);
-                string service=boat.WinchDirection!=0 ? $"Anchor {boat.AnchorDown*100:0}%" :
-                    boat.AnchorDown>0 ? "[Space] Raise anchor" :
-                    near ? "[R] Dock at pier" : "[Space] Drop anchor";
+                string service=boat.WinchDirection>0 ? $"[Space] Lower · {boat.AnchorDown*100:0}%" :
+                    boat.WinchDirection<0 ? $"[Space] Raise · {(1-boat.AnchorDown)*100:0}%" :
+                    boat.AnchorDown>0 ? "[Space] Raise anchor" : "[Space] Drop anchor";
+                if(near)service+="    [R] Dock";
                 if(boat.Bell.Out)service="Raise the diving bell";
                 else if(!boat.AllAboard)service="Waiting for crew";
                 else if(boat.SoundingLimit<=hull.position.z+.1f && boat.Throttle>0 && !near)
                     service="Deeper water needs a better suit";
-                string gap=Screen.safeArea.width<790?"\n":"    ";
+                string gap=Screen.safeArea.width<900?"\n":"    ";
                 return $"[W/S] Ahead / reverse    [A/D] Turn{gap}{service}    [E] Let go";
             }
             if(!AtWheel(local,boat))return null;
@@ -149,8 +150,10 @@ namespace BelowTheSurface.Multiplayer
                     ReleaseWheel(crew,peer);
                     break;
                 case HelmOrder.Anchor:
-                    if(vessel.Bell.Out || !vessel.AllAboard || vessel.WinchDirection!=0)break;
-                    vessel.WinchDirection=vessel.AnchorDown>=1?-1:1;
+                    if(vessel.Bell.Out || !vessel.AllAboard || vessel.AutoDrop || crew.poweredWinch)break;
+                    // A deckhand can let go halfway through a hand-cranked stroke.
+                    // A deliberate Space press finishes it without reversing the drum.
+                    if(vessel.WinchDirection==0)vessel.WinchDirection=vessel.AnchorDown>=1?-1:1;
                     crew.poweredWinch=true;
                     break;
                 case HelmOrder.Dock:

@@ -1264,10 +1264,20 @@ namespace BelowTheSurface.Ocean
         internal float LengthAt(int index) => school[index].length;
         internal Vector3 PositionAt(int index) => school[index].body.position;
 
-        internal Transform GuideFish(Transform eye, FishingProfile diver)
+        internal Transform GuideFish(Transform eye, FishingProfile diver, ref int previous)
         {
+            // Keep a near, visible fish through small head movements. Deliberately
+            // aiming at another fish takes priority. Never track a lost pool slot
+            // through a wall or beyond the player's suit and net limits.
             int index = FindTarget(eye, 6, -.3f, diver, forGuide:true);
+            if (previous >= 0 && index != previous &&
+                FindTarget(eye, 7, .55f, diver, previous, forGuide:true) >= 0)
+            {
+                float Aim(int i) => Vector3.Dot(eye.forward,(school[i].body.position-eye.position).normalized);
+                if (index < 0 || Aim(index) < Aim(previous) + .045f) index = previous;
+            }
             if (index < 0) index = FindTarget(eye, 15, -1, diver, forGuide:true);
+            previous = index;
             return index < 0 ? null : school[index].body;
         }
 

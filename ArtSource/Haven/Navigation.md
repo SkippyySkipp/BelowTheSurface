@@ -9,8 +9,9 @@ Walk down the ramp and onto the deck. Use **E** at the oars or wheel to take con
 | E at the helm | Take control or let go. Letting go cuts thrust and leaves the anchor alone. A second diver can take over. |
 | W / S | Go ahead or reverse. |
 | A / D | Turn. Sail back along your own route to get home. |
-| Space at the helm | Raise or drop the anchor. The original hand winch still works. |
+| Space at the helm | Raise or drop the anchor. If someone stopped cranking partway, Space completes that stroke. |
 | R at the home approach | Bring the boat alongside and align the ramp. Follow the docking prompt. |
+| E at another captain’s pier in Competitive | Return to your own landing while your boat is moored. Both ships stay tied up. You can also walk back across the bridge. |
 | K while off the helm | Open the harbor menu, including the Shipwright. Sailing home is now a physical trip. |
 | E at a light control | Toggle the selected lights. The skiffs use a bow switch. Larger hulls have separate controls. |
 | Q with bait selected underwater | Release a portion. The most recent bait replaces the previous effect. |
@@ -22,6 +23,12 @@ Both routes cast off in about 0.7 seconds. If you start from the deck away from 
 The collector fleet also responds to steering and throttle changes immediately. Timed trials keep their course-specific handling.
 
 Passengers can open a shop while the hull turns or rolls. The deck continues to carry you. Return to dry footing on your boat or at home to recover **5 HP per second**. Swimming and submerged cabins give no passive recovery. Healing items still work.
+
+## First dive and standalone voyages
+
+The pilot can see the physical buoys while steering. Stop the boat with **Space**, let go of the helm with **E**, then face the rescue rope and press **T**. If you jump in too soon, swim to the side marked **Climb here**. A fish that resists the first scoop needs a second swing within three seconds. Let the first swing finish before you tap **E** again.
+
+On the title screen, **Esc** goes back one page or cancels a deletion. During a standalone voyage, press **1–6** to use the corresponding available action. **Esc** closes field notes or pauses the voyage. Press it again to resume. Returning to the shelf ends a trial. A saved campaign can continue from its last checkpoint.
 
 ## Exploring
 
