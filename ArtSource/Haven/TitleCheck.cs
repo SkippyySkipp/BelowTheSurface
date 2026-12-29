@@ -137,6 +137,13 @@ public sealed class TitleCheck : MonoBehaviour
             Capture(output,"Start"+w);
             Check(Inside(Root.Q<Button>("expansions"),Root) && Inside(Root.Q<Button>("quit"),Root),"all home choices "+w);
             yield return Click(Root.Q<Button>("host"));
+            Capture(output,"FirstMode"+w);
+            yield return Click(Root.Q<Button>("story"));
+            Check(Inside(Root.Q<Button>("slot0"),Root) && Root.Q<Label>("slot-title").text=="Story Mode",
+                "story opens its own save slots "+w);
+            backStep();
+            for(int k=0;k<4;k++)yield return null;
+            Check(Inside(Root.Q<Button>("story"),Root),"back from Story Mode "+w);
             yield return Click(Root.Q<Button>("free"));
             yield return Click(Root.Q<Button>("cooperative"));
             backStep();

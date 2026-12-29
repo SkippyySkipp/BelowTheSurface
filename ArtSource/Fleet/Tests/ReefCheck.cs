@@ -263,6 +263,64 @@ public class ReefCheck : MonoBehaviour
         }
     }
 
+    // Use the guest's live, unobstructed fish. The depth snapshot is intentionally
+    // shallow, so the catch prompt has to win over the five-metre objective.
+    static void CheckFishingHints(FishingProfile p, FishSchool school, Transform eye, Transform target)
+    {
+        var lesson=new FirstDive();
+        var bag=p.GetComponent<PlayerInventory>();
+        var motor=p.GetComponent<BoatTestPlayer>();
+        var vitals=p.GetComponent<PlayerVitals>();
+        var rig=p.GetComponent<DiveInteraction>();
+        int saved=p.Guide,selected=bag.SelectedIndex;
+        float air=vitals.Oxygen,depth=vitals.DepthMeters;
+        void Show(FishingProfile.Lesson step,bool wet,float metres,FishSchool visibleSchool)
+        {
+            p.ReceiveGuide((1<<(int)step)-1);
+            motor.SetNetworkState(wet,!wet,0);
+            vitals.ApplyNetworkState(air,metres);
+            Set(lesson,"scan",0f);
+            lesson.Tick(true,p,bag,vitals,visibleSchool,eye,rig.InteractKey,rig.JournalKey);
+        }
+        string Copy()=>(string)Read(lesson,"copy");
+        string Title()=>(string)Read(lesson,"title");
+        try
+        {
+            if(bag.NetEquipped)bag.ToggleSlot(selected);
+            Show(FishingProfile.Lesson.Depth,true,3,null);
+            Check(Copy().Contains("[Shift]") && Copy().Contains("5 m"),"depth goal when no target is available");
+            Show(FishingProfile.Lesson.Depth,true,3,school);
+            Check((Transform)Read(lesson,"markerParent")==target && Title()=="Catch this fish!" &&
+                Copy().Contains("[2]") && Copy().Contains("[E]") && !Copy().Contains("5 m") &&
+                !((string)Read(lesson,"progress")).Contains("5 m"),"marked fish takes priority over depth");
+            bag.SwapSlots(1,2);
+            Show(FishingProfile.Lesson.Depth,true,3,school);
+            Check(Copy().Contains("[3]") && !Copy().Contains("[2]"),"lesson follows a moved net");
+            bag.SwapSlots(2,1);
+            bag.ToggleSlot(1);
+            Show(FishingProfile.Lesson.Fish,true,3,school);
+            Check(bag.NetEquipped && !Copy().Contains("[2]") && Copy().Contains("[E]"),"skip equipment hint once ready");
+            Check(bag.FishCount+p.CargoCount==0,"recovery starts empty");
+            Show(FishingProfile.Lesson.Sell,false,0,school);
+            Check(Title()=="Catch another fish" && Copy().Contains("jump") && Read(lesson,"mark")==null,
+                "empty deck sends player fishing instead of to market");
+            Show(FishingProfile.Lesson.Sell,true,0,school);
+            Check(Title()=="Catch another fish" && Copy().Contains("[Shift]") && !Copy().Contains("jump"),
+                "empty swimmer can dive from the surface");
+            Show(FishingProfile.Lesson.Sell,true,3,school);
+            Check(Title()=="Catch another fish" && Copy().Contains("[E]") && !Copy().Contains("[Shift]") &&
+                (Transform)Read(lesson,"markerParent")==target,"empty diver can aim immediately");
+        }
+        finally
+        {
+            if(bag.SelectedIndex!=selected)bag.ToggleSlot(selected<0?bag.SelectedIndex:selected);
+            p.ReceiveGuide(saved);
+            motor.SetNetworkState(true,false,0);
+            vitals.ApplyNetworkState(air,depth);
+            lesson.Dispose();
+        }
+    }
+
     static void Exercise()
     {
         var session=FindAnyObjectByType<CoopSession>();
@@ -378,6 +436,7 @@ public class ReefCheck : MonoBehaviour
             break;
         }
         Check(heavyIndex>=0,"guest can target a live heavy fish through clear water");
+        CheckFishingHints(guest,school,eye,mark);
         var big=school.SpeciesAt(heavyIndex);
         if(!b.NetEquipped)
             for(int n=0;n<b.Slots.Count;n++) if(b.Slots[n].Item?.IsNet==true){b.ToggleSlot(n);break;}

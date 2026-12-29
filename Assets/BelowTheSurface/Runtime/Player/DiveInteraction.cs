@@ -530,7 +530,7 @@ namespace BelowTheSurface.Player
             if (target >= 0 && !inventory.NetEquipped && !profile.UsingVacuum)
             {
                 Show(Time.time < feedbackUntil ? feedback : profile.VacuumInHand ?
-                    "Hose too short! Swim back to the hose" : "Take out your net");
+                    "Hose too short! Swim back to the hose" : MissingNetHint());
                 return;
             }
             // Preview the same gate used by the host. Do not fire repeated
@@ -640,6 +640,8 @@ namespace BelowTheSurface.Player
             feedbackUntil = Time.time + 1.15f;
         }
 
+        private string MissingNetHint() => profile.Learning ? FirstDive.NetHint(inventory) : "Take out your net";
+
         public string ExecuteNetworkAction(bool drop, bool suction=false, int? aimed=null, int species=0)
         {
             if (!motor.enabled || motor.Climbing || !school || health.IsDead) return null;
@@ -661,7 +663,7 @@ namespace BelowTheSurface.Player
             int fish = vitals.HeadUnderwater && (!aimed.HasValue || aimed > 0)
                 ? school.FindTarget(eye, CatchReach, minDot, profile, aimed.GetValueOrDefault() - 1) : -1;
             if (fish >= 0 && aimed.HasValue && school.TargetSpecies(fish) != species) return null;
-            if (fish >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) return "Take out your net";
+            if (fish >= 0 && !inventory.NetEquipped && !profile.UsingVacuum) return MissingNetHint();
             if (fish >= 0) return TakeFish(fish);
             SwingEmptyNet();
 

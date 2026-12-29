@@ -14,6 +14,18 @@ namespace BelowTheSurface.Boats
         const float PilotSide=-.68f;
         internal Vector3 HelmSeat => HasWorkDeck ? new(PilotSide,.06f,.70f) : new(0,.044f,.485f);
         internal Vector3 HelmGrip => HasWorkDeck ? new(PilotSide,.97f,1.021f) : new(0,.98f,.72f);
+
+        // A tied boat still uses shore movement. Test the physical deck, before
+        // the motor attaches to a moving platform, for both boarding and hints.
+        internal bool OnMooredDeck(BoatTestPlayer motor)
+        {
+            if(!motor.IsGrounded || motor.IsSwimming || motor.Climbing)return false;
+            var local=transform.InverseTransformPoint(motor.transform.position);
+            float rail=HasWorkDeck?HalfBeam:SkiffWidth;
+            return Mathf.Abs(local.x)<=rail-.12f && local.y>-.08f && local.y<.65f &&
+                (SafeDeckPoint(local,.05f)-local).sqrMagnitude<.09f;
+        }
+
         internal bool InHelmReach(BoatTestPlayer motor)
         {
             var point=transform.InverseTransformPoint(motor.PhysicsPoint);

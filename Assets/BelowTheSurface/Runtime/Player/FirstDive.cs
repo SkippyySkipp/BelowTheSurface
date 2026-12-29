@@ -20,9 +20,9 @@ namespace BelowTheSurface.Player
         [SerializeField, Range(.08f,.6f)] private float fadeSeconds = .2f;
         [SerializeField] private Color ink = Color.white, gold = new(1,.76f,.4f);
         [SerializeField] private Color ocean = new(.018f,.094f,.16f,.91f);
-        private static readonly string[] Titles = { "Find the winch", "Stop the Boat", "Attach Your Rescue Rope",
-            "Enter the Ocean", "Take Your First Dive", "Catch Your First Fish", "Return to the Boat",
-            "Sell Your Catch", "Explore the Upgrade Shop", "Open Your Journal" };
+        private static readonly string[] Titles = { "Find the anchor", "Stop your boat", "Clip on your safety rope",
+            "Jump in!", "Dive for a fish", "Find your first fish", "Back to your boat",
+            "Sell your catch", "See the upgrades", "Open your journal" };
         private static readonly string[] Tips = {
             "Storm fish sell for more. Leave extra time to swim back.",
             "If a monster grabs a friend, use your net to help.",
@@ -95,13 +95,12 @@ namespace BelowTheSurface.Player
             guide.clicked += () => Select(true);
         }
 
-        private static string Net(PlayerInventory inventory)
+        internal static string NetHint(PlayerInventory inventory)
         {
-            if (inventory.NetEquipped) return "Net ready";
             for (int i=0;i<inventory.Slots.Count;i++)
                 if (inventory.Slots[i].Item?.ItemId == "fishing_net")
-                    return i<9 ? $"Equip your net [{i+1}]" : $"Select the net in your pack [{inventory.ToggleKey}]";
-            return $"Check your pack [{inventory.ToggleKey}] for your net";
+                    return i<9 ? $"Press [{i+1}] for your net" : $"Open your pack [{inventory.ToggleKey}] and pick your net";
+            return $"Look in your pack [{inventory.ToggleKey}] for your net";
         }
 
         private static Lesson? Tip(FishingProfile p)
@@ -188,18 +187,94 @@ namespace BelowTheSurface.Player
             bool boarding = action != null;
             atPierLesson = true;
             displayed = boarding ? 1 : 0;
-            header = "FIRST DIVE";
+            header = "GET ON YOUR BOAT";
             title = boarding ? action : "Walk to the pier";
             counter = boarding ? "2 / 2" : "1 / 2";
-            copy = !boarding ? "Use [WASD] to follow the marker to the end of the pier." :
-                action == "Set Sail" ? $"[{interact}] here or at the helm. [WASD] steer, [Space] anchor, [{interact}] let go. [R] docks at your pier." :
-                action == "Join Crew" ? $"Press [{interact}] here or on deck to join your crew." :
-                    $"Press [{interact}] to reach your boat’s pier. Follow the marker there to set sail.";
             if (!camera) camera = Camera.main;
-            Pin(pier,boardingPoint);
-            markerLabel = "Board here";
+            // Walking onto the deck leaves the boat tied up until the player chooses to sail.
+            // Point to the controls rather than sending them back to the pier shortcut.
+            if (action == "Set Sail" && p.TryGetComponent<BoatTestPlayer>(out var motor) && p.Boat.OnMooredDeck(motor))
+            {
+                markerLabel = p.Boat.HasWorkDeck ? "Wheel" : "Oars";
+                Pin(p.Boat.transform,p.Boat.transform.TransformPoint(p.Boat.HelmGrip));
+                copy = p.Boat.InHelmReach(motor) ? $"Press [{interact}] to set sail." :
+                    p.Boat.HasWorkDeck ? $"Walk to the wheel. Face it and press [{interact}]." :
+                        $"Walk to the oars. Face them and press [{interact}].";
+            }
+            else
+            {
+                Pin(pier,boardingPoint);
+                markerLabel = "Board here";
+                copy = action switch {
+                    null => "Use [WASD] to follow the gold marker to your boat.",
+                    "Set Sail" when p.Boat.HasWorkDeck => $"Press [{interact}] to steer your boat.",
+                    "Set Sail" => $"Press [{interact}] to start rowing.",
+                    "Join Crew" => $"Press [{interact}] to join your crew.",
+                    _ => $"Press [{interact}] to go to your boat’s pier."
+                };
+            }
             progress = boarding ? $"[{interact}]" : $"{Mathf.CeilToInt(Vector3.Distance(p.transform.position,boardingPoint))} m";
             opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
+        }
+
+        // The host credits a shallow catch for both the depth and fish lessons. A target
+        // changes the advice immediately, without awarding either step until the catch.
+        private void FishingLesson(Lesson step, bool lost, bool swimming, FishingProfile p, PlayerInventory bag,
+            PlayerVitals vitals, FishSchool school, Transform eye, Key interact)
+        {
+            if (lost) title = "Catch another fish";
+            if (!swimming)
+            {
+                if (!lost && step != Lesson.Swim) title = "Back in the water";
+                copy = "Walk to the edge of your boat. Press [Space] to jump in.";
+                progress = "[Space]";
+                scan = 0;
+                return;
+            }
+
+            if (school && Time.unscaledTime >= scan)
+            {
+                fish = school.GuideFish(eye,p,ref guideFish);
+                scan = Time.unscaledTime + .25f;
+            }
+            bool target = school && fish && fish.gameObject.activeInHierarchy;
+            if (target)
+            {
+                if (!camera) camera = Camera.main;
+                Pin(fish,fish.position);
+                markerLabel = vitals.HeadUnderwater ? "Aim here" : "Dive here";
+            }
+            if (!vitals.HeadUnderwater)
+            {
+                copy = target ? "Hold [Shift] to dive toward the fish." : "Hold [Shift] to swim down. Look for a fish.";
+                progress = "[Shift]";
+                return;
+            }
+            if (target)
+            {
+                if (!lost) title = "Catch this fish!";
+                if (p.UsingVacuum)
+                {
+                    copy = $"Aim at the fish and hold [{interact}] to pull it in.";
+                    progress = $"Hold [{interact}]";
+                }
+                else
+                {
+                    copy = bag.NetEquipped ? $"Swim close, aim at the fish and tap [{interact}]." :
+                        $"{NetHint(bag)}. Swim close, aim and tap [{interact}].";
+                    progress = bag.NetEquipped ? "Net ready" : "";
+                }
+                return;
+            }
+            if (step == Lesson.Depth && vitals.DepthMeters < 5)
+            {
+                copy = "Hold [Shift] to dive to 5 m. Look for fish on the way.";
+                progress = $"Depth   {Mathf.FloorToInt(vitals.DepthMeters)} / 5 m";
+                return;
+            }
+            copy = bag.NetEquipped || p.UsingVacuum ? "Swim slowly and look around for a fish." :
+                $"{NetHint(bag)}. Look around for a fish.";
+            progress = bag.NetEquipped ? "Net ready" : "";
         }
 
         internal void Tick(bool active, FishingProfile p, PlayerInventory bag, PlayerVitals vitals,
@@ -277,8 +352,8 @@ namespace BelowTheSurface.Player
                         "Hold [E] at the winch to drop anchor before diving. The boat waits for everyone to board.";
                     if(boat.Manual && !boat.Bell.Out && !waiting && !lowering)
                     {
-                        header=boat.Driver==0?"TAKE THE HELM":raising?"AT ANCHOR":arriving?"AT THE BUOY":"UNDER WAY";
-                        copy=boat.Driver==0?"Approach the helm and press [E] to steer.":
+                        header=boat.Driver==0?"STEER YOUR BOAT":raising?"AT ANCHOR":arriving?"AT THE BUOY":"UNDER WAY";
+                        copy=boat.Driver==0?$"Face the {(boat.HasWorkDeck ? "wheel" : "oars")} and press [{interact}] to steer.":
                             raising?"The pilot can raise the anchor with [Space].":
                             arriving?"Press [Space] to drop anchor here. Turn back to revisit shallower water.":
                             "Steer with [WASD]. Press [Space] to anchor. Press [R] at your pier to dock.";
@@ -312,36 +387,30 @@ namespace BelowTheSurface.Player
                 displayed = (int)step;
                 opacity = scan = 0;
                 header = "FIRST DIVE";
-                counter = $"{displayed+1} / 10";
+                counter = $"{displayed+1} / {Titles.Length}";
                 fish = null;
                 guideFish = -1;
             }
             title = Titles[displayed];
             opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
+            bool swimming = p.GetComponent<BoatTestPlayer>().IsSwimming;
+            bool lost = (step is Lesson.Sell or Lesson.Board) && bag.FishCount+p.CargoCount == 0;
+            if (lost || step is Lesson.Swim or Lesson.Depth or Lesson.Fish)
+            {
+                FishingLesson(step,lost,swimming,p,bag,vitals,school,eye,interact);
+                return;
+            }
             var vessel = p.Boat;
             bool stopping = step is Lesson.Walk or Lesson.Anchor;
-            bool backToDeck = (stopping || step == Lesson.Rope) && p.GetComponent<BoatTestPlayer>().IsSwimming;
+            bool backToDeck = (stopping || step == Lesson.Rope) && swimming;
             bool useHelm = stopping && vessel.Manual && p.AtFreeHelm && !backToDeck;
             bool dropping = stopping && vessel.WinchDirection > 0;
-            bool lost = step == Lesson.Sell && bag.FishCount+p.CargoCount == 0;
-            bool returning = step == Lesson.Sell && !lost && !p.DeckDisplay && !p.InCabin;
+            bool returning = step == Lesson.Sell && !p.DeckDisplay && !p.InCabin;
             if (backToDeck) title = "Climb back aboard";
+            else if (returning) title = "Back to your boat";
             else if (dropping) title = "Lower the anchor";
-            else if (useHelm) title = "Anchor for your dive";
-            if (lost || step == Lesson.Fish || step == Lesson.Depth || step == Lesson.Swim)
-            {
-                if (school && Time.unscaledTime >= scan)
-                {
-                    fish = school.GuideFish(eye,p,ref guideFish);
-                    scan = Time.unscaledTime + .25f;
-                }
-                if (fish && fish.gameObject.activeInHierarchy)
-                {
-                    Pin(fish, fish.position);
-                    markerLabel = "Net target";
-                }
-            }
-            else if (backToDeck || returning || step == Lesson.Board)
+            else if (useHelm) title = "Stop your boat";
+            if (backToDeck || returning || step == Lesson.Board)
             {
                 float side = eye && vessel.transform.InverseTransformPoint(eye.position).x < 0 ? -1 : 1;
                 float beam = vessel.HasWorkDeck ? vessel.HalfBeam : vessel.SkiffWidth+.14f;
@@ -351,40 +420,33 @@ namespace BelowTheSurface.Player
             else if (!useHelm) switch (step)
             {
                 case Lesson.Walk:
-                case Lesson.Anchor: Pin(vessel.transform, p.StationPoint(Station.Anchor)); markerLabel = "Winch"; break;
+                case Lesson.Anchor: Pin(vessel.transform, p.StationPoint(Station.Anchor)); markerLabel = "Anchor"; break;
                 case Lesson.Rope: Pin(vessel.transform, p.StationPoint(Station.Rope)); markerLabel = "Rescue rope"; break;
                 case Lesson.Sell: Pin(vessel.transform, p.StationPoint(Station.Market)); markerLabel = "Market"; break;
-                case Lesson.Gear: Pin(vessel.transform, p.StationPoint(Station.Gear)); markerLabel = "Dive gear"; break;
+                case Lesson.Gear: Pin(vessel.transform, p.StationPoint(Station.Gear)); markerLabel = "Upgrades"; break;
             }
             if (mark.HasValue && !camera) camera = Camera.main;
             progress = step switch {
-                _ when backToDeck => $"[{interact}]",
+                _ when backToDeck || returning => $"[{interact}]",
                 _ when dropping => $"{Mathf.FloorToInt(vessel.AnchorDown*100)}%",
-                _ when useHelm => "[Space] at helm",
-                Lesson.Walk => $"{p.QuarterMetres*.25f:0.##} / 3 m",
-                Lesson.Depth => $"Depth   {Mathf.FloorToInt(vitals.DepthMeters)} / 5 m",
-                Lesson.Anchor => $"{Mathf.FloorToInt(p.Boat.AnchorDown*100)}%",
-                _ => "0 / 1"
+                _ when useHelm => "[Space]",
+                Lesson.Walk or Lesson.Anchor => $"Hold [{interact}]",
+                Lesson.Rope => "[T]",
+                Lesson.Board => "Fish caught!",
+                Lesson.Journal => $"[{journal}]",
+                _ => $"[{interact}]"
             };
             copy = step switch {
-                _ when backToDeck => $"Hold [Space] to surface. Face the side of your boat and tap [{interact}] to climb aboard.",
-                _ when dropping && useHelm => $"If the anchor stops, take the helm with [{interact}] and press [Space] to finish.",
-                _ when dropping => $"If the anchor stops, hold [{interact}] at the winch to finish.",
-                _ when useHelm => $"Press [{interact}] to take the {(vessel.HasWorkDeck ? "wheel" : "oars")}, then [Space] to drop anchor. Or walk to the bow winch.",
-                Lesson.Walk => "Walk to the winch at the front of your boat.",
-                Lesson.Anchor => $"Face the winch and hold [{interact}] to drop anchor.",
-                Lesson.Rope => "Face the rescue rope and press [T] to clip in before diving.",
-                Lesson.Swim => "Jump into the water. Hold [Space] to swim up.",
-                Lesson.Depth => $"{Net(bag)}. Hold [Shift] to dive to 5 m or deeper.",
-                Lesson.Fish when !vitals.HeadUnderwater => "Dive below the surface with [Shift]. Look around for a fish.",
-                Lesson.Fish when !fish => $"{Net(bag)}. Look for a fish nearby.",
-                Lesson.Fish => $"{Net(bag)}. Swim close, aim at the fish and tap [{interact}].",
-                Lesson.Sell when returning => $"Return to your own boat to sell fish. Tap [{interact}] at the marked side.",
-                Lesson.Board => $"Hold [Space] to swim up. Face your boat and tap [{interact}] to climb in.",
-                Lesson.Sell when lost => $"No fish to sell yet. Dive back in. {Net(bag)}. Aim and tap [{interact}].",
-                Lesson.Sell => $"Press [{interact}] at the market and sell a fish. Choose Keep for catches you want in your aquarium.",
-                Lesson.Gear => $"Browse the shop [{interact}]. A bigger pack lets you bring more fish back.",
-                _ => $"Press [{journal}] to see your fish and goals. Back home, use the desk for boat upgrades and research."
+                _ when backToDeck || returning || step == Lesson.Board =>
+                    $"Hold [Space] to reach the surface. Face the marker and tap [{interact}] to climb in.",
+                _ when dropping && useHelm => $"If it stops, press [{interact}] to take the {(vessel.HasWorkDeck ? "wheel" : "oars")}, then [Space].",
+                _ when dropping => $"If it stops, hold [{interact}] at the anchor to finish.",
+                _ when useHelm => $"Press [{interact}] to take the {(vessel.HasWorkDeck ? "wheel" : "oars")}. Press [Space] to drop the anchor.",
+                Lesson.Walk or Lesson.Anchor => $"Go to the front of your boat. Face the anchor and hold [{interact}].",
+                Lesson.Rope => "Face the marked rope. Press [T] to clip it on.",
+                Lesson.Sell => $"Press [{interact}] at the Market. Sell a fish to earn money. Choose Keep to save it for your tank.",
+                Lesson.Gear => $"Press [{interact}] at Upgrades. A bigger pack holds more fish!",
+                _ => $"Press [{journal}] to see your fish and pick your next goal."
             };
         }
 

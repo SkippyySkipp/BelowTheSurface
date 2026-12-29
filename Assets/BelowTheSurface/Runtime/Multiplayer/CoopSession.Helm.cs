@@ -64,22 +64,23 @@ namespace BelowTheSurface.Multiplayer
                 }
                 var home=HomePort(current);
                 bool near=InApproach(current,home);
-                string service=boat.WinchDirection>0 ? $"[Space] Lower · {boat.AnchorDown*100:0}%" :
-                    boat.WinchDirection<0 ? $"[Space] Raise · {(1-boat.AnchorDown)*100:0}%" :
+                string service=boat.WinchDirection>0 ? $"Lowering anchor · {boat.AnchorDown*100:0}%" :
+                    boat.WinchDirection<0 ? $"Raising anchor · {(1-boat.AnchorDown)*100:0}%" :
                     boat.AnchorDown>0 ? "[Space] Raise anchor" : "[Space] Drop anchor";
-                if(near)service+="    [R] Dock";
+                if(near && !current.castingOff)service+="    [R] Dock";
                 if(boat.Bell.Out)service="Raise the diving bell";
                 else if(!boat.AllAboard)service="Waiting for crew";
                 else if(boat.SoundingLimit<=hull.position.z+.1f && boat.Throttle>0 && !near)
                     service="Deeper water needs a better suit";
                 string gap=Screen.safeArea.width<900?"\n":"    ";
-                return $"[W/S] Ahead / reverse    [A/D] Turn{gap}{service}    [E] Let go";
+                return $"[W/S] Forward / back    [A/D] Turn{gap}{service}    [{local.Interaction.InteractKey}] Let go";
             }
             if(!AtWheel(local,boat))return null;
             if(OwnBerth.dock!=0 ? !AtPier(OwnBerth,local) : local.Motor.DeckFrame!=boat.transform)return null;
             if(boat.Driver!=0)return null;
             if(pressed)SendHelm(HelmOrder.Take);
-            return OwnBerth.dock!=0?"[E] Take helm and set sail":boat.HasWorkDeck?"[E] Take the helm":"[E] Take the oars";
+            string action=OwnBerth.dock!=0?"Set Sail":boat.HasWorkDeck?"Take the wheel":"Take the oars";
+            return $"[{local.Interaction.InteractKey}] {action}";
         }
 
         void SendHelm(HelmOrder order,Vector2 course=default)
@@ -97,7 +98,7 @@ namespace BelowTheSurface.Multiplayer
                 sentWheel=0;
                 return;
             }
-            if(telegram==WalkToHelm)noticeUntil=0;
+            if(telegram==WalkToOars || telegram==WalkToWheel)noticeUntil=0;
             bool reading=keys!=null && !local.Motor.MenuOpen && !local.Inventory.IsOpen &&
                 !local.Inventory.MenuOpen && !panel && !ledgerOpen && Application.isFocused;
             // Letting go wins over a simultaneous Space or dock press.

@@ -132,8 +132,9 @@ public partial class HousingCheck
         var lesson=(FirstDive)Get(rig,"firstDive");
         Check(Get(lesson,"buoys")!=null && !(bool)Get(lesson,"visible"),
             "pilot keeps world buoys without a tutorial overlay");
-        Check(Get(rig,"helmHint") is string controls && controls.Contains("[W/S]") && controls.Contains("[E] Let go") &&
-            !controls.Contains("Hold E"),"helm hint remains readable without a locked mouse");
+        Check(Get(rig,"helmHint") is string controls && controls.Contains("[W/S]") && controls.Contains("[A/D]") &&
+            controls.Contains("[E] Let go") && !controls.Contains("[R] Dock") && !controls.Contains("Hold E"),
+            "departing pilot sees movement and release keys without a dock prompt during cast-off");
         float castTime=0;
         for(int i=0;i<180 && boat.WinchDirection<0;i++)
         {
@@ -224,7 +225,8 @@ public partial class HousingCheck
             void RefreshGuide()=>lesson.Tick(true,p,bag,vitals,null,motor.View,rig.InteractKey,rig.JournalKey);
             p.ReceiveGuide(1);
             RefreshGuide();
-            Check(((string)Get(lesson,"copy")).Contains("[Space]") && Get(lesson,"mark")==null,
+            Check(((string)Get(lesson,"copy")).Contains("oars") && ((string)Get(lesson,"copy")).Contains("[Space]") &&
+                !((string)Get(lesson,"copy")).Contains("winch") && Get(lesson,"mark")==null,
                 "at the oars the first dive explains Space without a competing winch marker");
             motor.SetNetworkState(true,false,0);
             RefreshGuide();
@@ -239,8 +241,8 @@ public partial class HousingCheck
             motor.RestoreLook(Quaternion.Euler(0,look.eulerAngles.y,0),look.eulerAngles.x);
             Check(p.Focus==FishingProfile.Station.Anchor,"walk to the bow to aim at the winch");
             RefreshGuide();
-            Check((string)Get(lesson,"markerLabel")=="Winch" && ((string)Get(lesson,"copy")).Contains("hold"),
-                "winch tutorial follows the actual station after walking forward");
+            Check((string)Get(lesson,"markerLabel")=="Anchor" && ((string)Get(lesson,"copy")).Contains("hold [E]"),
+                "the anchor marker and hold instruction follow the actual station");
             p.ReceiveGuide(guide);
             CheckPilotView(false,"anchor sign available at the winch");
             Set(peer,"ZipUntil",Time.unscaledTime+.25f);
@@ -477,6 +479,15 @@ public partial class HousingCheck
             Walk(motor,true,tier%2==0?60:30,"walk on "+tier);
             Check((bool)Call(session,"AtPier",b,diver) && boat.PassagePoint.HasValue &&
                 Vector3.Distance(slip,boat.transform.position)<.01f,"board prompt and stable mooring "+tier);
+            var savedGuide=p.Guide;
+            p.ReceiveGuide(0);
+            Call(session,"DisplayHarbor");
+            lesson.Tick(true,p,bag,motor.GetComponent<PlayerVitals>(),null,motor.View,rig.InteractKey,rig.JournalKey,
+                rig.DeparturePier,rig.BoardingPoint,rig.DepartureAction);
+            Check((Transform)Get(lesson,"markerParent")==boat.transform &&
+                (string)Get(lesson,"markerLabel")==(boat.HasWorkDeck?"Wheel":"Oars"),
+                "walk-on directions point to the boat controls "+tier);
+            p.ReceiveGuide(savedGuide);
             motor.SetNetworkState(false,false,0);
             Check(!(bool)Call(session,"AtPier",b,diver),"airborne launch rejected "+tier);
             motor.SetNetworkState(false,true,0);

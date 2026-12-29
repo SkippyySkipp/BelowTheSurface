@@ -208,7 +208,8 @@ namespace BelowTheSurface.Multiplayer
             nextHarbor=0;
         }
 
-        const string WalkToHelm = "Walk to the helm and press [E] to steer.";
+        const string WalkToOars = "Face the oars and press [E] to row.";
+        const string WalkToWheel = "Face the wheel and press [E] to steer.";
         string BoardAtPier(Peer peer)
         {
             var b=peer.Harbor.card;
@@ -234,10 +235,10 @@ namespace BelowTheSurface.Multiplayer
                 if(other==peer || other.Harbor.card.dock!=port.id)continue;
                 var feet=port.Local(other.Diver.Body.position);
                 if(feet.z>-PierEnd-port.pierDepth+.12f)continue;
-                if(other.Diver.Profile.Boat!=vessel || !StandingOnHull(crew,other.Diver))
+                if(other.Diver.Profile.Boat!=vessel || !vessel.OnMooredDeck(other.Diver.Motor))
                     return "Wait for everyone to clear the gangway.";
             }
-            bool takeHelm=!StandingOnHull(crew,peer.Diver) || AtWheel(peer.Diver,vessel);
+            bool takeHelm=!vessel.OnMooredDeck(peer.Diver.Motor) || AtWheel(peer.Diver,vessel);
             vessel.PassagePoint=null;
             crew.mooredAt=0;
             vessel.Manual=true;
@@ -250,7 +251,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 var diver=other.Diver;
                 if(other.Harbor.card.dock!=port.id || diver.Profile.Boat!=vessel ||
-                    other!=peer && !StandingOnHull(crew,diver))continue;
+                    other!=peer && !vessel.OnMooredDeck(diver.Motor))continue;
                 other.Harbor.card.dock=0;
                 diver.Profile.AtHarbor=false;
                 if(other==peer && takeHelm)TakeWheel(crew,b.id,peer);
@@ -263,16 +264,9 @@ namespace BelowTheSurface.Multiplayer
             PublishMooring(crew);
             if(homesArt.TryGetValue(port.id,out var home))SetGangway(home,port);
             // The live control hint replaces the departure message at the helm.
-            return takeHelm ? null : WalkToHelm;
+            return takeHelm ? null : vessel.HasWorkDeck ? WalkToWheel : WalkToOars;
         }
 
-        static bool StandingOnHull(Crew crew,Diver d)
-        {
-            if(!d.Motor.IsGrounded || d.Motor.IsSwimming || d.Motor.Climbing)return false;
-            var local=crew.boat.transform.InverseTransformPoint(d.Body.position);
-            return Mathf.Abs(local.x)<=Rail(crew.boat)-.12f && local.y>-.08f && local.y<.65f &&
-                (crew.boat.SafeDeckPoint(local,.05f)-local).sqrMagnitude<.09f;
-        }
         static void PlacePassenger(Crew crew,Peer peer,Vector3 point,bool ashore)
         {
             var motor=peer.Diver.Motor;

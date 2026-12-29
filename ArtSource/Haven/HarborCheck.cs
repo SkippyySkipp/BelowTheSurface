@@ -462,7 +462,8 @@ public class HarborCheck:MonoBehaviour
             Set(m,"orderAt",0f);
         }
         Guide();
-        Check(p.Learning && (bool)Get(tutor,"visible") && (string)Get(tutor,"title")=="Walk to the pier" &&
+        Check(p.Learning && (bool)Get(tutor,"visible") && (string)Get(tutor,"header")=="GET ON YOUR BOAT" &&
+            (string)Get(tutor,"counter")=="1 / 2" && (string)Get(tutor,"title")=="Walk to the pier" &&
             (Transform)Get(tutor,"markerParent")==Plot(1),"first dive starts with a marker on the pier");
         Check(Mathf.Abs(home.Local(rig.BoardingPoint).z+17.34f)<.05f,"tutorial targets boarding point");
         Coast("BeforeSail");
@@ -482,12 +483,12 @@ public class HarborCheck:MonoBehaviour
         Check(!motor.IsSwimming && home.dock==1 && Vector3.Distance(pier,motor.transform.position)<1,"missed pier returns diver to shore");
         Walk();
         Guide();
-        Check((string)Get(tutor,"title")=="Set Sail" && ((string)Get(tutor,"copy")).Contains("[E]") &&
-            ((string)Get(tutor,"copy")).Contains("[WASD]") && ((string)Get(tutor,"copy")).Contains("[Space]") &&
-            ((string)Get(tutor,"copy")).Contains("[R]"),"tutorial explains steering, anchoring and docking");
+        Check((string)Get(tutor,"title")=="Set Sail" && (string)Get(tutor,"counter")=="2 / 2" &&
+            (string)Get(tutor,"copy")=="Press [E] to start rowing.","one action at the end of the pier");
         rig.SetSail();
         Guide();
-        Check(!(bool)Get(tutor,"atPierLesson") && rig.DeparturePier==null && p.Learning,"original lessons continue at sea");
+        Check(!(bool)Get(tutor,"atPierLesson") && rig.DeparturePier==null && p.Learning &&
+            (string)Get(tutor,"header")=="FIRST DIVE","the dive has a separate heading from boarding");
         Check(Plot(1).gameObject.activeSelf,"the house is visible when sailing nearby");
         Coast("AfterSail");
         Check(!p.AtHarbor && home.dock==0 && Vector3.Distance(p.Boat.transform.position,motor.transform.position)<10,"pier interaction launches crew member");
