@@ -84,6 +84,38 @@ namespace BelowTheSurface.Boats
             return default;
         }
 
+        Vector3 TurnHull(Vector3 point,float degrees,float drive,float top,float dt)
+        {
+            var heading=(Quaternion.AngleAxis(degrees,Vector3.up)*restRotation).normalized;
+            var hit=Contact(point,point,heading);
+            if(!hit.Blocked)
+            {
+                restRotation=heading;
+                return default;
+            }
+            // When pulling away alongside a pier, pivot against the fender.
+            // Long sterns can otherwise catch the pier every other step.
+            if(!hit.timber || drive*Vector3.Dot(heading*Vector3.forward,hit.normal)<=0)return default;
+            var shift=hit.normal*Min(.24f,Min(2.8f,top*.42f)*Abs(drive)*dt);
+            if(Contact(point,point+shift,restRotation).Blocked)return default;
+
+            // Use the smallest sideways push that allows the turn. If the
+            // rudder demands more, limit yaw to the clearance gained this step.
+            bool limitYaw=Contact(point,point+shift,heading).Blocked;
+            float low=0,high=1;
+            for(int i=0;i<6;i++)
+            {
+                float t=(low+high)*.5f;
+                var trial=limitYaw?Quaternion.Slerp(restRotation,heading,t):heading;
+                var offset=limitYaw?shift:shift*t;
+                if(Contact(point,point+offset,trial).Blocked==limitYaw)high=t;
+                else low=t;
+            }
+            if(limitYaw && low==0)return default;
+            restRotation=limitYaw?Quaternion.Slerp(restRotation,heading,low):heading;
+            return limitYaw?shift:shift*high;
+        }
+
         Vector3 Sail(Vector3 from,Vector3 velocity,float dt)
         {
             bool free=expedition.Underway && !expedition.Uncrewed && expedition.AllAboard &&

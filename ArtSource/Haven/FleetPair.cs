@@ -111,6 +111,7 @@ public sealed partial class PassagePair
         var start=ship.transform.position;
         float yaw=ship.transform.eulerAngles.y;
         turnCamera.Begin(sailor,ship);
+        turnCamera.Watch(sailor,ship,Seat,Seat,tidal);
         Keys(ButtonKey.W,Stage==0?ButtonKey.D:ButtonKey.A);
         float time=Time.time;
         while(Time.time-time<.65f)yield return null;
@@ -138,6 +139,7 @@ public sealed partial class PassagePair
                 "current carries both sailors "+push+" "+Status());
             Debug.Log(FormattableString.Invariant($"FLEET TIDE {tier} push={push:F3}"));
         }
+        turnCamera.FinishWatch();
         for(int stroke=0;stroke<2;stroke++)
         {
             int goal=1-stroke;
@@ -177,6 +179,7 @@ public sealed partial class PassagePair
         Step($"hull {tier} observe {id}",15);
         while(ship.Driver!=id || account.AtHarbor || sailor.DeckFrame!=ship.transform)yield return null;
         Step($"hull {tier} ride with {id}",40);
+        turnCamera.Watch(sailor,ship,Seat,id,tidal);
         bool down=false,up=false;
         int frames=0;
         while(ship.Driver==id)
@@ -187,6 +190,7 @@ public sealed partial class PassagePair
             frames++;
             yield return null;
         }
+        turnCamera.FinishWatch();
         Check(frames>2 && down && up && ship.Driver==0 && !ship.AutoDrop && ship.WinchDirection==0,"both strokes reached passenger "+Status());
     }
 
@@ -370,6 +374,73 @@ public sealed partial class PassagePair
 [DefaultExecutionOrder(1000)]
 sealed class FleetViewCheck : MonoBehaviour
 {
+    // A camera locked to a stalled deck can pass the relative-angle test.
+    // Also track absolute motion during the same stroke from both seats.
+    BoatTestPlayer observer;
+    BoatPrefab observed;
+    int seat,driver,turnFrames,stopped,flowFrames,stuck;
+    float lastHeading,lastEye,started,maxRate,maxSlip;
+    Vector3 lastPoint;
+    bool current;
+
+    internal void Watch(BoatTestPlayer actor,BoatPrefab ship,int station,int helm,bool tidal)
+    {
+        observer=actor;
+        observed=ship;
+        seat=station;
+        driver=helm;
+        current=tidal && helm==1;
+        lastPoint=ship.transform.position;
+        lastHeading=ship.transform.eulerAngles.y;
+        lastEye=actor.View.eulerAngles.y;
+        started=-1;
+        turnFrames=stopped=flowFrames=stuck=0;
+        maxRate=maxSlip=0;
+    }
+
+    void Measure()
+    {
+        if(!observer || !observed)return;
+        float heading=observed.transform.eulerAngles.y,eye=observer.View.eulerAngles.y;
+        float yaw=Mathf.DeltaAngle(lastHeading,heading);
+        float look=Mathf.DeltaAngle(lastEye,eye);
+        var point=observed.transform.position;
+        var move=point-lastPoint;
+        lastHeading=heading;
+        lastEye=eye;
+        lastPoint=point;
+        float dt=Time.unscaledDeltaTime;
+        if(dt<=0 || observed.Driver!=driver || observed.AnchorDown!=0 || observed.WinchDirection!=0)return;
+        float rate=(driver==1?yaw:-yaw)/dt;
+        if(started<0)
+        {
+            if(rate<12)return;
+            started=Time.unscaledTime;
+        }
+        // Skip the rudder ramp and key-up. Align each player on their own
+        // first rendered turn, allowing for network and presentation delay.
+        float elapsed=Time.unscaledTime-started;
+        if(elapsed is >=.14f and <.48f)
+        {
+            turnFrames++;
+            if(Mathf.Abs(rate)<.1f)stopped++;
+            maxRate=Mathf.Max(maxRate,Mathf.Abs(rate));
+            maxSlip=Mathf.Max(maxSlip,Mathf.Abs(yaw-look));
+        }
+        // The tide starts after the .65 s drive and .58 s coast.
+        if(current && elapsed is >=1.34f and <1.70f)
+        {
+            flowFrames++;
+            if(move.x==0 && move.z==0)stuck++;
+        }
+    }
+
+    internal void FinishWatch()
+    {
+        observer=null;
+        Debug.Log(FormattableString.Invariant($"FLEET MOTION {observed.HullTier} {seat} {driver} turn={turnFrames} stopped={stopped} peak={maxRate:F2} slip={maxSlip:F4} tide={flowFrames} stuck={stuck}"));
+    }
+
     BoatTestPlayer pilot;
     BoatPrefab boat;
     float lastBoat,lastView,peak,drift,roll;
@@ -389,6 +460,7 @@ sealed class FleetViewCheck : MonoBehaviour
         (pilot.View.position-boat.transform.TransformPoint(boat.HelmSeat));
     void LateUpdate()
     {
+        Measure();
         if(!pilot)return;
         var view=pilot.View;
         float bow=boat.transform.eulerAngles.y,eye=view.eulerAngles.y;

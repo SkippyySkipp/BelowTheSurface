@@ -249,6 +249,9 @@ namespace BelowTheSurface.Multiplayer
             if((to.boatPoint-from.boatPoint).sqrMagnitude>12*12)t=1;
             crew.hull.position = Vector3.Lerp(from.boatPoint, to.boatPoint, t);
             crew.hull.rotation = Quaternion.Slerp(from.boatRotation, to.boatRotation, t);
+            // This replica is driven once per rendered frame. On frames without
+            // a physics step the deck and camera still need the new pose now.
+            crew.hull.PublishTransform();
         }
     }
 }

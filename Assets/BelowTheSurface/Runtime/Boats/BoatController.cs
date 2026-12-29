@@ -244,6 +244,7 @@ namespace BelowTheSurface.Boats
                 // key-up or reversal so no old turn leaks into the next command.
                 if(turn*helmTurn<=0)helmTurn=0;
                 helmTurn=Mathf.MoveTowards(helmTurn,turn,dt/.12f);
+                var pivot=Vector3.zero;
                 if(helmTurn!=0)
                 {
                     float top=Mathf.Max(.01f,expedition.SpeedAt(expedition.Installed));
@@ -252,13 +253,12 @@ namespace BelowTheSurface.Boats
                         Mathf.Lerp(46,68,speed)*Mathf.Lerp(1,.73f,HullWeight) : 96;
                     // Normalise the accumulated heading to keep turns and travel
                     // length stable on long passages with thousands of steering steps.
-                    var heading=(Quaternion.AngleAxis(helmTurn*rate*dt,Vector3.up)*restRotation).normalized;
-                    if(!Contact(point,point,heading).Blocked)restRotation=heading;
+                    pivot=TurnHull(point,helmTurn*rate*dt,drive,top,dt);
                 }
                 UpdatePassageSpeed(dt);
                 Vector3 axis=restRotation*Vector3.forward*Mathf.Sign(forwardSpeed);
                 float resistance=OceanRenderer.Active ? OceanRenderer.Active.HullFactor(point,axis,now) : 1;
-                return Sail(point,axis*(Mathf.Abs(forwardSpeed)*resistance),dt);
+                return pivot+Sail(point+pivot,axis*(Mathf.Abs(forwardSpeed)*resistance),dt);
             }
             UpdatePassageSpeed(dt);
             float current=OceanRenderer.Active && !expedition.Uncrewed && expedition.AllAboard &&

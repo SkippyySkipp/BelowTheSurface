@@ -432,6 +432,14 @@ During each scripted turn keep the mouse still. `FLEET VIEW` records the change 
 
 Run the same command with `-FirstDive` for a shorter two-player route on Tidefin. Both players walk on, the host launches from the pier and steers toward the marked site, and both clients must see the same coordinates. The pilot drops anchor with Space and lets go of the oars. Both players must be on deck, inside the marked area and looking at the rescue rope objective.
 
+#### Steering and drift
+
+`FLEET MOTION` measures the rendered deck independently of the camera. Each player needs 36 records, one as pilot and one as passenger on each hull. Align the start to the first visible turn above 12°/s. Sample 0.14–0.48 s after that point to exclude the rudder ramp and key release. Require at least four frames, no rotation below 0.1°/s, no spike above 120°/s and no eye-to-deck error above 0.1° in a frame. The fastest skiff normally turns at 96°/s. During the first pilot's `-Tidal` leg, sample 1.34–1.70 s after that same visible turn. Require at least four frames with horizontal movement on every one. An anchored boat should stay still.
+
+In the mooring check, watch for both directions of `continuous cast off beside timber`. This exercises the stern when pulling out and the bow when reversing. Each physics step must turn in the commanded direction, remain clear of the rotated face and keep the sideways assist bounded. Keep the existing checks for solid rocks and narrow channels.
+
+For Steam sign-off use two distinct accounts, invite the guest to a private Cooperative voyage and verify both players enter through the title screen. Take turns steering each hull alongside the pier and in open water. Check the view from the wheel and from a stationary position on deck through a sustained turn and a current return, then swap pilots. Check the winch and dock from both roles. Capture both screens and note ping, loss and time of any pause. A private host smoke test, a local socket test and the LAN runner cannot verify remote Steam admission or relay behavior.
+
 #### Offshore sailing
 
 Run `Run-PassagePair.ps1` with `-Tidal` on the two isolated copies for the full fleet route with a current. In these copies the runner lets the fixture sample the outer tide on the first pilot's leg, after the normal steering check. The sampling coordinate moves offshore for 0.62 s. The boat and crew stay in the harbor with live input and collisions. Require a measured inward displacement, both sailors aboard, both pilots completing both anchor strokes, and a successful guest docking on all 18 boats. Match each `FLEET BANK` record across the two editors, including the wreck cell, variation and loot roll. Check the snapshots as in the ordinary fleet test.

@@ -686,7 +686,10 @@ namespace BelowTheSurface.Multiplayer
         private WorldState CaptureWorld()
         {
             var ocean = Ocean.OceanRenderer.Active;
-            var state = new WorldState { type = "world", snapshotId = ++snapshotId, time = Time.time, twoBoats = secondary != null, additionalBoats = Mathf.Max(0,LastBoat-1),
+            // CaptureVessel reads the latest physics pose. At 20 updates per
+            // second that can be two or three 50 Hz steps since the last pose.
+            // Use the time of that step so a steady turn plays at a steady rate.
+            var state = new WorldState { type = "world", snapshotId = ++snapshotId, time = Time.fixedTime, twoBoats = secondary != null, additionalBoats = Mathf.Max(0,LastBoat-1),
                 solarFrozen = ocean && ocean.SolarFrozen, solarOffset = ocean ? ocean.SolarOffset : 0,
                 packIce=ocean?ocean.packIce:default,
                 climate=ocean ? ocean.ClimateOverrides : (byte)0, breaches=ocean ? ocean.ActiveBreaches() : null,

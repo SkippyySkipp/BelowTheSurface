@@ -865,7 +865,7 @@ public partial class HousingCheck
         float throttle=boat.Throttle,turn=boat.Rudder,anchor=boat.AnchorDown;
         float top=boat.SpeedAt(boat.Installed);
         int tier=boat.HullTier;
-        boat.SailingSize(out float beam,out float bow,out _);
+        boat.SailingSize(out float beam,out float bow,out float aft);
         try
         {
             boat.Rudder=0;
@@ -927,6 +927,34 @@ public partial class HousingCheck
             motorBoat.PlaceMoored(origin,wall*Quaternion.Euler(0,64,0));
             for(int i=0;i<180;i++)pos+=motorBoat.PassageMotion(pos,1f/60,i/60f);
             Check(Vector3.Dot(pos,wall*Vector3.right)>top && Vector3.Dot(pos,facing)<=0,"glancing pier slide "+tier);
+            // Cast off parallel to a rotated pier, then back away the other way.
+            // A steady rudder must keep gaining angle with both ends clear.
+            float IntoPier(Vector3 at,Quaternion heading)
+            {
+                float dot=Vector3.Dot(heading*Vector3.forward,facing);
+                return Vector3.Dot(at,facing)+beam+Mathf.Max(dot*bow,-dot*aft);
+            }
+            boat.ClearCourse=(_,at,q)=>IntoPier(at,q)>0?new HullContact(-facing,true):default;
+            foreach(int direction in new[]{1,-1})
+            {
+                var angle=wall*Quaternion.Euler(0,90,0);
+                motorBoat.PlaceMoored(origin,angle);
+                pos=-facing*(beam+.03f);
+                boat.Throttle=boat.Rudder=direction;
+                bool safe=true;
+                for(int i=0;i<30;i++)
+                {
+                    var move=motorBoat.PassageMotion(pos,.02f,i*.02f);
+                    var heading=(Quaternion)Get(motorBoat,"restRotation");
+                    pos+=move;
+                    safe&=IntoPier(pos,heading)<.0001f && move.magnitude<.02f*(top+3) &&
+                        direction*Mathf.DeltaAngle(angle.eulerAngles.y,heading.eulerAngles.y)>.002f;
+                    angle=heading;
+                }
+                Check(safe,$"continuous cast off beside timber {tier} direction {direction}");
+            }
+            boat.Throttle=1;
+            boat.Rudder=0;
             boat.ClearCourse=null;
             var bank=OffshoreBank.Sector(sea.FloorSeed,tier-11,6+tier);
             var wreck=Seafloor.At(sea,bank.wreck.x,bank.wreck.z,0);

@@ -235,7 +235,38 @@ function Confirm-Passage([string]$Directory,[int]$Step,[Diagnostics.Process]$Pro
     (Select-String -LiteralPath $log -Pattern '^PAIR PASS').Line
     Wait-UnchartedClose $Directory $log
 }
+function Confirm-FleetMotion([string]$Log,[int]$Seat,[bool]$WithTide) {
+    $pattern='^FLEET MOTION (\d+) (\d+) (\d+) turn=(\d+) stopped=(\d+) peak=([\d.]+) slip=([\d.]+) tide=(\d+) stuck=(\d+)$'
+    $seen=@{}
+    $frames=0
+    $flow=0
+    foreach ($line in (Select-String -LiteralPath $Log -Pattern '^FLEET MOTION ')) {
+        if ($line.Line -cnotmatch $pattern) { throw "Invalid motion capture in $Log at line $($line.LineNumber)" }
+        $key="$($Matches[1])-$($Matches[3])"
+        if ([int]$Matches[2] -ne $Seat -or $seen.ContainsKey($key)) { throw "Unexpected motion record $key on seat $Seat" }
+        # The fastest skiff turns at 96 deg/s. Allow the replica's maximum
+        # playout rate (1.12x), wave tilt and a small timing margin.
+        if ([int]$Matches[4] -lt 4 -or [int]$Matches[5] -ne 0 -or
+            [double]$Matches[6] -gt 120 -or [double]$Matches[7] -gt .1 -or
+            ($WithTide -and $Matches[3] -eq '1' -and [int]$Matches[8] -lt 4) -or [int]$Matches[9] -ne 0) {
+            throw "Motion regression in $Log at line $($line.LineNumber): $($line.Line)"
+        }
+        $frames+=[int]$Matches[4]
+        $flow+=[int]$Matches[8]
+        $seen[$key]=$true
+    }
+    foreach ($hull in 1..18) {
+        foreach ($driver in 1,2) {
+            if (!$seen["$hull-$driver"]) { throw "Missing turn for seat $Seat with driver $driver on hull $hull" }
+        }
+    }
+    Write-Host "Seat $Seat passed $frames turning frames and $flow current frames."
+}
 function Confirm-FleetSnapshots([string]$CaptainLog,[string]$VisitorLog) {
+    if (!$FirstDive) {
+        Confirm-FleetMotion $CaptainLog 1 $Tidal.IsPresent
+        Confirm-FleetMotion $VisitorLog 2 $Tidal.IsPresent
+    }
     if ($Tidal) {
         $banks=@(Select-String -LiteralPath $CaptainLog -Pattern '^FLEET BANK ' | ForEach-Object Line)
         $replicas=@(Select-String -LiteralPath $VisitorLog -Pattern '^FLEET BANK ' | ForEach-Object Line)
