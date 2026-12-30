@@ -660,6 +660,7 @@ namespace BelowTheSurface.Player
         {
             platformDelta = Vector3.zero;
             if (groundPlatform) ApplyPlatformMotion();
+            if(OceanRenderer.Active is {HasFloor:true} coast)coast.TouchLand(transform.position);
             ProbeGround();
             UpdateSwimmingState();
         }
@@ -1024,6 +1025,8 @@ namespace BelowTheSurface.Player
             }
             if (weights && desiredVelocity.y < 0 && motion.y < 0 && pressure)
                 motion.y *= 1 + pressure.DescentBonus(pressure.ActiveWeights);
+            if(!Hooked && !Carried && ReturnCurrent.Radius(transform.position)>ReturnCurrent.Start)
+                motion=ReturnCurrent.Swim(transform.position,motion,stepSeconds);
             SwimStep(motion);
         }
 

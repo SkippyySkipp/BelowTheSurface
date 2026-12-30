@@ -42,7 +42,7 @@ namespace BelowTheSurface.Multiplayer
             clouds.SetVector("_PelagicWeather",Vector4.zero);
             lens.gameObject.AddComponent<Skybox>().material=clouds;
             islands=new Material(Resources.Load<Shader>("OuterIsles"));
-            islands.SetTexture("_Estuary",Resources.Load<Texture2D>("Haven/Soundings/Estuary"));
+            CoastMesh.BindRelief(islands);
             var kit=new OuterIsles.Builder();
             void Land(Mesh mesh,Vector3 at,Vector3 size,float degrees,bool shore)
             {

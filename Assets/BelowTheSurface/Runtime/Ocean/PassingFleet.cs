@@ -92,6 +92,13 @@ namespace BelowTheSurface.Ocean
                 point = new Vector3(side * (104 + lane * 34 + offshore) + Sin(key + distance * .017f) * 3,
                     sea.Settings.waterLevel, block * 185 + 87 + side * 44 + heading * distance * 3.18f)
             };
+            // Never send a merchant through a fixed cape. Suppress the
+            // entire leg if any part of its track crosses the beach.
+            float axis=side*(104+lane*34);
+            float centerZ=block*185+87+side*44;
+            if(Abs(centerZ)>ReturnCurrent.Start-200)return false;
+            for(int i=-10;i<=10;i++)
+                if(PassageAtlas.Distance(axis,centerZ+20*i)<32)return false;
             return true;
         }
 

@@ -94,15 +94,6 @@ namespace BelowTheSurface.Ocean
             {
                 var end = feet+step;
                 var sea=OceanRenderer.Active;
-                if(sea && sea.HasFloor && end.y>sea.Settings.waterLevel-3)
-                {
-                    var bank=OffshoreBank.At(sea.FloorSeed,end);
-                    if(bank.Exists && bank.ShoreDistance(end)<.42f && bank.ShoreDistance(end)<bank.ShoreDistance(feet))
-                    {
-                        step.x=step.z=0;
-                        end=feet+step;
-                    }
-                }
                 if(sea && sea.vault?.sound is {revision:>0} chart && chart.derrick!=default &&
                     end.y<sea.Settings.waterLevel+1.21f && (chart.derrick-end).sqrMagnitude<64*64)
                 {

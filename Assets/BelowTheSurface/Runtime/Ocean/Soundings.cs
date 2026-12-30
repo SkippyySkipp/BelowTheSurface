@@ -7,7 +7,8 @@ namespace BelowTheSurface.Ocean
     // A mark is a safe landing on a formation, never the deepest possible dive.
     internal static class Soundings
     {
-        internal const int Count=9;
+        internal const int LocalCount=9;
+        internal static int Count=>points.Length;
         readonly struct Mark
         {
             internal readonly Vector3 position;
@@ -43,7 +44,15 @@ namespace BelowTheSurface.Ocean
             new("The Abyss","400–1,000 m",6,276,1212,780,212,"The fallen ring",
                 "Follow the broken bronze inlay under the ring to the sunken temple.","sanctum"),
             new("The Mariana Rift","1,000–3,000 m",7,12,2004,2400,405,"Last signal",
-                "Find the amber lamps on the lander. The final drop is to the north.","ironclad")
+                "Find the amber lamps on the lander. The final drop is to the north.","ironclad"),
+            new("Northwind","700–1,260 m",7,-4092,5340,1260,395,"Ice saddle",
+                "Pass between the blue ice cliffs. Follow the crystal seam past the lost recorder.","ironclad"),
+            new("Bell Deep","900–1,850 m",7,4548,3876,1850,412,"Drowned bell",
+                "Go around the waterfall into the wooded bay. Dive beneath the bell in the broken ring.","ironclad"),
+            new("Blackwater","1,000–2,200 m",7,-4572,-3156,2200,420,"The ember well",
+                "Round the golden arches. Swim between the fossil ribs to the smoking vents.","ironclad"),
+            new("Southreach","800–1,450 m",7,4500,-5364,1450,375,"The last watch",
+                "Sail into the hooked bay. Look for the yellow lights of a sunken research craft.","ironclad")
         };
         internal static Vector3 Position(int id,Vector3? firstLight=null)=>id==0 && firstLight.HasValue?firstLight.Value:points[id].position;
         internal static string Name(int id)=>points[id].name;
@@ -53,7 +62,25 @@ namespace BelowTheSurface.Ocean
         internal static int Suit(int id)=>points[id].suit;
         internal static float TargetDepth(int id)=>points[id].depth;
         internal static string Relic(int id)=>points[id].relic;
-        internal static float DepthAt(OceanRenderer sea,float x,float z)=>sea.Settings.waterLevel-Seafloor.Bedrock(sea,x,z);
+        internal static int Formation(int id)=>id switch {9=>4,10=>7,11=>6,12=>8,_=>id};
+        internal static bool InTrench(float x,float z)
+        {
+            for(int i=7;i<Count;i++)
+            {
+                ref readonly var site=ref points[i];
+                float dx=x-site.position.x,dz=z-site.position.z,r=site.radius+45;
+                if(dx*dx+dz*dz<r*r)return true;
+            }
+            return false;
+        }
+        internal static float DepthAt(OceanRenderer sea,float x,float z)
+        {
+            if(PassageAtlas.Distance(x,z)<=0)return 0;
+            var p=new Vector3(x,0,z);
+            var bank=OffshoreBank.At(sea.FloorSeed,p);
+            if(bank.Exposed && bank.BeachDistance(p)<=0)return 0;
+            return sea.Settings.waterLevel-Seafloor.Bedrock(sea,x,z);
+        }
 
         internal static int Near(float x,float z,float radius)
         {
@@ -78,6 +105,8 @@ namespace BelowTheSurface.Ocean
             int id=Near(feet.x,feet.z,28);
             if(id<1 || id==5 || Abs(sea-feet.y-TargetDepth(id))>24)return step;
             Vector3 relative=feet-(Position(id)+Vector3.up*(sea-TargetDepth(id)));
+            int site=id;
+            id=Formation(id);
             void Stone(Vector3 c,Vector3 size)
             {
                 var q=relative+step-c;
@@ -88,6 +117,42 @@ namespace BelowTheSurface.Ocean
                 n=new Vector3(n.x/size.x,n.y/size.y,n.z/size.z).normalized;
                 float dot=Vector3.Dot(step,n);
                 if(dot<0)step-=n*dot;
+            }
+            if(site==9)
+            {
+                Stone(new Vector3(-2.68f,.74f,-.71f),new Vector3(.53f,.48f,.57f));
+                for(int side=-1;side<=1;side+=2)
+                for(int j=0;j<11;j++)
+                {
+                    float h=.78f+2.94f*Pow(.5f+.5f*Cos(j*2.1f+side),2);
+                    float x=side*(3.75f+.69f*Sin(.81f*j+side));
+                    Stone(new Vector3(x+.115f*h*Cos(j+31*side),.42f*h,j*.85f-.83f),
+                        new Vector3(.18f*h,.61f*h,.18f*h));
+                }
+            }
+            if(site==10)
+            {
+                Stone(new Vector3(1.16f,4.77f,4.26f),new Vector3(1.04f,1.02f,1.04f));
+                for(int j=0;j<=7;j++)
+                    Stone(Vector3.Lerp(new Vector3(-1.39f,6.6f,4.6f),new Vector3(3.82f,5.81f,3.56f),j/7f),
+                        new Vector3(.4f,.21f,.22f));
+            }
+            if(site==11)
+            {
+                for(int side=-1;side<=1;side+=2)
+                for(int j=0;j<8;j++)
+                {
+                    float h=(1.5f+.77f*Sin(j*.66f))*(.92f+.23f*Sin(j*5+side));
+                    float x=side*(2.74f+.2f*Cos(j));
+                    Stone(new Vector3(x,h*.34f,j*1.44f-2.39f),new Vector3(.34f,h*.55f,.18f));
+                    Stone(new Vector3(x-side*.69f,h*.79f,j*1.44f-2.17f),new Vector3(.63f,h*.21f,.16f));
+                }
+            }
+            if(site==12)
+            {
+                Stone(new Vector3(.4f,2.01f,2.01f),new Vector3(.64f,.61f,.53f));
+                for(int s=-1;s<=1;s+=2)
+                    Stone(new Vector3(.4f+s*1.15f,.91f,2.94f),new Vector3(.36f,.91f,1.62f));
             }
             if(id is 1 or 2)
             {
@@ -179,10 +244,13 @@ namespace BelowTheSurface.Ocean
             float d=old;
             if(outer>0)
             {
-                float shelf=Ease(85,1500,Abs(z)+.31f*Abs(x)+rolls*113);
+                // An outer shelf, independent of sailing distance. Crossing a
+                // trench always returns to sunlit water on its other side.
                 float ridge=Sin(.0061f*x+.0038f*z+rolls*1.4f);
-                float plain=22+585*shelf+(10+204*shelf)*(.48f*ridge+.92f*rolls+.36f*ridges);
-                d=Lerp(old,Max(9,plain),outer);
+                float scallop=Cos(.0039f*z-.009f*x+ridge);
+                float plain=41+14*ridge+11*scallop+29*rolls+9*ridges+3*sand;
+                float rim=Ease(ReturnCurrent.Start-650,ReturnCurrent.Start-70,Max(Abs(x),Abs(z)));
+                d=Lerp(old,Lerp(Max(11,plain),17+4*rolls,rim),outer);
             }
             for(int id=1;id<Count;id++)
             {
@@ -204,11 +272,18 @@ namespace BelowTheSurface.Ocean
                     5=>-135*Ease(14,143,r+rolls*20)+35*shape+6*fold,
                     6=>-98*Peak(dx+69,dz+2,59,89)-144*Peak(dx-73,dz-31,70,64)+52*shape+7*fold,
                     7=>-324*Ease(20,131,Abs(dx+dz*.41f+rolls*17))+117*shape+18*fold,
-                    _=>600*Ease(36,104,dz)-1110*Ease(-15,-207,dz)
-                        -1280*Ease(17,172,Abs(dx+.26f*dz+rolls*20))+96*shape+22*fold
+                    8=>600*Ease(36,104,dz)-1110*Ease(-15,-207,dz)
+                        -1280*Ease(17,172,Abs(dx+.26f*dz+rolls*20))+96*shape+22*fold,
+                    // Different fall lines create a chasm, a bowl, a diagonal
+                    // fault and a crooked canyon. Keep the centre navigable.
+                    9=>-760*Ease(26,163,Abs(dx+dz*.54f+rolls*22))+57*shape,
+                    10=>-850*Ease(33,191,r+rolls*36)+72*shape+16*fold,
+                    11=>-1250*Ease(20,182,Abs(dx-dz*.62f+rolls*35))+87*shape+34*fold,
+                    _=>-790*Ease(22,165,Abs(dx+55*Sin(.021f*dz)+rolls*33))+68*shape
                 };
                 float floor=m.depth+delta*Ease(10,42,r);
                 if(id==8)floor=Clamp(floor,890,3000);
+                if(id>=LocalCount)floor=Min(m.depth,floor);
                 // Leave room for the adjoining survey prop and its approach.
                 float lane=Max(a,Abs(dz-10)-14);
                 floor=Lerp(m.depth,floor,Ease(11,24,lane));

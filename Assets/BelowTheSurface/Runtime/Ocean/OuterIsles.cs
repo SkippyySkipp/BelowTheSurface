@@ -4,23 +4,23 @@ using static UnityEngine.Mathf;
 
 namespace BelowTheSurface.Ocean
 {
-    // Decorative surface scenery. Build the reusable meshes once, then draw
-    // only the bands surrounding the viewer without colliders or scene objects.
+    // Placement belongs to the chart. Only draw distance depends on the viewer.
     internal sealed class OuterIsles : System.IDisposable
     {
         readonly Mesh[] mountains = new Mesh[6], shores = new Mesh[8];
         readonly Mesh menuPass;
-        static readonly string[] headlands = { "KeeperPoint", "WestWood", "Cascade", "GullArch",
-            "LanternArch", "HighFalls", "Seracs", "IceWall" };
+        static readonly string[] headlands=PassageAtlas.Summits;
         readonly Mesh[] banks=new Mesh[OffshoreBank.Shapes];
         readonly Material paint = new(Resources.Load<Shader>("OuterIsles"));
         readonly MaterialPropertyBlock block = new();
         static readonly int Island = Shader.PropertyToID("_Island");
         Camera lens;
+        readonly Mesh[] sand=new Mesh[PassageAtlas.BankOffset+OffshoreBank.Shapes];
+        Mesh Beach(int id)=>sand[id]??=CoastMesh.Load("Cay"+id.ToString("00"));
 
         internal OuterIsles()
         {
-            paint.SetTexture("_Estuary",Resources.Load<Texture2D>("Haven/Soundings/Estuary"));
+            CoastMesh.BindRelief(paint);
             for (int i=0; i<mountains.Length; i++) mountains[i] = CoastMesh.Load("Divide"+i);
             menuPass = CoastMesh.Load("TarnPass");
             for (int i=0; i<shores.Length; i++) shores[i] = CoastMesh.Load(headlands[i]);
@@ -69,8 +69,8 @@ namespace BelowTheSurface.Ocean
             return chosen;
         }
 
-        // Navigation and rendering must agree even outside the central 90 m
-        // of the passage, where the distant coastline follows the viewer.
+        // Sights retain their band identifiers in saved transects. A band
+        // now resolves to the same real coast from either side of the sea.
         internal readonly struct Headland
         {
             internal readonly Vector3 position;
@@ -84,37 +84,24 @@ namespace BelowTheSurface.Ocean
         static bool Shore(uint h,int k,int side,Vector3 eye,out Headland shore)
         {
             shore=default;
-            if(k!=1 && side==(k%2==0?1:-1) && (h&3)!=0)return false;
-            float a=(h&255)/255f,b=((h>>8)&255)/255f,c=((h>>16)&255)/255f;
-            float z=(k+.22f+b*.5f)*400;
-            float scale=Passage(eye.z*.78f+z*.22f);
-            float shoreZ=z+(side>0?80:15);
-            // Keep the western waterfall and the keeper on opposite shoulders
-            // of the home channel. Sight-taking and drawing share this layout.
-            bool falls=k==0 && side<0;
-            bool keeper=k==1 && side<0;
-            if(falls)shoreZ=50+33*b;
-            if(keeper)shoreZ=312+24*b;
-            float fade=1-SmoothStep(0,1,InverseLerp(780,1140,Abs(shoreZ-eye.z)));
-            if(fade<=0)return false;
-            int style=k==1 ? (side<0?0:1)
-                : k>=7 && (k%3!=0 || side<0) ? 6+(int)(h&1)
-                : k%6==3 && side>0 ? 3 : k%6==2 && side<0 ? 4
-                : (h&1)==0 ? 1 : (h&2)==0 ? 2 : 5;
-            float size=(.78f+.35f*a)*(.79f+scale*.38f);
-            float x=eye.x-Clamp(eye.x,-45,45)+side*(128+46*c+size*52);
-            if(falls){x=eye.x-Clamp(eye.x,-45,45)-335-32*c;style=2;size=1.08f+.14f*a;}
-            if(keeper)
+            float wanted=k*400+170;
+            float best=float.PositiveInfinity;
+            foreach(var island in PassageAtlas.Islands)
             {
-                // The keeper is a distant bearing. Keep the full headland
-                // outside the graveyard as the boat sails up the chart.
-                float clearance=1-SmoothStep(0,1,InverseLerp(68,310,Abs(shoreZ-eye.z)));
-                x=eye.x-Lerp(Clamp(eye.x,-45,45)+21+10*c,214,clearance);
-                size=.81f+.08f*a;
+                if(Sign(island.centre.x)!=side || island.model>=8)continue;
+                float score=Abs(island.centre.z-wanted)+.25f*Abs(island.centre.x);
+                if(score>=best)continue;
+                best=score;
+                var point=island.centre;
+                point.y=eye.y;
+                float fade=Visibility((point-eye).magnitude,island.a);
+                shore=new Headland(point,island.model,island.SummitScale.x,fade,(h&255)/255f);
             }
-            shore=new Headland(new Vector3(x,eye.y,shoreZ),style,size,fade,b);
-            return true;
+            return best<float.PositiveInfinity;
         }
+
+        static float Visibility(float distance,float radius)=>
+            1-SmoothStep(0,1,InverseLerp(730+radius,1120+radius,distance));
 
         internal void Draw(Transform viewer, OceanRenderer sea)
         {
@@ -122,9 +109,8 @@ namespace BelowTheSurface.Ocean
             if (!lens || !paint.shader.isSupported) return;
             Vector3 eye = viewer.position;
             float y = sea.Settings.waterLevel;
-            if (eye.y<y-1.5f) return;
+            if (eye.y<y-18) return;
             float passage = Passage(eye.z);
-            float x = eye.x-Clamp(eye.x,-45,45);
             var draw = new RenderParams(paint) { camera=lens, matProps=block, receiveShadows=false,
                 shadowCastingMode=ShadowCastingMode.Off, lightProbeUsage=LightProbeUsage.Off };
             if (!sea.HasFloor)
@@ -149,55 +135,38 @@ namespace BelowTheSurface.Ocean
                 return;
             }
             int seed = sea.FloorSeed;
-            // These islands are fixed in the world, unlike the skyline. Build
-            // each profile only once and keep the visible set camera-local.
             int east=OffshoreBank.Column(eye.x),north=FloorToInt(eye.z/OffshoreBank.Span);
             for(int dx=-2;dx<=2;dx++)
             for(int dz=-2;dz<=2;dz++)
             {
                 var bank=OffshoreBank.Sector(seed,east+dx,north+dz);
-                if(!bank.Exists)continue;
+                if(!bank.Exposed)continue;
                 var p=bank.centre+Vector3.up*y;
                 float range=Vector3.Distance(eye,p);
                 if(range>=506)continue;
                 float visibility=1-SmoothStep(0,1,InverseLerp(390,506,range));
                 block.SetVector(Island,new Vector4(1,passage,visibility,bank.turn/360));
                 var mesh=banks[bank.shape]??=CoastMesh.Load("Skerry"+bank.shape);
-                Graphics.RenderMesh(draw,mesh,0,Matrix4x4.TRS(p,Quaternion.Euler(0,bank.turn,0),new(1,visibility,1)));
+                var pose=Matrix4x4.TRS(p,Quaternion.Euler(0,bank.turn,0),Vector3.one);
+                Graphics.RenderMesh(draw,mesh,0,pose);
+                Graphics.RenderMesh(draw,Beach(PassageAtlas.BankOffset+bank.shape),0,pose);
             }
-            int band = FloorToInt(eye.z/400);
-            for (int k=band-5; k<=band+5; k++)
-            for (int side=-1; side<=1; side+=2)
+            foreach(var island in PassageAtlas.Islands)
             {
-                uint h = Stamp(seed,k,side);
-                float a = (h&255)/255f, b = ((h>>8)&255)/255f, c = ((h>>16)&255)/255f;
-                // Run a range along the passage. Its seaward foothills,
-                // divide and far peaks all share one render submission.
-                float center = (k+.48f+(b-.5f)*.25f)*400;
-                float distance = Abs(center-eye.z);
-                if (distance<1840)
-                {
-                    float relief = Passage(center);
-                    float highNorth = SmoothStep(0,1,InverseLerp(1050,2900,center));
-                    float peak = (161+167*relief)*(.73f+.39f*c)*(1+.17f*highNorth);
-                    float ridgeX = side*(697+58*a);
-                    float span = 376+75*b;
-                    float visibility = 1-SmoothStep(0,1,InverseLerp(1580,1840,distance));
-                    block.SetVector(Island,new Vector4(0,passage,visibility,a));
-                    Graphics.RenderMesh(draw,mountains[2*(int)((h>>24)%3)+(k&1)],0,Matrix4x4.TRS(
-                        new Vector3(x+ridgeX,y,center),Quaternion.Euler(0,side<0 ? 180 : 0,0),
-                        new Vector3(213+22*a,peak,span)));
-                }
-
-                // Leave the channel open. The foothills are part of the range
-                // so a separate fading pass can't mask them near the water.
-                // Shore placement stays independent of the ridgeline.
-                if(!Shore(h,k,side,eye,out var head))continue;
-                var shore=shores[head.style];
-                block.SetVector(Island,new Vector4(2,passage,head.fade,b));
-                Graphics.RenderMesh(draw,shore,0,Matrix4x4.TRS(new Vector3(head.position.x,y,head.position.z),
-                    Quaternion.Euler(0,k==0 && side<0?-69:side*(18+head.variation*29),0),
-                    new Vector3(head.size*(k==0 && side<0?1.12f:1.06f),head.size*head.fade*(head.style==2?.79f:1),head.size)));
+                var at=island.centre+Vector3.up*y;
+                float range=Vector3.Distance(at,eye);
+                float fade=Visibility(range,island.a);
+                if(fade<=0 || eye.y<y-1 && range>island.a*1.29f+94)continue;
+                int model=island.model;
+                var peak=model<8?shores[model]:island.Ridge?mountains[model-8]:
+                    banks[model-14]??=CoastMesh.Load(island.Summit);
+                // Northwind has glacial stone, Blackwater has warm strata.
+                float tint=island.id is >=10 and <20 ? 1.5f:island.id is >=30 and <40?-1:Repeat(island.phase,1);
+                block.SetVector(Island,new Vector4(island.Ridge?-1:2,passage,fade,tint));
+                Graphics.RenderMesh(draw,peak,0,Matrix4x4.TRS(at,island.Rotation,island.SummitScale));
+                if(range>island.a+590)continue;
+                block.SetVector(Island,new Vector4(2,passage,fade,tint));
+                Graphics.RenderMesh(draw,Beach(island.id),0,Matrix4x4.TRS(at,island.Rotation,Vector3.one));
             }
         }
 

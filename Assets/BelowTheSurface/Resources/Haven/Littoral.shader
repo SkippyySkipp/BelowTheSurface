@@ -1,6 +1,9 @@
 Shader "BelowTheSurface/Littoral"
 {
-    Properties { _Estuary ("Strata and grain",2D)="gray" {} }
+    Properties { _Estuary ("Strata and grain",2D)="gray" {}
+        _SlateNormal ("Carved slate",2D)="gray" {}
+        _SandNormal ("Rippled sand",2D)="gray" {}
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" }
@@ -14,6 +17,7 @@ Shader "BelowTheSurface/Littoral"
             #include "../../Shaders/SoundingLight.hlsl"
             TEXTURE2D(_Estuary);
             SAMPLER(sampler_Estuary);
+            #include "../../Shaders/PassageRelief.hlsl"
             struct Vertex { float4 pos:POSITION; float3 normal:NORMAL; half4 color:COLOR; float2 mat:TEXCOORD0; float2 grain:TEXCOORD1; };
             struct Pixel
             {
@@ -150,6 +154,7 @@ Shader "BelowTheSurface/Littoral"
                 float3 grad=sign(det)*(ddx(h)*a+ddy(h)*b)/max(abs(det),1e-7);
                 grad*=rsqrt(1+dot(grad,grad)*4.7);
                 n=SafeNormalize(n-grad*.61*saturate(1-d/55));
+                if(i.mat.x<1.5)n=PassageNormal(p,n,i.mat.x<.5,d);
                 Light sun=GetMainLight(TransformWorldToShadowCoord(p));
                 float leaf=step(1.5,i.mat.x)*step(i.mat.x,3.5);
                 float key=dot(n,sun.direction);

@@ -74,7 +74,12 @@ namespace BelowTheSurface.Ocean
         AbyssGarden garden;
         PassingFleet traders;
         private bool gameplay;
-        internal int FloorSeed { get; set; }
+        int floorSeed;
+        internal int FloorSeed
+        {
+            get=>floorSeed;
+            set { if(floorSeed!=value)TrimLand(true); floorSeed=value; }
+        }
         internal readonly Seafloor.DiscoveryMap Discoveries = new();
         internal BiomeCatalog Biomes { get; private set; }
         internal bool HasFloor => gameplay && settings && Biomes;
@@ -132,6 +137,7 @@ namespace BelowTheSurface.Ocean
 
         private void OnDisable()
         {
+            TrimLand(true);
             if (lunarSeal && Shader.GetGlobalTexture("_LunarSeal") == lunarSeal)
                 Shader.SetGlobalTexture("_LunarSeal", null);
             lunarSeal = null;
@@ -181,6 +187,7 @@ namespace BelowTheSurface.Ocean
                     Mathf.Round(p.z / followSnap) * followSnap);
             }
 
+            TrimLand(false);
             PublishClimate();
             if(HasFloor && followTarget)
             {

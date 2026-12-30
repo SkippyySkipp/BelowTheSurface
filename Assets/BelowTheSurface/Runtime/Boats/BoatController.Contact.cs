@@ -48,36 +48,63 @@ namespace BelowTheSurface.Boats
             var bank=OffshoreBank.At(sea.FloorSeed,centre);
             var rig=sea.vault?.sound?.derrick??default;
             bool nearRig=rig!=default && (centre-rig).sqrMagnitude<80*80;
-            bool nearBank=bank.Exists && bank.ShoreDistance(centre)<=50;
-            if(!nearBank && !nearRig)return float.PositiveInfinity;
-            float Room(Vector3 p)
+            bool nearBank=bank.Exposed && bank.BeachDistance(centre)<=50;
+            bool nearIsle=PassageAtlas.Distance(centre)<60;
+            if(!nearBank && !nearRig && !nearIsle)return float.PositiveInfinity;
+            float Room(Vector3 p,float beam)
             {
-                float distance=nearBank?bank.ShoreDistance(p):float.PositiveInfinity;
-                return nearRig?Min(distance,RigChannel.Clearance(p-rig,true)):distance;
+                float distance=nearBank?bank.BeachDistance(p):float.PositiveInfinity;
+                if(nearIsle)distance=Min(distance,PassageAtlas.Distance(p));
+                // Subtract the beam in world metres before comparing the
+                // mine's 39% grade with the gentler 30% landing beaches.
+                distance-=beam;
+                if(nearRig)return Min(distance,(RigChannel.Clearance(p-rig,true)-beam)*1.30f);
+                return distance;
             }
             expedition.SailingSize(out float width,out float bow,out float aft);
             var fore=heading*Vector3.forward;
             int steps=Clamp(CeilToInt((bow+aft)/Max(1,width)),3,14);
             float clearance=float.PositiveInfinity;
             var nearest=centre;
+            float nearestBeam=0;
             for(int i=0;i<=steps;i++)
             {
                 float beam=i==steps ? width*.58f : width;
                 var sample=centre+fore*Lerp(-aft+width*.72f,bow-width*.58f,(float)i/steps);
-                float distance=Room(sample)-beam;
+                float distance=Room(sample,beam);
                 if(distance>=clearance)continue;
                 clearance=distance;
                 nearest=sample;
+                nearestBeam=beam;
             }
-            // The bank falls away at 39 cm per metre from the exposed reef.
+            // The bank falls away at 30 cm per metre from the exposed reef.
             float draft=Lerp(.55f,1.6f,HullWeight);
             if(clearance<6)
             {
                 const float e=.2f;
-                away=new Vector3(Room(nearest+Vector3.right*e)-Room(nearest-Vector3.right*e),
-                    0,Room(nearest+Vector3.forward*e)-Room(nearest-Vector3.forward*e));
+                away=new Vector3(Room(nearest+Vector3.right*e,nearestBeam)-Room(nearest-Vector3.right*e,nearestBeam),
+                    0,Room(nearest+Vector3.forward*e,nearestBeam)-Room(nearest-Vector3.forward*e,nearestBeam));
             }
-            return clearance-(draft-.24f)/.39f;
+            return clearance-(draft-.24f)/.30f;
+        }
+
+        // Older saves can predate a fixed landmass. Recover only a grounded
+        // checkpoint, leaving a legal stop in the shallows exactly as saved.
+        internal Vector3 ResumeOffshore(Vector3 saved,Quaternion heading)
+        {
+            if(!expedition || PassageAtlas.Distance(saved)>=60 ||
+                UnderKeel(saved,heading,out _)>=0)return saved;
+            // Search outwards, testing the same hull and heading used for sailing.
+            // This runs only on load. No writes to the hold or world are needed.
+            for(int radius=4;radius<=512;radius+=4)
+            for(int i=0;i<32;i++)
+            {
+                float a=i*(PI/16);
+                var at=saved+new Vector3(Cos(a),0,Sin(a))*radius;
+                if(PassageAtlas.Distance(at)<3 || UnderKeel(at,heading,out _)<3)continue;
+                if(ClearOfStacks(at,at,heading))return at;
+            }
+            return saved;
         }
 
         HullContact Contact(Vector3 from,Vector3 to,Quaternion heading)

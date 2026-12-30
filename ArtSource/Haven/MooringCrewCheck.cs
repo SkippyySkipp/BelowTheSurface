@@ -927,6 +927,24 @@ public partial class HousingCheck
         Check(hull.position.x==17 && hull.position.z==-15 && boat.HullTier==BoatPrefab.HullCount &&
             boat.RecordCourse && boat.Storage.dropLevel==old.dropLevel,
             "lateral-only and southbound travel retain upgrades on reload");
+        int recovered=0;
+        foreach(var coast in PassageAtlas.Islands)
+        {
+            var position=controller.ResumeOffshore(coast.centre,hull.rotation);
+            if(controller.UnderKeel(position,hull.rotation,out _)>=3 &&
+                (coast.centre-position).magnitude<=coast.b*1.4f+40 &&
+                controller.ResumeOffshore(position,hull.rotation)==position)recovered++;
+        }
+        Check(recovered==PassageAtlas.Islands.Length,$"legacy stops clear of {recovered} coasts");
+        old.charted=true;
+        old.routeX=PassageAtlas.Islands[11].centre.x;
+        old.routeZ=PassageAtlas.Islands[11].centre.z;
+        var buried=JsonUtility.ToJson(old);
+        PlayerPrefs.SetString(slot+".cargo",buried);
+        boat.LoadHold(slot);
+        Check(controller.UnderKeel(hull.position,hull.rotation,out _)>=3 && boat.RecordCourse &&
+            PlayerPrefs.GetString(slot+".cargo")==buried && boat.HullTier==BoatPrefab.HullCount,
+            "move stranded checkpoint into water without rewriting the save");
     }
 
     // Visit two neighbouring sectors and come back after evicting the chart.
@@ -938,10 +956,15 @@ public partial class HousingCheck
         var ship=p.Boat;
         var controller=ship.GetComponent<BoatController>();
         var known=new System.Collections.Generic.HashSet<int>();
-        int shelf=-1,tooDeep=0;
-        for(int index=5;index<117;index++)
+        int shelf=-1,column=0,tooDeep=0,exposed=0,submerged=0;
+        // The finite sea has both open-water wrecks and exposed banks.
+        // Exclude reserved trench and beach cells, which have no salvage.
+        for(int x=-9;x<=9;x++)
+        for(int index=5;index<ReturnCurrent.Sectors-1;index++)
         {
-            var bank=OffshoreBank.Sector(sea.FloorSeed,-2,index);
+            var bank=OffshoreBank.Sector(sea.FloorSeed,x,index);
+            if(!bank.SalvageOpen)continue;
+            if(bank.Exposed)exposed++;else submerged++;
             var site=Seafloor.At(sea,bank.wreck.x,bank.wreck.z,0);
             known.Add(bank.shape);
             Check(site.entry?.id==bank.salvage && site.position==bank.wreck+Vector3.up*(sea.Settings.waterLevel-bank.depth) &&
@@ -953,10 +976,13 @@ public partial class HousingCheck
                     "sailing over a deep wreck never grants its salvage "+index);
                 tooDeep++;
             }
-            if(shelf<0 && bank.depth<=p.DepthLimit && !p.Surveyed(site.Key))shelf=index;
+            if(shelf<0 && bank.depth<=p.DepthLimit && !p.Surveyed(site.Key) &&
+                OffshoreBank.Sector(sea.FloorSeed,x,index+1).SalvageOpen)
+            {shelf=index;column=x;}
         }
         Check(shelf>=5 && known.Count==OffshoreBank.Shapes,"all bank profiles and reachable starter cache");
         Check(tooDeep>0,"starter equipment still protects the dive limit");
+        Check(exposed>0 && submerged>0,"exposed and submerged wreck sectors");
         if(shelf<0)return;
         var sites=new System.Collections.Generic.List<Seafloor.Site>();
         float elapsed=0;
@@ -965,7 +991,7 @@ public partial class HousingCheck
         foreach(int z in new[]{shelf,shelf+1,shelf})
         {
             Call(sea.Discoveries,"Reset",sea);
-            var bank=OffshoreBank.Sector(sea.FloorSeed,-2,z);
+            var bank=OffshoreBank.Sector(sea.FloorSeed,column,z);
             var bearing=(bank.centre-bank.wreck).normalized;
             var heading=Quaternion.LookRotation(bearing);
             float available=-1;
@@ -977,7 +1003,7 @@ public partial class HousingCheck
                 var point=bank.wreck-bearing*gap;
                 var loaded=OffshoreBank.At(sea.FloorSeed,point);
                 if(!loaded.Exists || loaded.centre!=bank.centre)continue;
-                if(available<0 && controller.UnderKeel(bank.centre,heading,out _)<0 &&
+                if(available<0 && (controller.UnderKeel(bank.centre,heading,out _)<0)==bank.Exposed &&
                     Mathf.Abs(Seafloor.Height(key)-key.y)<.01f)available=elapsed;
             }
             sites.Clear();
@@ -1012,7 +1038,8 @@ public partial class HousingCheck
             var bank=OffshoreBank.At(sea.FloorSeed,traffic.point);
             if(!bank.Exists)continue;
             visits++;
-            closest=Mathf.Min(closest,bank.ShoreDistance(traffic.point));
+            closest=Mathf.Min(closest,PassageAtlas.Distance(traffic.point));
+            if(bank.Exposed)closest=Mathf.Min(closest,bank.BeachDistance(traffic.point));
         }
         Check(visits>1000 && closest>11,$"merchant keel clearance {closest:F1} in {visits} samples");
         var clip=Resources.Load<AudioClip>("DiveSounds/BreakwaterHorn");
@@ -1134,7 +1161,16 @@ public partial class HousingCheck
             boat.Throttle=1;
             boat.Rudder=0;
             boat.ClearCourse=null;
-            var bank=OffshoreBank.Sector(sea.FloorSeed,tier-11,6+tier);
+            // Open ocean sectors keep underwater salvage. Find a real exposed
+            // shoreline before testing the physical stop and reverse.
+            var bank=default(OffshoreBank);
+            for(int candidate=0;candidate<2304;candidate++)
+            {
+                int slot=(tier*131+candidate)%2304;
+                bank=OffshoreBank.Sector(sea.FloorSeed,slot%48-24,slot/48-24);
+                if(bank.Exposed)break;
+            }
+            Check(bank.Exposed,"exposed bank for "+tier);
             var wreck=Seafloor.At(sea,bank.wreck.x,bank.wreck.z,0);
             Check(wreck.entry?.id==bank.salvage && Mathf.Abs(Seafloor.Height(bank.wreck)+bank.depth-sea.Settings.waterLevel)<.01f,
                 "charted wreck fits bank "+tier);
@@ -1149,6 +1185,33 @@ public partial class HousingCheck
             for(int i=0;i<180;i++)atSea+=motorBoat.PassageMotion(atSea,1f/60,i/60f);
             Check(room>=0 && room<2 && Vector3.Dot(before-atSea,toward)>1,
                 $"ground on reef and reverse {tier} room={room} backing={Vector3.Dot(before-atSea,toward)}");
+            int clearLandings=0;
+            for(int j=0;j<PassageAtlas.NewIslands;j++)
+            {
+                ref readonly var island=ref PassageAtlas.Islands[j];
+                var coastYaw=island.Rotation;
+                var along=coastYaw*Vector3.forward;
+                var centre=island.centre;
+                float high=island.b*1.35f+bow+10,low=0;
+                for(int sample=0;sample<16;sample++)
+                {
+                    float gap=(low+high)*.5f;
+                    if(motorBoat.UnderKeel(centre-along*gap,coastYaw,out _)>0)high=gap;
+                    else low=gap;
+                }
+                var gate=centre-along*high;
+                motorBoat.PlaceMoored(gate,coastYaw);
+                boat.Throttle=1;
+                var test=gate-along*2;
+                for(int t=0;t<210;t++)test+=motorBoat.PassageMotion(test,1f/60,t/60f);
+                float water=motorBoat.UnderKeel(test,coastYaw,out _);
+                boat.Throttle=-1;
+                var stop=test;
+                for(int t=0;t<135;t++)test+=motorBoat.PassageMotion(test,1f/60,t/60f);
+                if(water>=0 && water<1.5f && Vector3.Dot(stop-test,along)>1)clearLandings++;
+                else Check(false,$"shore {j} hull {tier} clearance={water} backing={Vector3.Dot(stop-test,along)}");
+            }
+            Debug.Log($"ISLAND HULL {tier} {clearLandings}/{PassageAtlas.NewIslands}");
             var outbound=Vector3.forward*5;
             boat.Throttle=1;
             motorBoat.PlaceMoored(origin,Quaternion.identity);

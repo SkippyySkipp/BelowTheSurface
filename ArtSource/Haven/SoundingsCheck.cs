@@ -20,6 +20,33 @@ public partial class HousingCheck
         var boat=p.Boat;
         Debug.Log($"SOUNDINGS seed={sea.FloorSeed} home={b.coast:F3} heading={b.heading} pier={b.pierDepth} boat={boat.transform.position} mark={boat.FirstDiveSite}");
         sea.FreezeSun(true);
+        int baked=0;
+        void CheckBaked(string name)
+        {
+            var model=CoastMesh.Load(name);
+            var pigments=model.colors32;
+            var normals=model.normals;
+            int dark=0,lighted=0,invalid=0;
+            for(int i=0;i<normals.Length;i++)
+            {
+                if(!(Mathf.Abs(normals[i].sqrMagnitude-1)<.002f))invalid++;
+                if(pigments[i].a<240)dark++;
+                if(pigments[i].a>=240)lighted++;
+            }
+            if(model.vertexCount!=normals.Length || normals.Length!=pigments.Length ||
+                dark==0 || lighted==0 || invalid>0)
+                Check(false,$"model {name}, AO dark {dark}, clear {lighted}, bad normals {invalid}");
+            else baked++;
+        }
+        for(int id=0;id<PassageAtlas.BankOffset+OffshoreBank.Shapes;id++)CheckBaked("Cay"+id.ToString("00"));
+        foreach(string site in new[]{"IceSaddle","DrownedBell","EmberWell","LastWatch"})CheckBaked(site);
+        Debug.Log($"SOUNDINGS BAKES {baked} imported with occlusion and normals");
+        foreach(string map in new[]{"FoldedSlate","LittoralSand"})
+        {
+            var relief=Resources.Load<Texture2D>("Haven/Soundings/"+map);
+            Check(relief && relief.width==2048 && relief.height==2048 && relief.mipmapCount>1 &&
+                !relief.isDataSRGB && relief.wrapMode==TextureWrapMode.Repeat,"linear tiled relief "+map);
+        }
         for(int id=0;id<OffshoreBank.Shapes;id++)
         {
             var model=CoastMesh.Load("Skerry"+id);
@@ -85,6 +112,11 @@ public partial class HousingCheck
             RenderTexture.active=previous;
             Destroy(pixels);
         }
+        // Hold the sun and the wave clock for repeatable surface comparisons.
+        float timeOffset=sea.NetworkTimeOffset,weatherStart=sea.WeatherStart,sunTime=sea.SolarOffset;
+        sea.NetworkTimeOffset=37.5f-Time.time;
+        sea.SolarOffset=0;
+        sea.SetGale(false);
         float end=18.38f+b.pierDepth;
         Photo("North",b.World(new(0,1.75f,-end+1)),b.World(new(0,-3,-end-41)),62);
         Photo("Shore",b.World(new Vector3(24,2,-12)),b.World(new Vector3(12,-.2f,1)),64);
@@ -96,9 +128,8 @@ public partial class HousingCheck
         var cove=new Vector2(b.coast.x,b.coast.z);
         Check(sea.WaveExposure(cove)<.15f && sea.WaveExposure(new(0,1120))>.99f,"lee water eases into full swell");
         Check(Shader.Find("BelowTheSurface/Littoral")?.isSupported==true,"shore shader");
-        for(int i=0;i<3;i++)
+        foreach(int id in new[]{1,2,7,9,10,11})
         {
-            int id=i==0?1:i==1?2:7;
             Vector3 at=Soundings.Position(id)+new Vector3(id==2?3.3f:0,.27f+sea.Settings.waterLevel-Soundings.TargetDepth(id),-4);
             for(int j=0;j<105;j++)
                 at+=Seafloor.SwimMotion(at,Vector3.forward*.16f,1.72f);
@@ -122,6 +153,11 @@ public partial class HousingCheck
             Check(site.entry?.id==Soundings.Relic(id) && Mathf.Abs(Seafloor.Height(site.position)-bottom)<.15f,
                 $"site {id} reachable {Soundings.Relic(id)} cache");
             point.y=bottom;
+            if(id>=9)
+                Photo("Study"+id,point+(id==10?new Vector3(-1.22f,2.18f,-1.39f):id==12?
+                        new Vector3(3.46f,2.51f,-2.85f):new Vector3(-.15f,1.31f,-4.67f)),
+                    point+(id==10?new Vector3(.98f,4.23f,4.07f):id==12?
+                        new Vector3(.31f,1.98f,3):new Vector3(-.31f,2.57f,1.2f)),54);
             if(id==3)Photo("Dive3",point+new Vector3(-5.64f,2.57f,-8.11f),point+new Vector3(-1.74f,2.74f,-.85f),59);
             else Photo("Dive"+id,point+(id==8?new Vector3(4.42f,3.66f,-6.86f):new Vector3(-1,3.65f,-10.5f)),
                 point+(id==8?new Vector3(2.19f,2.94f,6.64f):new Vector3(0,2.45f,2)),id==8?51:61);
@@ -151,6 +187,47 @@ public partial class HousingCheck
             Photo("Landing",origin+new Vector3(-21.7f,2.86f,-7.35f),origin+new Vector3(-25.32f,2.62f,.73f),53);
             Move(b.Local(old-.09f*Vector3.up));
         }
+        foreach(int index in new[]{0,7,10,23,30,44})
+        {
+            var island=PassageAtlas.Islands[index];
+            var along=island.Rotation*Vector3.forward;
+            var shore=island.centre+sea.Settings.waterLevel*Vector3.up;
+            var look=shore+Vector3.up*(island.b*.17f);
+            var eye=shore+Vector3.up*2.35f-along*(island.b*2.44f);
+            Photo("Island"+index,eye,look,65);
+        }
+        if(Array.IndexOf(Environment.GetCommandLineArgs(),"-islandPhotos")>=0)
+        {
+            float start=(float)Get(light,"startHour");
+            float cycle=(float)Get(light,"dayMinutes")*60;
+            for(int j=0;j<PassageAtlas.NewIslands;j++)
+            {
+                ref readonly var isle=ref PassageAtlas.Islands[j];
+                float hour=j/10==1?17.58f:10.5f;
+                sea.SolarOffset=(hour-start)*cycle/24;
+                var centre=isle.centre+Vector3.up*sea.Settings.waterLevel;
+                var direction=isle.Rotation*Quaternion.Euler(0,j%2==0?32:-42,0);
+                var side=direction*Vector3.right;
+                var eye=centre-direction*Vector3.forward*isle.b*1.81f+Vector3.up*2.13f;
+                Photo("Approach"+j.ToString("00"),eye,centre+Vector3.up*(.22f*isle.b)+side*isle.a*.15f,60);
+                if(j%10!=0)continue;
+                var front=isle.Rotation*Vector3.forward;
+                float shore=0;
+                for(int k=0;k<18;k++)
+                    shore+=isle.Distance(centre.x-front.x*shore,centre.z-front.z*shore)<0?
+                        isle.b/Mathf.Pow(2,k):-isle.b/Mathf.Pow(2,k);
+                var feet=centre-front*(shore-2);
+                Photo("Beach"+j,feet+Vector3.up*1.87f,feet+side*14+front*6+Vector3.up*3,65);
+            }
+            sea.SolarOffset=0;
+        }
+        var oceanView=new Vector3(15,sea.Settings.waterLevel+2.4f,464);
+        Photo("Swell",oceanView,oceanView+new Vector3(.46f,-.23f,1),68);
+        sea.SetGale(true);
+        Photo("Gale",oceanView,oceanView+new Vector3(.46f,-.23f,1),68);
+        sea.NetworkTimeOffset=timeOffset;
+        sea.WeatherStart=weatherStart;
+        sea.SolarOffset=sunTime;
         proofs.Apply();
         File.WriteAllBytes("SoundingsProof.png",proofs.EncodeToPNG());
         Destroy(proofs);
@@ -175,7 +252,114 @@ public partial class HousingCheck
         cam.transform.position=b.World(new Vector3(0,2,-6));
         cam.targetTexture=null;
         Call(light,"LateUpdate");
+        TrialCoasts(sea);
+        TrialRoutes(sea);
         StartCoroutine(CheckDiveChart());
+    }
+
+    void TrialCoasts(OceanRenderer sea)
+    {
+        var origin=motor.transform.position;
+        var driver=p.Boat.GetComponent<BelowTheSurface.Boats.BoatController>();
+        int walked=0;
+        for(int j=0;j<PassageAtlas.Islands.Length;j++)
+        {
+            var island=PassageAtlas.Islands[j];
+            var ahead=island.Rotation*Vector3.forward;
+            var at=island.centre+Vector3.up*sea.Settings.waterLevel;
+            float coast=0;
+            for(int i=0;i<18;i++)coast+=PassageAtlas.Distance(at-ahead*coast)<0 ? island.b/Mathf.Pow(2,i):-island.b/Mathf.Pow(2,i);
+            Vector3 lip=at-ahead*coast;
+            float wet=driver.UnderKeel(lip-ahead*14,island.Rotation,out _);
+            float dry=driver.UnderKeel(lip,island.Rotation,out var normal);
+            Check(island.id==j && Mathf.Abs(island.Distance(lip.x,lip.z))<.02f && wet>0 && dry<0 &&
+                Vector3.Dot(normal,-ahead)>0,"keel clears sand then grounds "+j+" "+wet+" "+dry);
+            if(j>=PassageAtlas.NewIslands)continue;
+            var start=lip-ahead*5.1f-Vector3.up*1.03f;
+            sea.TouchLand(start);
+            Move(b.Local(start));
+            motor.SetNetworkState(true,false,0);
+            bool swam=false,landed=false,returned=false;
+            for(int f=0;f<190;f++)
+            {
+                motor.StepNetworkInput(Vector2.up,0,island.angle,0,false,1f/60);
+                swam|=motor.IsSwimming;
+                if(swam && !motor.IsSwimming && motor.IsGrounded && Vector3.Dot(motor.transform.position-lip,ahead)>1f)
+                {landed=true;break;}
+            }
+            if(landed)for(int f=0;f<150;f++)
+            {
+                motor.StepNetworkInput(Vector2.up,0,island.angle+180,0,false,1f/60);
+                if(motor.IsSwimming && Vector3.Dot(motor.transform.position-lip,ahead)<-3.2f){returned=true;break;}
+            }
+            if(returned)walked++;
+            Check(swam && landed && returned,$"landing {j} swim={swam} walk={landed} leave={returned} end={motor.transform.position-lip:F2}");
+            Call(sea,"TrimLand",true);
+        }
+        Debug.Log($"SOUNDINGS LANDINGS {walked}/{PassageAtlas.NewIslands}");
+        Move(b.Local(origin-Vector3.up*.09f));
+        for(int id=8;id<Soundings.Count;id++)
+        {
+            var at=Soundings.Position(id);
+            bool blocks=false;
+            for(float r=200;r<at.magnitude-200;r+=8)
+                if(PassageAtlas.Distance(at.normalized*r)<0){blocks=true;break;}
+            Check(blocks && Soundings.DepthAt(sea,at.x,at.z+660)<115,"obstructed straight run then shallow shelf "+id);
+        }
+    }
+
+    void TrialRoutes(OceanRenderer sea)
+    {
+        // Capture water at 48 m intervals, reserving a complete swept hull
+        // plus half a cell on each side for the independent four-way flood.
+        var course=new IslandCourse();
+        int voyages=0;
+        using var writer=new StreamWriter("IslandRoutes.json");
+        writer.Write("{\"maps\":{");
+        for(int i=0;i<12;i++)
+        {
+            int seed=unchecked(sea.FloorSeed+i*73856093);
+            if(i>0)writer.Write(',');
+            writer.Write($"\"{seed}\":[");
+            for(int id=1;id<Soundings.Count;id++)
+            {
+                var target=Soundings.Position(id);
+                var start=p.Boat.transform.position;start.y=0;
+                course.Plot(seed,start,target);
+                bool ok=course.Found && (id<8 || course.turns.Count>0);
+                foreach(var turn in course.turns)
+                {
+                    ok&=IslandCourse.Clear(seed,start,turn);
+                    start=turn;
+                }
+                ok&=IslandCourse.Clear(seed,start,target);
+                if(!ok)Check(false,$"route {id} seed={seed} turns={course.turns.Count}");
+                else voyages++;
+            }
+            for(int z=151;z>=-151;z--)
+            {
+                if(z<151)writer.Write(',');
+                var row=new char[303];
+                for(int x=-151;x<=151;x++)
+                {
+                    float room=IslandCourse.Room(seed,new Vector3(x*48,0,z*48));
+                    row[x+151]=room<49?'#':'.';
+                }
+                for(int j=0;j<Soundings.Count;j++)
+                {
+                    var point=Soundings.Position(j,p.Boat.FirstDiveSite);
+                    if(Mathf.RoundToInt(point.z/48)!=z)continue;
+                    int k=151+Mathf.RoundToInt(point.x/48);
+                    if(row[k]=='#')Check(false,"blocked dive approach "+j);
+                    row[k]=j==0?'E':'*';
+                }
+                if(z==0)row[151]='S';
+                writer.Write('"');writer.Write(row);writer.Write('"');
+            }
+            writer.Write(']');
+        }
+        writer.Write("}}");
+        Debug.Log($"SOUNDINGS COURSES {voyages}/{12*(Soundings.Count-1)}");
     }
 
     IEnumerator CheckDiveChart()
@@ -191,7 +375,9 @@ public partial class HousingCheck
                 session.SelectSounding(id);
                 session.TrackSounding(id);
                 Check(session.SelectedSounding==id && session.TrackedSounding==id,"chart track "+id);
-                if(id!=0 && id!=8)continue;
+                if(id!=0 && id!=8 && id!=10 && id!=12)continue;
+                for(int f=0;!session.ChartDepthReady && f<600;f++)session.RefreshSoundingsChart();
+                Check(session.ChartDepthReady,"ready chart "+id);
                 for(int i=0;i<9;i++)yield return null;
                 EndUI("Soundings"+id);
                 File.Copy("HouseSoundings"+id+".png","SoundingsChart"+id+".png",true);
@@ -203,6 +389,46 @@ public partial class HousingCheck
             Check(!session.SoundingsChartOpen && session.TrackedSounding<0 && !motor.MenuOpen && !bag.MenuOpen,"chart returns input");
         }
         else Check(false,"open chart from lodge");
+        session.RefreshHelmChart();
+        Check(!session.HelmChartVisible,"walking has no helm chart");
+        motor.HelmBoat=p.Boat;
+        session.RefreshHelmChart();
+        Check(session.HelmChartVisible && !session.OpenSoundingsChart() && !motor.MenuOpen && !bag.MenuOpen,
+            "wheel opens a chart without stealing helm input");
+        session.ToggleHelmChart();
+        Check(!session.HelmChartVisible,"hide while driving");
+        motor.HelmBoat=null;
+        session.RefreshHelmChart();
+        motor.HelmBoat=p.Boat;
+        session.RefreshHelmChart();
+        var compass=Get(session,"helmChart");
+        Check(session.HelmChartVisible,"reboarding restores chart");
+        BeginUI((VisualElement)Get(compass,"root"));
+        for(int f=0;f<240;f++)
+        {
+            session.RefreshHelmChart();
+            if((bool)Get(compass,"ready"))break;
+        }
+        Check((bool)Get(compass,"ready"),"helm contours sampled");
+        var backing=new VisualElement{pickingMode=PickingMode.Ignore};
+        var background=new Texture2D(2,2);
+        background.LoadImage(File.ReadAllBytes("SoundingsNorth.png"));
+        backing.style.backgroundImage=background;
+        backing.style.position=Position.Absolute;
+        backing.style.left=backing.style.top=backing.style.right=backing.style.bottom=0;
+        doc.rootVisualElement.Insert(0,backing);
+        session.TrackSounding(8);
+        for(int f=0;f<8;f++){ motor.HelmBoat=p.Boat;session.RefreshHelmChart();yield return null; }
+        EndUI("Helm");
+        File.Copy("HouseHelm.png","SoundingsHelm.png",true);
+        backing.RemoveFromHierarchy();
+        Destroy(background);
+        session.TrackSounding(-1);
+        doc.panelSettings.targetTexture=null;
+        Destroy(ui);
+        motor.HelmBoat=null;
+        session.RefreshHelmChart();
+        Check(!session.HelmChartVisible && !motor.MenuOpen && !bag.MenuOpen,"leave the helm without menu");
         Debug.Log("SOUNDINGS "+(failures==0?"PASS":"FAIL")+" issues "+failures);
         EditorApplication.Exit(failures==0?0:1);
     }

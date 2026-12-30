@@ -90,15 +90,17 @@ namespace BelowTheSurface.Multiplayer
                 else if(!boat.AllAboard)service="Waiting for crew";
                 else if(boat.AnchorDown==0 && ReturnCurrent.Radius(hull.position)>=ReturnCurrent.Warning)
                     service=ReturnCurrent.Radius(hull.position)>=ReturnCurrent.Start ?
-                        "Strong current · Steer back" : "Red buoys · Current ahead";
+                        "Strong current · Steer back" : "Edge of the chart · Current ahead";
                 else if(!near && !local.Profile.NeedsDiveSite && boat.WinchDirection==0 &&
                     OceanRenderer.Active is {HasFloor:true} sea)
                 {
                     var bank=OffshoreBank.At(sea.FloorSeed,hull.position);
-                    if(bank.Exists)
+                    if(PassageAtlas.Distance(hull.position)<28)
+                        service="Shallows · Back out [S] or swim ashore";
+                    else if(bank.SalvageOpen)
                     {
                         float shore=bank.ShoreDistance(hull.position);
-                        if(shore<22 && boat.AnchorDown==0)service="Shallow reef · Back out [S]";
+                        if(bank.Exposed && shore<26 && boat.AnchorDown==0)service="Shallow reef · Back out [S]";
                         else if(shore<85 && DiscoveryCatalog.Current && DiscoveryCatalog.Current.density>0)
                         {
                             var offset=bank.wreck-hull.position;

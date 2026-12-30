@@ -19,6 +19,17 @@ namespace BelowTheSurface.Ocean
 
         // Once caught, carry the hull back across the line. Without hysteresis
         // a boat holding full throttle could sit forever at zero net velocity.
+        internal static Vector3 Swim(Vector3 p,Vector3 step,float seconds)
+        {
+            float Inward(float coordinate,float motion)
+            {
+                float pull=SmoothStep(0,1,InverseLerp(Start,Start+Width,Abs(coordinate)));
+                float sign=Sign(coordinate);
+                return motion-sign*pull*Max(0,sign*motion+seconds*3.5f);
+            }
+            return new Vector3(Inward(p.x,step.x),step.y,Inward(p.z,step.z));
+        }
+
         float Tide(float coordinate,float dt,ref bool caught,ref float weight)
         {
             float reach=(Abs(coordinate)-Start)/Width;

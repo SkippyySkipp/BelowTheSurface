@@ -108,6 +108,7 @@ public sealed partial class PassagePair
         // LateUpdate on that frame before checking the rendered state.
         yield return null;
         Check(!((Canvas)Get(sailor.GetComponent<PlayerInventory>().HUD,"canvas")).enabled,"helm HUD exclusive "+Status());
+        Check(s.HelmChartVisible && !s.SoundingsChartOpen && !sailor.MenuOpen,"live helm chart "+Status());
         var start=ship.transform.position;
         float yaw=ship.transform.eulerAngles.y;
         turnCamera.Begin(sailor,ship);
@@ -186,6 +187,7 @@ public sealed partial class PassagePair
         Call(s,"SteeringAction",true);
         while(ship.Driver!=0 || sailor.HelmInput || !BoatPrefab.AnchorsEnabled && !ship.AtRest)yield return null;
         yield return new WaitForSecondsRealtime(.21f);
+        Check(!s.HelmChartVisible,"helm chart dismissed "+Status());
         Check(ship.AnchorDown==0 && ship.WinchDirection==0 && !ship.AutoDrop && sailor.OnDeck &&
             ((Canvas)Get(sailor.GetComponent<PlayerInventory>().HUD,"canvas")).enabled,"release without anchor "+Status());
     }
@@ -200,7 +202,7 @@ public sealed partial class PassagePair
         int frames=0;
         while(ship.Driver==id)
         {
-            Require(!sailor.HelmBoat && !sailor.IsSwimming && !account.AtHarbor && sailor.DeckFrame==ship.transform,"lost passenger "+Status());
+            Require(!s.HelmChartVisible && !sailor.HelmBoat && !sailor.IsSwimming && !account.AtHarbor && sailor.DeckFrame==ship.transform,"lost passenger "+Status());
             if(ship.AnchorDown==1)down=true;
             if(down && ship.AnchorDown==0)up=true;
             if(!BoatPrefab.AnchorsEnabled)

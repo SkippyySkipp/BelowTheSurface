@@ -306,6 +306,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void LateUpdate()
         {
+            if(!server)RefreshHelmChart();
             if (current == null) return;
             primary.Display(local, server, current == primary);
             secondary?.Display(local, server, current == secondary);
@@ -460,6 +461,7 @@ namespace BelowTheSurface.Multiplayer
             ClearAtmosphere();
             ClearSoundings();
             soundingSheet?.Dispose();
+            helmChart?.Dispose();
             if(school) { school.BiteLure=null; school.Distress=null; }
             DisposeReef();
             DisposeStorms();

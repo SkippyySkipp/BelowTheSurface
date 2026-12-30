@@ -211,10 +211,16 @@ namespace BelowTheSurface.Ocean
             if(!kit.TryGetValue(name,out var asset))kit[name]=asset=Load(name);
             specimens.Add(new CombineInstance {mesh=asset,transform=Matrix4x4.TRS(p,q,size)});
         }
+        internal static void BindRelief(Material material)
+        {
+            material.SetTexture("_Estuary",Resources.Load<Texture2D>("Haven/Soundings/Estuary"));
+            material.SetTexture("_SlateNormal",Resources.Load<Texture2D>("Haven/Soundings/FoldedSlate"));
+            material.SetTexture("_SandNormal",Resources.Load<Texture2D>("Haven/Soundings/LittoralSand"));
+        }
         internal static Material Surface()
         {
             var result=new Material(Resources.Load<Shader>("Haven/Littoral"));
-            result.SetTexture("_Estuary",Resources.Load<Texture2D>("Haven/Soundings/Estuary"));
+            BindRelief(result);
             return result;
         }
         internal static Mesh Load(string name)

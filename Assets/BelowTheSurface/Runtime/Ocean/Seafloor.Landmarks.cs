@@ -12,8 +12,9 @@ namespace BelowTheSurface.Ocean
 
         Mesh motes;
         Material patina;
-        static Mesh Illumination(int id)
+        static Mesh Illumination(int site)
         {
+            int id=Soundings.Formation(site);
             var vertices=new System.Collections.Generic.List<Vector3>();
             var hue=new System.Collections.Generic.List<Color32>();
             var uvs=new System.Collections.Generic.List<Vector4>();
@@ -31,6 +32,12 @@ namespace BelowTheSurface.Ocean
                 triangles.Add(k);triangles.Add(k+1);triangles.Add(k+2);
                 triangles.Add(k);triangles.Add(k+2);triangles.Add(k+3);
             }
+            if(site==9)
+            {
+                for(int side=-1;side<=1;side+=2)
+                    Halo(new Vector3(side*3.45f,1.31f,1.24f),2.24f,new Color(.14f,.82f,1,.29f));
+            }
+            if(site==10)Halo(new Vector3(1.16f,4.38f,3.29f),2.17f,new Color(.13f,.91f,.84f,.23f));
             if(id==6)
             {
                 for(int j=0;j<9;j++)
@@ -90,7 +97,8 @@ namespace BelowTheSurface.Ocean
         }
 
         static readonly string[] formations={"FirstLight","SunWindow","GreenPassage","BrokenHold","TwinPeaks",
-            "JellyDrift","SulfurChimneys","FallenRing","LastSignal"};
+            "JellyDrift","SulfurChimneys","FallenRing","LastSignal",
+            "IceSaddle","DrownedBell","EmberWell","LastWatch"};
         Mesh landmark;
         Material littoral;
         int resident;
@@ -115,7 +123,7 @@ namespace BelowTheSurface.Ocean
                 resident=id;
             }
             if(!littoral)littoral=CoastMesh.Surface();
-            SetLanding(new Vector4(p.x,p.y,p.z,id));
+            SetLanding(new Vector4(p.x,p.y,p.z,Soundings.Formation(id)));
             var draw=new RenderParams(littoral)
             {
                 camera=camera,shadowCastingMode=ShadowCastingMode.On,

@@ -19,6 +19,12 @@ namespace BelowTheSurface.Ocean
         internal readonly float turn, depth;
         internal readonly string salvage;
         internal bool Exists=>depth>0;
+        // Most outer wrecks are submerged. Leave open water between the
+        // archipelagos and retire surface rocks within their approach lanes.
+        internal bool SalvageOpen=>Exists && PassageAtlas.Distance(wreck)>70 && !Soundings.InTrench(wreck.x,wreck.z);
+        internal bool Exposed=>Exists && ((int)(turn*256/360)&31)==0 && SalvageOpen && ReturnCurrent.Radius(centre)<ReturnCurrent.Start-140 &&
+            PassageAtlas.Distance(centre)>80 && !Soundings.InTrench(centre.x,centre.z);
+        internal float BeachDistance(Vector3 p)=>ShoreDistance(p)-4.4f;
 
         internal static OffshoreBank At(int seed,Vector3 p)=>
             Sector(seed,Column(p.x),FloorToInt(p.z/Span));
@@ -66,10 +72,16 @@ namespace BelowTheSurface.Ocean
             Vector3 p=new(x,0,z);
             float r=(p-centre).sqrMagnitude;
             if(r>=96*96)return original;
-            float shore=ShoreDistance(p);
+            if(!Exposed)
+            {
+                float range=(p-wreck).magnitude;
+                if(range>=43 || !SalvageOpen)return original;
+                return Lerp(sea-depth,original,SmoothStep(0,1,InverseLerp(14,43,range)));
+            }
+            float shore=BeachDistance(p);
             // A pale, gently shelving apron gives a visible warning before
             // the keel grounds. Flatten only the wreck's own patch of sand.
-            float beach=.24f+Max(0,shore)*.39f;
+            float beach=.23f+Max(0,shore)*.30f;
             float drop=SmoothStep(0,1,InverseLerp(6,25,shore));
             float cove=Lerp(beach,depth,drop)+drop*.72f*Sin(.29f*x)*Cos(.28f*z);
             cove=Lerp(depth,cove,SmoothStep(0,1,InverseLerp(12,19,(p-wreck).magnitude)));

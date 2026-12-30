@@ -97,7 +97,8 @@ namespace BelowTheSurface.Ocean
             float bench=apron*amplitude*(.55f*Mathf.Sin(13*u)+.54f*sand);
             float sea=owner.Settings.waterLevel;
             float formed=Soundings.Shape(x,z,depth+relief+bench,rolls,ridges,sand);
-            return OffshoreBank.At(seed,new Vector3(x,0,z)).Bed(x,z,sea,sea-formed);
+            float bed=OffshoreBank.At(seed,new Vector3(x,0,z)).Bed(x,z,sea,sea-formed);
+            return PassageAtlas.Bed(x,z,sea,bed);
         }
     }
 }

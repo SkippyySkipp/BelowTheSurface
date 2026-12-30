@@ -636,7 +636,7 @@ namespace BelowTheSurface.Ocean
                 UpdateDay(waveTime, underwater, depth, quality);
                 bool showCoast = !underwater && ocean && (ocean.HasFloor || gameObject.scene.name=="LoadingScreen") && cycleSky;
                 Shader.SetGlobalFloat(NorthernReach,showCoast ? OuterIsles.Passage(viewer.position.z) : 0);
-                if (showCoast)
+                if (showCoast || underwater && ocean && ocean.HasFloor && depth<18 && cycleSky)
                 {
                     isles ??= new OuterIsles();
                     isles.Draw(viewer,ocean);

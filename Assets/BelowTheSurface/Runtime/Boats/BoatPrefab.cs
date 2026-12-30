@@ -450,6 +450,8 @@ namespace BelowTheSurface.Boats
                 var p = transform.position;
                 p.z = ResumedRoute ? Storage.routeZ : launchZ.Value;
                 if (RecordCourse) p.x=Storage.routeX;
+                if (ResumedRoute && !launchZ.HasValue && TryGetComponent<BoatController>(out var pilot))
+                    p=pilot.ResumeOffshore(p,transform.rotation);
                 transform.position = p;
                 GetComponent<Rigidbody>().position = p;
             }

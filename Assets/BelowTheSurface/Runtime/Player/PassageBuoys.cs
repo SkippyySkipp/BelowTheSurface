@@ -22,8 +22,7 @@ namespace BelowTheSurface.Player
         bool sounding;
         float hornReady;
 
-        // Flash twice, pause, then repeat on the network wave clock. Buoys
-        // use chart coordinates rather than sliding along with the observer.
+        // Sound the horn once as the boat approaches shoals or the return current.
         internal int Warnings(Camera camera,Boats.BoatPrefab boat,OceanRenderer sea)
         {
             var centre=boat.transform.position;
@@ -31,9 +30,9 @@ namespace BelowTheSurface.Player
             float y=sea.Settings.waterLevel;
             float radius=ReturnCurrent.Radius(centre);
             var bank=OffshoreBank.At(sea.FloorSeed,centre);
-            bool local=bank.Exists && bank.ShoreDistance(centre)<94;
-            bool outer=radius>=ReturnCurrent.Start-Range-24;
-            bool danger=radius>=ReturnCurrent.Warning || local && bank.ShoreDistance(centre)<24;
+            bool local=bank.SalvageOpen && bank.ShoreDistance(centre)<94;
+            float beach=PassageAtlas.Distance(centre);
+            bool danger=radius>=ReturnCurrent.Warning || beach<24 || local && bank.Exposed && bank.BeachDistance(centre)<24;
             if(!sounding && danger && boat.Underway && boat.AnchorDown==0 && eye.y>y-1 &&
                 Time.unscaledTime>=hornReady)
             {
@@ -41,11 +40,8 @@ namespace BelowTheSurface.Player
                 hornReady=Time.unscaledTime+14;
                 DiveAudio.Play("BreakwaterHorn",.63f);
             }
-            if(radius<ReturnCurrent.Warning-12 && (!local || bank.ShoreDistance(centre)>36))sounding=false;
-            if((!local && !outer) || eye.y<y-6)return 0;
-            float phase=Repeat(sea.WaveTime,2.7f);
-            float pulse=SmoothStep(.14f,1,1-Min(Abs(phase-.26f),Abs(phase-.84f))/.24f);
-            Color warning=new Color(1,.072f,.012f)*pulse;
+            if(radius<ReturnCurrent.Warning-12 && beach>36 && (!local || !bank.Exposed || bank.BeachDistance(centre)>36))sounding=false;
+            if(!local || eye.y<y-6)return 0;
             boat.SailingSize(out float beam,out float bow,out float aft);
             var hull=Quaternion.Euler(0,-boat.transform.eulerAngles.y,0);
             var draw=new RenderParams(enamel){camera=camera,matProps=lensBlock,receiveShadows=false,
@@ -57,27 +53,10 @@ namespace BelowTheSurface.Player
                 count+=DrawLamp(draw,p,signal,ModelOpacity(Distance(eye,p),y-eye.y),
                     hull*(p-centre),beam,bow,aft);
             }
-            if(outer)
-            {
-                const float line=ReturnCurrent.Start-16;
-                for(int i=-3;i<=3;i++)
-                {
-                    if(Abs(eye.x)>line-Range)Lamp(new Vector3(Sign(eye.x)*line,y,(Round(eye.z/22)+i)*22),warning);
-                    if(Abs(eye.z)>line-Range)Lamp(new Vector3((Round(eye.x/22)+i)*22,y,Sign(eye.z)*line),warning);
-                }
-            }
-            if(local)
-            {
-                // The gold survey light marks a genuine cache on the lee side.
-                if(DiscoveryCatalog.Current && DiscoveryCatalog.Current.density>0)
-                    Lamp(bank.wreck,new Color(1,.65f,.095f));
-                for(int i=0;i<6;i++)
-                {
-                    float a=i*PI/3+bank.turn*Deg2Rad;
-                    var v=new Vector3(Cos(a),0,Sin(a));
-                    Lamp(bank.centre+v*(OffshoreBank.Radius(bank.shape,a+bank.turn*Deg2Rad)+8),warning);
-                }
-            }
+            // The edge of the sea is unmarked. Only a real salvage site
+            // gets a light. Its position stays fixed when the camera turns.
+            if(DiscoveryCatalog.Current && DiscoveryCatalog.Current.density>0)
+                Lamp(bank.wreck,new Color(1,.65f,.095f));
             return count;
         }
         int DrawLamp(RenderParams draw,Vector3 p,Color signal,float opacity,Vector3 deck,float beam,float bow,float aft,float size=1)

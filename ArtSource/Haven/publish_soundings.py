@@ -18,6 +18,7 @@ names=['FirstLight','SunWindow','GreenPassage','BrokenHold','TwinPeaks','JellyDr
        'Schist','Gneiss','Granite','Marram','Eelgrass','SeaAster','Shingle','ReefRoots','Cascade','KeeperPoint']+['Divide'+str(i) for i in range(6)]
 names+=['WestWood','GullArch','LanternArch','HighFalls','Seracs','IceWall','TarnPass']
 names+=['Skerry'+str(i) for i in range(12)]
+names+=['IceSaddle','DrownedBell','EmberWell','LastWatch']
 for folder in (SOURCES,OUT): folder.mkdir(exist_ok=True,parents=True)
 
 def shore(i):
@@ -90,7 +91,7 @@ def array(data,attr,dims,dtype='f'):
     data.foreach_get(attr,out)
     return out.reshape(-1,dims)
 
-def chunk(o,dg):
+def chunk(o,dg,source=None):
     obj=o.evaluated_get(dg)
     g=obj.data
     g.calc_loop_triangles()
@@ -108,6 +109,7 @@ def chunk(o,dg):
     unique,rev=np.unique(pairs,axis=0,return_index=False,return_inverse=True)
     tri=rev.reshape(-1)[tri]
     ids=unique[:,0]
+    if source is not None: source.append(ids)
     norm=unique[:,1:]*.0002
     idx=np.array([0,2,1])
     sign=np.array([1,1,-1])
@@ -172,6 +174,9 @@ def generate(i,edited=False):
         random.seed(83019+i)
         fields.seed_set(83019+i)
         if i==0: shallows()
+        elif i>=48:
+            import passage_relics
+            passage_relics.build(i)
         elif i>=29:
             import soundings_coast
             soundings_coast.build(i)
@@ -190,7 +195,7 @@ def generate(i,edited=False):
                 space=area.spaces.active
                 space.shading.color_type='VERTEX'
                 space.shading.show_cavity=True
-                space.region_3d.view_distance=18 if i<10 else 3
+                space.region_3d.view_distance=18 if i<10 or i>=48 else 3
         bpy.ops.wm.save_as_mainfile(filepath=file,compress=True)
     publish(i)
 

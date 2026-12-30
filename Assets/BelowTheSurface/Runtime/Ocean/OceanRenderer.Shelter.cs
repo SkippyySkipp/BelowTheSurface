@@ -21,6 +21,8 @@ namespace BelowTheSurface.Ocean
             return SmoothStep(.12f,1,(Sqrt(r2)-c.z)*c.w);
         }
 
+        static Vector4 IslandLee(in PassageAtlas.Isle island)=>Lee(island.centre,island.a*1.15f,42);
+
         internal float WaveExposure(Vector2 point)
         {
             if(!HasFloor)return 1;
@@ -36,8 +38,11 @@ namespace BelowTheSurface.Ocean
                     scale=Min(scale,Response(point,Lee(chart.derrick+RigChannel.Mine,11,22)));
                 }
             }
+            var nearby=PassageAtlas.Candidates(point.x,point.y);
+            if(nearby!=null)for(int j=0;j<nearby.Count;j++)
+                scale=Min(scale,Response(point,IslandLee(PassageAtlas.Islands[nearby[j]])));
             var bank=OffshoreBank.At(FloorSeed,new Vector3(point.x,0,point.y));
-            if(bank.Exists)scale=Min(scale,Response(point,Lee(bank.centre,26,42)));
+            if(bank.Exposed)scale=Min(scale,Response(point,Lee(bank.centre,26,42)));
             return scale;
         }
 
@@ -65,12 +70,18 @@ namespace BelowTheSurface.Ocean
                 }
                 // Only banks near the camera can overlap the resolved wave grid.
                 Vector3 p=transform.position;
+                foreach(var island in PassageAtlas.Islands)
+                {
+                    float range=island.a*1.15f+128;
+                    if(count<shelter.Length && (island.centre-p).sqrMagnitude<range*range)
+                        shelter[count++]=IslandLee(island);
+                }
                 int x=OffshoreBank.Column(p.x),z=FloorToInt(p.z/OffshoreBank.Span);
                 for(int dx=-1;dx<=1;dx++)
                 for(int dz=-1;dz<=1;dz++)
                 {
                     var bank=OffshoreBank.Sector(FloorSeed,x+dx,z+dz);
-                    if(!bank.Exists || (bank.centre-p).sqrMagnitude>215*215 || count>=shelter.Length)continue;
+                    if(!bank.Exposed || (bank.centre-p).sqrMagnitude>215*215 || count>=shelter.Length)continue;
                     shelter[count++]=Lee(bank.centre,26,42);
                 }
             }

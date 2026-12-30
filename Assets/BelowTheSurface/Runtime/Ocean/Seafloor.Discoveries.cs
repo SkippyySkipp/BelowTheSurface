@@ -182,7 +182,8 @@ namespace BelowTheSurface.Ocean
                     return default;
                 }
                 var bank=OffshoreBank.At(seed,centre);
-                if(bank.WreckCell(cell) && atlas.density>0)
+                if(PassageAtlas.Distance(centre)<17)return default;
+                if(bank.WreckCell(cell) && bank.SalvageOpen && atlas.density>0)
                 {
                     var band=owner.Biomes.At(bank.depth);
                     foreach(var entry in atlas.entries)
