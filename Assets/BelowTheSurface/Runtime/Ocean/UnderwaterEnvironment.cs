@@ -97,7 +97,7 @@ namespace BelowTheSurface.Ocean
                 opticalGrade.priority = surfaceGrade.priority + 1;
                 opticalGrade.weight = 0;
                 grain = opticalGrade.profile.Add<FilmGrain>();
-                grain.intensity.Override(.16f);
+                grain.intensity.Override(.065f);
                 vignette = opticalGrade.profile.Add<Vignette>();
                 vignette.intensity.Override(.21f);
                 vignette.smoothness.Override(.52f);
@@ -189,6 +189,18 @@ namespace BelowTheSurface.Ocean
             if (submerged)
             {
                 float ambient = Mathf.Clamp01(naturalLight.Evaluate(depth)) * brightness;
+                // At the bottom of a marked dive, the vent plume, mineral seam
+                // or survey lamps silhouette the nearby rock. Keep the rest of
+                // the deep water dark, including the long descent to the mark.
+                int id=Soundings.Near(viewer.position.x,viewer.position.z,44);
+                float glow=0;
+                if(id>=3)
+                {
+                    Vector3 delta=viewer.position-Soundings.Position(id);
+                    delta.y=depth-Soundings.TargetDepth(id);
+                    glow=Mathf.SmoothStep(1,0,Mathf.InverseLerp(14,43,delta.magnitude));
+                    ambient=Mathf.Max(ambient,(id==3?.33f+.3f*brightness:.255f)*glow);
+                }
                 if(observer) observer.AmbientLight=ambient;
                 float visibility = Mathf.Max(ambient, vision == 2 ? .48f : vision == 1 ? .33f : 0);
                 waterExposure = visibility;
@@ -200,20 +212,27 @@ namespace BelowTheSurface.Ocean
                 float deep = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(40, 115, depth));
                 float storm = 1 + (OceanRenderer.Active?OceanRenderer.Active.Mist:0) * OceanRenderer.Storm;
                 float density = Mathf.Min(limit, RenderSettings.fogDensity * storm);
-                float penetration = vision == 2 ? .89f : vision == 1 ? .96f :
+                float penetration = vision == 2 ? .51f : vision == 1 ? .66f :
                     observer && observer.OpticOn ? .82f : 1f;
                 // In deep water the default fog leaves under 2% contrast beyond
                 // 11 m without a lamp or 14 m with the starter lamp.
-                float mist = deepFogDensity * penetration * storm;
+                float mist = deepFogDensity * penetration * storm*(1-.62f*glow);
                 RenderSettings.fogDensity = Mathf.Lerp(density, Mathf.Max(density, mist), deep);
-                RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor, deepMist, deep);
-                UpdateDive(seconds, depth, ambient, altitude, quality);
+                var veil=id==6?new Color(.151f,.084f,.047f):new Color(.029f,.12f,.19f);
+                RenderSettings.fogColor = Color.Lerp(RenderSettings.fogColor,Color.Lerp(deepMist,veil,glow),deep);
+                // A notch in the shelf admits an oblique shaft at the wreck.
+                // It closes at dusk. Deeper sites are lit by their own sources.
+                if(id==3 || id==4)
+                {
+                    var shaft=(id==3?new Color(.052f,.334f,.426f):new Color(.045f,.205f,.328f))*brightness;
+                    RenderSettings.fogColor=Color.Lerp(RenderSettings.fogColor,shaft,glow);
+                }
+                UpdateDive(seconds, depth, ambient, altitude, quality,id==3?glow:0);
                 sun.intensity *= ambient;
                 float fill = deep * (1 - visibility);
                 RenderSettings.ambientLight = RenderSettings.ambientLight * visibility
                     + new Color(.28f,.35f,.43f) * fill;
-                if (vision > 0)
-                    RenderSettings.fogDensity=Mathf.Max(RenderSettings.fogDensity,vision==2?.097f:.126f);
+                // Goggles raise ambient visibility. Never impose a minimum haze in clear water.
                 if (vision > 0)
                     RenderSettings.ambientLight += new Color(.42f,.49f,.51f) * (visibility-ambient);
                 if (causticLight) causticLight.intensity *= ambient;
@@ -231,8 +250,8 @@ namespace BelowTheSurface.Ocean
             }
 
             // Linear sky radiance. Send the same horizon to distant water and fog.
-            Color horizon = Palette(new(.037f,.084f,.17f), new(.51f,.85f,1), new(1.15f,.48f,.24f), new(.18f,.37f,.39f));
-            Color zenith = Palette(new(.002f,.006f,.034f), new(.016f,.21f,.66f), new(.094f,.11f,.32f), new(.018f,.05f,.10f));
+            Color horizon = Palette(new(.037f,.084f,.17f), new(.49f,.76f,1.04f), new(1.15f,.48f,.24f), new(.18f,.37f,.39f));
+            Color zenith = Palette(new(.002f,.006f,.034f), new(.032f,.205f,.67f), new(.094f,.11f,.32f), new(.018f,.05f,.10f));
             var weather=OceanRenderer.Active ? OceanRenderer.Active.Climate : default;
             float overcast=weather.snowCloud;
             horizon=Color.Lerp(horizon,Palette(new(.043f,.065f,.106f),new(.59f,.69f,.76f),
@@ -254,9 +273,9 @@ namespace BelowTheSurface.Ocean
             Shader.SetGlobalFloat(SnowCloud,overcast);
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientIntensity = ambientIntensity;
-            RenderSettings.ambientSkyColor = Palette(new(.22f,.32f,.54f), new(.64f,.81f,1), new(.72f,.57f,.70f), new(.48f,.69f,.74f));
-            RenderSettings.ambientEquatorColor = Palette(new(.13f,.21f,.34f), new(.49f,.56f,.62f), new(.62f,.38f,.30f), new(.24f,.42f,.45f));
-            RenderSettings.ambientGroundColor = Palette(new(.065f,.108f,.18f), new(.17f,.34f,.38f), new(.26f,.16f,.23f), new(.10f,.22f,.26f));
+            RenderSettings.ambientSkyColor = Palette(new(.22f,.32f,.54f), new(.59f,.75f,.96f), new(.72f,.57f,.70f), new(.48f,.69f,.74f));
+            RenderSettings.ambientEquatorColor = Palette(new(.13f,.21f,.34f), new(.43f,.51f,.59f), new(.62f,.38f,.30f), new(.24f,.42f,.45f));
+            RenderSettings.ambientGroundColor = Palette(new(.065f,.108f,.18f), new(.25f,.33f,.36f), new(.26f,.16f,.23f), new(.10f,.22f,.26f));
             sun.color = Color.Lerp(Color.Lerp(new Color(.46f,.68f,1), initialSunColor, day),
                 new Color(1,.57f,.29f), dusk);
             sun.color = Color.Lerp(sun.color, Color.Lerp(Color.white,(OceanRenderer.Active?OceanRenderer.Active.FrontColor:Color.white),.28f), gale);
@@ -343,7 +362,7 @@ namespace BelowTheSurface.Ocean
         }
 
         private float biomeParticles = 1;
-        private void UpdateDive(float seconds, float depth, float brightness, float altitude, int quality)
+        private void UpdateDive(float seconds, float depth, float brightness, float altitude, int quality,float opening=0)
         {
             if (!wasUnderwater) PrepareDive();
             Vector3 direction = -sun.transform.forward;
@@ -351,7 +370,7 @@ namespace BelowTheSurface.Ocean
             direction.x *= .75f;
             direction.z *= .75f;
             direction.y = Mathf.Sqrt(1 - direction.x*direction.x - direction.z*direction.z);
-            float amount = shaftStrength * Mathf.Exp(-depth * .046f) * Mathf.InverseLerp(68, 32, depth) * brightness *
+            float amount = shaftStrength * Mathf.Max(Mathf.Exp(-depth*.046f)*Mathf.InverseLerp(68,32,depth),.68f*opening) * brightness *
                 Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.04f,.27f, altitude)) *
                 Mathf.InverseLerp(.06f, 1.3f, depth);
             Shader.SetGlobalVector(DiveSun, new Vector4(direction.x, direction.y, direction.z, amount));
@@ -603,9 +622,9 @@ namespace BelowTheSurface.Ocean
                 {
                     opticalGrade.weight = vision > 0 ? 1 : 0;
                     grain.active = vignette.active = vision>0;
-                    vignette.intensity.Override(green?.43f:.34f);
-                    opticalColor.colorFilter.Override(green ? new Color(.29f,1,.42f) : Color.white);
-                    opticalColor.saturation.Override(green ? -42 : 0);
+                    vignette.intensity.Override(green?.19f:.11f);
+                    opticalColor.colorFilter.Override(green ? new Color(.57f,1,.66f) : Color.white);
+                    opticalColor.saturation.Override(green ? -28 : 0);
                     opticalColor.postExposure.Override(green ? .36f : .22f);
                 }
                 bloom.threshold.Override(underwater ? 1.5f : .94f);

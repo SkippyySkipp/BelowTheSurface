@@ -93,14 +93,10 @@ namespace BelowTheSurface.Multiplayer
                 chapterIndex>0 && (!RouteOpen || d.Profile.Learning && input.slot!=ReadyFilm))return;
             if(input.slot==FragmentRadio)
             {
-                if(!OnSafeDeck(d) || chapterIndex==0 || d.Profile.Suit.tier>=scene.tier)return;
-                Fragment log=null;
-                foreach(var f in screenplay.fragments)
-                    if(f.tier>journal.lastFragment && f.tier<=d.Profile.Suit.tier && f.tier>screenplay.scenes[chapterIndex-1].tier)log=f;
+                if(!OnSafeDeck(d))return;
+                var log=journal.NextRecording(screenplay,chapterIndex,d.Profile.Suit.tier);
                 if(log==null)return;
                 journal.lastFragment=log.tier;
-                journal.recordings??=new();
-                if(!journal.recordings.Contains(log.tier))journal.recordings.Add(log.tier);
                 SaveSignal();
                 ReceiveRadio($"MER_log_T{log.tier:00}","Dad  /  "+log.text,8);
                 return;
@@ -266,7 +262,7 @@ namespace BelowTheSurface.Multiplayer
             }
             else if(journal.tuned==scene.id && before.tuned!=scene.id)
                 ReceiveRadio("MER_radio_"+scene.id,"Dad  /  "+scene.transmission,9.6f);
-            else if(journal.lastFragment>before.lastFragment)
+            else if(journal.lastFragment!=before.lastFragment)
                 foreach(var f in screenplay.fragments)if(f.tier==journal.lastFragment)ReceiveRadio($"MER_log_T{f.tier:00}","Dad  /  "+f.text,8);
         }
     }

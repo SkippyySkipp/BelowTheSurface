@@ -7,7 +7,10 @@ namespace BelowTheSurface.Ocean
     // The tide works on velocity, including when the rudder is centred.
     internal struct ReturnCurrent
     {
-        internal const float ChartExtent=100000, Start=ChartExtent-200, Warning=Start-48;
+        // Save compatibility and the playable boundary are separate. Old
+        // voyages outside the run-out can still load and sail home.
+        internal const int Sectors=26;
+        internal const float ChartExtent=100000, Start=Sectors*OffshoreBank.Span, Warning=Start-130;
         const float Width=78;
         float cross,along;
         bool returning,westEast,northSouth;

@@ -48,10 +48,10 @@ namespace BelowTheSurface.Inventory
                 return scooter=item;
             }
         }
-        internal int KitTier => itemId switch
-        {
-            "field_basic"=>0,"field_improved"=>1,"field_advanced"=>2,"field_elite"=>3,_=>-1
-        };
+        internal static int KitIndex(string id) => System.Array.IndexOf(kitIds,id);
+        internal int KitTier => KitIndex(itemId);
+        // Field kit stacks mirror the pouch. The separate starter first-aid kit is loose cargo.
+        internal bool CanLeavePack => !Permanent && KitTier<0;
         internal bool IsMedical => useEffect==ItemUseEffect.RestoreHealth;
         static readonly ItemDefinition[] pouchItems=new ItemDefinition[4];
         static readonly string[] kitIds={"field_basic","field_improved","field_advanced","field_elite"};

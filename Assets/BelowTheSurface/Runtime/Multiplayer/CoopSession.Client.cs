@@ -83,7 +83,7 @@ namespace BelowTheSurface.Multiplayer
             adminKeyDown = held;
             bool escape = keyboard?.escapeKey.wasPressedThisFrame == true;
             PilotKeysAtSea(keyboard);
-            if (HarborKeys(keyboard,escape)) { }
+            if (SoundingKeys(keyboard,escape) || HarborKeys(keyboard,escape)) { }
             else if (devOpen && (shortcut || escape || local.Health.IsDead)) ClosePanel();
             else if (shortcut && (panel || !local.Motor.MenuOpen && !local.Motor.HelmInput)) OpenAdmin();
             else if (escape)
@@ -600,14 +600,16 @@ namespace BelowTheSurface.Multiplayer
             sampleUpdates++;
             if (frames.Count == 12) frames.RemoveAt(0);
             frames.Add(state);
+            bool crewChanged = world?.divers?.Length != state.divers.Length;
             world = state;
-            if (boat.Divers != state.divers.Length) PopulationChanged(state.divers.Length);
+            if (crewChanged) PopulationChanged(state.divers.Length);
             ApplyVessel(primary,state);
             for(int n=1;n<=state.LastBoat;n++)ApplyVessel(CrewFor(n),state.Vessel(n));
             for(int i=0;i<=state.LastBoat;i++)
             {
                 var vessel=state.Vessel(i);
-                FitPassengers(CrewFor(i),(vessel.winchFlags&128)!=0?Mathf.Max(3,state.divers.Length):Race?1:Mathf.Min(2,state.divers.Length));
+                // Only the physical fit comes from the expanded-skiff flag.
+                FitPassengers(CrewFor(i),(vessel.winchFlags&128)!=0?3:1);
             }
             local.Motor.HelmBoat=myId>0 && boat.Driver==myId?boat:null;
             local.Motor.CabinSeat = myId;
@@ -999,6 +1001,8 @@ namespace BelowTheSurface.Multiplayer
         {
             if (server || !enabled) return;
             if(stage!=null){ShowSignal();return;}
+            if(SoundingsChartOpen)return;
+            DrawSoundingRoute();
             if (panel || piloting || local == null || local.Health.IsDead || local.Motor.HelmInput) return;
 
             if(ledgerOpen)return;
@@ -1020,7 +1024,7 @@ namespace BelowTheSurface.Multiplayer
             }
             InteractionText.Draw(new Rect(16, Screen.height - 42, 330, 26),
                 local.Profile.GodMode ? "God Mode ON    F3" :
-                lastFailure != null ? "Esc   Co-op disconnected" : "Esc   Menu", true);
+                lastFailure != null ? "Esc   Co-op disconnected" : "Esc   Menu"+ChartShortcut, true);
         }
 
         private void BindPause(VisualElement root)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BelowTheSurface.Player;
 using UnityEngine;
 
@@ -6,13 +7,13 @@ namespace BelowTheSurface.Inventory
 {
     public sealed partial class FishingProfile
     {
-        // The host owns the finite stock and the guest owns what they took.
-        // A durable receipt precedes the two profile writes. Replaying it
-        // replaces whole snapshots, never a second debit or a second award.
+        // A durable receipt precedes both writes. The two records can be the
+        // captain and buyer profiles, or one diver's profile and backpack.
+        // Replay replaces whole snapshots, never a second debit or award.
         [Serializable] internal sealed class HarborReceipt
         {
             public string host,guest,priorHost,priorGuest,nextHost,nextGuest;
-            public bool hadHost,hadGuest;
+            public bool hadHost,hadGuest,backpack;
             internal static string Key(string prefix)=>prefix+".harbor.pending";
             internal static HarborReceipt Capture(string ownerKey,string buyerKey,string owner,string buyer)
             {
@@ -48,7 +49,26 @@ namespace BelowTheSurface.Inventory
             {
                 bool local=prefix==DiveDisplay.SlotKey(DiveDisplay.SaveSlot) &&
                     host==DiveDisplay.SlotRoot(DiveDisplay.SaveSlot)+".profile.solo";
+                if(backpack)
+                {
+                    string bag=prefix+".inventory";
+                    if(local)return guest==bag;
+                    string start=prefix+".profile.coop.";
+                    if(!ProfileKey(prefix,host) || !host.StartsWith(start,StringComparison.Ordinal))return false;
+                    string id=host.Substring(start.Length);
+                    if(Guid.TryParseExact(id,"N",out var guid))return guid!=Guid.Empty && guest==bag+"."+id;
+                    if(!id.StartsWith("steam.",StringComparison.Ordinal) ||
+                        !ulong.TryParse(id.Substring(6),out var user) || user==0)return false;
+                    bool captain=id=="steam."+PlayerPrefs.GetString(prefix+".profile.owner","");
+                    return guest==bag+"."+(captain?"steam.host":id);
+                }
                 return host!=guest && (local || ProfileKey(prefix,host)) && ProfileKey(prefix,guest);
+            }
+            bool ValidSnapshots(string prefix)
+            {
+                if(!backpack)return Profile(prefix,nextHost) && Profile(prefix,nextGuest);
+                var profile=ReadProfile(nextHost);
+                return profile?.cargo?.contents!=null && profile.guideWorld==prefix && SavedInventory(nextGuest)!=null;
             }
             static void Restore(string key,bool had,string prior)
             {
@@ -119,7 +139,7 @@ namespace BelowTheSurface.Inventory
                 try
                 {
                     var t=JsonUtility.FromJson<HarborReceipt>(raw);
-                    if(t!=null && t.BelongsTo(prefix) && Profile(prefix,t.nextHost) && Profile(prefix,t.nextGuest) &&
+                    if(t!=null && t.BelongsTo(prefix) && t.ValidSnapshots(prefix) &&
                         Matches(t.host,t.hadHost,t.priorHost,t.nextHost) && Matches(t.guest,t.hadGuest,t.priorGuest,t.nextGuest))
                         return t.Apply(key,PlayerPrefs.SetString);
                 }
@@ -134,6 +154,58 @@ namespace BelowTheSurface.Inventory
                 }
                 catch(PlayerPrefsException) { }
                 return false;
+            }
+        }
+
+        // During a transfer the normal inventory listener captures the exact
+        // backpack that would have been saved, without touching PlayerPrefs.
+        internal Action<string,string> StageCargoPack { get; private set; }
+        bool TransferCargo(int index,bool deposit)
+        {
+            if(OnlineCargo!=null || StagingExhibit || writingSale || StageCargoPack!=null || health.IsDead)return false;
+            var hold=Cargo;
+            int revision=hold.revision,selected=inventory.SelectedIndex;
+            var contents=new List<Boats.BoatPrefab.Cargo>(hold.contents);
+            var slots=new InventorySlot[inventory.Slots.Count];
+            for(int i=0;i<slots.Length;i++)
+            {
+                var slot=inventory.Slots[i];
+                slots[i]=new InventorySlot(slot.Item,slot.Quantity,slot.Catches);
+            }
+            string packKey=null,packJson=null;
+            bool rollback=true;
+            StageCargoPack=(key,json)=>(packKey,packJson)=(key,json);
+            try
+            {
+                if(!Boat.Transfer(hold,inventory,index,deposit))
+                {
+                    rollback=false;
+                    return false;
+                }
+                hold.revision++;
+                if(saveKey!=null)
+                {
+                    if(packKey==null || data.guideWorld!=DiveDisplay.SlotKey(DiveDisplay.SaveSlot))return false;
+                    var receipt=HarborReceipt.Capture(saveKey,packKey,JsonUtility.ToJson(data),packJson);
+                    receipt.backpack=true;
+                    if(!receipt.Commit(data.guideWorld))return false;
+                }
+                rollback=false;
+                return true;
+            }
+            catch(PlayerPrefsException){return false;}
+            finally
+            {
+                try
+                {
+                    if(rollback)
+                    {
+                        hold.contents=contents;
+                        hold.revision=revision;
+                        inventory.ApplyNetworkSlots(slots,selected);
+                    }
+                }
+                finally{StageCargoPack=null;}
             }
         }
 

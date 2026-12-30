@@ -20,6 +20,7 @@ Shader "BelowTheSurface/Tidal Garden"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "../../Shaders/WaterColumn.hlsl"
             #include "../../Shaders/Echo.hlsl"
+            #include "../../Shaders/SoundingLight.hlsl"
             TEXTURE2D(_Footprint);
             SAMPLER(sampler_Footprint);
             TEXTURE2D(_Timber);
@@ -354,6 +355,21 @@ Shader "BelowTheSurface/Tidal Garden"
                     float seam = sin(p.y*2.7 + .9*mottling + 2*wash.g);
                     half3 rock = (.58*shale + .28*i.tint.rgb) * (.93 + .18*seam + .25*wash.g);
                     shale = lerp(rock,shale,ground);
+                    // Bedform crests on the sandy side of the tideline. The
+                    // derivative filter fades fine grooves before they shimmer.
+                    float crossSea=dot(p.xz,float2(.43,.902));
+                    float longSea=dot(p.xz,float2(.902,-.43));
+                    float dune=14.6*crossSea+1.45*sin(longSea*1.46+.7*sin(crossSea))+
+                               .43*sin(longSea*3.3+crossSea*1.4)+1.8*wash.g;
+                    float coastal=shelf*(1-smoothstep(14,44,-p.y));
+                    float rippled=coastal*(1-smoothstep(.65,2.65,fwidth(dune)));
+                    float crest=sin(dune)+.28*sin(2*dune-.45);
+                    sand=lerp(sand,half3(.86,.649,.374)*(.95+.15*deposit+.08*mottling),coastal*.70);
+                    sand*=1+(.165*crest+.037*sin(dune*2.9))*rippled;
+                    float lace=sin(.39*dune+t*.62+1.7*sin(.91*longSea+t*.6))+.61*sin(4.19*longSea+.31*dune-t*.45);
+                    float filament=exp2(-23*lace*lace);
+                    sand*=lerp(1,half3(.86,.757,.67)*(.81+.43*filament+.17*sin(.64*dune)),rippled);
+                    n=normalize(n-float3(.43,0,.902)*rippled*.16*(cos(dune)+.56*cos(2*dune-.45)));
                     albedo = lerp(shale,sand,shelf);
                     albedo *= 1+.83*stroke+.52*grit+.18*lip-.21*carve;
                     float fleck = smoothstep(.12,.37,grit) + smoothstep(.18,.42,stroke)*.62;
@@ -545,7 +561,24 @@ Shader "BelowTheSurface/Tidal Garden"
                 half3 scatter = (.18+2.55*sqrt(max(albedo,0)))*(.56+.68*form+.56*relief);
                 half3 poolColor = lerp(_Spill.rgb, _Spill.rgb*scatter + .23*albedo,deep);
                 lit += bed.g * (1-.65*bed.r) * poolColor*(.91+.09*sin(t+p.z));
-                if (_Magma > 0 && ground > 0)
+                // Keep the pressure tier independent of the charted habitat.
+                // The cool jelly basin and the warmer vent bed cross old bands.
+                float hot=ground*_Magma;
+                if(_BTS_DiveMark.w>.5)
+                {
+                    float2 delta=p.xz-_BTS_DiveMark.xz;
+                    float proximity=1-smoothstep(23,48,length(delta));
+                    float fault=smoothstep(1.85,3.36,abs(delta.x+sin(.78*delta.y)));
+                    hot=lerp(hot,abs(_BTS_DiveMark.w-6)<.5?.69*fault:0,proximity);
+                    if(_BTS_DiveMark.w>6.5)
+                    {
+                        float silt=.043+.012*mottling+.081*albedo.b+.017*relief;
+                        lit=lerp(lit,half3(.34,.66,.87)*silt,ground*.88*proximity);
+                    }
+                    if(abs(_BTS_DiveMark.w-5)<.5)
+                        lit=lerp(lit,(.034+.27*albedo.b+.011*mottling)*half3(.29,.62,.84),.81*proximity);
+                }
+                if (hot > 0)
                 {
                     // Darkening crust forms over a hotter, drifting current below the cracks.
                     float2 warp = float2(sin(q.y*1.19+mottling), cos(q.x*1.51+q.y*.79));
@@ -554,7 +587,7 @@ Shader "BelowTheSurface/Tidal Garden"
                     float heat = saturate(.64 + .21*sin(q.y*2-t*1.28) + .24*mottling + .09*ripple);
                     float fissure = 1-smoothstep(.006,.018+heat*.111,vein);
                     lit *= .59+.32*vein;
-                    lit += ground * _Magma * heat * (.83+.36*relief+.22*form) * (half3(.39,.023,.004)*exp2(-vein*4) +
+                    lit += hot * heat * (.83+.36*relief+.22*form) * (half3(.39,.023,.004)*exp2(-vein*4) +
                         fissure*half3(2.1,.22+.23*heat,.012));
                 }
                 float visibility = exp2(-pow(dist*max(.019,unity_FogParams.x*lerp(.78,1,deep)),2));
@@ -567,6 +600,7 @@ Shader "BelowTheSurface/Tidal Garden"
                 half3 fog = lerp(half3(.015,.18,.23),background,_BTS_Underwater);
                 half bloom=_BTS_Eddy.z*saturate((1-distance(p,_BTS_Tide.xyz)*_BTS_Tide.w)*4);
                 lit+=half3(.04,.52,.43)*bloom*(.12+.44*saturate(_Sway+_Colony))*(.85+.15*sin(t*1.7+q.x)*cos(q.y*3));
+                if(_BTS_DiveMark.w>.5)lit+=LandingLight(p,n)*(.13+.79*albedo)*max(.12,.59+.33*relief+.16*mottling);
                 return half4(lerp(fog,lit,visibility)+ShelfEcho(p,n,eye),1);
             }
             ENDHLSL

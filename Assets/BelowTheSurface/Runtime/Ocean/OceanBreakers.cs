@@ -132,6 +132,7 @@ namespace BelowTheSurface.Ocean
                 float d2 = (rest - new Vector2(eye.x, eye.z)).sqrMagnitude;
                 if (d2 > radius * radius || d2 < 3) continue;
                 int band = d2 < 13 * 13 ? 0 : d2 < 26 * 26 ? 1 : 2;
+                if(ocean.WaveExposure(rest)<.68f)continue;
                 Crest peak = Evaluate(waves, rest);
                 if (peak.compression < .32f || peak.compression <= best[band].compression ||
                     peak.position.y < settings.crestFoamThreshold || peak.heading.sqrMagnitude < .01f) continue;

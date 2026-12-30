@@ -7,6 +7,7 @@ namespace BelowTheSurface.Multiplayer
     public sealed partial class CoopSession
     {
         KestrelView derrickView;
+        RigChannel rigChannel;
         float soundingAt;
         bool SurfaceConflict(Vector3 point,float clearance)
         {
@@ -42,6 +43,13 @@ namespace BelowTheSurface.Multiplayer
             bool full=site.derrick!=default && range<=(derrickView!=null && derrickView.at==site.derrick?100*100:88*88);
             Horizon(ref distantRig,"HorizonRig",site.derrick,
                 site.derrick!=default && !full && range<=(distantRig?238*238:231*231));
+            bool coastal=full || distantRig;
+            if(rigChannel && (!coastal || rigChannel.transform.position!=site.derrick-Vector3.up*6))
+            {
+                RemoveWatchPart(rigChannel.transform);
+                rigChannel=null;
+            }
+            if(coastal && !rigChannel)rigChannel=RigChannel.Spawn(transform,site.derrick,server);
             if(derrickView!=null && (!full || site.derrick!=derrickView.at))
             {
                 derrickView.Remove();

@@ -358,16 +358,18 @@ namespace BelowTheSurface.Player
                 opacity = 0;
             }
             // The buoys are physical landmarks, independent of the tutorial overlay.
-            if ((active || piloting) && p && !p.AtHarbor && p.Boat && sea && sea.HasFloor)
+            if (p && p.Boat && sea && sea.HasFloor)
             {
                 if(!camera) camera=Camera.main;
                 if(camera)
                 {
                     buoys??=new PassageBuoys();
-                    buoys.Warnings(camera,p.Boat,sea);
-                    if(p.NeedsDiveSite)
-                        buoys.FirstStop(camera,p.Boat);
-                    else buoys.Chart(camera,p.Boat,sea,p.Destination);
+                    buoys.FirstStop(camera,p.Boat);
+                    if(!p.AtHarbor && (active || piloting))
+                    {
+                        buoys.Warnings(camera,p.Boat,sea);
+                        if(!p.Boat.Manual && !p.NeedsDiveSite)buoys.Chart(camera,p.Boat,sea,p.Destination);
+                    }
                 }
             }
             if (!visible) { hold = opacity = 0; return; }

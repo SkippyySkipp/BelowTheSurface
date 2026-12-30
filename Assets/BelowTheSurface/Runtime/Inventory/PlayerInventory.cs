@@ -71,7 +71,8 @@ namespace BelowTheSurface.Inventory
         internal bool Reinforced { get; set; }
         internal int WithStoryBonus(int count) => Reinforced ? count+(count+9)/10 : count;
         internal int StandardCapacity => startingFishCapacity+BackpackBonus;
-        public int FishCapacity => WithStoryBonus(StandardCapacity);
+        internal int FishCapacityAt(int bonus) => WithStoryBonus(startingFishCapacity+bonus);
+        public int FishCapacity => FishCapacityAt(BackpackBonus);
         internal const int FoodLimit = 3;
         internal int FoodCapacity { get; set; } = FoodLimit;
         internal int FoodCount
@@ -352,15 +353,19 @@ namespace BelowTheSurface.Inventory
                 }
         }
 
-        internal InventorySlot[] TakeCarriedItems()
+        internal InventorySlot[] TakeCarriedItems(int limit=int.MaxValue)
         {
-            var carried = slots.FindAll(slot => !slot.IsEmpty && !slot.Item.Permanent && slot.Item.KitTier<0).ToArray();
-            for (int i = 0; i < slots.Count; i++)
-                if (!slots[i].IsEmpty && !slots[i].Item.Permanent && slots[i].Item.KitTier<0)
-                    slots[i] = new InventorySlot(null, 0, Array.Empty<FishCatch>());
+            var carried = new List<InventorySlot>();
+            for (int i = 0; i < slots.Count && carried.Count < limit; i++)
+            {
+                var slot = slots[i];
+                if (slot.IsEmpty || !slot.Item.CanLeavePack) continue;
+                carried.Add(slot);
+                slots[i] = new InventorySlot(null, 0, Array.Empty<FishCatch>());
+            }
             SelectedIndex = -1;
             Changed?.Invoke();
-            return carried;
+            return carried.ToArray();
         }
 
         // The hotbar and the inventory list share one selection, including empty slots.
@@ -420,12 +425,13 @@ namespace BelowTheSurface.Inventory
             Changed?.Invoke();
         }
 
-        internal void RemoveOne(InventorySlot slot)
+        internal bool RemoveOne(InventorySlot slot)
         {
-            if (slot.IsEmpty || slot.Item.Permanent || slot.Item.KitTier>=0) return;
+            if (slot.IsEmpty || !slot.Item.CanLeavePack) return false;
             slot.Remove(1);
             if (slot == SelectedSlot && slot.IsEmpty) SelectedIndex = -1;
             Changed?.Invoke();
+            return true;
         }
 
         internal void MoveToCollection(IEnumerable<(InventorySlot pack,int index)> catches)

@@ -99,7 +99,7 @@ namespace BelowTheSurface.Inventory
 
         // The guest sees the same step the host is validating, including when
         // swimming far enough for another ping changes no progress counter.
-        internal bool NextStep => OnlineCargo != null ? remoteStep : Contract switch
+        internal bool NextStep => OnlineCargo != null ? remoteStep : RunReady ? resumeDive : Contract switch
         {
             1 => haveOrigin,
             5 when RunBand == 0 => mustSurface,
@@ -143,9 +143,17 @@ namespace BelowTheSurface.Inventory
 
         void FieldProgress(int progress)
         {
+            int previous=RunCount;
             RunCount = Mathf.Clamp(progress,0,RunGoal);
             Run = RunCount == RunGoal ? ReefRun.Pair : RunCount > 0 ? ReefRun.One : ReefRun.Open;
+            if(saveKey==null || RunCount==previous)return;
+            data.dive=RunCount>0?Progress():default;
+            orderDirty=true;
+            if(RunReady || RunCount==0 || Time.unscaledTime>=nextOrderSave)FlushOrder();
         }
+
+        bool HoldingDepth(float depth)=>depth>=TargetDepth && (Contract==3 ? depth<=TargetDepth+2 :
+            motor.MovementAmount<.08f && motor.Velocity.sqrMagnitude<.32f);
 
         // Called only by the successful harvest / survey paths, never by a prompt.
         void FieldFind(int order, float depth)
@@ -178,12 +186,11 @@ namespace BelowTheSurface.Inventory
                     if (!haveOrigin) { fieldOrigin = transform.position; haveOrigin = true; }
                     Vector3 delta = transform.position - fieldOrigin;
                     delta.y = 0;
-                    FieldProgress(Mathf.Max(RunCount,Mathf.FloorToInt(delta.magnitude)));
+                    FieldProgress(Mathf.Max(RunCount,priorSwim+Mathf.FloorToInt(delta.magnitude)));
                     break;
                 case 3:
                 case 7:
-                    bool valid = deep && (Contract == 3 ? depth <= TargetDepth + 2 :
-                        motor.MovementAmount < .08f && motor.Velocity.sqrMagnitude < .32f);
+                    bool valid = diving && HoldingDepth(depth);
                     heldSeconds = valid ? heldSeconds + Mathf.Min(.25f,seconds) : 0;
                     FieldProgress(Mathf.FloorToInt(heldSeconds));
                     break;

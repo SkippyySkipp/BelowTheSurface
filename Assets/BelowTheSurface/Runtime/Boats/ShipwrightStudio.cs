@@ -9,14 +9,15 @@ namespace BelowTheSurface.Boats
         {
             mesh=null;materials=null;fittings=null;
             if(HeadlessHull || tier<1 || tier>HullCount+5 || !PrepareHull())return false;
-            if(tier==1)
+            if(tier<=2)
             {
-                mesh=hullParts[0].original;materials=hullParts[0].materials;
+                var skiff=hullParts[0];
+                mesh=tier==1?skiff.original:skiff.upgrade;
+                materials=tier==1?skiff.materials:skiff.crown;
                 return mesh && materials.Length>0;
             }
             MeshFilter part;
-            if(tier==2)part=hullParts[0].upgrade;
-            else if(tier>HullCount)
+            if(tier>HullCount)
             {
                 var item=Resources.Load<GameObject>("Haven/"+Inventory.HarborLog.fleetNames[tier-HullCount-1]);
                 if(!item)return false;
@@ -31,8 +32,9 @@ namespace BelowTheSurface.Boats
             }
             if(!part || !part.sharedMesh)return false;
             mesh=part.sharedMesh;
-            materials=part.GetComponent<MeshRenderer>().sharedMaterials;
-            return materials.Length>0;
+            var renderer=part.GetComponent<MeshRenderer>();
+            materials=tier>HullCount?renderer.sharedMaterials:HullSkin(renderer,tier);
+            return materials is {Length:>0};
         }
     }
 

@@ -34,21 +34,20 @@ namespace BelowTheSurface.Multiplayer
         private Callback<LobbyInvite_t> invited;
         private Callback<LobbyChatUpdate_t> memberChanged;
         private Callback<SteamNetConnectionStatusChangedCallback_t> connectionChanged;
-        private CallResult<LobbyCreated_t> createResult;
-        private CallResult<LobbyEnter_t> enterResult;
-        private CSteamID lobby, owner, invite;
+        private IDisposable pending, expired;
+        private CSteamID lobby, owner, invite, joining;
         private HSteamListenSocket listener;
         private SteamDiveChannel client;
         private string oldAppId, oldGameId;
-        private bool initialized, environmentSet, pending, expired;
+        private bool initialized, environmentSet;
         private bool? previousBackgroundSetting;
         private float deadline;
         private int nextPeer = 2;
 
         internal static SteamDiveLobby Active { get; private set; }
         internal string Status { get; private set; }
-        internal bool Busy => pending || HasLobby;
-        internal bool Entering => pending && !expired;
+        internal bool Busy => Entering || HasLobby;
+        internal bool Entering => pending != null;
         internal string Account => SteamUser.GetSteamID().m_SteamID.ToString();
         internal bool Ready => initialized && SteamUser.BLoggedOn();
         internal bool HasInvite => invite.IsLobby();
@@ -116,8 +115,6 @@ namespace BelowTheSurface.Multiplayer
             });
             memberChanged = Callback<LobbyChatUpdate_t>.Create(_ => CheckMembership());
             connectionChanged = Callback<SteamNetConnectionStatusChangedCallback_t>.Create(OnConnection);
-            createResult = CallResult<LobbyCreated_t>.Create(OnCreated);
-            enterResult = CallResult<LobbyEnter_t>.Create(OnEntered);
             SteamNetworkingUtils.InitRelayNetworkAccess();
             SteamApps.GetLaunchCommandLine(out string commandLine, 1024);
             var launch = Regex.Match(commandLine + " " + Environment.CommandLine, @"(?:^|\s)\+connect_lobby\s+(\d{17,20})(?:\s|$)");
@@ -150,10 +147,19 @@ namespace BelowTheSurface.Multiplayer
         {
             var prefix = DiveDisplay.SlotKey(slot);
             var owner = PlayerPrefs.GetString(prefix+".profile.owner","");
-            if (owner.Length>0)
-                return owner==account ? null : "This world belongs to another Steam account. Sign in as the original host.";
-            if (PlayerPrefs.HasKey(prefix+".profile.steam.host") || PlayerPrefs.HasKey(prefix+".inventory.steam.host"))
-                return "Unassigned legacy host. Back up and link this save with the expedition recovery tool before hosting.";
+            if(string.IsNullOrWhiteSpace(account) || account=="0")return "Sign in to Steam to host this world.";
+            string profile=prefix+".profile.coop.steam."+account;
+            if(owner.Length==0)
+                return DiveDisplay.HasWorld(slot) || PlayerPrefs.HasKey(profile) ?
+                    "Unassigned host. Back up and link this save with the expedition recovery tool before hosting." : null;
+            if(owner!=account)return "This world belongs to another Steam account. Sign in as the original host.";
+            string bag=prefix+".inventory.steam.host";
+            if(!PlayerPrefs.HasKey(profile) || !PlayerPrefs.HasKey(bag) ||
+                !Inventory.FishingProfile.ReadableProfile(profile) || !Inventory.FishingProfile.ReadableInventory(bag) ||
+                !ExpeditionArchive.ReadableHold(prefix+".inventory.cargo") ||
+                !ExpeditionArchive.ReadableHold(prefix+".inventory.second.cargo") ||
+                PlayerPrefs.HasKey(prefix+".worldId") && !Guid.TryParseExact(PlayerPrefs.GetString(prefix+".worldId"),"N",out _))
+                return Inventory.FishingProfile.DamagedSave;
             return null;
         }
 
@@ -180,8 +186,8 @@ namespace BelowTheSurface.Multiplayer
                 requestedBay=(DiveDisplay.SlotKey(SelectedSlot),Account,postcard,coast);
             }
             SteamAPICall_t call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypePrivate, Limit);
-            if (!Begin(call, "Creating private Steam lobby…")) return;
-            createResult.Set(call);
+            Begin<LobbyCreated_t>(call, "Creating private Steam lobby…", OnCreated,
+                result => result.m_eResult == EResult.k_EResultOK ? result.m_ulSteamIDLobby : 0);
         }
 
         internal void JoinInvitation()
@@ -198,27 +204,46 @@ namespace BelowTheSurface.Multiplayer
             if (AdmissionPending) { invite=target; return; }
             invite = CSteamID.Nil;
             SteamAPICall_t call = SteamMatchmaking.JoinLobby(target);
-            if (!Begin(call, "Joining Steam lobby…")) return;
-            enterResult.Set(call);
+            Begin<LobbyEnter_t>(call, "Joining Steam lobby…", OnEntered,
+                result => result.m_EChatRoomEnterResponse == (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess
+                    ? result.m_ulSteamIDLobby : 0, target);
         }
 
-        private bool Begin(SteamAPICall_t call, string status)
+        private void Begin<T>(SteamAPICall_t call, string status, CallResult<T>.APIDispatchDelegate accept,
+            Func<T,ulong> successfulLobby, CSteamID target=default)
         {
             if (call == SteamAPICall_t.Invalid)
             {
+                requestedBay=null;
+                if (target.IsLobby()) invite=target;
                 Status = "Steam is offline or the lobby request could not start.";
-                return false;
+                return;
             }
-            pending = true;
-            expired = false;
+            var request=CallResult<T>.Create();
+            pending=request;
+            joining=target;
             deadline = Time.unscaledTime + 25;
             Status = status;
-            return true;
+            request.Set(call, (result,failed) =>
+            {
+                request.Dispose();
+                // A late callback owns only its old lobby. It must not clear
+                // a retry, enter the ocean or consume the new host's postcard.
+                if (pending != request)
+                {
+                    if (expired == request) expired=null;
+                    var stale = failed ? CSteamID.Nil : new CSteamID(successfulLobby(result));
+                    if (stale.IsLobby() && stale!=lobby && stale!=joining) SteamMatchmaking.LeaveLobby(stale);
+                    return;
+                }
+                pending=null;
+                joining=CSteamID.Nil;
+                accept(result,failed);
+            });
         }
 
         private void OnCreated(LobbyCreated_t result, bool ioFailure)
         {
-            pending = false;
             var bay=requestedBay;
             requestedBay=null;
             if (ioFailure || result.m_eResult != EResult.k_EResultOK)
@@ -227,7 +252,14 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             lobby = new CSteamID(result.m_ulSteamIDLobby);
-            if (expired || !InMenu || AdmissionPending) { End(); return; }
+            if (!InMenu || AdmissionPending) { End(); return; }
+            // The active account can change while lobby creation is pending.
+            if(HostConflict(SelectedSlot,Ready?Account:null) is string conflict)
+            {
+                End();
+                Status=conflict;
+                return;
+            }
             if (!SteamMatchmaking.SetLobbyJoinable(lobby, false) ||
                 !SteamMatchmaking.SetLobbyData(lobby, GameKey, GameMarker) ||
                 !SteamMatchmaking.SetLobbyData(lobby, "bts_mode",Mode.ToString()) ||
@@ -261,7 +293,6 @@ namespace BelowTheSurface.Multiplayer
 
         private void OnEntered(LobbyEnter_t result, bool ioFailure)
         {
-            pending = false;
             if (ioFailure || result.m_EChatRoomEnterResponse != (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
             {
                 Status = result.m_EChatRoomEnterResponse == (uint)EChatRoomEnterResponse.k_EChatRoomEnterResponseFull
@@ -269,7 +300,7 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             lobby = new CSteamID(result.m_ulSteamIDLobby);
-            if (expired || !InMenu || AdmissionPending) { End(); return; }
+            if (!InMenu || AdmissionPending) { End(); return; }
             owner = SteamMatchmaking.GetLobbyOwner(lobby);
             if (SteamMatchmaking.GetLobbyData(lobby, GameKey) != GameMarker)
                 Status = "This invitation is for a different game.";
@@ -391,16 +422,29 @@ namespace BelowTheSurface.Multiplayer
         private void Update()
         {
             if (!initialized) return;
+            CheckDeadline(Time.unscaledTime);
             SteamAPI.RunCallbacks();
-            if (pending && !expired && Time.unscaledTime >= deadline)
-            {
-                expired = true;
-                Status = "Steam did not answer. Restart the game and try again.";
-            }
+        }
+
+        private void CheckDeadline(float now)
+        {
+            if (!Entering || now < deadline) return;
+            // Keep one cleanup callback in case Steam reports a late success.
+            expired?.Dispose();
+            expired=pending;
+            pending=null;
+            requestedBay=null;
+            if (joining.IsLobby()) invite=joining;
+            joining=CSteamID.Nil;
+            Status = "Steam did not answer. Check your connection and try again.";
         }
 
         internal void End()
         {
+            pending?.Dispose();
+            pending=null;
+            joining=CSteamID.Nil;
+            requestedBay=null;
             EndLinks();
             if(Archive) Archive.Flush(true);
             client?.Dispose();
@@ -433,8 +477,7 @@ namespace BelowTheSurface.Multiplayer
         private void OnDestroy()
         {
             End();
-            createResult?.Dispose();
-            enterResult?.Dispose();
+            expired?.Dispose();
             joinRequested?.Dispose();
             invited?.Dispose();
             memberChanged?.Dispose();

@@ -4,12 +4,12 @@ namespace BelowTheSurface.Inventory
 {
     public sealed partial class FishingProfile
     {
-        // Only Open and the paid results persist. The other stages reflect the live pack.
+        // The order stays open until the diver returns. Revalidate catch
+        // eligibility from the restored pack before showing any credit.
         internal enum ReefRun { None, Open, One, Pair, Broad, PaidPair, PaidBroad }
         internal const int PairBonus = 25;
         internal int Contract => Expedition.regularDeck is { Length: 8 } deck && (uint)Expedition.regularIndex < 8
             ? deck[Expedition.regularIndex] : 0;
-        internal int HarnessCapacity => Expedition.harness * 2;
         internal int HarnessPrice => Expedition.harness < 3 ? 6 * (Expedition.harness + 1) : 0;
         internal int RunCount { get; private set; }
         internal int MarksEarned;
@@ -39,7 +39,7 @@ namespace BelowTheSurface.Inventory
             7 => $"Stay still for {RunGoal} seconds at {TargetDepth} m or deeper",
             _ => "Catch two fish" + CatchDepthHint
         };
-        internal string OrderStep => RunReady ? "Go back to your boat" : RunTask;
+        internal string OrderStep => !RunReady ? RunTask : NextStep ? "Dive again before returning to your boat" : "Go back to your boat";
         internal string ReefOffer => $"{RunTitle}  |  {RunProgress}  |  {OrderStep}";
         internal bool TrackingHunt => HuntHints && NeedsRelics;
         internal bool ShowOrders => !Learning && ReefOpen && !TrackingHunt && (!DeckDisplay || Destination == 0);
@@ -117,8 +117,81 @@ namespace BelowTheSurface.Inventory
         internal int ReefTag => !Learning && ReefOpen && OnlineCargo == null && motor && motor.IsSwimming &&
             !motor.RemoteAvatar && !health.IsDead ? reefTag : 0;
 
+        [System.Serializable]
+        struct DiveOrder
+        {
+            public int contract, voyages, band, count;
+            public bool ping;
+            public Vector3 origin;
+            public System.Collections.Generic.List<string> specimens;
+        }
+        readonly System.Collections.Generic.HashSet<string> pendingCatches=new();
+        bool resumeDive,orderDirty;
+        float nextOrderSave;
+        int priorSwim;
+
+        DiveOrder Progress() => new DiveOrder{contract=Contract,voyages=Expedition.voyages,
+            band=RunBand,count=RunCount,ping=Contract==5 && RunBand>0 && haveOrigin,origin=fieldOrigin};
+
+        void ResumeOrder(DiveOrder order)
+        {
+            if(saveKey==null || Learning || data.reefRun!=ReefRun.Open || order.voyages!=Expedition.voyages ||
+                order.contract!=Contract || order.count<=0 || (uint)order.band>6)return;
+            RunBand=order.band;
+            if(order.count>RunGoal){RunBand=0;return;}
+            if(!FieldOrder)
+            {
+                if(order.specimens!=null)pendingCatches.UnionWith(order.specimens);
+                return;
+            }
+            data.dive=order;
+            RunCount=order.count;
+            Run=RunCount==RunGoal?ReefRun.Pair:ReefRun.One;
+            resumeDive=true;
+            // The new spawn point is not part of a swim. Keep the completed
+            // metres, then measure the remaining distance from the next dive.
+            if(Contract==1)priorSwim=RunCount;
+            if(Contract is 3 or 7)heldSeconds=RunCount;
+            if(Contract==5 && order.ping){fieldOrigin=order.origin;haveOrigin=true;}
+        }
+
+        internal void ResumeReefPack(Multiplayer.CoopSlot[] slots)
+        {
+            if(pendingCatches.Count==0)return;
+            foreach(var slot in slots)
+                if(slot.catches!=null)
+                    for(int i=0;i<slot.catches.Length;i++)
+                    {
+                        ref var fish=ref slot.catches[i];
+                        // Each specimen must still be in this diver's pack.
+                        if(!string.IsNullOrEmpty(fish.specimenId) && pendingCatches.Remove(fish.specimenId))
+                            fish.reefTag=reefTag;
+                    }
+            pendingCatches.Clear();
+            resumeDive=true;
+        }
+
+        internal void FlushOrder()
+        {
+            if(!orderDirty)return;
+            Save();
+            nextOrderSave=Time.unscaledTime+1;
+            orderDirty=false;
+        }
+
+        void LoseReefPack()
+        {
+            bool hadProgress=data.dive.count>0;
+            ResetReefPack();
+            if(hadProgress)Save();
+        }
+
         void ResetReefPack()
         {
+            data.dive=default;
+            pendingCatches.Clear();
+            resumeDive=orderDirty=false;
+            nextOrderSave=priorSwim=0;
             reefTag = ++nextTag;
             ResetFieldWork();
             RunCount = 0;
@@ -137,17 +210,25 @@ namespace BelowTheSurface.Inventory
         {
             if (OnlineCargo != null || data.reefRun != ReefRun.Open || FieldOrder) return;
             int count = 0, minimumDepth = MinimumCatchDepth;
+            var eligible=data.dive.specimens;
+            eligible?.Clear();
             foreach (var slot in inventory.Slots)
             {
                 if (slot.IsEmpty || !slot.Item.IsFish) continue;
                 foreach (var fish in slot.Catches)
                 {
                     if (fish.reefTag != reefTag || fish.depth < minimumDepth) continue;
-                    if (Contract != 4 || CountsAsBig(fish.length,fish.depth)) count++;
+                    if (Contract==4 && !CountsAsBig(fish.length,fish.depth))continue;
+                    count++;
+                    if(saveKey!=null && !string.IsNullOrEmpty(fish.specimenId))
+                        (eligible??=new()).Add(fish.specimenId);
                 }
             }
             RunCount = Mathf.Min(count,RunGoal);
             Run = count >= RunGoal ? ReefRun.Pair : count > 0 ? ReefRun.One : ReefRun.Open;
+            data.dive=count>0?Progress():default;
+            data.dive.specimens=eligible;
+            if(count==0)resumeDive=false;
         }
 
         void TrackReefRun()
@@ -163,6 +244,14 @@ namespace BelowTheSurface.Inventory
                 StudyEvent(studyWet ? "water" : "out");
             }
             if (Learning || data.reefRun != ReefRun.Open || health.IsDead) return;
+            // A reconnect places the avatar on deck. It must not cash in an
+            // underwater order or break a timed hold while returning to depth.
+            if(resumeDive)
+            {
+                if(!FieldDiver)return;
+                if(!RunReady && Contract is 3 or 7 && !HoldingDepth(vitals.DepthMeters))return;
+                resumeDive=false;
+            }
             TrackFieldWork(Time.deltaTime);
             if (!RunReady || !OnDeck || motor.Carried) return;
             UpdateReefPack();

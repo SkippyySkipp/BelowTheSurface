@@ -41,7 +41,7 @@ namespace BelowTheSurface.Ocean
             uint h=Hash(ocean.FloorSeed,x,z,217);
             if (Unit(h,0)>=ocean.Settings.spireCoverage) return default;
             Vector3 p=new((x+.5f)*Cell+(Unit(h,8)-.5f)*7,0,(z+.5f)*Cell+(Unit(h,16)-.5f)*9);
-            if (Seafloor.Reserved(ocean,p.x,p.z,0,Reach+1)) return default;
+            if (Soundings.Near(p.x,p.z,25)>0 || Seafloor.Reserved(ocean,p.x,p.z,0,Reach+1)) return default;
             float sea=ocean.Settings.waterLevel;
             p.y=Seafloor.Height(p)-2.2f;
             if (p.y>sea-74 || LegendGrounds.BlocksPatrol(ocean,p,Reach)) return default;

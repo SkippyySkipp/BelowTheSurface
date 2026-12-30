@@ -175,7 +175,12 @@ namespace BelowTheSurface.Multiplayer
             local.Motor.SetMenuOpen(false);
             local.Interaction.enabled=true;
         }
-        string PierAction(Berth b)=>Race && b.dock!=b.id?"Return to your pier":b.shipDock==0?null:b.shipDock!=b.dock?"Crew pier":"Set Sail";
+        string PierAction(Berth b)
+        {
+            if(Race && b.dock!=b.id)return "Return to your pier";
+            if(b.shipDock==0)return CanJoinVoyage(b)?"Join Crew":null;
+            return b.shipDock!=b.dock?"Crew pier":"Set Sail";
+        }
         bool OnOwnBoat=>local.Motor.Aboard && !local.Motor.VisitingDeck;
         void Travel()
         {
@@ -528,7 +533,7 @@ namespace BelowTheSurface.Multiplayer
             bool nearPier=AtPier(b,local);
             bool refit=local.Profile.CanRefit;
             travel.text=b.dock==0?"Home bearing":refit?"Upgrade boat":nearPier?PierAction(b)??"Boat at sea":"Walk to the pier";
-            travel.SetEnabled(b.dock!=0?nearPier && b.shipDock==b.dock || refit:OnOwnBoat);
+            travel.SetEnabled(b.dock!=0?nearPier && (b.shipDock==b.dock || CanJoinVoyage(b)) || refit:OnOwnBoat);
             bool back=houseFromDesk && chapter!=DeskPage;
             travel.style.display=houseFromDesk && !refit?DisplayStyle.None:DisplayStyle.Flex;
             ledger.Q("house-back").style.display=back?DisplayStyle.Flex:DisplayStyle.None;
@@ -1121,7 +1126,7 @@ namespace BelowTheSurface.Multiplayer
                         break;
                     }
                     if(!games)Line("Mixed catch   /   "+(b.runUntil>TideClock?b.runCount:0)+" in a row",
-                        "Land three fish. Two divers and two species, or three species solo. Keep the chain going for bonus XP.");
+                        "Only divers past the tutorial count. Land three fish across two species together, or three species solo.");
                     Guide(games?"Challenge a nearby crewmate on land or deck with empty hands.":"Dive together   /   Y accepts or releases a link. M opens this panel.");
                     if(berths.Count<2)Line("Sailing solo",games?"Meet a crewmate at the pier for hand games.":"Invite a crewmate on your next voyage. You can still select a duty.");
                     foreach(var mate in berths.Values.OrderBy(x=>x.seat))

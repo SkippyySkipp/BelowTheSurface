@@ -62,12 +62,18 @@ namespace BelowTheSurface.Ocean
             if (!ocean || !ocean.HasFloor) return "";
             int seed=ocean.FloorSeed;
             Vector3 p=viewer.position;
+            int mark=Soundings.Near(p.x,p.z,46);
+            if(mark>0)return $"{Soundings.Name(mark)}   ·   {Soundings.Landmark(mark)}";
+            if(Mathf.Abs(p.x)>140 || p.z>1250 || p.z< -130)
+                return $"Seabed {Mathf.RoundToInt(ocean.Settings.waterLevel-Height(p))} m   ·   [F2] Dive chart";
             int i=ShelfIndex(seed,p.x,p.z);
             float distance=Edge(seed,i,p.x)-p.z;
             float turn=Vector3.SignedAngle(Vector3.ProjectOnPlane(viewer.forward,Vector3.up),Vector3.forward,Vector3.up);
             string direction=Mathf.Abs(turn)<20 ? "ahead" : Mathf.Abs(turn)>158 ? "behind" : turn>0 ? "right" : "left";
             return $"Next drop {Mathf.CeilToInt(distance)}m {direction}  ·  {Level(seed,i+1):0}m deep";
         }
+
+        internal static float Bedrock(OceanRenderer owner,float x,float z)=>Natural(owner,x,z,0);
 
         static float Natural(OceanRenderer owner,float x,float z,int layer)
         {
@@ -90,7 +96,8 @@ namespace BelowTheSurface.Ocean
             float apron=4*plunge*(1-plunge);
             float bench=apron*amplitude*(.55f*Mathf.Sin(13*u)+.54f*sand);
             float sea=owner.Settings.waterLevel;
-            return OffshoreBank.At(seed,new Vector3(x,0,z)).Bed(x,z,sea,sea-depth-relief-bench);
+            float formed=Soundings.Shape(x,z,depth+relief+bench,rolls,ridges,sand);
+            return OffshoreBank.At(seed,new Vector3(x,0,z)).Bed(x,z,sea,sea-formed);
         }
     }
 }

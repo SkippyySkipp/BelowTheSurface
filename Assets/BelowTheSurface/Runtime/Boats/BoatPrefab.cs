@@ -40,6 +40,13 @@ namespace BelowTheSurface.Boats
         internal sealed class Hold
         {
             public List<Cargo> contents = new();
+            internal void RemovePouchCopies()
+            {
+                // Earlier builds wrote these rows even though RemoveOne always
+                // kept the kits in the pouch. Never grant a second consumable.
+                contents ??= new();
+                if (contents.RemoveAll(c => ItemDefinition.KitIndex(c.item) >= 0) > 0) revision++;
+            }
             public bool crownfin, divingBell;
             // Older checkpoints only recorded a northbound distance. Keep it
             // readable and opt into the second coordinate on manual voyages.
@@ -92,7 +99,7 @@ namespace BelowTheSurface.Boats
 
 
         // Refit in place to preserve the LOD group, crew references and the live rigidbody.
-        private readonly List<(MeshFilter filter, Mesh original, Material[] materials, MeshFilter upgrade)> hullParts = new();
+        private readonly List<(MeshFilter filter, Mesh original, Material[] materials, Mesh upgrade, Material[] crown)> hullParts = new();
         private Vector3 oldCanopyPosition, oldCanopySize;
         private int displayedHull = 1;
         private bool headlessHullReady;
@@ -117,9 +124,14 @@ namespace BelowTheSurface.Boats
             {
                 var original = hullVisuals.Find($"Tidefin_LOD{i}");
                 var upgrade = crownfinModel.transform.Find($"Crownfin_LOD{i}");
-                if (!original || !upgrade || !original.TryGetComponent<MeshFilter>(out var dest) ||
-                    !upgrade.TryGetComponent<MeshFilter>(out var source) || !source.sharedMesh) return false;
-                hullParts.Add((dest, dest.sharedMesh, dest.GetComponent<MeshRenderer>().sharedMaterials, source));
+                if (!original || !upgrade || !original.TryGetComponent<MeshFilter>(out var dest) || !dest.sharedMesh ||
+                    !upgrade.TryGetComponent<MeshFilter>(out var source) || !source.sharedMesh ||
+                    !original.TryGetComponent<MeshRenderer>(out var starter) ||
+                    !upgrade.TryGetComponent<MeshRenderer>(out var royal)) return false;
+                var tidefin = HullSkin(starter,1);
+                var crownfin = HullSkin(royal,2);
+                if (tidefin == null || crownfin == null) return false;
+                hullParts.Add((dest, dest.sharedMesh, tidefin, source.sharedMesh, crownfin));
             }
             if (canopy)
             {
@@ -179,16 +191,15 @@ namespace BelowTheSurface.Boats
             int lod = 0;
             foreach (var part in hullParts)
             {
-                var source = HasWorkDeck ? prepared[lod] : part.upgrade;
+                var materials = HasWorkDeck ? prepared[lod].materials : HasCrownfin ? part.crown : part.materials;
                 part.filter.sharedMesh = refit
                     ? refit.transform.Find($"{HullName(HullTier)}Expanded_LOD{lod}").GetComponent<MeshFilter>().sharedMesh
-                    : HasCrownfin ? source.sharedMesh : part.original;
+                    : HasWorkDeck ? prepared[lod].mesh : HasCrownfin ? part.upgrade : part.original;
                 lod++;
                 var renderer = part.filter.GetComponent<MeshRenderer>();
-                for (int i=0; i<renderer.sharedMaterials.Length; i++) renderer.SetPropertyBlock(null,i);
+                renderer.sharedMaterials = materials;
+                for (int i=0; i<materials.Length; i++) renderer.SetPropertyBlock(null,i);
                 renderer.SetPropertyBlock(livery);
-                renderer.sharedMaterials = HasCrownfin
-                    ? source.GetComponent<MeshRenderer>().sharedMaterials : part.materials;
             }
             if (canopy)
             {
@@ -431,6 +442,7 @@ namespace BelowTheSurface.Boats
                 Storage.contents[index]=old;
             }
             Storage.contents.RemoveAll(c => c.item is "fishing_net" or ItemDefinition.KnifeId or ItemDefinition.SpearId);
+            Storage.RemovePouchCopies();
             RecordCourse = !launchZ.HasValue && Storage.charted && ValidCourse(Storage.routeX,Storage.routeZ);
             ResumedRoute = RecordCourse || ValidRoute(Storage.routeZ);
             if (ResumedRoute || launchZ.HasValue)
@@ -501,10 +513,10 @@ namespace BelowTheSurface.Boats
             {
                 if (index >= pack.Slots.Count || HoldCount(hold) >= Capacity(hold)) return false;
                 var slot = pack.Slots[index];
-                if (slot.IsEmpty || slot.Item.Permanent || !Resolve(slot.Item.ItemId)) return false;
-                hold.contents.Add(new Cargo { item = slot.Item.ItemId,
-                    fish = slot.HeldCatch });
-                pack.RemoveOne(slot);
+                if (slot.IsEmpty || !slot.Item.CanLeavePack || !Resolve(slot.Item.ItemId)) return false;
+                var cargo = new Cargo { item = slot.Item.ItemId, fish = slot.HeldCatch };
+                if (!pack.RemoveOne(slot)) return false;
+                hold.contents.Add(cargo);
             }
             else
             {

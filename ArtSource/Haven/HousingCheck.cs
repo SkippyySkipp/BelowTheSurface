@@ -488,6 +488,7 @@ public partial class HousingCheck:MonoBehaviour
                 yield break;
             }
             Check(book.Tier==1 && book.capacity==6 && p.AtHarbor,"starter lodge");
+            if(Environment.GetCommandLineArgs().Contains("-soundings")){VerifySoundings();yield break;}
             var mode=Environment.GetCommandLineArgs().FirstOrDefault(x=>x is "-mooringCrew" or "-quayRoute" or "-shelterCrew" or "-rafters" or "-snowCrew");
             if(mode!=null)
             {

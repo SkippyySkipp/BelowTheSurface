@@ -401,6 +401,7 @@ namespace BelowTheSurface.Multiplayer
                 skirt.localScale=new Vector3(1.32f,Mathf.Max(3,b.coast.y-Seafloor.Height(b.coast)),1.32f);
                 Haven("Gallery",a.root,Vector3.zero,1,true);
                 DressRear(a);
+                BelowTheSurface.Ocean.Tidebank.Attach(a.root,plan.width,plan.back,server);
                 BuildDesk(a);
                 Block(a.root,new Vector3(0,2.14f,5.37f),new Vector3(9.46f,3.5f,3.15f));
                 Block(a.root,new Vector3(0,-.08f,-11.67f),new Vector3(3.62f,.27f,1.1f));

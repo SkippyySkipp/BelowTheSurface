@@ -772,8 +772,10 @@ namespace BelowTheSurface.Inventory
                     profile.SilentLevel, profile.SilentLimit, profile.SilentCost, TackleCatalog.Tier(kit.stealth, quiet).icon);
                 int rank = profile.Expedition.harness, cost = profile.HarnessPrice;
                 int preview = Mathf.Min(3,rank+1);
+                string capacity = cost > 0 ? $"{inventory.FishCapacity} → {profile.PackCapacity(profile.PackLevel,preview)}" :
+                    inventory.FishCapacity.ToString();
                 listings[3].Set(EquipmentCatalog.Get(Gear.Pack).At(preview).icon,$"Lift harness    {rank}/3",
-                    $"Adds {2*preview} fish slots. Cuts the swim penalty for carrying fish by {20*preview}%.",
+                    $"{capacity} fish carried. Cuts the swim penalty for carrying fish by {20*preview}%.",
                     cost == 0 ? "Owned" : $"{cost} marks", cost == 0 ? "Max" : "Buy",
                     cost > 0 && profile.Expedition.marks >= cost,rank,3);
                 note.text = $"{profile.Expedition.marks} marks   ·   Do quests for marks. Every 30 fish gives 1 mark ({profile.Expedition.ordinaryFish}/30).";
@@ -799,23 +801,20 @@ namespace BelowTheSurface.Inventory
             float next = track.Value(rank + 1, mastery + (final ? 1 : 0));
             string Compare(float a, float b, string format = "0.#") =>
                 a.ToString(format) + (cost > 0 ? " → " + b.ToString(format) : "");
-            int basePack = inventory.StandardCapacity - inventory.BackpackBonus;
-            int Capacity(float bonus)=>inventory.WithStoryBonus(basePack+Mathf.RoundToInt(bonus));
             string stats = kind switch
             {
-                Gear.Pack => Compare(Capacity(current), Capacity(next)) + " fish carried",
+                Gear.Pack => Compare(inventory.FishCapacity, profile.PackCapacity(rank+1,profile.Expedition.harness)) + " fish carried",
                 Gear.Tank => Compare(current, next) + " oxygen",
                 Gear.Fins => Compare(current, next, "+0%") + " swim speed",
                 Gear.Net => $"Fish level {rank}" + (final ? "" : $" → {rank+1}") + "   ·   " + Compare(current,next) + " per scoop",
                 Gear.Drive => Compare(current * 100, next * 100, "0.##") + "% swim boost",
                 Gear.Recovery => Compare(current, next, "0.##") + " m loot reach",
                 Gear.Sonar => Compare(current, next, "0.##") + " m chest scan",
-                _ => Compare(current, next) + " boat slots"
+                Gear.Hold => Compare(profile.CargoLimit, profile.Boat.CrownfinNextCapacity(profile.Cargo)) + " boat slots",
+                _ => Compare(current,next)
             };
             string progress = final && cost > 0 ? $"Level {rank}/{track.Count}   Mastery {mastery}" : $"Level {rank} / {track.Count}";
             string title = kind == Gear.Net ? preview.label : track.title;
-            if (kind == Gear.Hold && !profile.Boat.HasCrownfin)
-                stats = $"{next:0} slots at level 1";
             listings[row].Set(preview.icon, $"{title}    <color=#FFC375>{progress}</color>",
                 gate == null ? stats : $"{stats}   ·   {gate}", cost > 0 ? $"${cost:N0}" : "Owned",
                 gate != null ? "Locked" : cost == 0 ? "Max" : final ? "Train" : "Buy",
@@ -1554,9 +1553,9 @@ namespace BelowTheSurface.Inventory
             var cargo = profile.Cargo.contents;
             cargoRows.Clear();
             for (int i = 0; i < (deposit ? inventory.Slots.Count : cargo.Count); i++)
-                if (!deposit || (!inventory.Slots[i].IsEmpty && inventory.Slots[i].Item.ItemId != "fishing_net")) cargoRows.Add(i);
+                if (!deposit || (!inventory.Slots[i].IsEmpty && inventory.Slots[i].Item.CanLeavePack)) cargoRows.Add(i);
             Caption("left-value").text = $"{profile.VacuumCount} / {profile.VacuumLimit}";
-            ShowPage(cargoRows.Count, deposit ? "No items to store. Your net stays with you." :
+            ShowPage(cargoRows.Count, deposit ? "No items to store. Gear and pouch kits stay with you." :
                 "Your storage is empty. Choose Deposit to store an item.");
             bool full = deposit && profile.CargoCount >= profile.CargoLimit;
             note.text = full ? "Storage is full. Take something out." :

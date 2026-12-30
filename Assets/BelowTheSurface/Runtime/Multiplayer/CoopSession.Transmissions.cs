@@ -150,6 +150,17 @@ namespace BelowTheSurface.Multiplayer
             submerged && clear && delta.sqrMagnitude<=4.5f*4.5f &&
             (delta.sqrMagnitude<.25f || Vector3.Dot(delta.normalized,forward)>.72f);
 
+        // routeZ tracks when the host needs to replot. The boat can also cross
+        // the shelf sideways or sail back past the actual clue.
+        internal static string SignalCourse(Transform eye,Vector3 deck,Vector3 mark,bool moored)
+        {
+            var offset=mark-deck;
+            offset.y=0;
+            if(offset.sqrMagnitude>42*42)
+                return "Sail toward the signal  /  "+Bearing(eye,eye.position+offset);
+            return moored ? null : "Stay aboard until the boat stops";
+        }
+
         void UpdateTransmission()
         {
             if(!ExpeditionMode || !RadioAvailable() ||
@@ -188,9 +199,7 @@ namespace BelowTheSurface.Multiplayer
             radioTitle=$"MERIDIAN   /   {scene.site}";
             if(tier<scene.tier)
             {
-                Fragment log=null;
-                foreach(var f in screenplay.fragments)
-                    if(f.tier>journal.lastFragment && f.tier<=tier && f.tier>screenplay.scenes[chapterIndex-1].tier)log=f;
+                var log=journal.NextRecording(screenplay,chapterIndex,tier);
                 var suit=System.Array.Find(local.Profile.Catalog.suits,s=>s.tier==scene.tier);
                 radioStep=$"Find the signal with {suit?.displayName}  /  Suit {tier} of {scene.tier}";
                 if(log!=null && aboard && now>=captionUntil)
@@ -238,10 +247,9 @@ namespace BelowTheSurface.Multiplayer
                     diveLoad=null;
                 }
             }
-            if(aboard && (!moored || routeZ-deck.z>42))
+            if(aboard && SignalCourse(eye,deck,signalMark,moored) is string course)
             {
-                radioStep=!moored ? "Stay aboard until the boat stops" :
-                    $"Sail {routeZ-deck.z:0} m toward the signal";
+                radioStep=course;
                 return;
             }
             if(aboard && press)ReceiveRadio("MER_radio_"+scene.id,"Dad  /  "+scene.transmission,9.6f);

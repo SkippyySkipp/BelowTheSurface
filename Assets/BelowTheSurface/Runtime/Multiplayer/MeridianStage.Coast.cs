@@ -42,6 +42,7 @@ namespace BelowTheSurface.Multiplayer
             clouds.SetVector("_PelagicWeather",Vector4.zero);
             lens.gameObject.AddComponent<Skybox>().material=clouds;
             islands=new Material(Resources.Load<Shader>("OuterIsles"));
+            islands.SetTexture("_Estuary",Resources.Load<Texture2D>("Haven/Soundings/Estuary"));
             var kit=new OuterIsles.Builder();
             void Land(Mesh mesh,Vector3 at,Vector3 size,float degrees,bool shore)
             {
@@ -54,7 +55,7 @@ namespace BelowTheSurface.Multiplayer
                 var r=go.AddComponent<MeshRenderer>();
                 r.sharedMaterial=islands;
                 var block=new MaterialPropertyBlock();
-                block.SetVector("_Island",new Vector4(shore?1:0,.26f,1,.32f));
+                block.SetVector("_Island",new Vector4(shore?2:0,.26f,1,.32f));
                 r.SetPropertyBlock(block);
             }
             var range=kit.Range(1);

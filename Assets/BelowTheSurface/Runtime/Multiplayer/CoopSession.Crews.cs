@@ -12,6 +12,7 @@ namespace BelowTheSurface.Multiplayer
             // Only host-owned boats have a bound hold key. A guest must never
             // save replicated positions into their own world.
             if (primary == null) return;
+            if(local?.Profile)local.Profile.FlushOrder();
             for (int n=0; n<=LastBoat; n++)
             {
                 var crew=CrewFor(n);
@@ -177,7 +178,13 @@ namespace BelowTheSurface.Multiplayer
         private void PopulationChanged(int count)
         {
             count = Mathf.Clamp(count,1,Capacity);
-            for(int n=0;n<=LastBoat;n++)FitPassengers(CrewFor(n),Race?1:count);
+            for(int n=0;n<=LastBoat;n++)
+            {
+                var crew=CrewFor(n);
+                // Work decks never widen. Their shop still quotes the full crew.
+                crew.boat.Divers=Race?1:count;
+                FitPassengers(crew,crew.boat.Divers);
+            }
             school.SetPopulation(count);
             if (!server) local.Root.GetComponent<Inventory.FishingHUD>().RefreshOnline();
         }

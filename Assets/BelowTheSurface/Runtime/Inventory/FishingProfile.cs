@@ -40,6 +40,7 @@ namespace BelowTheSurface.Inventory
             public long balance,earned,spent;
             public int sales;
             public ReefRun reefRun;
+            public DiveOrder dive;
             public List<Purchase> purchases=new();
             public int recordPrice,rarest,returnedDepth,deaths;
             public HarborLog harbor;
@@ -61,6 +62,7 @@ namespace BelowTheSurface.Inventory
             public List<Discovery> journal = new();
             public List<Survey> surveys = new();
             public List<string> giants = new();
+            public List<string> siteReceipts = new();
         }
 
         [Tooltip("Give each local profile a distinct ID. Leave blank for a transient player.")]
@@ -69,6 +71,8 @@ namespace BelowTheSurface.Inventory
         [SerializeField, Min(.5f)] private float stationReach = 1.85f;
         private SaveData data;
         private string saveKey,legacySites;
+        internal bool SaveUnavailable { get; private set; }
+        internal const string DamagedSave = "Could not read this save. The original was preserved. Check your backups before continuing.";
         private PlayerInventory inventory;
         private BoatTestPlayer motor;
         private PlayerVitals vitals;
@@ -406,10 +410,8 @@ namespace BelowTheSurface.Inventory
                 Sold?.Invoke();
                 return true;
             }
-            if ((action != "deposit" && action != "withdraw") || !Near(Station.Storage) ||
-                !Boat.Transfer(Cargo, inventory, index, action == "deposit")) return false;
-            CargoChanged();
-            return true;
+            return (action == "deposit" || action == "withdraw") && Near(Station.Storage) &&
+                TransferCargo(index,action == "deposit");
         }
 
         internal float Range => hoseLength + (Boat ? Boat.ExtraLength(Cargo) : 0);
@@ -543,10 +545,14 @@ namespace BelowTheSurface.Inventory
         public int MaximumTankLevel => EquipmentCatalog.Get(Gear.Tank).Count;
         public Action RequestUpgrade { get; set; }
 
+        private static int PackBonus(int level, int harness) =>
+            Mathf.RoundToInt(EquipmentCatalog.Get(Gear.Pack).Value(level)) + harness * 2;
+        internal int PackCapacity(int level, int harness) => inventory.FishCapacityAt(PackBonus(level,harness));
+
         public void SetPackLevel(int level)
         {
             data.packLevel = Mathf.Clamp(level, 0, MaximumPackLevel);
-            inventory.BackpackBonus = Mathf.RoundToInt(Stat(Gear.Pack)) + HarnessCapacity;
+            inventory.BackpackBonus = PackBonus(data.packLevel,Expedition.harness);
         }
 
         public bool BuyBackpack() => BuyEquipment(Gear.Pack, PackLevel);
@@ -732,19 +738,27 @@ namespace BelowTheSurface.Inventory
             }
             string previousHost=PlayerPrefs.GetString(prefix+".profile.owner","");
             legacySites=previousHost.Length>0 && id=="coop.steam."+previousHost ? prefix+".profile.steam.host.site." : null;
-            data = new SaveData();
+            bool existing=saveKey!=null && PlayerPrefs.HasKey(saveKey);
+            data=existing?ReadProfile(PlayerPrefs.GetString(saveKey)):new SaveData();
+            SaveUnavailable=data==null;
+            if(SaveUnavailable)
+            {
+                // An Awake on an inactive template may be followed by another
+                // Load. Keep it usable, but bind no writer to a damaged record.
+                saveKey=legacySites=null;
+                data=new SaveData();
+                Debug.LogWarning(DamagedSave,this);
+            }
             nextSwitch = nextDeckSwitch = nextFloodSwitch = 0;
             exposure = 0;
-            if (saveKey != null && PlayerPrefs.HasKey(saveKey))
-            {
-                try { data = JsonUtility.FromJson<SaveData>(PlayerPrefs.GetString(saveKey)) ?? new SaveData(); }
-                catch (ArgumentException) { Debug.LogWarning("Could not read fishing profile.", this); }
-                data.journal ??= new List<Discovery>();
-                data.surveys ??= new List<Survey>();
-                data.giants ??= new List<string>();
-            }
-            if (data.guideWorld != world) data.guide = 0;
+            data.surveys ??= new List<Survey>();
+            data.giants ??= new List<string>();
+            data.siteReceipts ??= new List<string>();
+            sessionFinds.UnionWith(data.siteReceipts);
+            foreach(var survey in data.surveys)RememberSite(survey.lastKey);
+            if (data.guideWorld != world){data.guide = 0;data.dive=default;}
             data.guideWorld = world;
+            data.cargo?.RemovePouchCopies();
             // Skipping First Dive also starts the regular rotation, even without a sale.
             if ((data.sales > 0 || !Learning) && data.reefRun == ReefRun.None) data.reefRun = ReefRun.Open;
             if (data.reefRun is ReefRun.PaidBroad or ReefRun.PaidPair)
@@ -754,6 +768,7 @@ namespace BelowTheSurface.Inventory
             }
             data.harbor?.Arrange();
             PrepareOrders(saveKey != null && PlayerPrefs.HasKey(saveKey));
+            var order=data.dive;
             ResetReefPack();
             receivedQuestLedger = false;
             ReefPayout = MarksEarned = 0;
@@ -777,11 +792,12 @@ namespace BelowTheSurface.Inventory
             inventory.ReconcileWeapons(Expedition.knife,Expedition.spear,Expedition.scooter);
             kitReadyAt=0;
             inventory.ReconcileKits(this);
+            ResumeOrder(order);
         }
 
         private void OnEnable()
         {
-            health.Died += ResetReefPack;
+            health.Died += LoseReefPack;
             inventory.Changed += WeighPack;
             WeighPack();
             inventory.FishCaught += Record;
@@ -791,7 +807,8 @@ namespace BelowTheSurface.Inventory
 
         private void OnDisable()
         {
-            health.Died -= ResetReefPack;
+            FlushOrder();
+            health.Died -= LoseReefPack;
             inventory.Changed -= WeighPack;
             inventory.FishCaught -= Record;
             health.Died -= PowerDown;
@@ -801,9 +818,14 @@ namespace BelowTheSurface.Inventory
         public Discovery Find(ItemDefinition species) => data.journal.Find(d => d.speciesId == species.ItemId);
         public IReadOnlyList<Discovery> Journal => data.journal;
 
-        // Saved profiles query the individual receipts on demand. Only a transient
-        // profile needs an in-session set. Network snapshots stay bounded by type count.
+        // The personal ledger travels with the host backup. Keep legacy per-site
+        // keys readable and fold them in as the diver revisits those waters.
         private readonly HashSet<string> sessionFinds = new();
+        void RememberSite(string key)
+        {
+            if(string.IsNullOrEmpty(key) || !sessionFinds.Add(key))return;
+            if(saveKey!=null)data.siteReceipts.Add(key);
+        }
         internal bool HasSeen(string id) => data.giants.Contains(id);
         internal IReadOnlyList<string> Giants => data.giants;
         internal void ReceiveGiants(string[] ids) => data.giants = ids == null ? new() : new(ids);
@@ -832,8 +854,11 @@ namespace BelowTheSurface.Inventory
 
         internal bool Surveyed(string key)
         {
-            if (saveKey != null) return PlayerPrefs.HasKey(saveKey + ".site." + key) || legacySites!=null && PlayerPrefs.HasKey(legacySites+key);
-            return sessionFinds.Contains(key);
+            if(sessionFinds.Contains(key))return true;
+            if(saveKey==null || !(PlayerPrefs.HasKey(saveKey+".site."+key) ||
+                legacySites!=null && PlayerPrefs.HasKey(legacySites+key)))return false;
+            RememberSite(key);
+            return true;
         }
 
         internal string SurveySite(Ocean.Seafloor.Site site, Vector3? chart=null, FishingProfile sharedLedger=null)
@@ -868,11 +893,10 @@ namespace BelowTheSurface.Inventory
             Harbor.treasures++;
             if (!royal && sharedLedger && !claimed)
             {
-                if (sharedLedger.saveKey == null) sharedLedger.sessionFinds.Add(claim);
-                else PlayerPrefs.SetInt(sharedLedger.saveKey + ".site." + claim, 1);
+                sharedLedger.RememberSite(claim);
+                if(sharedLedger!=this)sharedLedger.Save();
             }
-            if (saveKey == null) sessionFinds.Add(key);
-            else PlayerPrefs.SetInt(saveKey + ".site." + key,1);
+            RememberSite(key);
             string special=Ocean.MermaidCourt.IsCastle(site) ? CastleSpoils(site,chart)+"  ·  " : "";
             Credit(award);
             Save();
@@ -951,16 +975,48 @@ namespace BelowTheSurface.Inventory
             LessonDone(Lesson.Sell);
         }
 
-        internal static string RecoveredProfile(string json,string worldKey)
+        static SaveData ReadProfile(string json)
         {
-            if(string.IsNullOrEmpty(json) || !json.Contains("\"balance\"") || !json.Contains("\"guideWorld\""))return null;
-            var saved=JsonUtility.FromJson<SaveData>(json);
+            // Balance and journal date back to the first profile format.
+            // JsonUtility accepts {} and silently fills missing fields.
+            if(string.IsNullOrEmpty(json) || !json.Contains("\"balance\"") || !json.Contains("\"journal\""))return null;
+            SaveData saved;
+            try { saved=JsonUtility.FromJson<SaveData>(json); }
+            catch(ArgumentException){return null;}
             if(saved==null || saved.balance<0 || saved.journal==null || saved.journal.Count>4096 ||
                 saved.journal.Exists(entry=>entry==null || string.IsNullOrEmpty(entry.speciesId) || entry.caught<0) ||
+                saved.surveys?.Exists(entry=>entry==null || string.IsNullOrEmpty(entry.id) || entry.count<0)==true ||
+                saved.siteReceipts?.Exists(key=>string.IsNullOrEmpty(key) || key.Length>256)==true ||
                 saved.packLevel<0 || saved.tankLevel<0 || saved.netLevel<0 || saved.finLevel<0)return null;
+            return saved;
+        }
+
+        internal static bool ReadableProfile(string key)=>!PlayerPrefs.HasKey(key) || ReadProfile(PlayerPrefs.GetString(key))!=null;
+
+        internal static string RecoveredProfile(string json,string worldKey)
+        {
+            var saved=ReadProfile(json);
+            if(saved==null || string.IsNullOrEmpty(saved.guideWorld))return null;
             saved.guideWorld=worldKey;
             return JsonUtility.ToJson(saved);
         }
+
+        internal static Multiplayer.CoopState SavedInventory(string json)
+        {
+            if(string.IsNullOrEmpty(json) || !json.Contains("\"slots\""))return null;
+            Multiplayer.CoopState bag;
+            try { bag=JsonUtility.FromJson<Multiplayer.CoopState>(json); }
+            catch(ArgumentException){return null;}
+            // The selected hotkey can point to a vacant, unmaterialized slot.
+            // PlayerInventory reconciles it with the equipped capacity on load.
+            if(bag?.slots==null || bag.slots.Length>2048 || bag.selected < -1 || bag.selected>=2048)return null;
+            foreach(var part in bag.slots)
+                if(part==null || part.count<0 || part.count>100000 || part.catches?.Length>2048 ||
+                    part.count>0 && string.IsNullOrEmpty(part.item))return null;
+            return bag;
+        }
+
+        internal static bool ReadableInventory(string key)=>!PlayerPrefs.HasKey(key) || SavedInventory(PlayerPrefs.GetString(key))!=null;
 
         internal void CheckpointIfNew()
         {
@@ -969,7 +1025,7 @@ namespace BelowTheSurface.Inventory
 
         private void Save()
         {
-            if (saveKey == null || writingSale) return;
+            if (saveKey == null || writingSale || StageCargoPack!=null) return;
             PlayerPrefs.SetString(saveKey, JsonUtility.ToJson(data));
             PlayerPrefs.Save();
         }

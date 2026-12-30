@@ -88,6 +88,8 @@ namespace BelowTheSurface.Ocean
         {
             float stride = motion.magnitude;
             Vector3 step = DeepWater.Slide(feet,motion);
+            if(OceanRenderer.Active is {HasFloor:true} water)
+                step=Soundings.Slide(feet,step,height,water.Settings.waterLevel);
             for (int attempt = 0; attempt < 3; attempt++)
             {
                 var end = feet+step;
@@ -96,6 +98,17 @@ namespace BelowTheSurface.Ocean
                 {
                     var bank=OffshoreBank.At(sea.FloorSeed,end);
                     if(bank.Exists && bank.ShoreDistance(end)<.42f && bank.ShoreDistance(end)<bank.ShoreDistance(feet))
+                    {
+                        step.x=step.z=0;
+                        end=feet+step;
+                    }
+                }
+                if(sea && sea.vault?.sound is {revision:>0} chart && chart.derrick!=default &&
+                    end.y<sea.Settings.waterLevel+1.21f && (chart.derrick-end).sqrMagnitude<64*64)
+                {
+                    var d=end-chart.derrick;
+                    if(RigChannel.Clearance(d,false)<.23f &&
+                        RigChannel.Clearance(d,false)<RigChannel.Clearance(feet-chart.derrick,false))
                     {
                         step.x=step.z=0;
                         end=feet+step;
@@ -387,6 +400,7 @@ namespace BelowTheSurface.Ocean
             int stage, BiomeCatalog.Biome architecture, ref Stream stream)
         {
             int layer=tile.layer;
+            if(Soundings.Near(corner.x+Width*.5f,corner.z+Width*.5f,28)>0)return;
             // A vault gets a clear approach. Choose on the flatter shelves and align to the contour.
             if (stream.Roll() < (layer == 0 ? .58f : .85f))
             {
@@ -484,7 +498,7 @@ namespace BelowTheSurface.Ocean
             {
                 var p = corner + new Vector3(Width*stream.Roll(),0,Width*stream.Roll());
                 p.y = TileHeight(p.x-corner.x,p.z-corner.z,out _);
-                if(p.y>sea-2)continue;
+                if(p.y>sea-2 || Soundings.Near(p.x,p.z,16)>0)continue;
                 float t = book.Blend(sea-p.y,out var lower,out var upper);
                 var band = stream.Roll() < t ? upper : lower;
                 float cover = Mathf.PerlinNoise(p.x*.067f + (tile.seed&1023),p.z*.067f+19);
@@ -546,6 +560,7 @@ namespace BelowTheSurface.Ocean
             {
                 float x = Width*rng.Roll(), z = Width*rng.Roll();
                 float y = TileHeight(x,z,out var n);
+                if(Soundings.Near(x+corner.x,z+corner.z,4)>0)continue;
                 bool wall = n.sqrMagnitude > 11;
                 float t = book.Blend(sea-y,out var a,out var b);
                 var band = rng.Roll()<t ? b : a;
@@ -609,6 +624,7 @@ namespace BelowTheSurface.Ocean
             if (item == null) return false;
             float size = Mathf.Lerp(item.scale.x,item.scale.y,rng.Roll());
             float radius = item.radius*size;
+            if(!landmark && FirstLight(p,3.1f+radius,out _))return false;
             float x = p.x - tile.key.x*Width, z = p.z - tile.key.y*Width;
             if (x < radius || z < radius || x > Width-radius || z > Width-radius) return false;
             if (Reserved(ocean,p.x,p.z,tile.layer,radius) &&
@@ -675,10 +691,16 @@ namespace BelowTheSurface.Ocean
 
         // Terrain is submitted per camera. A field photograph renders through its
         // own lens and needs the same draw list as the diver's view.
-        internal void DrawFor(Camera camera)
+        internal void DrawFor(Camera camera)=>RenderTiles(camera,false);
+
+        // A still camera can cut several kilometres between exposures. It must
+        // be allowed to finish the tile window before the shutter opens.
+        internal void RenderTiles(Camera camera,bool still)
         {
             if (!camera || !ocean || !ocean.HasFloor) return;
             Vector3 eye = streamingEye = camera.transform.position;
+            DrawLandmark(camera,eye);
+            DrawShallows(camera,eye);
             var center = new Vector2Int(Mathf.FloorToInt(eye.x/Width),Mathf.FloorToInt(eye.z/Width));
             GeometryUtility.CalculateFrustumPlanes(camera,frustum);
             relief.Begin(eye,frustum[4],!camera.orthographic && !camera.stereoEnabled &&
@@ -726,7 +748,7 @@ namespace BelowTheSurface.Ocean
             sand.SetVector("_BTS_BellRoof",ocean.vault!=null && (eye-grotto).sqrMagnitude<72*72?Cut(grotto):Vector4.zero);
             sand.SetVector("_BTS_WarmVent",ocean.vault?.survey is {heater:true} bath &&
                 (eye-bath.spring).sqrMagnitude<49*49?Cut(bath.spring):Vector4.zero);
-            int budget = low ? 2 : 3;
+            int budget = still ? Side*Side : low ? 2 : 3;
             const int layer=0;
             for (int ring = 0; ring <= radius; ring++)
             {
@@ -867,6 +889,11 @@ namespace BelowTheSurface.Ocean
             foreach (var tile in pool)
                 if (tile != null) { Destroy(tile.mesh); Destroy(tile.footprint); }
             descent?.Dispose();
+            if(shallows)Destroy(shallows);
+            landmark=null;
+            if(littoral)Destroy(littoral);
+            if(patina)Destroy(patina);
+            if(motes)Destroy(motes);
             if (sparks) Destroy(sparks);
             if (wisps) Destroy(wisps);
             if (wreck) Destroy(wreck);

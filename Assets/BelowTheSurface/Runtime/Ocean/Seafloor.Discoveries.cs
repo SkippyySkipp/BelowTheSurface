@@ -162,7 +162,26 @@ namespace BelowTheSurface.Ocean
                     cell.z * 19349663 ^ layer * 83492791 ^ 0x57ab463))
                 };
                 random.Roll(); random.Roll();
-                var bank=OffshoreBank.At(seed,new Vector3((cell.x+.5f)*Width,0,(cell.z+.5f)*Width));
+                var centre=new Vector3((cell.x+.5f)*Width,0,(cell.z+.5f)*Width);
+                int landing=Soundings.Near(centre.x,centre.z,31);
+                if(landing>0)
+                {
+                    // Leave the approach clear and put a normal, persistent
+                    // survey cache behind each landmark, in the next cell.
+                    if(atlas.density<=0 || centre!=Soundings.Position(landing)+Vector3.forward*Width)return default;
+                    float depth=Soundings.TargetDepth(landing);
+                    var band=owner.Biomes.At(depth);
+                    foreach(var entry in atlas.entries)
+                    {
+                        if(entry.id!=Soundings.Relic(landing) || !entry.Eligible(band,depth))continue;
+                        return new Site{entry=entry,cell=cell,seed=seed,rank=4,
+                            position=centre+Vector3.up*(owner.Settings.waterLevel-depth),depth=depth,
+                            rotation=Quaternion.Euler(0,168,0),variation=(int)(random.Roll()*entry.variations.Length),
+                            loot=random.Roll(),tier=band.requiredTier,catchValue=band.catchValue};
+                    }
+                    return default;
+                }
+                var bank=OffshoreBank.At(seed,centre);
                 if(bank.WreckCell(cell) && atlas.density>0)
                 {
                     var band=owner.Biomes.At(bank.depth);

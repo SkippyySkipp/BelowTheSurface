@@ -25,6 +25,7 @@ namespace BelowTheSurface.Multiplayer
             public int Seat, Revision, SentRevision = -1, SentGuide = -1;
             public readonly Dictionary<string,int> SentCourts=new();
             public int SurveyPass;
+            public float NextSurveyScan;
             public readonly HashSet<string> SentSurveys = new();
             public readonly List<Vector3> CatchPoints = new(4);
             public float DevUntil, NextDevAction;
@@ -272,6 +273,10 @@ namespace BelowTheSurface.Multiplayer
                 boat.AutoDrop=true;
                 boat.WinchDirection=1;
             }
+            // A released brake must finish paying out the chain. The disabled
+            // anchor path above never enters this state or arms an automatic drop.
+            if(hands==0 && boat.WinchDirection>0 && boat.AnchorDown>0 && boat.AnchorDown<1)
+                boat.AutoDrop=true;
             if(boat.AutoDrop || current.poweredWinch) hands=Mathf.Max(hands,1);
             if (hands == 0) return;
             bool drop = boat.WinchDirection > 0;
@@ -622,6 +627,13 @@ namespace BelowTheSurface.Multiplayer
                 SendTo(id, new CoopState { type = "rejected", feedback = "This player is already connected or the session is full." });
                 return;
             }
+            if(!Inventory.FishingProfile.ReadableProfile(Player.DiveDisplay.SlotKey(Player.DiveDisplay.SaveSlot)+".profile.coop."+key) ||
+                !Inventory.FishingProfile.ReadableInventory(InventoryKey+"."+key) ||
+                Race && !ExpeditionArchive.ReadableHold(InventoryKey+".race."+key+".cargo"))
+            {
+                SendTo(id,new CoopState{type="rejected",feedback=Inventory.FishingProfile.DamagedSave});
+                return;
+            }
             int seat = OpenSeat();
             EnsureFleet(seat/Seats,false);
             if(Race)
@@ -800,11 +812,51 @@ namespace BelowTheSurface.Multiplayer
                     dropLevel = gear.dropLevel, reelLevel = gear.reelLevel
                 };
 
+        // The host can query old per-site receipts without loading a prefab.
+        // Never send the entire saved ledger or another diver's salvage claims.
+        internal static void SurveyReceipts(Inventory.FishingProfile profile,List<Ocean.Seafloor.Site> sites,
+            HashSet<string> sent,Action<string> send)
+        {
+            void Publish(string key)
+            {
+                if(sent.Contains(key) || !profile.Surveyed(key))return;
+                sent.Add(key);
+                send(key);
+            }
+            foreach(var site in sites)
+            {
+                string key=site.Key;
+                Publish(key);
+                if(Ocean.MermaidCourt.IsCastle(site))
+                    for(int i=0;i<Ocean.MermaidCourt.PearlCount;i++)Publish(Ocean.MermaidCourt.PearlKey(key,i));
+            }
+        }
+
+        // Same two fields the guest already reads. A full CoopState would
+        // serialize empty boat and inventory state for every restored site.
+        [Serializable] sealed class SiteReceipt
+        {
+            public string type="surveyed",surveyedKey;
+        }
+        void SendSurvey(int id,string key)=>SendMessageToPeer(id,JsonUtility.ToJson(new SiteReceipt{surveyedKey=key}));
+        readonly List<Ocean.Seafloor.Site> sonarSites=new();
         private void PublishInventory(int id, Peer peer)
         {
             var diver = peer.Diver;
-            // On reconnect the journal only carries the latest site of each type.
-            // Restore older receipts as the guest reaches those chunks again.
+            // Sonar reaches beyond the 26 m interaction stream. Preload its
+            // range on join and before the next two-second HUD scan.
+            if(diver.Profile.Expedition.sonar>0 && Time.unscaledTime>=peer.NextSurveyScan)
+            {
+                peer.NextSurveyScan=Time.unscaledTime+1;
+                var sea=Ocean.OceanRenderer.Active;
+                if(sea && sea.HasFloor && Ocean.DiscoveryCatalog.Current)
+                {
+                    sonarSites.Clear();
+                    Ocean.Seafloor.Nearby(sea,diver.Body.position,diver.Profile.Stat(Inventory.Gear.Sonar)+8,
+                        sonarSites,Ocean.MermaidCourt.Radius);
+                    SurveyReceipts(diver.Profile,sonarSites,peer.SentSurveys,key=>SendSurvey(id,key));
+                }
+            }
             if (peer.SurveyPass != pass)
             {
                 peer.SurveyPass = pass;
@@ -818,7 +870,7 @@ namespace BelowTheSurface.Multiplayer
                             if(!peer.SentSurveys.Contains(key) && diver.Profile.Surveyed(key))
                             {
                                 peer.SentSurveys.Add(key);
-                                SendTo(id,new CoopState {type="surveyed",surveyedKey=key});
+                                SendSurvey(id,key);
                             }
                     if(mark.court!=null && (!peer.SentCourts.TryGetValue(mark.key,out int revision) ||
                         revision!=mark.court.revision))
@@ -830,12 +882,12 @@ namespace BelowTheSurface.Multiplayer
                     if (mark.herb && !peer.SentSurveys.Contains(mark.herbKey) && diver.Profile.Surveyed(mark.herbKey))
                     {
                         peer.SentSurveys.Add(mark.herbKey);
-                        SendTo(id,new CoopState {type="surveyed",surveyedKey=mark.herbKey});
+                        SendSurvey(id,mark.herbKey);
                     }
                     if (
                         peer.SentSurveys.Contains(mark.key) || !diver.Profile.Surveyed(mark.key)) continue;
                     peer.SentSurveys.Add(mark.key);
-                    SendTo(id, new CoopState { type = "surveyed", surveyedKey = mark.key });
+                    SendSurvey(id,mark.key);
                 }
             }
             var cargo = diver.Profile.Cargo;
@@ -885,9 +937,10 @@ namespace BelowTheSurface.Multiplayer
             peer.CatchPoints.Clear();
         }
 
-        private void SendTo(int peer, WorldState state)
+        private void SendTo(int peer, WorldState state)=>SendMessageToPeer(peer,JsonUtility.ToJson(state));
+
+        private void SendMessageToPeer(int peer,string message)
         {
-            string message=JsonUtility.ToJson(state);
             if (steam)
             {
                 if (steam.Guests.TryGetValue(peer, out var relay)) relay.Send(message);

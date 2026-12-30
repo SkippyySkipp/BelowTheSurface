@@ -314,6 +314,8 @@ namespace BelowTheSurface.Multiplayer
                     var local=port.Local(point);
                     var face=HullContact.BoxFace(local,Mathf.Max(3,port.pierWidth*.5f)+width,-PierEnd-port.pierDepth-width,0);
                     if(face==default)face=HullContact.BoxFace(local,19+width,-10-width,32+width);
+                    if(face==default && Tidebank.DistanceToShore(local.x,local.z)<width)
+                        face=new Vector3(local.x,0,(local.z-11)*2.19f).normalized;
                     if(face!=default)return new HullContact(port.Rotation*face,true);
                 }
             }

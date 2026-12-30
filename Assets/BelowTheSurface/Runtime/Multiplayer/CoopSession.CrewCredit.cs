@@ -8,6 +8,11 @@ namespace BelowTheSurface.Multiplayer
 {
     public sealed partial class CoopSession
     {
+        // Count exactly the anglers whose catches can extend this boat's run.
+        static bool CanJoinCatch(Peer peer,BoatPrefab vessel) =>
+            peer.Harbor.arrived && peer.Diver.Profile.Boat==vessel &&
+            !peer.Diver.Profile.AtHarbor && !peer.Diver.Profile.Learning && !peer.Diver.Health.IsDead;
+
         // The caller is a successful host-side wild catch, never a transfer or an inventory event.
         sealed class CatchReceipts
         {
@@ -38,7 +43,7 @@ namespace BelowTheSurface.Multiplayer
                 {
                     if(hand==null)continue;
                     if(hand.TryGetTarget(out var p) && crew.TryGetValue(p.Harbor.card.id,out var current) &&
-                        current==p && p.Harbor.arrived && p.Diver.Profile.Boat==boat && !p.Diver.Profile.AtHarbor)continue;
+                        current==p && CanJoinCatch(p,boat))continue;
                     ClearRun();
                     return;
                 }
@@ -89,13 +94,12 @@ namespace BelowTheSurface.Multiplayer
         void LandedForCrew(FishingProfile p,ItemDefinition item,FishCatch fish)
         {
             if(Race || !p || !item || !school || school.Replica || fish.origin!=0 || fish.exhibitId!=0 ||
-                fish.parent || p.Learning || p.AtHarbor || !p.Boat)return;
+                fish.parent || !p.Boat)return;
             int id=0,active=0;
             foreach(var pair in peers)
             {
-                var d=pair.Value.Diver;
-                if(!pair.Value.Harbor.arrived || d.Profile.Boat!=p.Boat || d.Profile.AtHarbor || d.Health.IsDead)continue;
-                if(d.Profile==p)id=pair.Key;
+                if(!CanJoinCatch(pair.Value,p.Boat))continue;
+                if(pair.Value.Diver.Profile==p)id=pair.Key;
                 active++;
             }
             if(id==0)return;
@@ -104,12 +108,11 @@ namespace BelowTheSurface.Multiplayer
             if(!streak.Add(peers[id],item.ItemId,fish.specimenId,active==1,Time.time,out var prize))return;
             foreach(var pair in peers)
             {
-                var d=pair.Value.Diver;
-                if(!pair.Value.Harbor.arrived || d.Profile.Boat!=p.Boat || d.Profile.AtHarbor || d.Health.IsDead)continue;
+                if(!CanJoinCatch(pair.Value,p.Boat))continue;
                 var b=pair.Value.Harbor.card;
                 b.runCount=streak.count;
                 b.runUntil=streak.ends;
-                if(!prize || !streak.Contributed(pair.Value) || !d.Profile.CrewPoint())continue;
+                if(!prize || !streak.Contributed(pair.Value) || !pair.Value.Diver.Profile.CrewPoint())continue;
                 Tell(pair.Key,"Mixed catch   ·   +1 XP for your crew run",null);
             }
             nextHarbor=0;

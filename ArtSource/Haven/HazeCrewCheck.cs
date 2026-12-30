@@ -125,6 +125,85 @@ public static class HazeCrewCheck
         Debug.Log("HAZE COAST CAPTURED");
     }
 
+    // Contact sheet of all the profiles with the real sea and surface materials.
+    public static void Profiles()
+    {
+        string folder=Setup();
+        var harbor=Resources.Load<MeridianHarbor>("LastSignal/Harbor");
+        var banks=Resources.Load<Texture2D>("Cumulus");
+        var sky=new Material(Resources.Load<Shader>("TradeSky"));
+        sky.SetTexture("_Banks",banks);
+        sky.SetVector("_ToSun",-RenderSettings.sun.transform.forward);
+        sky.SetVector("_Zenith",new Vector4(.016f,.21f,.66f,0));
+        sky.SetVector("_SkyClock",new Vector4(16,1,0,0));
+        RenderSettings.skybox=sky;
+        Shader.SetGlobalTexture("_BTS_Banks",banks);
+        sky.SetVector("_Horizon",new Vector4(.51f,.85f,1,1));
+        var coast=new Material(Resources.Load<Shader>("OuterIsles"));
+        coast.SetTexture("_Estuary",Resources.Load<Texture2D>("Haven/Soundings/Estuary"));
+        MeshRenderer Show(Mesh mesh,Material material)
+        {
+            var go=new GameObject(mesh.name);
+            go.AddComponent<MeshFilter>().sharedMesh=mesh;
+            var draw=go.AddComponent<MeshRenderer>();
+            draw.sharedMaterial=material;
+            draw.shadowCastingMode=ShadowCastingMode.Off;
+            return draw;
+        }
+        var surface=Show(OceanRenderer.SurfaceMesh(241,true,8,2.15f,1900),harbor.sea);
+        var props=new MaterialPropertyBlock();
+        props.SetTexture("_BreakerFoam",Resources.Load<Texture2D>("BreakerFoam"));
+        const int n=OceanWaveMath.ShaderWaveCount;
+        OceanRenderer.BindSurface(harbor.shelf,props,true,16,0,new OceanWaveMath.GerstnerWave[n],new Vector4[n],new Vector4[n],1);
+        surface.SetPropertyBlock(props);
+        var lens=new GameObject("Bearing").AddComponent<Camera>();
+        lens.GetUniversalAdditionalCameraData().requiresDepthTexture=true;
+        lens.enabled=false;
+        lens.clearFlags=CameraClearFlags.Skybox;
+        lens.farClipPlane=1660;
+        lens.fieldOfView=42;
+        const int w=520,h=300;
+        lens.aspect=w/(float)h;
+        var rt=lens.targetTexture=RenderTexture.GetTemporary(w,h,24,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
+        var sheet=new Texture2D(4*w,5*h,TextureFormat.RGB24,false);
+        int index=0;
+        void Photograph(Mesh piece,bool near)
+        {
+            var model=Show(piece,coast);
+            var box=piece.bounds;
+            float range=Mathf.Max(box.size.x*.94f,box.size.y*1.62f)+box.extents.z*.57f;
+            var target=new Vector3(box.center.x,box.max.y*.42f,box.center.z);
+            lens.transform.position=target+new Vector3(.21f,near?.11f:-.065f,-1)*range;
+            lens.transform.LookAt(target);
+            props.Clear();
+            props.SetVector("_Island",new Vector4(near?1:2,.24f,1,.17f));
+            model.SetPropertyBlock(props);
+            lens.Render();
+            var last=RenderTexture.active;
+            RenderTexture.active=rt;
+            sheet.ReadPixels(new Rect(0,0,w,h),index%4*w,(4-index/4)*h);
+            RenderTexture.active=last;
+            index++;
+            UnityEngine.Object.DestroyImmediate(model.gameObject);
+        }
+        var kit=new OuterIsles.Builder();
+        for(int i=0;i<8;i++)
+        {
+            var clone=kit.Headland(i);
+            Photograph(clone,false);
+            UnityEngine.Object.DestroyImmediate(clone);
+        }
+        for(int i=0;i<OffshoreBank.Shapes;i++)Photograph(CoastMesh.Load("Skerry"+i),true);
+        sheet.Apply();
+        File.WriteAllBytes(Path.Combine(folder,"Profiles.png"),sheet.EncodeToPNG());
+        lens.targetTexture=null;
+        RenderTexture.ReleaseTemporary(rt);
+        UnityEngine.Object.DestroyImmediate(sheet);
+        foreach(var shader in new[]{harbor.sea.shader,coast.shader,sky.shader})
+            if(ShaderUtil.ShaderHasError(shader))throw new InvalidOperationException(shader.name);
+        Debug.Log("PROFILES PASS "+index);
+    }
+
     public static void Run()
     {
         string folder=Setup();

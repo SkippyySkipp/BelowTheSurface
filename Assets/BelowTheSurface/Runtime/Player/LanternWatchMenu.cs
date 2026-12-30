@@ -111,6 +111,8 @@ namespace BelowTheSurface.Player
             var rows=new[]{saves.Q<Button>("slot0"),saves.Q<Button>("slot1"),saves.Q<Button>("slot2")};
             var slots=new List<int>(DiveDisplay.WorldSlots.Length);
             int page=0,pendingSlot=-1;
+            string pendingKey=null,pendingOwner=null;
+            const string denied="Sign in as the original Steam host to delete this world.";
             int newCompetitionSlot=-1;
             string competitionLabel=start.text;
             int selectedPrint=0,availablePrint=0;
@@ -206,15 +208,16 @@ namespace BelowTheSurface.Player
             }
             more.clicked+=()=>{page++;RefreshSaves();};
             back.clicked+=()=>Show(saveOrigin);
-            void CancelDelete() { pendingSlot = -1; Show(saves); }
+            void CancelDelete() { pendingSlot = -1;pendingKey=pendingOwner=null;Show(saves); }
             root.Q<Button>("cancel-delete").clicked += CancelDelete;
             root.Q<Button>("confirm-delete").clicked += () =>
             {
                 if (pendingSlot < 0 || steam.Busy || restoring || launching) return;
-                DiveDisplay.DeleteExpedition(pendingSlot);
-                pendingSlot = -1;
+                bool removed=steam.Ready && steam.Account==pendingOwner &&
+                    DiveDisplay.DeleteExpedition(pendingSlot,pendingOwner,pendingKey);
+                CancelDelete();
                 RefreshSaves();
-                Show(saves);
+                if(!removed)slotStatus.text=denied;
             };
             modes=root.Q("modes");
             credits=root.Q("credits");
@@ -272,6 +275,11 @@ namespace BelowTheSurface.Player
                     int slot=slots[index];
                     if(!DiveDisplay.HasWorld(slot))return;
                     evt.StopPropagation();
+                    string account=steam.Ready?steam.Account:null;
+                    string key=DiveDisplay.SlotKey(slot);
+                    if(!DiveDisplay.OwnsExpedition(slot,account,key)){slotStatus.text=denied;return;}
+                    pendingKey=key;
+                    pendingOwner=account;
                     pendingSlot=slot;
                     deleteSave.Q<Label>("delete-title").text=$"Delete {SlotName(slot)}?";
                     Show(deleteSave);

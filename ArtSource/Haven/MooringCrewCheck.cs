@@ -31,7 +31,7 @@ public partial class HousingCheck
             railway=new(-56.37178f,-17.1359348f,110.38562f),strip=new(118.363487f,-14.4195156f,97.14085f),
             oriel=new(110.011574f,-35.7042923f,204.633331f),throat=new(306,-14,986)};
         var data=JsonUtility.ToJson(new HarborLog{petrel=wreck});
-        PlayerPrefs.SetString(DiveDisplay.SlotRoot(DiveDisplay.SaveSlot)+".profile.solo","{\"harbor\":"+data+"}");
+        PlayerPrefs.SetString(DiveDisplay.SlotRoot(DiveDisplay.SaveSlot)+".profile.solo","{\"balance\":0,\"journal\":[],\"harbor\":"+data+"}");
     }
 
     void CheckQuayRoute(PassageBuoys lights)

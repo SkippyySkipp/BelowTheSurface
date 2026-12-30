@@ -296,8 +296,10 @@ public partial class HousingCheck
         int disposable=-1500000000-UnityEngine.Random.Range(1000,10000000);
         var former=DiveDisplay.SlotKey(disposable);
         PlayerPrefs.SetInt(former+".inventory.used",1);
+        PlayerPrefs.SetString(former+".profile.owner","paint-qa");
         Check(DiveDisplay.HasWorld(disposable),"seed a disposable expedition");
-        DiveDisplay.DeleteExpedition(disposable);
+        Check(DiveDisplay.DeleteExpedition(disposable,"paint-qa",former),"verified captain can delete");
+        PlayerPrefs.DeleteKey(former+".profile.owner");
         FleetPaint.Load(account,path);
         Check(!DiveDisplay.HasWorld(disposable) && DiveDisplay.SlotKey(disposable)!=former &&
             FleetPaint.Equipped==1000 && FleetPaint.Own(1) && FleetPaint.Balance==0,

@@ -1,5 +1,6 @@
 Shader "BelowTheSurface/OuterIsles"
 {
+    Properties { _Estuary ("Mineral grain",2D)="gray" {} }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "RenderType"="Opaque" "Queue"="Geometry+10" }
@@ -14,7 +15,10 @@ Shader "BelowTheSurface/OuterIsles"
             #include "../Shaders/MarineAir.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-            // Near coast flag, passage progress, visibility, variation.
+            TEXTURE2D(_Estuary);
+            SAMPLER(sampler_Estuary);
+
+            // 0 skyline, 1 navigable bank, 2 headland, followed by passage progress, visibility, variation.
             float4 _Island;
             float4 _PelagicWeather;
             float _SpringFlush;
@@ -28,14 +32,15 @@ Shader "BelowTheSurface/OuterIsles"
                 float3 n:TEXCOORD1;
                 float2 uv:TEXCOORD2;
                 float3 local:TEXCOORD3;
+                half4 paint:COLOR;
             };
 
-            V Vert(float3 p:POSITION, float3 n:NORMAL, float2 uv:TEXCOORD0)
+            V Vert(float3 p:POSITION, float3 n:NORMAL, float2 uv:TEXCOORD0, half4 c:COLOR)
             {
                 V o;
-                if (uv.x==13) p.z+=.86*uv.y*sin(_Time.y*2.6-uv.y*6);
+                o.paint=c;
                 o.pos=TransformObjectToWorld(p);
-                if (uv.x<.5)
+                if (_Island.x<.5)
                 {
                     // Sink the most distant terrain into the horizon before
                     // it reaches the camera's far clipping plane.
@@ -81,7 +86,7 @@ Shader "BelowTheSurface/OuterIsles"
                 float3 n=normalize(i.n);
                 float3 plane=normalize(cross(ddy(i.pos),ddx(i.pos)));
                 if (dot(plane,n)<0) plane=-plane;
-                n=normalize(lerp(n,plane,i.uv.x<.5 ? .37 : .57));
+                n=normalize(lerp(n,plane,_Island.x<.5 ? .31 : .245));
                 Light sun=GetMainLight();
                 float3 key=normalize(sun.direction*.3+float3(-.78,.47,-.42));
                 float t=i.uv.y;
@@ -96,7 +101,7 @@ Shader "BelowTheSurface/OuterIsles"
                 float3 color;
                 float beacon=0;
 
-                if (i.uv.x<.5)
+                if (_Island.x<.5)
                 {
                     float alpine=smoothstep(.05,.94,_Island.y);
                     float3 ridgeKey=normalize(float3(-.19,.48,-.87)+sun.direction*.25);
@@ -143,85 +148,52 @@ Shader "BelowTheSurface/OuterIsles"
                         color=lerp(color,cap*(.69+.31*grit+.13*chip),snow);
                     }
                 }
-                else if (i.uv.x<1.5)
-                {
-                    float strata=noise(float2(height*.42+fold*1.4,stone.x*.052));
-                    float joint=noise(stone*float2(.25,.037)+.26*strata);
-                    float slope=saturate(.45+.4*plane.y+.32*dot(plane,key));
-                    float shade=saturate(.62*warm+.38*slope+.17*(vein-.5));
-                    float3 basalt=lerp(float3(.023,.046,.085),float3(.39,.323,.256),shade);
-                    // Intermittent bands of weathered stone and a dark seam below the sod.
-                    float bed=frac(height*.153+fold*1.53+vein*.29+crack*.038);
-                    float stratum=smoothstep(.08,.19,bed)-smoothstep(.19,.35,bed);
-                    basalt*=.58+.58*joint+.22*smoothstep(.46,.55,joint)+stratum*(.08+.33*strata);
-                    float top=t+.16*(vein-.5)+.07*(crack-.5);
-                    float turf=smoothstep(.835,.91,top)*smoothstep(.11,.56,n.y);
-                    basalt*=1-.39*smoothstep(.79,.85,top);
-                    float3 moss=lerp(float3(.047,.208,.115),float3(.39,.59,.14),shade);
-                    moss*=.83+.38*smoothstep(.38,.69,vein+.14*crack);
-                    color=lerp(basalt,moss,turf)*(.43+.64*brush+.29*strata);
-                    color*=.58+.42*smoothstep(0,12,height);
-                }
-                else if (i.uv.x<3.5)
-                {
-                    float bough=saturate(.36*warm+.25*n.y+.23*plane.x+.5*t+.21*vein);
-                    color=lerp(float3(.004,.037,.048),float3(.124,.41,.165),bough*bough);
-                }
-                else if (i.uv.x<4.5) color=lerp(float3(.51,.58,.65),float3(1.23,1.07,.85),warm);
-                else if (i.uv.x<5.5) color=lerp(float3(.364,.025,.023),float3(.975,.094,.025),warm);
-                else if (i.uv.x<6.5)
-                {
-                    color=float3(.94,.42,.083);
-                    beacon=t<.15 ? .31 : (.75+.48*sin(t*3.14159))*(.66+.34*cos(_Time.y*2));
-                }
-                else if (i.uv.x<7.5) color=lerp(float3(.008,.016,.033),float3(.041,.082,.103),warm);
-                else if (i.uv.x<8.5)
-                {
-                    float spray=noise(float2(i.local.x*1.38,t*6-_Time.y*2.9));
-                    float streak=noise(float2(i.local.x*.65,t*2-_Time.y*.95));
-                    color=lerp(float3(.046,.335,.44),float3(.98,1.07,1.12),
-                        saturate(.45*spray+.42*streak+smoothstep(.88,1,t)*.47+.22*smoothstep(.5,.56,streak)));
-                }
-                else if (i.uv.x<9.5)
-                {
-                    float seam=noise(float2(stone.x*.32,height*.034)+.44*fold);
-                    float striae=smoothstep(.41,.6,seam+.13*(crack-.5));
-                    float3 blueIce=lerp(float3(.007,.123,.254),float3(.083,.64,.79),warm);
-                    float frost=smoothstep(.54,.88,.51*t+.33*n.y+.26*seam+.18*brush);
-                    float3 snowCap=lerp(float3(.32,.59,.79),float3(1.13,1.15,1.19),warm);
-                    color=lerp(blueIce*(.53+.59*seam+.24*striae),snowCap,frost);
-                }
-                else if (i.uv.x<10.5) color=lerp(float3(.66,.226,.029),float3(1.39,.819,.173),warm);
-                else if (i.uv.x<11.5)
-                {
-                    float grain=noise(float2(stone.x*.2,height*1.21));
-                    color=lerp(float3(.16,.041,.014),float3(.61,.24,.071),warm)*(.67+.55*grain);
-                }
                 else
                 {
-                    color=lerp(float3(.007,.135,.151),float3(.036,.49,.5),warm);
-                    if (i.uv.x>12.5 && t<.17) color=float3(1,.62,.071);
+                    // Rock, turf, lamp and waterfall all inherit Blender's
+                    // pigment and baked contact. The moving sky is shared.
+                    float mat=i.uv.x;
+                    float slope=saturate(dot(n,normalize(sun.direction+float3(-.17,.52,-.33))));
+                    float2 grainUV=float2(i.local.x+.72*i.local.z,i.local.y+.37*i.local.z);
+                    float size=_Island.x>1.5?.083:.49;
+                    float3 relief=SAMPLE_TEXTURE2D(_Estuary,sampler_Estuary,grainUV*size).rgb;
+                    float pigment=.63+.38*relief.x+.27*relief.b+.091*crack;
+                    half3 bounce=lerp(half3(.16,.32,.53),half3(.53,.69,.82),saturate(n.y*.54+.56));
+                    half3 keyLight=half3(1.47,1.23,.89)*pow(slope,1.42);
+                    color=i.paint.rgb*(bounce+keyLight)*pigment*i.paint.a;
+                    if(mat>.5 && mat<1.5)
+                    {
+                        float joint=noise(float2(stone.x*.25,height*.81+vein*1.9));
+                        float bedding=height+.38*stone.x+1.13*fold+.54*crack;
+                        float strata=sin(bedding*3.8)*.5+.5;
+                        float split=smoothstep(.021,.09,relief.g+.047*(joint-.5));
+                        float flakes=smoothstep(.5,.69,joint+.11*(strata-.5));
+                        color*=(.31+.38*joint+.24*warm+.19*strata+.23*split+.14*flakes);
+                        color*=.51+.49*smoothstep(-.2,2.3,height);
+                        float moss=smoothstep(.28,.75,n.y)*smoothstep(.27,.66,brush+.41*crack-.17*strata);
+                        half3 green=lerp(half3(.011,.048,.024),half3(.25,.29,.051),slope);
+                        color=lerp(color,green*relief.x*1.51,moss*smoothstep(3,9,height)*.84);
+                    }
+                    else if(mat>1.5 && mat<2.5)
+                    {
+                        color*=.32+.65*relief.x+.46*crack+.38*warm;
+                        color+=half3(.053,.075,.008)*smoothstep(.58,.78,vein+.19*relief.x)*slope;
+                    }
+                    else if(mat>2.5 && mat<3.5)
+                    {
+                        float jet=noise(float2(i.local.x*1.46,t*8.3-_Time.y*3.4));
+                        float mist=noise(float2(i.local.x*.87+fold,t*3.1-_Time.y*1.8));
+                        color=lerp(color*half3(.41,.64,.86),half3(.86,1,1.15),saturate(.065+.51*jet+.24*mist+.25*t));
+                    }
+                    else if(mat>8.5)
+                    {
+                        float drift=smoothstep(.4,.81,.48*t+.3*plane.y+.44*vein);
+                        color=lerp(color*half3(.27,.82,1.41),half3(.75,.87,1.17),drift)*(.74+.57*relief.r);
+                    }
+                    else if(mat>4.5 && mat<5.5)beacon=.63+.17*sin(_Time.y*1.65);
+                    float swash=.43+.22*sin(_Time.y*1.8+stone.x*.41+vein)+.46*crack;
+                    color=lerp(color,float3(.48,.88,1),.77*(1-smoothstep(.04,swash,height)));
                 }
-
-                // Stone courses, weathered cedar and overlapping glazed roof tiles.
-                float mat=i.uv.x;
-                if ((mat>3.5 && mat<5.5) || (mat>10.5 && mat<12.5))
-                {
-                    float2 grainUV=float2(i.local.x+i.local.z*.93,i.local.y);
-                    float row=grainUV.y*(mat<5.5?.9:1.36);
-                    float2 grid=float2(grainUV.x*(mat<5.5?.38:.64)+floor(row)*.5,row);
-                    float2 edge=abs(frac(grid)-.5);
-                    float split=mat>10.5 && mat<11.5?edge.y:max(edge.x,edge.y);
-                    float mortar=(1-smoothstep(.06,.64,fwidth(row)))*smoothstep(.39,.49,split);
-                    float brushwork=noise(grainUV*float2(.89,4.8)+vein);
-                    color*=.75+.36*noise(floor(grid))+.19*brushwork-.34*mortar;
-                }
-                if (((i.uv.x>.5 && i.uv.x<1.5) || (i.uv.x>8.5 && i.uv.x<9.5)) && height<3)
-                {
-                    float wash=.35+.91*vein+.37*sin(_Time.y*1.63+stone.x*.61+fold);
-                    color=lerp(color,float3(.53,.93,1),.72*smoothstep(.12,.93,wash-height+.32*crack));
-                }
-
                 float3 twilight=float3(.355,.21,.426)+warm*float3(1.04,.47,.16);
                 color*=lerp(lerp(float3(.16,.25,.49),float3(1,1,1),day),twilight,dusk);
                 color+=color.b*float3(.024,.14,.125)*_Island.y*(1-day)*(1-dusk);
@@ -250,6 +222,7 @@ Shader "BelowTheSurface/OuterIsles"
                     fog=1-exp2(-range*(.00049+.0029*storm));
                     fog=saturate(fog+.13*wisp+mist);
                     fog*=1-.42*(1-smoothstep(190,510,range))*(1-storm);
+                    if(_Island.x>1.5)fog*=.37+.63*storm;
                     air=lerp(horizon,horizon*float3(.43,.64,.90),saturate(height*.0026));
                     air=lerp(air,float3(.49,.23,.32),dusk*.6*(1-storm));
                 }

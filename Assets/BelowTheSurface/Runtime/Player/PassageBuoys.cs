@@ -80,7 +80,7 @@ namespace BelowTheSurface.Player
             }
             return count;
         }
-        int DrawLamp(RenderParams draw,Vector3 p,Color signal,float opacity,Vector3 deck,float beam,float bow,float aft)
+        int DrawLamp(RenderParams draw,Vector3 p,Color signal,float opacity,Vector3 deck,float beam,float bow,float aft,float size=1)
         {
             // Fade the buoy out under the hull instead of poking through the deck.
             float gap=Max(Abs(deck.x)-beam,Max(deck.z-bow,-deck.z-aft));
@@ -91,7 +91,7 @@ namespace BelowTheSurface.Player
             lensBlock.SetColor("_Signal",signal);
             lensBlock.SetFloat("_Visibility",alpha);
             var tilt=Quaternion.FromToRotation(up,Vector3.Slerp(up,water.normal,.58f));
-            Graphics.RenderMesh(draw,buoy,0,Matrix4x4.TRS(p,tilt,one));
+            Graphics.RenderMesh(draw,buoy,0,Matrix4x4.TRS(p,tilt,one*size));
             return 1;
         }
         internal int FirstStop(Camera camera,Boats.BoatPrefab boat)
@@ -101,10 +101,20 @@ namespace BelowTheSurface.Player
             var signal=boat.InDiveZone ? new Color(.3f,1,.78f) : new Color(1,.72f,.1f);
             var deck=Quaternion.Euler(0,-boat.transform.eulerAngles.y,0)*(point-boat.transform.position);
             boat.SailingSize(out float beam,out float bow,out float aft);
+            // The pickup stays charted at the mooring. Let the tether slip to the
+            // nearer rail when a hull crosses it, instead of hiding the light.
+            float swing=1-SmoothStep(0,1,InverseLerp(0,4,Max(Abs(deck.x)-beam,Max(deck.z-bow,-deck.z-aft))));
+            if(swing>0)
+            {
+                float side=deck.x<0?-1:1;
+                var facing=Quaternion.Euler(0,boat.transform.eulerAngles.y,0);
+                deck.x=Lerp(deck.x,side*(beam+2.55f),swing);
+                point=boat.transform.position+facing*deck;
+            }
             var draw=new RenderParams(enamel) { camera=camera, matProps=lensBlock, receiveShadows=false,
                 shadowCastingMode=ShadowCastingMode.Off };
             // Only the first dive light needs to be visible all the way from the pier.
-            return DrawLamp(draw,point,signal,Fade(Distance(eye,point),point.y-eye.y,180),deck,beam,bow,aft);
+            return DrawLamp(draw,point,signal,Fade(Distance(eye,point),point.y-eye.y,196),deck,beam,bow,aft,1.31f);
         }
         internal static float ModelOpacity(float distance,float depth=0) => Fade(distance,depth,Range);
         static float Fade(float distance,float depth,float range)
@@ -134,6 +144,7 @@ namespace BelowTheSurface.Player
                 float z=Seafloor.ShelfCenter(sea.FloorSeed,index,origin.x);
                 bool stop=index==goal && z-origin.z<=FishingProfile.DropLead && !boat.AtRest;
                 var point=new Vector3(buoyX,surface,z);
+                if(boat.FirstDiveSite is Vector3 light && (point-light).sqrMagnitude<Range*Range)continue;
                 float opacity=ModelOpacity(Distance(point,eye),depth);
                 if(opacity<=0) continue;
                 lensBlock.SetFloat("_Visibility",opacity);

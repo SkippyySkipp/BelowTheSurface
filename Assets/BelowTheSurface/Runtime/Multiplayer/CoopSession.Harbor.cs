@@ -192,16 +192,22 @@ namespace BelowTheSurface.Multiplayer
             var crew=CrewFor(peer.Seat/Seats);
             if(!Race && crew.mooredAt==0 && HomePort(crew)!=null)
             {
-                // A late arrival joins the one existing voyage. They cannot
-                // request this again from shore or recall the boat remotely.
-                b.dock=b.shipDock=0;
-                peer.Diver.Profile.AtHarbor=false;
-                var at=CrewSpawn(crew.boat,peer.Seat%Seats);
-                PlacePassenger(crew,peer,at.position,false);
-                peer.Diver.Motor.RestoreLook(Quaternion.Euler(0,crew.hull.rotation.eulerAngles.y,0),7);
+                BoardVoyage(crew,peer);
             }
             else if(!DockAt(peer,peer))
                 Tell(id,"No clear harbor nearby. Sail farther into open water.");
+            nextHarbor=0;
+        }
+        // Both a late connection and a crew member who missed departure
+        // join the actual ship in their own seat. Neither can recall it.
+        void BoardVoyage(Crew crew,Peer peer)
+        {
+            var b=peer.Harbor.card;
+            b.dock=b.shipDock=0;
+            peer.Diver.Profile.AtHarbor=false;
+            var at=CrewSpawn(crew.boat,peer.Seat%Seats);
+            PlacePassenger(crew,peer,at.position,false);
+            peer.Diver.Motor.RestoreLook(Quaternion.Euler(0,crew.hull.rotation.eulerAngles.y,0),7);
             nextHarbor=0;
         }
         // Keep individual character saves, but only plant one plot for a shared boat.

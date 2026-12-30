@@ -995,12 +995,17 @@ public partial class HousingCheck
         Check(temporary!=DiveDisplay.SaveSlot && !DiveDisplay.HasWorld(temporary),"empty disposable expansion slot");
         PlayerPrefs.SetInt(scratch+".inventory.used",1);
         Check(DiveDisplay.HasWorld(temporary),"fresh trial world present");
-        DiveDisplay.DeleteExpedition(temporary);
+        PlayerPrefs.SetString(scratch+".profile.owner","vault-qa");
+        Check(DiveDisplay.DeleteExpedition(temporary,"vault-qa",scratch),"verified captain can delete");
+        PlayerPrefs.DeleteKey(scratch+".profile.owner");
         Check(scratch!=DiveDisplay.SlotKey(temporary) && !DiveDisplay.HasWorld(temporary) &&
             shelf.Plan(3,1,out int preset) && preset==8 && shelf.Restore(8,out _).HasReel,"world erase keeps expansion rights and separate design library");
         PlayerPrefs.SetInt(DiveDisplay.SlotKey(temporary)+".inventory.used",1);
         Check(DiveDisplay.HasWorld(temporary) && shelf.Begin(8,false,6,out _)!=null,"new world after erase, same entitlement");
-        DiveDisplay.DeleteExpedition(temporary);
+        scratch=DiveDisplay.SlotKey(temporary);
+        PlayerPrefs.SetString(scratch+".profile.owner","vault-qa");
+        Check(DiveDisplay.DeleteExpedition(temporary,"vault-qa",scratch),"verified captain can delete replacement");
+        PlayerPrefs.DeleteKey(scratch+".profile.owner");
         PlayerPrefs.DeleteKey(DiveDisplay.SlotRoot(temporary)+".generation");
         Check(shelf.Pages(mock.account)==511,"field guide survives expedition erase");
         mock.account++;

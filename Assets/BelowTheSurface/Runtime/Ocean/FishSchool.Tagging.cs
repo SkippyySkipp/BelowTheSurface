@@ -17,7 +17,7 @@ namespace BelowTheSurface.Ocean
         }
         internal int PassThrough(ItemDefinition kind,FishCatch specimen,Transform eye,Action<PlayerInventory> recovered)
         {
-            if(Replica || !kind || !kind.HasModel || drops.Count>=96)return 0;
+            if(Replica || !kind || !kind.HasModel || drops.Count>=VoluntaryDropLimit)return 0;
             var forward=Vector3.ProjectOnPlane(eye.forward,Vector3.up).normalized;
             if(forward.sqrMagnitude<.1f)forward=Vector3.forward;
             var origin=eye.position+forward*3-eye.right*1.7f;

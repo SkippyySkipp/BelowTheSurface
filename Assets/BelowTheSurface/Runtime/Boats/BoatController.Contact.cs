@@ -46,7 +46,15 @@ namespace BelowTheSurface.Boats
             var sea=OceanRenderer.Active;
             if(!sea || !sea.HasFloor)return float.PositiveInfinity;
             var bank=OffshoreBank.At(sea.FloorSeed,centre);
-            if(!bank.Exists || bank.ShoreDistance(centre)>50)return float.PositiveInfinity;
+            var rig=sea.vault?.sound?.derrick??default;
+            bool nearRig=rig!=default && (centre-rig).sqrMagnitude<80*80;
+            bool nearBank=bank.Exists && bank.ShoreDistance(centre)<=50;
+            if(!nearBank && !nearRig)return float.PositiveInfinity;
+            float Room(Vector3 p)
+            {
+                float distance=nearBank?bank.ShoreDistance(p):float.PositiveInfinity;
+                return nearRig?Min(distance,RigChannel.Clearance(p-rig,true)):distance;
+            }
             expedition.SailingSize(out float width,out float bow,out float aft);
             var fore=heading*Vector3.forward;
             int steps=Clamp(CeilToInt((bow+aft)/Max(1,width)),3,14);
@@ -56,7 +64,7 @@ namespace BelowTheSurface.Boats
             {
                 float beam=i==steps ? width*.58f : width;
                 var sample=centre+fore*Lerp(-aft+width*.72f,bow-width*.58f,(float)i/steps);
-                float distance=bank.ShoreDistance(sample)-beam;
+                float distance=Room(sample)-beam;
                 if(distance>=clearance)continue;
                 clearance=distance;
                 nearest=sample;
@@ -66,8 +74,8 @@ namespace BelowTheSurface.Boats
             if(clearance<6)
             {
                 const float e=.2f;
-                away=new Vector3(bank.ShoreDistance(nearest+Vector3.right*e)-bank.ShoreDistance(nearest-Vector3.right*e),
-                    0,bank.ShoreDistance(nearest+Vector3.forward*e)-bank.ShoreDistance(nearest-Vector3.forward*e));
+                away=new Vector3(Room(nearest+Vector3.right*e)-Room(nearest-Vector3.right*e),
+                    0,Room(nearest+Vector3.forward*e)-Room(nearest-Vector3.forward*e));
             }
             return clearance-(draft-.24f)/.39f;
         }

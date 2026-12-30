@@ -22,6 +22,8 @@ namespace BelowTheSurface.Multiplayer
             public float elapsed;
             public uint app;
         }
+        // Keep the exact v1 JSON shape for existing envelope checksums.
+        [Serializable] internal sealed class SnapshotV2 : Snapshot { public int fieldbook; }
         [Serializable] class Envelope { public string revision, blob; }
         [Min(60)] public float cloudSeconds=300;
         SteamDiveLobby lobby;
@@ -180,16 +182,26 @@ namespace BelowTheSurface.Multiplayer
                 }
             },e=>{if(handle==loginTicket){Cancel();Error(e);}});
         }
+        static bool ValidHold(string json)
+        {
+            if(string.IsNullOrEmpty(json) || !json.Contains("\"contents\""))return false;
+            try { return JsonUtility.FromJson<Boats.BoatPrefab.Hold>(json)?.contents!=null; }
+            catch(ArgumentException){return false;}
+        }
+
+        internal static bool ReadableHold(string key)=>!PlayerPrefs.HasKey(key) || ValidHold(PlayerPrefs.GetString(key));
+
         // Restore into a new generation. Publish the pointer only after a complete read-back.
         internal static bool RestoreEmpty(Snapshot data,string owner,uint app,int selected,string revision)
         {
-            if(data==null || data.version!=1 || data.owner!=owner || string.IsNullOrEmpty(owner) ||
+            if(data==null || data.version!=(data is SnapshotV2?2:1) || data.owner!=owner || string.IsNullOrEmpty(owner) ||
                 data.app!=app || app==0 || data.slot!=selected || data.mode<0 || data.mode>3 ||
+                !float.IsFinite(data.elapsed) || data.elapsed<0 || DiveDisplay.HasWorld(selected) ||
                 !Guid.TryParseExact(data.world,"N",out _) || Hash128.Compute(JsonUtility.ToJson(data)).ToString()!=revision)
                 return false;
             var old=DiveDisplay.SlotKey(selected);
-            foreach(string suffix in new[]{".profile.owner",".worldId",".inventory.used",".profile.steam.host",
-                ".inventory.steam.host",".inventory",".inventory.cargo",".profile.coop.steam."+owner})
+            foreach(string suffix in new[]{".inventory",".inventory.count",".inventory.value",".fieldbook",
+                ".rules",".harbor.pending",".profile.coop.steam."+owner})
                 if(PlayerPrefs.HasKey(old+suffix))return false;
             foreach(int n in DiveDisplay.WorldSlots)
                 if(PlayerPrefs.GetString(DiveDisplay.SlotKey(n)+".worldId")==data.world)return false;
@@ -198,15 +210,9 @@ namespace BelowTheSurface.Multiplayer
             var root=DiveDisplay.SlotRoot(selected);
             var key=root+generation;
             var json=Inventory.FishingProfile.RecoveredProfile(data.profile,key);
-            if(json==null || string.IsNullOrEmpty(data.inventory))return false;
-            var bag=JsonUtility.FromJson<CoopState>(data.inventory);
-            if(bag?.slots==null || bag.slots.Length>2048 || bag.selected<0 ||
-                bag.selected>=Math.Max(1,bag.slots.Length))return false;
-            foreach(var part in bag.slots)
-                if(part==null || part.count<0 || part.count>100000 || part.catches?.Length>2048 ||
-                    part.count>0 && string.IsNullOrEmpty(part.item))return false;
+            if(json==null || Inventory.FishingProfile.SavedInventory(data.inventory)==null)return false;
             foreach(string hold in new[]{data.cargo,data.second})
-                if(!string.IsNullOrEmpty(hold) && JsonUtility.FromJson<Boats.BoatPrefab.Hold>(hold)?.contents==null)return false;
+                if(!string.IsNullOrEmpty(hold) && !ValidHold(hold))return false;
 
             void Stage(string suffix,string text)
             {
@@ -226,11 +232,17 @@ namespace BelowTheSurface.Multiplayer
             Stage(".competition.final",data.finalBoard);
             Stage(".mission",data.story);
             Stage(".mission.signal",data.signal);
+            if(data is SnapshotV2 current && current.fieldbook!=0)
+                PlayerPrefs.SetInt(key+".fieldbook",current.fieldbook);
             PlayerPrefs.SetFloat(key+".competition",data.elapsed);
             PlayerPrefs.SetInt(key+".inventory.used",1);
             PlayerPrefs.SetInt(key+".shelfSeed",data.seed);
             PlayerPrefs.SetInt(key+".mode",data.mode);
             PlayerPrefs.Save();
+            if(PlayerPrefs.GetInt(key+".inventory.used")!=1 || PlayerPrefs.GetInt(key+".shelfSeed")!=data.seed ||
+                PlayerPrefs.GetInt(key+".mode")!=data.mode || PlayerPrefs.GetFloat(key+".competition")!=data.elapsed ||
+                data is SnapshotV2 staged && PlayerPrefs.GetInt(key+".fieldbook")!=staged.fieldbook ||
+                DiveDisplay.SlotKey(selected)!=old || DiveDisplay.HasWorld(selected))return false;
             PlayerPrefs.SetString(root+".generation",generation);
             PlayerPrefs.Save();
             return true;
@@ -312,8 +324,10 @@ namespace BelowTheSurface.Multiplayer
         }
         internal static Snapshot Unpack(string data)
         {
-            var snapshot=JsonUtility.FromJson<Snapshot>(Decode(data));
-            if(snapshot==null || snapshot.version!=1 || !Guid.TryParseExact(snapshot.world,"N",out _) ||
+            string json=Decode(data);
+            Snapshot snapshot=JsonUtility.FromJson<SnapshotV2>(json);
+            if(snapshot?.version==1)snapshot=JsonUtility.FromJson<Snapshot>(json);
+            if(snapshot==null || snapshot.version is not (1 or 2) || !Guid.TryParseExact(snapshot.world,"N",out _) ||
                 string.IsNullOrEmpty(snapshot.owner) || string.IsNullOrEmpty(snapshot.profile)) throw new InvalidDataException();
             return snapshot;
         }
@@ -333,7 +347,7 @@ namespace BelowTheSurface.Multiplayer
                 if(PlayerPrefs.GetString(key+".profile.owner")!=account ||
                     !Guid.TryParseExact(PlayerPrefs.GetString(key+".worldId"),"N",out _)) return;
                 uint.TryParse(PlayerPrefs.GetString(key+".origin"),out uint origin);
-                var snap=new Snapshot {owner=account,slot=slot,app=origin,
+                var snap=new SnapshotV2 {version=2,owner=account,slot=slot,app=origin,fieldbook=PlayerPrefs.GetInt(key+".fieldbook"),
                     rules=PlayerPrefs.GetString(key+".rules"),elapsed=PlayerPrefs.GetFloat(key+".competition"),
                     signal=PlayerPrefs.GetString(key+".mission.signal"),story=PlayerPrefs.GetString(key+".mission"),finalBoard=PlayerPrefs.GetString(key+".competition.final"),
                     world=PlayerPrefs.GetString(key+".worldId"),
@@ -341,7 +355,10 @@ namespace BelowTheSurface.Multiplayer
                     profile=PlayerPrefs.GetString(key+".profile.coop.steam."+account),
                     inventory=PlayerPrefs.GetString(key+".inventory.steam.host"),
                     cargo=PlayerPrefs.GetString(key+".inventory.cargo"),second=PlayerPrefs.GetString(key+".inventory.second.cargo")};
-                if(string.IsNullOrEmpty(snap.profile) || string.IsNullOrEmpty(snap.inventory)) return;
+                // A damaged local record must not evict a good backup.
+                if(Inventory.FishingProfile.RecoveredProfile(snap.profile,key)==null ||
+                    Inventory.FishingProfile.SavedInventory(snap.inventory)==null ||
+                    !ReadableHold(key+".inventory.cargo") || !ReadableHold(key+".inventory.second.cargo"))return;
                 var json=JsonUtility.ToJson(snap);
                 string revision=Hash128.Compute(json).ToString();
                 if(localRevision!=revision)

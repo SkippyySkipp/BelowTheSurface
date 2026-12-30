@@ -93,6 +93,15 @@ namespace BelowTheSurface.Ocean
             public int reefMeal;
             public float reefUntil;
             public bool returning;
+            // Better bait extends attraction, while the bite and the photo
+            // sequence still use the same short window as an ordinary throw.
+            public bool ReefActive(float now) =>
+                reefMeal>0 && returning && now<reefUntil && now<feedingUntil;
+            public Vector3 FeedingTarget(Vector3 radial,float bob,float now,float seconds)
+            {
+                float bite=ReefActive(now)?ReefSequence.Bite(1-(reefUntil-now)/seconds):0;
+                return food+radial*(.65f-.42f*bite)+Vector3.up*((.28f-.21f*bite)*bob);
+            }
             public float response, zoneEnd;
             public int shoalSlot;
             public int pelagicBand = -1;
@@ -161,8 +170,7 @@ namespace BelowTheSurface.Ocean
             for(int i=Mathf.Max(0,locked);i<end;i++)
             {
                 var f=school[i];
-                if(f.reefMeal==0 || f.reefUntil<=now || f.feedingUntil!=f.reefUntil ||
-                    !f.returning || f.returnAt>0 || f.dazed>now || f.summonedUntil>now ||
+                if(!f.ReefActive(now) || f.returnAt>0 || f.dazed>now || f.summonedUntil>now ||
                     !f.body.gameObject.activeSelf || !f.species || f.falseBait ||
                     locked<0 && (f.reefMeal==series.Meal || f.reefUntil-now<=feedingSeconds*.6f))continue;
                 var pos=f.body.position;
@@ -215,6 +223,7 @@ namespace BelowTheSurface.Ocean
                 // A fresh throw replaces the target and timer, including when another diver fed the fish.
                 fish.feedingUntil = until;
                 fish.returning = true;
+                fish.reefMeal=0;
                 if(fish.zone==zones[0] && !fish.prize && !fish.escort && fish.tideSlot==0 && !fish.falseBait)
                 {
                     fish.reefMeal=reefSerial;
@@ -754,12 +763,7 @@ namespace BelowTheSurface.Ocean
                 if (pull > 0) f.returning = true;
                 if (f.returning && f.body.gameObject.activeSelf)
                 {
-                    if (feeding)
-                    {
-                        float bite=f.reefMeal>0 && f.feedingUntil==f.reefUntil?
-                            ReefSequence.Bite(1-(f.reefUntil-time)/feedingSeconds):0;
-                        position=f.food+radial*(.65f-.42f*bite)+Vector3.up*((.28f-.21f*bite)*bob);
-                    }
+                    if (feeding) position=f.FeedingTarget(radial,bob,time,feedingSeconds);
                     var delta = position - f.body.position;
                     if (delta.sqrMagnitude > .001f) tangent = delta.normalized;
                     float step = Mathf.Max(feedingSpeed, Mathf.Abs(f.speed) * 1.5f) * Time.deltaTime;
@@ -923,6 +927,9 @@ namespace BelowTheSurface.Ocean
         }
 
         // Loose catches are separate from the population pool. Keep deck drops in boat space.
+        // Reserve room above the voluntary drop limit for full packs spilled on death.
+        internal const int WorldDropLimit = 256;
+        const int VoluntaryDropLimit = 96;
         [SerializeField, Min(10)] private float droppedLifetime = 180f;
         sealed class LooseDrop
         {
@@ -1026,7 +1033,7 @@ namespace BelowTheSurface.Ocean
             if (Replica) return false;
             var slot = inventory.SelectedSlot;
             if (slot == null || slot.Catches.Count == 0 || !slot.Item.HasModel) return false;
-            if (OnlineObservers != null && drops.Count >= 96) return false;
+            if (drops.Count >= (OnlineObservers != null ? VoluntaryDropLimit : WorldDropLimit)) return false;
             FishCatch fish = slot.HeldCatch;
             Vector3 forward = inventory.transform.forward;
             Vector3 point = eye.position + (swimming ? eye.forward * 1.2f : forward * .8f);
@@ -1076,7 +1083,9 @@ namespace BelowTheSurface.Ocean
         {
             if (Replica) return;
             Vector3 origin = inventory.transform.position;
-            var stacks = inventory.TakeCarriedItems();
+            // Leave overflow in the diver's pack. A stack that cannot be
+            // represented in the world snapshot must never leave its owner.
+            var stacks = inventory.TakeCarriedItems(WorldDropLimit - drops.Count);
             for (int i = 0; i < stacks.Length; i++)
             {
                 float angle = i * 2.4f;
@@ -1330,7 +1339,8 @@ namespace BelowTheSurface.Ocean
         // Reuse a networked fish slot so the test fish can be caught and replicated normally.
         internal bool PlaceSupply(ItemDefinition item,Transform eye)
         {
-            if(Replica || !item || !item.Consumable || !item.HasModel || item.IsFish || drops.Count>=96)return false;
+            if(Replica || !item || !item.Consumable || !item.CanLeavePack || !item.HasModel || item.IsFish ||
+                drops.Count>=VoluntaryDropLimit)return false;
             Vector3 point=eye.position+eye.forward*1.35f;
             if(Boats.DivingBell.Intersects(point,1) || Obstructed(eye,point-eye.position))return false;
             SpawnDrop(new InventorySlot(item,1),point,Quaternion.LookRotation(eye.right),transform);

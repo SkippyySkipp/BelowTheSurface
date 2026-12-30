@@ -205,6 +205,7 @@ namespace BelowTheSurface.Multiplayer
                 skirt.localScale=new Vector3(plan.width*.115f,Mathf.Max(4,b.coast.y-Seafloor.Height(b.coast)),(plan.back+7)*.058f);
                 if(!server)PierFootings.Approach(a.root,plan.width,plan.back);
                 DressRear(a);
+                BelowTheSurface.Ocean.Tidebank.Attach(a.root,plan.width,plan.back,server);
                 var hull=NewPart("Rooms",a.root,Vector3.zero);
                 foreach(var box in plan.blocks)
                 {

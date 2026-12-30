@@ -63,6 +63,8 @@ namespace BelowTheSurface.Ocean
             // XZ, then evaluate the normal and fixed-point speed. In heavy seas one
             // more correction keeps the boat on top of the compressed crest.
             Vector2 target = new Vector2(worldPosition.x, worldPosition.z);
+            var ocean=OceanRenderer.Active;
+            float shelter=ocean && ocean.Settings==settings ? ocean.WaveExposure(target) : 1;
             Vector2 origin = target;
             int steps = OceanRenderer.Storm > 0.4f ? 3 : 2;
             for (int pass = 0; ; pass++)
@@ -77,17 +79,17 @@ namespace BelowTheSurface.Ocean
                     Vector2 d = wave.direction;
                     float phase = Vector2.Dot(d, origin) * wave.frequency + wave.phase;
                     float sin = Mathf.Sin(phase), cos = Mathf.Cos(phase);
-                    float compression = wave.horizontal * wave.frequency * sin;
+                    float compression = shelter * wave.horizontal * wave.frequency * sin;
                     xx -= compression * d.x * d.x;
                     xz -= compression * d.x * d.y;
                     zz -= compression * d.y * d.y;
                     if (pass < steps)
                     {
-                        offset += d * (wave.horizontal * cos);
+                        offset += d * (shelter * wave.horizontal * cos);
                         continue;
                     }
-                    height += wave.amplitude * sin;
-                    gradient += d * (wave.amplitude * wave.frequency * cos);
+                    height += shelter * wave.amplitude * sin;
+                    gradient += d * (shelter * wave.amplitude * wave.frequency * cos);
                     verticalVelocity -= wave.amplitude * wave.speed * cos;
                     horizontalVelocity += d * (wave.horizontal * wave.speed * sin);
                 }
@@ -97,7 +99,7 @@ namespace BelowTheSurface.Ocean
                 var corrected = new Vector2(zz * value.x - xz * value.y, xx * value.y - xz * value.x) / determinant;
                 if (pass == steps)
                 {
-                    verticalVelocity -= Vector2.Dot(corrected, horizontalVelocity);
+                    verticalVelocity = shelter * (verticalVelocity - Vector2.Dot(corrected, horizontalVelocity));
                     var normal = new Vector3(-corrected.x, 1f, -corrected.y).normalized;
                     return new WaterSample(height, normal, Vector3.up * verticalVelocity);
                 }

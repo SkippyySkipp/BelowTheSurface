@@ -50,10 +50,14 @@ namespace BelowTheSurface.Boats
         internal float CabinLampOffset => HasAftDeck ? HalfBeam - Current.sideDeck + .11f : HalfBeam - .311f;
         internal bool MetalHull => Storage.fleetTier is >= 9 and <= 11 || (HasWorkDeck && Current.style == "foil");
         private bool Alien => HasWorkDeck && Current.style is "scarlet" or "violet";
-        private static Color Pigment(string hex) => ColorUtility.TryParseHtmlString("#"+hex, out var c) ? c : Color.white;
-        internal Color DockPaint => Pigment(HasWorkDeck ? Current.paint : HasCrownfin ? "203E74" : "287473");
-        internal Color DockTrim => Pigment(HasWorkDeck ? Current.trim : HasCrownfin ? "EBB655" : "D89456");
-        internal Color DockSignal => Pigment(HasWorkDeck ? Current.signal : HasCrownfin ? "FFE797" : "55F0DD");
+        private static Color Pigment(string hex,Color stock)
+        {
+            string code=hex?.Trim();
+            return ColorUtility.TryParseHtmlString(code?.StartsWith("#")==true ? code : "#"+code,out var c) ? c : stock;
+        }
+        internal Color DockPaint => Pigment(HasWorkDeck ? Current.paint : HasCrownfin ? "203E74" : "287473",new Color(.12f,.56f,.56f));
+        internal Color DockTrim => Pigment(HasWorkDeck ? Current.trim : HasCrownfin ? "EBB655" : "D89456",new Color(1,.69f,.32f));
+        internal Color DockSignal => Pigment(HasWorkDeck ? Current.signal : HasCrownfin ? "FFE797" : "55F0DD",new Color(.12f,.94f,1));
         internal Color DeckTint => Alien
             ? (Current.style == "scarlet" ? new Color(1,.19f,.145f) : new Color(.73f,.37f,1))
             : new Color(1,.84f,.55f);
@@ -108,7 +112,7 @@ namespace BelowTheSurface.Boats
         }
 
         private int preparedTier;
-        private MeshFilter[] prepared;
+        private (Mesh mesh, Material[] materials)[] prepared;
         private Transform workDeck, portWinch, rescueWinch, lifeRing, locker, bait, market;
         private Vector3 portOrigin, rescueOrigin, ringOrigin, lockerOrigin, baitOrigin, marketOrigin;
         private BoxCollider[] smallHull;
@@ -117,13 +121,54 @@ namespace BelowTheSurface.Boats
         private Vector3 marketSize, marketCenter;
         private MaterialPropertyBlock livery;
         int harborColor;
-        Color HullFinish=>Pigment(harborColor switch{1=>"168B8E",2=>"B84C37",3=>"252F48",4=>"E9C38A",_=>Current.paint});
+        Color HullFinish=>harborColor switch
+        {
+            1=>new Color32(0x16,0x8B,0x8E,255), 2=>new Color32(0xB8,0x4C,0x37,255),
+            3=>new Color32(0x25,0x2F,0x48,255), 4=>new Color32(0xE9,0xC3,0x8A,255),
+            _=>DockPaint
+        };
         internal void HarborPaint(int paint,int design=0)
         {
             if(!FleetPaint.Valid(design))design=0;
             if(harborColor==paint && inlay==design)return;
             harborColor=paint;inlay=design;
             RefreshFinish();
+        }
+
+        // An FBX can retain both submeshes while a missing remap silently supplies
+        // a white default material. Resolve the shared finish once, before caching
+        // the hull for refits, preview or distant traffic. Never edit the source.
+        static bool MarineSurface(Material slot,int role) =>
+            slot && slot.HasProperty("_Fleet") && slot.GetFloat("_Fleet")==role &&
+            slot.HasProperty("_Register") && (role==2 || slot.HasProperty("_BaseMap") &&
+            slot.GetTexture("_BaseMap") is Texture atlas && atlas && atlas!=Texture2D.whiteTexture);
+
+        internal static Material[] HullSkin(MeshRenderer renderer,int tier)
+        {
+            var slots=renderer.sharedMaterials;
+            if(slots.Length!=2)System.Array.Resize(ref slots,2);
+            if(tier>=3)
+            {
+                if(!MarineSurface(slots[0],1))slots[0]=Resources.Load<Material>("Fleet/FleetLacquer");
+                if(!MarineSurface(slots[1],2))slots[1]=Resources.Load<Material>("Fleet/FleetGlass");
+                if(MarineSurface(slots[0],1) && MarineSurface(slots[1],2))return slots;
+            }
+            else
+            {
+                if(MarineSurface(slots[0],0) && slots[1])return slots;
+                // Each wide skiff binds the same atlas through an independent FBX remap.
+                string wide=HullName(tier)+"Expanded";
+                var stock=Resources.Load<GameObject>("Fleet/"+wide)?.transform.Find(wide+"_LOD0")
+                    ?.GetComponent<MeshRenderer>()?.sharedMaterials;
+                if(stock is {Length:2})
+                {
+                    if(!MarineSurface(slots[0],0))slots[0]=stock[0];
+                    if(!slots[1])slots[1]=stock[1];
+                    if(MarineSurface(slots[0],0) && slots[1])return slots;
+                }
+            }
+            Debug.LogError($"Missing hull finish for {renderer.name}.",renderer);
+            return null;
         }
 
         private bool PrepareWorkDeck(int tier)
@@ -135,14 +180,14 @@ namespace BelowTheSurface.Boats
             string modelName = HullName(tier);
             var model = Resources.Load<GameObject>("Fleet/" + modelName);
             if (!model) return false;
-            var parts = new MeshFilter[hullParts.Count];
+            var parts = new (Mesh, Material[])[hullParts.Count];
             for (int i=0; i<parts.Length; i++)
             {
                 var part = model.transform.Find($"{modelName}_LOD{i}")?.GetComponent<MeshFilter>();
                 if (!part || !part.sharedMesh || !part.TryGetComponent<MeshRenderer>(out var renderer)) return false;
-                var materials = renderer.sharedMaterials;
-                if (materials.Length != 2 || !materials[0] || !materials[1]) return false;
-                parts[i] = part;
+                var materials = HullSkin(renderer,tier);
+                if (materials == null || part.sharedMesh.subMeshCount != materials.Length) return false;
+                parts[i] = (part.sharedMesh,materials);
             }
             if (smallHull == null && !BindDeck()) return false;
             prepared = parts;
@@ -213,8 +258,8 @@ namespace BelowTheSurface.Boats
             if (HeadlessHull) return;
             livery = new MaterialPropertyBlock();
             livery.SetColor("_Paint",HullFinish);
-            livery.SetColor("_Brightwork",Pigment(Current.trim));
-            livery.SetColor("_Signal",Pigment(Current.signal));
+            livery.SetColor("_Brightwork",DockTrim);
+            livery.SetColor("_Signal",DockSignal);
             livery.SetFloat("_Astral",Storage.fleetTier is 12 or 13 || Alien ? 1 : 0);
             if (Alien)
             {

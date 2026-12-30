@@ -349,7 +349,7 @@ namespace BelowTheSurface.Multiplayer
                 s.bird.contact=r.ReadSingle();s.bird.point=r.Point();
                 if(s.bird.id==int.MinValue || !float.IsFinite(s.bird.contact+s.bird.point.sqrMagnitude))throw new InvalidDataException();
             }
-            s.drops = new FishSchool.DropPose[r.Count(256)];
+            s.drops = new FishSchool.DropPose[r.Count(FishSchool.WorldDropLimit)];
             for (int i = 0; i < s.drops.Length; i++)
                 s.drops[i] = new FishSchool.DropPose { id = r.ReadInt32(), species = r.ReadString(),
                     point = r.Point(), rotation = r.Rotation(), length = r.ReadSingle(), appearance = r.ReadUInt16(), swimming = r.ReadBoolean() };

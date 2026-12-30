@@ -149,7 +149,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if(authority)authority.HandOver(slot,1);
             boat.Manual=false;
-            boat.FirstDiveSite=null;
+            boat.FirstDiveSite=ChartFirstDive(crew,shore);
             boat.FirstDiveMoored=false;
             crew.harborOrigin=crew.hull.position;
             boat.PassagePoint=crew.harborOrigin;
@@ -297,13 +297,24 @@ namespace BelowTheSurface.Multiplayer
 
         const string WalkToOars = "Face the oars and press [E] to row.";
         const string WalkToWheel = "Face the wheel and press [E] to steer.";
+        bool CanJoinVoyage(Berth b)=>!Race && b.shipDock==0 && TryLodge(b,out _);
+
         string BoardAtPier(Peer peer)
         {
             var b=peer.Harbor.card;
             if(!AtPier(b,peer.Diver))return "Set sail from the pier or walk onto the boat.";
             var crew=CrewFor(peer.Seat/Seats);
             var vessel=crew.boat;
-            if(crew.mooredAt==0)return "Your boat is at sea. Wait here for your crew.";
+            if(crew.mooredAt==0)
+            {
+                if(!CanJoinVoyage(b) || !peer.Harbor.arrived || b.seat!=peer.Seat ||
+                    !peers.TryGetValue(b.id,out var member) || member!=peer ||
+                    !peer.Diver.Profile.AtHarbor || peer.Diver.Profile.Boat!=vessel)
+                    return "Return to your crew's pier.";
+                if(crew.approachDuration>0 || vessel.Berthing)return "Wait for the boat to reach the pier.";
+                BoardVoyage(crew,peer);
+                return null;
+            }
             // At another captain's pier, the explicit Return action moves only
             // the visitor to their own landing. Neither ship casts off.
             if(Race && b.dock!=b.id)
@@ -431,7 +442,7 @@ namespace BelowTheSurface.Multiplayer
             // Keep the voyage seed point from which this lodge was placed.
             // Saving the slip itself would move the house on every reload.
             vessel.PassagePoint=crew.harborOrigin;
-            vessel.FirstDiveSite=null;
+            vessel.FirstDiveSite=ChartFirstDive(crew,shore);
             vessel.FirstDiveMoored=false;
             vessel.Manual=false;
             vessel.Uncrewed=true;
@@ -467,7 +478,6 @@ namespace BelowTheSurface.Multiplayer
         void FitPassengers(Crew crew,int count)
         {
             var vessel=crew.boat;
-            vessel.Divers=count;
             if(vessel.Expanded==(count>=3 && !vessel.HasWorkDeck))return;
             var before=crew.hull.position;
             var rotation=crew.hull.rotation;

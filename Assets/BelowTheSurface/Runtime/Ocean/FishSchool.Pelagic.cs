@@ -112,6 +112,7 @@ namespace BelowTheSurface.Ocean
                 if (delta.sqrMagnitude>reach*reach || Vector3.Dot(f.dart,delta)<=0 ||
                     Vector3.Dot(f.body.forward,delta.normalized)<.32f || Obstructed(eye,-delta)) continue;
                 f.food=f.body.position-delta.normalized*2.3f;
+                f.reefMeal=0;
                 f.foodSpeed=1.7f;
                 f.feedingUntil=now+1.35f;
                 f.returning=true;

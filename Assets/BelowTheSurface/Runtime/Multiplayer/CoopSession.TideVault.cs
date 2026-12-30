@@ -97,6 +97,8 @@ namespace BelowTheSurface.Multiplayer
             plummet=null;
             ClearHorizon(ref distantQuay);
             ClearHorizon(ref distantRig);
+            if(rigChannel)RemoveWatchPart(rigChannel.transform);
+            rigChannel=null;
             ClearHorizon(ref distantVisitor);
             quay?.Remove();quay=null;chartCheck=0;
             hallAhead?.Remove();hallAhead=null;

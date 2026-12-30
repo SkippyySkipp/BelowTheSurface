@@ -218,6 +218,13 @@ namespace BelowTheSurface.Multiplayer
                 serverName="LAN";
                 openPanelNextFrame=true;
             }
+            else if (local.Profile.SaveUnavailable || !FishingProfile.ReadableInventory(InventoryKey) ||
+                !ExpeditionArchive.ReadableHold((DiveDisplay.SaveSlot==0 ? DiveDisplay.SlotRoot(0)+".solo.inventory" : InventoryKey)+".cargo"))
+            {
+                DiveDisplay.SessionError=FishingProfile.DamagedSave;
+                enabled=false;
+                SceneManager.LoadSceneAsync("LoadingScreen");
+            }
             else if (DiveDisplay.SaveSlot == 0)
             {
                 // Direct solo and Steam Save 1 share a slot number, never a vessel.
@@ -269,10 +276,11 @@ namespace BelowTheSurface.Multiplayer
         {
             if (PlayerPrefs.HasKey(key))
             {
-                var state = JsonUtility.FromJson<CoopState>(PlayerPrefs.GetString(key));
-                if (state?.slots != null)
-                    diver.Inventory.ApplyNetworkSlots(state.slots.Select(s => new InventorySlot(Resolve(s.item),
-                        s.count, s.catches ?? Array.Empty<FishCatch>())), state.selected);
+                var state = FishingProfile.SavedInventory(PlayerPrefs.GetString(key));
+                if(state==null || diver.Profile.SaveUnavailable)return;
+                diver.Profile.ResumeReefPack(state.slots);
+                diver.Inventory.ApplyNetworkSlots(state.slots.Select(s => new InventorySlot(Resolve(s.item),
+                    s.count, s.catches ?? Array.Empty<FishCatch>())), state.selected);
             }
             diver.Inventory.RestoreNet();
             diver.Inventory.Changed += () => SaveInventory(diver,key);
@@ -286,7 +294,13 @@ namespace BelowTheSurface.Multiplayer
             var state = new CoopState { selected = diver.Inventory.SelectedIndex, slots = diver.Inventory.Slots
                 .Select(s => new CoopSlot { item = s.Item ? s.Item.ItemId : null, count = s.Quantity,
                     catches = s.Catches.ToArray() }).ToArray() };
-            PlayerPrefs.SetString(key, JsonUtility.ToJson(state));
+            string json=JsonUtility.ToJson(state);
+            if(diver.Profile.StageCargoPack is { } stage)
+            {
+                stage(key,json);
+                return;
+            }
+            PlayerPrefs.SetString(key,json);
             if(!diver.Profile.StagingExhibit)PlayerPrefs.Save();
         }
 
@@ -445,6 +459,7 @@ namespace BelowTheSurface.Multiplayer
             SaveRace();
             ClearAtmosphere();
             ClearSoundings();
+            soundingSheet?.Dispose();
             if(school) { school.BiteLure=null; school.Distress=null; }
             DisposeReef();
             DisposeStorms();

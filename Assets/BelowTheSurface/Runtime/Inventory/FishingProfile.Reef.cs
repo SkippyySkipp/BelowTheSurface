@@ -126,8 +126,7 @@ namespace BelowTheSurface.Inventory
             if(OnlineCargo!=null || (uint)index>=MermaidCourt.PearlCount || !CanTakeSirenPearl(site))return false;
             string key=MermaidCourt.PearlKey(site.Key,index);
             if(Surveyed(key) || Surveyed(site.Key))return false;
-            if(saveKey==null)sessionFinds.Add(key);
-            else PlayerPrefs.SetInt(saveKey+".site."+key,1);
+            RememberSite(key);
             Save();
             return true;
         }
@@ -135,8 +134,7 @@ namespace BelowTheSurface.Inventory
         internal bool Harvest(string key, bool shade)
         {
             if (OnlineCargo != null || Surveyed(key)) return false;
-            if (saveKey == null) sessionFinds.Add(key);
-            else PlayerPrefs.SetInt(saveKey + ".site." + key,1);
+            RememberSite(key);
             FieldFind(7,vitals.DepthMeters);
             if (shade) data.expedition.shadeBud+=HarvestAmount;
             else data.expedition.airLeaf+=HarvestAmount;

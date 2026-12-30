@@ -225,6 +225,7 @@ namespace BelowTheSurface.Ocean
 
             properties ??= new MaterialPropertyBlock();
             properties.Clear();
+            BindShelter();
             properties.SetVector("_BTS_Lead",LeadUniform);
             iceWake?.Bind(properties,iceRefreezeSeconds);
             if (iceWake != null && followTarget) iceWake.imprints.Bind(properties, followTarget.position, WaveTime);

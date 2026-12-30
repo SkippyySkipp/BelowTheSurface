@@ -190,8 +190,9 @@ namespace BelowTheSurface.Ocean
                     var source=Resources.Load<GameObject>("Fleet/"+name);
                     var part=source.transform.Find(name+"_LOD0");
                     hull[model]=part.GetComponent<MeshFilter>().sharedMesh;
-                    paint[model]=part.GetComponent<MeshRenderer>().sharedMaterials;
+                    paint[model]=Boats.BoatPrefab.HullSkin(part.GetComponent<MeshRenderer>(),iceTier[model]);
                 }
+                if(paint[model]==null)continue;
                 var ride=FollowSwell(ref p,b,key,trip,Atan2(lateral,heading*3.18f)*Rad2Deg,now,hull[model].bounds);
                 Vector3 root=p;
                 if(t<53 && (!calamity || t< -12))

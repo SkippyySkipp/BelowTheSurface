@@ -62,6 +62,31 @@ namespace BelowTheSurface.Multiplayer
             public List<int> recordings=new();
             public List<string> evidence=new();
 
+            internal Fragment NextRecording(SignalScript script,int chapter,int suit)
+            {
+                if(chapter<=0 || chapter>=script.scenes.Length || suit>=script.scenes[chapter].tier)return null;
+                int previous=script.scenes[chapter-1].tier;
+                Fragment next=null;
+                foreach(var f in script.fragments)
+                    if(f.tier>previous && f.tier<=suit && recordings?.Contains(f.tier)!=true &&
+                        (next==null || f.tier<next.tier))next=f;
+                return next;
+            }
+
+            // Tuning a main signal should never require playing every optional
+            // message first. Keep missed logs in Clues, including on old saves.
+            internal void ArchiveRecordings(SignalScript script)
+            {
+                recordings??=new();
+                if(lastFragment>0 && !recordings.Contains(lastFragment))recordings.Add(lastFragment);
+                int through=0;
+                foreach(var scene in script.scenes)
+                    if(completed.Contains(scene.id) || scene.id==tuned || scene.id==recovered)
+                        through=Math.Max(through,scene.tier);
+                foreach(var f in script.fragments)
+                    if(f.tier<through && !recordings.Contains(f.tier))recordings.Add(f.tier);
+            }
+
             internal void Tune(Chapter scene)
             {
                 tuned=scene.id;
@@ -159,9 +184,7 @@ namespace BelowTheSurface.Multiplayer
                 signalDirty=true;
                 journal=JsonUtility.FromJson<Journal>(PlayerPrefs.GetString(SignalKey,"{}"))??new Journal();
                 journal.completed??=new List<string>();
-                journal.recordings??=new();
-                if(journal.lastFragment>0 && !journal.recordings.Contains(journal.lastFragment))
-                    journal.recordings.Add(journal.lastFragment);
+                journal.ArchiveRecordings(screenplay);
                 IndexClues();
                 readyAt=Time.unscaledTime+2;
             }
@@ -197,6 +220,7 @@ namespace BelowTheSurface.Multiplayer
         {
             signalRevision++;
             signalDirty=true;
+            journal.ArchiveRecordings(screenplay);
             IndexClues();
             PlayerPrefs.SetString(SignalKey,JsonUtility.ToJson(journal));
             PlayerPrefs.Save();

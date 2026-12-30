@@ -26,7 +26,8 @@ namespace BelowTheSurface.Ocean
         internal static OffshoreBank Sector(int seed,int x,int z)
         {
             // Leave campaign routes, homes, and the last tidal run-out clear.
-            if(x is >=-2 and <2 && z is >=-2 and <5 || x is <-345 or >=345 || z is <-345 or >=345)
+            if(x is >=-2 and <2 && z is >=-2 and <5 || x is <-345 or >=345 || z is <-345 or >=345 ||
+                x==ReturnCurrent.Sectors-1 || x== -ReturnCurrent.Sectors)
                 return default;
             uint h=unchecked((uint)(seed^x*73856093^z*19349663^0x27bd983));
             h=unchecked((h^(h>>16))*0x7feb352du);
@@ -72,7 +73,15 @@ namespace BelowTheSurface.Ocean
             float drop=SmoothStep(0,1,InverseLerp(6,25,shore));
             float cove=Lerp(beach,depth,drop)+drop*.72f*Sin(.29f*x)*Cos(.28f*z);
             cove=Lerp(depth,cove,SmoothStep(0,1,InverseLerp(12,19,(p-wreck).magnitude)));
-            return Lerp(sea-cove,original,SmoothStep(0,1,InverseLerp(63,96,Sqrt(r))));
+            // Slump the outer apron into three unequal spurs. The lee side
+            // protects the charted wreck. The exposed side falls off quickly.
+            float radius=Sqrt(r);
+            float theta=Atan2(z-centre.z,x-centre.x)+turn*Deg2Rad;
+            float spur=.5f+.22f*Cos(3*theta)+.17f*Sin(2*theta+shape)+.11f*Cos(7*theta);
+            float refuge=1-SmoothStep(0,1,InverseLerp(12,35,(p-wreck).magnitude));
+            float lip=Max(Lerp(34,60,spur),refuge*63);
+            float toe=Min(96,lip+Lerp(19,42,spur));
+            return Lerp(sea-cove,original,SmoothStep(0,1,InverseLerp(lip,toe,radius)));
         }
 
         internal bool WreckCell(Vector3Int cell)=>Exists && cell.y==0 &&

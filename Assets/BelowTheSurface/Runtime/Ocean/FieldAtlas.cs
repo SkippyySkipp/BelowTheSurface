@@ -104,7 +104,8 @@ namespace BelowTheSurface.Ocean
                 float floor=Seafloor.Height(where);
                 if(!float.IsFinite(floor) || sea-floor<2.95f || WinterLead.Overhead(where) ||
                    (where-v.sound.quay).sqrMagnitude<14*14 || (where-v.sound.quay-Charter.Hall).sqrMagnitude<7*7 ||
-                   (where-v.sound.derrick).sqrMagnitude<8.5f*8.5f || OceanRenderer.Active.ReefAt(where,2,out _))continue;
+                   (where-v.sound.derrick).sqrMagnitude<8.5f*8.5f ||
+                   v.sound.derrick!=default && RigChannel.Clearance(where-v.sound.derrick,true)<1.75f || OceanRenderer.Active.ReefAt(where,2,out _))continue;
                 return true;
             }
             return false;

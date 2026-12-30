@@ -38,7 +38,11 @@ namespace BelowTheSurface.Player
             string key = SlotKey(slot);
             return PlayerPrefs.HasKey(key+".inventory.used") || PlayerPrefs.HasKey(key+".profile.steam.host") ||
                    PlayerPrefs.HasKey(key+".inventory.steam.host") || PlayerPrefs.HasKey(key+".profile.owner") ||
-                   PlayerPrefs.HasKey(key+".worldId");
+                   PlayerPrefs.HasKey(key+".worldId") || PlayerPrefs.HasKey(key+".origin") ||
+                   PlayerPrefs.HasKey(key+".cloudRevision") || PlayerPrefs.HasKey(key+".mission") ||
+                   PlayerPrefs.HasKey(key+".mission.signal") || PlayerPrefs.HasKey(key+".competition") ||
+                   PlayerPrefs.HasKey(key+".competition.final") || PlayerPrefs.HasKey(key+".inventory.cargo") ||
+                   PlayerPrefs.HasKey(key+".inventory.second.cargo");
         }
         internal static int SavedMode(int slot) => PlayerPrefs.GetInt(SlotKey(slot)+".mode",0);
         internal static bool SupportsMode(int slot,int mode)
@@ -53,9 +57,17 @@ namespace BelowTheSurface.Player
             return WorldSlots[3*mode+row];
         }
 
-        internal static void DeleteExpedition(int slot)
+        internal static bool OwnsExpedition(int slot,string account,string expectedKey)
         {
-            string key = SlotKey(slot);
+            return !string.IsNullOrWhiteSpace(account) && account!="0" && expectedKey==SlotKey(slot) &&
+                PlayerPrefs.GetString(expectedKey+".profile.owner")==account;
+        }
+
+        internal static bool DeleteExpedition(int slot,string account,string key)
+        {
+            // Recheck the active user and generation at confirmation. A stale
+            // dialog must never erase a replacement world, even for its owner.
+            if(!OwnsExpedition(slot,account,key))return false;
             FieldAlbum.Clear(slot);
             Fieldbook.Clear(slot);
             foreach (string suffix in new[] { ".inventory.used", ".profile.steam.host", ".inventory.steam.host",
@@ -64,6 +76,7 @@ namespace BelowTheSurface.Player
             // Older saves have no guest index. Never allow their progress to reappear in a new expedition.
             PlayerPrefs.SetString(SlotRoot(slot) + ".generation", "." + System.Guid.NewGuid().ToString("N"));
             PlayerPrefs.Save();
+            return true;
         }
         private const string QualityKey = "BelowTheSurface.Display.Quality";
         private const string ShadowsKey = "BelowTheSurface.Display.Shadows";

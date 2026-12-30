@@ -28,7 +28,7 @@ New-Item -ItemType Directory -Path $out | Out-Null
 Write-Host "Results in $out"
 $results=Join-Path $out 'runs.tsv'
 "Start UTC`tDuration seconds`tRun`tExit`tResult" | Set-Content -LiteralPath $results -Encoding UTF8
-$fixtureNames=@('OwnershipCheck','HousingCheck','MarineCheck','HarborCheck','HarborGalleryCheck',
+$fixtureNames=@('OwnershipCheck','HousingCheck','SoundingsCheck','CargoRepairCheck','MarineCheck','HarborCheck','HarborGalleryCheck',
     'CompetitiveCheck','TitleCheck','TideVaultCheck','FieldbookCheck','PaintCheck','PassageBench','PassagePair','FleetPair','FoundryCheck',
     'MeridianActingCheck','MeridianPlaybackCheck','MoonTankCheck','SideCurrentsCheck','StudioProof','ProofCheck','AnimalProof','ModelAudit','MistCheck','PlayerCollisionCheck')
 $fixtureNames+=@(Get-ChildItem -LiteralPath $PSScriptRoot -File -Filter '*CrewCheck.cs' | Select-Object -ExpandProperty BaseName)
@@ -116,6 +116,10 @@ if ($visuals) {
     Invoke-UnchartedCheck $guest 'Coast' 'HazeCrewCheck.Coast' '-quit -hazeFolder HazeCoast' '^HAZE COAST CAPTURED'
 }
 if ($gameplay) {
+    Invoke-UnchartedCheck $work 'SaveRecovery' 'SaveRecoveryCrewCheck.Run' '-quit' '^SAVE RECOVERY PASS'
+    Invoke-UnchartedCheck $work 'Recovery' 'RecoveryCrewCheck.Run' '-quit' '^RECOVERY CREW PASS'
+    Invoke-UnchartedCheck $work 'CargoRepair' 'CargoRepairCheck.Run' '-settleEditor' '^CARGO PASS'
+    Invoke-UnchartedCheck $work 'Soundings' 'HousingCheck.Run' '-settleEditor -quayRoute -soundings' '^SOUNDINGS PASS issues 0'
     Invoke-UnchartedCheck $work 'Booth' 'BelowTheSurface.Editor.MeridianBoothCheck.Run' '-quit' '^MERIDIAN BOOTH PASS'
     Invoke-UnchartedCheck $work 'Acting' 'MeridianActingCheck.Capture' '-quit' '^MERIDIAN ACTING CAPTURE PASS'
     Invoke-UnchartedCheck $work 'Playback' 'MeridianPlaybackCheck.Run' '' '^MERIDIAN PLAYBACK PASS'
