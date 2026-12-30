@@ -120,11 +120,12 @@ namespace BelowTheSurface.Multiplayer
             }
         }
 
-        int LairAt(Vector3 eye,float radius)
+        int LairAt(Vector3 eye,float radius,bool permanentOnly=false)
         {
             int nearest=-1;
             float best=radius*radius;
-            for(int i=0;i<grounds.Length;i++)
+            int count=permanentOnly ? Visiting : grounds.Length;
+            for(int i=0;i<count;i++)
             {
                 float sq=(grounds[i].center-eye).sqrMagnitude;
                 if(sq<best){nearest=i;best=sq;}
@@ -259,11 +260,25 @@ namespace BelowTheSurface.Multiplayer
 
         void Sense(Diver d,int zone,bool cover,float dt)
         {
+            // A pursuer can follow the diver above its own territory. A visiting
+            // guardian can even cross a permanent hunt. Neither owns the pickup.
+            ObserveGuardian(d,zone,cover,dt);
+            if(zone<0 || d.Health.IsDead || d.Motor.Struggling || d.Motor.MenuOpen)
+            {
+                d.claimTime=0;
+                return;
+            }
+            int nearby=LairAt(d.Motor.View.position,Territory,permanentOnly:true);
+            if(nearby<0){d.claimTime=0;return;}
+            GatherRelic(d,grounds[nearby],dt);
+        }
+
+        void ObserveGuardian(Diver d,int zone,bool cover,float dt)
+        {
             if(zone!=d.zone || zone<0)
             {
                 d.zone=zone;
-                d.grace=d.unseenFor=d.suspicion=d.claimTime=d.hiddenTime=0;
-                d.claim=-1;
+                d.grace=d.unseenFor=d.suspicion=d.hiddenTime=0;
             }
             d.concealed=cover;
             d.alarm=cover ? Hidden : (byte)0;
@@ -272,7 +287,6 @@ namespace BelowTheSurface.Multiplayer
             if (Time.time < watches[zone].defeatedUntil)
             {
                 d.suspicion=d.hiddenTime=0;
-                GatherRelic(d,site,dt);
                 return;
             }
             var h=site.hunt;
@@ -289,13 +303,11 @@ namespace BelowTheSurface.Multiplayer
                 d.hiddenTime+=dt;
                 if(d.suspicion>=1 && d.hiddenTime<LoseTrack)
                 {
-                    d.claimTime=0;
                     d.alarm=Hiding;
                     return;
                 }
                 d.suspicion=d.unseenFor=0;
                 d.grace=.8f;
-                GatherRelic(d,site,dt);
                 return;
             }
             d.hiddenTime=0;
@@ -335,21 +347,23 @@ namespace BelowTheSurface.Multiplayer
                 else d.suspicion=Max(0,d.suspicion-dt*.34f);
             }
             d.alarm=d.suspicion>=1 ? Pursued : (byte)RoundToInt(d.suspicion*252);
-            GatherRelic(d,site,dt);
         }
 
         void GatherRelic(Diver d,LegendGrounds site,float dt)
         {
             var h=site.hunt;
             var eye=d.Motor.View;
-            if(d.zone==Visiting || d.alarm==Pursued || d.Motor.Struggling || !d.Profile.CanHunt(h))
+            if(!d.Profile.CanHunt(h))
             {
                 d.claimTime=0;
                 return;
             }
             int slot=site.Closest(d.Profile.HuntBits(h),eye.position);
-            if(slot!=d.claim){d.claim=slot;d.claimTime=0;}
-            if(slot<0)return;
+            if(slot<0){d.claimTime=0;return;}
+            // Hold progress belongs to this diver's exact socket, independent
+            // of which guardian is currently watching or searching for them.
+            int socket=(int)h.kind*5+slot;
+            if(socket!=d.claim){d.claim=socket;d.claimTime=0;}
             Vector3 prize=site.prizes[slot];
             if((prize-eye.position).sqrMagnitude>LegendGrounds.Grab*LegendGrounds.Grab ||
                 !d.Profile.CanReach(prize) || school.Obstructed(eye,prize-eye.position))
@@ -397,12 +411,14 @@ namespace BelowTheSurface.Multiplayer
             }
             if(sea.NearbyReef(eye) is LegendGrounds terrain)legendArt.Territory(terrain,eye,clock);
             if(near>=0)
+                foreach(var p in grounds[near].shelters)legendArt.Kelp(p,eye,clock);
+            int lootSite=near==Visiting ? LairAt(eye,62,permanentOnly:true) : near;
+            bool hasLoot=lootSite>=0 && profile.CanHunt(grounds[lootSite].hunt);
+            if(hasLoot)
             {
-                var site=grounds[near];
-                foreach(var p in site.shelters)legendArt.Kelp(p,eye,clock);
-                if(near!=Visiting && profile.CanHunt(site.hunt))
-                    for(int j=0;j<site.prizes.Length;j++)
-                        if((profile.HuntBits(site.hunt)&site.hunt.Bit(j))==0)legendArt.Relic(site.prizes[j],eye,clock,j,site.hunt.kind);
+                var site=grounds[lootSite];
+                for(int j=0;j<site.prizes.Length;j++)
+                    if((profile.HuntBits(site.hunt)&site.hunt.Bit(j))==0)legendArt.Relic(site.prizes[j],eye,clock,j,site.hunt.kind);
             }
             int pursuit=PursuingLair(eye);
             if(pursuit>=0)near=pursuit;
@@ -495,13 +511,14 @@ namespace BelowTheSurface.Multiplayer
                     title=warning ? (liningUp ? active.name+"  ·  LINING UP" : "STRIKE  ·  DODGE NOW") :
                         active.name+(attack.phase==GuardianAttack.Recover ? "  ·  RECOVERING" : "  ·  SPOTTED");
                     guide=warning && !liningUp ? "Swim sideways" :
-                        profile.EscapePoint is Vector3 refuge ? "Blue kelp  ·  "+Bearing(view,refuge) : "Hide now";
+                        profile.EscapePoint is Vector3 refuge ? "Blue kelp  ·  "+Bearing(view,refuge) :
+                        hasLoot ? "Hide or risk a pickup" : "Hide now";
                 }
                 else
                 {
                     title=active.name;
                     guide=alarm>65 ? "Being watched  ·  "+active.warning : active.warning;
-                    if(lair==Visiting)guide="Visiting guardian  ·  No relics here";
+                    if(lair==Visiting)guide="Visiting guardian  ·  "+active.warning;
                 }
             }
             if(title==null && SeenDive is { hunter:Hunter.Blacktip, phase:Hunt.Guard or Hunt.Circle } shark &&

@@ -40,6 +40,10 @@ public partial class HousingCheck
         }
         for(int id=0;id<PassageAtlas.BankOffset+OffshoreBank.Shapes;id++)CheckBaked("Cay"+id.ToString("00"));
         foreach(string site in new[]{"IceSaddle","DrownedBell","EmberWell","LastWatch"})CheckBaked(site);
+        var summits=new System.Collections.Generic.HashSet<string>();
+        foreach(var isle in PassageAtlas.Islands)
+            if(isle.Ridge && summits.Add(isle.Summit))CheckBaked(isle.Summit);
+        Check(summits.Count==8,"eight ridge models");
         Debug.Log($"SOUNDINGS BAKES {baked} imported with occlusion and normals");
         foreach(string map in new[]{"FoldedSlate","LittoralSand"})
         {
@@ -245,6 +249,27 @@ public partial class HousingCheck
         }
         if(Array.IndexOf(Environment.GetCommandLineArgs(),"-islandPhotos")>=0)
         {
+            // The approved board uses these sight lines. Include the four
+            // mountains around home that lie outside the 50 landing shots.
+            var pier=b.World(new Vector3(-1.48f,1.63f,-8.88f-b.pierDepth));
+            var axis=Quaternion.Euler(0,-4.32f,0)*b.Rotation*Vector3.back+Vector3.up*.023f;
+            Photo("RidgePier",pier,pier+axis,90);
+            var falls=PassageAtlas.Islands[50].centre;
+            Photo("RidgeFalls",Vector3.Lerp(pier,falls,.36f)+Vector3.up,falls+Vector3.up*36,60);
+            void RidgePhoto(int id,float side,float reach,float lens)
+            {
+                var isle=PassageAtlas.Islands[id];
+                var centre=isle.centre+Vector3.up*sea.Settings.waterLevel;
+                var eye=centre+isle.Rotation*new Vector3(side*isle.b,2.4f,reach*isle.b);
+                Photo("Ridge"+id,eye,centre+Vector3.up*isle.b*.39f,lens);
+            }
+            RidgePhoto(54,.4f,-3.2f,41);
+            RidgePhoto(55,-.39f,2.95f,43);
+            RidgePhoto(57,-1.15f,-3.06f,45);
+            RidgePhoto(58,.38f,3.2f,42);
+            RidgePhoto(15,-.66f,-3.05f,44);
+            RidgePhoto(9,2.45f,2.02f,45);
+            RidgePhoto(44,-.68f,3.19f,42);
             float start=(float)Get(light,"startHour");
             float cycle=(float)Get(light,"dayMinutes")*60;
             for(int j=0;j<PassageAtlas.NewIslands;j++)
@@ -306,6 +331,7 @@ public partial class HousingCheck
         cam.targetTexture=null;
         Call(light,"LateUpdate");
         CheckStrands(sea);
+        TrialMountains(sea);
         TrialCoasts(sea);
         TrialRoutes(sea);
         StartCoroutine(CheckDiveChart());
@@ -404,6 +430,80 @@ public partial class HousingCheck
         }
         Check(banks==(1<<OffshoreBank.Shapes)-1,"all small bank shapes present "+banks);
         Debug.Log($"SOUNDINGS SAND {checkedModels} shores, {checkedEdges} rim segments, minimum burial {least:F3} m");
+    }
+
+    // Test the actual streamed collider. Boat and player share the tide line,
+    // but the protected area only starts inland, at the base of a mountain.
+    void TrialMountains(OceanRenderer sea)
+    {
+        float water=sea.Settings.waterLevel;
+        int total=0, rays=0, walks=0;
+        var origin=motor.transform.position;
+        float narrowest=float.PositiveInfinity;
+        foreach(var isle in PassageAtlas.Islands)
+        {
+            if(!isle.Ridge)continue;
+            total++;
+            var centre=isle.centre+Vector3.up*water;
+            motor.RestoreMotion(centre+Vector3.up*26,Vector3.zero,0,10,10,null);
+            motor.SetNetworkState(false,false,0);
+            motor.StepNetworkInput(Vector2.zero,0,0,0,false,1f/60);
+            var rescue=motor.transform.position;
+            Check(isle.Distance(rescue.x,rescue.z)>0 && Mathf.Abs(rescue.y-water)<.2f,
+                "old mountain position returns to surf "+isle.id);
+            var land=GameObject.Find("Landing "+isle.id);
+            var foot=Array.Find(land.GetComponents<MeshCollider>(),m=>m.sharedMesh.name.StartsWith("Mountain foot "));
+            Check(foot && !foot.isTrigger && !foot.GetComponent<Renderer>(),"invisible mountain foot "+isle.id);
+            if(!foot)continue;
+            var summit=land.transform.Find(isle.Summit).GetComponent<MeshCollider>().sharedMesh;
+            Check(summit==CoastMesh.Load(isle.Summit) && isle.Summit.StartsWith(isle.Northwind?"Crown":"Folded"),
+                "charted mountain and physics "+isle.id);
+            Physics.SyncTransforms();
+            for(int k=0;k<320;k++)
+            {
+                float angle=(k+.23f)*2*Mathf.PI/320;
+                var dir=isle.Rotation*new Vector3(isle.a*Mathf.Cos(angle),0,isle.b*Mathf.Sin(angle));
+                var sand=centre+dir*isle.Radius(angle);
+                bool hit=foot.Raycast(new Ray(sand+Vector3.up*(k%2==0?.3f:6),-dir.normalized),out var contact,dir.magnitude*1.5f);
+                if(hit)narrowest=Mathf.Min(narrowest,contact.distance);
+                if(hit && contact.distance>1.25f && Mathf.Abs(contact.normal.y)<.001f)rays++;
+                else Check(false,$"foot gap {isle.id} angle {angle} distance {contact.distance}");
+            }
+            foreach(float sign in new[]{-1f,1f})
+            {
+                var away=isle.Rotation*Vector3.forward*sign;
+                var edge=centre+away*(isle.b*isle.Radius(sign*Mathf.PI*.5f));
+                if(!foot.Raycast(new Ray(edge+Vector3.up*2,-away),out var hit,isle.b))continue;
+                var start=hit.point+away*3.5f;
+                motor.RestoreMotion(start,Vector3.zero,0,10,10,null);
+                motor.SetNetworkState(false,false,0);
+                Physics.SyncTransforms();
+                float yaw=Quaternion.LookRotation(-away).eulerAngles.y;
+                bool escaped=false, jumped=false;
+                float closest=float.PositiveInfinity;
+                for(int f=0;f<158;f++)
+                {
+                    motor.StepNetworkInput(Vector2.up,0,yaw,0,f==41 || f==112,1f/60);
+                    var feet=motor.transform.position;
+                    jumped|=motor.FallSpeed>1;
+                    var radial=Vector3.ProjectOnPlane(feet-centre,Vector3.up);
+                    var probe=centre+Vector3.up*3+radial.normalized*(isle.a*1.6f);
+                    if(!foot.Raycast(new Ray(probe,-radial.normalized),out var here,isle.a*2)){escaped=true;break;}
+                    float clearance=radial.magnitude-(isle.a*1.6f-here.distance);
+                    closest=Mathf.Min(closest,clearance);
+                    if(clearance<-.025f || (feet-start).sqrMagnitude>15*15){escaped=true;break;}
+                }
+                var stop=motor.transform.position;
+                for(int f=0;f<49;f++)motor.StepNetworkInput(Vector2.up,0,yaw+180,0,false,1f/60);
+                bool left=Vector3.Dot(motor.transform.position-stop,away)>.7f;
+                if(!escaped && jumped && closest<.85f && left)walks++;
+                else Check(false,$"mountain {isle.id} side {sign} crossed={escaped} jump={jumped} gap={closest:F2} retreat={left}");
+            }
+            Call(sea,"TrimLand",true);
+        }
+        Check(total==10 && walks==total*2 && rays==total*320,"all protected mountain islands");
+        Debug.Log($"SOUNDINGS MOUNTAINS {total} islands, {rays} rays, {walks} jump approaches, narrowest beach {narrowest:F2} m");
+        motor.RestoreMotion(origin,Vector3.zero,0,10,10,null);
     }
 
     void TrialCoasts(OceanRenderer sea)

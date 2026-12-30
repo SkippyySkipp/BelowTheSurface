@@ -661,7 +661,12 @@ namespace BelowTheSurface.Player
         {
             platformDelta = Vector3.zero;
             if (groundPlatform) ApplyPlatformMotion();
-            if(OceanRenderer.Active is {HasFloor:true} coast)coast.TouchLand(transform.position);
+            if (OceanRenderer.Active is { HasFloor: true } coast)
+            {
+                var feet = coast.TouchLand(transform.position);
+                if (feet != transform.position)
+                    RestoreMotion(feet, Vector3.zero, 0, 10, 10, null);
+            }
             ProbeGround();
             UpdateSwimmingState();
         }
@@ -808,10 +813,12 @@ namespace BelowTheSurface.Player
             // on foot, including when a network correction puts us back on deck.
             movementVelocity = planar;
 
-            // Drop buffered jumps near the hull so they cannot fire on a deck contact.
-            if (!OnDeck && IsNearBoat()) lastJumpPressedTime = float.NegativeInfinity;
             bool bufferedJump = simulationTime - lastJumpPressedTime <= jumpBufferTime;
             bool canJump = simulationTime - lastGroundedTime <= coyoteTime;
+            // A dock, gangway and moored deck all use shore movement, so OnDeck
+            // is false even with solid footing. Only discard an airborne press
+            // outside the normal grace window to prevent a bounce on landing.
+            if (bufferedJump && !canJump && IsNearBoat()) lastJumpPressedTime = float.NegativeInfinity;
             var vessel = Aboard ? WalkingDeck : null;
             bool guarded = vessel && vessel.TransitGuard && groundPlatform.transform == vessel.transform;
             if (bufferedJump && canJump)

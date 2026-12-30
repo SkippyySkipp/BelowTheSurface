@@ -1178,9 +1178,14 @@ public partial class HousingCheck
         var column=UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.VisualElement>(root,"column");
         var control=UnityEngine.UIElements.UQueryExtensions.Q<UnityEngine.UIElements.Button>(root,"expansions");
         for(int k=0;k<5;k++)yield return null;
+        Check(control.resolvedStyle.display==UnityEngine.UIElements.DisplayStyle.None,"expansion shelf hidden on the live title");
+        // As in TitleCheck, open only the isolated preview to verify its layout.
+        control.RemoveFromClassList("hidden");
+        for(int k=0;k<5;k++)yield return null;
         EndUI("TitleShelf");
         Check(control.resolvedStyle.display==UnityEngine.UIElements.DisplayStyle.Flex &&
-            control.worldBound.yMin>=0 && control.worldBound.yMax<root.worldBound.yMax,"visible title expansion button");
+            control.worldBound.yMin>=0 && control.worldBound.yMax<root.worldBound.yMax,"expansion button fits the preview");
+        control.AddToClassList("hidden");
         column.style.display=UnityEngine.UIElements.DisplayStyle.None;
         yield return RegionChartFrame(root,title.transform);
         column.style.display=UnityEngine.UIElements.DisplayStyle.None;
@@ -4893,6 +4898,16 @@ public partial class HousingCheck
             Check((bool)Call(session,"get_InCut"),"guest event zone owns the atmosphere");
             Call(session,"UpdateMorrow",v);
             var location=Get(session,"morrowView");
+            var caveRoot=(Transform)Get(location,"root");
+            var walls=caveRoot.GetComponentsInChildren<MeshCollider>(true);
+            Check(Get(location,"building")==null && caveRoot.gameObject.activeInHierarchy &&
+                walls.Length>=2 && walls.All(c=>c.enabled && c.sharedMesh && c.sharedMesh.vertexCount>0),
+                "direct cavern arrival finishes the cut and the bank before first interaction");
+            Call(location,"Sleep");
+            Check(walls.All(c=>!c.gameObject.activeInHierarchy),"sleeping cavern has no active colliders");
+            Call(session,"UpdateMorrow",v);
+            Check(Get(session,"morrowView")==location && walls.All(c=>c.gameObject.activeInHierarchy),
+                "re-entering the cavern reuses both cooked surfaces");
             void TickSuit(){for(int i=0;i<14;i++)Call(session,"ShiftSuit",throat,.15f);}
             TickSuit();
             Check(throat.seat==0,"host observing holds the suit");
@@ -5076,7 +5091,22 @@ public partial class HousingCheck
                         Set(Get(user,"Harbor"),"orderAt",0f);
                         Call(session,"HarborOrder",id,user,new CoopInput{slot=121,specimen=code,aquarium=mode,revision=hostCard.packSerial+adjust});
                     }
-                    hull.AnchorDown=.55f;Market(1,100);hull.AnchorDown=1;
+                    // The market needs an open 8-56 m shelf. The berth in some
+                    // generated worlds is shallower or contains a lodge pier.
+                    var testDeck=hull.transform;
+                    var from=testDeck.position;
+                    var fits=typeof(CoopSession).GetMethod("TrySounding",System.Reflection.BindingFlags.Static|System.Reflection.BindingFlags.NonPublic);
+                    bool clear=false;
+                    for(int k=0;k<8 && !clear;k++)
+                    {
+                        testDeck.position=from+Vector3.forward*(k*11);
+                        Physics.SyncTransforms();
+                        clear=(bool)fits.Invoke(null,new object[]{testDeck.position,testDeck.eulerAngles.y,default(Vector3),0f});
+                    }
+                    Check(clear,"open shelf for Walking Harbor");
+                    OnBoard(motor);OnBoard(guest);
+                    // Departure is represented by Underway with winches disabled.
+                    hull.Underway=true;Market(1,100);hull.Underway=false;
                     Market(2,100);Market(1,100,1);Market(1,200);
                     Check(hostCard.pack==null,"no market from guest, travel, wrong pack or unlicensed captain");
                     Market(1,100);
@@ -5110,16 +5140,19 @@ public partial class HousingCheck
                         Call(session,"ScuttleMarket");Call(session,"RenderMarket");
                         var rebuilt=(Transform)Get(session,"marketFrame");
                         Check(rebuilt && Vector3.Distance(rebuilt.position,initial)>1.54f && !frame.gameObject.activeSelf,"late view resumes at current step");
-                        hull.AnchorDown=.77f;
+                        hull.Underway=true;
                         Call(session,"CheckPack",peer,hostCard);Call(session,"RenderMarket");
                         Check(hostCard.pack==null && !hostCard.offshoreMarket && Get(session,"marketFrame")==null &&
-                            !rebuilt.gameObject.activeSelf,"raising anchor clears the expedition");
+                            !rebuilt.gameObject.activeSelf,"sailing away clears the expedition");
                         var closed=JsonUtility.FromJson<CoopSession.Berth>(JsonUtility.ToJson(hostCard));
                         Debug.Log("MARKET dormant pack "+(closed.pack==null?"null":"present version "+closed.pack.version));
                         closed.NormalizeExpedition();
                         Check(closed.pack==null && !closed.offshoreMarket && closed.stepUntil==0 && closed.marketPoint==default,"dormant market after transport");
-                        hull.AnchorDown=1;Physics.SyncTransforms();
+                        hull.Underway=false;
                     }
+                    testDeck.position=from;
+                    Physics.SyncTransforms();
+                    OnBoard(motor);OnBoard(guest);
                 }
                 int savedFleet=book.fleet;
                 HelmSub(1,1);Check(Sub()==null,"Pelican requires certification");
@@ -5467,6 +5500,15 @@ public partial class HousingCheck
                 var overalls=p.Suit.id;
                 p.EquipSuit(p.Catalog.suits.First(x=>FishingProfile.LimitFor(x)>p.SeaLevel-field.y+3).id);
                 Dive(motor,field-o+Vector3.forward*11,field-o);Call(session,"ChartSound",v);Physics.SyncTransforms();
+                var runwayView=Get(session,"airfield");
+                var runwayRoot=(Transform)Get(runwayView,"root");
+                Check(Get(runwayView,"building")==null && runwayRoot.gameObject.activeInHierarchy &&
+                    runwayRoot.GetComponentsInChildren<Collider>().Length>70,"direct runway arrival has complete collision");
+                Check((bool)Call(runwayView,"WithinRange",108f*108) &&
+                    !(bool)Call(runwayView,"WithinRange",110f*110) && !runwayRoot.gameObject.activeSelf &&
+                    !(bool)Call(runwayView,"WithinRange",104f*104) &&
+                    (bool)Call(runwayView,"WithinRange",103f*103),"runway sleeps and returns at its original distances");
+                Physics.SyncTransforms();
                 VaultFrame("Halcyon",field+new Vector3(11.5f,10.75f,17.8f),field+new Vector3(-2,2,.369f),57);
                 VaultFrame("Boarding",field+new Vector3(-7.3f,3.91f,-10.31f),field+new Vector3(-13,2.45f,-5.97f),52);
                 VaultFrame("Rows",field+new Vector3(0,3.09f,-7.7f),field+new Vector3(0,2.78f,4.1f),68);
@@ -5883,6 +5925,10 @@ public partial class HousingCheck
                     Call(visuals,"CoilPose",pos,motor.View.rotation,true);
                     VaultFrame("Valve",target+new Vector3(.23f,.28f,-.32f),target+Vector3.up*.05f,58);
                 }
+                // The close-up render moves the actual gameplay camera and
+                // advances the first-person rig. Reacquire the detector point
+                // before sending any input, just as on the following marks.
+                Dive(motor,pos-o,survey.PickupPoint(i)-o);
                 Dig(i,1);Dig(i,2);
                 Check(survey.Live(i),"instant request blocked "+i);
                 Dig(i,0);
@@ -5890,9 +5936,12 @@ public partial class HousingCheck
                 Dig(i,2);
                 Check(survey.Live(i),"cancelled hold blocked "+i);
                 Dig(i,1);
+                var delta=survey.PickupPoint(i)-motor.View.position;
+                var ready=typeof(CoopSession).GetMethod("SweepReady",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Static);
+                Check((int)Get(m,"dig")==i,$"authoritative detector hold {i} wet {vit.HeadUnderwater} ready {ready.Invoke(null,new[]{hostDiver})} reach {p.CanReach(survey.PickupPoint(i))} alignment {Vector3.Dot(delta.normalized,motor.View.forward)} blocked {school.Obstructed(motor.View,delta)}");
                 Set(m,"started",Time.time-1.2f);
                 Dig(i,2);Dig(i,2);
-                Check(!survey.Live(i) && book.haul.Count==i+1,"single recovery "+i);
+                Check(!survey.Live(i) && book.haul.Count==i+1,$"single recovery {i} live {survey.Live(i)} parts {book.haul.Count}");
                 Check(survey.Signal(motor.View,school,false,false,out _)!=i,"no signal after pickup "+i);
             }
             motor.SetNetworkState(false,true,0);

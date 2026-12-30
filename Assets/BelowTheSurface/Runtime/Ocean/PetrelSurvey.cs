@@ -98,6 +98,7 @@ namespace BelowTheSurface.Ocean
             return result;
         }
 
+        internal Vector3 PickupPoint(int index)=>marks[index]+Vector3.up*.12f;
         internal int Signal(Transform eye,FishSchool school,bool extended,bool tuned,out float strength,int adjustment=0,bool precise=false)
         {
             strength=0;
@@ -106,7 +107,7 @@ namespace BelowTheSurface.Ocean
             for(int i=0;i<Count;i++)
             {
                 if(!Live(i))continue;
-                Vector3 d=marks[i]+Vector3.up*.12f-eye.position;
+                Vector3 d=PickupPoint(i)-eye.position;
                 if(d.sqrMagnitude>radius*radius)continue;
                 float focus=Vector3.Dot(d.normalized,eye.forward);
                 if(focus<(precise?.884f:.22f))continue;

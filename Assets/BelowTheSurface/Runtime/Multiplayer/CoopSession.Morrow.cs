@@ -2,6 +2,7 @@ using BelowTheSurface.Inventory;
 using BelowTheSurface.Ocean;
 using BelowTheSurface.Player;
 using UnityEngine;
+using Unity.Jobs;
 
 namespace BelowTheSurface.Multiplayer
 {
@@ -10,6 +11,8 @@ namespace BelowTheSurface.Multiplayer
         float morrowAttempt,blindFor;
         bool noticedSuit;
         MorrowView morrowView;
+        readonly ApproachLoad morrowKit=new("MorrowCut","MorrowLung","MorrowRib","MorrowSuit",
+            "MorrowHood","MorrowHose","MorrowSocket","MorrowEye","MorrowCamera","HarpStone","RedstartPin");
         bool InCut=>Wreck?.morrow is {revision:>0} cutaway && local?.Motor &&
             !local.Profile.AtHarbor && cutaway.Within(local.Motor.View.position,4);
         bool Interrupted=>stage!=null || signalLoad!=null || dialogue.Speaking || Time.unscaledTime<captionUntil ||
@@ -77,16 +80,18 @@ namespace BelowTheSurface.Multiplayer
             }
             var c=v.morrow;
             if(c==null || c.revision<=0 || (uint)c.seat>2)return;
-            bool near=!server && local!=null && (local.Body.position-c.center).sqrMagnitude<65*65;
-            if(!school.Replica)
-            {
-                foreach(var p in peers.Values)
-                    if((p.Diver.Body.position-c.center).sqrMagnitude<65*65){near=true;break;}
-                if(near)ShiftSuit(c,Time.deltaTime);
-            }
-            if(!near){morrowView?.Sleep();return;}
+            float range=Offing(c.center);
+            bool near=range<65*65;
+            if(near && !school.Replica)ShiftSuit(c,Time.deltaTime);
+            // Read the Blender pieces along the approach. Prepare under a
+            // sleeping root so scenery, collisions and clues appear together.
+            // A loaded save or remote diver inside the mouth must never wait.
+            if(range>152*152 || server && !near){morrowView?.Sleep();return;}
+            if(!server)morrowKit.Read();
             if(morrowView==null && !StartScenery(c.center,19))return;
             morrowView??=new MorrowView(c,transform);
+            if(!morrowView.Prepare(server || range<=19*19))return;
+            if(!near){morrowView.Sleep();return;}
             var eye=server?null:local?.Motor.View;
             bool hear=!server && !Interrupted && Diving(local) && local.Vitals.OxygenNormalized>.29f &&
                 !local.Profile.PredatorNearby && !OceanRenderer.BloodMoon && !OceanRenderer.Gale && !local.Motor.Struggling;
@@ -199,10 +204,12 @@ namespace BelowTheSurface.Multiplayer
 
         sealed class MorrowView
         {
-            readonly Transform root,suit,umbilical,lung,device;
-            readonly Mesh bank;
+            readonly Transform root;
+            Transform suit,umbilical,lung,device;
+            Mesh bank;
+            System.Collections.Generic.IEnumerator<int> building;
             readonly Transform[] ribs=new Transform[7],eyes=new Transform[4],lids=new Transform[4],buds=new Transform[3];
-            readonly Light eyeshine;
+            Light eyeshine;
             internal bool lamp;
             int previous=-1;
             float drawUp=-1;
@@ -211,12 +218,39 @@ namespace BelowTheSurface.Multiplayer
             {
                 root=NewPart("Morrow Cut",parent,Vector3.zero);
                 root.SetPositionAndRotation(c.center,Quaternion.identity);
-                bank=Seafloor.CutBank(root,false);
+                root.gameObject.SetActive(false);
+                building=Build(c);
+            }
+            // Cook from the real collision meshes while the root is inactive.
+            // Chain shared assets, and always join before activation or teardown.
+            struct Cook : IJob
+            {
+                internal EntityId id;
+                internal MeshColliderCookingOptions options;
+                public void Execute()=>Physics.BakeMesh(id,false,options);
+            }
+            JobHandle cooking;
+            internal bool Prepare(bool immediate)
+            {
+                if(building==null)return true;
+                double deadline=Time.realtimeSinceStartupAsDouble+.0015;
+                while(building.MoveNext())
+                    if(!immediate && Time.realtimeSinceStartupAsDouble>=deadline)return false;
+                if(!immediate && !cooking.IsCompleted)return false;
+                cooking.Complete();
+                building.Dispose();
+                building=null;
+                return true;
+            }
+            System.Collections.Generic.IEnumerator<int> Build(MorrowCut c)
+            {
+                foreach(var step in Seafloor.BuildBank(root,false,mesh=>bank=mesh))yield return step;
+                yield return 0;
                 var props=new MaterialPropertyBlock();
                 Transform Load(string part,Transform mount,Vector3 p,int mode,bool walls=false)
                 {
                     var t=Haven("MarineMorrow"+part,mount,p,1,walls);
-                    foreach(var f in t.GetComponentsInChildren<MeshRenderer>())
+                    foreach(var f in t.GetComponentsInChildren<MeshRenderer>(true))
                     {
                         f.GetPropertyBlock(props);
                         props.SetVector("_Petrel",new Vector4(c.center.x,c.center.y,c.center.z,mode));
@@ -225,15 +259,28 @@ namespace BelowTheSurface.Multiplayer
                     return t;
                 }
                 Load("Cut",root,Vector3.zero,12,true);
+                foreach(var shape in root.GetComponentsInChildren<MeshCollider>(true))
+                    if(!shape.convex && shape.sharedMesh && shape.sharedMesh.isReadable)
+                        cooking=new Cook{id=shape.sharedMesh.GetEntityId(),options=shape.cookingOptions}.Schedule(cooking);
+                JobHandle.ScheduleBatchedJobs();
+                yield return 0;
                 suit=NewPart("Oilskin",root,Vector3.zero);
                 Load("Suit",suit,Vector3.zero,14);
+                yield return 0;
                 var helmet=Load("Hood",suit,new Vector3(.038f,.76f,-.17f),14);
                 helmet.localRotation=Quaternion.Euler(-17,164,14);
                 umbilical=Load("Hose",suit,new Vector3(.26f,.92f,-.13f),14);
+                yield return 0;
                 lung=Load("Lung",root,Vector3.zero,15);
-                for(int i=0;i<7;i++)ribs[i]=Load("Rib",root,Vector3.forward*((i-3)*1.207f),15);
+                yield return 0;
+                for(int i=0;i<7;i++)
+                {
+                    ribs[i]=Load("Rib",root,Vector3.forward*((i-3)*1.207f),15);
+                    yield return 0;
+                }
                 for(int i=0;i<4;i++)
                 {
+                    yield return 0;
                     var watch=NewPart("Operculum",root,MorrowCut.Pupil(i));
                     watch.localRotation=Quaternion.Euler(0,-71,0);
                     watch.localScale=Vector3.one*(i==1?.94f:i==3?.86f:.72f);
@@ -347,6 +394,9 @@ namespace BelowTheSurface.Multiplayer
             internal void Release()
             {
                 Sleep();
+                cooking.Complete();
+                building?.Dispose();
+                building=null;
                 Object.Destroy(root.gameObject);
                 if(bank)Object.Destroy(bank);
             }

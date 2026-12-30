@@ -15,10 +15,18 @@ namespace BelowTheSurface.Ocean
             // sites whose dry exit could move under pack ice or into a reef.
             float line=water.Settings.waterLevel;
             int offset=(int)((uint)water.FloorSeed%6);
-            for(int i=0;i<66;i++)
+            // Preserve every previously valid choice. On the finite chart the
+            // old row runs back into shallows, sometimes before even the first
+            // column. Search the deep channel south of the first barrier isle
+            // before giving up. Stay on the same grid and run every clearance
+            // test on the whole shaft, including its 360 m exit.
+            const int prior=66;
+            for(int i=0;i<prior+48;i++)
             {
-                float x=(i%2==0?-1:1)*(3+offset+i/2)*34;
-                float z=Mathf.Round(Seafloor.ShelfCenter(water.FloorSeed,7,x)/34)*34;
+                int cell=i-prior;
+                float x=(i%2==0?-1:1)*(i<prior?3+offset+i/2:1+cell/2%4)*34;
+                float z=i<prior ? Mathf.Round(Seafloor.ShelfCenter(water.FloorSeed,7,x)/34)*34 :
+                    (33+cell/8)*34;
                 var p=new Vector3(x,line-14,z);
                 if(WinterLead.Overhead(p) || water.ReefAt(p,21,out _) || LegendGrounds.BlocksPatrol(water,p,18))continue;
                 bool ok=true;

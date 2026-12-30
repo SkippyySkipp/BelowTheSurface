@@ -19,6 +19,10 @@ names=['FirstLight','SunWindow','GreenPassage','BrokenHold','TwinPeaks','JellyDr
 names+=['WestWood','GullArch','LanternArch','HighFalls','Seracs','IceWall','TarnPass']
 names+=['Skerry'+str(i) for i in range(12)]
 names+=['IceSaddle','DrownedBell','EmberWell','LastWatch']
+# Keep the six Divide vistas for the original menu. A fixed island can
+# share a chart shape with a glacial one while using a different skyline.
+mountains=['Folded0','Folded1','Folded3','Folded4','Folded5','Crown1','Crown2','Crown3']
+names+=mountains
 for folder in (SOURCES,OUT): folder.mkdir(exist_ok=True,parents=True)
 
 def shore(i):
@@ -154,7 +158,7 @@ def publish(i):
             dist=tree.ray_cast(origin,ray,1.45)[3]
             if dist is not None: cover+=.145*(1-dist/1.45)
         v[j,9]=max(.38,1-cover)
-    if 23<=i<=28 or i==35:
+    if 23<=i<=28 or i==35 or names[i] in mountains:
         scale=np.array((213,161,400))
         v[:,:3]/=scale
         v[:,3:6]*=scale
@@ -174,6 +178,9 @@ def generate(i,edited=False):
         random.seed(83019+i)
         fields.seed_set(83019+i)
         if i==0: shallows()
+        elif names[i] in mountains:
+            import soundings_summits
+            soundings_summits.build(names[i])
         elif i>=48:
             import passage_relics
             passage_relics.build(i)
@@ -195,7 +202,11 @@ def generate(i,edited=False):
                 space=area.spaces.active
                 space.shading.color_type='VERTEX'
                 space.shading.show_cavity=True
-                space.region_3d.view_distance=18 if i<10 or i>=48 else 3
+                if names[i] in mountains:
+                    space.clip_end=5000
+                    space.region_3d.view_distance=1850
+                else:
+                    space.region_3d.view_distance=18 if i<10 or i>=48 else 3
         bpy.ops.wm.save_as_mainfile(filepath=file,compress=True)
     publish(i)
 

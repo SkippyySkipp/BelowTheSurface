@@ -1440,13 +1440,22 @@ namespace BelowTheSurface.Ocean
             return best;
         }
 
+        // Both the reticle and the server must agree when even a fully
+        // ranked net needs a second stroke. The fish can cross 18 m in view.
+        internal bool DeepTrophy(int index,FishingProfile diver,bool pump)
+        {
+            if(pump || !diver || diver.Learning || index<0 || index>=school.Count)return false;
+            var f=school[index];
+            return f.species.Rarity==FishRarity.Exceptional && OceanRenderer.Active &&
+                OceanRenderer.Active.Settings.waterLevel-f.body.position.y>=18;
+        }
+
         internal string Resistance(int index,FishingProfile diver,bool pump,bool strike)
         {
             if(index<0 || index>=school.Count || !diver)return null;
             var f=school[index];
             int rank=RequiredNet(f.species.SpeciesNumber);
-            bool trophy=!pump && !diver.Learning && f.species.Rarity==FishRarity.Exceptional &&
-                OceanRenderer.Active && OceanRenderer.Active.Settings.waterLevel-f.body.position.y>=18;
+            bool trophy=DeepTrophy(index,diver,pump);
             if(!trophy && (rank==0 || (pump ? diver.Cargo.speedLevel : diver.NetLevel)>=rank))return null;
             if(!pump && diver.NetLevel+2>=rank)
             {
@@ -1455,14 +1464,15 @@ namespace BelowTheSurface.Ocean
                 return "Scoop twice in 3 seconds";
             }
             int owned=pump ? diver.Cargo.speedLevel : diver.NetLevel;
-            return $"{UpgradeWarning(pump)}   ·   {UpgradeHint(rank,pump,owned)}";
+            return $"{UpgradeWarning(pump)}   ·   {UpgradeHint(rank,pump,owned,trophy)}";
         }
 
         internal static string UpgradeWarning(bool pump) =>
             pump ? "Requires bigger vacuum" : "Requires bigger net";
 
-        internal static string UpgradeHint(int rank,bool pump,int owned)
+        internal static string UpgradeHint(int rank,bool pump,int owned,bool trophy=false)
         {
+            if(trophy && !pump)return $"Net {rank-2}+   /   Scoop twice in 3 s   /   Yours {owned}";
             return pump ? $"Vacuum power {rank}   ·   You have {owned}" :
                 $"Net {rank-2} for 2 scoops or {rank} for 1   ·   Yours {owned}";
         }

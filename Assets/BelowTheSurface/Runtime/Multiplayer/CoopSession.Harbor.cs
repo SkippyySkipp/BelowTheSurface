@@ -1046,7 +1046,7 @@ namespace BelowTheSurface.Multiplayer
             peer.Harbor.deadline=Time.time+180;
             peer.Harbor.health=peer.Diver.Health.CurrentHealth;
             peer.Harbor.damaged=false;
-            return "Recover all five seals in three minutes. Stay out of sight.";
+            return "Find all five seals in three minutes. Stay close to collect, even if spotted.";
         }
         bool TakeSeal(Diver d,LegendHunt hunt,int slot)
         {

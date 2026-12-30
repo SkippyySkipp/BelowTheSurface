@@ -98,19 +98,26 @@ namespace BelowTheSurface.Multiplayer
             typewriter.Reset();
         }
 
-        // The expedition sails one way. An old save can already be past the original fix.
-        // Only replot when the ship has overtaken it, never while the diver is approaching.
+        // Reconstruct a fixed dive from the chart on each clue and reload.
+        // Leave clearance for survey landmarks. Two ledges of Mariana give
+        // the final chapters distinct depths without leaving playable water.
         internal static Vector3 LocateSignal(int index,Chapter scene,Vector3 deck,float limit)
         {
             var sea=OceanRenderer.Active;
-            int shelf=FishingProfile.PassageFor(scene.tier);
-            float z=Mathf.Max(deck.z,Seafloor.ShelfCenter(sea.FloorSeed,shelf,deck.x));
+            var fix=index switch
+            {
+                1 => new Vector3(75,0,Seafloor.ShelfCenter(sea.FloorSeed,5,75)),
+                2 => Soundings.Position(6)+Vector3.forward*56,
+                3 => Soundings.Position(7)+Vector3.forward*58,
+                4 => Soundings.Position(8)-Vector3.forward*158,
+                _ => Soundings.Position(8)+Vector3.forward*66
+            };
             var focus=MeridianStage.SiteFocus(index);
             var best=Vector3.zero;
             float lowest=float.MaxValue;
             for(int i=0;i<12;i++)
             {
-                var p=new Vector3(deck.x+((i&1)==0?1:-1)*(17+5*(i/4)),0,z+((i&2)==0?9:-12));
+                var p=fix+new Vector3(((i&1)==0?1:-1)*(4+5*(i/4)),0,(i&2)==0?9:-12);
                 float bottom=Seafloor.Height(p);
                 p.y=Mathf.Max(bottom+.22f,sea.Settings.waterLevel-limit+9);
                 var contact=p+focus;
@@ -150,8 +157,7 @@ namespace BelowTheSurface.Multiplayer
             submerged && clear && delta.sqrMagnitude<=4.5f*4.5f &&
             (delta.sqrMagnitude<.25f || Vector3.Dot(delta.normalized,forward)>.72f);
 
-        // routeZ tracks when the host needs to replot. The boat can also cross
-        // the shelf sideways or sail back past the actual clue.
+        // Course and arrival use both axes even after sailing past a clue.
         internal static string SignalCourse(Transform eye,Vector3 deck,Vector3 mark,bool moored)
         {
             var offset=mark-deck;

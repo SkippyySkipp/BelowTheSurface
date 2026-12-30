@@ -2,7 +2,10 @@
 Inspect the saved sources and the exact deflated streams imported by Unity.
 """
 from pathlib import Path
-import struct, zlib
+import struct, zlib, sys
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from passage_layout import entries
 import bpy
 import numpy as np
 
@@ -10,6 +13,10 @@ root=Path(__file__).resolve().parent
 library=root/'Soundings'
 runtime=root.parents[1]/'Assets/BelowTheSurface/Resources/Haven/Soundings'
 landmarks=['IceSaddle','DrownedBell','EmberWell','LastWatch']
+ridges={f'Cay{i:02}':('Crown' if 10<=i<20 else 'Folded')+str(k-8)
+        for i,_,_,_,_,_,k in entries if 8<=k<14}
+assert len(ridges)==10 and len(set(ridges.values()))==8
+landmarks+=sorted(set(ridges.values()))
 names=['Cay%02d'%i for i in range(74)]+landmarks
 seen=set()
 for path in sorted(library.glob('Shores-*.blend'))+[library/(n+'.blend') for n in landmarks+['PassageRelief']]:
@@ -20,6 +27,7 @@ for path in sorted(library.glob('Shores-*.blend'))+[library/(n+'.blend') for n i
         for col in bpy.data.collections:
             if not col.name.startswith('Cay'):continue
             assert col.name not in seen and col.get('Summit') and len(col.objects)>1
+            if col.name in ridges:assert col['Summit']==ridges[col.name],col.name
             seen.add(col.name)
             assert (runtime/(col['Summit']+'.soundings')).is_file()
             assert all('Sky visibility' in ob.data.attributes for ob in col.objects),col.name

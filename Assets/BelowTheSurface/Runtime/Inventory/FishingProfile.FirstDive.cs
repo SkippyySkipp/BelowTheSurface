@@ -338,7 +338,10 @@ namespace BelowTheSurface.Inventory
         // Bits 24–27 persist the next passage independently of skip and walk progress.
         private const int PassageMask = 15 << 24;
         internal static int PassageFor(int tier) => tier<=1 ? 0 : tier==2 ? 1 : tier==3 ? 3 : tier+1;
-        internal int Destination => (Guide & PassageMask)==PassageMask ? Mathf.Max(15,PassageFor(Suit.tier)) : (Guide >> 24) & 15;
+        // A saved automatic passage is not an order for the helmsman.
+        // Leave its bits untouched for crews that resume automatic travel.
+        internal int Destination => Boat && Boat.Manual ? 0 :
+            (Guide & PassageMask)==PassageMask ? Mathf.Max(15,PassageFor(Suit.tier)) : (Guide >> 24) & 15;
         internal bool OnDeck => motor && motor.OnDeck && !motor.VisitingDeck;
         // A four-second drop at the 11 m/s cap carries the hull another 8.8 m.
         // Leave room for the player to react before starting the winch.

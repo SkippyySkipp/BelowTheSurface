@@ -26,6 +26,7 @@ Shader "BelowTheSurface/OuterIsles"
 
             // -1 fixed ridge, 0 skyline, 1 navigable bank, 2 headland, followed by passage progress, visibility, variation.
             float4 _Island;
+            float _ChartedCoast; // The title screen shares this material with voyages.
             float4 _PelagicWeather;
             float _SpringFlush;
             float4 _BTS_SurfaceLight;
@@ -296,6 +297,43 @@ Shader "BelowTheSurface/OuterIsles"
                     color*=1+float3(.11,.27,.03)*_SpringFlush*foliage;
                     float drift=smoothstep(.34,.66,n.y*.7+.43*brush+.12*t)*smoothstep(0,6,height);
                     color=lerp(color,float3(.48,.66,.85)*(.71+.63*warm)*(.14+.86*day),drift*_PelagicWeather.x);
+                }
+                if (_ChartedCoast > .5 && _BTS_WaterColumn.w < .5)
+                {
+                    // Keep the first 36 m clear. Distant ridges lose contrast
+                    // faster than the coves, with a low bank along the tideline.
+                    float daylight=day*(1-dusk);
+                    float altitude=smoothstep(0,107,max(0,height));
+                    float shore=exp2(-.072*max(height,0));
+                    float coastDistance=smoothstep(85,620,range);
+                    float beyond=smoothstep(345,1125,range);
+                    float path=max(range-36,0)*.00116*(1+.77*beyond);
+                    float veil=1-exp2(-path*path*1.4427);
+                    float low=(.013+.131*coastDistance)*shore;
+                    float scatter=saturate(veil*(1-.116*altitude)+low+.061*coastDistance*wisp);
+                    fog=lerp(max(fog,scatter*lerp(.57,1,daylight)),fog,storm);
+                    float3 coastalAir=horizon*lerp(float3(.66,.79,.86),float3(.34,.53,.78),altitude);
+                    air=lerp(air,coastalAir,(1-storm)*daylight);
+                    float clear=daylight*(1-storm);
+
+                    // Warm the sunward facets and let moss collect on ledges.
+                    // Preserve the Northwind snow and Blackwater ochre palettes.
+                    if (i.uv.x<2.5 && !sand)
+                    {
+                        float face=smoothstep(-.21,.86,dot(n,SafeNormalize(sun.direction+float3(-.13,.19,-.18))));
+                        float slope=saturate(.47*warm+.53*face);
+                        float broken=smoothstep(.23,.73,.56*brush+.22*vein+.22*crack);
+                        float3 bounce=lerp(float3(.76,.91,.99),float3(1.28,1.13,.94),slope);
+                        float3 rock=color*bounce*lerp(.86,1.18,broken);
+                        float grass=smoothstep(.13,.79,n.y+.50*(broken-.5)+.18*(fold-.5));
+                        grass*=smoothstep(1.6,10,height+brush*5)*smoothstep(.32,.7,brush+.16*crack);
+                        float3 moss=lerp(float3(.021,.084,.058),float3(.34,.406,.083),slope*slope);
+                        if (_Island.w<1.1 && _Island.w>-.5 && i.uv.x<1.5)
+                            rock=lerp(rock,moss,.62*grass*lerp(.56,1,i.paint.a));
+                        color=lerp(color,rock,clear*(1-.72*_PelagicWeather.x));
+                    }
+                    if (sand)
+                        color*=lerp(1,float3(.86,.92,.94),coastDistance*shore);
                 }
                 air=lerp(air,horizon,_PelagicWeather.z);
                 color=lerp(color,air,fog);

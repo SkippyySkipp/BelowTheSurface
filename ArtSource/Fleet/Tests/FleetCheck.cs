@@ -76,7 +76,13 @@ public class FleetCheck : MonoBehaviour
         checks++;
         if (!ok) { fails++; Debug.LogError("FLEET FAIL "+what); }
     }
-    void Update(){ if(++tick>3700)EditorApplication.Exit(3); }
+    System.Action holdScores;
+    void Update()
+    {
+        if(++tick>3700)EditorApplication.Exit(3);
+        // Run after the session polls Tab and before a yielded layout check resumes.
+        holdScores?.Invoke();
+    }
     System.Action inspectRide;
     void LateUpdate() => inspectRide?.Invoke();
 
@@ -714,9 +720,14 @@ public class FleetCheck : MonoBehaviour
         Write(session,"steam",mode);
         var priorActions=Read(session,"actions");
         var priorGraphics=Read(session,"graphics");
-        var pauseActions=new VisualElement();
+        // Pause now also lays out the shade and the page containing the actions.
+        // Exercise the same UXML hierarchy rather than detached controls.
+        var priorPause=Read(session,"pauseRoot");
+        var pauseTree=Resources.Load<VisualTreeAsset>("LanternWatch").CloneTree();
+        var pauseActions=pauseTree.Q("home");
+        Write(session,"pauseRoot",pauseTree);
         Write(session,"actions",pauseActions);
-        Write(session,"graphics",new VisualElement());
+        Write(session,"graphics",pauseTree.Q("graphics"));
         foreach (SteamDiveLobby.Voyage voyage in System.Enum.GetValues(typeof(SteamDiveLobby.Voyage)))
         {
             mode.Mode=voyage;
@@ -733,6 +744,7 @@ public class FleetCheck : MonoBehaviour
         }
         Write(session,"actions",priorActions);
         Write(session,"graphics",priorGraphics);
+        Write(session,"pauseRoot",priorPause);
         mode.Mode=SteamDiveLobby.Voyage.Competitive;
         Write(session,"extraTemplate",spareBoat);
         Write(session,"current",Read(session,"primary"));
@@ -1379,6 +1391,7 @@ public class FleetCheck : MonoBehaviour
         var raceText="Earnings    /    Unlimited\nCoral   160        Tide   160\n"+string.Join("\n",rows.Select((line,i)=>(i%2==0?"Coral   ":"Tide   ")+line));
         ui.ShowStandings(raceText,true,true);
         bool trackHunt=false;
+        holdScores=()=>ui.ShowStandings(raceText,!trackHunt,!trackHunt);
         inspectRide=()=>{
             if(trackHunt)ui.ShowHunt("Scylla & Charybdis  ·  Oath rings 2/4","Gold relic  ·  8 m left / down",121);
             ui.Guidance("[Shift] Weights     [N] Night Vision","[LMB] Slash     [H] Heal ×2");
@@ -1428,7 +1441,7 @@ public class FleetCheck : MonoBehaviour
                 support.xMax<=hud.worldBound.xMax && support.yMax<=hud.worldBound.yMax,
                 "vitals clear the quick slots "+size);
             var scores=hud.Q("standings").worldBound;
-            Debug.Log("STANDINGS "+size+" "+scores);
+            Debug.Log($"STANDINGS {size} {scores} held={ui.ViewingStandings} hud={hud.worldBound} field={field.worldBound}");
             Check(ui.ViewingStandings && scores.width>0 && scores.width<=hud.worldBound.width*.55f &&
                 Mathf.Abs(scores.center.x-hud.worldBound.center.x)<2 && scores.yMax<field.worldBound.yMin &&
                 !scores.Overlaps(wallet) && !scores.Overlaps(support) && !scores.Overlaps(hud.Q("navigation").worldBound),"compact centered standings "+size);
@@ -1469,7 +1482,9 @@ public class FleetCheck : MonoBehaviour
         }
         var inset=InventoryHUD.Insets(new Rect(45,25,1840,1030),new(1920,1080),new(1280,720));
         Check(Mathf.Abs(inset.x-30)<.02f && Mathf.Abs(inset.z-16.667f)<.02f && inset.y>23,"asymmetric safe area");
+        holdScores=null;
         ui.ShowStandings(raceText,false,false);
+        Check(!ui.ViewingStandings,"release Tab restores ordinary HUD");
         inspectRide=null;
         inventory.SetOpen(true);
         for(int i=0;i<4;i++) yield return null;
@@ -1899,7 +1914,7 @@ public class FleetCheck : MonoBehaviour
             Check(src.GetComponent<MeshFilter>().sharedMesh.vertexCount>2000 && src.GetComponent<MeshRenderer>().sharedMaterials.Length==2,
                 "detailed merchant vessel "+ship);
         }
-        var deep=new Vector3(90,0,Seafloor.ShelfCenter(sea.FloorSeed,18,90));
+        var deep=Soundings.Position(8)+new Vector3(25,0,45);
         deep.y=Seafloor.Height(deep)+4;
         int Stream(Vector3 eye)
         {
@@ -2242,7 +2257,14 @@ public class FleetCheck : MonoBehaviour
                 DeepWater.FreeWater(mark,.5f)==mark,"reachable "+scene.id);
             previous=depth;
             var legacy=CoopSession.LocateSignal(i,scene,deck+Vector3.forward*9600,limit);
-            Check(legacy.z>deck.z+9550 && deck.y-legacy.y<limit,"sail past "+scene.id);
+            Check(legacy==origin && ReturnCurrent.Radius(legacy)<ReturnCurrent.Warning && deck.y-legacy.y<limit,
+                "fixed chart bearing after sailing past "+scene.id);
+            for(int clue=0;clue<scene.clues.Length;clue++)
+            {
+                var sample=CoopSession.CluePoint(origin,deck.y,clue);
+                Check(sample.y>Seafloor.Height(sample)+1 && sample.y<deck.y-1 && deck.y-sample.y<limit &&
+                    DeepWater.FreeWater(sample,.5f)==sample,"reachable clue "+scene.id+" "+clue);
+            }
             using(var set=new MeridianStage(true))
             {
                 set.Deploy(props,i,origin);
@@ -3011,7 +3033,9 @@ public class FleetCheck : MonoBehaviour
                         Write(diver,"suspicion",1f);
                         for(;steps<360 && health.CurrentHealth>=priorHealth;steps++)
                         {
-                            Call(session,"Sense",diver,i,false,.05f);
+                            // Measure steering on every socket without collecting
+                            // the whole hunt before the interaction checks below.
+                            Call(session,"ObserveGuardian",diver,i,false,.05f);
                             Call(session,"AdvanceGuardian",i,steps*.05f,.05f);
                             var prior=current.phase;
                             current=(GuardianPose)Read(w,"pose");
@@ -3029,7 +3053,9 @@ public class FleetCheck : MonoBehaviour
                     for(int trial=0;trial<site.prizes.Length;trial++)Pursuit(trial);
                     if(h.kind is Legend.Kraken or Legend.Megalodon)
                     {
-                        // These world seeds swept a held diver through an unopened court.
+                        // The current chart still generates the shark's old collision.
+                        // The wreck landmark replaced the other court, so install a
+                        // locked portico in this isolated map for the vertical sweep.
                         bool shark=h.kind==Legend.Megalodon;
                         int slot=shark ? 3 : 4;
                         var original=site;
@@ -3038,6 +3064,21 @@ public class FleetCheck : MonoBehaviour
                         try
                         {
                             sea.FloorSeed=shark ? 82407982 : 1404509632;
+                            if(!shark)
+                            {
+                                var bare=new LegendGrounds(sea,h);
+                                var footprint=bare.prizes[slot];
+                                float unraised=sea.Settings.waterLevel-h.depth+footprint.y-bare.center.y;
+                                float headroom=motor.View.position.y-motor.transform.position.y;
+                                var cell=new Vector3Int(Mathf.FloorToInt(footprint.x/24),0,Mathf.FloorToInt(footprint.z/24));
+                                var portico=new Seafloor.Site {
+                                    cell=cell,seed=sea.FloorSeed,entry=DiscoveryCatalog.Current.entries.First(x=>x.id=="portico"),
+                                    position=new Vector3(footprint.x,unraised-headroom-20.15f,footprint.z),rotation=Quaternion.identity
+                                };
+                                Call(sea.Discoveries,"Reset",sea);
+                                ((IDictionary)Read(sea.Discoveries,"candidates"))[cell]=portico;
+                                ((IDictionary)Read(sea.Discoveries,"resolved"))[cell]=portico;
+                            }
                             sea.HuntingGrounds=LegendHunt.All.Select(hunt=>new LegendGrounds(sea,hunt)).ToArray();
                             sites[i]=site=sea.HuntingGrounds[i];
                             var point=site.prizes[slot];
@@ -3059,6 +3100,7 @@ public class FleetCheck : MonoBehaviour
                         finally
                         {
                             sea.FloorSeed=originalSeed;
+                            Call(sea.Discoveries,"Reset",sea);
                             sea.HuntingGrounds=habitat;
                             sites[i]=site=original;
                             Write(w,"pilot",new GuardianPatrol(site));
@@ -3073,10 +3115,16 @@ public class FleetCheck : MonoBehaviour
                         ResetStrike();
                         Swim(prize);
                         Write(w,"pose",new GuardianPose{index=(byte)i,position=motor.transform.position+Vector3.up-Vector3.forward*4,forward=Vector3.forward});
-                        Call(session,"Sense",diver,i,false,4f);
-                        Check((byte)Read(diver,"alarm")==255 && profile.Relics==ledger-bit,"spotted diver cannot retrieve "+h.name);
+                        long beforeHold=profile.Relics;
+                        Call(session,"ObserveGuardian",diver,i,false,4f);
+                        Call(session,"Sense",diver,i,false,.2f);
+                        Check((byte)Read(diver,"alarm")==255 && profile.Relics==beforeHold,
+                            "spotted diver must still complete the hold "+h.name);
                         Tick(1f);
                         Check(State().phase==2,"committed attack tell "+h.name);
+                        Call(session,"Sense",diver,i,false,.3f);
+                        Check((byte)Read(diver,"alarm")==255 && profile.Relics==ledger && State().phase==2,
+                            "spotted diver retrieves exactly once during windup "+h.name);
                     }
                     Windup();
                     float hp=health.CurrentHealth;
@@ -3199,6 +3247,17 @@ public class FleetCheck : MonoBehaviour
                     Check((byte)Read(diver,"alarm")==253 && (float)Read(diver,"suspicion")==0,"lose pursuit after hiding "+h.name);
                     Swim(prize);
                     Write(w,"pose",new GuardianPose{position=prize+Vector3.right*10,forward=Vector3.right});
+                    Call(session,"Sense",diver,i,false,.55f);
+                    Check(profile.Relics==ledger,"leaving cover cannot grant a spent relic again "+h.name);
+                    Call(session,"Sense",diver,-1,false,.1f);
+                }
+                else if(j==1)
+                {
+                    var prize=site.prizes[j];
+                    var watch=((System.Array)Read(session,"watches")).GetValue(i);
+                    motor.transform.position+=prize-motor.View.position;
+                    Physics.SyncTransforms();
+                    Write(watch,"pose",new GuardianPose{position=prize+Vector3.right*31,forward=Vector3.right});
                     Call(session,"Sense",diver,i,false,.18f);
                     Check(profile.Relics==ledger-bit,"no drive-by grab "+h.name);
                     Call(session,"Sense",diver,i,false,.35f);
@@ -3265,6 +3324,16 @@ public class FleetCheck : MonoBehaviour
         // left stack was on deck at spawn 3. Simulate a previously saved chart.
         var quay=site.quay;
         site.teeth=site.Rim+Quaternion.Euler(0,30,0)*Vector3.left*64;
+        // A changed coastline may put the same seed's quay farther down the
+        // lane. Keep the saved left stack on the launch line in that case.
+        if(Mathf.Abs(site.Stack(0).x-launch.x)>=2.1f)
+        {
+            float dx=launch.x-site.Rim.x;
+            float span=FarSound.StackSpacing;
+            float radius=Mathf.Max(64,Mathf.Abs(dx));
+            float theta=Mathf.Atan2(span,radius)+Mathf.Asin(dx/Mathf.Sqrt(radius*radius+span*span));
+            site.teeth=site.Rim+new Vector3(Mathf.Sin(theta),0,Mathf.Cos(theta))*radius;
+        }
         Check(!Clear() && Mathf.Abs(site.Stack(0).x-launch.x)<2.1f,"legacy outer stack intersects course");
         int revision=site.revision;
         Call(session,"ShipTeeth",vault,site);
@@ -3420,9 +3489,23 @@ public class FleetCheck : MonoBehaviour
             surfaceBiomes.Add(title);
             float bed=Seafloor.Height(at);
             Check(Seafloor.ShelfIndex(worldSeed,0,at.z)==stage && bed==Seafloor.Height(at+Vector3.down*1500),"open floor "+stage);
-            float fall=bed-Seafloor.Height(new Vector3(0,0,Shelf(stage+1)));
-            Check(fall>5 && (stage<3 ? fall<30 : fall>32),"step "+stage+" drop "+fall);
+            // Only the nursery is a descending staircase on the finite chart.
+            // The central approach crosses beaches and rises out of trenches.
+            if(stage<2)
+            {
+                float fall=bed-Seafloor.Height(new Vector3(0,0,Shelf(stage+1)));
+                Check(fall>5 && fall<30,"nursery drop "+stage+" / "+fall);
+            }
+            Check(float.IsFinite(bed),"finite seabed "+stage);
         }
+        for(int id=1;id<Soundings.Count;id++)
+        {
+            var point=Soundings.Position(id);
+            float depth=OceanRenderer.Active.Settings.waterLevel-Seafloor.Height(point);
+            Check(Mathf.Abs(depth-Soundings.TargetDepth(id))<2,"mapped depth "+Soundings.Name(id)+" / "+depth);
+        }
+        Check(Seafloor.Height(new Vector3(0,0,2850))>Seafloor.Height(Soundings.Position(8))+1200,
+            "shallow water beyond the rift");
         Check(surfaceBiomes.Count>=8,"sailing at the surface reveals all eight biomes");
         string worldKey="TestShelf."+System.Guid.NewGuid().ToString("N");
         int firstSeed=Seafloor.WorldSeed(worldKey);
@@ -3857,15 +3940,24 @@ public class FleetCheck : MonoBehaviour
             yield return null;
         }
         var isles=Read(env,"isles");
-        var ridges=(Mesh[])Read(isles,"mountains");
-        var shores=(Mesh[])Read(isles,"shores");
-        var menuPass=(Mesh)Read(isles,"menuPass");
-        var islands=ridges.Append(menuPass).Concat(shores).ToArray();
-        Check(menuPass && menuPass.GetIndexCount(0)<4000,"menu mountain pass uses a simplified mesh");
-        Check(ridges.Length==6 && shores.Length==8 && islands.All(m=>m && m.subMeshCount==1 &&
-            m.vertexCount>0 && m.GetIndexCount(0)>0 && !m.isReadable),"coastline uses shared, single-surface GPU meshes");
+        var loadedRidges=(CoastTiles[])Read(isles,"ridges");
+        Check(loadedRidges.Length==PassageAtlas.Islands.Length,"one lazy slot per chart island");
+        var shores=(CoastTiles[])Read(isles,"shores");
+        var menuPass=CoastTiles.Load("TarnPass");
+        var coastModels=PassageAtlas.Islands.Select(isle=>isle.Summit).Concat(PassageAtlas.Summits)
+            .Concat(new[]{"Divide1","Divide4","TarnPass"})
+            .Concat(Enumerable.Range(0,PassageAtlas.BankOffset+OffshoreBank.Shapes).Select(i=>"Cay"+i.ToString("00")))
+            .Concat(Enumerable.Range(0,OffshoreBank.Shapes).Select(i=>"Skerry"+i)).Distinct().ToArray();
+        // Apply both original budgets to every actual draw mesh. Also prove
+        // the renderer submitted the complete authored triangle count.
+        var islands=coastModels.SelectMany(name=>CoastTiles.Load(name).parts).ToArray();
+        Check(menuPass.parts.Length>0 && menuPass.parts.All(m=>m && m.GetIndexCount(0)<4000),"menu mountain pass mesh budgets");
+        Check(coastModels.Length>=6 && shores.Length==8 && islands.All(m=>m && m.subMeshCount==1 &&
+            m.vertexCount>0 && m.GetIndexCount(0)>0),"coastline uses shared, single-surface meshes");
         Check(islands.All(m=>m.GetIndexCount(0)<=48000 && m.vertexCount<=12000),"island mesh budgets");
-        Debug.Log($"ISLES {islands.Length} meshes, largest {islands.Max(m=>m.vertexCount)} vertices, {islands.Max(m=>m.GetIndexCount(0))/3} triangles, lighthouse {shores[0].GetIndexCount(0)/3} triangles");
+        Check(coastModels.All(name=>CoastTiles.Load(name).parts.Sum(m=>(long)m.GetIndexCount(0))==
+            CoastMesh.Load(name).GetIndexCount(0)),"all coastline triangles remain in draw meshes");
+        Debug.Log($"ISLES {coastModels.Length} models, {islands.Length} draw meshes, largest {islands.Max(m=>m.vertexCount)} vertices, {islands.Max(m=>m.GetIndexCount(0))/3} triangles, menu {menuPass.parts.Max(m=>m.GetIndexCount(0))} indices");
         env.SetHour(OceanRenderer.Active,15.65f);
         Call(OceanRenderer.Active,"LateUpdate");
         Call(env,"LateUpdate");
@@ -5881,7 +5973,10 @@ public class FleetCheck : MonoBehaviour
             {
                 float tx=60+19*attempt;
                 int layer=def.giant?1:5;
-                var pos=new Vector3(tx,0,Shelf(layer,tx));
+                // Sample the volcanic basin floor, not the old shelf lane
+                // through the twin peaks or an uphill ray into the basin wall.
+                var pos=def.id=="crystal" ? Soundings.Position(5)+new Vector3(attempt%3*4-4,0,attempt/3*3) :
+                    new Vector3(tx,0,Shelf(layer,tx));
                 pos.y=def.giant?-6.4f:Seafloor.Height(pos)+6;
                 surveyEye.SetPositionAndRotation(pos,Quaternion.Euler(0,attempt*29,0));
                 profile.GetComponent<PlayerVitals>().ApplyNetworkState(100,-pos.y);

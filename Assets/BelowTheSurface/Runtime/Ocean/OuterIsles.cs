@@ -7,23 +7,39 @@ namespace BelowTheSurface.Ocean
     // Placement belongs to the chart. Only draw distance depends on the viewer.
     internal sealed class OuterIsles : System.IDisposable
     {
-        readonly Mesh[] mountains = new Mesh[6], shores = new Mesh[8];
-        readonly Mesh menuPass;
+        readonly CoastTiles[] shores = new CoastTiles[8];
+        readonly CoastTiles[] ridges = new CoastTiles[PassageAtlas.Islands.Length];
+        CoastTiles menuLeft,menuRight,menuPass;
         static readonly string[] headlands=PassageAtlas.Summits;
-        readonly Mesh[] banks=new Mesh[OffshoreBank.Shapes];
+        readonly CoastTiles[] banks=new CoastTiles[OffshoreBank.Shapes];
         readonly Material paint = new(Resources.Load<Shader>("OuterIsles"));
         readonly MaterialPropertyBlock block = new();
         static readonly int Island = Shader.PropertyToID("_Island");
+        static readonly int ChartedCoast = Shader.PropertyToID("_ChartedCoast");
         Camera lens;
-        readonly Mesh[] sand=new Mesh[PassageAtlas.BankOffset+OffshoreBank.Shapes];
-        Mesh Beach(int id)=>sand[id]??=CoastMesh.Load("Cay"+id.ToString("00"));
+        readonly CoastTiles[] sand=new CoastTiles[PassageAtlas.BankOffset+OffshoreBank.Shapes];
+        CoastTiles Beach(int id)=>sand[id]??=CoastTiles.Load("Cay"+id.ToString("00"));
 
         internal OuterIsles()
         {
             CoastMesh.BindRelief(paint);
-            for (int i=0; i<mountains.Length; i++) mountains[i] = CoastMesh.Load("Divide"+i);
-            menuPass = CoastMesh.Load("TarnPass");
-            for (int i=0; i<shores.Length; i++) shores[i] = CoastMesh.Load(headlands[i]);
+        }
+
+        CoastTiles Shore(int index)=>shores[index]??=CoastTiles.Load(headlands[index]);
+        readonly Plane[] planes=new Plane[6];
+
+        // Test each local bounding box against the actual camera, even when
+        // islands reuse a model under a different yaw and non-uniform scale.
+        void Submit(RenderParams draw,CoastTiles tiles,Matrix4x4 pose,bool skyline=false)
+        {
+            if(!skyline && tiles.parts.Length>1)
+                GeometryUtility.CalculateFrustumPlanes(lens.cullingMatrix*pose,planes);
+            foreach(var mesh in tiles.parts)
+            {
+                // The uncharted skyline bends toward the sea in the shader.
+                if(!skyline && tiles.parts.Length>1 && !GeometryUtility.TestPlanesAABB(planes,mesh.bounds))continue;
+                Graphics.RenderMesh(draw,mesh,0,pose);
+            }
         }
 
         internal static float Passage(float z) => SmoothStep(0,1,InverseLerp(0,1350,z));
@@ -103,6 +119,20 @@ namespace BelowTheSurface.Ocean
         static float Visibility(float distance,float radius)=>
             1-SmoothStep(0,1,InverseLerp(730+radius,1120+radius,distance));
 
+        // Only the fixed harbor skyline, using the same visibility distances as
+        // Draw. Do not warm the rest of the archipelago or the seeded banks.
+        internal static void WarmHome(System.Action<string> read)
+        {
+            var queued=new System.Collections.Generic.HashSet<string>();
+            foreach(var island in PassageAtlas.Islands)
+            {
+                float range=island.centre.magnitude;
+                if(Visibility(range,island.a)<=0)continue;
+                if(queued.Add(island.Summit))read("Haven/Soundings/"+island.Summit);
+                if(range<=island.a+590)read("Haven/Soundings/Cay"+island.id.ToString("00"));
+            }
+        }
+
         internal void Draw(Transform viewer, OceanRenderer sea,bool distantTitleHills=false)
         {
             if (!lens || lens.transform!=viewer) lens = viewer.GetComponent<Camera>();
@@ -113,26 +143,28 @@ namespace BelowTheSurface.Ocean
             float passage = Passage(eye.z);
             var draw = new RenderParams(paint) { camera=lens, matProps=block, receiveShadows=false,
                 shadowCastingMode=ShadowCastingMode.Off, lightProbeUsage=LightProbeUsage.Off };
-            if (!sea.HasFloor)
+            bool charted = sea.HasFloor;
+            block.SetFloat(ChartedCoast, charted ? 1f : 0f);
+            if (!charted)
             {
                 // Frame the keeper's house and tower to starboard of the menu
                 // boat. The menu has no active seabed or expedition seed.
                 var yaw=Quaternion.Euler(0,viewer.eulerAngles.y,0);
                 Vector3 origin=new(eye.x,y,eye.z);
-                void IslandAt(Mesh mesh,float lateral,float forward,Vector3 scale,float turn,bool rock)
+                void IslandAt(CoastTiles mesh,float lateral,float forward,Vector3 scale,float turn,bool rock)
                 {
                     block.SetVector(Island,new Vector4(rock?2:0,.14f,1,.32f));
-                    Graphics.RenderMesh(draw,mesh,0,Matrix4x4.TRS(origin+yaw*new Vector3(lateral,0,forward),
-                        yaw*Quaternion.Euler(0,turn,0),scale));
+                    Submit(draw,mesh,Matrix4x4.TRS(origin+yaw*new Vector3(lateral,0,forward),
+                        yaw*Quaternion.Euler(0,turn,0),scale),!rock);
                 }
-                IslandAt(mountains[1],-308,665,new(186,distantTitleHills?68:143,532),-86,false);
-                IslandAt(mountains[4],355,811,new(232,distantTitleHills?85:181,496),87,false);
-                IslandAt(menuPass,81,491,new(102,distantTitleHills?30:70,223),72,false);
+                IslandAt(menuLeft??=CoastTiles.Load("Divide1"),-308,665,new(186,distantTitleHills?68:143,532),-86,false);
+                IslandAt(menuRight??=CoastTiles.Load("Divide4"),355,811,new(232,distantTitleHills?85:181,496),87,false);
+                IslandAt(menuPass??=CoastTiles.Load("TarnPass"),81,491,new(102,distantTitleHills?30:70,223),72,false);
                 if(distantTitleHills)return; // title residence gets only distant silhouettes, never the near islands
-                IslandAt(shores[1],-89,168,Vector3.one*.52f,14,true);
-                IslandAt(shores[2],206,211,Vector3.one*.66f,-35,true);
+                IslandAt(Shore(1),-89,168,Vector3.one*.52f,14,true);
+                IslandAt(Shore(2),206,211,Vector3.one*.66f,-35,true);
                 float framing=Clamp(lens.aspect/1.778f,.67f,1.34f);
-                IslandAt(shores[0],39*framing,93,Vector3.one*.49f,-9,true);
+                IslandAt(Shore(0),39*framing,93,Vector3.one*.49f,-9,true);
                 return;
             }
             int seed = sea.FloorSeed;
@@ -147,10 +179,10 @@ namespace BelowTheSurface.Ocean
                 if(range>=506)continue;
                 float visibility=1-SmoothStep(0,1,InverseLerp(390,506,range));
                 block.SetVector(Island,new Vector4(1,passage,visibility,bank.turn/360));
-                var mesh=banks[bank.shape]??=CoastMesh.Load("Skerry"+bank.shape);
+                var mesh=banks[bank.shape]??=CoastTiles.Load("Skerry"+bank.shape);
                 var pose=Matrix4x4.TRS(p,Quaternion.Euler(0,bank.turn,0),Vector3.one);
-                Graphics.RenderMesh(draw,mesh,0,pose);
-                Graphics.RenderMesh(draw,Beach(PassageAtlas.BankOffset+bank.shape),0,pose);
+                Submit(draw,mesh,pose);
+                Submit(draw,Beach(PassageAtlas.BankOffset+bank.shape),pose);
             }
             foreach(var island in PassageAtlas.Islands)
             {
@@ -159,15 +191,18 @@ namespace BelowTheSurface.Ocean
                 float fade=Visibility(range,island.a);
                 if(fade<=0 || eye.y<y-1 && range>island.a*1.29f+94)continue;
                 int model=island.model;
-                var peak=model<8?shores[model]:island.Ridge?mountains[model-8]:
-                    banks[model-14]??=CoastMesh.Load(island.Summit);
+                // A green and a glacial island can share a chart model number.
+                // Key by island so the drawing and landing always use the same summit.
+                var peak=model<8?Shore(model):island.Ridge
+                    ? (ridges[island.id]??=CoastTiles.Load(island.Summit))
+                    : (banks[model-14]??=CoastTiles.Load(island.Summit));
                 // Northwind has glacial stone, Blackwater has warm strata.
-                float tint=island.id is >=10 and <20 ? 1.5f:island.id is >=30 and <40?-1:Repeat(island.phase,1);
+                float tint=island.Northwind ? 1.5f:island.id is >=30 and <40?-1:Repeat(island.phase,1);
                 block.SetVector(Island,new Vector4(island.Ridge?-1:2,passage,fade,tint));
-                Graphics.RenderMesh(draw,peak,0,Matrix4x4.TRS(at,island.Rotation,island.SummitScale));
+                Submit(draw,peak,Matrix4x4.TRS(at,island.Rotation,island.SummitScale));
                 if(range>island.a+590)continue;
                 block.SetVector(Island,new Vector4(2,passage,fade,tint));
-                Graphics.RenderMesh(draw,Beach(island.id),0,Matrix4x4.TRS(at,island.Rotation,Vector3.one));
+                Submit(draw,Beach(island.id),Matrix4x4.TRS(at,island.Rotation,Vector3.one));
             }
         }
 

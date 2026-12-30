@@ -16,7 +16,7 @@ namespace BelowTheSurface.Multiplayer
         {
             var t=Haven("Marine"+name,parent,at);
             var block=new MaterialPropertyBlock();
-            foreach(var r in t.GetComponentsInChildren<MeshRenderer>())
+            foreach(var r in t.GetComponentsInChildren<MeshRenderer>(true))
             {
                 r.GetPropertyBlock(block);
                 bool shell=name.StartsWith("Moult",System.StringComparison.Ordinal) && name!="MoultNest";

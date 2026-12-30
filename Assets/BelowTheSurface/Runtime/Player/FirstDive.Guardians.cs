@@ -66,6 +66,16 @@ namespace BelowTheSurface.Player
                 copy = $"You found them all! Go to Suits in the shop.";
                 return true;
             }
+            targetSlot = NextSocket(site,p.Relics,eye.position,targetSlot);
+            if (!complete && targetSlot >= 0 && p.CanReach(site.prizes[targetSlot]) &&
+                (site.prizes[targetSlot]-eye.position).sqrMagnitude <= LegendGrounds.Grab*LegendGrounds.Grab)
+            {
+                markerLabel = hunt.relic;
+                kelpMarker = false;
+                Pin(sea.transform,site.prizes[targetSlot]);
+                copy = "Stay close for half a second to collect it, even if spotted.";
+                return true;
+            }
             if (hunt.TeachesCover && p.EvadingGuardian && p.EscapePoint is Vector3 cover)
             {
                 header = "FIND COVER";
@@ -81,7 +91,6 @@ namespace BelowTheSurface.Player
                 return true;
             }
 
-            targetSlot = NextSocket(site,p.Relics,eye.position,targetSlot);
             if (targetSlot < 0) return false;
             var prize = site.prizes[targetSlot];
             float depth = sea.Settings.waterLevel - prize.y;
@@ -101,8 +110,6 @@ namespace BelowTheSurface.Player
             Pin(sea.transform,goal);
             if (entry)
                 copy = $"{hunt.Territory} · Find blue kelp {sea.Settings.waterLevel-goal.y:0} m deep. Hide inside.";
-            else if ((prize-eye.position).sqrMagnitude <= LegendGrounds.Grab*LegendGrounds.Grab)
-                copy = "Stay close and look at it to pick it up.";
             else if (Time.unscaledTime < recoveredUntil)
                 copy = hunt.TeachesCover ? "Got it! Follow the next marker. Hide in blue kelp if spotted." :
                     $"Got it! Follow the next marker to {depth:0} m deep.";

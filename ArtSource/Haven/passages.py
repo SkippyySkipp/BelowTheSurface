@@ -26,6 +26,7 @@ def headwall(group,i,A,B,point):
     # The high shoulder tapers into a beach on the lee side. The middle of
     # either face stays free of rocks for a safe approach and a view inland.
     rng=random.Random(i*8333+552)
+    ridge=8<=entries[i][-1]<14
     cold=group==1
     ochre=group==3
     high=rng.choice((-1,1))
@@ -35,15 +36,18 @@ def headwall(group,i,A,B,point):
     for side in (-1,1):
         phase=rng.uniform(.17,.72)
         arc=phase if side==1 else pi-phase
-        tilt=rng.uniform(-.24,-.09)*side
+        tilt=(rng.uniform(-.45,-.18) if ridge else rng.uniform(-.24,-.09))*side
         peak=(.58 if cold else .43)*scale*B*(1 if side==high else .59)
         for k in range(8):
             a=arc+side*(k-3.5)*.122
             reach=B*(.21+.055*sin(k+i))
             base=point(a,-reach)
-            w=B*rng.uniform(.081,.139)
+            w=B*(rng.uniform(.09,.152) if ridge else rng.uniform(.081,.139))
             h=max(3,peak*(1-.14*abs(k-3.4))*rng.uniform(.76,1.29))
-            if k==3:h*=1.68
+            # Low eroded spurs at the foot of a mountain. Keep the tall
+            # stacks on the islands where they are the main landmark.
+            if ridge:h=min(h*.46,w*(1.45+.68*sin(a*5.79+i)**2))
+            elif k==3:h*=1.68
             tone=rng.choice(palette)
             rows=[]
             wind=rng.random()*tau
@@ -54,8 +58,14 @@ def headwall(group,i,A,B,point):
                     u=l*tau/17
                     dent=.11*sin(u*4+wind)+.064*sin(u*7+wind)+.04*sin(2.65*j+u*3)
                     rad=w*r*(1+dent)
-                    height=h*(v+.08*cos(u+.69)*v+.027*dent)
-                    p=base+V(cos(u)*rad+tilt*height,height,.86*sin(u)*rad+.135*height)
+                    if ridge:
+                        rad*=.93+.29*(1-v)
+                        height=h*(v+.185*cos(u+.69)*v+.076*dent)
+                        depth=.93*sin(u)*rad+.218*height
+                    else:
+                        height=h*(v+.08*cos(u+.69)*v+.027*dent)
+                        depth=.86*sin(u)*rad+.135*height
+                    p=base+V(cos(u)*rad+tilt*height,height,depth)
                     crown=cold and j>=8
                     color='d9effa' if crown else '799047' if j>=8 and not ochre else tone
                     row.append((p,tint(color,light*(.91+.11*cos(u-.74)+.7*dent)),v))
@@ -85,7 +95,7 @@ def summit(i):
             v=B/[72,77,89,51,54,98,99,99][k]
             scale=(u,min(u,v)*(.89 if k==2 else 1),v)
         elif k<14:
-            name='Divide'+str(k-8)
+            name=('Crown' if 10<=i<20 else 'Folded')+str(k-8)
             scale=(A*.33,B*.79,B*.47)
         else:
             name='Skerry'+str(k-14)

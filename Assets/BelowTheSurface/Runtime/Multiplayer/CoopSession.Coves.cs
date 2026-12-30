@@ -54,10 +54,20 @@ namespace BelowTheSurface.Multiplayer
                 return false;
             }
             var rand=new System.Random(v.seed^b.routeSeed^(b.seat*743+n*73));
-            for(int i=0;i<154;i++)
+            // Retrying the same spiral every 12 seconds cannot find a bed if
+            // every candidate hits a shoal, court or existing cove. Preserve
+            // the original sequence first, then sweep both nursery flanks.
+            const int spiral=154;
+            for(int i=0;i<spiral+2*24*15;i++)
             {
                 var home=i>=98 || start==default?v.origin:start;
-                var spot=home+LegendGrounds.Radial((float)rand.NextDouble()*.55f+i*2.399963f)*(39+1.33f*i);
+                Vector3 spot;
+                if(i<spiral)spot=home+LegendGrounds.Radial((float)rand.NextDouble()*.55f+i*2.399963f)*(39+1.33f*i);
+                else
+                {
+                    int cell=(i-spiral)/2;
+                    spot=v.origin+new Vector3((i%2==0?1:-1)*(45+16*(cell/15)),0,20+16*(cell%15));
+                }
                 if(Taken(spot) || !DivePlot.ClearWater(area,spot,out var floor))continue;
                 h.coves??=new();
                 h.coves.Add(new DivePlot{seed=rand.Next(1,int.MaxValue),revision=1,bed=floor});

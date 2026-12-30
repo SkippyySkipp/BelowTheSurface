@@ -29,6 +29,11 @@ $blender = 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
 | 29–32 | WestWood, GullArch, LanternArch, HighFalls |
 | 33–35 | Seracs, IceWall, TarnPass |
 | 36–47 | Skerry0 through Skerry11 |
+| 48–51 | IceSaddle, DrownedBell, EmberWell, LastWatch |
+| 52–56 | Folded0, Folded1, Folded3, Folded4, Folded5 |
+| 57–59 | Crown1, Crown2, Crown3 |
+
+The five Folded scenes form the green island ranges. The three Crown scenes form Northwind. The suffix is the chart model number minus eight. The menu still uses the original Divide scenes. Publish the summit first, then rebuild its affected shore groups with `passages.py` so the beach contact bake uses the new surface. Group 0 is Mariana, 1 Northwind, 2 Bell Deep, 4 Southreach and 5 Home Waters. Run `check_passages.py` in Blender to verify the assignment and exported meshes.
 
 The publisher reads evaluated mesh objects visible to the renderer. Preserve each object's `surface` property and its point attributes `Pigment` and `Relief`. The `seat` property sets the local grounding sample at First Light. The `horizon` property selects the mountain material. Hard edges retain split normals. The exporter computes grain coordinates and bakes short-range occlusion into vertex alpha.
 

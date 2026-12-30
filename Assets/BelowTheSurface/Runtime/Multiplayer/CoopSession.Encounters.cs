@@ -780,21 +780,40 @@ namespace BelowTheSurface.Multiplayer
                 Tell(id, "Blacktip driven away!");
                 return;
             }
-            if (choice < 0 || choice >= dive.pearls.Length) return;
+            if (choice < 0 || choice >= dive.pearls.Length || school.Replica || Time.time < pearlReady[choice] ||
+                !peers.TryGetValue(id,out var owner) || owner.Diver!=d) return;
             Vector3 spot = dive.pearls[choice];
             if (spot == Vector3.zero || !CanSalvage(d, spot, d.Profile.Stat(Inventory.Gear.Recovery), .73f)) return;
-            // Consume before paying to prevent two simultaneous claims.
-            dive.pearls[choice] = Vector3.zero;
-            pearlReady[choice] = Time.time + school.Zones[choice].pearlCooldown;
+            int coins = school.Zones[choice].pearlValue;
+            bool CanPay(Diver recipient) => recipient.Profile.OnlineGearPurchase==null && !recipient.Profile.SaveUnavailable &&
+                recipient.Profile.Balance<=long.MaxValue-coins && recipient.Profile.Earnings<=long.MaxValue-coins;
+            if(coins<=0 || !CanPay(d))return;
+            // A trained claw reaches past the 8 m crew bonus radius. Reserve
+            // through reward callbacks and only consume after the claimant earns it.
+            long expected=d.Profile.Earnings+coins;
+            pearlReady[choice]=float.PositiveInfinity;
+            try { d.Profile.PearlReward(coins); }
+            finally
+            {
+                bool paid=d.Profile.Earnings>=expected;
+                if(paid)dive.pearls[choice]=Vector3.zero;
+                pearlReady[choice]=paid ? Time.time+school.Zones[choice].pearlCooldown : 0;
+            }
+            if(dive.pearls[choice]!=Vector3.zero)return;
             d.Interaction.PlayDiveAction(false);
+            void Receipt(int peer,Diver recipient)
+            {
+                bool air = recipient.Vitals.RestoreOxygen(school.pearlOxygen);
+                Tell(peer, $"Pearl   +${coins}" + (air ? "   + Oxygen" : ""));
+            }
+            Receipt(id,d);
             foreach (var pair in peers)
             {
                 Diver helper = pair.Value.Diver;
-                if (!Diving(helper) || !helper.Profile.CanReach(spot) || (spot - helper.Motor.View.position).sqrMagnitude > 64) continue;
-                int coins = school.Zones[choice].pearlValue;
+                if (helper==d || !Diving(helper) || !helper.Profile.CanReach(spot) ||
+                    (spot - helper.Motor.View.position).sqrMagnitude > 64 || !CanPay(helper)) continue;
                 helper.Profile.PearlReward(coins);
-                bool air = helper.Vitals.RestoreOxygen(school.pearlOxygen);
-                Tell(pair.Key, $"Pearl   +${coins}" + (air ? "   + Oxygen" : ""));
+                Receipt(pair.Key,helper);
             }
         }
     }

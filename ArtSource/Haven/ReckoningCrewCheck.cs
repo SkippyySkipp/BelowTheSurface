@@ -51,12 +51,15 @@ public partial class HousingCheck
             "legacy open chart retains the original compass aim");
         for(int i=0;i<12;i++)
         {
-            var point=new Vector3((i%2==0?1:-1)*(80+i*17),at.y,-500+i*405);
+            // Navigate within sight of the fixed home headlands. A change
+            // of bearing must not translate the coastline with the player.
+            var point=new Vector3((i%2==0?1:-1)*(80+i*17),at.y,-230+i*105);
             var test=new CurrentStudy();
             Check(test.Launch(1,world,point,start,sky,null) && test.Sight(point,out var shore) && shore.fade>.96f &&
                 test.Sight(point+Vector3.right*6,out var moved) &&
-                Mathf.Abs(moved.position.x-shore.position.x-6)<.01f,
-                "moving coastline follows the navigation sight "+i);
+                Vector3.Distance(shore.position,moved.position)<.01f &&
+                (moved.position-point-Vector3.right*6)!=(shore.position-point),
+                "fixed coastline with relative navigation sight "+i);
         }
     }
 }

@@ -102,6 +102,11 @@ namespace BelowTheSurface.Ocean
 
         static Vector3 Origin(OceanRenderer sea,LegendHunt hunt)
         {
+            // The old ninth shelf intersects the island at (9,1484) and the
+            // west beach shoals over the bell patrol. Leave the full swept
+            // habitat in water, keeping species, depths and ledger bits intact.
+            if(hunt.kind==Legend.Monk)return new Vector3(84,sea.Settings.waterLevel-hunt.depth,1012);
+            if(hunt.kind==Legend.Leviathan)return new Vector3(10,sea.Settings.waterLevel-hunt.depth,1212);
             int shelf=FishingProfile.PassageFor(hunt.tier-1);
             // Off the bow, outside the deployment column of every starting lane.
             float z=hunt.kind==Legend.Megalodon ? Seafloor.ShelfCenter(sea.FloorSeed,2,10)
@@ -114,7 +119,7 @@ namespace BelowTheSurface.Ocean
         internal static bool BlocksPatrol(OceanRenderer sea,Vector3 tower,float radius)
         {
             float gap=12f+radius;
-            if(Abs(tower.x-10)>=gap)return false;
+            if(tower.x<=10-gap || tower.x>=84+gap)return false;
             foreach(var hunt in LegendHunt.All)
             {
                 var d=Origin(sea,hunt)-tower;

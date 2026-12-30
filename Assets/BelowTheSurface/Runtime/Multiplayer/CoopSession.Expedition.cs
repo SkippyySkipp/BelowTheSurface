@@ -160,10 +160,10 @@ namespace BelowTheSurface.Multiplayer
             var boat=local.Profile.Boat;
             if(!boat)return;
             var deck=boat.PassagePoint??boat.transform.position;
-            if(plotted==chapterIndex && (!boat.AtRest || deck.z<=routeZ+24))return;
+            if(plotted==chapterIndex)return;
             ResetSite();
             var origin=LocateSignal(chapterIndex,scene,deck,local.Profile.DepthLimit);
-            routeZ=Mathf.Max(deck.z,origin.z);
+            routeZ=origin.z;
             int n=journal.Found(scene);
             var mark=n==scene.clues.Length ? origin+MeridianStage.SiteFocus(chapterIndex) :
                 CluePoint(origin,OceanRenderer.Active.Settings.waterLevel,n);

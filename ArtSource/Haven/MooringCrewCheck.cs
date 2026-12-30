@@ -155,6 +155,11 @@ public partial class HousingCheck
     // actual character controller, live boat and harbor colliders throughout.
     void VerifyMooringCrew()
     {
+        if(Environment.GetCommandLineArgs().Contains("-boardingCrew"))
+        {
+            VerifyDockJumps();
+            return;
+        }
         if(Environment.GetCommandLineArgs().Contains("-outerRevisit"))
         {
             CheckOuterRevisit();

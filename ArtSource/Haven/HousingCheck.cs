@@ -45,6 +45,8 @@ public partial class HousingCheck:MonoBehaviour
         DiveDisplay.SaveSlot=-UnityEngine.Random.Range(1000000,1000000000);
         if(Application.companyName=="UnchartedIsolatedQA" && Environment.GetCommandLineArgs().Contains("-quayRoute"))
             SeedQuayRoute();
+        if(Application.companyName=="UnchartedIsolatedQA" && Environment.GetCommandLineArgs().Contains("-coveShelf"))
+            PlayerPrefs.SetInt(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".shelfSeed",204576388);
         if(Application.companyName=="UnchartedIsolatedQA" && Environment.GetCommandLineArgs().Contains("-blockedShelf"))
             PlayerPrefs.SetInt(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".shelfSeed",-1499002291);
         if(Environment.GetCommandLineArgs().Contains("-restoreVault") && System.IO.File.Exists("Library/Vault.receipt"))

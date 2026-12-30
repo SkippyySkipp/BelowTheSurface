@@ -44,7 +44,7 @@ namespace BelowTheSurface.Multiplayer
         static bool OnMark(Diver d,PetrelSurvey area,int i,FishSchool school)
         {
             if(area==null || !area.Live(i) || !d.Profile.Harbor.coil || !SweepReady(d))return false;
-            var at=area.marks[i]+Vector3.up*.1f;
+            var at=area.PickupPoint(i);
             var eye=d.Motor.View;
             return d.Profile.CanReach(at) && Aimed(eye,at,2.34f,.941f) && !school.Obstructed(eye,at-eye.position);
         }
@@ -198,7 +198,7 @@ namespace BelowTheSurface.Multiplayer
                 if(currentSignal<0)scanText=a.depleted==PetrelSurvey.Full?"Petrel   ·   Survey complete":"Detector   ·   Sweep the seabed";
                 else
                 {
-                    var at=a.marks[currentSignal]+Vector3.up*.12f;
+                    var at=a.PickupPoint(currentSignal);
                     if(beepAt<=Time.time)
                     {
                         beepAt=Time.time+Mathf.Lerp(.96f,.152f,strength);

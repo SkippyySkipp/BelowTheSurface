@@ -159,6 +159,8 @@ public sealed class PassageBench : MonoBehaviour
     }
     IEnumerator Measure(string task)
     {
+        var durations=new double[70+Size];
+        var renders=new double[70+Size];
         double slow=0;
         int arrival=0;
         double last=Time.realtimeSinceStartupAsDouble;
@@ -169,6 +171,8 @@ public sealed class PassageBench : MonoBehaviour
             double drawn=Time.realtimeSinceStartupAsDouble;
             yield return null;
             double now=Time.realtimeSinceStartupAsDouble;
+            durations[i]=(now-last)*1000;
+            renders[i]=(drawn-last)*1000;
             if(i==0){submit=1000*(drawn-last);remaining=1000*(now-drawn);}
             if(now-last>slow){slow=now-last;arrival=i;}
             last=now;
@@ -187,9 +191,10 @@ public sealed class PassageBench : MonoBehaviour
         for(int i=0;i<Size;i++)
         {
             lens.Render();
+            renders[70+i]=(Time.realtimeSinceStartupAsDouble-prior)*1000;
             yield return null;
             double next=Time.realtimeSinceStartupAsDouble;
-            times[i]=(next-prior)*1000;
+            durations[70+i]=times[i]=(next-prior)*1000;
             prior=next;
         }
         long bytes=(GC.GetAllocatedBytesForCurrentThread()-initial)/Size;
@@ -199,6 +204,12 @@ public sealed class PassageBench : MonoBehaviour
         Debug.Log(string.Format(CultureInfo.InvariantCulture,
             "WARM {0} peak={1:F1} at={2} managedDeltaKiB={3}",task,slow*1000,arrival,managed/1024));
         gc.Stop();draws.Stop();
+        if(Environment.GetCommandLineArgs().Contains("-passageTimes"))
+        {
+            string Values(double[] data)=>string.Join(",",data.Select(x=>x.ToString("F3",CultureInfo.InvariantCulture)));
+            Debug.Log($"TIMES {task} {Values(durations)}");
+            Debug.Log($"RENDERS {task} {Values(renders)}");
+        }
         Array.Sort(times);
         Debug.Log(string.Format(CultureInfo.InvariantCulture,
             "BENCH {0} frames={1} p50={2:F2} p95={3:F2} peak={4:F2} BPerFrame={5} collections={6} allocatedMiB={7}",
@@ -466,10 +477,40 @@ public sealed class PassageBench : MonoBehaviour
                         Debug.Log("WARM skipped "+label);
                         yield break;
                     }
-                    motor.RestoreMotion(mark+offset,Vector3.zero,0,1,1,null);
-                    motor.SetNetworkState(true,false,0);
-                    motor.View.LookAt(mark+focus);
-                    motor.GetComponent<PlayerVitals>().ApplyNetworkState(100,Mathf.Max(0,profile.SeaLevel-motor.View.position.y));
+                    var vitals=motor.GetComponent<PlayerVitals>();
+                    void Pose(Vector3 at)
+                    {
+                        motor.RestoreMotion(at,Vector3.zero,0,1,1,null);
+                        motor.SetNetworkState(true,false,0);
+                        motor.View.LookAt(mark+focus);
+                        vitals.ApplyNetworkState(100,Mathf.Max(0,profile.SeaLevel-motor.View.position.y));
+                    }
+                    // Retain the abrupt jump as the default stress case. This
+                    // additional route samples the actual distance thresholds
+                    // with the diver and camera advancing 15 cm per frame.
+                    if(label=="cavern" && path.Contains("-glideMorrow"))
+                    {
+                        var from=motor.transform.position;
+                        float length=Vector3.Distance(from,mark+offset);
+                        int steps=Mathf.Max(2,Mathf.CeilToInt(length/.15f));
+                        var route=new double[steps];
+                        double previous=Time.realtimeSinceStartupAsDouble;
+                        int worst=0;
+                        for(int k=0;k<steps;k++)
+                        {
+                            Pose(Vector3.Lerp(from,mark+offset,(k+1f)/steps));
+                            lens.Render();
+                            yield return null;
+                            double now=Time.realtimeSinceStartupAsDouble;
+                            route[k]=(now-previous)*1000;
+                            previous=now;
+                            if(route[k]>route[worst])worst=k;
+                        }
+                        double peak=route[worst];
+                        Array.Sort(route);
+                        Debug.Log($"SWIM cavern length={length:F1} frames={steps} p50={route[steps/2]:F2} p95={route[Mathf.CeilToInt(steps*.95f)-1]:F2} peak={peak:F2} frame={worst}");
+                    }
+                    Pose(mark+offset);
                     yield return Measure(label);
                 }
                 yield return Visit(Get(site,"morrow"),"center","cavern",new Vector3(0,.1f,-4),Vector3.up*1.45f);

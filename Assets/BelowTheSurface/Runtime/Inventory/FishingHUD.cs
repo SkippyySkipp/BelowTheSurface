@@ -467,8 +467,10 @@ namespace BelowTheSurface.Inventory
             if(page<=profile.SuitIndex)
             {
                 bool equipped=selected==profile.Appearance;
+                string depth = active.pressureBalanced ? $"Unlimited depth   \u00b7   Air lasts forever from {active.safeDepth:0} m" :
+                    $"Safe to {active.safeDepth:0} m deep";
                 Preview(selected.icon,$"Power from {active.displayName}   ·   Level {active.tier}",selected.displayName,
-                    $"{selected.description}\nSafe to {active.safeDepth:0} m deep   ·   Air lasts {active.oxygenEfficiency:0.##}×",
+                    $"{selected.description}\n{depth}   ·   Air lasts {active.oxygenEfficiency:0.##}×",
                     equipped?"Equipped":"Equip",!equipped);
                 note.text="Only your look changes. You keep your best suit powers.";
                 return;
@@ -851,7 +853,7 @@ namespace BelowTheSurface.Inventory
                 Gear.Pack => Compare(inventory.FishCapacity, profile.PackCapacity(rank+1,profile.Expedition.harness)) + " fish carried",
                 Gear.Tank => Compare(current, next) + " oxygen",
                 Gear.Fins => Compare(current, next, "+0%") + " swim speed",
-                Gear.Net => $"Fish level {rank}" + (final ? "" : $" → {rank+1}") + "   ·   " + Compare(current,next) + " per scoop",
+                Gear.Net => $"Fish level {rank}" + (final ? "" : $" → {rank+1}") + "   ·   Up to " + Compare(current,next) + " per scoop",
                 Gear.Drive => Compare(current * 100, next * 100, "0.##") + "% swim boost",
                 Gear.Recovery => Compare(current, next, "0.##") + " m loot reach",
                 Gear.Sonar => Compare(current, next, "0.##") + " m chest scan",

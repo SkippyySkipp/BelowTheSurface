@@ -42,7 +42,8 @@ namespace BelowTheSurface.Multiplayer
             }
         }
         readonly ApproachLoad sailingKit=new("VaultGrotto","VaultRibs","VaultDrum","VaultHatch",
-            "VaultDial","VaultTally","VaultStud","VaultScroll","VaultWheel","VaultLock","SoundingSpring");
+            "VaultDial","VaultTally","VaultStud","VaultScroll","VaultWheel","VaultLock","SoundingSpring",
+            "HorizonQuay","HorizonVisitor","HorizonRig");
         readonly ApproachLoad quayKit=new("ChartroomRotunda","ChartroomDeck","ChartroomTable","StarlingMeter",
             "StillwaterTower","StillwaterPontoon","StillwaterSail","StillwaterKeeper","StillwaterHelmet",
             "StillwaterSpan","ChartroomShelf","ChartroomSphere","RegattaCradle","Scope","VellumSeal","VellumFrame","StarlingIndex",

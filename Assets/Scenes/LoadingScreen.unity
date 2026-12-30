@@ -2629,6 +2629,29 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5704d6f69f220694f8b203672d9c251c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.FishSchool
+  roamingPerZone: 18
+  startleStrength: 0.74
+  startleInterval: 19
+  lunarDartMetres: 1.65
+  lunarHuntBoost: 0.08
+  lunarBiteDamage: 4
+  lunarBiteInterval: 18
+  sharkDetection: 14
+  sharkDamageMultiplier: 1
+  holdDuration: 8
+  escapePresses: 8
+  towSpeed: 2.25
+  netRescueReach: 4.5
+  eelDetection: 10
+  eelSpeed: 7
+  eelDamageMultiplier: 0.8
+  latchDuration: 2
+  latchMobility: 0.38
+  attractionDistance: 15
+  feedSeconds: 2.1
+  distractionChance: 0.85
+  falseBaitChance: 0.16
+  prizeRespawn: 54
   observer: {fileID: 0}
   zones:
   - name: Sunlit shallows
@@ -2640,6 +2663,9 @@ MonoBehaviour:
       count: 16
     - species: {fileID: 11400000, guid: 75b4c4efa74cb414bac47b0dcb6f843b, type: 2}
       count: 8
+    pearlDepthFraction: 0.48
+    pearlValue: 35
+    pearlCooldown: 75
   - name: Reef shelf
     startsAt: 15
     length: {x: 0.39, y: 0.86}
@@ -2651,6 +2677,9 @@ MonoBehaviour:
       count: 10
     - species: {fileID: 11400000, guid: ef7f14ffec1768d49a8a728ced63f7d9, type: 2}
       count: 6
+    pearlDepthFraction: 0.48
+    pearlValue: 35
+    pearlCooldown: 75
   - name: Twilight slope
     startsAt: 40
     length: {x: 0.54, y: 1.18}
@@ -2662,6 +2691,9 @@ MonoBehaviour:
       count: 9
     - species: {fileID: 11400000, guid: ec4eb7e9f5bdfad48a17272e1475c049, type: 2}
       count: 8
+    pearlDepthFraction: 0.48
+    pearlValue: 35
+    pearlCooldown: 75
   - name: Midnight waters
     startsAt: 80
     length: {x: 0.7, y: 1.62}
@@ -2671,22 +2703,37 @@ MonoBehaviour:
       count: 9
     - species: {fileID: 11400000, guid: bddae7f9365d6d34e893e86d8b1da0f8, type: 2}
       count: 7
+    pearlDepthFraction: 0.48
+    pearlValue: 35
+    pearlCooldown: 75
   cruiseSpeed: 0.85
   radius: 11
   bonusFishPerZone: 3
   kelpShare: 0.5
   sharkDepth: 18
-  biteDamage: 18
   sharkInterval: 36
-  pearlRespawn: 75
-  pearlBaseValue: 35
+  eelDepth: 10
+  anglerDepth: 40
+  predatorInterval: 26
   pearlOxygen: 18
+  anglerDetection: 11
+  anglerStalk: 3.7
+  anglerWarning: 1.6
+  anglerLock: 0.6
+  anglerDashSeconds: 1.4
+  anglerSpeed: 13
+  anglerDamageMultiplier: 1.3
+  anglerShake: 0.85
+  anglerDarkness: 0.94
   feedingRadius: 10
   feedingSeconds: 10
   feedingSpeed: 2
   droppedLifetime: 180
   deepSpeedMultiplier: 2.25
   deepReachFraction: 0.73
+  netRadius: 4
+  gullDelay: 9
+  feedingInterval: 38
 --- !u!4 &674234562
 Transform:
   m_ObjectHideFlags: 0
@@ -2860,6 +2907,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 271310e5285a54d4ea7e8acbdcb7b71f, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BelowTheSurface.Ocean.OceanRenderer
+  weatherWeights:
+  - 42
+  - 26
+  - 17
+  - 10
+  - 5
   settings: {fileID: 11400000, guid: 012dcd5183e920241bec20ff83d84645, type: 2}
   oceanMaterial: {fileID: 2100000, guid: a6b6d0243f6381d459eda6c189e6e8e8, type: 2}
   gridResolution: 193
@@ -2871,7 +2924,8 @@ MonoBehaviour:
   calmSeconds: 300
   galeSeconds: 90
   stormWaveScale: 2.65
-  knockChance: 0.18
+  seasonLength: 810
+  iceRefreezeSeconds: 32
 --- !u!23 &933613256
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -2937,13 +2991,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 933613254}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0, y: 0, z: 0.019397302, w: 0.9998118}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 2.223}
 --- !u!1 &1168771946
 GameObject:
   m_ObjectHideFlags: 0
@@ -3039,6 +3093,91 @@ MonoBehaviour:
     showBoat: 0
     showFleet: 1
     halfMoon: 0
+  naturalLight:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 15
+      value: 0.94
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 40
+      value: 0.46
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 80
+      value: 0.14
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 150
+      value: 0.045
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 230
+      value: 0.016
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 330
+      value: 0.007
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 450
+      value: 0.0018
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  litFogLimit: 0.019
+  deepFogDensity: 0.185
+  deepMist: {r: 0.047, g: 0.094, b: 0.149, a: 1}
+  diverLightRadius: 6.5
+  diverLightStrength: 0.34
+  shaftStrength: 0.74
+  planktonDensity: 1
 --- !u!4 &1168771948
 Transform:
   m_ObjectHideFlags: 0

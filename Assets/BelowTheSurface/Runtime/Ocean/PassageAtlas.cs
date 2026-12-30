@@ -26,7 +26,10 @@ namespace BelowTheSurface.Ocean
             }
             internal bool Ridge=>model is >=8 and <14;
             internal Quaternion Rotation=>Quaternion.Euler(0,angle,0);
-            internal string Summit=>model<8?Summits[model]:Ridge?"Divide"+(model-8):"Skerry"+(model-14);
+            internal bool Northwind => id is >=10 and <20;
+            internal string Summit=>model<8?Summits[model]:Ridge
+                ?(Northwind?"Crown":"Folded")+(model-8)
+                :"Skerry"+(model-14);
             internal Vector3 SummitScale
             {
                 get

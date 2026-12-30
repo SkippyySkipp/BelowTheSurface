@@ -157,7 +157,7 @@ namespace BelowTheSurface.Player
         private Vector3 fishCrown;
         private string rankTag, powerHint, stunHint, vacuumHint;
         private int hintRank=-1, hintOwned=-1;
-        private bool hintPump;
+        private bool hintPump, hintTrophy;
         private Color aimInk;
         private string feedback, catchHint, marketHint, pickupHint;
         private BoardPressLatch boardPress;
@@ -167,11 +167,10 @@ namespace BelowTheSurface.Player
         static Font readyPrompt;
         // LegacyRuntime creates its dynamic atlas on the first bold glyph.
         // Prepare it while loading the scene, before moving past a deck station.
-        static void PreparePrompt(Text label)
+        internal static void PreparePrompt(Font face,int size,FontStyle style)
         {
-            Font face=label.font;
             if(!face || !face.dynamic || readyPrompt==face)return;
-            face.RequestCharactersInTexture("[ ] 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",label.fontSize,label.fontStyle);
+            face.RequestCharactersInTexture("[ ] 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz",size,style);
             readyPrompt=face;
         }
 
@@ -189,7 +188,7 @@ namespace BelowTheSurface.Player
             prompt.fontStyle = FontStyle.Bold;
             prompt.horizontalOverflow = HorizontalWrapMode.Wrap;
             prompt.resizeTextMinSize = 14;
-            PreparePrompt(prompt);
+            PreparePrompt(prompt.font,prompt.fontSize,prompt.fontStyle);
 
             hud = GetComponent<FishingHUD>();
             marketHint = $"[ {interact} ]   Fish market";
@@ -554,12 +553,14 @@ namespace BelowTheSurface.Player
                 int rank=FishSchool.RequiredNet(AimedSpecies);
                 int owned=pump ? profile.Cargo.speedLevel : profile.NetLevel;
                 bool blocked=rank>owned+(pump?0:2);
-                if (hintRank!=rank || hintOwned!=owned || hintPump!=pump)
+                bool trophy=blocked && school.DeepTrophy(target,profile,pump);
+                if (hintRank!=rank || hintOwned!=owned || hintPump!=pump || hintTrophy!=trophy)
                 {
                     hintRank=rank;
                     hintOwned=owned;
                     hintPump=pump;
-                    powerHint=blocked ? FishSchool.UpgradeHint(rank,pump,owned) : null;
+                    hintTrophy=trophy;
+                    powerHint=blocked ? FishSchool.UpgradeHint(rank,pump,owned,trophy) : null;
                     stunHint=$"[{interact}] Scoop {targetItem.DisplayName} twice within 3 s";
                     vacuumHint=$"[Hold {interact}] Vacuum {targetItem.DisplayName} to boat";
                 }

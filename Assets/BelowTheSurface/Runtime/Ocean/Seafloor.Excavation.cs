@@ -93,8 +93,17 @@ namespace BelowTheSurface.Ocean
         // no triangles close off the mouth from lintel to floor.
         internal static Mesh CutBank(Transform parent,bool mine)
         {
+            Mesh bank=null;
+            foreach(var step in BuildBank(parent,mine,mesh=>bank=mesh)) { }
+            return bank;
+        }
+
+        // Same samples and traversal order for direct entry and an approach.
+        // Yield between rows so the visible world can continue to update.
+        internal static IEnumerable<int> BuildBank(Transform parent,bool mine,System.Action<Mesh> built)
+        {
             var water=OceanRenderer.Active;
-            if(!water || !water.HasFloor)return null;
+            if(!water || !water.HasFloor)yield break;
             Vector3 origin=parent.position;
             int min=mine?-23:-16,max=mine?25:16;
             const int back=16;
@@ -133,9 +142,10 @@ namespace BelowTheSurface.Ocean
             {
                 float x=gridX+i%span*Step,z=gridZ+i/span*Step;
                 float y=water.Discoveries.VertexHeight(water,x,z);
-                if(!float.IsFinite(y))return null;
+                if(!float.IsFinite(y))yield break;
                 bed[i]=y-origin.y;
                 colors[i]=BedColor(new Vector3(x,y,z));
+                if(i%span==span-1)yield return 0;
             }
             float lip=mine?12.5f:5;
             const float half=2.5f;
@@ -245,6 +255,7 @@ namespace BelowTheSurface.Ocean
             for(int k=0;k<rows;k++)
             for(int j=0;j<stride;j++)
             {
+                if(j==0 && k%4==0)yield return 0;
                 float x=min+j*.5f,z=min+k*.5f;
                 Point(x,z);
                 if(k==0 || j==0)continue;
@@ -467,18 +478,22 @@ namespace BelowTheSurface.Ocean
                 Brush(-hand*5.36f,1.61f,.47f);
                 Brush(-hand*3.24f,2.91f,.68f);
             }
+            yield return 0;
             Outcrops(false,-1,mine?1:-1);
+            yield return 0;
             Outcrops(mine,mine?-1:1,mine?-1:1);
+            yield return 0;
             var mesh=new Mesh{name=mine?"Gannet shale bank":"Morrow karst bank"};
             mesh.SetVertices(vertices);mesh.SetColors(tint);mesh.SetTriangles(indices,0);
             mesh.RecalculateNormals();
+            built(mesh);
+            yield return 0;
             var slope=new GameObject(mesh.name);
             slope.transform.SetParent(parent,false);
             slope.AddComponent<MeshFilter>().sharedMesh=mesh;
             slope.AddComponent<MeshCollider>().sharedMesh=mesh;
             var renderer=slope.AddComponent<MeshRenderer>();
             renderer.enabled=UseBedMaterial(renderer);
-            return mesh;
         }
     }
 }

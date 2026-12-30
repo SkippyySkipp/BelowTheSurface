@@ -524,9 +524,22 @@ namespace BelowTheSurface.Player
                 Lesson.Walk or Lesson.Anchor => $"Go to the front of your boat. Face the anchor and hold [{interact}].",
                 Lesson.Rope => "Face the marked rope. Press [T] to clip it on.",
                 Lesson.Sell => $"Press [{interact}] at the Market. Sell a fish to earn money. Choose Keep to save it for your tank.",
-                Lesson.Gear => $"Press [{interact}] at Upgrades. A bigger pack holds more fish!",
+                Lesson.Gear => GearTip(p,interact),
                 _ => $"Press [{journal}] to see your fish and pick your next goal."
             };
+        }
+
+        internal static string GearTip(FishingProfile player,Key key)
+        {
+            int pack=player.Cost(Gear.Pack);
+            if(player.Owned(Gear.Pack)>0 || pack<=0)
+                return $"Press [{key}] at Upgrades. Check your gear for the next dive.";
+            long shortfall=pack-player.Balance;
+            if(shortfall>0)
+                return $"See Upgrades with [{key}]. Earn ${shortfall:N0} more for a bigger pack.";
+            if(player.Balance>=player.Cost(Gear.Tank) && player.Owned(Gear.Tank)==0)
+                return $"Press [{key}] at Upgrades. Pick a pack for more fish or a tank for more air.";
+            return $"Press [{key}] at Upgrades. A bigger pack costs ${pack:N0}.";
         }
 
         internal void Dispose()

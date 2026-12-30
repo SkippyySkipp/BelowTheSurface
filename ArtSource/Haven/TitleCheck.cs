@@ -116,6 +116,63 @@ public sealed class TitleCheck : MonoBehaviour
         Destroy(copy);
     }
     static int Live()=>Resources.FindObjectsOfTypeAll<RenderTexture>().Count(t=>t.name=="Expansion preview" && t.IsCreated());
+    // Include the title render in the measurements. Direct OceanTest runs
+    // otherwise charge one-time URP creation to the first harbor frame.
+    IEnumerator LaunchRoute(Camera title)
+    {
+        var display=DiveDisplay.Active;
+        DiveDisplay.SaveSlot=-UnityEngine.Random.Range(1000000,1000000000);
+        if(DiveDisplay.HasWorld(DiveDisplay.SaveSlot))throw new Exception("Occupied slot");
+        PlayerPrefs.SetInt(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".shelfSeed",-1499002291);
+        var output=new RenderTexture(1600,900,24);
+        output.Create();
+        double Draw(Camera lens)
+        {
+            var old=lens.targetTexture;
+            lens.targetTexture=output;
+            double start=Time.realtimeSinceStartupAsDouble;
+            try{lens.Render();}
+            finally{lens.targetTexture=old;}
+            return 1000*(Time.realtimeSinceStartupAsDouble-start);
+        }
+        double titleCost=Draw(title);
+        for(int i=0;i<45;i++){Draw(title);yield return null;}
+        var scene="Assets/BelowTheSurface/Scenes/OceanTest.unity";
+        double began=Time.realtimeSinceStartupAsDouble,prior=began,worst=0;
+        display.LoadDive();
+        while(UnityEngine.SceneManagement.SceneManager.GetActiveScene().path!=scene)
+        {
+            if(title && title.isActiveAndEnabled)Draw(title);
+            yield return null;
+            double time=Time.realtimeSinceStartupAsDouble;
+            worst=Math.Max(worst,1000*(time-prior));
+            prior=time;
+        }
+        double activated=1000*(Time.realtimeSinceStartupAsDouble-began);
+        var camera=Camera.main;
+        Check(camera && camera.gameObject.scene.path==scene,"ocean camera active");
+        double first=Draw(camera);
+        double[] samples=new double[120];
+        double ready=-1;
+        for(int i=0;i<samples.Length;i++)
+        {
+            yield return null;
+            double time=Time.realtimeSinceStartupAsDouble;
+            samples[i]=1000*(time-prior);
+            prior=time;
+            if(ready<0 && !GameObject.Find("OceanLaunch"))ready=1000*(time-began);
+            Draw(camera);
+        }
+        Capture(output,"Spawn");
+        output.Release();
+        Destroy(output);
+        var diver=FindAnyObjectByType<BoatTestPlayer>();
+        Check(ready>=0 && diver && diver.enabled && diver.GetComponent<FishingProfile>().AtHarbor &&
+            !SteamDiveLobby.Active.enabled && DiveDisplay.SaveSlot<=-1000000,"harbor playable after offline title load");
+        Debug.Log($"LAUNCH title={titleCost:F2} toOcean={activated:F2} slowestLoadFrame={worst:F2} firstOceanDraw={first:F2} ready={ready:F2} p95={samples.OrderBy(x=>x).ElementAt(113):F2} peak={samples.Max():F2}");
+        Debug.Log("LAUNCH samples "+string.Join(",",samples.Select(x=>x.ToString("F2",System.Globalization.CultureInfo.InvariantCulture))));
+        EditorApplication.Exit(failed>0?1:0);
+    }
     IEnumerator Start()
     {
         deadline=Time.realtimeSinceStartup+160;
@@ -131,6 +188,11 @@ public sealed class TitleCheck : MonoBehaviour
         var house=GameObject.Find("Title Harbor House");
         var ocean=BelowTheSurface.Ocean.OceanRenderer.Active;
         var menuCamera=Camera.allCameras.First(c=>c.gameObject.scene.name=="LoadingScreen");
+        if(Environment.GetCommandLineArgs().Contains("-launchRoute"))
+        {
+            yield return LaunchRoute(menuCamera);
+            yield break;
+        }
         Check(environment && environment.TitleHouseReady && environment.EnabledTitleShots==1 && environment.CurrentTitleShot=="07 Harbor Fleet" && environment.TitleFade==0 && house &&
             house.transform.Find("Cove") && house.transform.Find("Gallery") &&
             !GameObject.Find("Boat") && GameObject.Find("Title harbor fleet") && GameObject.Find("Title Tidefin skiff") && ocean && !ocean.HasFloor && ocean.SolarFrozen &&
@@ -171,6 +233,9 @@ public sealed class TitleCheck : MonoBehaviour
             for(int k=0;k<3;k++)yield return null;
             Check(Inside(Root.Q<Button>("host"),Root),"back to title "+w);
             yield return Click(Root.Q<Button>("settings"));
+            // Reopening Settings keeps the last tab. Exercise the real tab
+            // button after Audio, while checking the original first-open state.
+            if(visit>0)yield return Click(Root.Q<Button>("display-tab"));
             var lens=Root.Q<SliderInt>("field-of-view");
             var monitor=Root.Q<DropdownField>("monitor");
             var displayMode=Root.Q<DropdownField>("display-mode");
@@ -223,13 +288,16 @@ public sealed class TitleCheck : MonoBehaviour
                 // Exercise the keyboard state read shared by the local motor,
                 // guest movement packets and main helm.
                 sample=InputSystem.AddDevice<Keyboard>();
-                InputSystem.QueueStateEvent(sample,new KeyboardState(Key.Numpad8,Key.Numpad0));
-                for(int k=0;k<4;k++)yield return null;
-                Check(DiveBindings.Movement(sample)==Vector2.up &&
+                // Batch editors can discard queued input when the game view
+                // lacks focus. Sample each state on the private keyboard now.
+                InputSystem.Update();
+                sample.MakeCurrent();
+                InputState.Change(sample,new KeyboardState(Key.Numpad8,Key.Numpad0));
+                Check(sample.numpad8Key.isPressed && sample.numpad0Key.isPressed && DiveBindings.Movement(sample)==Vector2.up &&
                     DiveBindings.Held(sample,DiveBindings.Binding.Jump),"assigned walk/swim and jump keys drive input "+w);
-                InputSystem.QueueStateEvent(sample,new KeyboardState(Key.W,Key.Space));
-                for(int k=0;k<4;k++)yield return null;
-                Check(DiveBindings.Movement(sample)==Vector2.zero &&
+                InputSystem.Update();
+                InputState.Change(sample,new KeyboardState(Key.W,Key.Space));
+                Check(sample.wKey.isPressed && sample.spaceKey.isPressed && DiveBindings.Movement(sample)==Vector2.zero &&
                     !DiveBindings.Held(sample,DiveBindings.Binding.Jump),"old keys no longer move or jump "+w);
                 InputSystem.RemoveDevice(sample);sample=null;
                 scrolling.ScrollTo(Root.Q("controls-options").Children().Last());

@@ -343,6 +343,13 @@ namespace BelowTheSurface.Player
             {
                 menuScene = scene;
                 LanternWatchMenu.Open(scene);
+                // These four catalogues are required on every voyage. Let Unity
+                // deserialize their referenced assets while the player chooses
+                // a slot, without running any profile, save or network logic.
+                ReadAhead<Inventory.SuitCatalog>("Pressure/Suits");
+                ReadAhead<Inventory.EquipmentCatalog>("ExpeditionGear");
+                ReadAhead<Inventory.TackleCatalog>("Tackle");
+                ReadAhead<Ocean.DiscoveryCatalog>("Discoveries/Atlas");
             }
         }
 
@@ -360,14 +367,54 @@ namespace BelowTheSurface.Player
             if (!loading) StartCoroutine(Load());
         }
 
+        // Hold completed reads across the scene swap. Normal Resources.Load
+        // consumers still work for direct scene entry and dedicated servers.
+        readonly List<Object> arriving = new();
+        void ReadAhead<T>(string path) where T : Object
+        {
+            var request=Resources.LoadAsync<T>(path);
+            request.completed+=_=>{
+                if(this && (loading || SceneManager.GetActiveScene()==menuScene))
+                {
+                    var asset=request.asset;
+                    if(asset)arriving.Add(asset);
+                }
+            };
+        }
+
         private IEnumerator Load()
         {
             loading = true;
             ShowLaunch();
             yield return null;
+            // Queue the shared seabed before the scene integration step. Leave
+            // seed-specific coastlines and optional interiors demand-loaded.
+            foreach(string kit in new[]{"Seafloor","Shoals","Abyss"})
+            {
+                ReadAhead<GameObject>(kit+"/Outer");
+                ReadAhead<GameObject>(kit+"/Midwater");
+                ReadAhead<Material>(kit+"/Colony");
+            }
+            ReadAhead<Texture2D>("Shoals/Brushwork");
+            ReadAhead<Texture2D>("Haven/Soundings/LittoralSand");
+            ReadAhead<Texture2D>("Haven/Soundings/FoldedSlate");
+            ReadAhead<Texture2D>("Haven/Soundings/Estuary");
+            Ocean.OuterIsles.WarmHome(ReadAhead<Ocean.CoastTiles>);
+            foreach(string animal in new[]{"Humpback","Bottlenose"})
+            {
+                string path="Cetaceans/"+animal;
+                ReadAhead<TextAsset>(path);
+                ReadAhead<TextAsset>(path+"Far");
+                ReadAhead<Texture2D>(path+"Skin");
+                ReadAhead<Texture2D>(path+"Normal");
+                ReadAhead<Texture2D>(path+"Finish");
+            }
             operation = SceneManager.LoadSceneAsync("OceanTest");
+            // Prime the existing dynamic HUD font while the async reads run.
+            DiveInteraction.PreparePrompt(Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),30,FontStyle.Bold);
             yield return operation;
             yield return null;
+            arriving.Clear();
             loading = false;
             operation = null;
             if (launch != null)
