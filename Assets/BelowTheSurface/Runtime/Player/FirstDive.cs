@@ -175,15 +175,12 @@ namespace BelowTheSurface.Player
         // The two pier steps reflect where the player is standing. They do not
         // change the ten saved First Dive bits or erase a returning diver’s progress.
         private bool atPierLesson;
-        private bool pilotMarker,siteMarker;
-        private int siteMetres;
 
-        // The pilot only gets the marker and the existing helm control line.
-        // A passenger can lead the pilot to the same host-selected water.
+        // The helm chart guides the pilot. Crew still get the physical buoy,
+        // the progress card and the local prompts for the oars or wheel.
         private void FirstStop(FishingProfile p,Key interact,float dt)
         {
             var vessel=p.Boat;
-            var site=vessel.FirstDiveSite.Value;
             bool inside=vessel.InDiveZone;
             bool down=vessel.AnchorDown>=1 && vessel.WinchDirection==0;
             bool dropping=vessel.WinchDirection>0;
@@ -203,7 +200,7 @@ namespace BelowTheSurface.Player
                 free ? "Stopping at the buoy" : "Let go to stop here";
             progress=inside ? "Here!" : $"{Mathf.CeilToInt(vessel.FirstDiveDistance)} m";
             string controls=vessel.HasWorkDeck ? "wheel" : "oars";
-            if(free && !coasting && !pilotMarker && (!inside || down || Boats.BoatPrefab.AnchorsEnabled && p.AtFreeHelm))
+            if(free && !coasting && (!inside || down || Boats.BoatPrefab.AnchorsEnabled && p.AtFreeHelm))
             {
                 markerLabel=vessel.HasWorkDeck ? "Wheel" : "Oars";
                 Pin(vessel.transform,vessel.transform.TransformPoint(vessel.HelmGrip));
@@ -212,20 +209,13 @@ namespace BelowTheSurface.Player
                     $"Go to the {controls}. Face them and press [{interact}] to steer.";
                 return;
             }
-            if(Boats.BoatPrefab.AnchorsEnabled && free && !pilotMarker && inside)
+            if(Boats.BoatPrefab.AnchorsEnabled && free && inside)
             {
                 markerLabel="Anchor";
                 Pin(vessel.transform,p.StationPoint(Station.Anchor));
                 copy=$"Face the anchor and hold [{interact}] until it stops.";
                 return;
             }
-            // Frame the light. Keep the body of the buoy visible below the label.
-            site.y=WaterHeightSampler.Sample(site).height+2.63f;
-            mark=site;
-            siteMarker=true;
-            siteMetres=Mathf.CeilToInt(vessel.FirstDiveDistance);
-            markerLabel=inside ? "Dive spot" : "Dive buoy";
-            kelpMarker=inside;
             copy=down ? "Have the pilot press [Space] to raise the anchor. Follow the gold light." :
                 dropping ? "Wait for the anchor to reach the bottom." :
                 coasting ? "Wait for the boat to stop." :
@@ -342,14 +332,13 @@ namespace BelowTheSurface.Player
             Vector3 boardingPoint=default, string departure=null, bool piloting=false)
         {
             showingOrders = false;
-            siteMarker=false;
-            pilotMarker=piloting && p && p.NeedsDiveSite && !p.Boat.Berthing;
+            bool pilotLesson=piloting && p && p.NeedsDiveSite && !p.Boat.Berthing;
             mark = null;
             markerLabel = null;
             kelpMarker = false;
             bool showingHunt = specimen != null;
             specimen = null;
-            visible = (active || pilotMarker) && p && p.GuideReady && p.Boat;
+            visible = (active || pilotLesson) && p && p.GuideReady && p.Boat;
             var sea=OceanRenderer.Active;
             if (atPierLesson && (!p || !p.AtHarbor))
             {
@@ -380,6 +369,7 @@ namespace BelowTheSurface.Player
                 notice = 0;
                 if (SkipHeld(Keyboard.current?.f10Key.isPressed == true,dt)) p.GuideRequest(Lesson.Skip);
             }
+            if(pilotLesson){visible=false;return;}
             if (p.AtHarbor)
             {
                 HarborLesson(p,pier,boardingPoint,departure,interact,dt);
@@ -390,7 +380,6 @@ namespace BelowTheSurface.Player
                 FirstStop(p,interact,dt);
                 return;
             }
-            if(pilotMarker){visible=false;return;}
             if (p.Destination == 0) soundedFor = 0;
             if (sea && GuardianLesson(p,sea,eye,dt)) return;
             if (showingHunt) opacity = 0;
@@ -597,10 +586,10 @@ namespace BelowTheSurface.Player
             GUI.color = new Color(1,1,1,opacity);
             static void Box(Rect rect,Color color) => VoyageOverlay.Fill(rect,color);
             panel ??= new VoyageOverlay();
-            float height = pilotMarker ? 0 : CardHeight();
-            if (mark.HasValue && camera && (siteMarker || markerParent && markerParent.gameObject.activeInHierarchy))
+            float height = CardHeight();
+            if (mark.HasValue && camera && markerParent && markerParent.gameObject.activeInHierarchy)
             {
-                Vector3 point = siteMarker ? mark.Value : markerParent.TransformPoint(localMark);
+                Vector3 point = markerParent.TransformPoint(localMark);
                 var center = MarkerPosition(camera.WorldToViewportPoint(point), new Vector2(w,h), out var bearing);
                 bool edge = bearing != Vector2.zero;
                 if (edge && navigation.width > 0 && center.x > navigation.xMin-35 && center.x < navigation.xMax+35)
@@ -631,15 +620,14 @@ namespace BelowTheSurface.Player
                     }
                     GUI.matrix = basis;
                 }
-                int m = siteMarker ? siteMetres : Mathf.RoundToInt(Vector3.Distance(camera.transform.position,point));
+                int m = Mathf.RoundToInt(Vector3.Distance(camera.transform.position,point));
                 float width = markerLabel == null ? 72 : 174;
-                float labelY = siteMarker && !edge && center.y>54 ? center.y-48 : center.y+22;
+                float labelY = center.y+22;
                 var distance = new Rect(Mathf.Clamp(center.x-width*.5f,8,w-width-8),labelY,width,24);
                 VoyageOverlay.Glass(distance,.45f,8);
-                panel.Text(distance,siteMarker && kelpMarker ? "Dive spot · Here!" :
-                    markerLabel == null ? $"{m} m" : $"{markerLabel} · {m} m away",15,kelpMarker ? markerInk : ink);
+                panel.Text(distance,markerLabel == null ? $"{m} m" : $"{markerLabel} · {m} m away",15,kelpMarker ? markerInk : ink);
             }
-            if(!pilotMarker)DrawCard(new Rect(x,y,356,height));
+            DrawCard(new Rect(x,y,356,height));
             if (showingOrders)
             {
                 float bottom = y + height;

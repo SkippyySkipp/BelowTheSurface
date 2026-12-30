@@ -1002,7 +1002,6 @@ namespace BelowTheSurface.Multiplayer
             if (server || !enabled) return;
             if(stage!=null){ShowSignal();return;}
             if(SoundingsChartOpen)return;
-            DrawSoundingRoute();
             if (panel || piloting || local == null || local.Health.IsDead || local.Motor.HelmInput) return;
 
             if(ledgerOpen)return;

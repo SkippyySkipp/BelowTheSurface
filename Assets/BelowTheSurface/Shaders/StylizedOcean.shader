@@ -44,9 +44,7 @@ Shader "BelowTheSurface/StylizedOcean"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareOpaqueTexture.hlsl"
             #include "MarineAir.hlsl"
-            float _RefractShelf;
             #include "WaterColumn.hlsl"
 
             TEXTURE2D(_RippleSlopes);
@@ -154,11 +152,6 @@ Shader "BelowTheSurface/StylizedOcean"
             float4 _WaveShape[8];  // direction, amplitude, wavenumber
             float4 _WaveMotion[8]; // phase, horizontal excursion, lag rotation
 
-            float4 _Shelter[12];
-            float4 _RigShore;
-            float4 _BeachAxes[6];
-            int _LodgeCount;
-            int _ShelterCount;
             CBUFFER_START(UnityPerMaterial)
                 half4 _ShallowColor;
                 half4 _DeepColor;
@@ -190,7 +183,6 @@ Shader "BelowTheSurface/StylizedOcean"
                 float viewDepth : TEXCOORD5;
                 half2 currents : TEXCOORD6;
                 float2 parcel : TEXCOORD7;
-                float bank : TEXCOORD8;
             };
 
             // Signed, continuous gradient noise. Hash the corners in full precision
@@ -274,28 +266,6 @@ Shader "BelowTheSurface/StylizedOcean"
                 surface.compression = 0;
                 [unroll] for (int i = 0; i < 8; i++)
                     Gerstner(_WaveShape[i], _WaveMotion[i], xz, input.uv, range, surface);
-                // Damp the whole wave train, including horizontal compression and
-                // crest foam. Keep small wind ripples even inside the breakwater.
-                float exposure=1;
-                output.bank=90;
-                [loop] for(int j=0;j<_ShelterCount;j++)
-                {
-                    float4 lee=_Shelter[j];
-                    if(j<_LodgeCount)
-                    {
-                        // Same elliptical base as Tidebank.DistanceToShore.
-                        // Filter the far lip where view rays graze the sand.
-                        float2 dir=_BeachAxes[j].xy;
-                        float2 q=xz-lee.xy;
-                        float z=dot(q,dir)-11;
-                        output.bank=min(output.bank,length(float2(dot(q,float2(dir.y,-dir.x)),1.48*z)));
-                    }
-                    exposure=min(exposure,lerp(.12,1.0,smoothstep(0,1,(distance(xz,lee.xy)-lee.z)*lee.w)));
-                }
-                surface.offset*=exposure;
-                surface.compression*=exposure;
-                surface.tangentX=lerp(float3(1,0,0),surface.tangentX,exposure);
-                surface.tangentZ=lerp(float3(0,0,1),surface.tangentZ,exposure);
                 positionWS += surface.offset;
                 float3 area = cross(surface.tangentZ, surface.tangentX);
                 output.positionWS = positionWS;
@@ -404,10 +374,7 @@ Shader "BelowTheSurface/StylizedOcean"
                 half chopFade = 1 - smoothstep(0.16, 0.87, range);
                 half broadFade = 1 - smoothstep(0.25, 1.39, range);
                 half2 slope = fine.xy * (0.68h * fineFade) + chop.xy * (0.88h * chopFade) + broad.xy * broadFade;
-                // Shelter reduces the wave height, but the wind still raises
-                // short capillary waves. Keep their highlights independent.
-                half rippleWeight = 1 + .62h*chopFade + .36h*_FoamParams.w;
-                half3 N = normalize(input.normalWS + half3(slope.x, 0, slope.y) * _DetailParams.x * rippleWeight);
+                half3 N = normalize(input.normalWS + half3(slope.x, 0, slope.y) * _DetailParams.x * (1+.36*_FoamParams.w));
                 Light sun = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
 
                 float iceLip=1e3;
@@ -509,10 +476,7 @@ Shader "BelowTheSurface/StylizedOcean"
                 float2 screenUV = input.screenPos.xy / max(input.screenPos.w, 0.0001);
                 float sceneZ = LinearEyeDepth(SampleSceneDepth(screenUV), _ZBufferParams);
                 float thickness = max(0.0, sceneZ - input.viewDepth);
-                // Vertical depth drives the shelf tint. The optical path controls
-                // transmission so shallow water is clear without losing the horizon.
-                float bottom=max(0,thickness*toEye.y/max(input.viewDepth,.001));
-                half shallow = exp2(-bottom*.245-thickness*.066);
+                half shallow = exp2(-thickness * 0.32);
                 // Depth against the submerged planks is not shallow seabed. Suppress
                 // the rectangular turquoise silhouette while retaining contact foam.
                 if (_FleetHull.x > 0 && thickness < 20)
@@ -537,39 +501,6 @@ Shader "BelowTheSurface/StylizedOcean"
                         shallow *= lerp(.045h,1.0h,smoothstep(12,15,across));
                     }
                 }
-                // Solid pilings cross the view ray behind the surface. Use
-                // their real footprint for foam, never for the bank colour.
-                float incidence=saturate(toEye.y/max(input.viewDepth,.01));
-                half tidePool=1-smoothstep(.16,.88,incidence);
-                half shoal=shallow;
-                shallow=lerp(shallow,shallow*(.13+.79*smoothstep(.0,4.8,thickness)),tidePool);
-                float beachRange=input.bank+.72*broad.x+1.14*currents.x;
-                half localBeach=1-smoothstep(37,49,beachRange);
-                half bankColor=.84*(1-smoothstep(25,43,beachRange));
-                shallow=lerp(shallow,bankColor,localBeach*tidePool*.71);
-                // A shallow sunlit apron surrounds the mine, while the two
-                // exposed steel columns fall into deep, opaque water.
-                float surf=99;
-                half steel=0;
-                if(_RigShore.z>.5)
-                {
-                    float2 q=xz-_RigShore.xy;
-                    float2 c=q+float2(24,-5);
-                    float l=length(c);
-                    float theta=atan2(c.y,c.x+.0001);
-                    float mine=l-(7.18+.18*sin(theta*3+1.1)+.10*cos(theta*7));
-                    float reef=(length((q-float2(0,5.68))*float2(.51,1))-3.3);
-                    float pile=length(float2(abs(q.x)-5,q.y+5))-.71;
-                    surf=min(min(mine,reef),pile);
-                    steel=1-smoothstep(.42,2.09,pile);
-                    shallow=lerp(shallow,.74+.16*chop.b,1-smoothstep(-1.1,4.86,mine+.42*broad.x));
-                    // Do not paint through the water column in the shape of
-                    // the projected leg. The diver still sees the pumps.
-                    float2 hit=q-toEye.xz*(thickness/max(.001,input.viewDepth));
-                    float foot=length(float2(abs(hit.x)-5,abs(hit.y)-5));
-                    steel=max(steel,(1-smoothstep(1.25,3.44,foot))*tidePool);
-                    shallow*=1-.94*steel;
-                }
                 half ndv = saturate(dot(N, viewDir));
                 half fresnel = 0.02h + 0.98h * pow(1.0h - ndv, 5.0h);
                 // Use the moving water mass to place the colour, with a smaller lift
@@ -580,7 +511,7 @@ Shader "BelowTheSurface/StylizedOcean"
                 half convergence = smoothstep(0.008h, 0.15h, input.crest.y);
                 half glow = patches * (0.49h + 0.34h * lift + 0.17h * convergence);
                 glow = lerp(0.33h, glow, broadFade);
-                half scattering = (.034h + .21h * glow) * (.42h + .58h * ndv);
+                half scattering = (0.065h + 0.48h * glow) * (0.56h + 0.44h * ndv);
                 half3 water = lerp(_DeepColor.rgb, _ShallowColor.rgb, saturate(shallow + scattering));
                 half sunlight = saturate(dot(N, sun.direction)) * sun.shadowAttenuation;
                 water *= 0.57h + sunlight * 0.72h;
@@ -623,21 +554,7 @@ Shader "BelowTheSurface/StylizedOcean"
                 }
                 float moonGlint=saturate(dot(ray,_BTS_MoonDirection));
                 skyReflection+=half3(2.3,.13,.063)*_PelagicWeather.w*(pow(moonGlint,128)+.28*pow(moonGlint,16));
-                half3 color = lerp(water, skyReflection, saturate((0.044h + fresnel * 0.69h) * _SurfaceParams.z));
-                if(cycle>.5)
-                {
-                    half waterLight=day*(1-gale)*(1-dusk);
-                    color*=lerp(1,lerp(half3(.51,.67,.987),half3(.86,1.09,.987),shallow),waterLight);
-                    // Blue sky is darkest facing away from the sun. Narrow
-                    // glints break the reflected horizon into short strokes.
-                    half2 streakWave=.48h*slope+.64h*fine.xy+.17h*chop.xy;
-                    half stripe=saturate(.44h+dot(streakWave,viewDir.xz));
-                    half glimmer=smoothstep(.63h,.964h,stripe+.07h*fine.b);
-                    half daylight=waterLight*(1-smoothstep(44,167,eyeDistance));
-                    color*=lerp(1,.66h+.66h*stripe,daylight);
-                    color+=daylight*glimmer*glimmer*half3(.155,.231,.271)*(.47+.53*fine.b);
-                    color+=half3(.09,.18,.24)*waterLight*pow(saturate(ray.y*2.9),6)*fresnel;
-                }
+                half3 color = lerp(water, skyReflection, saturate((0.055h + fresnel * 0.86h) * _SurfaceParams.z));
                 half3 H = SafeNormalize(sun.direction + viewDir);
                 half glint = pow(saturate(dot(N, H)), lerp(48.0h, 620.0h, _SurfaceParams.y));
                 color += sun.color * (glint * sunlight * 1.7h * (1-.9h*_BTS_SnowCloud));
@@ -668,12 +585,7 @@ Shader "BelowTheSurface/StylizedOcean"
                 half whitecap = (lip*(.5+.7*face)*(.08+.92*froth) + wash) *
                     _FoamParams.y * lerp(1.05,1.82,storm);
                 whitecap *= .46 + .58*cells.g + .39*cells.r;
-                float runup=.14+.07*sin(dot(xz,float2(1.24,.543))+_OceanTime*.87)+.08*cells.g;
-                half wetEdge=(1-smoothstep(.028,runup,thickness*max(.32,incidence)))*shoal;
-                half washEdge=wetEdge*(.24+.73*smoothstep(.26,.62,grain+.23*cells.r));
-                half rimWash=(1-smoothstep(.02,.31+runup+.39*cells.b,abs(surf+.22*(lace-.5))));
-                half whiteWater=rimWash*(.21+.79*smoothstep(.27,.64,grain+.14*cells.r));
-                half foam = saturate(max(whiteWater,max(washEdge,max(contact, whitecap))));
+                half foam = saturate(max(contact, whitecap));
                 [branch] if (_DepartureWake.x > .001)
                 {
                     // A pair of diverging bow fronts and an aerated screw wash.
@@ -809,29 +721,8 @@ Shader "BelowTheSurface/StylizedOcean"
                     color = MarineHorizon(lerp(color, unity_FogColor.rgb, farAir), eyeDistance);
                 }
                 else color = MixFog(color, input.fogFactor);
-                half clearShelf=saturate(shallow*1.18h)*(1.0h-.72h*_FoamParams.w);
-                half alpha = lerp(1.0h, min(.29h,_SurfaceParams.x),clearShelf);
-                color=lerp(color,color*half3(.68h,1.158h,1.094h),saturate(.72h*sunlight));
-                alpha = lerp(alpha,1.0h,saturate(.88h*fresnel+foam+steel));
-                alpha=max(alpha,frost);
-                [branch] if (_RefractShelf>.5 && alpha<.998 && thickness>.026 && eyeDistance<74)
-                {
-                    // Reject foreground samples at hulls and pilings. The
-                    // undisturbed ray still owns the contact foam and depth.
-                    float2 slopeVS=mul((float3x3)UNITY_MATRIX_V,N-half3(0,1,0)).xy;
-                    float2 offset=slopeVS*float2(.086,.153)*saturate(thickness*.31)
-                        *(1-smoothstep(25,74,eyeDistance));
-                    float2 bent=clamp(screenUV+offset,.001,.999);
-                    float bentZ=LinearEyeDepth(SampleSceneDepth(bent),_ZBufferParams);
-                    float coverage=smoothstep(.03,.26,bentZ-input.viewDepth);
-                    coverage*=1-smoothstep(2,9,abs(bentZ-sceneZ));
-                    half3 bed=SampleSceneColor(bent);
-                    half3 through=bed*lerp(half3(1,.98,.91),half3(.27,.86,.97),saturate(.34*bottom));
-                    half fraction=(1-alpha)*coverage;
-                    color=(color*alpha+through*fraction)/max(.001,alpha+fraction);
-                    alpha+=fraction;
-                }
-                return half4(color,alpha);
+                half alpha = lerp(_SurfaceParams.x, 1.0h, saturate(0.90h * (1 - shallow) + fresnel + foam));
+                return half4(color, max(alpha,frost));
             }
             ENDHLSL
         }

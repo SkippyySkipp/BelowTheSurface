@@ -2,6 +2,7 @@ Shader "BelowTheSurface/Littoral"
 {
     Properties { _Estuary ("Strata and grain",2D)="gray" {}
         _SlateNormal ("Carved slate",2D)="gray" {}
+        _Brush ("Carved brush marks",2D)="gray" {}
         _SandNormal ("Rippled sand",2D)="gray" {}
     }
     SubShader
@@ -18,6 +19,7 @@ Shader "BelowTheSurface/Littoral"
             TEXTURE2D(_Estuary);
             SAMPLER(sampler_Estuary);
             #include "../../Shaders/PassageRelief.hlsl"
+            #include "../../Shaders/ShoreSand.hlsl"
             struct Vertex { float4 pos:POSITION; float3 normal:NORMAL; half4 color:COLOR; float2 mat:TEXCOORD0; float2 grain:TEXCOORD1; };
             struct Pixel
             {
@@ -223,6 +225,12 @@ Shader "BelowTheSurface/Littoral"
                 {
                     half trans=WaterTransmission(d);
                     fogged=lerp(WaterScatter(normalize(_WorldSpaceCameraPos-p)),c,trans);
+                }
+                if(i.mat.x<-.5 && p.y<-.08)
+                {
+                    half2 relief=SAMPLE_TEXTURE2D(_SandNormal,sampler_Estuary,p.xz/2.4).rg;
+                    half3 bed=ShoreSand(p,normalize(i.n),relief);
+                    fogged=lerp(fogged,bed,smoothstep(.08,1.4,-p.y));
                 }
                 return half4(MarineHorizon(fogged,d),1);
             }

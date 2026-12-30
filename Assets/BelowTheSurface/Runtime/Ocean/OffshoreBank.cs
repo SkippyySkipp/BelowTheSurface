@@ -63,7 +63,9 @@ namespace BelowTheSurface.Ocean
         {
             var d=point-centre;
             float r=Sqrt(d.x*d.x+d.z*d.z);
-            return r>38 ? r-24 : r-Radius(shape,Atan2(d.z,d.x)+turn*Deg2Rad);
+            if(r>=48)return r-24;
+            float edge=Radius(shape,Atan2(d.z,d.x)+turn*Deg2Rad);
+            return r-Lerp(edge,24,SmoothStep(0,1,InverseLerp(36,48,r)));
         }
 
         internal float Bed(float x,float z,float sea,float original)
@@ -81,10 +83,13 @@ namespace BelowTheSurface.Ocean
             float shore=BeachDistance(p);
             // A pale, gently shelving apron gives a visible warning before
             // the keel grounds. Flatten only the wreck's own patch of sand.
-            float beach=.23f+Max(0,shore)*.30f;
+            float beach=PassageAtlas.BeachDepth(shore);
             float drop=SmoothStep(0,1,InverseLerp(6,25,shore));
             float cove=Lerp(beach,depth,drop)+drop*.72f*Sin(.29f*x)*Cos(.28f*z);
             cove=Lerp(depth,cove,SmoothStep(0,1,InverseLerp(12,19,(p-wreck).magnitude)));
+            // A wide beach can reach into the wreck foundation. Preserve
+            // the full sand slope plus one 2 m grid diagonal around its rim.
+            cove=Lerp(beach,cove,SmoothStep(0,1,InverseLerp(7.5f,11,shore)));
             // Slump the outer apron into three unequal spurs. The lee side
             // protects the charted wreck. The exposed side falls off quickly.
             float radius=Sqrt(r);

@@ -52,6 +52,7 @@ namespace BelowTheSurface.Ocean
         {
             if(!headless)material=CoastMesh.Surface();
             var form=new CoastMesh(49625);
+            var localToWorld=transform.localToWorldMatrix;
             float Height(float x,float z)
             {
                 float inland=-DistanceToShore(x,z);
@@ -66,7 +67,15 @@ namespace BelowTheSurface.Ocean
                 float ledge=outcrop*rise*SmoothStep(0,1,InverseLerp(1,10,inland));
                 float swale=Sin(.44f*x-.67f*z+3*lump)*.19f*(1-SmoothStep(0,1,Abs(inland)/4));
                 float baseY=Min(.88f,.203f*inland)+Min(0,inland+3)*.42f+swale;
-                return baseY-1.32f+(lump-.51f)*.44f+(rill-.5f)*.135f+ledge;
+                float y=baseY-1.32f+(lump-.51f)*.44f+(rill-.5f)*.135f+ledge;
+                if(inland>=-6)return y;
+                // Ease into the actual seeded triangles around this berth. The
+                // outer boundary stays buried even when the shelf drops away.
+                var world=localToWorld.MultiplyPoint3x4(new Vector3(x,0,z));
+                float bed=Seafloor.Height(world)-world.y;
+                if(!float.IsFinite(bed))return y;
+                float cover=Clamp((11+inland)*.34f,-1.15f,1.5f);
+                return Lerp(y,bed+cover,SmoothStep(0,1,InverseLerp(6,12,-inland)));
             }
 
             const int nx=168,nz=132;
@@ -77,7 +86,7 @@ namespace BelowTheSurface.Ocean
                 float y=Height(x,z);
                 var v=new Vector3(x,y,z);
                 float moss=SmoothStep(0,1,InverseLerp(.52f,1.6f,y+1.32f+.31f*Sin(x*.75f+z)));
-                form.Add(v,Color.Lerp(new Color(.94f,.793f,.577f),new Color(.46f,.57f,.218f),moss),0,moss);
+                form.Add(v,Color.Lerp(new Color(.94f,.793f,.577f),new Color(.46f,.57f,.218f),moss),-1,moss);
                 if(ix>0 && iz>0)form.Quad(form.Count-nx-3,form.Count-2,form.Count-1,form.Count-nx-2);
             }
             terrain=form.Finish("Shell sand and folded headland");
@@ -213,6 +222,7 @@ namespace BelowTheSurface.Ocean
         }
         internal static void BindRelief(Material material)
         {
+            material.SetTexture("_Brush",Resources.Load<Texture2D>("Shoals/Brushwork"));
             material.SetTexture("_Estuary",Resources.Load<Texture2D>("Haven/Soundings/Estuary"));
             material.SetTexture("_SlateNormal",Resources.Load<Texture2D>("Haven/Soundings/FoldedSlate"));
             material.SetTexture("_SandNormal",Resources.Load<Texture2D>("Haven/Soundings/LittoralSand"));

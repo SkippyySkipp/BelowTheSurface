@@ -7,6 +7,7 @@ Shader "BelowTheSurface/Tidal Garden"
         _Footprint ("Ground shadows", 2D) = "black" {}
         _Timber ("Tidefin trim", 2D) = "white" {}
         _Planks ("Board direction", Float) = 0
+        _SandNormal ("Rippled sand", 2D) = "gray" {}
         _Brush ("Carved brush marks", 2D) = "gray" {}
         _Atlas ("Tidal glaze", 2D) = "white" {}
         _Relief ("Sculpted relief", 2D) = "bump" {}
@@ -25,8 +26,8 @@ Shader "BelowTheSurface/Tidal Garden"
             SAMPLER(sampler_Footprint);
             TEXTURE2D(_Timber);
             SAMPLER(sampler_Timber);
-            TEXTURE2D(_Brush);
-            SAMPLER(sampler_Brush);
+            #include "../../Shaders/ShoreSand.hlsl"
+            TEXTURE2D(_SandNormal);
             TEXTURE2D(_Atlas);
             SAMPLER(sampler_Atlas);
             TEXTURE2D(_Relief);
@@ -601,7 +602,15 @@ Shader "BelowTheSurface/Tidal Garden"
                 half bloom=_BTS_Eddy.z*saturate((1-distance(p,_BTS_Tide.xyz)*_BTS_Tide.w)*4);
                 lit+=half3(.04,.52,.43)*bloom*(.12+.44*saturate(_Sway+_Colony))*(.85+.15*sin(t*1.7+q.x)*cos(q.y*3));
                 if(_BTS_DiveMark.w>.5)lit+=LandingLight(p,n)*(.13+.79*albedo)*max(.12,.59+.33*relief+.16*mottling);
-                return half4(lerp(fog,lit,visibility)+ShelfEcho(p,n,eye),1);
+                half3 result=lerp(fog,lit,visibility);
+                if(_Colony<.5 && _BTS_RockTint.a<.5 && i.uv.x>0)
+                {
+                    half2 grain=SAMPLE_TEXTURE2D(_SandNormal,sampler_Brush,p.xz/2.4).rg;
+                    half3 beach=ShoreSand(p,normalize(i.normal),grain);
+                    beach*=1-bed.r*half3(.85,.74,.63);
+                    result=lerp(result,beach,smoothstep(0,1,i.uv.x));
+                }
+                return half4(result+ShelfEcho(p,n,eye),1);
             }
             ENDHLSL
         }

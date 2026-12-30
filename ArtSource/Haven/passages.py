@@ -190,14 +190,19 @@ def build(group,i,A,B):
         r=max(.045,shore(i,a)+d/B)
         u=A*r*cos(a)
         v=B*r*sin(a)
-        h=-.30*d if d>0 else min(1.28,-.15*d)
+        # The seabed starts .23 m beneath the waterline and slopes .30 m/m.
+        # Roll the wet sand into that surface, then bury the open boundary
+        # before the six-metre drop on even the smallest salvage banks.
+        scour=.135+.025*sin(5*a+i)+.014*cos(9*a-i)
+        h=-.30*d-scour*max(0,d-.73)**2 if d>0 else min(1.28,-.15*d)
         if d<0:
             wind=.33*sin(3*a+i)+.21*cos(7*a+i)+.32*sin(u*.118+v*.15+i)+.08*sin(.85*u+.41*v)
             h+=min(1,-d/9)*wind
         return V(u,h,v)
     verts=[(0,.91,0)];faces=[];colors=[grass];detail=[1]
-    radii=[-.8*B,-.65*B,-.51*B,-.4*B,-.32*B,-.26*B,-.21*B,-.164*B,-.132*B,-.092*B,-.06*B,-.04*B,-.024*B,-.013*B,0,.65,1.9,3.8,7,12]
-    if small:radii=[-9,-5,-3.7,-2.6,-1.75,-.88,0,.74,2,3.6,6,10]
+    radii=[-.8*B,-.65*B,-.51*B,-.4*B,-.32*B,-.26*B,-.21*B,-.164*B,-.132*B,-.092*B,-.06*B,-.04*B,-.024*B,-.013*B,0]
+    if small:radii=[-9,-5,-3.7,-2.6,-1.75,-.88,0]
+    radii.extend((.65,1.37,2.1,3.05,4.15))
     for j,d in enumerate(radii):
         for k in range(n):
             a=tau*k/n

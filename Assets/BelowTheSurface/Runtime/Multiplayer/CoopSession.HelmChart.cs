@@ -43,7 +43,7 @@ namespace BelowTheSurface.Multiplayer
             RefreshHelmChart();
         }
 
-        sealed class HelmChart
+        sealed partial class HelmChart
         {
             const int Radius=104, Size=2*Radius, Samples=128, Step=4;
             const float Metres=205, Scale=Radius/Metres;
@@ -83,6 +83,7 @@ namespace BelowTheSurface.Multiplayer
                 owner=session;
                 panel=ChartPanel(session,"Helm chart",out root);
                 root.pickingMode=PickingMode.Ignore;
+                BuildSky();
                 frame=Place(root,new VisualElement{name="helm-chart"},16,16,Size,Size+34);
                 var well=Place(frame,new VisualElement(),6,6,Size-12,Size-12);
                 Round(well.style,Radius-6);
@@ -178,6 +179,7 @@ namespace BelowTheSurface.Multiplayer
                     seed=sea.FloorSeed;ocean=sea;
                     ready=false;row=0;bed.image=null;refresh=0;
                 }
+                UpdateSky(wheel);
                 SurveyLocal();
                 if(ready)
                 {
@@ -240,7 +242,8 @@ namespace BelowTheSurface.Multiplayer
                 int active=owner.local.Profile.NeedsDiveSite?0:owner.TrackedSounding;
                 for(int i=0;i<Soundings.Count;i++)
                 {
-                    var v=Offset(owner.SailingMark(i));
+                    var v=Offset(i==active && owner.local.Profile.NeedsDiveSite ?
+                        owner.SoundingPosition(0):owner.SailingMark(i));
                     if(i!=active && v.sqrMagnitude<70*70)
                     {
                         Circle(p,Hub+v,5,Navy);

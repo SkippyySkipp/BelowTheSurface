@@ -17,6 +17,22 @@ namespace BelowTheSurface.Ocean
         readonly List<Vector3> expiredLand=new();
         float checkLand;
 
+        // The shore material and wild plants use the same registered plots
+        // even during a lodge upgrade, independently of the active camera.
+        internal float BeachGap(Vector3 point)
+        {
+            float gap=float.PositiveInfinity;
+            for(int i=0;i<lodgeCount;i++)
+            {
+                ref readonly var lodge=ref lodges[i];
+                var offset=point-lodge.origin;
+                if(Mathf.Abs(offset.x)>65 || Mathf.Abs(offset.z)>65)continue;
+                var p=lodge.toLocal*offset;
+                gap=Mathf.Min(gap,Tidebank.DistanceToShore(p.x,p.z));
+            }
+            return gap;
+        }
+
         internal void TouchLand(Vector3 feet)
         {
             if(!HasFloor || feet.y<Settings.waterLevel-24)return;

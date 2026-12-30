@@ -7,6 +7,7 @@ using System.Net.Sockets;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.UIElements;
 using ButtonKey=UnityEngine.InputSystem.Key;
 using BelowTheSurface.Boats;
 using BelowTheSurface.Inventory;
@@ -109,6 +110,13 @@ public sealed partial class PassagePair
         yield return null;
         Check(!((Canvas)Get(sailor.GetComponent<PlayerInventory>().HUD,"canvas")).enabled,"helm HUD exclusive "+Status());
         Check(s.HelmChartVisible && !s.SoundingsChartOpen && !sailor.MenuOpen,"live helm chart "+Status());
+        s.TrackSounding(8);
+        s.RefreshHelmChart();
+        var sky=(VisualElement)Get(Get(s,"helmChart"),"root");
+        var target=sky.Q<VisualElement>("helm-target");
+        Check(target!=null && sky.style.display.value==DisplayStyle.Flex &&
+            target.style.display.value==DisplayStyle.Flex && target.Q<Label>().text==
+                (account.NeedsDiveSite ? "First dive buoy":Soundings.Name(8)),"pilot sky course "+Status());
         var start=ship.transform.position;
         float yaw=ship.transform.eulerAngles.y;
         turnCamera.Begin(sailor,ship);
@@ -187,7 +195,8 @@ public sealed partial class PassagePair
         Call(s,"SteeringAction",true);
         while(ship.Driver!=0 || sailor.HelmInput || !BoatPrefab.AnchorsEnabled && !ship.AtRest)yield return null;
         yield return new WaitForSecondsRealtime(.21f);
-        Check(!s.HelmChartVisible,"helm chart dismissed "+Status());
+        Check(!s.HelmChartVisible && sky.style.display.value==DisplayStyle.None,"helm chart and sky dismissed "+Status());
+        s.TrackSounding(-1);
         Check(ship.AnchorDown==0 && ship.WinchDirection==0 && !ship.AutoDrop && sailor.OnDeck &&
             ((Canvas)Get(sailor.GetComponent<PlayerInventory>().HUD,"canvas")).enabled,"release without anchor "+Status());
     }
@@ -242,7 +251,8 @@ public sealed partial class PassagePair
                 var lesson=(FirstDive)Get(interaction,"firstDive");
                 lesson.Tick(true,account,sailor.GetComponent<PlayerInventory>(),sailor.GetComponent<PlayerVitals>(),
                     null,sailor.View,interaction.InteractKey,interaction.JournalKey);
-                Check((string)Get(lesson,"title")=="Slowing down","passenger waits during buffered arrival");
+                Check((string)Get(lesson,"title")=="Slowing down" && Get(lesson,"mark")==null &&
+                    !s.HelmChartVisible,"passenger waits without a pilot marker during buffered arrival");
             }
             if(Stage==0)
             {

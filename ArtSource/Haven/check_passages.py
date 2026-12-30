@@ -58,6 +58,16 @@ for name in names:
         surface=v[v[:,10]==11]
         assert len(surface)>0 and len(surface[np.abs(surface[:,1])<.0001])>=144,name
         assert np.mean(surface[:,4])>.90,name
+        # Every open terrain edge belongs to the buried ring. Work on
+        # positions rather than indices because the publisher splits normals.
+        indices=t[np.all(v[t,10]==11,axis=1)]
+        pts,welded=np.unique(v[indices.reshape(-1),:3],axis=0,return_inverse=True)
+        faces=welded.reshape(-1,3)
+        edges=np.sort(np.concatenate([faces[:,[0,1]],faces[:,[1,2]],faces[:,[2,0]]]),axis=1)
+        pairs,counts=np.unique(edges,axis=0,return_counts=True)
+        assert counts.max()==2 and (counts==1).sum()==(144 if int(name[3:])>=62 else 224),name
+        rim=pts[pairs[counts==1]]
+        assert rim[:,:,1].max()<-2.3 and rim[:,:,1].min()>-3.4,name
     triangles+=len(t)
     vertices+=n
 print('PASS',len(names),'exports',vertices,'vertices',triangles,'triangles',flush=True)

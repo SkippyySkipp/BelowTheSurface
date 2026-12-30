@@ -19,9 +19,6 @@ namespace BelowTheSurface.Multiplayer
         internal bool ChartDepthReady => soundingSheet?.Ready == true;
         internal int SelectedSounding { get; private set; }
         internal int TrackedSounding { get; private set; } = -1;
-        float nextCourseReadout;
-        string courseReadout;
-        float courseTurn;
 
         Vector3 SoundingPosition(int id) => Soundings.Position(id,local.Profile.Boat.FirstDiveSite);
         bool PersonalBearing=>!local.Motor.HelmBoat && (local.Motor.IsSwimming || local.Motor.VisitingDeck);
@@ -64,7 +61,6 @@ namespace BelowTheSurface.Multiplayer
             TrackedSounding=id;
             if(id>=0 && OceanRenderer.Active is {HasFloor:true} water)
                 islandTrack.Plot(water.FloorSeed,SoundingOrigin,SoundingPosition(id));
-            nextCourseReadout=0;
             if(SoundingsChartOpen)soundingSheet.Select();
         }
 
@@ -122,53 +118,6 @@ namespace BelowTheSurface.Multiplayer
                 if(Mathf.Abs(pan)>.18f)soundingSheet.Pan(-pan*Time.unscaledDeltaTime*370);
             }
             return true;
-        }
-
-        void DrawSoundingRoute()
-        {
-            if(Event.current.type!=EventType.Repaint || !CanReadSoundings || local.Motor.MenuOpen ||
-               local.Inventory.MenuOpen || SoundingsChartOpen)return;
-            bool helm=local.Motor.HelmBoat;
-            var safe=Screen.safeArea;
-            // Keep the course clear of the corner chart at the wheel. On foot leave
-            // the bearing, depth gauge, pursuit strip and story objective clear.
-            float x=safe.center.x, y=Screen.height-safe.yMax+
-                (helm ? Mathf.Max(22,safe.height*.071f) : Mathf.Max(safe.height*.22f,safe.height*.145f+53));
-            if(TrackedSounding<0)return;
-            if(Time.unscaledTime>=nextCourseReadout)
-            {
-                nextCourseReadout=Time.unscaledTime+.1f;
-                var motor=local.Motor;
-                var direction=helm ? motor.HelmBoat.transform : motor.View ? motor.View : local.Body;
-                var destination=SoundingPosition(TrackedSounding);
-                if(!PersonalBearing)islandTrack.Advance(OceanRenderer.Active.FloorSeed,SoundingOrigin,destination);
-                var delta=SailingMark(TrackedSounding)-SoundingOrigin;
-                delta.y=0;
-                float distance=delta.magnitude;
-                courseTurn=Mathf.DeltaAngle(CurrentStudy.Heading(direction.forward),CurrentStudy.Heading(delta));
-                bool leg=!PersonalBearing && islandTrack.turns.Count>0;
-                courseReadout=leg ? $"{SoundingLabel(TrackedSounding)}   ·   Turn in {distance:N0} m   ·   {CurrentStudy.Compass(delta):000}°" :
-                    distance<=9 ?
-                    $"{Soundings.Landmark(TrackedSounding)}   ·   On site   ·   Target {Soundings.TargetDepth(TrackedSounding):N0} m" :
-                    $"{SoundingLabel(TrackedSounding)}   ·   {distance:N0} m   ·   {CurrentStudy.Compass(delta):000}°";
-                if(!leg && distance<=9)courseTurn=0;
-            }
-            float width=Mathf.Min(440,safe.width);
-            var prior=GUI.color;
-            GUI.color=new Color(.02f,.10f,.14f,.85f);
-            GUI.DrawTexture(new Rect(x-width*.5f,y-18,width,36),Texture2D.whiteTexture);
-            var matrix=GUI.matrix;
-            var arrow=new Vector2(x-width*.5f+22,y);
-            GUI.color=new Color(1,.78f,.36f);
-            GUIUtility.RotateAroundPivot(courseTurn,arrow);
-            GUI.DrawTexture(new Rect(arrow.x-1.5f,y-8,3,18),Texture2D.whiteTexture);
-            GUIUtility.RotateAroundPivot(42,arrow+Vector2.down*9);
-            GUI.DrawTexture(new Rect(arrow.x-1.5f,y-9,3,10),Texture2D.whiteTexture);
-            GUIUtility.RotateAroundPivot(-84,arrow+Vector2.down*9);
-            GUI.DrawTexture(new Rect(arrow.x-1.5f,y-9,3,10),Texture2D.whiteTexture);
-            GUI.matrix=matrix;
-            GUI.color=prior;
-            InteractionText.Draw(new Rect(x-width*.5f+35,y-16,width-42,32),courseReadout);
         }
 
         static PanelSettings ChartPanel(CoopSession session,string name,out VisualElement root)

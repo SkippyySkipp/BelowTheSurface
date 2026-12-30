@@ -14,6 +14,7 @@ namespace BelowTheSurface.Ocean
         const int Surface = Row * Row;
         readonly Vector3[] points = new Vector3[Surface];
         readonly Vector3[] normals = new Vector3[Surface];
+        readonly Vector2[] strand = new Vector2[Surface];
         readonly Color[] colors = new Color[Surface],columnTint=new Color[Row];
         readonly int[] triangles = BuildIndices();
         readonly Dictionary<Patch,List<Matrix4x4>> batches = new();
@@ -161,6 +162,7 @@ namespace BelowTheSurface.Ocean
             fronds.SetFloat("_Sway",1);
             sand = new Material(glaze.shader);
             sand.SetTexture("_Brush",strokes);
+            sand.SetTexture("_SandNormal",Resources.Load<Texture2D>("Haven/Soundings/LittoralSand"));
             var deep = Resources.Load<GameObject>("Abyss/Outer").GetComponentsInChildren<MeshFilter>(true);
             var simplified = Resources.Load<GameObject>("Seafloor/Outer").GetComponentsInChildren<MeshFilter>(true);
             // Only the newly sculpted garden species have a third mesh.
@@ -325,6 +327,11 @@ namespace BelowTheSurface.Ocean
                 float y = ocean.Discoveries.VertexHeight(ocean,x,z);
                 tile.bed[i] = y;
                 points[i] = new Vector3(x,y,z);
+                // Blend over several rows, not at a tile boundary. The UV is
+                // only a weight. Both surfaces project the sand in world space.
+                float coastal=Mathf.InverseLerp(3.6f,1.55f,sea-y);
+                float home=Mathf.InverseLerp(20,13,ocean.BeachGap(points[i]));
+                strand[i]=new Vector2(Mathf.Max(coastal,home),0);
                 float t = book.Blend(sea-y,out var a,out var b);
                 colors[i] = Color.Lerp(a.sediment,b.sediment,t).linear * mineral;
                 if(stage>0 && i<Row)
@@ -365,6 +372,7 @@ namespace BelowTheSurface.Ocean
             tile.lighting.SetFloat("_Magma",Mathf.Lerp(shallow.magma,deep.magma,blend));
             tile.mesh.vertices = points;
             tile.mesh.normals = normals;
+            tile.mesh.uv = strand;
             tile.mesh.colors = colors;
             tile.mesh.SetTriangles(triangles,0,count,0,false);
             tile.mesh.RecalculateBounds();
@@ -655,6 +663,15 @@ namespace BelowTheSurface.Ocean
             }
             if(!landmark)
             {
+                // Leave room for rooted foliage at the surface of the bank.
+                // A cluster planted under a second layer pokes through in pieces.
+                if(ocean.BeachGap(p)<12+radius)return false;
+                if(ocean.Settings.waterLevel-p.y<3.1f+radius)
+                {
+                    if(PassageAtlas.Distance(p)<3.5f+radius)return false;
+                    var bank=OffshoreBank.At(tile.seed,p);
+                    if(bank.Exposed && bank.BeachDistance(p)<3.5f+radius)return false;
+                }
                 float bury=Seat(x,z,p.y,radius,item.sways,ref n);
                 p.y-=Mathf.Min(bury,size*(item.sways?.079f:low?.085f:.29f));
             }

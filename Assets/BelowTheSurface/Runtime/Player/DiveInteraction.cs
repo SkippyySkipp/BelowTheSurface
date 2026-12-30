@@ -203,11 +203,10 @@ namespace BelowTheSurface.Player
         {
             if (motor && motor.HelmInput)
             {
-                // The only overlay at the controls. The ordinary gameplay canvas
-                // (including the station prompt) is hidden for this pilot.
+                // The helm chart owns the pilot's sky marker, including First
+                // Light. Keep the steering hint but never draw a second pin.
                 if (motor.HelmBoat && !motor.MenuOpen && !health.IsDead && !string.IsNullOrEmpty(helmHint))
                 {
-                    if(profile.NeedsDiveSite)firstDive.Draw();
                     var safe=Screen.safeArea;
                     InteractionText.Draw(new Rect(safe.xMin,Screen.height-safe.yMin-72,safe.width,60),helmHint);
                 }

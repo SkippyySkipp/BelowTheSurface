@@ -2,6 +2,7 @@ Shader "BelowTheSurface/OuterIsles"
 {
     Properties { _Estuary ("Mineral grain",2D)="gray" {}
         _SlateNormal ("Carved slate",2D)="gray" {}
+        _Brush ("Carved brush marks",2D)="gray" {}
         _SandNormal ("Rippled sand",2D)="gray" {}
     }
     SubShader
@@ -21,6 +22,7 @@ Shader "BelowTheSurface/OuterIsles"
             TEXTURE2D(_Estuary);
             SAMPLER(sampler_Estuary);
             #include "../Shaders/PassageRelief.hlsl"
+            #include "../Shaders/ShoreSand.hlsl"
 
             // -1 fixed ridge, 0 skyline, 1 navigable bank, 2 headland, followed by passage progress, visibility, variation.
             float4 _Island;
@@ -298,6 +300,17 @@ Shader "BelowTheSurface/OuterIsles"
                 air=lerp(air,horizon,_PelagicWeather.z);
                 color=lerp(color,air,fog);
                 color+=beacon*float3(1.95,.785,.127)*(1-storm);
+                if(_BTS_WaterColumn.w>.5)
+                {
+                    float3 ray=SafeNormalize(_WorldSpaceCameraPos-i.pos);
+                    color=lerp(WaterScatter(ray),color,WaterTransmission(range));
+                }
+                if(sand && height<-.08)
+                {
+                    half2 relief=SAMPLE_TEXTURE2D(_SandNormal,sampler_Estuary,i.pos.xz/2.4).rg;
+                    half3 bed=ShoreSand(i.pos,normalize(i.n),relief);
+                    color=lerp(color,bed,smoothstep(.08,.46,-height));
+                }
                 return half4(MarineHorizon(lerp(horizon,color,smoothstep(.02,.81,_Island.z)),range),1);
             }
             ENDHLSL

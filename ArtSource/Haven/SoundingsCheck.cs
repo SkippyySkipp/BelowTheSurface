@@ -119,14 +119,61 @@ public partial class HousingCheck
         sea.SetGale(false);
         float end=18.38f+b.pierDepth;
         Photo("North",b.World(new(0,1.75f,-end+1)),b.World(new(0,-3,-end-41)),62);
+        var preview=new IslandCourse();
+        preview.Plot(sea.FloorSeed,boat.transform.position,Soundings.Position(8));
+        var station=b.World(new Vector3(0,1.75f,-end+1));
+        var bearing=preview.Next-station;
+        bearing.y=-.11f*bearing.magnitude;
+        Photo("Course",station,station+bearing,62);
         Photo("Shore",b.World(new Vector3(24,2,-12)),b.World(new Vector3(12,-.2f,1)),64);
         Photo("Home",b.World(new(21,10,-34)),b.World(new(0,1,1)),51);
         var mark=boat.FirstDiveSite??b.World(new Vector3(0,-1.32f,-95));
         var forward=b.Rotation*Vector3.back;
         Photo("Sand",mark-4*forward-Vector3.up*5.9f,mark+4*forward-Vector3.up*7.7f);
+        void SeabedView(string key,Vector3 eye,Vector3 direction)
+        {
+            eye.y=Seafloor.Height(eye)+.89f;
+            Photo(key,eye,eye+direction*5-Vector3.up*1.07f,61);
+        }
+        SeabedView("PierIn",b.World(new(0,0,-23)),-forward);
+        SeabedView("PierOut",b.World(new(0,0,-14)),forward);
+        SeabedView("BankIn",b.World(new(43,0,5)),b.Rotation*Vector3.left);
+        SeabedView("BuoyIn",mark+forward*9,-forward);
+        SeabedView("BuoyOut",mark-forward*8,forward);
+        var cay=PassageAtlas.Islands[50];
+        var toward=cay.Rotation*Vector3.forward;
+        float coast=0;
+        for(int k=0;k<18;k++)
+            coast+=PassageAtlas.Distance(cay.centre-toward*coast)<0?cay.b/Mathf.Pow(2,k):-cay.b/Mathf.Pow(2,k);
+        SeabedView("CayIn",cay.centre-toward*(coast+16),toward);
+        SeabedView("CayOut",cay.centre-toward*(coast+8),-toward);
+        foreach(int id in new[]{0,10,23,34,47,50,59})
+        {
+            var island=PassageAtlas.Islands[id];
+            var dir=island.Rotation*Vector3.back;
+            var lip=island.centre+dir*(island.Radius(-Mathf.PI/2)*island.b);
+            var eye=lip+dir*6;
+            eye.y=Seafloor.Height(eye)+.98f;
+            Photo("SandJoin"+id,eye,lip+dir*1.2f+Vector3.up*(sea.Settings.waterLevel-.78f),64);
+            // Look across the former 12 m mesh boundary along both axes.
+            var edge=lip+dir*12;
+            edge.y=Seafloor.Height(edge);
+            var across=island.Rotation*Vector3.right;
+            Photo("SandEdge"+id,edge+dir*3.4f+Vector3.up*.81f,edge-dir*3.2f+Vector3.up*.23f,60);
+            Photo("SandAlong"+id,edge-across*3+Vector3.up*1.46f,edge+across*2.6f,62);
+        }
         Check(boat.FirstDiveSite.HasValue,"first dive has its own light");
-        var cove=new Vector2(b.coast.x,b.coast.z);
-        Check(sea.WaveExposure(cove)<.15f && sea.WaveExposure(new(0,1120))>.99f,"lee water eases into full swell");
+        var settings=sea.Settings;
+        Check(Mathf.Approximately(settings.detailNormalStrength,.135f) &&
+            Mathf.Approximately(settings.shallowColor.g,.61f) && Mathf.Approximately(settings.deepColor.b,.235f),
+            "original Coastal Shelf tones and surface normals");
+        float top=float.NegativeInfinity,trough=float.PositiveInfinity;
+        for(int f=0;f<600;f++)
+        {
+            var sample=OceanWaveMath.Sample(settings,b.coast,f/30f,1);
+            top=Mathf.Max(top,sample.height);trough=Mathf.Min(trough,sample.height);
+        }
+        Check(top-trough>.31f,"original wave travel at home "+(top-trough));
         Check(Shader.Find("BelowTheSurface/Littoral")?.isSupported==true,"shore shader");
         foreach(int id in new[]{1,2,7,9,10,11})
         {
@@ -252,9 +299,59 @@ public partial class HousingCheck
         cam.transform.position=b.World(new Vector3(0,2,-6));
         cam.targetTexture=null;
         Call(light,"LateUpdate");
+        CheckStrands(sea);
         TrialCoasts(sea);
         TrialRoutes(sea);
         StartCoroutine(CheckDiveChart());
+    }
+
+    void CheckStrands(OceanRenderer sea)
+    {
+        int checkedEdges=0,checkedModels=0;
+        float least=float.PositiveInfinity;
+        void InspectRim(int id,Vector3 origin,Quaternion rotation)
+        {
+            var mesh=CoastMesh.Load("Cay"+id.ToString("00"));
+            var vertices=mesh.vertices;
+            var uv=mesh.uv;
+            var triangles=mesh.triangles;
+            int edges=0;
+            float cover=float.PositiveInfinity;
+            // All points on the outer contour are below -2 m. Sample
+            // between the vertices too, over the actual streamed diagonals.
+            for(int k=0;k<triangles.Length;k+=3)
+            for(int j=0;j<3;j++)
+            {
+                int f=triangles[k+j],g=triangles[k+(j+1)%3];
+                if(uv[f].x<10.5f || uv[g].x<10.5f || vertices[f].y>-2 || vertices[g].y>-2)continue;
+                var a=origin+rotation*vertices[f]+Vector3.up*sea.Settings.waterLevel;
+                var b=origin+rotation*vertices[g]+Vector3.up*sea.Settings.waterLevel;
+                int samples=Mathf.CeilToInt((a-b).magnitude/.35f);
+                for(int i=0;i<=samples;i++)
+                {
+                    var p=Vector3.Lerp(a,b,(float)i/samples);
+                    cover=Mathf.Min(cover,Seafloor.Height(p)-p.y);
+                }
+                edges++;
+            }
+            Check(edges==(id<PassageAtlas.BankOffset?224:144) && cover>.12f,
+                $"shore {id} rim segments {edges} minimum cover {cover:F3}");
+            least=Mathf.Min(least,cover);
+            checkedModels++;
+            checkedEdges+=edges;
+        }
+        foreach(var island in PassageAtlas.Islands)InspectRim(island.id,island.centre,island.Rotation);
+        int banks=0;
+        for(int x=-ReturnCurrent.Sectors;x<ReturnCurrent.Sectors;x++)
+        for(int z=-ReturnCurrent.Sectors;z<ReturnCurrent.Sectors;z++)
+        {
+            var bank=OffshoreBank.Sector(sea.FloorSeed,x,z);
+            if(!bank.Exposed)continue;
+            banks|=1<<bank.shape;
+            InspectRim(PassageAtlas.BankOffset+bank.shape,bank.centre,Quaternion.Euler(0,bank.turn,0));
+        }
+        Check(banks==(1<<OffshoreBank.Shapes)-1,"all small bank shapes present "+banks);
+        Debug.Log($"SOUNDINGS SAND {checkedModels} shores, {checkedEdges} rim segments, minimum burial {least:F3} m");
     }
 
     void TrialCoasts(OceanRenderer sea)
@@ -412,23 +509,59 @@ public partial class HousingCheck
         Check((bool)Get(compass,"ready"),"helm contours sampled");
         var backing=new VisualElement{pickingMode=PickingMode.Ignore};
         var background=new Texture2D(2,2);
-        background.LoadImage(File.ReadAllBytes("SoundingsNorth.png"));
+        background.LoadImage(File.ReadAllBytes("SoundingsCourse.png"));
         backing.style.backgroundImage=background;
         backing.style.position=Position.Absolute;
         backing.style.left=backing.style.top=backing.style.right=backing.style.bottom=0;
         doc.rootVisualElement.Insert(0,backing);
+        // Hold the same optical axis as each background during this isolated
+        // UI capture. The fleet tests drive the live player cameras separately.
+        session.enabled=false;
         session.TrackSounding(8);
-        for(int f=0;f<8;f++){ motor.HelmBoat=p.Boat;session.RefreshHelmChart();yield return null; }
+        var leg=(IslandCourse)Get(session,"islandTrack");
+        var house=b.World(new Vector3(0,1.75f,-17.38f-b.pierDepth));
+        var target=doc.rootVisualElement.Q<VisualElement>("helm-target");
+        void Aim(Vector3 look)
+        {
+            motor.HelmBoat=p.Boat;
+            cam.transform.position=house;
+            look.y=-.11f*look.magnitude;
+            cam.transform.rotation=Quaternion.LookRotation(look);
+            cam.fieldOfView=62;
+            cam.aspect=16f/9;
+            session.RefreshHelmChart();
+        }
+        for(int f=0;f<8;f++){Aim(leg.Next-house);yield return null;}
+        Check(leg.turns.Count>0 && target.resolvedStyle.display==DisplayStyle.Flex &&
+            Mathf.Abs(target.worldBound.center.x-doc.rootVisualElement.worldBound.center.x)<6 &&
+            target.Q<Label>().text==Soundings.Name(8),"sky pin on safe first leg of tracked course");
         EndUI("Helm");
         File.Copy("HouseHelm.png","SoundingsHelm.png",true);
+        Aim(house-leg.Next);
+        Check(target.style.left.value.value<300 || target.style.left.value.value>800,"offscreen leg points to edge");
+        session.TrackSounding(-1);
+        background.LoadImage(File.ReadAllBytes("SoundingsNorth.png"));
+        backing.style.backgroundImage=background;
+        for(int f=0;f<8;f++){Aim(b.Rotation*Vector3.back);yield return null;}
+        Check(target.resolvedStyle.display==DisplayStyle.None &&
+            doc.rootVisualElement.Query<VisualElement>("helm-site").ToList().Exists(pin=>pin.resolvedStyle.display==DisplayStyle.Flex),
+            "untracked deep water names in sky");
+        EndUI("Depths");
+        File.Copy("HouseDepths.png","SoundingsDepths.png",true);
+        session.TrackSounding(8);
+        Aim(leg.Next-house);
+        session.ToggleHelmChart();
+        Check(doc.rootVisualElement.style.display.value==DisplayStyle.None,"chart shortcut also hides sky");
         backing.RemoveFromHierarchy();
         Destroy(background);
-        session.TrackSounding(-1);
         doc.panelSettings.targetTexture=null;
         Destroy(ui);
         motor.HelmBoat=null;
         session.RefreshHelmChart();
-        Check(!session.HelmChartVisible && !motor.MenuOpen && !bag.MenuOpen,"leave the helm without menu");
+        Check(!session.HelmChartVisible && session.TrackedSounding==8 && !motor.MenuOpen && !bag.MenuOpen,
+            "leave the helm with route stored and no sky or menu");
+        session.TrackSounding(-1);
+        session.enabled=true;
         Debug.Log("SOUNDINGS "+(failures==0?"PASS":"FAIL")+" issues "+failures);
         EditorApplication.Exit(failures==0?0:1);
     }

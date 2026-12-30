@@ -58,8 +58,8 @@ MonoBehaviour:
     wavelength: 2.4
     speed: 5.0678
     steepness: 0.78
-  shallowColor: {r: 0.035, g: 0.665, b: 0.661, a: 1}
-  deepColor: {r: 0.018, g: 0.184, b: 0.368, a: 1}
+  shallowColor: {r: 0.045, g: 0.61, b: 0.67, a: 1}
+  deepColor: {r: 0.012, g: 0.095, b: 0.235, a: 1}
   foamColor: {r: 0.83, g: 0.97, b: 1, a: 1}
   opacity: 0.86
   smoothness: 0.87
@@ -67,7 +67,7 @@ MonoBehaviour:
   intersectionFoamDistance: 0.48
   crestFoamStrength: 0.65
   crestFoamThreshold: 0.34
-  detailNormalStrength: 0.103
+  detailNormalStrength: 0.135
   detailScale: 0.33
   detailSpeed: 0.235
   shallowFogColor: {r: 0.02, g: 0.28, b: 0.38, a: 1}

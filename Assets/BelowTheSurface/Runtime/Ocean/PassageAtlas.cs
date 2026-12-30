@@ -154,13 +154,14 @@ namespace BelowTheSurface.Ocean
             return d;
         }
         internal static float Distance(Vector3 p)=>Distance(p.x,p.z);
+        internal static float BeachDepth(float d)=>.23f+Max(0,d)*.30f;
         internal static float Bed(float x,float z,float sea,float original)
         {
             float d=Distance(x,z);
             if(d>=64)return original;
-            // Seat the skirt just above the seabed. Let the character capsule
-            // follow the sculpt, including the transition back into the surf.
-            float ledge=sea-.23f-Max(0,d)*.30f;
+            // The wet beach rolls through this slope roughly two metres out.
+            // Keep the bed unbroken through the buried rim and the surf.
+            float ledge=sea-BeachDepth(d);
             return Lerp(ledge,original,SmoothStep(0,1,InverseLerp(12,64,d)));
         }
     }

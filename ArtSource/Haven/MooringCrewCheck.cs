@@ -5,6 +5,7 @@ using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.UIElements;
 using BelowTheSurface.Boats;
 using BelowTheSurface.Inventory;
 using BelowTheSurface.Multiplayer;
@@ -217,8 +218,12 @@ public partial class HousingCheck
         CheckPilotView(true,"only helm controls on departure");
         Call(rig,"LateUpdate");
         var lesson=(FirstDive)Get(rig,"firstDive");
-        Check(Get(lesson,"buoys")!=null && (bool)Get(lesson,"visible") && (bool)Get(lesson,"pilotMarker") &&
-            (bool)Get(lesson,"siteMarker") && p.NeedsDiveSite && !boat.InDiveZone,
+        session.RefreshHelmChart();
+        var sky=(VisualElement)Get(Get(session,"helmChart"),"root");
+        Check(Get(lesson,"buoys")!=null && !(bool)Get(lesson,"visible") && session.HelmChartVisible &&
+            sky.Q<VisualElement>("helm-target")?.Q<Label>()?.text=="First dive buoy" &&
+            sky.Query<VisualElement>("helm-site").ToList().All(pin=>pin.style.display.value==DisplayStyle.None) &&
+            p.NeedsDiveSite && !boat.InDiveZone,
             "first pilot sees only the destination alongside the controls");
         Check(Get(rig,"helmHint") is string controls && controls.Contains("[W/S]") && controls.Contains("[A/D]") &&
             controls.Contains("[E] Let go") && !controls.Contains("[R] Dock") && !controls.Contains("Hold E") &&
