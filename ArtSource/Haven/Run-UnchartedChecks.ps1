@@ -125,6 +125,8 @@ if ($gameplay) {
     Invoke-UnchartedCheck $work 'Compass' 'HousingCheck.Run' '-settleEditor -compass' '^COMPASS PASS issues 0'
     Invoke-UnchartedCheck $work 'Helm' 'HelmArtCheck.Run' '' '^HELM ART DONE 0 failed'
     Invoke-UnchartedCheck $work 'MooringCrew' 'HousingCheck.Run' '-settleEditor -mooringCrew' '^-mooringCrew PASS issues 0'
+    Invoke-UnchartedCheck $work 'QuayRoute' 'HousingCheck.Run' '-settleEditor -quayRoute' '^-quayRoute PASS issues 0'
+    Invoke-UnchartedCheck $work 'SavedQuayRoute' 'HousingCheck.Run' '-settleEditor -quayRoute -savedQuay' '^-quayRoute PASS issues 0'
     Invoke-UnchartedCheck $work 'LagoonCrew' 'HousingCheck.Run' '-settleEditor -lagoonCrew' '^LAGOON PASS issues 0'
     Invoke-UnchartedCheck $work 'Salvage' 'HousingCheck.Run' '-settleEditor -vault -salvageStudy' '^PETREL PASS issues 0'
     Invoke-UnchartedCheck $work 'Exhibit' 'HousingCheck.Run' '-settleEditor -vault -exhibitStudy' '^PETREL PASS issues 0'

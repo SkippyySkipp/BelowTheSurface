@@ -55,7 +55,8 @@ namespace BelowTheSurface.Multiplayer
                 bool Occupied(Vector3 point)
                 {
                     foreach(var port in berths.Values)
-                        if(port.planted && (port.coast-point).sqrMagnitude<52*52)return true;
+                        if(port.planted && ((port.coast-point).sqrMagnitude<52*52 ||
+                            port.approach.Near(point,QuayClearance)))return true;
                     foreach(var p in peers.Values)
                         if((p.Diver.Body.position-point).sqrMagnitude<28*28)return true;
                     return false;

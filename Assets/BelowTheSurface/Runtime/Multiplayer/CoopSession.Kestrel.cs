@@ -8,6 +8,12 @@ namespace BelowTheSurface.Multiplayer
     {
         KestrelView derrickView;
         float soundingAt;
+        bool SurfaceConflict(Vector3 point,float clearance)
+        {
+            foreach(var port in berths.Values)
+                if(port.planted && port.approach.Near(point,clearance))return true;
+            return Conflict(point);
+        }
         bool Conflict(Vector3 point)
         {
             foreach(var port in berths.Values)
@@ -28,7 +34,7 @@ namespace BelowTheSurface.Multiplayer
             if(!school.Replica && Time.time>=soundingAt && site.derrick==default)
             {
                 soundingAt=Time.time+55;
-                site.derrick=site.Locate(v,OceanRenderer.Active,Conflict,3,9,10,6,6);
+                site.derrick=site.Locate(v,OceanRenderer.Active,p=>SurfaceConflict(p,RigClearance),3,9,10,6,6);
                 if(site.derrick!=default){site.revision++;SaveCut();}
             }
             BrineEnd(v,site);

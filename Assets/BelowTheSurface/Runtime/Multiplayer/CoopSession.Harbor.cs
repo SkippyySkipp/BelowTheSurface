@@ -101,6 +101,7 @@ namespace BelowTheSurface.Multiplayer
             public float depth,pierWidth,pierDepth,heading;
             // The pier runs along local -Z. Keep the same bearing when the crew returns.
             internal Quaternion Rotation=>Quaternion.Euler(0,heading,0);
+            [NonSerialized] internal DiveApproach approach;
             internal Vector3 World(Vector3 offset)=>coast+Rotation*offset;
             internal Vector3 Local(Vector3 world)=>Quaternion.Inverse(Rotation)*(world-coast);
         }
@@ -979,6 +980,27 @@ namespace BelowTheSurface.Multiplayer
                 inland.y=0;
                 var rotation=Quaternion.LookRotation(inland);
                 if(!ClearPlot(sea,q,rotation))continue;
+                var approach=new DiveApproach(sea.FloorSeed,q,rotation);
+                if(Wreck?.sound is {revision:>0} sites && approach.Blocked(sites))
+                {
+                    // Keep the market and its sighting puzzles at the saved
+                    // coordinates. Turn the lodge and pier before building them.
+                    bool clear=false;
+                    for(int turn=5;turn<=60 && !clear;turn+=5)
+                    for(int side=1;side>=-1;side-=2)
+                    {
+                        var facing=Quaternion.Euler(0,turn*side,0)*rotation;
+                        if((facing*Vector3.back).z<=.35f)continue;
+                        var lane=new DiveApproach(sea.FloorSeed,q,facing);
+                        if(lane.Blocked(sites) || !ClearPlot(sea,q,facing))continue;
+                        rotation=facing;
+                        approach=lane;
+                        clear=true;
+                        break;
+                    }
+                    if(!clear)continue;
+                }
+                b.approach=approach;
                 b.coast=q;b.heading=rotation.eulerAngles.y;
                 return true;
             }

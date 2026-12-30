@@ -43,6 +43,8 @@ public partial class HousingCheck:MonoBehaviour
     {
         if(!SessionState.GetBool("housingRun",false))return;
         DiveDisplay.SaveSlot=-UnityEngine.Random.Range(1000000,1000000000);
+        if(Application.companyName=="UnchartedIsolatedQA" && Environment.GetCommandLineArgs().Contains("-quayRoute"))
+            SeedQuayRoute();
         if(Application.companyName=="UnchartedIsolatedQA" && Environment.GetCommandLineArgs().Contains("-blockedShelf"))
             PlayerPrefs.SetInt(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".shelfSeed",-1499002291);
         if(Environment.GetCommandLineArgs().Contains("-restoreVault") && System.IO.File.Exists("Library/Vault.receipt"))
@@ -486,10 +488,10 @@ public partial class HousingCheck:MonoBehaviour
                 yield break;
             }
             Check(book.Tier==1 && book.capacity==6 && p.AtHarbor,"starter lodge");
-            var mode=Environment.GetCommandLineArgs().FirstOrDefault(x=>x is "-mooringCrew" or "-shelterCrew" or "-rafters" or "-snowCrew");
+            var mode=Environment.GetCommandLineArgs().FirstOrDefault(x=>x is "-mooringCrew" or "-quayRoute" or "-shelterCrew" or "-rafters" or "-snowCrew");
             if(mode!=null)
             {
-                if(mode=="-mooringCrew")VerifyMooringCrew();
+                if(mode is "-mooringCrew" or "-quayRoute")VerifyMooringCrew();
                 if(mode=="-shelterCrew")VerifyShelterCrew();
                 if(mode=="-rafters")VerifyRafters();
                 if(Environment.GetCommandLineArgs().Contains("-snowCrew"))VerifySnow();

@@ -13,6 +13,68 @@ using BelowTheSurface.Player;
 
 public partial class HousingCheck
 {
+    // First Dive on the shelf where Stillwater used to cover the buoy.
+    const int QuaySeed=1891032173;
+    static readonly Vector3 OldQuay=new(-57.3216171f,.7f,54.425972f);
+    static readonly Vector3 OldSite=new(-53.765007f,0,58.85426f);
+    static TideVault QuayWreck()=>new(){seed=QuaySeed,revision=1,origin=new(23.6351986f,-8.038736f,6.65576029f),
+            gannet=new GannetCut{revision=1,crossing=new(-16.3648014f,-7.29387f,-38.34424f)},
+            reef=new HarpReef{revision=1,origin=new(-3.25307083f,-7.6575284f,48.81049f)},
+            morrow=new MorrowCut{revision=1,center=new(-47.59471f,-7.36541748f,17.1581249f)}};
+    static void SeedQuayRoute()
+    {
+        PlayerPrefs.SetInt(DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".shelfSeed",QuaySeed);
+        if(!Environment.GetCommandLineArgs().Contains("-savedQuay"))return;
+        var wreck=QuayWreck();
+        wreck.sound=new FarSound{seed=QuaySeed,revision=8,quay=OldQuay,board=3,
+            teeth=new(-117.095619f,0,53.0419731f),derrick=new(-36.7077866f,6,-109.618591f),
+            railway=new(-56.37178f,-17.1359348f,110.38562f),strip=new(118.363487f,-14.4195156f,97.14085f),
+            oriel=new(110.011574f,-35.7042923f,204.633331f),throat=new(306,-14,986)};
+        var data=JsonUtility.ToJson(new HarborLog{petrel=wreck});
+        PlayerPrefs.SetString(DiveDisplay.SlotRoot(DiveDisplay.SaveSlot)+".profile.solo","{\"harbor\":"+data+"}");
+    }
+
+    void CheckQuayRoute(PassageBuoys lights)
+    {
+        var boat=p.Boat;
+        var sea=OceanRenderer.Active;
+        var site=boat.FirstDiveSite.Value;
+        bool saved=Environment.GetCommandLineArgs().Contains("-savedQuay");
+        var wreck=saved ? b.book.petrel : QuayWreck();
+        if(!saved)
+        {
+            b.book.petrel=sea.vault=wreck;
+            Set(session,"chartCheck",0f);
+            Call(session,"ChartSound",wreck);
+        }
+        var market=wreck.sound.quay;
+        float DistanceToRoute(Vector3 point,Vector3 start,Vector3 end)
+        {
+            var v=Vector3.ProjectOnPlane(end-start,Vector3.up);
+            var offset=Vector3.ProjectOnPlane(point-start,Vector3.up);
+            return (offset-v*Mathf.Clamp01(Vector3.Dot(offset,v)/v.sqrMagnitude)).magnitude;
+        }
+        float clearance=DistanceToRoute(market,b.coast,site);
+        Debug.Log(FormattableString.Invariant($"QUAY seed={sea.FloorSeed} coast={b.coast} buoy={site} quay={market} clearance={clearance:F3}"));
+        Check(sea.FloorSeed==QuaySeed && Vector3.Distance(b.coast,new(20.5359364f,1.32f,-22.2590523f))<.05f,
+            "original shelf and house plot");
+        Check(DistanceToRoute(OldQuay,b.coast,OldSite)<BoatPrefab.DiveRadius,"old chart blocks approach");
+        if(saved)Check(market==OldQuay && wreck.sound.board==3,"saved market and progress unchanged");
+        else Check(Vector3.Distance(site,OldSite)<.05f,"new market preserves first light");
+        Check(clearance>=48 && market!=default,"quay clear of the entire first crossing");
+        var chart=wreck.sound;
+        if(chart.derrick!=default)
+            Check(DistanceToRoute(chart.derrick,b.coast,site)>=36,"rig outside the crossing");
+        if(chart.teeth!=default)
+            for(int i=0;i<3;i++)
+                Check(DistanceToRoute(chart.Stack(i),b.coast,site)>=26,"sailing arch outside the crossing "+i);
+        var mid=Vector3.Lerp(site,b.coast,.55f);
+        Check(b.approach.Near(mid,1) && !b.approach.Near(mid+b.Rotation*Vector3.right*50,48) &&
+            !b.approach.Near(site+b.Rotation*Vector3.back*60,48),"reserve the approach without closing distant water");
+        Check(lights.FirstStop(cam,boat)==1,"one first light after station placement");
+        var eye=saved ? site+b.Rotation*Vector3.forward*41+Vector3.up*2.78f : new Vector3(-37.51f,2.78f,20.58f);
+        Frame(saved?"SavedQuayApproach":"QuayApproach",b.Local(eye),b.Local(site+Vector3.up*1.2f),21);
+    }
     // Run with -mooringCrew in the isolated HousingCheck scene. Use the
     // actual character controller, live boat and harbor colliders throughout.
     void VerifyMooringCrew()
@@ -182,6 +244,8 @@ public partial class HousingCheck
             hull.interpolation=RigidbodyInterpolation.None;
             var mark=boat.FirstDiveSite.Value;
             CheckDestination();
+            bool quayRoute=Environment.GetCommandLineArgs().Contains("-quayRoute");
+            if(quayRoute)CheckQuayRoute((PassageBuoys)Get(lesson,"buoys"));
             Check(((PassageBuoys)Get(lesson,"buoys")).FirstStop(Camera.main,boat)==1,
                 "one first dive buoy visible from the berth");
             p.ReceiveGuide(3);
@@ -275,6 +339,7 @@ public partial class HousingCheck
             Pilot(1,2);
             lesson.Tick(true,p,bag,motor.GetComponent<PlayerVitals>(),null,motor.View,rig.InteractKey,rig.JournalKey);
             Check((string)Get(lesson,"markerLabel")=="Rescue rope","release points directly to the rope");
+            if(quayRoute)return;
             Pilot(1,0);
             Check(boat.Driver==1 && motor.HelmBoat==boat,
                 $"retake helm after first stop, local={boat.transform.InverseTransformPoint(motor.transform.position)} onDeck={motor.OnDeck}");

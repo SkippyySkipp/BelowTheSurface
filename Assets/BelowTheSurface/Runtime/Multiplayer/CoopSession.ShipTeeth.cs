@@ -67,7 +67,7 @@ namespace BelowTheSurface.Multiplayer
                 if(site.teeth==default && (blocked || Time.time>=archCheck))
                 {
                     archCheck=Time.time+51;
-                    if(site.FindTeeth(v,OceanRenderer.Active,Conflict,ObstructsPassage) || blocked)
+                    if(site.FindTeeth(v,OceanRenderer.Active,p=>SurfaceConflict(p,StackClearance),ObstructsPassage) || blocked)
                     {site.revision++;SaveCut();}
                 }
             }

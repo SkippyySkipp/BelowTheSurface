@@ -187,6 +187,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if(next==null)return;
             next.coast=former.coast;
+            next.approach=former.approach;
             next.heading=former.heading;
             next.pierWidth=former.pierWidth;
             next.pierDepth=former.pierDepth;
@@ -206,6 +207,51 @@ namespace BelowTheSurface.Multiplayer
             foreach(var other in peers.Values)
                 if(other.Diver.Profile.Boat==crew.boat)other.Harbor.card.shipDock=crew.mooredAt;
             nextHarbor=0;
+        }
+
+        const int DiveStep=2;
+        const float DiveLipMargin=1.5f;
+        // Include the north chart room, south ramps and visiting boat, with
+        // room left for the largest workboat to stop and turn at the light.
+        const float QuayClearance=48, RigClearance=36, StackClearance=26;
+
+        internal readonly struct DiveApproach
+        {
+            readonly Vector3 start,forward;
+            readonly float length;
+
+            internal DiveApproach(int seed,Vector3 coast,Quaternion heading)
+            {
+                start=coast;
+                forward=heading*Vector3.back;
+                // Reserve the lane before departure and across refits. Include
+                // the longest pier and the short return-voyage route.
+                length=64;
+                if(forward.z<=.35f)return;
+                for(int d=20;d<=200;d+=DiveStep)
+                {
+                    var point=start+forward*d;
+                    if(point.z>Ocean.Seafloor.FirstShelfLip(seed,point.x)-DiveLipMargin)break;
+                    length=Mathf.Max(length,d);
+                }
+            }
+
+            internal bool Near(Vector3 point,float clearance)
+            {
+                var offset=point-start;
+                offset.y=0;
+                float along=Mathf.Clamp(Vector3.Dot(offset,forward),0,length);
+                return (offset-forward*along).sqrMagnitude<clearance*clearance;
+            }
+
+            internal bool Blocked(Ocean.FarSound sites)
+            {
+                if(Near(sites.quay,QuayClearance) ||
+                   sites.derrick!=default && Near(sites.derrick,RigClearance))return true;
+                if(sites.teeth!=default)
+                    for(int n=0;n<3;n++)if(Near(sites.Stack(n),StackClearance))return true;
+                return false;
+            }
         }
 
         // The boat is tied broadside. Follow the centre of the pier out from
@@ -229,13 +275,12 @@ namespace BelowTheSurface.Multiplayer
             int range=towardDrop?160:28;
             // Sample at fixed distances from the house so refitting the hull
             // or extending the pier doesn't move the light along the shelf.
-            const int step=2;
-            int first=(Mathf.FloorToInt(berthDistance/step)+1)*step;
-            for(int distance=first;distance<=berthDistance+range;distance+=step)
+            int first=(Mathf.FloorToInt(berthDistance/DiveStep)+1)*DiveStep;
+            for(int distance=first;distance<=berthDistance+range;distance+=DiveStep)
             {
                 var point=origin+forward*distance;
                 float metres=distance-berthDistance;
-                if(towardDrop && point.z>Ocean.Seafloor.FirstShelfLip(sea.FloorSeed,point.x)-1.5f)break;
+                if(towardDrop && point.z>Ocean.Seafloor.FirstShelfLip(sea.FloorSeed,point.x)-DiveLipMargin)break;
                 if(Ocean.ReturnCurrent.Radius(point)>=Ocean.ReturnCurrent.Warning ||
                     !crew.controller.ClearOfStacks(previous,point,facing))break;
                 previous=point;
