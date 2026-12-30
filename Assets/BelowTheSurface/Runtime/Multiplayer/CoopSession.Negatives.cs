@@ -76,7 +76,7 @@ namespace BelowTheSurface.Multiplayer
                 rest=body.position;
                 var props=new MaterialPropertyBlock();
                 Vector3 p=root.TransformPoint(lamp);
-                foreach(var r in body.GetComponentsInChildren<MeshRenderer>())
+                foreach(var r in body.GetComponentsInChildren<MeshRenderer>(true))
                 {
                     r.GetPropertyBlock(props);
                     props.SetVector("_Petrel",new Vector4(p.x,p.y,p.z,14.25f));

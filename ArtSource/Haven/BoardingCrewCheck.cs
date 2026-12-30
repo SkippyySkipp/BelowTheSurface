@@ -154,6 +154,12 @@ public partial class HousingCheck
                 $"{label} {start} swimming {swimming} grip {caught} finish {Plank()} grounded {motor.IsGrounded}");
             if(!moving || !landed)return;
             var plank=Plank();
+            var planted=new System.Collections.Generic.List<string>{"[0,0,0]"};
+            string Sample(Vector3 delta)
+            {
+                var v=Quaternion.Inverse(boat.transform.rotation)*delta;
+                return FormattableString.Invariant($"[{v.x:F6},{v.y:F6},{v.z:F6}]");
+            }
             float rise=0,drift=0;
             bool kept=true;
             for(int i=1;i<=90;i++)
@@ -164,7 +170,11 @@ public partial class HousingCheck
                 rise=Mathf.Max(rise,Vector3.Dot(delta,boat.transform.up));
                 drift=Mathf.Max(drift,Vector3.ProjectOnPlane(delta,boat.transform.up).magnitude);
                 kept&=motor.DeckFrame==boat.transform;
+                if(motor.OnDeck && motor.IsGrounded)planted.Add(Sample(delta));
             }
+            var landing=Sample(boat.transform.TransformVector(Plank()-plank));
+            Debug.Log("DECK SAMPLE "+tier+" {\"planted\":["+string.Join(",",planted)+
+                "],\"aim\":[0,0,0],\"landing\":"+landing+",\"slip_m\":0.04,\"miss_m\":0.1}");
             Check(kept && motor.OnDeck && rise>.7f && drift<.18f,
                 $"{label} held jump {rise:F2} m lateral drift {drift:F3} m frame {kept}");
         }

@@ -43,7 +43,10 @@ namespace BelowTheSurface.Multiplayer
         }
         readonly ApproachLoad sailingKit=new("VaultGrotto","VaultRibs","VaultDrum","VaultHatch",
             "VaultDial","VaultTally","VaultStud","VaultScroll","VaultWheel","VaultLock","SoundingSpring",
-            "HorizonQuay","HorizonVisitor","HorizonRig");
+            "HorizonQuay","HorizonVisitor","HorizonRig","MorrowCamera",
+            "GannetCrossing","GannetRubble","GannetGallery","GannetDaymark","GannetClaim","GannetCart",
+            "HarpSpan","HarpSeal","HarpShelf","HarpFan","HarpStone","HarpFlutes","HarpSnag","HarpBasket","HarpFlask",
+            "ParallaxNeedle","SoundingCylinder","SoundingValve","DavitSaddle");
         readonly ApproachLoad quayKit=new("ChartroomRotunda","ChartroomDeck","ChartroomTable","StarlingMeter",
             "StillwaterTower","StillwaterPontoon","StillwaterSail","StillwaterKeeper","StillwaterHelmet",
             "StillwaterSpan","ChartroomShelf","ChartroomSphere","RegattaCradle","Scope","VellumSeal","VellumFrame","StarlingIndex",
@@ -123,7 +126,7 @@ namespace BelowTheSurface.Multiplayer
         void UpdateTideVault()
         {
             var v=Wreck;
-            if(!server && !Race && v==null && school && local!=null && local.Profile.AtHarbor)sailingKit.Read();
+            if(!server && !Race && school && local!=null && local.Profile.AtHarbor)sailingKit.Read();
             if(v==null || !school)
             {
                 if(loadedPetrel.HasValue)ReleaseTideVault();
@@ -152,8 +155,16 @@ namespace BelowTheSurface.Multiplayer
                     Tell(pair.Key,"Petrel air bell   ·   "+v.Read(true)+"   /   Copied to K and charted in J",null);
                 }
             }
-            if(near && wreckArt==null && StartScenery(v.origin,19))
+            // Assemble under an inactive root on approach. Arrival by
+            // teleport or any nearby crew member still gets solids this tick.
+            // Keep the original close-contact radius. A departure between the
+            // wreck and the reef must not force both sites to finish at once.
+            const float contact=19;
+            float range=Offing(v.origin);
+            bool prepare=near || !server && range<114*114;
+            if(prepare && wreckArt==null && StartScenery(v.origin,contact))
                 wreckArt=new TideVaultView(v,transform);
+            bool ready=prepare && wreckArt!=null && wreckArt.Prepare(server || range<=contact*contact);
             UpdateSurvey(v,near);
             UpdateMine(v);
             UpdateReef(v);
@@ -164,8 +175,8 @@ namespace BelowTheSurface.Multiplayer
             UpdatePlots(v);
             CheckTrips(v);
             ShowFinds(v,near);
-            if(near)
-                wreckArt?.Refresh(v,OwnBerth?.book?.returnPlan==true,server?null:local?.Motor.View,OwnBerth?.book?.recoveredFilm??0);
+            if(near && ready)
+                wreckArt.Refresh(v,OwnBerth?.book?.returnPlan==true,server?null:local?.Motor.View,OwnBerth?.book?.recoveredFilm??0);
             else if(wreckArt!=null)wreckArt.Sleep();
         }
 

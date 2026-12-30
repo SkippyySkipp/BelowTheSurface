@@ -85,6 +85,7 @@ namespace BelowTheSurface.Multiplayer
             }
             if(!strait)
             {
+                if(!StartScenery(site.teeth,42))return;
                 archAt=site.teeth;
                 var rot=Quaternion.LookRotation(site.Sightline);
                 strait=NewPart("Ship's Teeth",transform,Vector3.zero);

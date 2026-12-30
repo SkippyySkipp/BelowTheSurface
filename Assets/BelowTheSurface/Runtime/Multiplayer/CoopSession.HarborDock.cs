@@ -390,7 +390,7 @@ namespace BelowTheSurface.Multiplayer
             readonly Quaternion startHeading;
             internal readonly Quaternion heading;
             readonly float approachSeconds,turnSeconds,tieSeconds;
-            internal float Duration=>approachSeconds+turnSeconds+tieSeconds;
+            internal float Duration=>Mathf.Max(3.2f,approachSeconds+turnSeconds+tieSeconds);
 
             internal BerthApproach(Vector3 from,Quaternion facing,Vector3 destination,Quaternion alongside,
                 Vector3 offshore,float reach,float beam)
@@ -405,7 +405,10 @@ namespace BelowTheSurface.Multiplayer
                 // same hull-length-relative maneuver; scale the travel pace.
                 float pace=Mathf.Max(1,reach/5.5f);
                 float approach=first>.02f?Mathf.Max(.85f,first*.64f/pace):0;
-                float turn=angle>.5f?Mathf.Max(.75f,angle/55):0;
+                // SmoothStep reaches 1.5 times the average velocity. Bound
+                // that peak too, so assisted docking never whips a stern round.
+                float turnRate=Mathf.Lerp(32,10,Mathf.InverseLerp(2.25f,16,reach));
+                float turn=angle>.5f?Mathf.Max(.75f,1.5f*angle/turnRate):0;
                 float tie=last>.02f?Mathf.Max(1.2f,last*.83f/pace):1;
                 float stretch=Mathf.Max(1,3.2f/(approach+turn+tie));
                 approachSeconds=approach*stretch;

@@ -9,12 +9,14 @@ namespace BelowTheSurface.Multiplayer
         sealed class TideVaultView
         {
             internal readonly Vector3 origin;
-            readonly Transform root,hinge,handle,latch,plan;
-            readonly LostCamera camera;
-            internal bool HasCamera=>camera.Visible;
+            readonly Transform root;
+            readonly ExcavationBuild work;
+            Transform hinge,handle,latch,plan;
+            LostCamera camera;
+            internal bool HasCamera=>camera?.Visible==true;
             readonly Transform[] dials=new Transform[3];
-            readonly MeshRenderer[] trim;
-            readonly Material lens,foam;
+            MeshRenderer[] trim;
+            Material lens,foam;
             readonly Quaternion[] angles=new Quaternion[3];
             float stroke;
             int revision;
@@ -27,11 +29,20 @@ namespace BelowTheSurface.Multiplayer
                 root=NewPart("The Petrel",parent,Vector3.zero);
                 root.position=origin;
                 root.rotation=Quaternion.identity;
+                root.gameObject.SetActive(false);
+                work=new ExcavationBuild(Build(v));
+            }
+            internal bool Prepare(bool immediate)=>work.Prepare(immediate);
+            System.Collections.Generic.IEnumerator<int> Build(TideVault v)
+            {
                 void Part(string name,Transform on,Vector3 at,bool solid=false)=>
                     Haven("MarineVault"+name,on,at,1,solid);
                 Part("Grotto",root,TideVault.Center,true);
+                yield return 0;
                 var deck=Haven("MarineVaultRibs",root,Vector3.zero,1,true);
                 Part("Drum",root,Vector3.zero,true);
+                work.CookSolids(root);
+                yield return 0;
                 hinge=NewPart("Port hinge",root,new Vector3(-.688f,1.02f,-.06f));
                 var door=NewPart("Escutcheon",hinge,new Vector3(.688f,0,.06f));
                 var plate=Haven("MarineVaultHatch",door,Vector3.zero);
@@ -49,8 +60,9 @@ namespace BelowTheSurface.Multiplayer
                     for(int j=0;j<v.Digit(i,true);j++)
                         Part("Stud",root,new Vector3(.45f*(i-1),3.09f+j*.122f,-.59f));
                 }
+                yield return 0;
                 var block=new MaterialPropertyBlock();
-                var renderers=root.GetComponentsInChildren<MeshRenderer>();
+                var renderers=root.GetComponentsInChildren<MeshRenderer>(true);
                 foreach(var target in renderers)
                 {
                     target.GetPropertyBlock(block);
@@ -60,7 +72,9 @@ namespace BelowTheSurface.Multiplayer
                 trim=System.Array.FindAll(renderers,
                     r=>r.name.EndsWith("Trim",System.StringComparison.Ordinal));
                 camera=new LostCamera(root,PetrelLens,new Vector3(-9,-155,4),deck,new Vector3(1.19f,1.48f,.13f));
+                yield return 0;
                 SeabedApron.Petrel(root);
+                yield return 0;
                 var surface=GameObject.CreatePrimitive(PrimitiveType.Quad);
                 surface.name="Meniscus";
                 var col=surface.GetComponent<Collider>();
@@ -105,7 +119,8 @@ namespace BelowTheSurface.Multiplayer
                 fade.size=new ParticleSystem.MinMaxCurve(1,new AnimationCurve(new Keyframe(0,0),
                     new Keyframe(.21f,.79f),new Keyframe(.83f,1),new Keyframe(1,0)));
                 fx.GetComponent<ParticleSystemRenderer>().sharedMaterial=foam;
-                fx.Play();
+                // Start only once the entire wreck and its solids are ready.
+                main.playOnAwake=true;
             }
 
             static Quaternion Angle(TideVault v,int i)=>Quaternion.Euler(0,0,72*(v.Digit(i)-1));
@@ -144,6 +159,7 @@ namespace BelowTheSurface.Multiplayer
             internal void Sleep(){if(root.gameObject.activeSelf)root.gameObject.SetActive(false);}
             internal void Release()
             {
+                work.Cancel();
                 if(root)Destroy(root.gameObject);
                 Destroy(lens);Destroy(foam);
             }

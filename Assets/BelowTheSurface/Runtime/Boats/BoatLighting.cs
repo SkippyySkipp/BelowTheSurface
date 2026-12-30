@@ -209,7 +209,7 @@ namespace BelowTheSurface.Boats
 
         private void LateUpdate()
         {
-            if (!boat || !viewer) return;
+            if (!boat || !viewer || DiveDisplay.BeforeReveal(1)) return;
             if (!rig || tier != boat.HullTier || wide != boat.Expanded)
             {
                 Refit();

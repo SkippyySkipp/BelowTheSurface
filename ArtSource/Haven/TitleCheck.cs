@@ -135,6 +135,12 @@ public sealed class TitleCheck : MonoBehaviour
             finally{lens.targetTexture=old;}
             return 1000*(Time.realtimeSinceStartupAsDouble-start);
         }
+        // Batch runs have no display surface. Exercise UI Toolkit here as
+        // the windowed game does, before measuring the first in-game menu.
+        var titlePanel=GameObject.Find("Lantern Watch").GetComponent<UIDocument>().panelSettings;
+        var menuSurface=new RenderTexture(output.width,output.height,24);
+        menuSurface.Create();
+        titlePanel.targetTexture=menuSurface;
         double titleCost=Draw(title);
         for(int i=0;i<45;i++){Draw(title);yield return null;}
         var scene="Assets/BelowTheSurface/Scenes/OceanTest.unity";
@@ -160,9 +166,12 @@ public sealed class TitleCheck : MonoBehaviour
             double time=Time.realtimeSinceStartupAsDouble;
             samples[i]=1000*(time-prior);
             prior=time;
-            if(ready<0 && !GameObject.Find("OceanLaunch"))ready=1000*(time-began);
+            if(ready<0 && !display.IsLoading)ready=1000*(time-began);
             Draw(camera);
         }
+        if(titlePanel)titlePanel.targetTexture=null;
+        menuSurface.Release();
+        Destroy(menuSurface);
         Capture(output,"Spawn");
         output.Release();
         Destroy(output);

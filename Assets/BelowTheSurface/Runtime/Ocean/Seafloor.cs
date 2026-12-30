@@ -157,14 +157,23 @@ namespace BelowTheSurface.Ocean
             salvage = Timber(finds,-1);
             tufts = new Material(finds);
             tufts.SetFloat("_Sway",1);
-            var small = Resources.Load<GameObject>("Shoals/Outer").GetComponentsInChildren<MeshFilter>(true);
+            // Preserve the original first match, without crossing the native
+            // name boundary for every pair of patch and mesh in the kit.
+            static Dictionary<string,Mesh> Models(string kit)
+            {
+                var models=new Dictionary<string,Mesh>();
+                foreach(var f in Resources.Load<GameObject>(kit+"/Outer").GetComponentsInChildren<MeshFilter>(true))
+                    models.TryAdd(f.name,f.sharedMesh);
+                return models;
+            }
+            var small = Models("Shoals");
             fronds = new Material(abyss);
             fronds.SetFloat("_Sway",1);
             sand = new Material(glaze.shader);
             sand.SetTexture("_Brush",strokes);
             sand.SetTexture("_SandNormal",Resources.Load<Texture2D>("Haven/Soundings/LittoralSand"));
-            var deep = Resources.Load<GameObject>("Abyss/Outer").GetComponentsInChildren<MeshFilter>(true);
-            var simplified = Resources.Load<GameObject>("Seafloor/Outer").GetComponentsInChildren<MeshFilter>(true);
+            var deep = Models("Abyss");
+            var simplified = Models("Seafloor");
             // Only the newly sculpted garden species have a third mesh.
             // Look up names once here rather than per plant or per frame.
             var mid = new Dictionary<string,Mesh>();
@@ -195,9 +204,8 @@ namespace BelowTheSurface.Ocean
                     middle[patch]=new List<Matrix4x4>(96);
                 }
                 string lodName = patch.mesh.name+"_Far";
-                var far = System.Array.Find(low ? small : patch.abyss ? deep : simplified,m => m.name == lodName);
-                if (!far) continue;
-                lod[patch] = far.sharedMesh;
+                if (!(low ? small : patch.abyss ? deep : simplified).TryGetValue(lodName,out var far)) continue;
+                lod[patch] = far;
                 distant[patch] = new List<Matrix4x4>(256);
             }
         }

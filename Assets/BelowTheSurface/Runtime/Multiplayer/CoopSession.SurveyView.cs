@@ -9,7 +9,7 @@ namespace BelowTheSurface.Multiplayer
         {
             var obj=Haven("MarineSounding"+id,root,at,1,solid);
             var block=new MaterialPropertyBlock();
-            foreach(var r in obj.GetComponentsInChildren<MeshRenderer>())
+            foreach(var r in obj.GetComponentsInChildren<MeshRenderer>(true))
             {
                 r.GetPropertyBlock(block);
                 var p=obj.position;
@@ -41,7 +41,7 @@ namespace BelowTheSurface.Multiplayer
                 if(!heating){detail=System.Array.Empty<MeshRenderer>();return;}
                 var vent=SoundingPart("Spring",root,Vector3.zero,true);
                 SeabedApron.Spring(root);
-                detail=System.Array.FindAll(vent.GetComponentsInChildren<MeshRenderer>(),r=>r.name.EndsWith("Trim",System.StringComparison.Ordinal));
+                detail=System.Array.FindAll(vent.GetComponentsInChildren<MeshRenderer>(true),r=>r.name.EndsWith("Trim",System.StringComparison.Ordinal));
                 steam=new Material(Resources.Load<Shader>("Haven/VaultFoam"));
                 // Core at z=1 in soundings.py leans 11 cm to the east.
                 var plume=NewPart("Mineral bubbles",root,new Vector3(.112f,1.81f,-.007f)).gameObject.AddComponent<ParticleSystem>();

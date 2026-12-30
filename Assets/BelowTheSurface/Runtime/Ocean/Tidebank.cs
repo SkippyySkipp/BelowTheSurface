@@ -92,85 +92,99 @@ namespace BelowTheSurface.Ocean
             terrain=form.Finish("Shell sand and folded headland");
             Submit(terrain,"Sloping sand",true,headless);
             if(headless)return;
-            for(int i=0;i<360;i++)
+            // The authoritative beach and collider are already complete. Build
+            // the full foliage batch after scene activation on a covered load.
+            if(Player.DiveDisplay.BeforeReveal(1))StartCoroutine(AfterActivation());
+            else Dress();
+
+            System.Collections.IEnumerator AfterActivation()
             {
-                float x=form.Roll(-32,32),z=form.Roll(-9.4f,31);
-                float edge=Max(Abs(x)-width-1,z-back-1);
-                if(edge<.8f || (Abs(x)<8 && z<0))continue;
-                var p=new Vector3(x,Height(x,z),z);
-                if(p.y< -3)continue;
-                float shore=DistanceToShore(x,z);
-                float grove=PerlinNoise(x*.099f+3,z*.1f+5);
-                if(shore< -4 && p.y>-.65f && z>3.8f && grove>.44f && edge>2.7f && i<190)
-                {
-                    form.Fir(p+down*.48f,form.Roll(3.3f,9.8f)*Lerp(.65f,1.3f,InverseLerp(1,20,z)));
-                }
-                else if(shore< -2.7f && p.y>-.79f && i%3!=0)
-                {
-                    for(int j=0;j<3;j++)
-                    {
-                        float a=x+form.Roll(-.7f,.7f),b=z+form.Roll(-.8f,.8f);
-                        form.Grass(new(a,Height(a,b)-.04f,b),form.Roll(.24f,.79f),false);
-                    }
-                }
-                else if(grove>.52f || z>12 || x<0 && i%3==0)
-                {
-                    float size=Min(edge*.7f,form.Roll(.35f,z>8?2.14f:1.26f));
-                    var bank=Quaternion.Euler(-7,18+form.Roll(-13,13),form.Roll(7,22));
-                    form.Stone(p+down*.15f,new(size*1.47f,size*.82f,size),bank);
-                    var dx=x+size*1.31f;
-                    form.Stone(new(dx,Height(dx,z)-.04f,z),new(size*.67f,size*.42f,size*.74f),bank);
-                }
-                else if(p.y< -1.44f && shore<4 && i%3==0)
-                    form.Grass(p+down*.12f,form.Roll(.42f,.89f),true);
+                while(Player.DiveDisplay.BeforeReveal(1))yield return null;
+                Dress();
             }
 
-            // Follow the actual exposure of the bank instead of draping an
-            // even distribution of foliage over dry shoreline and paths.
-            int plants=OceanRenderer.SceneryQuality switch{0=>190,1=>436,_=>690};
-            for(int i=0;i<plants;i++)
+            void Dress()
             {
-                float x=form.Roll(-34,34),z=form.Roll(-10,30);
-                if(Max(Abs(x)-width-1,z-back-1)<1 || z<0 && Abs(x)<8)continue;
-                float y=Height(x,z);
-                float cover=PerlinNoise(x*.176f+321,z*.203f+73);
-
-                if(y>-.55f && cover>.49f)
+                for(int i=0;i<360;i++)
                 {
-                    for(int j=0;j<4;j++)
+                    float x=form.Roll(-32,32),z=form.Roll(-9.4f,31);
+                    float edge=Max(Abs(x)-width-1,z-back-1);
+                    if(edge<.8f || (Abs(x)<8 && z<0))continue;
+                    var p=new Vector3(x,Height(x,z),z);
+                    if(p.y< -3)continue;
+                    float shore=DistanceToShore(x,z);
+                    float grove=PerlinNoise(x*.099f+3,z*.1f+5);
+                    if(shore< -4 && p.y>-.65f && z>3.8f && grove>.44f && edge>2.7f && i<190)
                     {
-                        float u=x+form.Roll(-.55f,.55f),v=z+form.Roll(-.54f,.54f);
-                        var place=new Vector3(u,Height(u,v)-.06f,v);
-                        form.Grass(place,form.Roll(.32f,.68f),false);
-                        if(j<2 && cover>.56f)
+                        form.Fir(p+down*.48f,form.Roll(3.3f,9.8f)*Lerp(.65f,1.3f,InverseLerp(1,20,z)));
+                    }
+                    else if(shore< -2.7f && p.y>-.79f && i%3!=0)
+                    {
+                        for(int j=0;j<3;j++)
                         {
-                            form.Plant("SeaAster",place,one*form.Roll(.48f,.85f),Quaternion.Euler(0,form.Roll(0,360),0));
+                            float a=x+form.Roll(-.7f,.7f),b=z+form.Roll(-.8f,.8f);
+                            form.Grass(new(a,Height(a,b)-.04f,b),form.Roll(.24f,.79f),false);
+                        }
+                    }
+                    else if(grove>.52f || z>12 || x<0 && i%3==0)
+                    {
+                        float size=Min(edge*.7f,form.Roll(.35f,z>8?2.14f:1.26f));
+                        var bank=Quaternion.Euler(-7,18+form.Roll(-13,13),form.Roll(7,22));
+                        form.Stone(p+down*.15f,new(size*1.47f,size*.82f,size),bank);
+                        var dx=x+size*1.31f;
+                        form.Stone(new(dx,Height(dx,z)-.04f,z),new(size*.67f,size*.42f,size*.74f),bank);
+                    }
+                    else if(p.y< -1.44f && shore<4 && i%3==0)
+                        form.Grass(p+down*.12f,form.Roll(.42f,.89f),true);
+                }
+
+                // Follow the actual exposure of the bank instead of draping an
+                // even distribution of foliage over dry shoreline and paths.
+                int plants=OceanRenderer.SceneryQuality switch{0=>190,1=>436,_=>690};
+                for(int i=0;i<plants;i++)
+                {
+                    float x=form.Roll(-34,34),z=form.Roll(-10,30);
+                    if(Max(Abs(x)-width-1,z-back-1)<1 || z<0 && Abs(x)<8)continue;
+                    float y=Height(x,z);
+                    float cover=PerlinNoise(x*.176f+321,z*.203f+73);
+
+                    if(y>-.55f && cover>.49f)
+                    {
+                        for(int j=0;j<4;j++)
+                        {
+                            float u=x+form.Roll(-.55f,.55f),v=z+form.Roll(-.54f,.54f);
+                            var place=new Vector3(u,Height(u,v)-.06f,v);
+                            form.Grass(place,form.Roll(.32f,.68f),false);
+                            if(j<2 && cover>.56f)
+                            {
+                                form.Plant("SeaAster",place,one*form.Roll(.48f,.85f),Quaternion.Euler(0,form.Roll(0,360),0));
+                            }
+                        }
+                    }
+                    else if(y< -1.62f && y> -3.4f && cover>.43f)
+                    {
+                        for(int j=0;j<4;j++)
+                        {
+                            float u=x+form.Roll(-.42f,.42f),v=z+form.Roll(-.61f,.62f);
+                            form.Grass(new(u,Height(u,v)-.083f,v),form.Roll(.34f,.74f),true);
+                        }
+                    }
+                    else if(y> -2.22f && y< -.48f && cover>.45f)
+                    {
+
+                        for(int j=0;j<3;j++)
+                        {
+                            float u=x+form.Roll(-.45f,.45f),v=z+form.Roll(-.52f,.52f);
+                            float size=form.Roll(.045f,.19f);
+                            form.Stone(new(u,Height(u,v),v),new(size*1.4f,size*.63f,size),Quaternion.Euler(7,45,-11));
                         }
                     }
                 }
-                else if(y< -1.62f && y> -3.4f && cover>.43f)
-                {
-                    for(int j=0;j<4;j++)
-                    {
-                        float u=x+form.Roll(-.42f,.42f),v=z+form.Roll(-.61f,.62f);
-                        form.Grass(new(u,Height(u,v)-.083f,v),form.Roll(.34f,.74f),true);
-                    }
-                }
-                else if(y> -2.22f && y< -.48f && cover>.45f)
-                {
 
-                    for(int j=0;j<3;j++)
-                    {
-                        float u=x+form.Roll(-.45f,.45f),v=z+form.Roll(-.52f,.52f);
-                        float size=form.Roll(.045f,.19f);
-                        form.Stone(new(u,Height(u,v),v),new(size*1.4f,size*.63f,size),Quaternion.Euler(7,45,-11));
-                    }
-                }
+                details=form.Finish("Pine boughs, eelgrass and tide rocks");
+                Submit(details,"Rock garden",false,false);
+                details.UploadMeshData(true);
             }
-
-            details=form.Finish("Pine boughs, eelgrass and tide rocks");
-            Submit(details,"Rock garden",false,false);
-            details.UploadMeshData(true);
         }
     }
 

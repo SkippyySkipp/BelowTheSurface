@@ -10,7 +10,10 @@ namespace BelowTheSurface.Ocean
     {
         const int Count=50000,Stride=24;
         internal readonly byte[] records=Resources.Load<TextAsset>("AbyssGarden").bytes;
-        readonly MarineSculpt tool=new();
+        MarineSculpt tool,preview;
+        System.Threading.Tasks.Task<MarineSculpt> sculpting;
+        Site underway;
+        int workSeed;
         readonly Material skin=new(Resources.Load<Shader>("MarineEnamel"));
         readonly MaterialPropertyBlock props=new();
         readonly Dictionary<Vector3Int,Specimen> pool=new(80);
@@ -34,6 +37,15 @@ namespace BelowTheSurface.Ocean
 
         internal Mesh Grow(int id,bool drifting=false)
         {
+            var shape=Sculpt(records,preview??=new MarineSculpt(),id,drifting);
+            return shape.Finish("Abyss specimen "+id,1.1f);
+        }
+
+        // No Unity objects cross the worker boundary. This is the exact same
+        // signed vertex data as the synchronous asset verification path.
+        static MarineSculpt Sculpt(byte[] records,MarineSculpt reusable,int id,bool drifting)
+        {
+            var m=reusable??new MarineSculpt();
             int k=id*Stride;
             int family=records[k], morph=family%5, count=records[k+1], layers=records[k+2], ribs=records[k+3];
             float h=(records[k+4]+256*records[k+5])*.001f,r=(records[k+6]+256*records[k+7])*.001f;
@@ -43,7 +55,6 @@ namespace BelowTheSurface.Ocean
             Color pigment=new Color32(records[k+16],records[k+17],records[k+18],0);
             Color tip=new Color32(records[k+19],records[k+20],records[k+21],records[k+22]);
             Color bright=Color.Lerp(tip,Paint(0xffefc2,.87f),.39f);
-            var m=tool;
             float ridges=.024f+.13f*records[k+23]/90f;
             Vector3 up=Vector3.up;
             Vector3 Core(float t)=>up*(h*t)+Dir(phase+t*twist)*(r*lean*t);
@@ -212,7 +223,7 @@ namespace BelowTheSurface.Ocean
                 }
                 m.Oval(Core(1),Vector3.one*r*(.112f+lobes*.16f),bright,12,20);
             }
-            return m.Finish("Abyss specimen "+id,1.1f);
+            return m;
         }
 
         internal static int Select(int seed,int shelf,int x,int z,int level)
@@ -251,7 +262,7 @@ namespace BelowTheSurface.Ocean
                 }
                 else p.y=bed-.18f;
                 var cell=new Vector3Int(x,layer,z);
-                if(pool.ContainsKey(cell) || (p-eye).sqrMagnitude>37*37 ||
+                if((sculpting!=null && workSeed==seed && underway.cell==cell) || pool.ContainsKey(cell) || (p-eye).sqrMagnitude>37*37 ||
                     (sea.NearbyReef(p) is LegendGrounds site && (site.center-p).sqrMagnitude<50*50) ||
                     (sea.ReefAt(p,3,out var rock) && rock.crown.y>=p.y-4) ||
                     (layer==0 && Seafloor.Reserved(sea,p.x,p.z,0,4.4f)) || DeepWater.ClearStone(p,3)!=p)continue;
@@ -266,12 +277,30 @@ namespace BelowTheSurface.Ocean
             if(eye.y>ocean.Settings.waterLevel-32)return;
             if(seed!=ocean.FloorSeed){Clear();last=Vector3.up*9999;}
             if((last-eye).sqrMagnitude>=16)Survey(ocean,eye);
-            if(pending.Count>0 && pool.Count<64)
+            if(sculpting!=null && sculpting.IsCompleted)
+            {
+                var done=sculpting;
+                sculpting=null;
+                var shape=done.GetAwaiter().GetResult();
+                // A teleport or a new survey can invalidate work in flight.
+                if(workSeed==seed && (eye-underway.p).sqrMagnitude<=44*44)
+                {
+                    var mesh=shape.Finish("Abyss specimen "+underway.id,1.1f);
+                    mesh.UploadMeshData(true);
+                    pool.Add(underway.cell,new Specimen{form=mesh,site=underway,born=Time.time});
+                    tool=shape;
+                }
+            }
+            if(sculpting==null && pending.Count>0 && pool.Count<64)
             {
                 var s=pending[^1];pending.RemoveAt(pending.Count-1);
-                var mesh=Grow(s.id,s.cell.y!=0);
-                mesh.UploadMeshData(true);
-                pool.Add(s.cell,new Specimen{form=mesh,site=s,born=Time.time});
+                var data=records;
+                var reuse=tool;
+                tool=null;
+                underway=s;
+                workSeed=seed;
+                // A single producer bounds memory and prevents a backlog.
+                sculpting=System.Threading.Tasks.Task.Run(()=>Sculpt(data,reuse,s.id,s.cell.y!=0));
             }
             foreach(var item in pool.Values)
             {

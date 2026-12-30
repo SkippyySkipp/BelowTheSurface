@@ -49,7 +49,8 @@ namespace BelowTheSurface.Multiplayer
                 RemoveWatchPart(rigChannel.transform);
                 rigChannel=null;
             }
-            if(coastal && !rigChannel)rigChannel=RigChannel.Spawn(transform,site.derrick,server);
+            if(coastal && !rigChannel && StartScenery(site.derrick,48))
+                rigChannel=RigChannel.Spawn(transform,site.derrick,server);
             if(derrickView!=null && (!full || site.derrick!=derrickView.at))
             {
                 derrickView.Remove();

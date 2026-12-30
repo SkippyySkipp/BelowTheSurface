@@ -75,7 +75,8 @@ public class HarborCheck:MonoBehaviour
             Call(session,"HandleInput",1,new CoopInput{type="harbor",slot=15,x=1,z=1,vertical=1},null);
             Call(session,"TickLaunches");
             float dt=Mathf.Min(Time.deltaTime,.1f);
-            Check(Mathf.DeltaAngle(before,(float)Get(launch,"yaw"))>60*dt &&
+            float initialTurn=Mathf.DeltaAngle(before,(float)Get(launch,"yaw"));
+            Check(initialTurn>0 && Mathf.Abs(initialTurn-17*dt*dt/.8f)<.0001f &&
                 (float)Get(launch,"speed")>4*dt,"collector launch responds to rudder and throttle");
             Call(session,"HandleInput",1,new CoopInput{type="harbor",slot=15,z=1,vertical=1},null);
             for(int j=1;j<10;j++)Call(session,"TickLaunches");

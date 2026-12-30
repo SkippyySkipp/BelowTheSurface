@@ -4,9 +4,24 @@ using BelowTheSurface.Multiplayer;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.Rendering;
 
 namespace BelowTheSurface.Editor
 {
+    // Covers scripted QA copies and standard Build Settings. An older copy
+    // can silently strip the Lit DOTS variants even with occlusion enabled.
+    internal sealed class VesselShaderCheck : IPreprocessBuildWithReport
+    {
+        public int callbackOrder => 0;
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            if (report.summary.platform != BuildTarget.StandaloneWindows64 ||
+                report.summary.GetSubtarget<StandaloneBuildSubtarget>() == StandaloneBuildSubtarget.Server) return;
+            if (EditorGraphicsSettings.batchRendererGroupShaderStrippingMode != BatchRendererGroupStrippingMode.KeepAll)
+                throw new BuildFailedException("GPU Resident Drawer needs BatchRendererGroup Variants set to Keep All. Sync ProjectSettings/GraphicsSettings.asset from the game project.");
+        }
+    }
+
     public static class CoopBuild
     {
         private const string Ocean = "Assets/BelowTheSurface/Scenes/OceanTest.unity";

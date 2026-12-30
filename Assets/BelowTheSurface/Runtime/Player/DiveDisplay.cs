@@ -89,6 +89,11 @@ namespace BelowTheSurface.Player
         private int quality;
         internal bool HighOcean => quality == 2;
         internal bool IsLoading => loading;
+        // Only presentation work is staggered behind the opaque loading panel.
+        // Direct scene entry, dedicated servers and simulation never wait for it.
+        int installStep;
+        internal static bool BeforeReveal(int step) =>
+            Active && Active.loading && Active.launch!=null && Active.installStep<step;
         private bool shadows, loading;
         private Scene menuScene;
         private AsyncOperation operation;
@@ -384,6 +389,7 @@ namespace BelowTheSurface.Player
 
         private IEnumerator Load()
         {
+            installStep=0;
             loading = true;
             ShowLaunch();
             yield return null;
@@ -400,6 +406,18 @@ namespace BelowTheSurface.Player
             ReadAhead<Texture2D>("Haven/Soundings/FoldedSlate");
             ReadAhead<Texture2D>("Haven/Soundings/Estuary");
             Ocean.OuterIsles.WarmHome(ReadAhead<Ocean.CoastTiles>);
+            ReadAhead<Shader>("Haven/Littoral");
+            ReadAhead<Shader>("MarineEnamel");
+            // Background vessels cross the horizon in mid-voyage. Schedule
+            // their full hulls alongside the coast instead of blocking a swim.
+            foreach(string ship in Ocean.PassingFleet.Hulls)
+                ReadAhead<GameObject>("Fleet/"+ship);
+            ReadAhead<TextAsset>("AbyssGarden");
+            ReadAhead<UnityEngine.UIElements.VisualTreeAsset>("Haven/Log");
+            foreach(string model in new[]{"Hemlock","Spruce","Juniper","Schist","Gneiss","Granite","SeaAster"})
+                ReadAhead<Mesh>("Haven/Soundings/"+model);
+            foreach(string part in new[]{"Cove","Gallery","Skirt"})
+                ReadAhead<GameObject>("Haven/Marine"+part);
             foreach(string animal in new[]{"Humpback","Bottlenose"})
             {
                 string path="Cetaceans/"+animal;
@@ -413,7 +431,14 @@ namespace BelowTheSurface.Player
             // Prime the existing dynamic HUD font while the async reads run.
             DiveInteraction.PreparePrompt(Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf"),30,FontStyle.Bold);
             yield return operation;
-            yield return null;
+            // Run the beach dressing, larger animated models and first layout
+            // on separate frames before the panel fades. Never wait on a peer.
+            int steps=launch!=null ? 6 : 1;
+            for(int i=1;i<=steps;++i)
+            {
+                yield return null;
+                installStep=i;
+            }
             arriving.Clear();
             loading = false;
             operation = null;

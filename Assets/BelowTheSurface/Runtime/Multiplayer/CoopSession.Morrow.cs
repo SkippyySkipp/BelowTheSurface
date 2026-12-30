@@ -202,27 +202,26 @@ namespace BelowTheSurface.Multiplayer
             return "Morrow Cut   ·   "+Bearing(eye,hole.center+new Vector3(0,1.54f,-6.33f));
         }
 
-        sealed class MorrowView
+        // Source meshes are shared by repeated galleries. Schedule each
+        // solid once per site and join before either activation or teardown.
+        sealed class ExcavationBuild
         {
-            readonly Transform root;
-            Transform suit,umbilical,lung,device;
-            Mesh bank;
             System.Collections.Generic.IEnumerator<int> building;
-            readonly Transform[] ribs=new Transform[7],eyes=new Transform[4],lids=new Transform[4],buds=new Transform[3];
-            Light eyeshine;
-            internal bool lamp;
-            int previous=-1;
-            float drawUp=-1;
-            bool? recovered;
-            internal MorrowView(MorrowCut c,Transform parent)
+            internal ExcavationBuild(System.Collections.Generic.IEnumerator<int> steps)=>building=steps;
+            internal void CookSolids(Transform root)
             {
-                root=NewPart("Morrow Cut",parent,Vector3.zero);
-                root.SetPositionAndRotation(c.center,Quaternion.identity);
-                root.gameObject.SetActive(false);
-                building=Build(c);
+                var seen=new System.Collections.Generic.HashSet<Mesh>();
+                foreach(var shape in root.GetComponentsInChildren<MeshCollider>(true))
+                    if(!shape.convex && shape.sharedMesh && shape.sharedMesh.isReadable && seen.Add(shape.sharedMesh))
+                        cooking=new Cook{id=shape.sharedMesh.GetEntityId(),options=shape.cookingOptions}.Schedule(cooking);
+                JobHandle.ScheduleBatchedJobs();
             }
-            // Cook from the real collision meshes while the root is inactive.
-            // Chain shared assets, and always join before activation or teardown.
+            internal void Cancel()
+            {
+                cooking.Complete();
+                building?.Dispose();
+                building=null;
+            }
             struct Cook : IJob
             {
                 internal EntityId id;
@@ -242,6 +241,28 @@ namespace BelowTheSurface.Multiplayer
                 building=null;
                 return true;
             }
+        }
+
+        sealed class MorrowView
+        {
+            readonly Transform root;
+            Transform suit,umbilical,lung,device;
+            Mesh bank;
+            readonly ExcavationBuild work;
+            readonly Transform[] ribs=new Transform[7],eyes=new Transform[4],lids=new Transform[4],buds=new Transform[3];
+            Light eyeshine;
+            internal bool lamp;
+            int previous=-1;
+            float drawUp=-1;
+            bool? recovered;
+            internal MorrowView(MorrowCut c,Transform parent)
+            {
+                root=NewPart("Morrow Cut",parent,Vector3.zero);
+                root.SetPositionAndRotation(c.center,Quaternion.identity);
+                root.gameObject.SetActive(false);
+                work=new ExcavationBuild(Build(c));
+            }
+            internal bool Prepare(bool immediate)=>work.Prepare(immediate);
             System.Collections.Generic.IEnumerator<int> Build(MorrowCut c)
             {
                 foreach(var step in Seafloor.BuildBank(root,false,mesh=>bank=mesh))yield return step;
@@ -259,10 +280,7 @@ namespace BelowTheSurface.Multiplayer
                     return t;
                 }
                 Load("Cut",root,Vector3.zero,12,true);
-                foreach(var shape in root.GetComponentsInChildren<MeshCollider>(true))
-                    if(!shape.convex && shape.sharedMesh && shape.sharedMesh.isReadable)
-                        cooking=new Cook{id=shape.sharedMesh.GetEntityId(),options=shape.cookingOptions}.Schedule(cooking);
-                JobHandle.ScheduleBatchedJobs();
+                work.CookSolids(root);
                 yield return 0;
                 suit=NewPart("Oilskin",root,Vector3.zero);
                 Load("Suit",suit,Vector3.zero,14);
@@ -394,9 +412,7 @@ namespace BelowTheSurface.Multiplayer
             internal void Release()
             {
                 Sleep();
-                cooking.Complete();
-                building?.Dispose();
-                building=null;
+                work.Cancel();
                 Object.Destroy(root.gameObject);
                 if(bank)Object.Destroy(bank);
             }

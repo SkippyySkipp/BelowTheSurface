@@ -181,7 +181,29 @@ namespace BelowTheSurface.Ocean
         internal const int Whirlpool=7, Grove=8, Jewel=9;
         internal static Mesh Make(int id)
         {
+            if(id==Jewel)
+            {
+                var specimen=GuardianRelic.LoadMesh(LegendHunt.All[0]);
+                specimen.uv2=specimen.uv;
+                return specimen;
+            }
+            return Sculpt(id).FinishAnimal(id);
+        }
+
+        // Only value data is touched here. The passing fleet can build the
+        // same two animals off-thread before their first surface encounter.
+        internal static LegendSculpt Sculpt(int id)
+        {
             var m=new LegendSculpt();
+            if(id==(int)Legend.Megalodon || id==(int)Legend.Kraken)
+            {
+                // Avoid repeatedly copying all six channels as the fins,
+                // teeth and suckers are added. Lists can still grow freely.
+                int count=id==(int)Legend.Megalodon ? 36000 : 49000;
+                m.vertices.Capacity=m.normals.Capacity=m.motion.Capacity=count;
+                m.pigment.Capacity=m.joints.Capacity=m.detail.Capacity=count;
+                m.triangles.Capacity=count*5;
+            }
             switch(id)
             {
                 case (int)Legend.Megalodon:m.Shark();break;
@@ -193,13 +215,14 @@ namespace BelowTheSurface.Ocean
                 case (int)Legend.Dreamer:m.Dreamer();break;
                 case Whirlpool:m.Charybdis();break;
                 case Grove:m.Refuge();break;
-                case Jewel:
-                    var specimen=GuardianRelic.LoadMesh(LegendHunt.All[0]);
-                    specimen.uv2=specimen.uv;
-                    return specimen;
                 default:throw new System.ArgumentOutOfRangeException(nameof(id));
             }
-            var mesh=m.Finish(id switch {Whirlpool=>"Charybdis",Grove=>"Veil kelp",
+            return m;
+        }
+
+        internal Mesh FinishAnimal(int id)
+        {
+            var mesh=Finish(id switch {Whirlpool=>"Charybdis",Grove=>"Veil kelp",
                 _=>LegendHunt.All[id].name},7f);
             // Unity culls on the resting mesh. Include the full animated reach
             // so a bent tail or wing stays visible after the head leaves view.

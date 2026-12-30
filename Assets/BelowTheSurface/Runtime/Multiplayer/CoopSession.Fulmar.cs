@@ -34,7 +34,7 @@ namespace BelowTheSurface.Multiplayer
             float distance=Offing(canyon.at);
             if(funicular!=null && (funicular.at!=canyon.at || distance>172*172))
             {funicular.Remove();funicular=null;}
-            if(distance>172*172)return;
+            if(distance>172*172 || funicular==null && !StartScenery(canyon.at,48))return;
             funicular??=new FulmarView(transform,canyon,server);
             funicular.Show(canyon,distance,TideClock);
         }

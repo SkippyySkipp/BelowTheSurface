@@ -292,13 +292,14 @@ namespace BelowTheSurface.Multiplayer
                     if(outOfMine || !HandsFreeForPump(d) || pos.sqrMagnitude>324)DropPump(mine,carrier,outOfMine);
                 }
             }
-            bool near=!server && local!=null && (local.Body.position-mine.crossing).sqrMagnitude<6400;
-            if(host)foreach(var who in peers.Values)
-                if((who.Diver.Body.position-mine.crossing).sqrMagnitude<6400){near=true;break;}
-            if(near && (cut!=null || StartScenery(mine.crossing,25)))
+            float range=Offing(mine.crossing);
+            bool near=range<80*80;
+            if((near || !server && range<134*134) && (cut!=null || StartScenery(mine.crossing,25)))
             {
                 cut??=new MineSet(mine,transform);
-                cut.Refresh(mine,HasPump(),server?null:local?.Motor.View,OwnBerth?.book?.recoveredFilm??0);
+                if(cut.Prepare(server || range<=25*25) && near)
+                    cut.Refresh(mine,HasPump(),server?null:local?.Motor.View,OwnBerth?.book?.recoveredFilm??0);
+                else cut.Hide();
             }
             else cut?.Hide();
             if(server)return;
@@ -331,19 +332,28 @@ namespace BelowTheSurface.Multiplayer
 
         sealed class MineSet
         {
-            readonly Transform root,brake,ram;
-            readonly Quaternion railAngle;
-            readonly LostCamera camera;
-            internal bool HasCamera=>camera.Visible;
-            readonly Mesh bank;
-            readonly MeshRenderer[] trim;
+            readonly Transform root;
+            readonly ExcavationBuild work;
+            Transform brake,ram;
+            Quaternion railAngle;
+            LostCamera camera;
+            internal bool HasCamera=>camera?.Visible==true;
+            Mesh bank;
+            MeshRenderer[] trim;
             bool detail=true;
             int change;
             internal MineSet(GannetCut mine,Transform parent)
             {
                 root=NewPart("Gannet Cut",parent,Vector3.zero);
                 root.SetPositionAndRotation(mine.crossing,Quaternion.identity);
-                bank=Seafloor.CutBank(root,true);
+                root.gameObject.SetActive(false);
+                work=new ExcavationBuild(Build());
+            }
+            internal bool Prepare(bool immediate)=>work.Prepare(immediate);
+            IEnumerator<int> Build()
+            {
+                foreach(var step in Seafloor.BuildBank(root,true,mesh=>bank=mesh))yield return step;
+                yield return 0;
                 var block=new MaterialPropertyBlock();
                 Transform Mount(string part,Vector3 offset,float yaw,bool blue,bool collision=true)
                 {
@@ -352,7 +362,7 @@ namespace BelowTheSurface.Multiplayer
                     var art=Haven("MarineGannet"+part,mount,Vector3.zero,1,collision);
                     Vector3 lamp=mount.position;
                     if(collision)lamp+=mount.rotation*new Vector3(blue?-1.49f:1.49f,1.72f,-1.26f);
-                    foreach(var r in art.GetComponentsInChildren<MeshRenderer>())
+                    foreach(var r in art.GetComponentsInChildren<MeshRenderer>(true))
                     {
                         r.GetPropertyBlock(block);
                         block.SetVector("_Petrel",new Vector4(lamp.x,lamp.y,lamp.z,blue?9:8));
@@ -362,8 +372,10 @@ namespace BelowTheSurface.Multiplayer
                 }
                 Transform sleeper=null;
                 Mount("Crossing",Vector3.zero,0,true);
+                yield return 0;
                 Mount("Rubble",new Vector3(0,0,3.19f),0,false);
                 Mount("Rubble",new Vector3(13.39f,0,0),90,false);
+                yield return 0;
                 for(int i=1;i<=2;i++)
                 {
                     Mount("Gallery",Vector3.back*(i*5),0,true);
@@ -372,10 +384,13 @@ namespace BelowTheSurface.Multiplayer
                     Mount("Daymark",new Vector3(-1.51f,1.71f,-i*5-1.26f),0,true,false);
                     Mount("Daymark",new Vector3(-i*5-1.26f,1.71f,1.51f),90,true,false);
                     Mount("Claim",new Vector3(i*5-1.26f,1.71f,-1.51f),90,false,false);
+                    yield return 0;
                 }
                 Mount("Daymark",new Vector3(-1.41f,1.81f,-1.46f),90,true,false);
                 Mount("Claim",new Vector3(1.53f,1.81f,1.32f),0,false,false);
                 Mount("Cart",GannetCut.Cart,90,false);
+                work.CookSolids(root);
+                yield return 0;
                 camera=new LostCamera(root,GannetLens,new Vector3(-8,-67,16),sleeper,new Vector3(8.74f,1.71f,-1.51f));
                 brake=SoundingPart("Valve",root,GannetCut.Key);
                 brake.localScale=Vector3.one*2.38f;
@@ -387,7 +402,7 @@ namespace BelowTheSurface.Multiplayer
                 FoundryPart("DavitSaddle",root,GannetCut.NearSaddle);
                 var saddle=FoundryPart("DavitSaddle",root,GannetCut.LeftSaddle);
                 saddle.localRotation=Quaternion.Euler(0,90,0);
-                trim=System.Array.FindAll(root.GetComponentsInChildren<MeshRenderer>(),x=>x.name.EndsWith("Trim",System.StringComparison.Ordinal));
+                trim=System.Array.FindAll(root.GetComponentsInChildren<MeshRenderer>(true),x=>x.name.EndsWith("Trim",System.StringComparison.Ordinal));
             }
             internal void Refresh(GannetCut mine,bool busy,Transform eye,int film)
             {
@@ -421,6 +436,7 @@ namespace BelowTheSurface.Multiplayer
             internal void Release()
             {
                 Hide();
+                work.Cancel();
                 if(root)Destroy(root.gameObject);
                 if(bank)Destroy(bank);
             }

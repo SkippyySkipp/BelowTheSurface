@@ -372,12 +372,18 @@ namespace BelowTheSurface.Multiplayer
                 UpdatePicker();
                 DisplayWeather();
                 DisplayTools();
-                DisplayDive();
-                DisplayMigration();
-                DisplayCetaceans();
-                DisplayHarbor();
-                DisplayLegends();
-                DisplayReef();
+                // During a scene switch the opaque launch panel owns the
+                // display. Keep simulation, collision, input and networking
+                // live while the first UI and wildlife passes take turns.
+                if(!DiveDisplay.BeforeReveal(1))
+                {
+                    DisplayDive();
+                    DisplayMigration();
+                    if(!DiveDisplay.BeforeReveal(2))DisplayCetaceans();
+                    DisplayHarbor();
+                    if(!DiveDisplay.BeforeReveal(3))DisplayLegends();
+                    DisplayReef();
+                }
                 DisplayTide();
                 SeeWatch();
                 ViewPartners();

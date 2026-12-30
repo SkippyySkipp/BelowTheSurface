@@ -1916,14 +1916,32 @@ public class FleetCheck : MonoBehaviour
         }
         var deep=Soundings.Position(8)+new Vector3(25,0,45);
         deep.y=Seafloor.Height(deep)+4;
-        int Stream(Vector3 eye)
+        int Stream(Vector3 eye,bool anchoredLayer)
         {
-            for(int n=0;n<10;n++)garden.Draw(sea,eye);
-            return ((System.Collections.IDictionary)Read(garden,"pool")).Count;
+            // This test runs inside one frame. Give each worker a bounded
+            // chance to complete, then exercise the normal Draw upload path.
+            for(int n=0;n<10;n++)
+            {
+                garden.Draw(sea,eye);
+                if(Read(garden,"sculpting") is System.Threading.Tasks.Task job && !job.Wait(2000))
+                    throw new System.TimeoutException("Abyss sculpt stalled at "+eye);
+            }
+            var pool=(System.Collections.IDictionary)Read(garden,"pool");
+            // A steep slope may have midwater growth over the adjacent
+            // trench even when the sampled point is just above the sand.
+            int count=0;
+            foreach(Vector3Int cell in pool.Keys)
+            {
+                var site=Read(pool[cell],"site");
+                if(((Vector3)Read(site,"p")-eye).sqrMagnitude>44*44)
+                    throw new System.InvalidOperationException("Stale abyss specimen "+cell);
+                if((cell.y==0)==anchoredLayer)count++;
+            }
+            return count;
         }
-        int anchored=Stream(deep);
+        int anchored=Stream(deep,true);
         deep.y=-380;
-        int drifting=Stream(deep);
+        int drifting=Stream(deep,false);
         Check(anchored>0 && drifting>0,"late game seabed and midwater populations "+anchored+" / "+drifting);
         var rig=new GameObject("Specimens",typeof(MeshFilter),typeof(MeshRenderer));rig.layer=31;
         var material=new Material(Resources.Load<Shader>("MarineEnamel"));
@@ -2000,6 +2018,24 @@ public class FleetCheck : MonoBehaviour
         {
             bool habitat=id>=LegendSculpt.Cliff;
             var mesh=habitat?LegendSculpt.Habitat(id):LegendSculpt.Make(id);
+            if(id==0 || id==1)
+            {
+                int species=id;
+                var prepared=System.Threading.Tasks.Task.Run(()=>LegendSculpt.Sculpt(species))
+                    .GetAwaiter().GetResult().FinishAnimal(species);
+                Check(prepared.bounds.Equals(mesh.bounds) && prepared.vertices.SequenceEqual(mesh.vertices) &&
+                    prepared.normals.SequenceEqual(mesh.normals) && prepared.colors32.SequenceEqual(mesh.colors32) &&
+                    prepared.triangles.SequenceEqual(mesh.triangles),"passing creature surface "+mesh.name);
+                for(int channel=0;channel<3;channel++)
+                {
+                    var expected=new System.Collections.Generic.List<Vector4>();
+                    var actual=new System.Collections.Generic.List<Vector4>();
+                    mesh.GetUVs(channel,expected);
+                    prepared.GetUVs(channel,actual);
+                    Check(actual.SequenceEqual(expected),"passing creature animation "+mesh.name+" channel "+channel);
+                }
+                UnityEngine.Object.Destroy(prepared);
+            }
             if(id<7)
             {
                 var hinges=new System.Collections.Generic.List<Vector4>();

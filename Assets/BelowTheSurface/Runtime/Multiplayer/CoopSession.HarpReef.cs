@@ -169,10 +169,14 @@ namespace BelowTheSurface.Multiplayer
                 }
             }
             if(host)school.VisitHarp(near?r:null);
-            if(near && (reefView!=null || StartScenery(r.origin,16)))
+            const float contact=16;
+            float approach=Offing(r.origin);
+            if((near || !server && approach<110*110) && (reefView!=null || StartScenery(r.origin,contact)))
             {
                 reefView??=new HarpView(transform,r,v.seed);
-                reefView.Refresh(r,Gathered(),TideClock,server?null:local?.Motor.View);
+                if(reefView.Prepare(server || approach<=contact*contact) && near)
+                    reefView.Refresh(r,Gathered(),TideClock,server?null:local?.Motor.View);
+                else reefView.Hide();
             }
             else if(reefView!=null)reefView.Hide();
         }
@@ -200,14 +204,16 @@ namespace BelowTheSurface.Multiplayer
 
         sealed class HarpView
         {
-            readonly Transform root,plug,bottle;
+            readonly Transform root;
+            readonly ExcavationBuild work;
+            Transform plug,bottle;
             readonly Transform[] nets=new Transform[2],beds=new Transform[2],rocks=new Transform[8];
             readonly Vector3[] rests=new Vector3[8];
-            readonly Vector3 basket;
+            Vector3 basket;
             int packed=-1;
             readonly int[] stages={-1,-1};
-            readonly ParticleSystem silt;
-            readonly Material sediment;
+            ParticleSystem silt;
+            Material sediment;
             bool open,warned;
             float fell=-100;
             readonly int chart;
@@ -219,10 +225,16 @@ namespace BelowTheSurface.Multiplayer
                 chart=seed;anchor=reef.origin;feet=reef.footY;
                 root=NewPart("Harp Reef",parent,Vector3.zero);
                 root.SetPositionAndRotation(reef.origin,Quaternion.identity);
+                root.gameObject.SetActive(false);
+                work=new ExcavationBuild(Build(reef));
+            }
+            internal bool Prepare(bool immediate)=>work.Prepare(immediate);
+            System.Collections.Generic.IEnumerator<int> Build(HarpReef reef)
+            {
                 var block=new MaterialPropertyBlock();
                 void Finish(Transform part,int surface)
                 {
-                    foreach(var face in part.GetComponentsInChildren<MeshRenderer>())
+                    foreach(var face in part.GetComponentsInChildren<MeshRenderer>(true))
                     {
                         face.GetPropertyBlock(block);
                         // The two colonies scale uniformly from their authored foot.
@@ -240,6 +252,8 @@ namespace BelowTheSurface.Multiplayer
                 Finish(Haven("MarineHarpSpan",root,Vector3.zero,1,true),12);
                 plug=Haven("MarineHarpSeal",root,Vector3.zero,1,true);
                 Finish(plug,12);
+                work.CookSolids(root);
+                yield return 0;
                 open=reef.fractured;
                 plug.gameObject.SetActive(!open);
                 for(int k=0;k<rocks.Length;k++)
@@ -249,6 +263,7 @@ namespace BelowTheSurface.Multiplayer
                     rests[k]=q;
                     rocks[k]=FoundryPart("HarpStone",root,q);
                     rocks[k].localRotation*=Quaternion.Euler(0,147*k,16*Mathf.Sin(k));
+                    if(k%2==1)yield return 0;
                 }
                 for(int i=0;i<2;i++)
                 {
@@ -257,10 +272,12 @@ namespace BelowTheSurface.Multiplayer
                     beds[i]=FoundryPart(i==0?"HarpFan":"HarpFlutes",root,foot+Vector3.up*.087f);
                     Finish(beds[i],10+i);
                     nets[i]=FoundryPart("HarpSnag",root,foot+Vector3.up*.14f);
+                    yield return 0;
                 }
                 basket=reef.Target(3,0)-reef.origin-Vector3.up*.7f;
                 Finish(FoundryPart("HarpBasket",root,basket),13);
                 SeabedApron.Harp(root,reef);
+                yield return 0;
                 bottle=FoundryPart("HarpFlask",root,HarpReef.Float(0));
                 silt=NewPart("Silt",root,Vector3.up*.53f).gameObject.AddComponent<ParticleSystem>();
                 silt.Stop(true,ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -347,7 +364,7 @@ namespace BelowTheSurface.Multiplayer
                 }
             }
             internal void Hide(){if(root.gameObject.activeSelf)root.gameObject.SetActive(false);}
-            internal void Release(){root.gameObject.SetActive(false);Object.Destroy(root.gameObject);Object.Destroy(sediment);}
+            internal void Release(){work.Cancel();root.gameObject.SetActive(false);Object.Destroy(root.gameObject);Object.Destroy(sediment);}
         }
     }
 }

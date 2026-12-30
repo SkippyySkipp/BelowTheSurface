@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.Rendering;
 using static UnityEngine.Mathf;
@@ -15,6 +16,8 @@ namespace BelowTheSurface.Ocean
         readonly Material[][] paint=new Material[Hulls.Length][];
         readonly MaterialPropertyBlock props=new();
         readonly Mesh[] monster=new Mesh[2];
+        Task<LegendSculpt> preparing;
+        int species;
         readonly Material skin=new(Resources.Load<Shader>("Legends"));
         readonly Material spraySkin=new(Resources.Load<Shader>("BreachSpray")){enableInstancing=true};
         readonly Matrix4x4[] fragments=new Matrix4x4[384];
@@ -121,9 +124,43 @@ namespace BelowTheSurface.Ocean
             if(storm)return roll%10<3?1:roll%10<6?2:roll%10<9?3:0;
             return roll%12==0 ? 2+(int)((roll>>8)&1) : 0;
         }
+        // One worker, at most one speculative mesh upload per frame. Never
+        // capture the fleet or a Unity object in a task that can outlive it.
+        void PrepareEncounter()
+        {
+            if(preparing!=null)
+            {
+                if(!preparing.IsCompleted)return;
+                Animal(species);
+            }
+            for(int i=0;i<monster.Length;i++)
+            {
+                if(monster[i])continue;
+                int id=i;
+                species=id;
+                preparing=Task.Run(()=>LegendSculpt.Sculpt(id));
+                break;
+            }
+        }
+
+        Mesh Animal(int id)
+        {
+            if(monster[id])return monster[id];
+            // Joining a voyage mid-attack still draws the very first frame.
+            if(preparing!=null && species==id)
+            {
+                var pending=preparing;
+                preparing=null;
+                monster[id]=pending.GetAwaiter().GetResult().FinishAnimal(id);
+            }
+            else monster[id]=LegendSculpt.Make(id);
+            monster[id].UploadMeshData(true);
+            return monster[id];
+        }
+
         void Breach(int id,Vector3 p,float t,float clock,float sign)
         {
-            if(!monster[id])monster[id]=LegendSculpt.Make(id);
+            var animal=Animal(id);
             float u=InverseLerp(-3.8f,4.2f,t);
             float up=Sin(u*PI);
             float gape=SmoothStep(0,1,(t+1.84f)*.94f)*(1-SmoothStep(0,1,(t+.05f)*3.9f));
@@ -141,7 +178,7 @@ namespace BelowTheSurface.Ocean
             props.SetFloat("_Species",id);props.SetFloat("_Beat",clock);
             props.SetFloat("_Strike",gape);props.SetFloat("_Life",SmoothStep(0,1,4*Min(u,1-u)));
             props.SetFloat("_Phase",2);props.SetVector("_Swim",new Vector4(.14f,.1f,1,1.72f*clock));
-            Graphics.DrawMesh(monster[id],Matrix4x4.TRS(p,rot,Vector3.one*(id==0?1.39f:1.12f)),skin,0,null,0,props,ShadowCastingMode.Off,false);
+            Graphics.DrawMesh(animal,Matrix4x4.TRS(p,rot,Vector3.one*(id==0?1.39f:1.12f)),skin,0,null,0,props,ShadowCastingMode.Off,false);
         }
         readonly System.Collections.Generic.HashSet<(int target,bool traffic,float impact)> sounded=new();
         void OrderedBreach(BreachOrder order,Vector3 root,int side,Vector3 eye,float now)
@@ -160,6 +197,7 @@ namespace BelowTheSurface.Ocean
 
         internal void Draw(OceanRenderer sea,Vector3 eye,float cycle,float calm)
         {
+            PrepareEncounter();
             float now=sea.WaveTime;
             sea.Traffic.Clear();
             var orders=sea.Breaches;

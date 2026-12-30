@@ -39,22 +39,29 @@ namespace BelowTheSurface.Ocean
 
         internal static Mesh Read(string name,float length)
         {
-            using var file=new BinaryReader(new MemoryStream(Resources.Load<TextAsset>(Folder+name).bytes,false));
-            int count=file.ReadInt32(),indices=file.ReadInt32();
+            // The authored stream stores two counts, then ten little-endian
+            // floats per vertex and a contiguous triangle index buffer.
+            var file=Resources.Load<TextAsset>(Folder+name).bytes;
+            if(!System.BitConverter.IsLittleEndian)
+                for(int j=0;j<file.Length;j+=4)System.Array.Reverse(file,j,4);
+            var words=System.Runtime.InteropServices.MemoryMarshal.Cast<byte,int>(new System.ReadOnlySpan<byte>(file));
+            int count=words[0],indices=words[1];
+            if(count<0 || indices<0 || 8L+40L*count+4L*indices!=file.Length)
+                throw new InvalidDataException("Invalid cetacean geometry "+name);
+            var data=System.Runtime.InteropServices.MemoryMarshal.Cast<byte,float>(new System.ReadOnlySpan<byte>(file,8,count*40));
             var points=new Vector3[count];
             var normals=new Vector3[count];
             var uv=new Vector2[count];
             var weights=new Vector2[count];
-            var faces=new int[indices];
-            Vector3 Vec()=>new(file.ReadSingle(),file.ReadSingle(),file.ReadSingle());
+            var faces=words.Slice(2+count*10,indices).ToArray();
             for(int i=0;i<count;i++)
             {
-                points[i]=Vec();
-                normals[i]=Vec();
-                uv[i]=new Vector2(file.ReadSingle(),file.ReadSingle());
-                weights[i]=new Vector2(file.ReadSingle(),file.ReadSingle());
+                int j=i*10;
+                points[i]=new Vector3(data[j],data[j+1],data[j+2]);
+                normals[i]=new Vector3(data[j+3],data[j+4],data[j+5]);
+                uv[i]=new Vector2(data[j+6],data[j+7]);
+                weights[i]=new Vector2(data[j+8],data[j+9]);
             }
-            for(int i=0;i<indices;i++)faces[i]=file.ReadInt32();
             var mesh=new Mesh {name=name,vertices=points,normals=normals,uv=uv,uv2=weights,triangles=faces};
             mesh.RecalculateTangents();
             mesh.bounds=new Bounds(Vector3.zero,new Vector3(.91f,.69f,1.3f)*length);

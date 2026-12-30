@@ -21,7 +21,7 @@ namespace BelowTheSurface.Multiplayer
             internal bool OnCircuit=>exhibition is {dock:>0};
             [NonSerialized] internal Berth keeper;
             [NonSerialized] internal bool brake;
-            [NonSerialized] internal float nudge,bias,rolling,course,angle;
+            [NonSerialized] internal float nudge,bias,rolling,course,angle,helm;
             [NonSerialized] internal int keys;
             public Vector3 point;
             [NonSerialized] internal float throttle,rudder,dive,heartbeat,speed,send;
@@ -133,10 +133,13 @@ namespace BelowTheSurface.Multiplayer
                 }
                 // Free sailing responds like the wheel on deck. Timed courses
                 // keep their authored turning circles and braking distances.
-                float turnRate=l.test==null ? 70 : 47;
-                l.yaw=Mathf.Repeat(l.yaw+(quiet>.5f?0:l.rudder)*turnRate*dt,360);
                 int effective=l.test?.Boat(b.book.Pilot)??b.book.vessel;
                 float top=effective switch{1=>8.8f,2=>6.2f,3=>7,4=>5.7f,_=>5.2f};
+                float input=quiet>.5f ? 0 : l.rudder;
+                if(l.test!=null)l.helm=0;
+                float yawStep=l.test!=null ? input*47*dt :
+                    BoatController.HelmStep(ref l.helm,input,Mathf.Abs(l.speed)/top,30,17,.4f,dt);
+                l.yaw=Mathf.Repeat(l.yaw+yawStep,360);
                 if(l.test?.course==3)top=2.62f;
                 if(l.test?.course==5)top=l.test.RelayLimit(top);
                 if(l.test?.course==2 && l.test.drogue)top=Mathf.Min(3.77f,top);

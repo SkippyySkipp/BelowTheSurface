@@ -2,6 +2,8 @@
 
 30 December 2026 · Unity 6000.7.0f1 · Windows · Direct3D 11
 
+> **Historical measurements.** The earlier player copy used different shader stripping settings, the batch camera did not render the title panel, and the launch timer checked the wrong object name. The old “playable harbor” figures describe the first sampled ocean frame and can miss work behind the launch panel. See the [controlled rerun and corrected launch measurements](VOYAGE_PERFORMANCE.md) for the current results.
+
 The overnight report recorded two mesh failures, a long initial render and a slow cavern visit. This follow-up preserves the approved geometry and measures the cost of reaching a playable harbor separately from starting the renderer.
 
 ## Terrain

@@ -227,6 +227,24 @@ namespace BelowTheSurface.Boats
                 !FarSound.BlocksHull(chart.teeth,along,expedition,at,heading);
         }
 
+        // Integrate the rudder over a physics tick, including the fraction
+        // after it reaches the requested angle. A short tap stays precise at
+        // low frame rates. Releasing the helm cannot turn a vacant vessel.
+        internal static float HelmStep(ref float rudder,float command,float speedFraction,
+            float fullRate,float idleRate,float lockTime,float dt)
+        {
+            if(command==0 || dt<=0){rudder=0;return 0;}
+            if(command*rudder<0)rudder=0;
+            float before=rudder;
+            float ramp=Mathf.Min(dt,Mathf.Abs(command-before)*lockTime);
+            rudder=Mathf.MoveTowards(before,command,dt/lockTime);
+            float integral=(before+rudder)*.5f*ramp+rudder*(dt-ramp);
+            float flow=Mathf.Clamp01(speedFraction);
+            // Prop wash or opposing oars still permit slow turns at the pier.
+            float rate=Mathf.Lerp(idleRate,fullRate,flow*(2-flow));
+            return rate*integral;
+        }
+
         // Keep engine speed independent of the local resistance. The next
         // driver receives that speed and applies the current exactly once.
         internal Vector3 PassageMotion(Vector3 point,float dt,float now)
@@ -240,20 +258,21 @@ namespace BelowTheSurface.Boats
                 float turn=ready ? expedition.Rudder : 0;
                 float effort=Mathf.Max(Mathf.Abs(turn),Mathf.Abs(drive));
                 expedition.Stroke=Mathf.Repeat(expedition.Stroke+dt*effort*.86f,1);
-                // A short ramp gives fine corrections on taps. Centre immediately on
-                // key-up or reversal so no old turn leaks into the next command.
-                if(turn*helmTurn<=0)helmTurn=0;
-                helmTurn=Mathf.MoveTowards(helmTurn,turn,dt/.12f);
                 var pivot=Vector3.zero;
-                if(helmTurn!=0)
+                if(turn==0)helmTurn=0;
+                else
                 {
                     float top=Mathf.Max(.01f,expedition.SpeedAt(expedition.Installed));
-                    float speed=Mathf.Abs(forwardSpeed)/top;
-                    float rate=expedition.HasWorkDeck ?
-                        Mathf.Lerp(46,68,speed)*Mathf.Lerp(1,.73f,HullWeight) : 96;
-                    // Normalise the accumulated heading to keep turns and travel
-                    // length stable on long passages with thousands of steering steps.
-                    pivot=TurnHull(point,helmTurn*rate*dt,drive,top,dt);
+                    bool work=expedition.HasWorkDeck;
+                    float length=work ? expedition.BowLength+expedition.SternLength : 4.4f;
+                    // Longer hulls take a wider arc. More propellers increase
+                    // the distance covered in a turn without raising its cap.
+                    float rate=work ? 34f*Mathf.Pow(4.4f/length,.66f)
+                        : expedition.HasCrownfin ? 32f : 34f;
+                    float lockTime=work ? Mathf.Lerp(.46f,.86f,Mathf.InverseLerp(8,31,length)) : .36f;
+                    float angle=HelmStep(ref helmTurn,turn,Mathf.Abs(forwardSpeed)/top,
+                        rate,rate*(work?.56f:.75f),lockTime,dt);
+                    pivot=TurnHull(point,angle,drive,top,dt);
                 }
                 UpdatePassageSpeed(dt);
                 Vector3 axis=restRotation*Vector3.forward*Mathf.Sign(forwardSpeed);

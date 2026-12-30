@@ -204,14 +204,20 @@ public partial class HousingCheck
             float duration=(float)Get(crew,"approachDuration");
             Check(duration>=3.2f && boat.Berthing && boat.Driver==skipper,"validated timed docking with pilot at helm");
             int frames=Mathf.CeilToInt(duration*60)+3;
-            var last=boat.transform.position;
+            // RunLeg advances the physics body directly. With interpolation
+            // enabled the displayed transform can still be a render tick behind.
+            var last=hull.position;
+            var priorRotation=hull.rotation;
             for(int i=0;i<frames && (float)Get(crew,"approachDuration")>0;i++)
             {
                 Call(session,"DockingStep",crew,1f/60);
-                Check(Vector3.Distance(boat.transform.position,last)<.5f,"dock moves continuously at frame speed");
+                float moved=Vector3.Distance(hull.position,last);
+                float yawStep=Quaternion.Angle(priorRotation,hull.rotation);
+                Check(moved<.5f && yawStep<.57f,$"dock moves continuously, frame {i}, {moved:F4} m and {yawStep:F3} degrees");
+                priorRotation=hull.rotation;
                 if(i<60)Check(boat.Berthing && boat.Driver==skipper && b.shipDock==0,
                     "not moored and skipper remains at wheel during approach");
-                last=boat.transform.position;
+                last=hull.position;
             }
             Check(boat.Driver==0 && boat.AtRest && b.shipDock==1 && p.AtHarbor &&
                 Vector3.Distance(boat.transform.position,passage)<.035f,"gentle alignment and hands free");
@@ -465,7 +471,7 @@ public partial class HousingCheck
             }
             float swing=Mathf.DeltaAngle(startTurn.eulerAngles.y,hull.rotation.eulerAngles.y);
             float advanced=Vector3.Distance(Vector3.ProjectOnPlane(hull.position-passage,Vector3.up),Vector3.zero);
-            Check(swing>39 && advanced>.5f && maxError<.1f && footSlip<.01f,
+            Check(swing>9 && swing<14 && advanced>.5f && maxError<.1f && footSlip<.01f,
                 $"rowing through waves advances {advanced:F3}m and turns {swing:F2}° with {maxError:F3}° bow lag, {footSlip:F5}m foot slip");
         }
         finally
@@ -946,11 +952,24 @@ public partial class HousingCheck
                 Check(Mathf.Abs(controller.TransitSpeed-limit)<.001f &&
                     runUp<=(boat.HasWorkDeck?1.65f:.95f)+dt,"accelerate to rated speed "+tier+" at "+hz);
                 Pilot(1,1,1,1);
-                for(int tick=0;tick<hz;tick++)controller.PassageMotion(slip,dt,tick*dt);
+                float firstRate=0,steadyRate=0;
+                var previous=initial;
+                for(int tick=0;tick<hz;tick++)
+                {
+                    controller.PassageMotion(slip,dt,tick*dt);
+                    var current=(Quaternion)Get(controller,"restRotation");
+                    steadyRate=Mathf.DeltaAngle(previous.eulerAngles.y,current.eulerAngles.y)/dt;
+                    if(tick==0)firstRate=steadyRate;
+                    previous=current;
+                }
                 var turned=(Quaternion)Get(controller,"restRotation");
                 float right=Mathf.DeltaAngle(initial.eulerAngles.y,turned.eulerAngles.y);
-                Check(right>(boat.HasWorkDeck?45:88) && right<97 && (yaw==0 || Mathf.Abs(right-yaw)<1.5f),
-                    "responsive one-second turn "+tier+" at "+hz);
+                float length=boat.HasWorkDeck ? boat.BowLength+boat.SternLength : 4.4f;
+                float expected=boat.HasWorkDeck ? 34*Mathf.Pow(4.4f/length,.66f) : tier==1 ? 34 : 32;
+                float lockTime=boat.HasWorkDeck ? Mathf.Lerp(.46f,.86f,Mathf.InverseLerp(8,31,length)) : .36f;
+                Check(firstRate>=0 && firstRate<.06f*expected && Mathf.Abs(steadyRate-expected)<.14f &&
+                    Mathf.Abs(right-expected*(1-.5f*lockTime))<.1f && (yaw==0 || Mathf.Abs(right-yaw)<.08f),
+                    $"progressive helm {tier} at {hz} first={firstRate:F2} steady={steadyRate:F2} yaw={right:F2}");
                 yaw=right;
                 Pilot(1,1,0,0);
                 for(int tick=0;tick<hz;tick++)controller.PassageMotion(slip,dt,tick*dt);
@@ -959,8 +978,18 @@ public partial class HousingCheck
                     controller.TransitSpeed==0,$"no steering drift or thrust after key-up {tier} at {hz} (speed {controller.TransitSpeed:F5}, turn {Quaternion.Angle(turned,stopped):F5})");
                 Pilot(1,1,0,-1);
                 for(int tick=0;tick<hz;tick++)controller.PassageMotion(slip,dt,tick*dt);
-                Check(Mathf.DeltaAngle(turned.eulerAngles.y,((Quaternion)Get(controller,"restRotation")).eulerAngles.y)<-30 &&
-                    controller.TransitSpeed==0,"pivot left at rest "+tier+" at "+hz);
+                float pivot=Mathf.DeltaAngle(turned.eulerAngles.y,((Quaternion)Get(controller,"restRotation")).eulerAngles.y);
+                Check(Mathf.Abs(pivot+right*(boat.HasWorkDeck?.56f:.75f))<.1f &&
+                    controller.TransitSpeed==0,"controlled left pivot at rest "+tier+" at "+hz);
+                Pilot(1,1,-1,-1);
+                for(int tick=0;tick<2*hz;tick++)controller.PassageMotion(slip,dt,tick*dt);
+                var reversing=(Quaternion)Get(controller,"restRotation");
+                controller.PassageMotion(slip,dt,2);
+                var backing=(Quaternion)Get(controller,"restRotation");
+                float reverseRate=Mathf.DeltaAngle(reversing.eulerAngles.y,backing.eulerAngles.y)/dt;
+                Check(reverseRate<-.85f*expected && reverseRate>-.98f*expected &&
+                    controller.TransitSpeed<0,"controlled reverse arc "+tier+" at "+hz);
+                Pilot(1,1,0,0);
             }
             Debug.Log($"MOOR handling hull={tier} rated={limit:F2}m/s runup={runUp:F3}s turn={yaw:F1}deg");
             int screws=boat.Storage.propellers;
@@ -1253,7 +1282,7 @@ public partial class HousingCheck
                     var heading=(Quaternion)Get(motorBoat,"restRotation");
                     pos+=move;
                     safe&=IntoPier(pos,heading)<.0001f && move.magnitude<.02f*(top+3) &&
-                        direction*Mathf.DeltaAngle(angle.eulerAngles.y,heading.eulerAngles.y)>.002f;
+                        direction*Mathf.DeltaAngle(angle.eulerAngles.y,heading.eulerAngles.y)>.0001f;
                     angle=heading;
                 }
                 Check(safe,$"continuous cast off beside timber {tier} direction {direction}");

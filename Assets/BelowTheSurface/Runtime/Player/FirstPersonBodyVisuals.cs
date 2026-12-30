@@ -436,6 +436,7 @@ namespace BelowTheSurface.Player
 
         private void LateUpdate()
         {
+            if(DiveDisplay.BeforeReveal(2))return;
             if(!ThirdPerson && !movement.RemoteAvatar && !movement.ServerControlled && view &&
                (appliedFov!=LanternWatchMenu.FieldOfView || !playerLens))
             {

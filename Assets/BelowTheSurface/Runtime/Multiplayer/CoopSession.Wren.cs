@@ -177,7 +177,7 @@ namespace BelowTheSurface.Multiplayer
                 {StowWren(false);return;}
                 if(helm!=null)FreeWrenSeat(w.pilot,false);
                 w.helm=replacement;w.swimmer=null;
-                w.pilot=w.rider;w.rider=0;w.distress=0;w.speed=w.power=w.turn=0;w.nextSend=0;
+                w.pilot=w.rider;w.rider=0;w.distress=0;w.speed=w.power=w.turn=w.rudder=0;w.nextSend=0;
                 w.lastInput=Time.unscaledTime;
                 Tell(w.pilot,"You have the helm. Return to the lit cradle.",null);
             }
@@ -189,9 +189,9 @@ namespace BelowTheSurface.Multiplayer
             {StowWren(range<3.6f);return;}
             dt=Mathf.Min(dt,.1f);
             if(Time.unscaledTime-w.lastInput>.65f || Time.time<w.released+1)w.power=w.turn=0;
-            w.rudder=Mathf.MoveTowards(w.rudder,w.turn,dt*3.25f);
+            float yawStep=BoatController.HelmStep(ref w.rudder,w.turn,Mathf.Abs(w.speed)/6.7f,36,22,.34f,dt);
             w.speed=Mathf.MoveTowards(w.speed,w.power*6.7f,dt*(Mathf.Abs(w.power)<.04f?5:3.24f));
-            w.yaw=Mathf.Repeat(w.yaw+w.rudder*dt*76,360);
+            w.yaw=Mathf.Repeat(w.yaw+yawStep,360);
             var goal=w.point+w.Heading*(w.speed*dt);
             var nose=goal+w.Heading*(w.speed<0?-1.21f:1.21f);
             float r=SeaRange(goal,home);

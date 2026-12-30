@@ -4381,6 +4381,9 @@ public partial class HousingCheck
         Check(v.Read(true)==TideVault.Survey(sea,p.Boat.transform.position).Read(true),"stable clue");
         var art=Get(session,"wreckArt");
         var root=(Transform)Get(art,"root");
+        for(int wait=0;wait<10 && !root.gameObject.activeInHierarchy;wait++)yield return null;
+        Check(root.gameObject.activeInHierarchy && Get(Get(art,"work"),"building")==null,
+            "complete wreck before presentation, including the cooked grotto");
         var models=root.GetComponentsInChildren<MeshFilter>();
         foreach(var mesh in models.Where(x=>!x.name.Contains("Stud") && !x.name.Contains("Dial")))
             Debug.Log("MODEL "+mesh.name+" "+(mesh.GetComponent<MeshRenderer>().bounds.center-o)+" size "+mesh.GetComponent<MeshRenderer>().bounds.size);
@@ -4900,7 +4903,7 @@ public partial class HousingCheck
             var location=Get(session,"morrowView");
             var caveRoot=(Transform)Get(location,"root");
             var walls=caveRoot.GetComponentsInChildren<MeshCollider>(true);
-            Check(Get(location,"building")==null && caveRoot.gameObject.activeInHierarchy &&
+            Check(Get(Get(location,"work"),"building")==null && caveRoot.gameObject.activeInHierarchy &&
                 walls.Length>=2 && walls.All(c=>c.enabled && c.sharedMesh && c.sharedMesh.vertexCount>0),
                 "direct cavern arrival finishes the cut and the bank before first interaction");
             Call(location,"Sleep");
