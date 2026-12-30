@@ -100,6 +100,13 @@ foreach ($row in @(@($work,'UnchartedIsolatedQA'),@($other,'UnchartedGuestQA')))
         # A headless editor has no focused window. Route the fixture's virtual
         # keyboard through the standard input readers in these two copies only.
         if ($Fleet) {
+            # A batch Game view cannot lock an OS pointer. Exercise E through
+            # DiveInteraction while retaining the menu, role and key checks.
+            if ($FirstDive -and $name -like '*BoatTestPlayer.cs') {
+                $gate='Cursor.lockState == CursorLockMode.Locked &&\s*cursorLockFrame != Time.frameCount'
+                if ($copy -notmatch $gate) { throw 'Missing gameplay cursor check' }
+                $copy=$copy -replace $gate,'(Application.isBatchMode || ($0))'
+            }
             if ($name -like '*BoatController.Contact.cs') {
                 $copy=$copy.Replace('tide.Apply(from,','tide.Apply(global::PassagePair.TideLocation??from,')
             }

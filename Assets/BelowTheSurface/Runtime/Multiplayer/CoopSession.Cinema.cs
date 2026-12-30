@@ -113,7 +113,7 @@ namespace BelowTheSurface.Multiplayer
                 (regatta&2)==0?"In Morrow’s photographs, look for the same red loop.":
                 (regatta&4)==0?"Two small boats beneath the three lights at Oriel.":
                 !storyComplete?"The knot is mine. I need to find Dad first.":
-                recovered==RegattaId?"Both lights are on. Drop anchor to watch the film.":
+                recovered==RegattaId?"Both lights are on. Stop the boat to watch the film.":
                 "Stillwater, north hall. Two little boats by the rail.";
             internal bool Wind()
             {

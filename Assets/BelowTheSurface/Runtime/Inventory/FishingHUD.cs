@@ -494,7 +494,7 @@ namespace BelowTheSurface.Inventory
                 Preview(portrait,active,name,details,unlocked ? $"Upgrade   ${cost:N0}" : $"Locked   ${cost:N0}",
                     unlocked && profile.Balance >= cost);
                 note.text = !unlocked ? $"Need {Boats.BoatPrefab.HullName(tier-1)} first." :
-                    tier >= 3 ? "Press [E] by the steps to get on. The anchor is at the front left." :
+                    tier >= 3 ? "Press [E] by the steps to get on. Take the wheel to sail." :
                     "Upgrade the boat for everyone. You keep your stuff.";
                 return;
             }
@@ -505,7 +505,7 @@ namespace BelowTheSurface.Inventory
             Preview(portrait,active,name,details,price <= 0 ? "Max storage" : $"Expand   ${price:N0}",
                 gate == null && price > 0 && profile.Balance >= price);
             note.text = gate ?? (tier < total ? $"Select Next to preview {Boats.BoatPrefab.HullName(tier+1)}." :
-                "Press [E] by the steps to get on. The anchor is at the front left.");
+                "Press [E] by the steps to get on. Take the wheel to sail.");
         }
 
         readonly Dictionary<string, Sprite> gearIcons = new();
@@ -548,7 +548,7 @@ namespace BelowTheSurface.Inventory
             var boat = profile.Boat;
             var bell = boat.Bell;
             bool owned = boat.HasBell, moving = bell.Direction != 0;
-            bool ready = boat.AnchorDown >= 1 && !bell.Blocked && !moving;
+            bool ready = boat.AtRest && !bell.Blocked && !moving;
             string status = !boat.HasCrownfin ? "Need Crownfin" : !owned ? (bell.Blocked ? "Move out from under the boat" : "Shared underwater cabin") :
                 bell.Status(boat);
             listings[1].Set(GearIcon("Bell"), "Nautilus diving bell", status,
@@ -621,7 +621,7 @@ namespace BelowTheSurface.Inventory
                     listings[0].Set(GearIcon("Propeller"), $"Propellers   {n} / {limit}",speed,
                         cost>0 ? "$"+cost.ToString("N0") : "Full",cost>0 ? "Install" : "Max",
                         cost>0 && motor.OnDeck && profile.Balance>=cost,n,limit);
-                    note.text=cost>0 ? "Get everyone on board. Raise the anchor to sail." :
+                    note.text=cost>0 ? "Get everyone on board before you sail." :
                         unlock!=null ? $"Upgrade to {unlock} to install more propellers." : "All propellers installed.";
                     return;
                 }
@@ -687,6 +687,11 @@ namespace BelowTheSurface.Inventory
                 string[] labels = { "Rescue rope", "Anchor drop speed", "Anchor reel speed" };
                 for (int i = 0; i < 3; i++)
                 {
+                    if(i>0 && !Boats.BoatPrefab.AnchorsEnabled)
+                    {
+                        Visible(listings[i].root,false);
+                        continue;
+                    }
                     int level = profile.Boat.Level(i + 3);
                     int max = profile.Boat.MaxLevel(i + 3);
                     string info = $"Speed: {Boats.BoatPrefab.Factor(level):0.#}x";
@@ -707,7 +712,7 @@ namespace BelowTheSurface.Inventory
                     profile.ChamberRescue ? "Clip on at the orange spot by the door." : "Press T at the winch to clip on." :
                     "Need Crownfin", active ? profile.ChamberRescue ? "Chamber" : "Boat" : "Off",
                     upgraded ? "Change" : "Locked", upgraded);
-                note.text = "Speed helps everyone. Rescue is just for you.";
+                note.text = "The rope helps everyone. Emergency rescue is just for you.";
                 return;
             }
             if (pump)
@@ -1064,6 +1069,7 @@ namespace BelowTheSurface.Inventory
                 var canvas = new GameObject(names[i], typeof(RectTransform), typeof(Canvas)).GetComponent<Canvas>();
                 canvas.renderMode = RenderMode.WorldSpace;
                 var rect = (RectTransform)canvas.transform;
+                if(i==4 && !Boats.BoatPrefab.AnchorsEnabled)canvas.gameObject.SetActive(false);
                 rect.SetParent(profile.Boat.transform, false);
                 rect.sizeDelta = new Vector2(240, 54);
                 var target = (FishingProfile.Station)(i < 3 ? i : i - 1);
@@ -1103,7 +1109,7 @@ namespace BelowTheSurface.Inventory
             for (int i = 0; i < signs.Length; i++)
             {
                 var sign = signs[i].transform.parent;
-                bool show = visible && (i != 4 || !profile.AtFreeHelm);
+                bool show = visible && (i != 4 || Boats.BoatPrefab.AnchorsEnabled && !profile.AtFreeHelm);
                 if (sign.gameObject.activeSelf != show) sign.gameObject.SetActive(show);
                 if (!show) continue;
                 var target = (FishingProfile.Station)(i < 3 ? i : i - 1);
@@ -1128,7 +1134,7 @@ namespace BelowTheSurface.Inventory
             }
             if (visible)
             {
-                UpdateAnchorSign(profile.Boat);
+                if(Boats.BoatPrefab.AnchorsEnabled)UpdateAnchorSign(profile.Boat);
                 signs[5].text = motor.Hooked ? "T  Unclip" : "T  Clip";
             }
             var boat = profile.Boat;
@@ -1687,7 +1693,7 @@ namespace BelowTheSurface.Inventory
                     })+" Press the image to return.";
                     return;
                 }
-                ShowPage(evidence.Count+cut,"Drop the anchor. Use the radio. Dive to the signal.");
+                ShowPage(evidence.Count+cut,"Stop the boat. Use the radio. Dive to the signal.");
                 note.text=FrameCount==3?"Three cameras. One suit. Who moved it from the safe to the cave?":
                     FrameCount!=0?$"The last photograph   ·   {FrameCount} of 3   ·   Check Exploration for the next lens.":
                     HasRelief?"Oriel   ·   Read in rising pearl order.":CutEvidence!=0?"Morrow Cut   ·   "+HarborLog.Bits(CutEvidence)+" of 3 recovered":"Follow the signal. Find both clues.";

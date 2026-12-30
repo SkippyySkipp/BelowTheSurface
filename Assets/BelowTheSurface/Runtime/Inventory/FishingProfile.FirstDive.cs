@@ -340,7 +340,7 @@ namespace BelowTheSurface.Inventory
         {
             if (AtHarbor || OnlineCargo != null || motor.RemoteAvatar || !Boat) return;
             TrackReefRun();
-            if (Boat.AnchorDown >= 1 && TryPassage(out _, out int distance) && distance <= DropLead)
+            if (Boat.AtRest && TryPassage(out _, out int distance) && distance <= DropLead)
                 ChangeGuide(Guide & ~PassageMask);
             if (!Learning) return;
             if (NeedsDiveSite)
@@ -348,11 +348,11 @@ namespace BelowTheSurface.Inventory
                 if (Boat.Berthing || !Boat.InDiveZone || !OnDeck || health && health.IsDead) return;
                 // Reuse the two original lesson bits so existing saves keep
                 // their rope, catch and journal progress across this change.
-                bool stopped=Boat.FirstDiveMoored && Boat.AnchorDown>=1 && Boat.WinchDirection==0;
+                bool stopped=Boat.FirstDiveMoored && Boat.AtRest && Boat.WinchDirection==0;
                 ChangeGuide(Guide | (1<<(int)Lesson.Walk) | (stopped ? SiteReached | (1<<(int)Lesson.Anchor) : 0));
                 if (!stopped) return;
             }
-            if (Boat.AnchorDown >= 1) LessonDone(Lesson.Anchor);
+            if (Boat.AtRest) LessonDone(Lesson.Anchor);
             if (Near(Station.Anchor) || !Unseen(Lesson.Anchor)) LessonDone(Lesson.Walk);
             if (health && health.IsDead) return;
             CheckBoarding();

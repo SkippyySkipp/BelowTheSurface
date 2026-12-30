@@ -78,7 +78,7 @@ namespace BelowTheSurface.Multiplayer
                     w.finish=now+21;
                     return w.observer>0;
                 case NightSign.Limpet:
-                    if(vessel.Underway || vessel.AnchorDown<.98f || vessel.Bell.Out || !CanClean(lead) ||
+                    if(vessel.Underway || !vessel.AtRest || vessel.Bell.Out || !CanClean(lead) ||
                         !LimpetSeat(vessel,out w.point))return false;
                     w.finish=now+47;
                     return true;

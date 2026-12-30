@@ -60,7 +60,7 @@ public partial class HousingCheck
             Pilot(skipper,4);
             Check((float)Get(crew,"approachDuration")>0,"validated docking near home");
             for(int i=0;i<320 && (float)Get(crew,"approachDuration")>0;i++)Call(session,"DockingStep",crew,1f/60);
-            Check(boat.Driver==0 && boat.AnchorDown==1 && b.shipDock==1 && p.AtHarbor &&
+            Check(boat.Driver==0 && boat.AtRest && b.shipDock==1 && p.AtHarbor &&
                 Vector3.Distance(boat.transform.position,passage)<.035f,"gentle alignment and hands free");
         }
         var rig=motor.GetComponent<DiveInteraction>();
@@ -128,6 +128,8 @@ public partial class HousingCheck
         CheckTimber("SkiffGangway");
         Frame("SkiffThreshold",new Vector3(-.54f,1.71f,-Pier()+.91f),new Vector3(0,-.049f,-Pier()-.61f),62);
         Frame("SkiffGangway",new Vector3(-3.7f,2.24f,-16.05f),new Vector3(0,.04f,-20.08f),55);
+        Frame("SkiffBow",b.Local(boat.transform.TransformPoint(new Vector3(0,1.64f,.05f))),
+            b.Local(boat.transform.TransformPoint(new Vector3(-.08f,.45f,1.76f))),65);
         Act(1);
         Check(p.AtHarbor && b.dock==1,"lodge cannot trigger departure");
         Place(motor,-Pier()+1);
@@ -148,7 +150,7 @@ public partial class HousingCheck
             Call(bag.HUD,"LateUpdate");
             Check(overlay.ClassListContains("hidden")==piloting && canvas.enabled!=piloting &&
                 signs.Where((_,i)=>i!=4).All(sign=>sign.transform.parent.gameObject.activeSelf!=piloting) &&
-                signs[4].transform.parent.gameObject.activeSelf==(!piloting && !p.AtFreeHelm),label);
+                signs[4].transform.parent.gameObject.activeSelf==(BoatPrefab.AnchorsEnabled && !piloting && !p.AtFreeHelm),label);
         }
         CheckPilotView(true,"only helm controls on departure");
         Call(rig,"LateUpdate");
@@ -157,7 +159,8 @@ public partial class HousingCheck
             (bool)Get(lesson,"siteMarker") && p.NeedsDiveSite && !boat.InDiveZone,
             "first pilot sees only the destination alongside the controls");
         Check(Get(rig,"helmHint") is string controls && controls.Contains("[W/S]") && controls.Contains("[A/D]") &&
-            controls.Contains("[E] Let go") && !controls.Contains("[R] Dock") && !controls.Contains("Hold E"),
+            controls.Contains("[E] Let go") && !controls.Contains("[R] Dock") && !controls.Contains("Hold E") &&
+            (BoatPrefab.AnchorsEnabled || !controls.Contains("[Space]") && !controls.Contains("anchor",StringComparison.OrdinalIgnoreCase)),
             "departing pilot sees movement and release keys without a dock prompt during cast-off");
         float castTime=0;
         for(int i=0;i<180 && boat.WinchDirection<0;i++)
@@ -201,11 +204,28 @@ public partial class HousingCheck
                 Call(rig,"LateUpdate");
                 Debug.Log("MOOR anchor "+Watch());
             }
-            FinishStroke();
-            p.LessonDone(FishingProfile.Lesson.Fish);
-            Check(boat.AnchorDown==1 && p.NeedsDiveSite && p.Unseen(FishingProfile.Lesson.Fish) &&
-                ((string)Get(rig,"helmHint")).Contains("Raise anchor"),"anchoring at the pier cannot skip the voyage");
-            FinishStroke();
+            if(BoatPrefab.AnchorsEnabled)
+            {
+                FinishStroke();
+                p.LessonDone(FishingProfile.Lesson.Fish);
+                Check(boat.AnchorDown==1 && p.NeedsDiveSite && p.Unseen(FishingProfile.Lesson.Fish) &&
+                    ((string)Get(rig,"helmHint")).Contains("Raise anchor"),"anchoring at the pier cannot skip the voyage");
+                FinishStroke();
+            }
+            else
+            {
+                Pilot(1,3);
+                Call(session,"UpdateWinch");
+                Check(boat.Driver==1 && boat.WinchDirection==0 && boat.AnchorDown==0 && !(bool)Get(crew,"poweredWinch"),
+                    "old helm command has no effect");
+                Pilot(1,2);
+                Call(session,"UpdateWinch");
+                Call(p,"TrackDive");
+                p.LessonDone(FishingProfile.Lesson.Fish);
+                Check(boat.AtRest && !boat.TransitGuard && p.NeedsDiveSite && p.Unseen(FishingProfile.Lesson.Fish),
+                    "stopping at the pier cannot skip the voyage");
+                Pilot(1,0);
+            }
             for(int f=0;f<2100 && !boat.InDiveZone;f++)
             {
                 float bearing=Vector3.SignedAngle(hull.rotation*Vector3.forward,
@@ -219,11 +239,35 @@ public partial class HousingCheck
             Call(rig,"LateUpdate");
             Debug.Log("MOOR approach "+Watch());
             Check(boat.FirstDiveSite==mark && boat.InDiveZone && p.NextLesson==FishingProfile.Lesson.Anchor &&
-                ((string)Get(rig,"helmHint")).Contains("[Space] Drop anchor here"),"sail to a stationary reachable first dive and cue the anchor");
-            Pilot(1,1,0);
-            FinishStroke();
-            Check(boat.InDiveZone && boat.FirstDiveMoored && p.NextLesson==FishingProfile.Lesson.Rope &&
-                ((string)Get(rig,"helmHint")).Contains("rope"),"first anchor settles in the zone before the rope lesson");
+                ((string)Get(rig,"helmHint")).Contains(BoatPrefab.AnchorsEnabled ? "[Space] Drop anchor here" : "[E] Let go"),
+                "sail to a stationary reachable first dive and cue the stop");
+            if(BoatPrefab.AnchorsEnabled)
+            {
+                Pilot(1,1,0);
+                FinishStroke();
+                Check(boat.InDiveZone && boat.FirstDiveMoored && p.NextLesson==FishingProfile.Lesson.Rope &&
+                    ((string)Get(rig,"helmHint")).Contains("rope"),"first anchor settles in the zone before the rope lesson");
+            }
+            else
+            {
+                // Commit the scripted passage poses before switching the pilot
+                // back to the character controller's ground queries.
+                Physics.Simulate(Time.fixedDeltaTime);
+                motor.HoldWheel();
+                Pilot(1,2);
+                for(int tick=0;tick<100 && !boat.AtRest;tick++)
+                {
+                    Call(controller,"FixedUpdate");
+                    Physics.Simulate(Time.fixedDeltaTime);
+                    // The now free-standing pilot needs the deck-motion tick
+                    // normally supplied by Update while the boat coasts.
+                    motor.StepNetworkInput(Vector2.zero,0,motor.transform.eulerAngles.y,0,false,Time.fixedDeltaTime);
+                    Call(session,"UpdateWinch");
+                }
+                Call(p,"TrackDive");
+                Check(boat.AtRest && boat.InDiveZone && boat.FirstDiveMoored && !boat.TransitGuard &&
+                    p.NextLesson==FishingProfile.Lesson.Rope,"release and coast into the rope lesson "+Watch());
+            }
             var earned=p.Guide;
             p.ReceiveGuide(0);
             p.ReceiveGuide(earned);
@@ -232,7 +276,9 @@ public partial class HousingCheck
             lesson.Tick(true,p,bag,motor.GetComponent<PlayerVitals>(),null,motor.View,rig.InteractKey,rig.JournalKey);
             Check((string)Get(lesson,"markerLabel")=="Rescue rope","release points directly to the rope");
             Pilot(1,0);
-            FinishStroke();
+            Check(boat.Driver==1 && motor.HelmBoat==boat,
+                $"retake helm after first stop, local={boat.transform.InverseTransformPoint(motor.transform.position)} onDeck={motor.OnDeck}");
+            if(BoatPrefab.AnchorsEnabled)FinishStroke();
             p.ReceiveGuide(previousGuide);
             controller.PlaceMoored(passage,startTurn);
             motor.RestoreMotion(boat.transform.TransformPoint(boat.HelmSeat),Vector3.zero,0,0,10,hull);
@@ -301,7 +347,7 @@ public partial class HousingCheck
                 Call(session,"UpdateWinch");
             }
             Check(motor.HelmInput && p.Focus==FishingProfile.Station.None && !boat.AutoDrop &&
-                boat.WinchDirection==0 && boat.AnchorDown==0 && boat.Underway,"held E cannot drop anchor");
+                boat.WinchDirection==0 && boat.AnchorDown==0 && (!BoatPrefab.AnchorsEnabled || boat.Underway),"held E cannot drop anchor");
             Press();
             Check(!motor.HelmInput && p.AtFreeHelm,"key-up restores interaction at the free helm");
             CheckPilotView(false,"HUD restored with no competing anchor over the seat");
@@ -323,28 +369,30 @@ public partial class HousingCheck
             motor.SetNetworkState(false,true,0);
             var look=Quaternion.LookRotation(p.StationPoint(FishingProfile.Station.Anchor)-motor.StationEye);
             motor.RestoreLook(Quaternion.Euler(0,look.eulerAngles.y,0),look.eulerAngles.x);
-            Check(p.Focus==FishingProfile.Station.Anchor,"walk to the bow to aim at the winch");
+            Check((p.Focus==FishingProfile.Station.Anchor)==BoatPrefab.AnchorsEnabled,"the bow only targets an active anchor");
             RefreshGuide();
             Check((string)Get(lesson,"markerLabel")=="Oars" && !((string)Get(lesson,"copy")).Contains("hold [E]"),
                 "no premature anchor instruction at the bow");
             p.ReceiveGuide(guide);
-            CheckPilotView(false,"anchor sign available at the winch");
+            CheckPilotView(false,"anchor sign follows the rig setting");
             Set(peer,"ZipUntil",Time.unscaledTime+.25f);
             Set(peer,"WinchUntil",Time.unscaledTime+.25f);
             Call(session,"UpdateWinch");
-            Check(boat.WinchDirection==1 && motor.DeckWork==1,"fresh winch press works after release");
+            Check(BoatPrefab.AnchorsEnabled ? boat.WinchDirection==1 && motor.DeckWork==1 :
+                boat.WinchDirection==0 && motor.DeckWork==0,"press at the winch after release");
             Set(peer,"ZipUntil",0f);
             Set(peer,"WinchUntil",0f);
             float partialDrop=boat.AnchorDown;
             Call(session,"UpdateWinch");
-            Check(partialDrop>0 && partialDrop<1 && boat.AnchorDown==partialDrop,
+            Check(BoatPrefab.AnchorsEnabled ? partialDrop>0 && partialDrop<1 && boat.AnchorDown==partialDrop : partialDrop==0,
                 "letting go pauses the hand winch");
             motor.RestoreMotion(atSeat,Vector3.zero,0,0,10,hull);
             motor.SetNetworkState(false,true,0);
             Pilot(1,0);
             Pilot(1,3);
             Call(session,"UpdateWinch");
-            Check(boat.AnchorDown>partialDrop && boat.WinchDirection==1 && (bool)Get(crew,"poweredWinch"),
+            Check(BoatPrefab.AnchorsEnabled ? boat.AnchorDown>partialDrop && boat.WinchDirection==1 && (bool)Get(crew,"poweredWinch") :
+                boat.AnchorDown==0 && boat.WinchDirection==0 && !(bool)Get(crew,"poweredWinch"),
                 "Space resumes a partial hand stroke without reversing it");
             Pilot(1,2);
             Set(crew,"poweredWinch",false);
@@ -352,22 +400,25 @@ public partial class HousingCheck
             boat.AnchorDown=0;
         }
         finally { InputSystem.RemoveDevice(keys); }
-        Pilot(1,0);
-        Pilot(1,3);
-        Check(boat.WinchDirection==1 && (bool)Get(crew,"poweredWinch") && !boat.AutoDrop,
-            "deliberate anchor command starts a drop");
-        Pilot(1,2);
-        Call(session,"UpdateWinch");
-        Check(!boat.AutoDrop && boat.AnchorDown>0,"a requested drop continues when the pilot steps away");
-        boat.AnchorDown=1;
-        Call(session,"UpdateWinch");
-        Pilot(1,0);
-        Pilot(1,3);
-        Check(boat.WinchDirection==-1 && !boat.AutoDrop && !(bool)Get(crew,"castingOff"),"normal anchor lift at sea");
-        Pilot(1,2);
-        Call(session,"UpdateWinch");
-        Check(boat.WinchDirection==-1 && !boat.AutoDrop && boat.AnchorDown<1,
-            "voluntary release does not reverse a powered lift");
+        if(BoatPrefab.AnchorsEnabled)
+        {
+            Pilot(1,0);
+            Pilot(1,3);
+            Check(boat.WinchDirection==1 && (bool)Get(crew,"poweredWinch") && !boat.AutoDrop,
+                "deliberate anchor command starts a drop");
+            Pilot(1,2);
+            Call(session,"UpdateWinch");
+            Check(!boat.AutoDrop && boat.AnchorDown>0,"a requested drop continues when the pilot steps away");
+            boat.AnchorDown=1;
+            Call(session,"UpdateWinch");
+            Pilot(1,0);
+            Pilot(1,3);
+            Check(boat.WinchDirection==-1 && !boat.AutoDrop && !(bool)Get(crew,"castingOff"),"normal anchor lift at sea");
+            Pilot(1,2);
+            Call(session,"UpdateWinch");
+            Check(boat.WinchDirection==-1 && !boat.AutoDrop && boat.AnchorDown<1,
+                "voluntary release does not reverse a powered lift");
+        }
         Pilot(1,0);
         Act(0,1);
         Check(!p.AtHarbor && boat.Driver==1,"deprecated return order cannot teleport the crew");
@@ -431,7 +482,11 @@ public partial class HousingCheck
         motor.RestoreMotion(boat.transform.TransformPoint(counter),Vector3.zero,0,0,10,hull);
         Check(p.SetAdminBalance(175000) && p.Near(FishingProfile.Station.Gear),"purchaser reaches the live boat shop");
         long priorBalance=p.Balance;
-        int price=boat.Cost(4,p.Cargo);
+        int upgrade=BoatPrefab.AnchorsEnabled?4:3;
+        int price=boat.Cost(upgrade,p.Cargo);
+        if(!BoatPrefab.AnchorsEnabled)
+            Check(!p.CargoAction("pump",4) && !p.CargoAction("pump",5) && boat.Cost(4)==0 && boat.Cost(5)==0 &&
+                priorBalance==p.Balance,"hidden anchor upgrades cannot be bought");
         bool bought=false;
         motor.SetMenuOpen(true);
         var stance=motor.RiderPoint;
@@ -444,7 +499,7 @@ public partial class HousingCheck
             if(frame==300)
             {
                 bool near=p.Near(FishingProfile.Station.Gear);
-                bought=p.CargoAction("pump",4);
+                bought=p.CargoAction("pump",upgrade);
                 Debug.Log($"MOOR purchase near={near} applied={bought} price={price} before={priorBalance} after={p.Balance} worldDistance={Vector3.Distance(p.transform.position,p.StationPoint(FishingProfile.Station.Gear)):F3}");
             }
             hull.position+=delta+Vector3.up*.08f*Mathf.Cos(frame*.27f);
@@ -457,7 +512,7 @@ public partial class HousingCheck
             rotationError=Mathf.Max(rotationError,Mathf.Abs(Mathf.DeltaAngle(angle,
                 Mathf.DeltaAngle(hull.rotation.eulerAngles.y,motor.transform.eulerAngles.y))));
         }
-        Check(bought && price>0 && p.Balance==priorBalance-price,"live anchor upgrade debited once during transit");
+        Check(bought && price>0 && p.Balance==priorBalance-price,"live deck upgrade debited once during transit");
         Check(drift<.01f && rotationError<.15f && motor.OnDeck && gm.OnDeck && maxSpeed>0 &&
             Mathf.Abs(maxSpeed-boat.SpeedAt(boat.Installed))<.02f && manifest==boat.Storage,
             $"shop purchase at speed with full turns and storm roll, relative drift {drift:F5} m yaw {rotationError:F4}°");
@@ -518,7 +573,9 @@ public partial class HousingCheck
         boat.AnchorDown=0; boat.WinchDirection=0; boat.Underway=true;
         Set(crew,"poweredWinch",false);
         Call(session,"RemovePeer",2);
-        Check(boat.Driver==0 && boat.AutoDrop && boat.WinchDirection==1 && boat.Storage==manifest,
+        Call(session,"UpdateWinch");
+        Check(boat.Driver==0 && boat.Storage==manifest && (BoatPrefab.AnchorsEnabled ? boat.AutoDrop && boat.WinchDirection==1 :
+            boat.AtRest && !boat.AutoDrop && boat.WinchDirection==0),
             "interrupted steering lets go and brakes on disconnect");
         int reconnect=2;
         for(int id=reconnect;id<=6;id++)
@@ -564,6 +621,16 @@ public partial class HousingCheck
             var look=Quaternion.LookRotation(owner.StationPoint(station)-actor.StationEye);
             actor.RestoreLook(Quaternion.Euler(0,look.eulerAngles.y,0),look.eulerAngles.x);
             string label=$"hull {boat.HullTier} sailor {(actor==motor?1:2)}";
+            if(!BoatPrefab.AnchorsEnabled)
+            {
+                Set(who,"WinchUntil",Time.unscaledTime+.45f);
+                Call(session,"UpdateWinch");
+                Check(actor.OnDeck && owner.Focus!=station && !owner.Near(station) && actor.DeckWork==0 &&
+                    boat.AtRest && !boat.TransitGuard && boat.AnchorDown==0 && boat.WinchDirection==0,
+                    "disabled station cannot catch a deckhand "+label);
+                Set(who,"WinchUntil",0f);
+                return;
+            }
             Check(owner.Focus==station && actor.OnDeck,"reach anchor "+label);
             float facing=hand.transform.eulerAngles.y;
             void TickPassenger(bool jump=false)=>hand.StepNetworkInput(Vector2.zero,0,facing,0,jump,1f/60);
@@ -629,6 +696,14 @@ public partial class HousingCheck
             Call(session,"SizePier",b,boat);
             Refresh();
             float end=Pier();
+            if(!BoatPrefab.AnchorsEnabled)
+            {
+                var portRig=boat.transform.Find("Port anchor");
+                Check(portRig && !portRig.gameObject.activeInHierarchy && !boat.Windlass &&
+                    !boat.GetComponentsInChildren<Collider>().Any(c=>c.enabled && c.name=="Port windlass") &&
+                    boat.transform.Find("Starboard rescue winch").gameObject.activeInHierarchy,
+                    "hidden port anchor, clear deck and working rescue rig "+tier);
+            }
             if(tier==3)
             {
                 foreach(string part in new[]{"WharfDeck","WharfPost","WharfRail","WorkGangway"})CheckTimber(part);
@@ -756,7 +831,7 @@ public partial class HousingCheck
             "walk-on departure preserves deck position and view");
 
         for(int i=0;i<180 && boat.WinchDirection<0;i++)Call(session,"UpdateWinch");
-        Check(boat.Driver==0 && boat.AnchorDown==0 && boat.Underway &&
+        Check(boat.Driver==0 && boat.AnchorDown==0 && boat.Underway==BoatPrefab.AnchorsEnabled &&
             controller.PassageMotion(hull.position,.1f,2)==Vector3.zero,
             "walk-on cast-off waits for a pilot without requiring a second anchor lift");
         motor.RestoreMotion(boat.transform.TransformPoint(boat.HelmSeat),Vector3.zero,0,0,10,hull);
@@ -925,9 +1000,25 @@ public partial class HousingCheck
                 Debug.Log(FormattableString.Invariant($"TIDAL {tier} hz={hz} dir={dir} peak={peak:F2} min={minimum:F3} change={change:F4} return={returning}"));
                 Check(returning && peak<ReturnCurrent.ChartExtent-50 && change<top*dt*3.5f &&
                     minimum>top*.045f,"smooth full power return "+tier+" "+dir);
-                boat.AnchorDown=1;
-                Check(motorBoat.PassageMotion(point,dt,0)==Vector3.zero,"anchor holds in current "+tier);
-                boat.AnchorDown=0;
+                if(BoatPrefab.AnchorsEnabled)
+                {
+                    boat.AnchorDown=1;
+                    Check(motorBoat.PassageMotion(point,dt,0)==Vector3.zero,"anchor holds in current "+tier);
+                    boat.AnchorDown=0;
+                }
+                else
+                {
+                    int pilot=boat.Driver;
+                    boat.Driver=0;
+                    var offshore=dir*((ReturnCurrent.Start+42)/ReturnCurrent.Radius(dir));
+                    for(int frame=0;frame<hz*2 && motorBoat.TransitSpeed>0;frame++)
+                        offshore+=motorBoat.PassageMotion(offshore,dt,frame*dt);
+                    boat.Underway=false;
+                    Check(motorBoat.TransitSpeed==0 && boat.AtRest && boat.AnchorDown==0 &&
+                        motorBoat.PassageMotion(offshore,dt,0)==Vector3.zero,"stopped hull holds in current "+tier);
+                    boat.Driver=pilot;
+                    boat.Underway=true;
+                }
             }
 
             // An actual powered bow into a rotated pier face, then glancing along it.

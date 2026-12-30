@@ -240,6 +240,12 @@ namespace BelowTheSurface.Player
         internal Vector3 PhysicsPoint => Riding
             ? groundPlatform.position + groundPlatform.rotation * RiderPoint
             : transform.position;
+        // RestoreMotion rebases the feet to the current physics pose. Preserve
+        // the same relative heading even on frames between movement commands.
+        internal Quaternion PhysicsFacing => Riding
+            ? Quaternion.AngleAxis(Mathf.DeltaAngle(previousPlatformRotation.eulerAngles.y,
+                groundPlatform.rotation.eulerAngles.y),Vector3.up) * transform.rotation
+            : transform.rotation;
         // Compare points from the same pose. Simulation may be several
         // fixed steps ahead of the rendered store after a purchase hitch.
         internal bool NearStation(Transform deck,Vector3 station,float reach)
@@ -745,7 +751,7 @@ namespace BelowTheSurface.Player
         internal Boats.BoatPrefab[] VisitableBoats;
         internal static bool AcceptsVisitors(Boats.BoatPrefab boat) =>
             boat && boat.isActiveAndEnabled && !boat.Uncrewed && !boat.Underway &&
-            boat.AnchorDown>=1 && boat.WinchDirection==0;
+            boat.AtRest && boat.WinchDirection==0;
 
         // Zero is home or open water. Visiting slots are one-based in all three pose streams.
         internal byte VisitSlot

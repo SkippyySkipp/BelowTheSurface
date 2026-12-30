@@ -163,7 +163,7 @@ namespace BelowTheSurface.Multiplayer
             var deck=ship.transform.position;
             float now=Time.unscaledTime;
             bool aboard=local.Profile.DeckDisplay;
-            bool moored=ship.AnchorDown>=1 && ship.WinchDirection>=0;
+            bool moored=ship.AtRest && ship.WinchDirection>=0;
             var touch=Touchscreen.current?.primaryTouch;
             var tap=touch?.position.ReadValue()??Vector2.zero;
             bool press=Keyboard.current?.vKey.wasPressedThisFrame==true ||
@@ -205,7 +205,7 @@ namespace BelowTheSurface.Multiplayer
                 string name=chapterIndex==0 ? "The first voyage" : scene.site;
                 radioTitle=signalCrew>1 ? $"{name}   /   {readyCrew} of {signalCrew} ready" : name;
                 radioStep=!aboard ? "Return to your boat  /  "+Bearing(eye,deck) :
-                    !moored ? "Drop anchor to watch together" :
+                    !moored ? "Stop the boat to watch together" :
                     Preparing ? "Loading scene   /   "+key+"  Cancel" :
                     signalCrew==1 ? key+"  Play scene" :
                     readySelf ? "Waiting for crew   /   "+key+"  Cancel ready" : key+"  Get ready to watch";
@@ -220,7 +220,7 @@ namespace BelowTheSurface.Multiplayer
                     ReceiveRadio("Squelch","Meridian calling  /  Incoming signal",3);
                 }
                 radioStep=!aboard ? "Return to the deck radio  /  "+Bearing(eye,deck) :
-                    !moored ? "Drop anchor to tune in" : key+"  Listen to Dad";
+                    !moored ? "Stop the boat to tune in" : key+"  Listen to Dad";
                 if(press && SafeDeck())SignalIntent(TuneRadio);
                 return;
             }
@@ -240,8 +240,8 @@ namespace BelowTheSurface.Multiplayer
             }
             if(aboard && (!moored || routeZ-deck.z>42))
             {
-                radioStep=!moored ? "Stay aboard until the anchor drops" :
-                    $"Raise anchor  /  Sail {routeZ-deck.z:0} m toward the signal";
+                radioStep=!moored ? "Stay aboard until the boat stops" :
+                    $"Sail {routeZ-deck.z:0} m toward the signal";
                 return;
             }
             if(aboard && press)ReceiveRadio("MER_radio_"+scene.id,"Dad  /  "+scene.transmission,9.6f);

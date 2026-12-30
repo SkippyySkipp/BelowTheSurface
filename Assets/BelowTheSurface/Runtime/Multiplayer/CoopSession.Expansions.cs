@@ -191,7 +191,7 @@ namespace BelowTheSurface.Multiplayer
                     var deck=keeper.Diver.Profile.Boat.transform;
                     if(!TrySounding(deck.position,deck.eulerAngles.y,out var point,out float yaw))
                     {
-                        Tell(lodge.id,"Walking Harbor   ·   Anchor above an open shelf, 8 to 56 m deep.",null);
+                        Tell(lodge.id,"Walking Harbor   ·   Stop above an open shelf, 8 to 56 m deep.",null);
                         return false;
                     }
                     lodge.marketPoint=point;lodge.marketYaw=yaw;
@@ -265,7 +265,7 @@ namespace BelowTheSurface.Multiplayer
             if(card.pack==null)return;
             bool present=card.offshoreMarket ? card.id==1 && card.dock==0 && !Race &&
                 !keeper.Diver.Health.IsDead && keeper.Diver.Profile.Boat &&
-                !keeper.Diver.Profile.Boat.Underway && keeper.Diver.Profile.Boat.AnchorDown>=.99f &&
+                !keeper.Diver.Profile.Boat.Underway && keeper.Diver.Profile.Boat.AtRest &&
                 SeaRange(keeper.Diver.Profile.Boat.transform.position,card.marketPoint)<47 :
                 AtHomePier(card,keeper.Diver.Body.position) && card.dock==card.id;
             if(present &&

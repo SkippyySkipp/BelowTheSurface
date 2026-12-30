@@ -64,12 +64,16 @@ namespace BelowTheSurface.Multiplayer
                 }
                 var home=HomePort(current);
                 bool near=InApproach(current,home);
-                string service=boat.WinchDirection>0 ? $"Lowering anchor · {boat.AnchorDown*100:0}%" :
+                string release=$"[{local.Interaction.InteractKey}] Let go";
+                string service=!BoatPrefab.AnchorsEnabled ? "" :
+                    boat.WinchDirection>0 ? $"Lowering anchor · {boat.AnchorDown*100:0}%" :
                     boat.WinchDirection<0 ? $"Raising anchor · {(1-boat.AnchorDown)*100:0}%" :
                     boat.AnchorDown>0 ? "[Space] Raise anchor" : "[Space] Drop anchor";
-                if(near && !current.castingOff)service+="    [R] Dock";
+                if(near && !current.castingOff)service+=(service.Length>0?"    ":"")+"[R] Dock";
                 if(local.Profile.NeedsDiveSite && !current.castingOff && boat.WinchDirection==0)
                 {
+                    if(!BoatPrefab.AnchorsEnabled && boat.InDiveZone && boat.AllAboard && !boat.Bell.Out)
+                        return $"At the buoy!    {release} to stop here";
                     var delta=boat.FirstDiveSite.Value-hull.position;
                     var bearing=Vector3.SignedAngle(Vector3.ProjectOnPlane(hull.rotation*Vector3.forward,Vector3.up),
                         Vector3.ProjectOnPlane(delta,Vector3.up),Vector3.up);
@@ -86,7 +90,7 @@ namespace BelowTheSurface.Multiplayer
                 else if(!boat.AllAboard)service="Waiting for crew";
                 else if(boat.AnchorDown==0 && ReturnCurrent.Radius(hull.position)>=ReturnCurrent.Warning)
                     service=ReturnCurrent.Radius(hull.position)>=ReturnCurrent.Start ?
-                        "Strong current · Steer back    [Space] Anchor" : "Red buoys · Current ahead    [Space] Anchor";
+                        "Strong current · Steer back" : "Red buoys · Current ahead";
                 else if(!near && !local.Profile.NeedsDiveSite && boat.WinchDirection==0 &&
                     OceanRenderer.Active is {HasFloor:true} sea)
                 {
@@ -94,17 +98,17 @@ namespace BelowTheSurface.Multiplayer
                     if(bank.Exists)
                     {
                         float shore=bank.ShoreDistance(hull.position);
-                        if(shore<22 && boat.AnchorDown==0)service="Shallow reef · Back out [S]    [Space] Anchor";
+                        if(shore<22 && boat.AnchorDown==0)service="Shallow reef · Back out [S]";
                         else if(shore<85 && DiscoveryCatalog.Current && DiscoveryCatalog.Current.density>0)
                         {
                             var offset=bank.wreck-hull.position;
                             float m=new Vector2(offset.x,offset.z).magnitude;
-                            if(m<60)service=$"Gold buoy · Wreck {bank.depth:0} m deep    "+service;
+                            if(m<60)service=$"Gold buoy · Wreck {bank.depth:0} m deep"+(service.Length>0?"    "+service:"");
                         }
                     }
                 }
                 string gap=Screen.safeArea.width<900?"\n":"    ";
-                return $"[W/S] Forward / back    [A/D] Turn{gap}{service}    [{local.Interaction.InteractKey}] Let go";
+                return $"[W/S] Forward / back    [A/D] Turn{gap}"+(service.Length>0?service+"    ":"")+release;
             }
             if(!AtWheel(local,boat))return null;
             if(OwnBerth.dock!=0 ? !AtPier(OwnBerth,local) : local.Motor.DeckFrame!=boat.transform)return null;
@@ -139,7 +143,7 @@ namespace BelowTheSurface.Multiplayer
                 SendHelm(HelmOrder.Dock);
                 return;
             }
-            if(reading && keys.spaceKey.wasPressedThisFrame)SendHelm(HelmOrder.Anchor);
+            if(BoatPrefab.AnchorsEnabled && reading && keys.spaceKey.wasPressedThisFrame)SendHelm(HelmOrder.Anchor);
             var course=reading?new Vector2(Axis(keys.dKey.isPressed,keys.aKey.isPressed),
                 Axis(keys.wKey.isPressed,keys.sKey.isPressed)):Vector2.zero;
             if(sentWheel==MyBerth && lastCourse==course && Time.unscaledTime<nextCourse)return;
@@ -182,6 +186,7 @@ namespace BelowTheSurface.Multiplayer
                     ReleaseWheel(crew,peer);
                     break;
                 case HelmOrder.Anchor:
+                    if(!BoatPrefab.AnchorsEnabled)break;
                     if(vessel.Bell.Out || !vessel.AllAboard || vessel.AutoDrop || crew.poweredWinch)break;
                     // A deckhand can let go halfway through a hand-cranked stroke.
                     // A deliberate Space press finishes it without reversing the drum.
@@ -216,6 +221,7 @@ namespace BelowTheSurface.Multiplayer
             vessel.Manual=true;
             vessel.RecordCourse=!Race;
             vessel.Driver=id;
+            if(!BoatPrefab.AnchorsEnabled)vessel.Underway=true;
             if(authority)authority.HandOver(peer.Seat/Seats,1);
             vessel.ClearCourse=SafeCourse;
             crew.lastHelmInput=Time.unscaledTime;
@@ -250,6 +256,7 @@ namespace BelowTheSurface.Multiplayer
         {
             ReleaseWheel(crew,peer);
             crew.castingOff=crew.poweredWinch=false;
+            if(!BoatPrefab.AnchorsEnabled)return;
             if(crew.boat.AnchorDown>=1)crew.boat.WinchDirection=0;
             if(crew.boat.AnchorDown<1)
             {

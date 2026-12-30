@@ -114,12 +114,12 @@ namespace BelowTheSurface.Ocean
             float reach=Mathf.Max(species.halfSpan,Mathf.Max(species.body.z*.5f+Mathf.Abs(species.center.z),species.body.x*.5f+Mathf.Abs(species.center.x)))+1.5f;
             Vector2 Excluded(Boats.BoatPrefab vessel)
             {
-                if (!vessel || !vessel.HasBell || (!vessel.Bell.Out && vessel.AnchorDown<=0)) return default;
+                if (!vessel || !vessel.HasBell || (!vessel.Bell.Out && !vessel.AtRest && vessel.AnchorDown<=0)) return default;
                 // A disc centred slightly towards the hatch encloses the whole
                 // shell, lock and fittings at maximum span on any pressure tier.
                 Vector3 pivot=vessel.Bell.Point(vessel,new Vector3(0,0,1.31f));
                 Vector3 p=Quaternion.Inverse(frame)*(pivot-origin);
-                float reserved=(reach+8.42f)*(vessel.Bell.Out ? 1 : Mathf.Clamp01(vessel.AnchorDown));
+                float reserved=(reach+8.42f)*(vessel.Bell.Out || vessel.AtRest ? 1 : Mathf.Clamp01(vessel.AnchorDown));
                 if (Mathf.Abs(p.z)>run+reserved) return default;
                 float u=Mathf.Clamp(p.z/run,-1,1);
                 float dx=p.x-bend*u*u;

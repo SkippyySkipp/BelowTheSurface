@@ -107,7 +107,8 @@ namespace BelowTheSurface.Boats
             if (safe<Deployed || shell.depth<Deployed) return;
             Depth=Target=Mathf.Min(shell.depth,safe);
             Lock=new CabinLock { outer=1,water=1 };
-            boat.AnchorDown=1;
+            if(BoatPrefab.AnchorsEnabled)boat.AnchorDown=1;
+            else boat.Underway=false;
             Blocked=true;
         }
 

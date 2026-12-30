@@ -17,7 +17,7 @@ namespace BelowTheSurface.Multiplayer
             if(d?.Profile==null || !d.Profile.Boat || !CanTakeSeat(d) || d.Motor.RaftSeat ||
                 d.Motor.VisitingDeck || d.Health.Critical)return false;
             var boat=d.Profile.Boat;
-            return d.Motor.DeckFrame==boat.transform && !boat.Underway && boat.AnchorDown>=.99f && !boat.Bell.Out;
+            return d.Motor.DeckFrame==boat.transform && !boat.Underway && boat.AtRest && !boat.Bell.Out;
         }
         bool MarketDesk(Berth card,Diver sailor,out Berth host)
         {

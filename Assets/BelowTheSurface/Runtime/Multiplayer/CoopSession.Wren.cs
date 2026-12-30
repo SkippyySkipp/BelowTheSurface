@@ -68,11 +68,11 @@ namespace BelowTheSurface.Multiplayer
             if(input.slot==1)
             {
                 if(capsule!=null || boatNow!=null || Time.time<nextLaunchAt ||
-                    primary.mooredAt!=0 || homeBoat.AnchorDown<.99f || homeBoat.Underway ||
+                    primary.mooredAt!=0 || !homeBoat.AtRest || homeBoat.Underway ||
                     d.Motor.DeckFrame!=homeBoat.transform || !CanTakeSeat(d) || d.Health.Critical ||
                     Linked(p.Harbor.card) || !peers.TryGetValue(input.specimen,out var distress) ||
                     !distress.Harbor.arrived || distress.Diver.Profile.Boat!=homeBoat || !NeedsWren(distress.Diver))
-                {Tell(id,"Wren   ·   Anchor and stand aboard. A swimmer must need help.",null);return;}
+                {Tell(id,"Wren   ·   Stop the boat and stand aboard. A swimmer must need help.",null);return;}
                 var slip=WrenDock(homeBoat);
                 float meters=SeaRange(slip,distress.Diver.Body.position);
                 if(meters>105 || meters<2 || !WrenClear(slip) || !WrenClear(slip+homeBoat.transform.forward*1.26f))

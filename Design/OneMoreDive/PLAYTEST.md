@@ -21,7 +21,7 @@ Use the same revision on both machines. Keep a backup of an older voyage before 
 
 - **Two-Reef Experiment** lets each visitor choose independently. During the first 4.8 seconds, aim to the left or right of the moving cuttlefish and press Interact to pick west or east. Late visitors can still watch. Compare your guesses with its choice.
 - **Brine railway** lets you reopen a closed grille. With both punches on your register, interact with the platform clock. An interruption should never require another payout.
-- **Pelican** opens from **M** aboard the anchored hull. Have one diver join after docking. Check the seat count, board, disconnect during a dive and compare both views after returning.
+- **Pelican** opens from **M** aboard the stopped boat. Have one diver join after docking. Check the seat count, board, disconnect during a dive and compare both views after returning.
 - **Ride the Breaker** stores a push. Brake with **B**, then release. The push should stay cancelled. For **The Impossible Tow**, bring a live tender alongside the stern and brake to help.
 - **Expansion crossings** are available from the title trials. Use **V** to switch between chart and 3D. Orbit with **Q/E**, zoom with **Shift** and centre with **R**. Compare [the lighthouse shoals](Review/KeepersShoals.png) with [the airship channel](Review/CopperRain.png). Switching views should leave the turn counter alone.
 
@@ -54,7 +54,7 @@ For the weight case, lift **one and two** and return **three**. Swim down the op
 ### A longer voyage
 
 - In **K → Shipwright → Voyages** choose a law. At a permit site investigate the ring by the south post. Use the instrument and observe the school. Look for three observations under each law. Restore normal water from Voyages.
-- With a law active, anchor over at least 18 m of open water and choose **Shipwright → Survey → Field cast**. Read the three depths, recover the raft and return to within 6 m of the buoy. Compare the predictions with the school’s bearing. Set the timing and send the capsule. Interact after 18 seconds. On a miss, approach the capsule and choose **Recast**. There are 27 crossings. A standard transect remains available.
+- With a law active, stop over at least 18 m of open water and choose **Shipwright → Survey → Field cast**. Read the three depths, recover the raft and return to within 6 m of the buoy. Compare the predictions with the school’s bearing. Set the timing and send the capsule. Interact after 18 seconds. On a miss, approach the capsule and choose **Recast**. There are 27 crossings. A standard transect remains available.
 - From a landed wreck, open **K → Uncharted Waters → Bottles**. Solve a course and keep it. Compare a lift with a school escort, then try **Kelp crossing** on the escort. Follow the ring and hover facing the school. A favorite keeps its original law through later changes.
 - In the sailing draft, choose the fitting between legs. Steer with **A / D**. Use **Shift** for the motor when available, **F** at the gate and **R** to retry. The rule cards change what counts as a clean crossing. Follow the on-screen prompt for rescue or return.
 - At Kestrel listen for the cable and exposed wind on both ladders. Compare the sheltered cabin, outside platform and water. This is environmental sound. The Story still uses captions where the actors’ takes are pending.
@@ -156,9 +156,9 @@ Quiet solo dives can bring two gentle taps on the visor. Story subtitles include
 
 ## Night watch
 
-Check the brass dial at the port winch. Compare its reading with the actual crew on deck. Watch the water below a moving boat. The upside-down lantern is a giveaway. Watch the reflection when the distant tower goes dark. Keep using your normal home route. These sights never offer a usable berth.
+Check that the port bow is clear and the rescue rope still works. Watch the water below a moving boat. The upside-down lantern is a giveaway. Watch the reflection when the distant tower goes dark. Keep using your normal home route. These sights never offer a usable berth.
 
-Dive with an empty hand. Check the seam on a breathing salvage float with **E**, or sound it with **Z** if equipped. Give it room to unfold. If a salt louse grips your sleeve, hold **E**. A buddy can reach the sleeve and help faster. For scraping at anchor, swim beside the starboard bow, face the shell and hold **E** to ease it off.
+Dive with an empty hand. Check the seam on a breathing salvage float with **E**, or sound it with **Z** if equipped. Give it room to unfold. If a salt louse grips your sleeve, hold **E**. A buddy can reach the sleeve and help faster. To scrape the hull while stopped, swim beside the starboard bow, face the shell and hold **E** to ease it off.
 
 With the return computer fitted and an ordinary surveyed part on the rack, aim down at open sand. Pick **K → Activities → Uncharted Waters → Set down**. Stay submerged nearby with more than 31% air. Keep everyone 4 m away for 30 seconds. Follow the mason to its nest and press **E** there. Its line reserves that same rack slot until retrieval, surfacing or the 96 second timeout. A perfect part cannot be offered. Special discoveries appear as field notes under Uncharted Waters.
 
@@ -200,20 +200,20 @@ With a Steam account connected, choose **Postcard from plate → Copy → Confir
 
 ## Emergency launch
 
-Anchor in open water, stand aboard and choose **M → Rescue** when a swimmer needs help within 105 m. Pilot the Wren with **WASD**. Slow below 1.3 m/s at pickup. The swimmer should surface, let go of lines and choose **Board** in the same panel within 2.5 m. Return to the illuminated cradle within 210 seconds. Choose **Retrieve** within 3.6 m while moving slowly. Only the helm can retrieve. The passenger takes over if the pilot disconnects. It takes twenty seconds to reset.
+Stop in open water, stand aboard and choose **M → Rescue** when a swimmer needs help within 105 m. Pilot the Wren with **WASD**. Slow below 1.3 m/s at pickup. The swimmer should surface, let go of lines and choose **Board** in the same panel within 2.5 m. Return to the illuminated cradle within 210 seconds. Choose **Retrieve** within 3.6 m while moving slowly. Only the helm can retrieve. The passenger takes over if the pilot disconnects. It takes twenty seconds to reset.
 
 ## Beyond the shelf
 
 After setting sail, open **K → Uncharted Waters → Offshore**. Select **Track**. Upgrade the suit first if the rail bed exceeds its rating. Aim and use the interaction key (default **E**) at each station. All prices use the money earned in this voyage.
 
-- **Stillwater Quay** has a low ramp on the south side. Keep the boat clear of the ramps and anchor. Start with Tess at the west counter. Clear the basket below the centre float, take a clean wick from Oren at the east counter and use the wheel under the tower. The job resets ten minutes after lighting it.
+- **Stillwater Quay** has a low ramp on the south side. Stop the boat clear of the ramps. Start with Tess at the west counter. Clear the basket below the centre float, take a clean wick from Oren at the east counter and use the wheel under the tower. The job resets ten minutes after lighting it.
 - **Foxglove** visits for eight out of every ten minutes. Stand at the east edge of Oren’s float facing the brass dial near the water. Light the beacon once before buying. Check free rack space. Confirm the displayed price. One pristine part per diver and two per visit across the crew. Oren sells regular stock independently.
 - **Kestrel** has two submerged pumps. Copy a plate from either one. Swim to the south edge, face a ladder and hold **W** into it. Move away to release. Inside the control room, match the three marked gauges to the copied order. A wrong choice only clears the sequence. The opening to the north is a short drop back into the water.
 - **Brine End** has a platform clock under a blue canopy. Read its hands and punch the numbered plates outside the carriages. Once the shared grille rises, swim north along the rails and use the handle on the left beside the pipes. Exit through the far end or come back through the carriages.
 
 ## Pelican survey launch
 
-Earn the Kestrel recorder and Brine End wage packet and own the Nautilus collector hull at the Shipwright. The diving bell works independently. Anchor in deep water and clear the starboard side. Stand aboard the main boat, then choose **M → Pelican → Launch**. Guests can board from deck when alongside or by swimming to the top hatch at a stop.
+Earn the Kestrel recorder and Brine End wage packet and own the Nautilus collector hull at the Shipwright. The diving bell works independently. Stop in deep water and clear the starboard side. Stand aboard the main boat, then choose **M → Pelican → Launch**. Guests can board from deck when alongside or by swimming to the top hatch at a stop.
 
 Use **W/S** for thrust, **A/D** for rudder, **Left Ctrl** to dive, and **Space** to rise. Release the keys to brake. The launch has a 48 m rating and a 340 m operating radius. Avoid full-speed contact. An exhausted battery or breached hull starts an emergency ascent and tow. **M** shows battery, depth, hull and crew. Stop to switch pilots, set a shared destination or use the observer’s 12 m depth sounder. A solo pilot can do all three jobs. Use **Exit** within suit depth, then wait for the lock. Choose **Retrieve** near the original starboard slip to put everyone back on deck. Recall an empty launch from the main ship.
 
@@ -243,7 +243,7 @@ At Stillwater, walk around the beacon and across the north bridge. **E** on the 
 
 ## After the credits
 
-Story crews can check **J → Clues** for a new entry. The skipper chooses whether to revisit a memory. Return to the anchored deck and use the normal **V** or D-pad up ready prompt. Each diver readies separately. The original ending, campaign and continuing voyage remain available. Revisit the same object to queue the memory again.
+Story crews can check **J → Clues** for a new entry. The skipper chooses whether to revisit a memory. Return to the stopped boat and use the normal **V** or D-pad up ready prompt. Each diver readies separately. The original ending, campaign and continuing voyage remain available. Revisit the same object to queue the memory again.
 
 ## Plover Sound
 
@@ -355,9 +355,9 @@ While diving with empty hands, press comma to open or fold the wing. Steer with 
 
 ## Rail fittings and sounding the current
 
-At home or at anchor choose K → Shipwright → Deck. Install the captain’s layout and select two positions to swap. Each hull remembers a favorite. The two smallest boats carry two fittings and keep two below. Face a fitting and press period to equip or stow the net, open the collection, tie a lure or open the survey winch.
+At home or while stopped choose K → Shipwright → Deck. Install the captain’s layout and select two positions to swap. Each hull remembers a favorite. The two smallest boats carry two fittings and keep two below. Face a fitting and press period to equip or stow the net, open the collection, tie a lure or open the survey winch.
 
-Go to K → Shipwright → Survey. Anchor over at least 18 m of clear water. From the port buoy follow the stated compass course and distance. Mark your guess from the surface and read the chart. The red cross is your fix. The blue ring is the submerged target. On the right, one, two and three dots refer to the 2, 8 and 14 m probes. Recover their readings after 18 seconds. Intercept the floating cargo, carry the instrument back to the buoy, choose a layer and retrieve the capsule when it surfaces. The direction shifts on each new survey.
+Go to K → Shipwright → Survey. Stop over at least 18 m of clear water. From the port buoy follow the stated compass course and distance. Mark your guess from the surface and read the chart. The red cross is your fix. The blue ring is the submerged target. On the right, one, two and three dots refer to the 2, 8 and 14 m probes. Recover their readings after 18 seconds. Intercept the floating cargo, carry the instrument back to the buoy, choose a layer and retrieve the capsule when it surfaces. The direction shifts on each new survey.
 
 ## Radio courses and bell crane
 
@@ -439,9 +439,9 @@ The Pelican needs room around both side planes and the guard around its screw. S
 
 From left to right the five needles show battery, signed speed, depth, vertical travel and hull condition. On the centre dial a small division is 2 m and the numbered divisions are 12 m apart. The right end of the scale is 48 m. A clear lock also needs enough room above the hatch and a suitable suit. Level off before cycling it. If the helm disconnects, navigation takes over first, then observation. A returning pilot must board again.
 
-## The Walking Harbor at anchor
+## Calling the Walking Harbor
 
-From the title choose **Expansions → The Walking Harbor → Try voyage**. For a shared trip open **M → Signal room → Expansions** at the lodge. For a visit on the ocean, anchor above a clear shelf between 8 and 56 m, raise the diving bell and stand on deck. The captain starts the trial from the same menu. Choose **Board** to take a station. A swimmer can watch the town from outside. Keep clear of the shoes. Raising the anchor ends the visit.
+From the title choose **Expansions → The Walking Harbor → Try voyage**. For a shared trip open **M → Signal room → Expansions** at the lodge. For a visit on the ocean, stop above a clear shelf between 8 and 56 m, raise the diving bell and stand on deck. The captain starts the trial from the same menu. Choose **Board** to take a station. A swimmer can watch the town from outside. Keep clear of the shoes. Raising the anchor ends the visit.
 
 Use **Walk deck** or **O** inside the view. Walk with **WASD**, look with the arrows or drag with the right mouse button. Turn toward the stalls to operate the awnings. Return to the bronze dial for ballast, span and step. In the overview the controls stay within reach. In the shared view click a station or use the number on the button. **Q** rotates the overview. **Leave voyage** closes your station. The captain can end the visit.
 

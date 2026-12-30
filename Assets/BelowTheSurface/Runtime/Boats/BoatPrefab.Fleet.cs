@@ -245,7 +245,7 @@ namespace BelowTheSurface.Boats
             Box("Stern",new(0,-.352f,-(stern+2.99f)*.5f),new(2*w-.31f,.824f,stern-2.99f));
             Box("Port switches",new(.245f-w,.58f,-1.516f),new(.264f,1.04f,.444f));
             Box("Steering post",new(PilotSide,.53f,1.23f),new(.34f,.96f,.31f));
-            Box("Port windlass",new(.155f-w,.534f,1.84f),new(.574f,.95f,.788f));
+            if (AnchorsEnabled) Box("Port windlass",new(.155f-w,.534f,1.84f),new(.574f,.95f,.788f));
             Box("Rescue reel",new(w-.155f,.52f,-1.705f),new(.551f,.92f,.78f));
             Box("Hose coupling",new(-.65f,.582f,-2.54f),new(.148f,1.058f,.152f));
             bool canopyOnly = HullTier is 3 or 4 or 8;

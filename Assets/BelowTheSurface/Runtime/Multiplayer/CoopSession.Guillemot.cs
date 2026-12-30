@@ -143,7 +143,7 @@ namespace BelowTheSurface.Multiplayer
             var at=d.Body.position;
             if(op==103)
             {
-                if(!d.Motor.OnDeck || d.Profile.Boat.AnchorDown<1 || n is <0 or >4)return false;
+                if(!d.Motor.OnDeck || !d.Profile.Boat.AtRest || n is <0 or >4)return false;
                 int cast=n>1?n-1:0;
                 if(cast!=0 && d.Profile.Harbor.offing?.ActiveLaw!=cast)return false;
                 var ship=d.Profile.Boat;

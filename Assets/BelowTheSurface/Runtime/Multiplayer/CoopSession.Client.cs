@@ -536,7 +536,7 @@ namespace BelowTheSurface.Multiplayer
         private static void ApplyVessel(Crew crew, VesselState state)
         {
             var boat = crew.boat;
-            boat.AnchorDown = state.anchorDown;
+            boat.AnchorDown = BoatPrefab.AnchorsEnabled ? state.anchorDown : 0;
             boat.Bell.Depth = Mathf.Max(Boats.DivingBell.Dock, state.bellDepth);
             boat.Bell.Direction = state.bellDirection;
             boat.Bell.Blocked = state.bellBlocked;
@@ -551,9 +551,9 @@ namespace BelowTheSurface.Multiplayer
             boat.Bell.Lock = state.bellLock;
             boat.Bell.Target = state.bellTarget;
             boat.Bell.Occupants = state.bellOccupants;
-            crew.anchorBottom = state.anchorBottom;
-            boat.WinchDirection = state.direction;
-            boat.AutoDrop=(state.winchFlags&1)!=0;
+            crew.anchorBottom = BoatPrefab.AnchorsEnabled ? state.anchorBottom : Vector3.zero;
+            boat.WinchDirection = BoatPrefab.AnchorsEnabled ? state.direction : 0;
+            boat.AutoDrop=BoatPrefab.AnchorsEnabled && (state.winchFlags&1)!=0;
             boat.Underway=(state.winchFlags&8)!=0;
             boat.AllAboard=(state.winchFlags&16)!=0;
             boat.Uncrewed=(state.winchFlags&32)!=0;
@@ -563,7 +563,8 @@ namespace BelowTheSurface.Multiplayer
             boat.Throttle=state.throttle/127f;
             boat.Rudder=state.rudder/127f;
             boat.Stroke=state.stroke/255f;
-            boat.WinchLock=(state.winchFlags&2)!=0?BoatPrefab.SuitLock:(state.winchFlags&4)!=0?BoatPrefab.CrewLock:null;
+            boat.WinchLock=!BoatPrefab.AnchorsEnabled ? null :
+                (state.winchFlags&2)!=0?BoatPrefab.SuitLock:(state.winchFlags&4)!=0?BoatPrefab.CrewLock:null;
             crew.target = state.manualTarget;
         }
 
@@ -667,7 +668,7 @@ namespace BelowTheSurface.Multiplayer
                         local.Motor.RestoreLook(Quaternion.Euler(0, pose.yaw, 0), pose.pitch);
                         nextInput = Time.unscaledTime;
                     }
-                    Quaternion facing = placed ? local.Body.rotation : Quaternion.Euler(0, pose.yaw, 0);
+                    Quaternion facing = local.Motor.PhysicsFacing;
                     float look = placed ? local.Motor.Pitch : pose.pitch;
                     bool warped = !placed || pose.boardingRevision != boardingRevision;
                     boardingRevision = pose.boardingRevision;

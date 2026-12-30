@@ -154,8 +154,8 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(c!=null || input.revision!=pressureNumber || !Certified(diver.Profile.Harbor) ||
                     Time.time<recharge || !onDeck || Linked(peer.Harbor.card) || rescueBoat!=null || diver.Health.Critical ||
-                    primary.mooredAt!=0 || hull.Underway || hull.AnchorDown<.99f)
-                {Tell(id,"Pelican   ·   Check certification, deck, anchor and launch cradle.",null);return;}
+                    primary.mooredAt!=0 || hull.Underway || !hull.AtRest)
+                {Tell(id,"Pelican   ·   Check certification, deck, boat speed and launch cradle.",null);return;}
                 Vector3 dock=BerthPoint(hull);
                 if(!SubClear(dock,hull.transform.eulerAngles.y) || !LidClear(dock,Quaternion.Euler(0,hull.transform.eulerAngles.y,0)))
                 {Tell(id,"Pelican   ·   Clear the starboard quarter. Look for deeper water.",null);return;}
@@ -337,7 +337,7 @@ namespace BelowTheSurface.Multiplayer
             float quiet=Time.unscaledTime-c.heard;
             if(c.pilot==0 || quiet>.66f || c.hatch>0 || c.cycling!=0)c.turn=c.drive=c.planes=0;
             var home=BerthPoint(boat);
-            if(c.Fault || boat.Underway || boat.AnchorDown<.99f || c.pilot>0 && quiet>21 ||
+            if(c.Fault || boat.Underway || !boat.AtRest || c.pilot>0 && quiet>21 ||
                 SeaRange(home,c.center)>360)c.tow=true;
             if(c.tow)
             {

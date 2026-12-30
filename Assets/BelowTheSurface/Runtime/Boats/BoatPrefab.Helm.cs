@@ -149,7 +149,7 @@ namespace BelowTheSurface.Boats
             }
             helmRig=new GameObject("Helm").transform;
             helmRig.SetParent(transform,false);
-            SeatWindlass(false);
+            if(AnchorsEnabled)SeatWindlass(false);
             SeatWindlass(true);
             if(HasWorkDeck)
             {

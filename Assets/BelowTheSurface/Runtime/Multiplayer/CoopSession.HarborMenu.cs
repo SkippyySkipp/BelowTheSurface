@@ -822,11 +822,11 @@ namespace BelowTheSurface.Multiplayer
                     {
                         Filter("Expansions",8);
                         if(!MarketDesk(b,local,out var port))
-                        {Guide("Use the lodge or anchor above a level shelf. Stand aboard with the bell raised.");break;}
+                        {Guide("Use the lodge or stop above a level shelf. Stand aboard with the bell raised.");break;}
                         bool atSea=b.dock==0;
                         int serial=port.packSerial;
                         bool owner=b.id==port.id;
-                        Guide(atSea?"The captain can call a market to a clear shelf. Raising anchor ends the visit.":
+                        Guide(atSea?"The captain can call a market to a clear shelf. Sailing ends the visit.":
                             "No purchases here. The keeper opens a trial and up to five guests can join.");
                         if(port.offshoreMarket==atSea && port.pack is {Sane:true} play)Line(play.Place,play.Guide(),"Board",BoardPack,
                             takeBack:owner?()=>Order(121,-1,play.game,serial):null,alternate:"End");
@@ -844,7 +844,7 @@ namespace BelowTheSurface.Multiplayer
                     if(listingGroup==7)
                     {
                         Line("Signal Room","Set up a game at the lodge table. Friends can take a seat or watch the round.");
-                        Line("Shared expedition deck",atHome?"Try the ten expansion crossings together.":"Anchor to call the Walking Harbor.","Expansions",()=>{listingGroup=8;FirstListing();});
+                        Line("Shared expedition deck",atHome?"Try the ten expansion crossings together.":"Stop the boat to call the Walking Harbor.","Expansions",()=>{listingGroup=8;FirstListing();});
                         if(!atHome || !berths.TryGetValue(b.dock,out var host))
                         {Guide("Return to a lodge to gather around the table.");break;}
                         var game=host.theatre;
@@ -875,7 +875,7 @@ namespace BelowTheSurface.Multiplayer
                         var craft=capsule;
                         if(craft==null)
                         {
-                            Guide("Anchor in open water, clear the starboard side and launch from deck. Your main boat stays put.");
+                            Guide("Stop in open water, clear the starboard side and launch from deck. Your main boat stays put.");
                             Line("Pelican Submarine   ·   3 seats","Dive to 48 m. WASD to steer, Ctrl to dive, Space to rise.",
                                 "Launch",()=>PressureInput(1),enabled:Certified(h) && OnOwnBoat && !local.Motor.RaftSeat);
                             Line("Shipwright",h.Owns(10)?"Nautilus hull owned.":"Buy the Nautilus collector hull at the shipwright.");
@@ -886,7 +886,7 @@ namespace BelowTheSurface.Multiplayer
                         int chair=craft.Seat(b.id);
                         bool steady=craft.Stopped && craft.cycling==0 && !craft.Fault && !craft.tow;
                         bool moored=Alongside(craft,local.Profile.Boat);
-                        Guide("Stop to board, scan, set a fix or use the airlock. M closes this panel. Retrieve near the anchored ship.");
+                        Guide("Stop to board, scan, set a fix or use the airlock. M closes this panel. Retrieve near the stopped ship.");
                         string stats=$"{craft.yaw:000}°   ·   {craft.depth:0.0} / 48 m   ·   {craft.battery:0}% cell   ·   {craft.integrity:0}% hull   ·   {craft.Count}/3 aboard";
                         if(chair<0)
                         {
@@ -894,7 +894,7 @@ namespace BelowTheSurface.Multiplayer
                             if(craft.Count==0)
                             {
                                 Line("Helm","Swim to the upper hatch.","Take helm",()=>PressureInput(3),enabled:steady);
-                                Line("Empty launch","Retrieve from aboard the anchored boat.","Recall",()=>PressureInput(5),enabled:OnOwnBoat);
+                                Line("Empty launch","Retrieve from aboard the stopped boat.","Recall",()=>PressureInput(5),enabled:OnOwnBoat);
                             }
                             else
                             {
@@ -935,7 +935,7 @@ namespace BelowTheSurface.Multiplayer
                             break;
                         }
                         Guide("Emergency use only. One Wren per boat. A single recovery, then a 20 second reset.");
-                        Line("Rescue boat   /   Wren","Anchor in open water. A swimmer with low oxygen or critical health can board.");
+                        Line("Rescue boat   /   Wren","Stop in open water. A swimmer with low oxygen or critical health can board.");
                         foreach(var mate in berths.Values.OrderBy(x=>x.seat))
                         {
                             if(mate.id==b.id)continue;
@@ -1833,7 +1833,7 @@ namespace BelowTheSurface.Multiplayer
                         if(book.ActiveLaw>0)
                         {
                             Line("At any permit site","Find the ring beside the south post. "+book.GearHint+". "+book.StudyHint+".");
-                            Line("Survey winch","Anchor over 18 m of clear water. Choose Field cast and steer a capsule to a school.");
+                            Line("Survey winch","Stop over 18 m of clear water. Choose Field cast and steer a capsule to a school.");
                             Line("At sea","Line up with all three fish and press F at each gate. Each of the six skiff routes counts once per law.");
                         }
                         LongVoyageLines(b,atHome,(title,note,label,run,enabled)=>Line(title,note,label,run,enabled:enabled));
@@ -1909,9 +1909,9 @@ namespace BelowTheSurface.Multiplayer
                         var log=h.Rails;
                         var fit=log.Read(hull);
                         bool valid=DeckFit.Valid(fit?.layout??0);
-                        bool change=b.seat==0 && canManage && (atHome || ship.AnchorDown>=1);
+                        bool change=b.seat==0 && canManage && (atHome || ship.AtRest);
                         Guide(b.seat!=0?"The captain sets the rail layout. Face a station and press period to use it.":
-                            !change?"Anchor or return home to refit.":!valid?"Fit four stations. Small hulls stow two below.":
+                            !change?"Stop or return home to refit.":!valid?"Fit four stations. Small hulls stow two below.":
                             "Pick two positions to swap. On deck, face a station and press period.");
                         void Alter(int op,int arg=0){selectedPad=-1;Order(op,arg,hull,log.revision);}
                         if(!valid)Line("Clip-on stations","Net, specimens, tackle and survey.","Install",()=>Alter(98),enabled:change);
@@ -1941,15 +1941,15 @@ namespace BelowTheSurface.Multiplayer
                         bool live=s.testing && Wreck!=null && Wreck.seed==s.seed;
                         long ms=FulmarLine.Clock;
                         void Sound(int op,int layer=0)=>Order(op,layer,0,entry.revision);
-                        bool ready=field && local.Motor.OnDeck && local.Profile.Boat && local.Profile.Boat.AnchorDown>=1;
+                        bool ready=field && local.Motor.OnDeck && local.Profile.Boat && local.Profile.Boat.AtRest;
                         bool sending=live && s.Rule!=0 && s.intercepted && s.inTransit==0;
                         Guide(sending?"Release within 6 m of the buoy. Compare each landing to the school. A miss can be recast.":
-                            !live?"Anchor with the port side clear. Sight an island from the buoy and swim the measured line.":
-                            !s.revealed?"From buoy   ·   "+s.Instructions():s.shoal?"Red marks your fix, blue the post. Return to the anchored deck for a new bearing.":
+                            !live?"Stop with the port side clear. Sight an island from the buoy and swim the measured line.":
+                            !s.revealed?"From buoy   ·   "+s.Instructions():s.shoal?"Red marks your fix, blue the post. Return to the boat for a new bearing.":
                             "North is 000°. Probe depths are 2, 8 and 14 m. The red line traces the middle current.");
                         if(!live || s.shoal && s.revealed)
                         {
-                            Line("Dead reckoning","Anchor in 3.5 m or deeper. One near-surface fix.","Shore fix",()=>Sound(103,1),enabled:ready);
+                            Line("Dead reckoning","Stop in 3.5 m or deeper. One near-surface fix.","Shore fix",()=>Sound(103,1),enabled:ready);
                             Line("New transect","18 m or deeper. Includes the fix and three probes.","Deploy",()=>Sound(103),enabled:ready);
                             int cast=h.offing?.ActiveLaw??0;
                             if(cast>0)Line("Field cast   ·   "+SidePass.Laws[cast-1],

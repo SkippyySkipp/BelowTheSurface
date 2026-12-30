@@ -87,8 +87,8 @@ namespace BelowTheSurface.Multiplayer
             if (!CanBoardFromInvitation(participant, origin, destination) ||
                 !CanBoardFromInvitation(captain, destination, destination))
             {
-                BoatNotice(id, "Both players must swim up and stay close. Anchor both boats. Then ask for a new invite.");
-                BoatNotice(pending.sender, "Bring the boats close and drop both anchors first.");
+                BoatNotice(id, "Both players must swim up and stay close. Stop both boats. Then ask for a new invite.");
+                BoatNotice(pending.sender, "Bring the boats close and stop them first.");
                 return;
             }
 
@@ -97,7 +97,7 @@ namespace BelowTheSurface.Multiplayer
             participant.Diver.Motor.RestoreMotion(participant.Diver.Body.position,Vector3.zero,0,0,1,destination.hull);
             participant.OwnerDistance = 3;
             participant.LastMoveAt = Time.unscaledTime;
-            BoatNotice(id, $"Aboard Boat {pending.crew + 1}. Visiting until the anchor lifts.");
+            BoatNotice(id, $"Aboard Boat {pending.crew + 1}. Visiting until the boat moves.");
             BoatNotice(pending.sender, $"{participant.Diver.Nickname} is aboard your boat.");
         }
 
@@ -109,7 +109,7 @@ namespace BelowTheSurface.Multiplayer
             return !diver.Health.IsDead && !motor.Carrying && !motor.Carried && !motor.Climbing &&
                 !motor.Hooked && !motor.Pulling && !motor.Struggling && !diver.Profile.InCabin &&
                 !diver.Vitals.HeadUnderwater &&
-                origin.boat.AnchorDown >= 1 && destination.boat.AnchorDown >= 1 &&
+                origin.boat.AtRest && destination.boat.AtRest &&
                 origin.boat.WinchDirection == 0 && destination.boat.WinchDirection == 0 &&
                 !origin.boat.Underway && !destination.boat.Underway &&
                 (destination.hull.position - origin.hull.position).sqrMagnitude <= BoatInviteRange * BoatInviteRange &&
@@ -158,7 +158,7 @@ namespace BelowTheSurface.Multiplayer
             if (!Race) return;
             subPage = boatInvitationPage = true;
             actions.Clear();
-            sessionInfo.text = "Invite players aboard • Both boats anchored, within 50 m";
+            sessionInfo.text = "Invite players aboard • Both boats stopped, within 50 m";
             if (HasBoatInvitation)
             {
                 var notice = new Label(receivedBoatMessage) { enableRichText = false };

@@ -43,8 +43,8 @@
 13|80|Salt lice|Check your sleeve after a bite. Hold {use} to free it or have a buddy reach the sleeve to help.
 15|30|A sudden hush|On a quiet dive, listen for the sea to fall silent. Watch your air and notice which sounds return first.
 16|30|False lighthouse|At night compare the far tower with its reflection when the lamp goes dark. Keep your original bearing.
-49|80|An extra diver|Check the brass dial at the port winch. Compare its reading with the divers actually aboard.
-50|30|Scraping at anchor|Swim around the starboard bow with a free hand. Face the shell and hold {use} to ease it off.
+49|80|An extra diver|Check the brass dial on the port rail. Compare its reading with the divers actually aboard.
+50|30|Scraping at rest|Swim around the starboard bow with a free hand. Face the shell and hold {use} to ease it off.
 51|30|Breathing cave|At Morrow Cut, inspect the cuff, eyes and lens with {use}. Wait for the ribs to relax before taking the camera.
 52|30|At the edge of vision|Trust the gauges if your visor flickers. Turn back early. Reduced effects suppresses the flicker.
 53|30|A second boat|Study the lights on the familiar hull offshore. Look for a lantern hanging the wrong way up.
@@ -63,7 +63,7 @@
 58|80|Two-person haul|At Gannet, use {use} on the far handle of a carried ram. Keep beside your partner as you swim to an exit.
 59|81|Crew duties|Choose a duty before leaving. Compare its perk with your field specialty, which pauses while on duty.
 60|80|A safe return|Stay with a diver through the rescue. Check the log once the swimmer is safely back.
-64|85|Launch the Wren|Anchor with a swimmer nearby. Launch from deck, slow for pickup and have them choose Board at the surface.
+64|85|Launch the Wren|Stop with a swimmer nearby. Launch from deck, slow for pickup and have them choose Board at the surface.
 22|84|Crew portrait|Frame the crew, take a photograph and inspect the print. Pick one of four plates for your desk.
 24|81|A fishing streak|Land three wild catches with two crew and two species. Keep each gap under 21 seconds.
 63|83|Vote on a route|Plot the shelf. Propose a route ashore or aboard, vote within 30 seconds and pin your own bearing.
@@ -72,7 +72,7 @@
 66|31|Foxglove|Light the beacon first. Face the brass dial on the east edge of Oren’s float. Leave an empty rack slot.
 67|31|Kestrel rig|Copy a plate from a submerged pump. Swim into the south ladder and set the gauges in the control room.
 68|31|The Brine End train|Read the clock beneath the blue canopy. Punch the plates on the carriages and follow the rails north.
-69|86|Pilot the Pelican|Earn the rig recorder and rail packet, then acquire Nautilus. Anchor deep and leave the starboard slip clear.
+69|86|Pilot the Pelican|Earn the rig recorder and rail packet, then acquire Nautilus. Stop in deep water and leave the starboard slip clear.
 70|31|Halcyon mail flight|Start with the bag on the terminal counter. Match the tag to the missing seats inside the plane.
 71|31|The tide court|Visit Oriel and copy the large tablets with {use}. Read the gate requirements before tackling the small seals.
 72|31|Down into Chime|Check your depth limit before visiting the pit. The six shelves offer air, but pressure still matters.
@@ -84,7 +84,7 @@
 76|33|Cover the stake|At the HQ globe, inspect the part and coverage on a Red line ticket before you accept the terms.
 78|33|Red line|Start at the globe with a spare part. Allow twelve minutes for the circuit. Time keeps running offline.
 77|33|Starling meter|Finish a full Red line run. Bring sun glass and a detector to the east shelf, then try your new reader.
-80|33|The ocean’s secret|After the Story finale, look in J under Clues. Revisit a memory, anchor and have each diver ready on deck.
+80|33|The ocean’s secret|After the Story finale, look in J under Clues. Revisit a memory, stop the boat and have each diver ready on deck.
 #Charts & bearings|88,81,169|PavilionView
 81|36|The other half|Finish a survey at the northwest wall of Stillwater HQ. Read the margin again after the Story finale.
 88|36|Sound the gap|Plot two known sites at the wall. Approach each of five striped flags on the surface and use {use} on its mast.
@@ -131,9 +131,9 @@
 120|93|Rehearse a release|At home choose Rehearse. Change cover and try a decoy. Watch a hunt before choosing a habitat.
 #Boats & piloting|122,123,129|PavilionView
 121|25|Glide a current|Dive with empty hands. Comma opens the wing. Bank with A or D and flare with S in rising water.
-122|25|Fit the rails|At home or at anchor, install a deck layout. Swap two stations. Face one and press period to use it.
-123|26|Dead reckoning|Anchor over 3.5 metres of water. Select Shore fix, follow the compass course and mark your guess near the surface.
-129|26|River in the sea|Anchor in 18 metres and deploy a transect. Read three depths, recover the raft and aim the capsule upstream.
+122|25|Fit the rails|At home or while stopped, install a deck layout. Swap two stations. Face one and press period to use it.
+123|26|Dead reckoning|Stop over 3.5 metres of water. Select Shore fix, follow the compass course and mark your guess near the surface.
+129|26|River in the sea|Stop in 18 metres and deploy a transect. Read three depths, recover the raft and aim the capsule upstream.
 124|27|Ride the breaker|At your lodge, pilot the radio launch across three foam crests at an angle. Compare your wake after a clear run.
 125|27|An awkward tow|Tow the conservatory between rock stacks. Use Q or R to shift the tow eye and E to deploy the drogue.
 126|27|Pocket pilot|Moor Nautilus and pick three tunnel turns. Adjust depth with Ctrl and Space. Count the orange signals.

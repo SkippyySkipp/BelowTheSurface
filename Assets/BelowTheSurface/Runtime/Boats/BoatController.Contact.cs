@@ -119,7 +119,7 @@ namespace BelowTheSurface.Boats
         Vector3 Sail(Vector3 from,Vector3 velocity,float dt)
         {
             bool free=expedition.Underway && !expedition.Uncrewed && expedition.AllAboard &&
-                !expedition.Bell.Out && expedition.WinchDirection>=0 && expedition.AnchorDown<1;
+                !expedition.Bell.Out && expedition.WinchDirection>=0 && !expedition.AtRest;
             if(!free)ResetContact();
             else
             {

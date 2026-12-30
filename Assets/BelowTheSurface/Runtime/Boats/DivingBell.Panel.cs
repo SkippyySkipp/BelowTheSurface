@@ -27,7 +27,7 @@ namespace BelowTheSurface.Boats
         {
             if (Wreck) return Pumping ? "Pumping" : boat.Condition.Job;
             if (Repairer!=0) return "Servicing";
-            if (boat.AnchorDown < 1) return "Drop anchor first";
+            if (!boat.AtRest) return BoatPrefab.AnchorsEnabled ? "Drop anchor first" : "Let go of the helm first";
             if (Lock.pump != 0) return Lock.pump > 0 ? "Flooding" : "Draining";
             if (Lock.Busy) return "Airlock occupied";
             if (Occupants > 0) return "Divers inside";
@@ -256,7 +256,7 @@ namespace BelowTheSurface.Boats
             lockLabel.text=Lock.Busy ? "Lock busy" : "Lock free";
             moveLabel.text=Direction!=0 ? "STOP" : SetPoint>Depth ? "LOWER" : "RAISE";
             statusLabel.text=Status(boat);
-            bool wait=boat.AnchorDown<1 || Lock.Busy || Occupants>0 || shallow || Repairer!=0;
+            bool wait=!boat.AtRest || Lock.Busy || Occupants>0 || shallow || Repairer!=0;
             Color signal=Wreck || Blocked ? new Color32(255,123,98,255) :
                 wait ? new Color32(255,202,93,255) : new Color32(109,246,201,255);
             statusLabel.color=signal;

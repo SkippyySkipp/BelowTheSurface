@@ -68,7 +68,7 @@ namespace BelowTheSurface.Multiplayer
         bool RouteOpen => steam.Hosting ? !campaign || !campaign.Next(previousMission,out _) : guestUnlocked;
 
         static bool OnSafeDeck(Diver d) => d.Profile.OnDeck && !d.Health.IsDead &&
-            !d.Vitals.HeadUnderwater && d.Profile.Boat && d.Profile.Boat.AnchorDown>=1 &&
+            !d.Vitals.HeadUnderwater && d.Profile.Boat && d.Profile.Boat.AtRest &&
             d.Profile.Boat.WinchDirection>=0 && !d.Motor.InGuardianAttack;
 
         void SignalIntent(int action)
@@ -164,7 +164,7 @@ namespace BelowTheSurface.Multiplayer
             var boat=local.Profile.Boat;
             if(!boat)return;
             var deck=boat.PassagePoint??boat.transform.position;
-            if(plotted==chapterIndex && (boat.AnchorDown<1 || deck.z<=routeZ+24))return;
+            if(plotted==chapterIndex && (!boat.AtRest || deck.z<=routeZ+24))return;
             ResetSite();
             var origin=LocateSignal(chapterIndex,scene,deck,local.Profile.DepthLimit);
             routeZ=Mathf.Max(deck.z,origin.z);

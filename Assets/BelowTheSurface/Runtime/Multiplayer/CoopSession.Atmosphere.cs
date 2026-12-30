@@ -107,7 +107,7 @@ namespace BelowTheSurface.Multiplayer
                     return;
                 }
             }
-            if(local.Motor.OnDeck && stage>=1 && !answered && now>nextKnock && p.Boat.AnchorDown>=1)
+            if(local.Motor.OnDeck && stage>=1 && !answered && now>nextKnock && p.Boat.AtRest)
             {
                 DiveAudio.Play("KeelKnock",.62f,p.Boat.transform.position-Vector3.up);
                 answered=true;

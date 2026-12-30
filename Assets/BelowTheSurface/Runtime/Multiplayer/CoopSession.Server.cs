@@ -190,7 +190,7 @@ namespace BelowTheSurface.Multiplayer
         private bool BowInput => !local.Motor.HelmInput && Application.isFocused && !panel && !local.Motor.MenuOpen && !local.Inventory.IsOpen && !local.Health.IsDead;
         private bool Interacting => BowInput && UnityEngine.InputSystem.Keyboard.current?.eKey.isPressed == true;
         private bool RescueKey => rescueTarget != 0 && Interacting && local.Profile.Focus == Station.Rope;
-        private bool WinchKey => Interacting && local.Profile.Focus == Station.Anchor;
+        private bool WinchKey => Boats.BoatPrefab.AnchorsEnabled && Interacting && local.Profile.Focus == Station.Anchor;
         private bool HookKey => BowInput &&
             UnityEngine.InputSystem.Keyboard.current?.tKey.wasPressedThisFrame == true && local.Profile.Focus == Station.Rope;
 
@@ -210,13 +210,29 @@ namespace BelowTheSurface.Multiplayer
             foreach(var sailor in crewPeers.Values)
             {
                 var diver=sailor.Diver;
+                if(!Boats.BoatPrefab.AnchorsEnabled)
+                {
+                    diver.Motor.DeckWork=0;
+                    if(diver.Health.IsDead)diver.Motor.Hooked=false;
+                }
                 if(diver.Profile.AtHarbor)continue;
                 boat.Uncrewed=false;
                 boat.AllAboard &= diver.Motor.DeckFrame==boat.transform && !diver.Health.IsDead;
                 shelf=Mathf.Min(shelf,Inventory.FishingProfile.PassageFor(diver.Profile.Suit.tier));
             }
-            var sea=Ocean.OceanRenderer.Active;
             boat.AllAboard &= !boat.Uncrewed;
+            if(!Boats.BoatPrefab.AnchorsEnabled)
+            {
+                // Keep the deck guard through the natural braking distance.
+                // Underway already travels in the hull snapshot for every peer.
+                bool moving=boat.Manual && !boat.Uncrewed && !boat.Bell.Out &&
+                    (boat.Driver!=0 || Mathf.Abs(current.controller.TransitSpeed)>.01f);
+                if(boat.Underway && !moving)boat.CheckpointRoute(hull.position.z);
+                boat.Underway=moving;
+                boat.FirstDiveMoored=boat.Manual && boat.Driver==0 && boat.AtRest && boat.InDiveZone;
+                return;
+            }
+            var sea=Ocean.OceanRenderer.Active;
             bool guided=sea && sea.HasFloor && !boat.Uncrewed;
             float distance=guided ? Ocean.Seafloor.ShelfCenter(sea.FloorSeed,shelf,hull.position.x)-hull.position.z : float.PositiveInfinity;
             // Only the unattended diving passage chooses a stop for the crew.
@@ -296,7 +312,7 @@ namespace BelowTheSurface.Multiplayer
                 hint = rescueTarget == 0 ? clip : $"[Hold E] Pull {SelectedName()}" +
                     (candidates.Count > 1 ? "\n[Q] Next Diver" : string.Empty) + $"\n{clip}";
             }
-            else if (local.Profile.Focus == Station.Anchor)
+            else if (Boats.BoatPrefab.AnchorsEnabled && local.Profile.Focus == Station.Anchor)
                 hint = boat.Bell.Out ? "Raise the diving bell first" :
                     boat.AutoDrop ? "Anchoring automatically" :
                     boat.AnchorDown >= 1 || boat.WinchDirection < 0 ? boat.WinchLock ?? "Hold E to raise anchor" :
@@ -472,7 +488,7 @@ namespace BelowTheSurface.Multiplayer
                         peer.LetGo = input.releaseCarry;
                         peer.RecallUntil=input.releaseCarry?now+.26f:0;
                         peer.ZipUntil = input.airlock ? now + .22f : 0;
-                        peer.WinchUntil = input.winch ? now + .45f : 0;
+                        peer.WinchUntil = Boats.BoatPrefab.AnchorsEnabled && input.winch ? now + .45f : 0;
                         diver.Motor.StepNetworkInput(new Vector2(Mathf.Clamp(input.x, -1, 1), Mathf.Clamp(input.z, -1, 1)),
                             input.vertical, input.yaw % 360, input.pitch, input.jump, MovementStep, input.weights, input.holdingMenu);
                     }

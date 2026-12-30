@@ -8,6 +8,17 @@ namespace BelowTheSurface.Boats
     [DisallowMultipleComponent]
     public sealed partial class BoatPrefab : MonoBehaviour
     {
+        // Fleet-wide switch. Keep the authored rig, upgrade levels and network
+        // fields intact so the anchor can return without a save migration.
+        internal static bool AnchorsEnabled => false;
+        internal bool AtRest => AnchorsEnabled ? AnchorDown >= 1 : !Underway && !Berthing;
+
+        void Awake()
+        {
+            if (!AnchorsEnabled && transform.Find("Port anchor") is Transform rig)
+                rig.gameObject.SetActive(false);
+        }
+
         [SerializeField] private BoatProfile profile;
         [SerializeField] private Transform[] playerSpawns;
         [SerializeField] private BoatAttachmentPoint[] attachmentPoints;
@@ -263,6 +274,7 @@ namespace BelowTheSurface.Boats
         internal Vector3 Bow(bool rope) => transform.TransformPoint(HasWorkDeck ? WorkTarget(rope) : (rope ? ropePoint : anchorPoint) + WinchOffset(rope));
         internal bool AtBow(Player.BoatTestPlayer motor, bool rope)
         {
+            if (!rope && !AnchorsEnabled) return false;
             var origin = motor.transform.position;
             if (HasWorkDeck) origin += transform.up * .97f;
             float reach = HasWorkDeck && !rope ? Mathf.Max(bowReach,2.12f) : bowReach;
@@ -278,9 +290,8 @@ namespace BelowTheSurface.Boats
             HandleLocal = grip;
         }
 
-        internal float AnchorDown = 1;
-        // One stationary target per departure. The host awards the stop only
-        // when a deliberate stroke finishes here, after the boat has coasted.
+        internal float AnchorDown = AnchorsEnabled ? 1 : 0;
+        // The host awards the stop only after the hull has finished coasting.
         internal Vector3? FirstDiveSite;
         internal bool FirstDiveMoored;
         Rigidbody diveHull;
@@ -301,7 +312,7 @@ namespace BelowTheSurface.Boats
 
         // Keep the crew attached throughout the lift too. Underway stays false
         // until the last link clears, but one lost footing reverses a powered lift.
-        internal bool TransitGuard => AnchorDown < 1 || WinchDirection < 0;
+        internal bool TransitGuard => !AtRest || WinchDirection < 0;
 
         // Constrain the capsule in moving deck space, including the open boarding notches.
         // Use the same contour on the host and on a predicting client.
@@ -373,6 +384,7 @@ namespace BelowTheSurface.Boats
         internal int MaxLevel(int row) => row is 1 or 2 ? Prices(row).Length+8 : Mathf.Min(Prices(row).Length, row == 0 ? vacuumCapacities.Length - 1 : 3);
         internal int Cost(int row, Hold personal = null)
         {
+            if (!AnchorsEnabled && row is 4 or 5) return 0;
             if (row < 0 || row > 5 || Level(row,personal) >= MaxLevel(row)) return 0;
             int rank=Level(row,personal);
             int[] costs=Prices(row);
@@ -381,6 +393,7 @@ namespace BelowTheSurface.Boats
         }
         internal void Upgrade(int row, Hold personal)
         {
+            if (!AnchorsEnabled && row is 4 or 5) return;
             if (row == 0) personal.capacityLevel++;
             else if (row == 1) personal.lengthLevel++;
             else if (row == 2) personal.speedLevel++;

@@ -99,7 +99,7 @@ namespace BelowTheSurface.Multiplayer
             "Ballast "+Water[first]+"   ·   Span "+Water[third]+"   ·   "+(shoreHelp==0?Frames[Type]+" legs":ShoreGifts[shoreHelp-1]);
         string TownGuide()
         {
-            if(done)return trial?"This trial ends here. Replay starts with an empty market.":"Refit at anchor, then take your residents to another reef.";
+            if(done)return trial?"This trial ends here. Replay starts with an empty market.":"Refit while stopped, then take your residents to another reef.";
             if(phase==2)
             {
                 if(HasPassengerOffer)return Trades[Type]+"   ·   "+Shops[Type]+" Replaces the lease at this quay.";

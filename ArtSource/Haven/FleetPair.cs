@@ -140,7 +140,23 @@ public sealed partial class PassagePair
             Debug.Log(FormattableString.Invariant($"FLEET TIDE {tier} push={push:F3}"));
         }
         turnCamera.FinishWatch();
-        for(int stroke=0;stroke<2;stroke++)
+        if(!BoatPrefab.AnchorsEnabled)
+        {
+            Check(Call(s,"SteeringAction",false) is string cue && !cue.Contains("[Space]") &&
+                !cue.Contains("anchor",StringComparison.OrdinalIgnoreCase),"no anchor controls "+Status());
+            Keys(ButtonKey.Space);yield return null;Keys();
+            yield return new WaitForSecondsRealtime(.28f);
+            Check(ship.Driver==Seat && !ship.AutoDrop && ship.WinchDirection==0 && ship.AnchorDown==0 &&
+                sailor.HelmBoat==ship,"Space cannot start a stroke "+Status());
+            if(tier==1)
+            {
+                Check(account.NeedsDiveSite && !ship.InDiveZone,"turning near home keeps the objective");
+                var site=ship.FirstDiveSite.Value;
+                Debug.Log(FormattableString.Invariant($"FLEET SITE {site.x:F3} {site.y:F3} {site.z:F3}"));
+            }
+            TideLocation=null;
+        }
+        for(int stroke=0;BoatPrefab.AnchorsEnabled && stroke<2;stroke++)
         {
             int goal=1-stroke;
             Step($"hull {tier} driver {Seat} anchor to {goal}",15);
@@ -168,7 +184,7 @@ public sealed partial class PassagePair
         }
         Step($"hull {tier} release {Seat}",6);
         Call(s,"SteeringAction",true);
-        while(ship.Driver!=0 || sailor.HelmInput)yield return null;
+        while(ship.Driver!=0 || sailor.HelmInput || !BoatPrefab.AnchorsEnabled && !ship.AtRest)yield return null;
         yield return new WaitForSecondsRealtime(.21f);
         Check(ship.AnchorDown==0 && ship.WinchDirection==0 && !ship.AutoDrop && sailor.OnDeck &&
             ((Canvas)Get(sailor.GetComponent<PlayerInventory>().HUD,"canvas")).enabled,"release without anchor "+Status());
@@ -187,11 +203,14 @@ public sealed partial class PassagePair
             Require(!sailor.HelmBoat && !sailor.IsSwimming && !account.AtHarbor && sailor.DeckFrame==ship.transform,"lost passenger "+Status());
             if(ship.AnchorDown==1)down=true;
             if(down && ship.AnchorDown==0)up=true;
+            if(!BoatPrefab.AnchorsEnabled)
+                Require(ship.AnchorDown==0 && !ship.AutoDrop && ship.WinchDirection==0,"passenger saw anchor "+Status());
             frames++;
             yield return null;
         }
         turnCamera.FinishWatch();
-        Check(frames>2 && down && up && ship.Driver==0 && !ship.AutoDrop && ship.WinchDirection==0,"both strokes reached passenger "+Status());
+        Check(frames>2 && (!BoatPrefab.AnchorsEnabled || down && up) && ship.Driver==0 && !ship.AutoDrop &&
+            ship.WinchDirection==0,"passenger saw correct helm and rig state "+Status());
     }
 
     IEnumerator FirstVoyage()
@@ -208,8 +227,21 @@ public sealed partial class PassagePair
         if(Stage==0)yield return new WaitForSecondsRealtime(.6f);
         while(!ship.InDiveZone)
         {
-            Require(ship.Driver==1 && sailor.OnDeck && account.NeedsDiveSite &&
-                ship.FirstDiveSite==site,"lost first waypoint "+Status());
+            // The pilot's release arrives in the authoritative snapshot a few
+            // frames before the interpolated guest hull crosses the radius.
+            bool arrived=Stage==1 && !BoatPrefab.AnchorsEnabled && ship.Driver==0 &&
+                Get(s,"world") is CoopState snapshot && snapshot.driver==0 &&
+                Vector3.ProjectOnPlane(snapshot.boatPoint-site,Vector3.up).magnitude<=BoatPrefab.DiveRadius;
+            Require(sailor.OnDeck && ship.FirstDiveSite==site &&
+                (arrived || ship.Driver==1 && account.NeedsDiveSite),"lost first waypoint "+Status());
+            if(arrived && ship.Underway && account.NeedsDiveSite)
+            {
+                var interaction=sailor.GetComponent<DiveInteraction>();
+                var lesson=(FirstDive)Get(interaction,"firstDive");
+                lesson.Tick(true,account,sailor.GetComponent<PlayerInventory>(),sailor.GetComponent<PlayerVitals>(),
+                    null,sailor.View,interaction.InteractKey,interaction.JournalKey);
+                Check((string)Get(lesson,"title")=="Slowing down","passenger waits during buffered arrival");
+            }
             if(Stage==0)
             {
                 var cue=(string)Call(s,"SteeringAction",false);
@@ -223,14 +255,23 @@ public sealed partial class PassagePair
         if(Stage==0)
         {
             Keys();
-            yield return new WaitForSecondsRealtime(.4f);
-            Check(Call(s,"SteeringAction",false) is string cue && cue.Contains("Drop anchor here"),
-                "pilot gets the drop cue at the destination");
-            Keys(ButtonKey.Space);yield return null;Keys();
+            if(BoatPrefab.AnchorsEnabled)yield return new WaitForSecondsRealtime(.4f);
+            var cue=(string)Call(s,"SteeringAction",false);
+            if(BoatPrefab.AnchorsEnabled)
+            {
+                Check(cue.Contains("Drop anchor here"),"pilot gets the drop cue at the destination");
+                Keys(ButtonKey.Space);yield return null;Keys();
+            }
+            else
+            {
+                Check(cue.Contains("Let go") && !cue.Contains("[Space]") && account.NeedsDiveSite,
+                    "pilot releases the helm at the destination");
+                Keys(ButtonKey.E);yield return null;Keys();
+            }
         }
-        Step("both players finish anchoring",20);
-        while(ship.AnchorDown!=1 || account.NextLesson!=FishingProfile.Lesson.Rope)yield return null;
-        if(Stage==0)Call(s,"SteeringAction",true);
+        Step("both players stop at the buoy",20);
+        while(!ship.AtRest || account.NextLesson!=FishingProfile.Lesson.Rope)yield return null;
+        if(Stage==0 && BoatPrefab.AnchorsEnabled)Call(s,"SteeringAction",true);
         while(ship.Driver!=0 || sailor.HelmInput)yield return null;
         var rig=sailor.GetComponent<DiveInteraction>();
         var guide=(FirstDive)Get(rig,"firstDive");
@@ -367,7 +408,7 @@ public sealed partial class PassagePair
             }
             Step("return to pier "+tier,12);
             while(!account.AtHarbor || ship.Berthing || !ship.OnMooredDeck(sailor))yield return null;
-            Check(ship.Driver==0 && ship.AnchorDown==1 && !sailor.HelmInput && !sailor.IsSwimming,"docked both "+Status());
+            Check(ship.Driver==0 && ship.AtRest && !sailor.HelmInput && !sailor.IsSwimming,"docked both "+Status());
             Debug.Log($"FLEET PAIR {Stage} hull={tier} PASS");
             yield return new WaitForSecondsRealtime(.5f);
         }

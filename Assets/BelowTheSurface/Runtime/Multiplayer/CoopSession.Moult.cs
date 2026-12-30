@@ -55,7 +55,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 var v=d.Profile.Boat;
                 var q=v.transform.TransformPoint(w.point+Vector3.right*.31f);
-                return !v.Underway && v.AnchorDown>=.98f && Aimed(eye,q,1.24f,.81f) &&
+                return !v.Underway && v.AtRest && Aimed(eye,q,1.24f,.81f) &&
                     Vector3.Dot(eye.position-q,v.transform.right)>-.08f && !school.Obstructed(eye,q-eye.position);
             }
             if(w.sign!=NightSign.Louse)return false;
@@ -112,7 +112,7 @@ namespace BelowTheSurface.Multiplayer
                 !HandleRange(w.helper,who.Diver,w)))BreakContact(w);
             if(w.sign==NightSign.Limpet)
             {
-                if(vessel.Underway || vessel.AnchorDown<.98f || vessel.Bell.Out)CloseWatch(b,now);
+                if(vessel.Underway || !vessel.AtRest || vessel.Bell.Out)CloseWatch(b,now);
                 return;
             }
             if(!peers.TryGetValue(w.observer,out var target) || !CanClean(target.Diver) ||

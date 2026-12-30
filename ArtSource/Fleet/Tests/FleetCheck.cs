@@ -262,6 +262,12 @@ public class FleetCheck : MonoBehaviour
         Debug.Log("FLEET NGO finished");
     }
 
+    static void Departure(BoatPrefab ship,bool leaving)
+    {
+        if(BoatPrefab.AnchorsEnabled)ship.WinchDirection=leaving?-1:0;
+        else ship.Underway=leaving;
+    }
+
     void TestCrews(CoopSession session,FishingProfile host,FishSchool school)
     {
         var inactive=(Transform)Read(session,"inactiveRoot");
@@ -355,7 +361,7 @@ public class FleetCheck : MonoBehaviour
         Call(session,"RemovePeer",5);
         Join(8,4);
         Check(roster.Count==5 && wire.last.type=="rejected","reject duplicate");
-        main.AnchorDown=1;
+        main.AnchorDown=BoatPrefab.AnchorsEnabled ? 1 : 0;
         main.WinchDirection=0;
         main.Underway=false;
         void PlaceAtBerth(int id,BoatPrefab vessel,int berth)
@@ -743,7 +749,7 @@ public class FleetCheck : MonoBehaviour
         {
             var unit=Read(roster[id],"Diver");
             var account=(FishingProfile)unit.GetType().GetProperty("Profile",F).GetValue(unit);
-            Check(account.Boat==ships[id-1] && account.Boat.Storage!=main.Storage && account.Boat.AnchorDown==1,"isolated guest boat "+id);
+            Check(account.Boat==ships[id-1] && account.Boat.Storage!=main.Storage && account.Boat.AtRest,"isolated guest boat "+id);
         }
         Physics.SyncTransforms();
         Check(ocean.BirdClearance(ships[1].transform.position,Time.time)>ships[1].transform.position.y+3,"bird clears race rig");
@@ -765,13 +771,13 @@ public class FleetCheck : MonoBehaviour
             flags=ClientAuthPlayerController.Riding|ClientAuthPlayerController.Grounded };
         session.AcceptOwnerPose(2,landingFrame);
         Check(visitorMotor.VisitSlot==6 && visitorMotor.DeckFrame==hull6.transform,"owner boards sixth race boat");
-        ships[5].WinchDirection=-1;
+        Departure(ships[5],true);
         Call(session,"ReturnVisitors");
         landingFrame.sequence++;
         session.AcceptOwnerPose(2,landingFrame);
         Check(!visitorMotor.VisitingDeck && visitorMotor.BoardingRevision!=landingFrame.revision &&
             Vector3.Distance(visitorMotor.PhysicsPoint,ships[1].PlayerSpawns[0].position)<.3f,"reject stale ride after departure");
-        ships[5].WinchDirection=0;
+        Departure(ships[5],false);
         visitorMotor.Replica=false;
         CrossDeck(2,ships[1],ships[5]);
         CrossDeck(4,ships[3],ships[2]);
@@ -791,11 +797,11 @@ public class FleetCheck : MonoBehaviour
             Check(!invites.Contains(2) && profile.Boat==ships[1] && (int)Read(roster[2],"Seat")==1 &&
                 Vector3.Distance(motor.PhysicsPoint,ships[3].PlayerSpawns[1].position)<2,
                 "competitive visitor boards and keeps their own boat");
-            ships[3].WinchDirection=-1;
+            Departure(ships[3],true);
             Call(session,"ReturnVisitors");
             Check(!motor.VisitingDeck && Vector3.Distance(motor.PhysicsPoint,ships[1].PlayerSpawns[0].position)<.3f,
-                "anchor lift returns visiting player");
-            ships[3].WinchDirection=0;
+                "departure returns visiting player");
+            Departure(ships[3],false);
             PlaceAtBerth(2,ships[1],0);
         }
         var score=(string)Call(session,"Standings",new RaceRules(),true);
@@ -942,9 +948,9 @@ public class FleetCheck : MonoBehaviour
         string prefix = DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".profile."+qa;
         p.Load(qa);
         Check(p.Learning && p.Guide==0,"new guide");
-        p.Boat.AnchorDown = 1;
+        p.Boat.AnchorDown = BoatPrefab.AnchorsEnabled ? 1 : 0;
         Call(p,"TrackDive");
-        Check(!p.Unseen(FishingProfile.Lesson.Anchor),"anchor already down");
+        Check(!p.Unseen(FishingProfile.Lesson.Anchor),"already stopped");
         p.Boat.AnchorDown = 0;
         p.GuideRequest(FishingProfile.Lesson.Restart);
         p.WalkDeck(1.5f);
@@ -1167,14 +1173,17 @@ public class FleetCheck : MonoBehaviour
         profile.SetExpedition(kit);
         var at=profile.StationPoint(Station.Storage);
         motor.RestoreMotion(at+boat.transform.forward*.75f,Vector3.zero,0,1,1,boat.GetComponent<Rigidbody>());
-        motor.View.LookAt(at+motor.View.position-motor.StationEye);
+        // The deck updates the camera between layout frames. Keep the storage
+        // sightline in the motor's yaw and pitch just like real mouse input.
+        var aim=Quaternion.LookRotation(at-motor.StationEye).eulerAngles;
+        motor.RestoreLook(Quaternion.Euler(0,aim.y,0),Mathf.DeltaAngle(0,aim.x));
         shop.Show(true);
         Write(shop,"section",System.Enum.Parse(Read(shop,"section").GetType(),"Brew"));
         Call(shop,"Refresh");
         for(int i=0;i<5;i++)yield return null;
         Check(shop.Open && (bool)Read(shop,"market") && profile.Focus==Station.Storage &&
             root.Query<Label>().ToList().Any(label=>label.text=="Second wind" && label.worldBound.height>0),
-            "brew list visible in storage");
+            $"brew list visible in storage, open={shop.Open}, station={profile.Focus}");
         RenderTexture.active=rt;
         shot.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
         File.WriteAllBytes("Logs/BoatBrews.png",shot.EncodeToPNG());
@@ -3213,7 +3222,7 @@ public class FleetCheck : MonoBehaviour
                 continue;
             }
             Check(Mathf.Abs(body.position.z-542.75f)<.02f && vessel.ResumedRoute,"primary route survives scene reload");
-            Check(!vessel.Underway && vessel.AnchorDown==1,"rejoin moored");
+            Check(!vessel.Underway && vessel.AtRest,"rejoin moored");
             Check(motor.DeckFrame==vessel.transform && !motor.IsSwimming,"host on restored deck");
             Debug.Log($"REJOIN primary {body.position:F2} diver {motor.transform.position:F2}");
             session.enabled=false;
@@ -3254,7 +3263,7 @@ public class FleetCheck : MonoBehaviour
         env.SetHour(OceanRenderer.Active,15.65f);
         motor.ServerControlled=true;
         profile.Load(null);
-        Check(boat.AnchorDown==1 && !boat.TransitGuard && !boat.Underway,"moored at launch");
+        Check(boat.AtRest && !boat.TransitGuard && !boat.Underway,"moored at launch");
         CheckIceWake();
         CheckExpansion(FindAnyObjectByType<FishSchool>());
         TestLegends(session,profile,motor);
@@ -3845,9 +3854,15 @@ public class FleetCheck : MonoBehaviour
             Check((string)Read(navigator,"header")==expected,
                 $"passage {expected} vs {Read(navigator,"header")} on deck {motor.OnDeck}");
         }
-        boat.AnchorDown=1;
+        void PassageStop(bool stopped)
+        {
+            boat.AnchorDown=BoatPrefab.AnchorsEnabled && stopped ? 1 : 0;
+            boat.Underway=!stopped;
+            if(!BoatPrefab.AnchorsEnabled)boat.Driver=stopped?0:77;
+        }
+        PassageStop(true);
         profile.GuideRequest(FishingProfile.Lesson.Skip);
-        CheckRoute("SAIL TO DEEPER WATER");
+        CheckRoute(BoatPrefab.AnchorsEnabled?"SAIL TO DEEPER WATER":"STEER YOUR BOAT");
         profile.GuideRequest(FishingProfile.Lesson.Restart);
         Check(profile.Destination==1,"tutorial restart preserves marked site");
         CheckRoute("FIRST DIVE");
@@ -3869,7 +3884,7 @@ public class FleetCheck : MonoBehaviour
         screenWall.SetActive(false);
         Destroy(screenWall);
         // Camera.Render consumes the render-only submission. Submit the same buoy for the detail view.
-        CheckRoute("SAIL TO DEEPER WATER");
+        CheckRoute(BoatPrefab.AnchorsEnabled?"SAIL TO DEEPER WATER":"STEER YOUR BOAT");
         var markers=Read(navigator,"buoys");
         var beaconMesh=(Mesh)Read(markers,"buoy");
         Check(beaconMesh.vertexCount<20000 && beaconMesh.subMeshCount==1 &&
@@ -3880,28 +3895,32 @@ public class FleetCheck : MonoBehaviour
         Check(!ShaderUtil.ShaderHasError(((Material)Read(markers,"enamel")).shader),"buoy shader compiled");
         env.SetHour(OceanRenderer.Active,18.26f);
         Call(env,"LateUpdate");
-        CheckRoute("SAIL TO DEEPER WATER");
+        CheckRoute(BoatPrefab.AnchorsEnabled?"SAIL TO DEEPER WATER":"STEER YOUR BOAT");
         Picture("PassageDusk",hull.InverseTransformPoint(nearBuoy+new Vector3(-2,2.72f,-5.1f)),
             hull.InverseTransformPoint(nearBuoy+Vector3.up*1.44f),49);
         env.SetHour(OceanRenderer.Active,15.65f);
         Call(env,"LateUpdate");
-        boat.AnchorDown=0;
-        boat.WinchLock=BoatPrefab.CrewLock;
-        CheckRoute("WAITING FOR CREW");
-        boat.WinchLock=null;
+        PassageStop(false);
+        if(BoatPrefab.AnchorsEnabled)
+        {
+            boat.WinchLock=BoatPrefab.CrewLock;
+            CheckRoute("WAITING FOR CREW");
+            boat.WinchLock=null;
+        }
         CheckRoute("UNDER WAY");
         Check(!((string)Read(navigator,"copy")).Contains("Anchor in"),"no distant countdown");
         body.position=hull.position=targetPoint-Vector3.forward*(FishingProfile.DropLead+3);
         Stand(0,-1.42f);
-        CheckRoute("APPROACHING BUOY");
-        Check(((string)Read(navigator,"copy")).Contains("The boat stops in about 3 m."),"countdown to drop cue");
-        boat.AnchorDown=1;
+        CheckRoute(BoatPrefab.AnchorsEnabled?"APPROACHING BUOY":"UNDER WAY");
+        Check(((string)Read(navigator,"copy")).Contains(BoatPrefab.AnchorsEnabled?
+            "The boat stops in about 3 m.":"let go to stop"),"stop cue");
+        PassageStop(true);
         Call(profile,"TrackDive");
         Check(profile.Destination==1,"stopping early keeps the course");
-        boat.AnchorDown=0;
+        PassageStop(false);
         body.position=hull.position=targetPoint-Vector3.forward*(FishingProfile.DropLead-.1f);
         Stand(0,-1.42f);
-        CheckRoute("AUTO ANCHOR");
+        CheckRoute(BoatPrefab.AnchorsEnabled?"AUTO ANCHOR":"AT THE BUOY");
         Picture("VistaRail",new Vector3(-.49f,1.45f,.39f),new Vector3(.51f,1.36f,.16f),66);
         Picture("VistaBow",new Vector3(0,1.76f,.6f),new Vector3(-1,1.72f,.87f),63);
         Picture("PassageAboard",hull.InverseTransformPoint(motor.View.position),
@@ -3909,15 +3928,23 @@ public class FleetCheck : MonoBehaviour
         Destroy(rt);
         rt=new RenderTexture(1360,800,24,RenderTextureFormat.DefaultHDR);
         Check((int)Read(navigator,"soundedFor")==1,"arrival bell");
-        boat.WinchDirection=1;
-        boat.AnchorDown=.4f;
-        CheckRoute("LOWERING ANCHOR");
+        if(BoatPrefab.AnchorsEnabled)
+        {
+            boat.WinchDirection=1;
+            boat.AnchorDown=.4f;
+            CheckRoute("LOWERING ANCHOR");
+        }
+        else
+        {
+            boat.Driver=0;
+            CheckRoute("STOPPING");
+        }
         Call(profile,"TrackDive");
-        Check(profile.Destination==1,"buoys stay until anchor is down");
+        Check(profile.Destination==1,"buoys stay until stopped");
         boat.WinchDirection=0;
         navigator.Dispose();
         body.position=hull.position=targetPoint;
-        boat.AnchorDown=1;
+        PassageStop(true);
         Call(profile,"TrackDive");
         Check(profile.Destination==0,"mooring completes course");
         body.position=hull.position=launch;
@@ -4386,40 +4413,54 @@ public class FleetCheck : MonoBehaviour
         Check(motor.OnDeck && Mathf.Abs(motor.Velocity.y)<.001f && hull.InverseTransformPoint(motor.transform.position).y<.3f,"no swim thrust on deck");
 
         Stand(-.24f,1.19f);
-        Aim(Station.Anchor);
+        if(BoatPrefab.AnchorsEnabled)Aim(Station.Anchor);
         profile.EquipSuit(profile.Catalog.suits[5].id);
         peers[77]=peer;
         Write(peer,"WinchUntil",Time.unscaledTime+1);
         Write(peer,"FinishedStroke",false);
-        boat.AnchorDown=.008f;
-        boat.Underway=boat.AutoDrop=false;
-        boat.WinchDirection=-1;
-        Call(session,"UpdateWinch");
-        Write(peer,"WinchUntil",0f);
-        Call(session,"UpdateWinch");
         var controller=boat.GetComponent<BoatController>();
-        Call(controller,"UpdatePassageSpeed",.02f);
-        Debug.Log($"DEPART chain {boat.AnchorDown}, direction {boat.WinchDirection}, sailing {boat.Underway}, aboard {boat.AllAboard}");
-        Check(boat.AnchorDown==0 && boat.Underway && boat.WinchDirection==0 && (float)Read(controller,"forwardSpeed")>0,"drive starts on last visible link");
-        // Losing sight of the handle for a frame with E still down must not
-        // reverse a completed stroke when the same hold comes back into focus.
-        Write(peer,"ZipUntil",Time.unscaledTime+1);
-        Write(peer,"FinishedStroke",true);
-        Call(session,"UpdateWinch");
-        Write(peer,"WinchUntil",Time.unscaledTime+1);
-        Call(session,"UpdateWinch");
-        Check(boat.AnchorDown==0 && boat.WinchDirection==0,"no winch reversal on focus jitter");
-        Write(peer,"ZipUntil",0f);
-        Write(peer,"WinchUntil",0f);
-        Call(session,"UpdateWinch");
-        Check(!(bool)Read(peer,"FinishedStroke"),"winch rearms after E release");
-        Write(peer,"WinchUntil",Time.unscaledTime+1);
-        Call(session,"UpdateWinch");
-        Check(boat.WinchDirection==1 && boat.AnchorDown>0 && boat.AnchorDown<1,"fresh E press starts lowering");
+        if(BoatPrefab.AnchorsEnabled)
+        {
+            boat.AnchorDown=.008f;
+            boat.Underway=boat.AutoDrop=false;
+            boat.WinchDirection=-1;
+            Call(session,"UpdateWinch");
+            Write(peer,"WinchUntil",0f);
+            Call(session,"UpdateWinch");
+            Call(controller,"UpdatePassageSpeed",.02f);
+            Debug.Log($"DEPART chain {boat.AnchorDown}, direction {boat.WinchDirection}, sailing {boat.Underway}, aboard {boat.AllAboard}");
+            Check(boat.AnchorDown==0 && boat.Underway && boat.WinchDirection==0 && (float)Read(controller,"forwardSpeed")>0,"drive starts on last visible link");
+            // Losing sight of the handle for a frame with E still down must not
+            // reverse a completed stroke when the same hold comes back into focus.
+            Write(peer,"ZipUntil",Time.unscaledTime+1);
+            Write(peer,"FinishedStroke",true);
+            Call(session,"UpdateWinch");
+            Write(peer,"WinchUntil",Time.unscaledTime+1);
+            Call(session,"UpdateWinch");
+            Check(boat.AnchorDown==0 && boat.WinchDirection==0,"no winch reversal on focus jitter");
+            Write(peer,"ZipUntil",0f);
+            Write(peer,"WinchUntil",0f);
+            Call(session,"UpdateWinch");
+            Check(!(bool)Read(peer,"FinishedStroke"),"winch rearms after E release");
+            Write(peer,"WinchUntil",Time.unscaledTime+1);
+            Call(session,"UpdateWinch");
+            Check(boat.WinchDirection==1 && boat.AnchorDown>0 && boat.AnchorDown<1,"fresh E press starts lowering");
+        }
+        else
+        {
+            Call(session,"UpdateWinch");
+            Check(boat.AtRest && boat.WinchDirection==0 && boat.AnchorDown==0 && !boat.Windlass,
+                "hand input ignored at the empty bow");
+            // Supply a pilot while the local fixture exercises passenger movement.
+            boat.Manual=true;
+            boat.Driver=77;
+            boat.Throttle=1;
+            Write(Read(session,"primary"),"lastHelmInput",Time.unscaledTime+60);
+        }
         Write(peer,"WinchUntil",0f);
         boat.AnchorDown=0;
         boat.WinchDirection=0;
-        peers.Remove(77);
+        if(BoatPrefab.AnchorsEnabled)peers.Remove(77);
         Stand(0,0);
         boat.AnchorDown=0;
         boat.Underway=true;
@@ -4482,7 +4523,7 @@ public class FleetCheck : MonoBehaviour
         Check(rideSamples>=70 && motor.OnDeck && eyeSlip<.025f && snapshotSlip<.025f,"stable ride between simulation steps");
         var drive=boat.GetComponent<BoatController>();
         float CruiseSpeed() => (float)Read(drive,"forwardSpeed");
-        // Jump once at cruising speed and once while the anchor is slowing the hull.
+        // Jump once at cruising speed and once during braking.
         float cruiseZ=body.position.z;
         float peakJump=0, slipJump=0;
         bool coasted=true, keptRider=true;
@@ -4494,8 +4535,16 @@ public class FleetCheck : MonoBehaviour
             if(frame>=30)
             {
                 if(frame==30) beforeDrop=body.position.z;
-                boat.WinchDirection=1;
-                boat.AnchorDown=(frame-29)/121f;
+                if(BoatPrefab.AnchorsEnabled)
+                {
+                    boat.WinchDirection=1;
+                    boat.AnchorDown=(frame-29)/121f;
+                }
+                else if(frame==30)
+                {
+                    boat.Throttle=0;
+                    boat.Driver=0;
+                }
             }
             yield return null;
             motor.StepNetworkInput(Vector2.zero,0,hull.eulerAngles.y,0,frame==0 || frame==36,1f/30);
@@ -4516,34 +4565,49 @@ public class FleetCheck : MonoBehaviour
         }
         Debug.Log($"SAILING jump height {peakJump:F3}, deck slip {slipJump:F3}, cruise {beforeDrop-cruiseZ:F3}, coast {body.position.z-beforeDrop:F3}");
         Check(keptRider && peakJump>.8f && peakJump<1.4f && slipJump<.12f && beforeDrop-cruiseZ>6,"jump travels with hull");
-        Check(coasted && CruiseSpeed()<.2f && body.position.z-beforeDrop>3 && body.position.z-beforeDrop<FishingProfile.DropLead,"coast through last anchor link");
+        if(BoatPrefab.AnchorsEnabled)
+            Check(coasted && CruiseSpeed()<.2f && body.position.z-beforeDrop>3 && body.position.z-beforeDrop<FishingProfile.DropLead,"coast through last anchor link");
+        else
+            Check(CruiseSpeed()==0 && body.position.z>beforeDrop && body.position.z-beforeDrop<FishingProfile.DropLead,
+                "pilot release brakes within the approach zone");
         boat.Storage.propellers=0;
         Check(torso.enabled && torso.shadowCastingMode!=UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly,"chest restored on deck");
         Check(body.position.z-launch.z>11 && stayedOnBoard && motor.OnDeck,"sail under load "+(body.position.z-launch.z)+" aboard "+motor.OnDeck);
-        boat.AnchorDown=1;
+        boat.AnchorDown=BoatPrefab.AnchorsEnabled ? 1 : 0;
         boat.Underway=false;
         boat.WinchDirection=0;
         yield return null;
         float mooredZ=body.position.z;
-        Check(CruiseSpeed()==0,"stopped at full drop");
-        boat.WinchDirection=-1;
+        Check(CruiseSpeed()==0,"stopped after braking");
+        if(BoatPrefab.AnchorsEnabled)boat.WinchDirection=-1;
         for(int frame=1;frame<=20;frame++)
         {
-            boat.AnchorDown=1-frame/21f;
+            if(BoatPrefab.AnchorsEnabled)boat.AnchorDown=1-frame/21f;
             boat.Uncrewed=false;
             boat.AllAboard=true;
             yield return null;
             Move(Vector2.zero);
         }
-        Check(CruiseSpeed()==0 && Mathf.Abs(body.position.z-mooredZ)<.001f,"stationary through last reel stroke");
+        Check(CruiseSpeed()==0 && Mathf.Abs(body.position.z-mooredZ)<.001f,"hull stays still before restart");
+        if(!BoatPrefab.AnchorsEnabled)
+        {
+            boat.Driver=77;
+            boat.Throttle=1;
+        }
         boat.AnchorDown=0;
         boat.WinchDirection=0;
         boat.Underway=boat.AllAboard=true;
         boat.Uncrewed=false;
         yield return null;
-        Check(CruiseSpeed()>0,"drive resumes at full raise");
-        boat.Underway=false;
-        boat.AnchorDown=1;
+        Check(CruiseSpeed()>0,"drive resumes");
+        if(!BoatPrefab.AnchorsEnabled)
+        {
+            boat.Manual=false;
+            boat.Throttle=0;
+            boat.Driver=0;
+            peers.Remove(77);
+        }
+        PassageStop(true);
         yield return null;
         body.position=hull.position=launch;
         Physics.SyncTransforms();
@@ -4693,23 +4757,27 @@ public class FleetCheck : MonoBehaviour
                     => Picture("Nautilus"+title,hull.InverseTransformPoint(b.Point(boat,from)),hull.InverseTransformPoint(b.Point(boat,to)),degrees);
                 var art=((GameObject)Read(b,"model")).transform;
                 var ironRope=(AnchorRope)Read(Read(session,"primary"),"anchorRope");
-                var linePoints=(System.Collections.Generic.List<Vector3>)Read(ironRope,"path");
-                foreach(float testDepth in new[]{5f,8.5f,12f,29f})
+                if(BoatPrefab.AnchorsEnabled)
                 {
-                    Pose(testDepth);
-                    var iron=DivingBell.PortSide(boat,hull.position)-Vector3.up*(testDepth+12);
-                    ironRope.Update(1,0,iron);
-                    bool clear=true;
-                    float kink=0;
-                    for(int knot=1;knot<linePoints.Count-1;knot++)
+                    var linePoints=(System.Collections.Generic.List<Vector3>)Read(ironRope,"path");
+                    foreach(float testDepth in new[]{5f,8.5f,12f,29f})
                     {
-                        var world=hull.TransformPoint(linePoints[knot]);
-                        if(DivingBell.Intersects(world,.05f))clear=false;
-                        if(world.y<hull.position.y-1 && world.y>iron.y+1)
-                            kink=Mathf.Max(kink,Vector3.Angle(linePoints[knot]-linePoints[knot-1],linePoints[knot+1]-linePoints[knot]));
+                        Pose(testDepth);
+                        var iron=DivingBell.PortSide(boat,hull.position)-Vector3.up*(testDepth+12);
+                        ironRope.Update(1,0,iron);
+                        bool clear=true;
+                        float kink=0;
+                        for(int knot=1;knot<linePoints.Count-1;knot++)
+                        {
+                            var world=hull.TransformPoint(linePoints[knot]);
+                            if(DivingBell.Intersects(world,.05f))clear=false;
+                            if(world.y<hull.position.y-1 && world.y>iron.y+1)
+                                kink=Mathf.Max(kink,Vector3.Angle(linePoints[knot]-linePoints[knot-1],linePoints[knot+1]-linePoints[knot]));
+                        }
+                        Check(clear && kink<14,"anchor sweep "+testDepth+" clear "+clear+" angle "+kink);
                     }
-                    Check(clear && kink<14,"anchor sweep "+testDepth+" clear "+clear+" angle "+kink);
                 }
+                else Check(ironRope==null,"no anchor line alongside the bell");
                 Pose(5);
                 float lastWidth=0;
                 for(int mk=1;mk<=4;mk++)
@@ -5136,7 +5204,9 @@ public class FleetCheck : MonoBehaviour
             Physics.SyncTransforms();
             for(int k=0;k<12;k++){yield return null;Move(Vector2.zero);}
             float savedAnchor=boat.AnchorDown;
+            bool sailing=boat.Underway;
             boat.AnchorDown=0;
+            boat.Underway=true;
             foreach(int edge in new[]{-1,1})
             {
                 Stand(0,0);
@@ -5144,6 +5214,7 @@ public class FleetCheck : MonoBehaviour
                 Check(motor.OnDeck && Mathf.Abs(hull.InverseTransformPoint(motor.transform.position).x)<(boat.HasWorkDeck?boat.HalfBeam:.7f),"underway rail "+tag+" "+edge);
             }
             boat.AnchorDown=savedAnchor;
+            boat.Underway=sailing;
             Stand(0,0);
             var dock=boat.GetComponentInChildren<VacuumDock>();
             Check(dock && Vector3.Distance(dock.transform.position,profile.Outlet)<.01f &&
@@ -5160,7 +5231,10 @@ public class FleetCheck : MonoBehaviour
             var controllers=hull.GetComponentsInChildren<LODGroup>().Count(x=>x.name=="Rocker");
             Check(controllers==(n>=3?2:1),"breakers "+tag);
             Check(boat.RiggingSource.bounds.size.x<20f,"model fits parallel launch lanes "+tag);
-            Debug.Log("FLEET "+n+" "+tag+" / "+boat.RiggingSource.bounds.size+" / "+profile.Balance+" / winch "+hull.InverseTransformPoint(boat.Windlass.position).ToString("F3"));
+            string rigPoint=boat.Windlass ? hull.InverseTransformPoint(boat.Windlass.position).ToString("F3") : "hidden";
+            Debug.Log("FLEET "+n+" "+tag+" / "+boat.RiggingSource.bounds.size+" / "+profile.Balance+" / winch "+rigPoint);
+            if(!BoatPrefab.AnchorsEnabled)
+                Check(!boat.Windlass && !hull.Find("Port anchor").gameObject.activeInHierarchy,"anchor stowed "+tag);
             if(n<3){
                 if(n==2)Picture("Crownfin",new(-10.5f,5.18f,6.33f),new(0,1.07f,.09f),27);
                 foreach(int side in new[]{-1,1})
@@ -5233,7 +5307,9 @@ public class FleetCheck : MonoBehaviour
             }
             Stand(w-.85f,-1.565f); Aim(Station.Rope);
             Stand(.48f,-1.88f); Aim(Station.Gear);
-            Check(!profile.CargoAction("bellMove",1),"anchor required for bell "+tag);
+            boat.Underway=true;
+            Check(!profile.CargoAction("bellMove",1),"stationary hull required for bell "+tag);
+            boat.Underway=sailing;
             Stand(-.435f,-1.871f); Aim(Station.Storage);
             Stand(-.194f,-1.85f); Aim(Station.Vacuum);
             if(n==18 || n==13)
@@ -5250,12 +5326,12 @@ public class FleetCheck : MonoBehaviour
             Check(profile.CargoAction("deckLight",1),"lamp "+tag);
             Aim(Station.Floodlight);
             Check(profile.CargoAction("floodlight",1),"flood "+tag);
-            Stand(.931f-w,1.62f); Aim(Station.Anchor);
-            Check(Vector3.Distance(boat.Windlass.position,boat.Bow(false))<.08f,"anchor position "+tag);
+            Stand(.931f-w,1.62f); if(BoatPrefab.AnchorsEnabled)Aim(Station.Anchor);
+            if(BoatPrefab.AnchorsEnabled)Check(Vector3.Distance(boat.Windlass.position,boat.Bow(false))<.08f,"anchor position "+tag);
             profile.EquipSuit(profile.Catalog.suits[5].id);
             peers[77]=peer;
             Write(peer,"WinchUntil",Time.unscaledTime+9);
-            for(int cycle=0;cycle<2;cycle++)
+            for(int cycle=0;cycle<(BoatPrefab.AnchorsEnabled?2:1);cycle++)
             {
                 Write(peer,"FinishedStroke",false);
                 if(cycle==1 && n==3)
@@ -5266,7 +5342,8 @@ public class FleetCheck : MonoBehaviour
                     profile.EquipSuit(profile.Catalog.suits[5].id);
                 }
                 for(int j=0;j<213;j++)Call(session,"UpdateWinch");
-                Check(boat.AnchorDown==(cycle==0?1:0),"windlass stroke "+cycle+" "+tag);
+                if(BoatPrefab.AnchorsEnabled)Check(boat.AnchorDown==(cycle==0?1:0),"windlass stroke "+cycle+" "+tag);
+                else Check(boat.AtRest && boat.AnchorDown==0 && boat.WinchDirection==0,"unavailable windlass "+tag);
                 if(cycle==0 && (n==3 || n>=14))
                 {
                     Stand(.48f,-1.88f); Aim(Station.Gear);
@@ -5289,10 +5366,10 @@ public class FleetCheck : MonoBehaviour
                     Check(boat.Bell.Depth>DivingBell.Dock && boat.Bell.Out,"bell deployed "+tag);
                     boat.Bell.Tick(boat,true);
                     Check(boat.Bell.Blocked && boat.Bell.Direction==0,"bell obstruction "+tag);
-                    Stand(.931f-w,1.62f); Aim(Station.Anchor);
+                    Stand(.931f-w,1.62f); if(BoatPrefab.AnchorsEnabled)Aim(Station.Anchor);
                     Write(peer,"FinishedStroke",false);
                     Call(session,"UpdateWinch");
-                    Check(boat.AnchorDown==1 && boat.WinchDirection==0,"anchor interlock "+tag);
+                    Check(boat.AtRest && boat.WinchDirection==0,"bell interlock "+tag);
                     boat.Bell.Tick(boat,false);
                     Write(boat.Bell,"nextCommand",0f);
                     Stand(.48f,-1.88f); Aim(Station.Gear);
@@ -5300,7 +5377,7 @@ public class FleetCheck : MonoBehaviour
                     for(int k=0;k<8;k++)boat.Bell.Tick(boat,false);
                     Check(!boat.Bell.Out,"bell docked "+tag);
                     body.position=hull.position=returnTo; Physics.SyncTransforms();
-                    Stand(.931f-w,1.62f); Aim(Station.Anchor);
+                    Stand(.931f-w,1.62f); if(BoatPrefab.AnchorsEnabled)Aim(Station.Anchor);
                 }
             }
             peers.Remove(77);

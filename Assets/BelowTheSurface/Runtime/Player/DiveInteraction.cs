@@ -388,7 +388,7 @@ namespace BelowTheSurface.Player
                     if (pressed) profile.RequestEquipment("bellPanel",0);
                     Show($"{lift.Status(profile.Boat)} to {lift.Target:0} m deep    [{interact}] Stop");
                 }
-                else if (profile.Boat.AnchorDown < 1) Show("Drop the anchor at the winch first");
+                else if (!profile.Boat.AtRest) Show(Boats.BoatPrefab.AnchorsEnabled ? "Drop the anchor at the winch first" : "Let go of the helm and wait for the boat to stop");
                 else if (lift.Blocked || lift.Lock.Busy) Show(lift.Status(profile.Boat));
                 else
                 {

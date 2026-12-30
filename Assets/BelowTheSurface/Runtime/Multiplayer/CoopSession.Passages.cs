@@ -70,7 +70,7 @@ namespace BelowTheSurface.Multiplayer
         {
             float lead=Passages.Notice-(clock-e.start);
             if(lead>0)return $"Whirlpool in {Mathf.CeilToInt(lead)} s   ·   Watch for the foam ring";
-            if(boat.Bell.Out || boat.AnchorDown>=1)return "Whirlpool   ·   Hull secured   ·   Keep clear of the foam";
+            if(boat.Bell.Out || boat.AtRest)return "Whirlpool   ·   Hull secured   ·   Keep clear of the foam";
             float distance=Vector3.ProjectOnPlane(delta,Vector3.up).magnitude;
             return distance>d.radius?$"Whirlpool   ·   Foam edge {distance-d.radius:0} m":
                 "Whirlpool   ·   Hold course through the foam   ·   Speed recovers beyond the ring";

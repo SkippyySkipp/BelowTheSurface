@@ -261,7 +261,7 @@ namespace BelowTheSurface.Boats
         internal float Target = Dock;
         internal bool Command(BoatPrefab boat, int command)
         {
-            if (Wreck || Repairer!=0 || !boat.HasBell || boat.AnchorDown < 1 || boat.WinchDirection != 0 ||
+            if (Wreck || Repairer!=0 || !boat.HasBell || !boat.AtRest || boat.WinchDirection != 0 ||
                 command < -1 || command > 1 || Time.unscaledTime < nextCommand) return false;
             if (command == 0)
             {
@@ -296,8 +296,8 @@ namespace BelowTheSurface.Boats
         internal void Tick(BoatPrefab boat, bool occupied)
         {
             Blocked = occupied || Lock.Busy || Wreck || Repairer!=0;
-            if (boat.AnchorDown < 1) shallow=false;
-            if (Blocked || boat.AnchorDown < 1 || !boat.HasBell) Direction = 0;
+            if (!boat.AtRest) shallow=false;
+            if (Blocked || !boat.AtRest || !boat.HasBell) Direction = 0;
             if (Direction == 0) return;
             float speed = Direction > 0 ? boat.LowerSpeed : boat.ReturnSpeed;
             if (Depth < Deployed || Depth == Deployed && Direction < 0) speed = Mathf.Min(speed, 2);

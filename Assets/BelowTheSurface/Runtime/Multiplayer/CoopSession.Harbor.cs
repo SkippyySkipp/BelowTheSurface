@@ -614,7 +614,7 @@ namespace BelowTheSurface.Multiplayer
                     result=PilotBook.Titles[n]+"   ·   Radio connected.";
                     break;
                 case >=98 and <=102 when !Race && b.id==id && b.seat==0 && safe && p.Boat && input.aquarium==p.Boat.HullTier &&
-                    h.Rails.revision==input.revision && (atHome || p.Boat.AnchorDown>=1):
+                    h.Rails.revision==input.revision && (atHome || p.Boat.AtRest):
                     if(!h.Rails.Fit(p.Boat.HullTier,input.slot,n))return;
                     p.SaveHarbor();
                     result=input.slot==100?"Favorite layout recorded.":"Rail fittings changed.";
@@ -622,7 +622,7 @@ namespace BelowTheSurface.Multiplayer
                 case >=103 and <=109 when !Race && b.id==id && h.Rails.revision==input.revision:
                     if(!SurveyTask(d,h.Rails,input.slot,n))
                     {
-                        if(input.slot==103)Tell(id,n==1?"Anchor with a clear port side in at least 3.5 m of water.":
+                        if(input.slot==103)Tell(id,n==1?"Stop with a clear port side in at least 3.5 m of water.":
                             "The probes need 18 m of open water. Try a shore fix in the shallows.");
                         return;
                     }

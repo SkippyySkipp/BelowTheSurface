@@ -166,7 +166,7 @@ namespace BelowTheSurface.Multiplayer
             peer.LetGo = frame.Has(ClientAuthPlayerController.Release);
             peer.RecallUntil = peer.LetGo ? now + .26f : 0;
             peer.ZipUntil = frame.Has(Airlock) ? now + .22f : 0;
-            peer.WinchUntil = frame.Has(Winch) ? now + .45f : 0;
+            peer.WinchUntil = BoatPrefab.AnchorsEnabled && frame.Has(Winch) ? now + .45f : 0;
 
             if (climbing || motor.Climbing)
                 motor.SetReplicaClimb(climbing ? crew.hull.transform : null, frame.grip, frame.phase);

@@ -50,7 +50,7 @@ namespace BelowTheSurface.Player
             if (complete && Time.unscaledTime >= recoveredUntil && !guidingEscape) return false;
 
             // The winch card takes priority while the hull is in transit.
-            if (!complete && (!p.CanHunt(hunt) || p.DeckDisplay && (p.Destination != 0 || p.Boat.AnchorDown < 1))) return false;
+            if (!complete && (!p.CanHunt(hunt) || p.DeckDisplay && (p.Destination != 0 || !p.Boat.AtRest))) return false;
             if (!camera) camera = Camera.main;
             if (!camera) return false;
             specimen = hunt;

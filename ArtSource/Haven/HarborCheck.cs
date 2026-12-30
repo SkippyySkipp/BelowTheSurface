@@ -477,7 +477,7 @@ public class HarborCheck:MonoBehaviour
         Check(Vector3.Dot(motor.View.forward,(slip-pier).normalized)>.9f,"arrive facing boat");
         Act(1);
         Check(p.AtHarbor && home.dock==1,"host rejects distant launch");
-        Check(p.Boat.Uncrewed && p.Boat.AnchorDown==1,"boat waits while crew ashore");
+        Check(p.Boat.Uncrewed && p.Boat.AtRest,"boat waits while crew ashore");
         motor.SetNetworkState(true,false,0);
         Sync();
         Check(!motor.IsSwimming && home.dock==1 && Vector3.Distance(pier,motor.transform.position)<1,"missed pier returns diver to shore");

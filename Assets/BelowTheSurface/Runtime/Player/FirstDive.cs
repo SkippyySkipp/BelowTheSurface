@@ -29,7 +29,7 @@ namespace BelowTheSurface.Player
             "Too deep! Swim up until the warning goes away.",
             "Collect your vacuum from the equipment mount and connect it before diving.",
             "Explore the Crownfin’s larger hold and new equipment at the upgrade shop.",
-            "Drop the anchor before deploying your underwater habitat."
+            "Stop the boat before deploying your underwater habitat."
         };
         private float opacity, hold, notice, delay, scan;
         private int displayed = -1;
@@ -188,6 +188,9 @@ namespace BelowTheSurface.Player
             bool down=vessel.AnchorDown>=1 && vessel.WinchDirection==0;
             bool dropping=vessel.WinchDirection>0;
             bool free=vessel.Driver==0;
+            // A guest receives the release before their interpolated hull
+            // reaches the buoy. Don't send them back to the helm mid-stop.
+            bool coasting=!Boats.BoatPrefab.AnchorsEnabled && free && vessel.Underway;
             int step=inside ? 1 : 0;
             if(displayed!=step)opacity=0;
             displayed=step;
@@ -195,10 +198,12 @@ namespace BelowTheSurface.Player
             header="FIRST DIVE";
             counter=$"{step+1} / {Titles.Length}";
             title=down ? "Raise the anchor" : dropping ? "Lowering anchor" :
-                inside ? "Drop anchor here" : "Sail to the buoy";
+                coasting && !inside ? "Slowing down" :
+                !inside ? "Sail to the buoy" : Boats.BoatPrefab.AnchorsEnabled ? "Drop anchor here" :
+                free ? "Stopping at the buoy" : "Let go to stop here";
             progress=inside ? "Here!" : $"{Mathf.CeilToInt(vessel.FirstDiveDistance)} m";
             string controls=vessel.HasWorkDeck ? "wheel" : "oars";
-            if(free && !pilotMarker && (!inside || down || p.AtFreeHelm))
+            if(free && !coasting && !pilotMarker && (!inside || down || Boats.BoatPrefab.AnchorsEnabled && p.AtFreeHelm))
             {
                 markerLabel=vessel.HasWorkDeck ? "Wheel" : "Oars";
                 Pin(vessel.transform,vessel.transform.TransformPoint(vessel.HelmGrip));
@@ -207,7 +212,7 @@ namespace BelowTheSurface.Player
                     $"Go to the {controls}. Face them and press [{interact}] to steer.";
                 return;
             }
-            if(free && !pilotMarker && inside)
+            if(Boats.BoatPrefab.AnchorsEnabled && free && !pilotMarker && inside)
             {
                 markerLabel="Anchor";
                 Pin(vessel.transform,p.StationPoint(Station.Anchor));
@@ -223,6 +228,9 @@ namespace BelowTheSurface.Player
             kelpMarker=inside;
             copy=down ? "Have the pilot press [Space] to raise the anchor. Follow the gold light." :
                 dropping ? "Wait for the anchor to reach the bottom." :
+                coasting ? "Wait for the boat to stop." :
+                inside && !Boats.BoatPrefab.AnchorsEnabled ? (free ? "Wait for the boat to stop." :
+                    $"Have the pilot press [{interact}] to let go here.") :
                 inside ? "Have the pilot press [Space] to drop the anchor here." :
                 "Stay aboard. Look for the buoy straight out from the pier.";
         }
@@ -389,7 +397,7 @@ namespace BelowTheSurface.Player
                 var boat = p.Boat;
                 bool route = p.TryPassage(out _, out int distance);
                 bool lowering = boat.WinchDirection > 0;
-                bool raising = boat.AnchorDown >= 1 || boat.WinchDirection < 0;
+                bool raising = boat.AtRest || boat.WinchDirection < 0;
                 bool waiting = !raising && !lowering && boat.WinchLock == Boats.BoatPrefab.CrewLock;
                 bool arriving = route && distance <= FishingProfile.DropLead && !raising && !waiting;
                 int remaining = Mathf.Max(0, distance - FishingProfile.DropLead);
@@ -399,31 +407,45 @@ namespace BelowTheSurface.Player
                     soundedFor = p.Destination;
                     DiveAudio.Play("Bell",.55f);
                 }
-                if (route || (!p.ShowOrders && p.TipsEnabled && boat.AnchorDown < 1 && !p.CelebrateDive))
+                if (route || (!p.ShowOrders && p.TipsEnabled && !boat.AtRest && !p.CelebrateDive))
                 {
-                    header = boat.Bell.Out ? "RETRIEVE THE BELL" : lowering ? "LOWERING ANCHOR" :
-                        waiting ? "WAITING FOR CREW" :
-                        raising ? "SAIL TO DEEPER WATER" : arriving ? "AUTO ANCHOR" :
-                        ready ? "APPROACHING BUOY" : "UNDER WAY";
-                    copy = boat.Bell.Out ? "Bring the diving bell back up before raising the anchor." :
-                        waiting ? "Anchor up. The boat will move when everyone is back aboard." :
-                        lowering ? "Wait for the anchor to stop. Then dive." :
-                        raising ? boat.WinchLock ?? "Hold [E] to sail to the deepest stop the whole crew can reach." :
-                        arriving ? "The anchor drops by itself." :
-                        ready ? $"The boat stops in about {remaining} m." :
-                        route ? "Watch for the red buoy. The boat anchors at the crew’s suit limit." :
-                        "Hold [E] at the winch to drop anchor before diving. The boat waits for everyone to board.";
-                    if(boat.Manual && !boat.Bell.Out && !waiting && !lowering)
+                    if(!Boats.BoatPrefab.AnchorsEnabled)
                     {
-                        header=boat.Driver==0?"STEER YOUR BOAT":raising?"AT ANCHOR":arriving?"AT THE BUOY":"UNDER WAY";
-                        copy=boat.Driver==0?$"Face the {(boat.HasWorkDeck ? "wheel" : "oars")} and press [{interact}] to steer.":
-                            raising?"The pilot can raise the anchor with [Space].":
-                            arriving?"Press [Space] to drop anchor here. Turn back to revisit shallower water.":
-                            "Steer with [WASD]. Press [Space] to anchor. Press [R] at your pier to dock.";
+                        header=boat.Bell.Out?"RETRIEVE THE BELL":boat.AtRest?"STEER YOUR BOAT":
+                            boat.Driver==0?"STOPPING":arriving?"AT THE BUOY":"UNDER WAY";
+                        copy=boat.Bell.Out?"Bring the diving bell back up before sailing.":
+                            boat.AtRest?$"Face the {(boat.HasWorkDeck ? "wheel" : "oars")} and press [{interact}] to steer.":
+                            boat.Driver==0?"Wait for the boat to stop before diving.":
+                            arriving?"Have the pilot let go here to stop the boat.":
+                            "The pilot can let go to stop. Everyone needs to be aboard to sail.";
+                    }
+                    else
+                    {
+                        header = boat.Bell.Out ? "RETRIEVE THE BELL" : lowering ? "LOWERING ANCHOR" :
+                            waiting ? "WAITING FOR CREW" :
+                            raising ? "SAIL TO DEEPER WATER" : arriving ? "AUTO ANCHOR" :
+                            ready ? "APPROACHING BUOY" : "UNDER WAY";
+                        copy = boat.Bell.Out ? "Bring the diving bell back up before raising the anchor." :
+                            waiting ? "Anchor up. The boat will move when everyone is back aboard." :
+                            lowering ? "Wait for the anchor to stop. Then dive." :
+                            raising ? boat.WinchLock ?? "Hold [E] to sail to the deepest stop the whole crew can reach." :
+                            arriving ? "The anchor drops by itself." :
+                            ready ? $"The boat stops in about {remaining} m." :
+                            route ? "Watch for the red buoy. The boat anchors at the crew’s suit limit." :
+                            "Hold [E] at the winch to drop anchor before diving. The boat waits for everyone to board.";
+                        if(boat.Manual && !boat.Bell.Out && !waiting && !lowering)
+                        {
+                            header=boat.Driver==0?"STEER YOUR BOAT":raising?"AT ANCHOR":arriving?"AT THE BUOY":"UNDER WAY";
+                            copy=boat.Driver==0?$"Face the {(boat.HasWorkDeck ? "wheel" : "oars")} and press [{interact}] to steer.":
+                                raising?"The pilot can raise the anchor with [Space].":
+                                arriving?"Press [Space] to drop anchor here. Turn back to revisit shallower water.":
+                                "Steer with [WASD]. Press [Space] to anchor. Press [R] at your pier to dock.";
+                        }
                     }
                     if (!boat.Bell.Out && (raising || lowering || arriving || ready))
                     {
-                        Pin(p.Boat.transform, boat.Manual ? boat.transform.TransformPoint(boat.HelmGrip) : p.StationPoint(Station.Anchor));
+                        Pin(p.Boat.transform, boat.Manual || !Boats.BoatPrefab.AnchorsEnabled ?
+                            boat.transform.TransformPoint(boat.HelmGrip) : p.StationPoint(Station.Anchor));
                         if (!camera) camera = Camera.main;
                     }
                     opacity = Mathf.MoveTowards(opacity,1,dt/fadeSeconds);
@@ -469,6 +491,13 @@ namespace BelowTheSurface.Player
             bool useHelm = stopping && vessel.Manual && p.AtFreeHelm && !backToDeck;
             bool dropping = stopping && vessel.WinchDirection > 0;
             bool returning = step == Lesson.Sell && !p.DeckDisplay && !p.InCabin;
+            if(stopping && !backToDeck && !Boats.BoatPrefab.AnchorsEnabled)
+            {
+                title="Stop your boat";
+                copy=vessel.Driver==0 ? "Wait for the boat to stop." : $"Have the pilot press [{interact}] to let go.";
+                progress=vessel.Driver==0 ? "" : $"[{interact}]";
+                return;
+            }
             if (backToDeck) title = "Climb back aboard";
             else if (returning) title = "Back to your boat";
             else if (dropping) title = "Lower the anchor";

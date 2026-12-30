@@ -132,7 +132,7 @@ namespace BelowTheSurface.Player
             for(int index=first;index<=last;index++)
             {
                 float z=Seafloor.ShelfCenter(sea.FloorSeed,index,origin.x);
-                bool stop=index==goal && z-origin.z<=FishingProfile.DropLead && boat.AnchorDown<1;
+                bool stop=index==goal && z-origin.z<=FishingProfile.DropLead && !boat.AtRest;
                 var point=new Vector3(buoyX,surface,z);
                 float opacity=ModelOpacity(Distance(point,eye),depth);
                 if(opacity<=0) continue;

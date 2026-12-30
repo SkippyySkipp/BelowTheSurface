@@ -39,10 +39,10 @@ namespace BelowTheSurface.Multiplayer
             internal float? playbackAnchor;
             internal void Moor()
             {
-                boat.AnchorDown = 1;
+                boat.AnchorDown = BoatPrefab.AnchorsEnabled ? 1 : 0;
                 playbackAnchor = null;
                 boat.Underway = false;
-                anchorBottom = AnchorRope.Landing(boat);
+                anchorBottom = BoatPrefab.AnchorsEnabled ? AnchorRope.Landing(boat) : Vector3.zero;
             }
             private Quaternion drumRest;
 
@@ -92,11 +92,12 @@ namespace BelowTheSurface.Multiplayer
 
             private void PrepareBowVisuals(Diver local)
             {
+                vacuumDock = new GameObject("Vacuum docking station").AddComponent<VacuumDock>();
+                vacuumDock.Fit(boat,local.Profile.OutletOn(boat));
+                if (!BoatPrefab.AnchorsEnabled) return;
                 bronze = new Material(local.Visuals.DeckMaterial);
                 bronze.mainTexture = null;
                 bronze.color = new Color(.68f, .38f, .14f);
-                vacuumDock = new GameObject("Vacuum docking station").AddComponent<VacuumDock>();
-                vacuumDock.Fit(boat,local.Profile.OutletOn(boat));
 
                 // Animate Tidefin's authored pivots instead of spawning a second winch.
                 Transform rig = boat.transform.Find("Port anchor");
@@ -137,7 +138,7 @@ namespace BelowTheSurface.Multiplayer
                 boat.Bell.Display(boat);
                 if (server) return;
 
-                if (!bronze) PrepareBowVisuals(local);
+                if (!vacuumDock) PrepareBowVisuals(local);
                 UpdateRescueCoil();
                 if (!drum || !anchorHead) return;
                 float anchorVisual = playbackAnchor ?? boat.AnchorDown;

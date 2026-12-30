@@ -73,7 +73,7 @@ namespace BelowTheSurface.Boats
 
         private Rigidbody body;
         private Quaternion restRotation;
-        private bool Anchored => (expedition && expedition.AnchorDown >= 1) ||
+        private bool Anchored => (expedition && expedition.AtRest) ||
             (lockHorizontalMovement && !allowDriving);
         private Vector3[] buoyancyPoints;
 

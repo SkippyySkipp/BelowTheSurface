@@ -130,8 +130,6 @@ namespace BelowTheSurface.Multiplayer
             crew.castingOff=crew.poweredWinch=false;
             boat.WinchDirection=0;
             boat.AutoDrop=false;
-            boat.AnchorDown=1;
-            boat.Underway=false;
             crew.controller.PlaceMoored(point,rotation);
             crew.Moor();
         }
@@ -305,8 +303,12 @@ namespace BelowTheSurface.Multiplayer
             }
             // Both launch routes release the mooring. Walking aboard first
             // leaves the helm free and the throttle idle until somebody takes it.
-            vessel.WinchDirection=-1;
-            crew.castingOff=crew.poweredWinch=true;
+            if(BoatPrefab.AnchorsEnabled)
+            {
+                vessel.WinchDirection=-1;
+                crew.castingOff=crew.poweredWinch=true;
+            }
+            else vessel.Underway=vessel.Driver!=0;
             PublishMooring(crew);
             if(homesArt.TryGetValue(port.id,out var home))SetGangway(home,port);
             // The live control hint replaces the departure message at the helm.
