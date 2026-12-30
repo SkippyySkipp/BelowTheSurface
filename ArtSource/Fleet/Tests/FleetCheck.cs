@@ -5703,19 +5703,20 @@ public class FleetCheck : MonoBehaviour
             float x=hull.position.x;
             var stop=new Vector3(x,seaForBuoys.Settings.waterLevel,Seafloor.ShelfCenter(seaForBuoys.FloorSeed,level,x));
             cam.transform.position=stop+Vector3.up*2;
-            Check(profile.Destination==0 && localBuoys.Chart(cam,boat,seaForBuoys,0)==1,
-                "one nearby buoy without a destination "+level);
+            Check(profile.Destination==0 && localBuoys.Chart(cam,boat,seaForBuoys,0)>1,
+                "multiple shelf buoys without a destination "+level);
             cam.transform.position=stop+Vector3.down*37;
             Check(localBuoys.Chart(cam,boat,seaForBuoys,0)==0,"no distant underwater beacons "+level);
             cam.transform.position=stop-Vector3.forward*52+Vector3.up*2;
-            Check(localBuoys.Chart(cam,boat,seaForBuoys,0)==1,"early buoy sighting from the deck "+level);
-            Check(localBuoys.Chart(cam,boat,seaForBuoys,level)==1,"one buoy with an active route "+level);
-            cam.transform.position=stop-Vector3.forward*65;
-            Check(localBuoys.Chart(cam,boat,seaForBuoys,level)==0,"no distant route buoys "+level);
+            int visible=localBuoys.Chart(cam,boat,seaForBuoys,0);
+            Check(visible>1 && localBuoys.Chart(cam,boat,seaForBuoys,level)==visible,
+                "selecting a route preserves other lights "+level);
+            cam.transform.position=stop-Vector3.forward*165;
+            Check(localBuoys.Chart(cam,boat,seaForBuoys,level)>1,"distant route buoys "+level);
         }
         cam.transform.position=savedEye;
-        Check(PassageBuoys.ModelOpacity(64)==0 && PassageBuoys.ModelOpacity(56)==.5f &&
-            PassageBuoys.ModelOpacity(48)==1,"early surface buoy fade");
+        Check(PassageBuoys.ModelOpacity(64)==1 && PassageBuoys.ModelOpacity(196)==1 &&
+            PassageBuoys.ModelOpacity(520)==1,"surface beacons stay visible to the horizon");
         Check(PassageBuoys.ModelOpacity(36,10)==0 && PassageBuoys.ModelOpacity(30,10)==.5f &&
             PassageBuoys.ModelOpacity(24,10)==1,"short underwater buoy fade");
         emptyGuide.Dispose();

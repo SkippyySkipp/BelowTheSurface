@@ -2,6 +2,10 @@
 
 At the wheel or oars, a north-up chart follows the boat. A gold sky marker guides you to the first dive buoy. After that lesson, gold points to the next safe turn for your tracked dive, then to the dive itself. Teal markers identify other deep sites and nearby dives in view. The arrows follow your camera. F2 or the right stick button hides the chart and sky markers together until you toggle them back on or retake the helm. Only the driver sees them. Letting go hides both and keeps your personal route.
 
+The depth on a sky marker is the depth of the dive site. Only the gold marker shows how far to sail to the next turn or destination. “Suit OK” means your equipped suit can handle the pressure at the dive site. Check your air before diving. “Upgrade suit” means you can sail there but need a stronger suit to reach the target.
+
+You can see the buoys from the deck or the shore even with the chart hidden. A gold light marks the first dive and turns green when the boat is close enough to stop. Teal lights mark other charted dives. Amber lights mark offshore wrecks. Fog and islands can still hide them. If a boat bumps a buoy, the float dips, swings clear and settles back over the same spot. The target on the chart stays put.
+
 Away from the wheel, open the dive chart with F2 or the right stick button. In normal exploration, use Tab or Y to switch between local and ocean views. Select a mark with the arrows, D-pad or mouse. Keys 1–9 select local dives. Enter or A tracks the selected dive and closes the chart. Backspace or X clears the route. The chart gives the first bearing, distance along the planned legs, depth profile and suit recommendation.
 
 The course avoids fixed shorelines. Watch for other boats and structures and steer by hand. The shore slows the keel according to hull size. Reverse out of shallow water, or leave the boat and swim ashore. The return current begins 7,488 m east, west, north or south of the origin. The warning comes 130 m before it. There is no perimeter buoy wall.

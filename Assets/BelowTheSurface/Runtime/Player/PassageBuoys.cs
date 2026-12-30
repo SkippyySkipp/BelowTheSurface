@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BelowTheSurface.Boats;
 using BelowTheSurface.Ocean;
 using BelowTheSurface.Inventory;
 using UnityEngine;
@@ -8,22 +9,29 @@ using static UnityEngine.Vector3;
 
 namespace BelowTheSurface.Player
 {
-    // One buoy per shelf on the port anchor side, independent of guide unlocks.
+    // Physical floats belong to the sea. The helm overlay is optional.
     internal sealed class PassageBuoys
     {
-        readonly Mesh buoy = Build();
-        readonly Material enamel = new(Resources.Load<Shader>("PassageBeacon"));
-        internal static float Clearance(Boats.BoatPrefab boat) =>
-            (boat.HasWorkDeck ? boat.HalfBeam : boat.HasCrownfin ? 2.6f : 1.65f) + 3.4f;
-
-        // Give a fast boat time to spot the beacon before the 16 m anchor call.
-        const float Range=64f;
+        readonly Mesh buoy=Build(), distant=Build(true);
+        readonly Material enamel=new(Resources.Load<Shader>("PassageBeacon"));
         readonly MaterialPropertyBlock lensBlock=new();
+        readonly BuoyHull[] fleet=new BuoyHull[6];
+        readonly Dictionary<Vector3,BuoyMotion> moving=new();
+        readonly List<Vector3> wrecks=new();
+        readonly Plane[] frustum=new Plane[6];
+        Vector2Int sector;
+        int? seed;
+        MarineSpray spray;
         bool sounding;
         float hornReady;
 
+        // Beyond a kilometre the float is sub-pixel and lost in the coastal fog.
+        const float Range=1024;
+        internal static float Clearance(BoatPrefab boat) =>
+            (boat.HasWorkDeck ? boat.HalfBeam : boat.HasCrownfin ? 2.6f : 1.65f) + 3.4f;
+
         // Sound the horn once as the boat approaches shoals or the return current.
-        internal int Warnings(Camera camera,Boats.BoatPrefab boat,OceanRenderer sea)
+        internal void Warnings(Camera camera,BoatPrefab boat,OceanRenderer sea)
         {
             var centre=boat.transform.position;
             var eye=camera.transform.position;
@@ -41,106 +49,159 @@ namespace BelowTheSurface.Player
                 DiveAudio.Play("BreakwaterHorn",.63f);
             }
             if(radius<ReturnCurrent.Warning-12 && beach>36 && (!local || !bank.Exposed || bank.BeachDistance(centre)>36))sounding=false;
-            if(!local || eye.y<y-6)return 0;
-            boat.SailingSize(out float beam,out float bow,out float aft);
-            var hull=Quaternion.Euler(0,-boat.transform.eulerAngles.y,0);
-            var draw=new RenderParams(enamel){camera=camera,matProps=lensBlock,receiveShadows=false,
-                shadowCastingMode=ShadowCastingMode.Off};
-            int count=0;
-            void Lamp(Vector3 p,Color signal)
-            {
-                p.y=y;
-                count+=DrawLamp(draw,p,signal,ModelOpacity(Distance(eye,p),y-eye.y),
-                    hull*(p-centre),beam,bow,aft);
-            }
-            // The edge of the sea is unmarked. Only a real salvage site
-            // gets a light. Its position stays fixed when the camera turns.
-            if(DiscoveryCatalog.Current && DiscoveryCatalog.Current.density>0)
-                Lamp(bank.wreck,new Color(1,.65f,.095f));
-            return count;
-        }
-        int DrawLamp(RenderParams draw,Vector3 p,Color signal,float opacity,Vector3 deck,float beam,float bow,float aft,float size=1)
-        {
-            // Fade the buoy out under the hull instead of poking through the deck.
-            float gap=Max(Abs(deck.x)-beam,Max(deck.z-bow,-deck.z-aft));
-            float alpha=opacity*SmoothStep(0,1,InverseLerp(.4f,2.2f,gap));
-            if(alpha<=0)return 0;
-            var water=WaterHeightSampler.Sample(p);
-            p.y=water.height;
-            lensBlock.SetColor("_Signal",signal);
-            lensBlock.SetFloat("_Visibility",alpha);
-            var tilt=Quaternion.FromToRotation(up,Vector3.Slerp(up,water.normal,.58f));
-            Graphics.RenderMesh(draw,buoy,0,Matrix4x4.TRS(p,tilt,one*size));
-            return 1;
-        }
-        internal int FirstStop(Camera camera,Boats.BoatPrefab boat)
-        {
-            if(boat.FirstDiveSite is not Vector3 point)return 0;
-            var eye=camera.transform.position;
-            var signal=boat.InDiveZone ? new Color(.3f,1,.78f) : new Color(1,.72f,.1f);
-            var deck=Quaternion.Euler(0,-boat.transform.eulerAngles.y,0)*(point-boat.transform.position);
-            boat.SailingSize(out float beam,out float bow,out float aft);
-            // The pickup stays charted at the mooring. Let the tether slip to the
-            // nearer rail when a hull crosses it, instead of hiding the light.
-            float swing=1-SmoothStep(0,1,InverseLerp(0,4,Max(Abs(deck.x)-beam,Max(deck.z-bow,-deck.z-aft))));
-            if(swing>0)
-            {
-                float side=deck.x<0?-1:1;
-                var facing=Quaternion.Euler(0,boat.transform.eulerAngles.y,0);
-                deck.x=Lerp(deck.x,side*(beam+2.55f),swing);
-                point=boat.transform.position+facing*deck;
-            }
-            var draw=new RenderParams(enamel) { camera=camera, matProps=lensBlock, receiveShadows=false,
-                shadowCastingMode=ShadowCastingMode.Off };
-            // Only the first dive light needs to be visible all the way from the pier.
-            return DrawLamp(draw,point,signal,Fade(Distance(eye,point),point.y-eye.y,196),deck,beam,bow,aft,1.31f);
-        }
-        internal static float ModelOpacity(float distance,float depth=0) => Fade(distance,depth,Range);
-        static float Fade(float distance,float depth,float range)
-        {
-            // Blend back to the short discovery range below the waves.
-            float dive=SmoothStep(0,1,InverseLerp(0,6,depth));
-            return 1-SmoothStep(0,1,InverseLerp(Lerp(range*.75f,24,dive),Lerp(range,36,dive),distance));
         }
 
-        // Only draw physical lamps. The depth buffer hides them behind cabins and terrain.
-        internal int Chart(Camera camera, Boats.BoatPrefab boat, OceanRenderer sea,int goal)
+        // Cover the entire sightline, including wrecks across sector borders.
+        // Rebuild the list only when moving to a new cell, not every frame.
+        void SalvageLights(Vector3 eye,int floorSeed)
+        {
+            var cell=new Vector2Int(OffshoreBank.Column(eye.x),FloorToInt(eye.z/OffshoreBank.Span));
+            if(seed==floorSeed && sector==cell)return;
+            sector=cell;
+            seed=floorSeed;
+            wrecks.Clear();
+            int span=CeilToInt(Range/OffshoreBank.Span);
+            for(int x=cell.x-span;x<=cell.x+span;x++)
+            for(int z=cell.y-span;z<=cell.y+span;z++)
+            {
+                var bank=OffshoreBank.Sector(floorSeed,x,z);
+                if(bank.SalvageOpen && ReturnCurrent.Radius(bank.wreck)<ReturnCurrent.Start)
+                    wrecks.Add(bank.wreck);
+            }
+        }
+
+        RenderParams Settings(Camera camera)=>new(enamel){camera=camera,matProps=lensBlock,
+            receiveShadows=false,shadowCastingMode=ShadowCastingMode.Off};
+
+        internal int Render(Camera camera,BoatPrefab boat,OceanRenderer sea)
+        {
+            float dt=Time.deltaTime;
+            fleet[0].Follow(boat,dt);
+            fleet[1].Follow(sea.OtherVessel,dt);
+            fleet[2].Follow(sea.ThirdVessel,dt);
+            fleet[3].Follow(sea.FourthVessel,dt);
+            fleet[4].Follow(sea.FifthVessel,dt);
+            fleet[5].Follow(sea.SixthVessel,dt);
+            int count=FirstStop(camera,boat);
+            var eye=camera.transform.position;
+            float y=sea.Settings.waterLevel;
+            if(eye.y<y-36)return count;
+            var draw=Settings(camera);
+            GeometryUtility.CalculateFrustumPlanes(camera,frustum);
+            bool Visible(Vector3 p)=>(p-eye).sqrMagnitude<50*50 ||
+                GeometryUtility.TestPlanesAABB(frustum,new Bounds(p,one*10));
+            for(int id=1;id<Soundings.Count;id++)
+            {
+                var p=Soundings.Position(id);
+                p.y=y;
+                if(Visible(p))count+=DrawLamp(draw,p,new Color(.25f,1,.87f));
+            }
+            if(DiscoveryCatalog.Current && DiscoveryCatalog.Current.density>0)
+            {
+                SalvageLights(eye,sea.FloorSeed);
+                foreach(var wreck in wrecks)
+                    if(Visible(wreck))count+=DrawLamp(draw,wreck+up*y,new Color(1,.65f,.095f));
+            }
+            return count;
+        }
+
+        internal int FirstStop(Camera camera,BoatPrefab boat)
+        {
+            if(boat.FirstDiveSite is not Vector3 point)return 0;
+            var signal=boat.InDiveZone ? new Color(.3f,1,.78f) : new Color(1,.72f,.1f);
+            return DrawLamp(Settings(camera),point,signal,1.31f);
+        }
+
+        internal static float ModelOpacity(float distance,float depth=0)
+        {
+            // Retain the short underwater sightline so lights do not bleed through deep water.
+            float dive=SmoothStep(0,1,InverseLerp(0,6,depth));
+            return 1-SmoothStep(0,1,InverseLerp(Lerp(Range*.75f,24,dive),Lerp(Range,36,dive),distance));
+        }
+
+        int DrawLamp(RenderParams draw,Vector3 p,Color signal,float size=1)
+        {
+            var eye=draw.camera.transform.position;
+            float distance=Distance(eye,p);
+            float alpha=ModelOpacity(distance,p.y-eye.y);
+            if(alpha<=0)return 0;
+
+            // Store only disturbed moorings. Simulate behind the camera too,
+            // so looking back over the stern never restarts the rebound.
+            var anchor=new Vector3(p.x,0,p.z);
+            bool awake=moving.TryGetValue(anchor,out var motion);
+            if(awake && Time.frameCount-motion.lastFrame>1)motion=default;
+            bool near=false;
+            foreach(var hull in fleet)
+                if(hull.Nearby(anchor)){near=true;break;}
+            if(near || awake)
+            {
+                float dt=Time.deltaTime;
+                motion.Step(anchor,size,fleet,dt);
+                motion.lastFrame=Time.frameCount;
+                if(motion.struck)
+                {
+                    var hit=p+motion.offset;
+                    DiveAudio.Play("Splash",.37f*motion.impact,hit);
+                    if(distance<64 && OceanRenderer.Active is { } sea)
+                        sea.BuoyImpact=new Vector4(hit.x,hit.z,sea.WaveTime-motion.age,motion.impact);
+                }
+                if(motion.Active)moving[anchor]=motion;
+                else if(awake)moving.Remove(anchor);
+                p+=motion.offset;
+            }
+            // The ocean vertex shader progressively removes displacement at range.
+            if(distance<400)
+            {
+                var water=WaterHeightSampler.Sample(p);
+                float waves=1-SmoothStep(0,1,InverseLerp(50,400,distance));
+                p.y=Lerp(p.y,water.height,waves);
+                motion.lean+=(water.normal-up)*(.58f*waves);
+            }
+            if(motion.impact>0 && motion.age<1.2f)
+            {
+                spray??=new MarineSpray();
+                // Spray peels away with the outside of the fender. The foam
+                // stays at the point of contact as the boat sails through it.
+                spray.Draw(p+motion.splashSide,motion.age,false,motion.impact,.62f+.86f*motion.impact);
+            }
+            p.y+=motion.heave;
+            lensBlock.SetColor("_Signal",signal);
+            lensBlock.SetFloat("_Visibility",alpha);
+            var tilt=Quaternion.FromToRotation(up,up+motion.lean);
+            Graphics.RenderMesh(draw,distance>115?distant:buoy,0,Matrix4x4.TRS(p,tilt,one*size));
+            return 1;
+        }
+
+        // The original auto-passage lane still has shelf stops. Manual sailing
+        // uses the world positions from Soundings, never a row following the helm.
+        internal int Chart(Camera camera,BoatPrefab boat,OceanRenderer sea,int goal)
         {
             var origin=boat.transform.position;
             var eye=camera.transform.position;
             float surface=sea.Settings.waterLevel;
-            float depth=surface-eye.y;
-            if(ModelOpacity(Abs(depth),depth)<=0) return 0;
-
+            if(eye.y<surface-36)return 0;
             float buoyX=origin.x-Clearance(boat);
-            int first=Mathf.Max(1,Seafloor.ShelfIndex(sea.FloorSeed,origin.x,eye.z-Range));
+            int first=Max(1,Seafloor.ShelfIndex(sea.FloorSeed,origin.x,eye.z-Range));
             int last=Seafloor.ShelfIndex(sea.FloorSeed,origin.x,eye.z+Range);
             int submitted=0;
-            var draw=new RenderParams(enamel) { camera=camera, matProps=lensBlock, receiveShadows=false,
-                shadowCastingMode=ShadowCastingMode.Off };
+            var draw=Settings(camera);
             for(int index=first;index<=last;index++)
             {
                 float z=Seafloor.ShelfCenter(sea.FloorSeed,index,origin.x);
+                if(z>=ReturnCurrent.Start)break;
                 bool stop=index==goal && z-origin.z<=FishingProfile.DropLead && !boat.AtRest;
                 var point=new Vector3(buoyX,surface,z);
-                if(boat.FirstDiveSite is Vector3 light && (point-light).sqrMagnitude<Range*Range)continue;
-                float opacity=ModelOpacity(Distance(point,eye),depth);
-                if(opacity<=0) continue;
-                lensBlock.SetFloat("_Visibility",opacity);
-                lensBlock.SetColor("_Signal",stop ? new Color(1,.77f,.16f) : Color.red);
-                var water=WaterHeightSampler.Sample(point);
-                point.y=water.height;
-                var tilt=Vector3.Slerp(Vector3.up,water.normal,.58f);
-                var rotation=Quaternion.FromToRotation(Vector3.up,tilt);
-                Graphics.RenderMesh(draw,buoy,0,Matrix4x4.TRS(point,rotation,Vector3.one));
-                submitted++;
+                if(boat.FirstDiveSite is Vector3 light && (point-light).sqrMagnitude<64*64)continue;
+                if(Soundings.Near(point.x,point.z,16)>0)continue;
+                submitted+=DrawLamp(draw,point,stop ? new Color(1,.77f,.16f) : Color.red);
             }
             return submitted;
         }
 
         // A section runs from the underside up the outside of the float. Smooth rings
         // share normals within a casting. Separate sections keep the assembly seams sharp.
-        static Mesh Build()
+        static Mesh Build(bool distant=false)
         {
             var vertices = new List<Vector3>(16000);
             var normals = new List<Vector3>(16000);
@@ -167,6 +228,7 @@ namespace BelowTheSurface.Player
             // narrow rolled edges do not take their shading from a much longer face.
             void Turn(Vector3 origin, int count, Color paint, params Vector2[] section)
             {
+                if(distant)count=Min(count,12);
                 for(int i=0;i<section.Length;i++)
                 {
                     Vector2 pt=section[i];
@@ -188,6 +250,7 @@ namespace BelowTheSurface.Player
             // Form bent hollow guards and lifting eyes without any elbow seams.
             void Hoop(Vector3 center, Vector3 x, Vector3 y, float radius, float length, float gauge, Color paint)
             {
+                if(distant)return;
                 const int steps=20, sides=12;
                 Vector3 z=Cross(x,y);
                 for(int i=-1;i<=steps+1;i++)
@@ -211,6 +274,7 @@ namespace BelowTheSurface.Player
 
             void Boss(Vector3 p,float size)
             {
+                if(distant)return;
                 Turn(p,12,iron,new(size*1.22f,-.012f),new(size*1.22f,.008f),
                     new(size*1.08f,.016f),new(0,.016f));
                 Turn(p,6,nickel,new(size,.015f),new(size,.037f),new(size*.8f,.045f),new(0,.045f));
@@ -283,7 +347,7 @@ namespace BelowTheSurface.Player
                         new(.043f,2.323f),new(.024f,2.332f));
             }
 
-            var mesh=new Mesh { name="Red channel buoy" };
+            var mesh=new Mesh { name=distant?"Channel buoy at distance":"Red channel buoy" };
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
             mesh.SetColors(colors);
@@ -294,6 +358,8 @@ namespace BelowTheSurface.Player
 
         internal void Dispose()
         {
+            spray?.Dispose();
+            Object.Destroy(distant);
             Object.Destroy(buoy);
             Object.Destroy(enamel);
         }

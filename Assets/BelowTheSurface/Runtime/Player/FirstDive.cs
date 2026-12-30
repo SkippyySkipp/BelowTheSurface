@@ -353,7 +353,7 @@ namespace BelowTheSurface.Player
                 if(camera)
                 {
                     buoys??=new PassageBuoys();
-                    buoys.FirstStop(camera,p.Boat);
+                    buoys.Render(camera,p.Boat,sea);
                     if(!p.AtHarbor && (active || piloting))
                     {
                         buoys.Warnings(camera,p.Boat,sea);

@@ -148,6 +148,7 @@ Shader "BelowTheSurface/StylizedOcean"
             float4 _PierRow; // First bridge XZ, signed run along Z, pier spacing.
             float4x4 _OtherWorldToLocal, _ThirdWorldToLocal, _FourthWorldToLocal, _FifthWorldToLocal, _SixthWorldToLocal;
             float _TwoVessels;
+            float4 _BuoyImpact; // Contact XZ, wave time, strength.
             // Packed once per frame by OceanRenderer using the buoyancy spectrum.
             float4 _WaveShape[8];  // direction, amplitude, wavenumber
             float4 _WaveMotion[8]; // phase, horizontal excursion, lag rotation
@@ -586,6 +587,17 @@ Shader "BelowTheSurface/StylizedOcean"
                     _FoamParams.y * lerp(1.05,1.82,storm);
                 whitecap *= .46 + .58*cells.g + .39*cells.r;
                 half foam = saturate(max(contact, whitecap));
+                // A broken ring of bubbles rides the existing wave surface.
+                float age = _OceanTime - _BuoyImpact.z;
+                [branch] if (_BuoyImpact.w > 0 && age >= 0 && age < 2 && eyeDistance < 80)
+                {
+                    float radius = length(xz - _BuoyImpact.xy + .16*chop.xy) + .18*(lace-.5);
+                    float crest = radius - (1.12 + age*(1.1 + .88*_BuoyImpact.w));
+                    half lipFoam = 1-smoothstep(.05,.47,abs(crest));
+                    half trail = (1-smoothstep(.14,1.1,abs(crest+.56))) * cells.r;
+                    half bubbles = saturate(.79*lipFoam + .77*trail) * smoothstep(.20,.63,grain);
+                    foam = max(foam,bubbles*_BuoyImpact.w*(1-smoothstep(.28,2,age)));
+                }
                 [branch] if (_DepartureWake.x > .001)
                 {
                     // A pair of diverging bow fronts and an aerated screw wash.

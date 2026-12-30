@@ -46,6 +46,7 @@ namespace BelowTheSurface.Ocean
         internal Boats.BoatPrefab Vessel, OtherVessel, ThirdVessel, FourthVessel, FifthVessel, SixthVessel;
         internal Vector4 PierRow;
 
+        internal Vector4 BuoyImpact;
         public OceanSettings Settings => settings;
         public float NetworkTimeOffset { get; set; }
         public float WaveTime => Time.time + NetworkTimeOffset;
@@ -266,6 +267,7 @@ namespace BelowTheSurface.Ocean
                 properties.SetMatrix("_SixthWorldToLocal",SixthVessel.WaterToHull);
                 properties.SetVector("_SixthHull",SixthVessel.OceanFootprint);
             }
+            properties.SetVector("_BuoyImpact", BuoyImpact);
             BindSurface(settings, properties, highDetail, WaveTime, Storm, waves, shapes, motion);
             meshRenderer.SetPropertyBlock(properties);
         }

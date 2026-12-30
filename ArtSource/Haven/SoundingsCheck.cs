@@ -79,6 +79,7 @@ public partial class HousingCheck
         var proofs=new Texture2D(1440,1080,TextureFormat.RGB24,false);
         var view=RenderTexture.GetTemporary(480,270,0,RenderTextureFormat.ARGB32,RenderTextureReadWrite.sRGB);
         int shotIndex=0;
+        var beacon=new PassageBuoys();
         void Photo(string key,Vector3 position,Vector3 aim,float angle=58)
         {
             cam.transform.position=position;
@@ -89,10 +90,8 @@ public partial class HousingCheck
             Call(sea,"LateUpdate");
             Call(light,"LateUpdate");
             bed.RenderTiles(cam,true);
-            var beacon=new PassageBuoys();
-            beacon.FirstStop(cam,boat);
+            beacon.Render(cam,boat,sea);
             cam.Render();
-            beacon.Dispose();
             var previous=RenderTexture.active;
             RenderTexture.active=rt;
             var pixels=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
@@ -117,6 +116,7 @@ public partial class HousingCheck
         sea.NetworkTimeOffset=37.5f-Time.time;
         sea.SolarOffset=0;
         sea.SetGale(false);
+        CheckWaterline(sea);
         float end=18.38f+b.pierDepth;
         Photo("North",b.World(new(0,1.75f,-end+1)),b.World(new(0,-3,-end-41)),62);
         var preview=new IslandCourse();
@@ -272,6 +272,12 @@ public partial class HousingCheck
         Photo("Swell",oceanView,oceanView+new Vector3(.46f,-.23f,1),68);
         sea.SetGale(true);
         Photo("Gale",oceanView,oceanView+new Vector3(.46f,-.23f,1),68);
+        sea.SetGale(false);
+        var garden=Soundings.Position(1);
+        var graveyard=Soundings.Position(3);
+        Photo("DistantBuoy",graveyard+new Vector3(0,2.5f,-230),graveyard+Vector3.up,40);
+        Photo("GardenBuoy",garden+new Vector3(4,1.86f,-7),garden+Vector3.up*1.26f,50);
+        beacon.Dispose();
         sea.NetworkTimeOffset=timeOffset;
         sea.WeatherStart=weatherStart;
         sea.SolarOffset=sunTime;
@@ -303,6 +309,52 @@ public partial class HousingCheck
         TrialCoasts(sea);
         TrialRoutes(sea);
         StartCoroutine(CheckDiveChart());
+    }
+
+    // Compare the ocean grid at its displaced vertices to the samplers used
+    // by the floats. Read the actual shader uniforms, not the sampler's wave list.
+    void CheckWaterline(OceanRenderer sea)
+    {
+        var points=new System.Collections.Generic.List<string>();
+        var block=new MaterialPropertyBlock();
+        float worst=0;
+        for(int i=0;i<2;i++)
+        {
+            cam.transform.position=Soundings.Position(i==0?0:8,p.Boat.FirstDiveSite)+Vector3.up*2;
+            Call(sea,"LateUpdate");
+            sea.GetComponent<MeshRenderer>().GetPropertyBlock(block);
+            var shape=block.GetVectorArray("_WaveShape");
+            var motion=block.GetVectorArray("_WaveMotion");
+            var mesh=sea.GetComponent<MeshFilter>().sharedMesh;
+            var grid=mesh.vertices;
+            var spacing=mesh.uv;
+            int stride=Mathf.RoundToInt(Mathf.Sqrt(grid.Length));
+            float low=float.MaxValue,high=float.MinValue;
+            for(int a=-16;a<=16;a+=4)
+            for(int b=-16;b<=16;b+=4)
+            {
+                int at=grid.Length/2+a*stride+b;
+                var basePoint=sea.transform.TransformPoint(grid[at]);
+                var v=basePoint;
+                for(int n=0;n<shape.Length;n++)
+                {
+                    var w=shape[n];var m=motion[n];
+                    var step=Vector2.Scale(spacing[at],new Vector2(w.x,w.y)).magnitude*w.w;
+                    float weight=1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(1.25f,2.65f,step));
+                    float phase=(w.x*basePoint.x+w.y*basePoint.z)*w.w+m.x;
+                    float lateral=m.y*weight*weight*Mathf.Cos(phase);
+                    v+=new Vector3(w.x*lateral,w.z*weight*Mathf.Sin(phase),w.y*lateral);
+                }
+                float sampled=WaterHeightSampler.Sample(v).height;
+                low=Mathf.Min(low,v.y);
+                high=Mathf.Max(high,v.y);
+                worst=Mathf.Max(worst,Mathf.Abs(v.y-sampled));
+                points.Add(FormattableString.Invariant($"[\"{i}/{v.x:F2}/{v.z:F2}\",{sea.WaveTime:R},{v.y:R},{sampled:R}]"));
+            }
+            Check(low<sea.Settings.waterLevel && high>sea.Settings.waterLevel,$"wave sample {i} {low:F3} to {high:F3}");
+        }
+        File.WriteAllText("SoundingsWaterline.json","{\"points\":["+string.Join(",",points)+"],\"tolerance_m\":0.05}");
+        Check(worst<=.05f,$"float calm waterline {points.Count} samples max {worst:F5} m");
     }
 
     void CheckStrands(OceanRenderer sea)
@@ -459,6 +511,76 @@ public partial class HousingCheck
         Debug.Log($"SOUNDINGS COURSES {voyages}/{12*(Soundings.Count-1)}");
     }
 
+    // Fixed-camera sequence with the real skiff, lamp, particles and ocean.
+    IEnumerator RecordBuoyStrike()
+    {
+        var sea=OceanRenderer.Active;
+        var boat=p.Boat;
+        var rig=motor.GetComponent<DiveInteraction>();
+        var light=FindAnyObjectByType<UnderwaterEnvironment>();
+        var at=boat.FirstDiveSite.Value;
+        var saved=new Pose(boat.transform.position,boat.transform.rotation);
+        var time=Time.captureDeltaTime;
+        var floats=new PassageBuoys();
+        var weather=sea.NetworkTimeOffset;
+        var clouds=sea.WeatherStart;
+        var driver=boat.GetComponent<BelowTheSurface.Boats.BoatController>();
+        bool replay=Array.IndexOf(Environment.GetCommandLineArgs(),"-buoyReplay")>=0;
+        var controls=(boat.PassagePoint,boat.Manual,boat.Underway,boat.Driver,boat.AllAboard,boat.Uncrewed,boat.Throttle);
+        var rgb=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
+        rig.enabled=false;
+        Time.captureDeltaTime=1f/30;
+        try
+        {
+            boat.SailingSize(out float beam,out float bow,out _);
+            boat.PassagePoint=null;
+            boat.Manual=boat.Underway=boat.AllAboard=true;
+            boat.Uncrewed=false;
+            boat.Driver=1;
+            boat.Throttle=1;
+            sea.BuoyImpact=default;
+            driver.PlaceMoored(at+new Vector3(-beam*.49f,0,-bow-6.6f),Quaternion.identity);
+            driver.SetSimulation(true,boat.SpeedAt(boat.Installed));
+            for(int f=0;f<144;f++)
+            {
+                yield return null;
+                sea.NetworkTimeOffset=37.5f+f/30f-Time.time;
+                sea.SetGale(false);
+                cam.transform.position=at+new Vector3(12,4.3f,-5);
+                cam.transform.LookAt(at+Vector3.up*1.24f-Vector3.forward*.63f);
+                cam.fieldOfView=47;
+                cam.aspect=16f/9;
+                cam.targetTexture=rt;
+                Call(sea,"LateUpdate");
+                Call(light,"LateUpdate");
+                floats.Render(cam,boat,sea);
+                if(!replay && f is not (1 or 27 or 32 or 41 or 54 or 89))continue;
+                cam.Render();
+                var old=RenderTexture.active;
+                RenderTexture.active=rt;
+                rgb.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
+                rgb.Apply();
+                RenderTexture.active=old;
+                if(replay)File.WriteAllBytes($"BuoyReplay{f:000}.png",rgb.EncodeToPNG());
+                else File.WriteAllBytes($"SoundingsContact{f:00}.png",rgb.EncodeToPNG());
+            }
+            Check(boat.FirstDiveSite==at && sea.BuoyImpact.w>.25f && boat.transform.position.z>at.z+8,
+                $"skiff hit, clear passage and fixed first dive mark {sea.BuoyImpact} {boat.transform.position}");
+        }
+        finally
+        {
+            Destroy(rgb);
+            floats.Dispose();
+            (boat.PassagePoint,boat.Manual,boat.Underway,boat.Driver,boat.AllAboard,boat.Uncrewed,boat.Throttle)=controls;
+            driver.PlaceMoored(saved.position,saved.rotation);
+            Time.captureDeltaTime=time;
+            sea.NetworkTimeOffset=weather;
+            sea.WeatherStart=clouds;
+            cam.targetTexture=null;
+            rig.enabled=true;
+        }
+    }
+
     IEnumerator CheckDiveChart()
     {
         if(session.OpenSoundingsChart())
@@ -531,12 +653,68 @@ public partial class HousingCheck
             cam.aspect=16f/9;
             session.RefreshHelmChart();
         }
+        var originalSuit=p.Suit.id;
+        var depthLine=target.Q<Label>("helm-depth");
+        var distanceLine=target.Q<Label>("helm-distance");
+        int pairs=0;
+        for(int id=0;id<Soundings.Count;id++)
+        {
+            session.TrackSounding(id);
+            var bottom=Soundings.Position(id,p.Boat.FirstDiveSite);
+            bottom.y=Seafloor.Height(bottom);
+            float depth=p.SeaLevel-bottom.y;
+            string expected=id==0?$"{depth:#,0.#} m deep":$"{depth:N0} m deep";
+            foreach(var suit in p.Catalog.suits)
+            {
+                // Change the suit with the same heading and distance. This
+                // must refresh even when a crewmate buys the upgrade for us.
+                p.EquipSuit(suit.id);
+                Aim(leg.Next-house);
+                bool possible=p.CanReach(bottom);
+                bool correct=depthLine.text.StartsWith(expected) &&
+                    depthLine.text.Contains(possible?"Suit OK":"Upgrade suit");
+                if(!correct)Check(false,$"site {id} suit {suit.id} expected {expected}, got {depthLine.text}");
+                else pairs++;
+            }
+        }
+        Debug.Log($"SOUNDINGS SKY {pairs}/{Soundings.Count*p.Catalog.suits.Length} dive and suit pairs");
+        session.TrackSounding(8);
+        p.EquipSuit(p.Catalog.suits[2].id);
         for(int f=0;f<8;f++){Aim(leg.Next-house);yield return null;}
+        Check(distanceLine.text.Contains("Next turn") && depthLine.text.Contains("Upgrade suit") &&
+            depthLine.text.Contains($"{Soundings.TargetDepth(8):N0} m deep"),"leg distance and final dive depth stay separate");
         Check(leg.turns.Count>0 && target.resolvedStyle.display==DisplayStyle.Flex &&
             Mathf.Abs(target.worldBound.center.x-doc.rootVisualElement.worldBound.center.x)<6 &&
             target.Q<Label>().text==Soundings.Name(8),"sky pin on safe first leg of tracked course");
+        void CheckLabels()
+        {
+            var markers=doc.rootVisualElement.Query<VisualElement>("helm-site").ToList();
+            markers.Add(target);
+            foreach(var marker in markers)
+            {
+                if(marker.resolvedStyle.display==DisplayStyle.None)continue;
+                var rows=marker.Query<Label>().ToList();
+                bool tracked=marker==target;
+                Check(marker.worldBound.width<=(tracked?159:153) && marker.worldBound.height<=(tracked?45:33) &&
+                    rows.Count==(tracked?3:2),"compact sky marker "+rows[0].text);
+                foreach(var line in rows)
+                {
+                    var extent=line.MeasureTextSize(line.text,0,VisualElement.MeasureMode.Undefined,
+                        0,VisualElement.MeasureMode.Undefined);
+                    Check(extent.x<=line.contentRect.width-5 && line.resolvedStyle.fontSize<=13,
+                        $"sky type {line.text} width {extent.x:F1}/{line.contentRect.width:F1}");
+                }
+            }
+        }
+        CheckLabels();
         EndUI("Helm");
         File.Copy("HouseHelm.png","SoundingsHelm.png",true);
+        p.EquipSuit(p.Catalog.suits[6].id);
+        for(int f=0;f<5;f++){Aim(leg.Next-house);yield return null;}
+        Check(depthLine.text.Contains("Suit OK"),"pressure-balanced suit can reach the rift");
+        EndUI("Rated");
+        File.Copy("HouseRated.png","SoundingsRated.png",true);
+        p.EquipSuit(p.Catalog.suits[2].id);
         Aim(house-leg.Next);
         Check(target.style.left.value.value<300 || target.style.left.value.value>800,"offscreen leg points to edge");
         session.TrackSounding(-1);
@@ -546,8 +724,27 @@ public partial class HousingCheck
         Check(target.resolvedStyle.display==DisplayStyle.None &&
             doc.rootVisualElement.Query<VisualElement>("helm-site").ToList().Exists(pin=>pin.resolvedStyle.display==DisplayStyle.Flex),
             "untracked deep water names in sky");
+        CheckLabels();
         EndUI("Depths");
         File.Copy("HouseDepths.png","SoundingsDepths.png",true);
+        var berth=p.Boat.transform.position;
+        try
+        {
+            p.Boat.transform.position=Soundings.Position(8);
+            session.TrackSounding(8);
+            Aim(Vector3.forward);
+            Check(distanceLine.text=="On site" && depthLine.text.Contains("Upgrade suit"),
+                "no instruction to dive beyond pressure rating");
+            p.EquipSuit(p.Catalog.suits[7].id);
+            Aim(Vector3.forward);
+            Check(distanceLine.text=="Dive here" && depthLine.text.Contains("Suit OK"),
+                "instruction to dive returns on upgrade");
+        }
+        finally
+        {
+            p.Boat.transform.position=berth;
+            p.EquipSuit(originalSuit);
+        }
         session.TrackSounding(8);
         Aim(leg.Next-house);
         session.ToggleHelmChart();
@@ -561,6 +758,7 @@ public partial class HousingCheck
         Check(!session.HelmChartVisible && session.TrackedSounding==8 && !motor.MenuOpen && !bag.MenuOpen,
             "leave the helm with route stored and no sky or menu");
         session.TrackSounding(-1);
+        yield return RecordBuoyStrike();
         session.enabled=true;
         Debug.Log("SOUNDINGS "+(failures==0?"PASS":"FAIL")+" issues "+failures);
         EditorApplication.Exit(failures==0?0:1);

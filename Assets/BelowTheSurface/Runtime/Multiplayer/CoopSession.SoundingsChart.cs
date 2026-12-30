@@ -21,6 +21,15 @@ namespace BelowTheSurface.Multiplayer
         internal int TrackedSounding { get; private set; } = -1;
 
         Vector3 SoundingPosition(int id) => Soundings.Position(id,local.Profile.Boat.FirstDiveSite);
+        // The tutorial buoy follows the crew's berth. The other sites have
+        // fixed landing depths, even when the next leg ends in shallow water.
+        float SoundingDepth(int id)
+        {
+            if(id!=0 || local.Profile.Boat.FirstDiveSite is not Vector3 site)
+                return Soundings.TargetDepth(id);
+            return local.Profile.SeaLevel-Seafloor.Height(site);
+        }
+
         bool PersonalBearing=>!local.Motor.HelmBoat && (local.Motor.IsSwimming || local.Motor.VisitingDeck);
         Vector3 SoundingOrigin=>PersonalBearing ? local.Body.position : local.Profile.Boat.transform.position;
         static string SoundingLabel(int id)=>id is 0 or 4 ? Soundings.Landmark(id):Soundings.Name(id);
@@ -440,6 +449,7 @@ namespace BelowTheSurface.Multiplayer
                 viewport.style.display=overview?DisplayStyle.None:DisplayStyle.Flex;
                 atlas.style.display=overview?DisplayStyle.Flex:DisplayStyle.None;
                 progress.text="";
+                if(overview)stations[0].text=$"01   {SoundingLabel(0)}    {owner.SoundingDepth(0):#,0.#} m";
                 if(overview)for(int i=0;i<stations.Length;i++)
                 {
                     bool chosen=i==id,tracked=owner.TrackedSounding==i;
@@ -448,22 +458,22 @@ namespace BelowTheSurface.Multiplayer
                 }
                 var player=owner.local.Profile;
                 var outfit=player.Catalog.suits[Soundings.Suit(id)];
-                float depth=Soundings.TargetDepth(id);
+                float depth=owner.SoundingDepth(id);
                 band.text=$"{id+1:00}    /    {Soundings.Landmark(id).ToUpperInvariant()}     ·     {Soundings.Band(id)}";
                 title.text=Soundings.Name(id);
-                target.text=$"{depth:N0} m";
+                target.text=$"{depth:#,0.#} m";
                 recommended.text=outfit.displayName;
                 suit.image=outfit.icon;
                 guide.text=Soundings.Hint(id);
                 float limit=player.DepthLimit;
                 string rating=float.IsPositiveInfinity(limit) ? "Pressure balanced" : $"{limit:N0} m limit";
                 equipped.text=$"Your suit   ·   {player.Suit.displayName}   ·   {rating}";
-                readiness.style.color=limit>=depth ? Aqua : Gold;
+                readiness.style.color=depth<limit ? Aqua : Gold;
                 // A more air-efficient suit can be recommended even when an earlier
                 // suit already has enough pressure resistance for the landing.
-                if(limit<depth)
+                if(depth>=limit)
                 {
-                    var minimum=Array.Find(player.Catalog.suits,s=>s!=null && FishingProfile.LimitFor(s)>=depth);
+                    var minimum=Array.Find(player.Catalog.suits,s=>s!=null && FishingProfile.LimitFor(s)>depth);
                     readiness.text=minimum!=null && minimum.oxygenEfficiency<outfit.oxygenEfficiency ?
                         $"Sail on the surface. {minimum.displayName} handles this depth. {outfit.displayName} uses less air." :
                         $"Sail on the surface. Dive with {minimum?.displayName ?? outfit.displayName} or a higher tier.";

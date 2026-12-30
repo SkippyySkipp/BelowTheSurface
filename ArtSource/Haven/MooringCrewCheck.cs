@@ -35,6 +35,81 @@ public partial class HousingCheck
         PlayerPrefs.SetString(DiveDisplay.SlotRoot(DiveDisplay.SaveSlot)+".profile.solo","{\"balance\":0,\"journal\":[],\"harbor\":"+data+"}");
     }
 
+    void CheckBuoyContacts(BoatPrefab boat)
+    {
+        if(boat.HullTier==1)
+        {
+            Check(PassageBuoys.ModelOpacity(64)==1 && PassageBuoys.ModelOpacity(196)==1 &&
+                PassageBuoys.ModelOpacity(520)==1,"surface lights extend past original discovery range");
+            Check(PassageBuoys.ModelOpacity(36,10)==0 && PassageBuoys.ModelOpacity(30,10)==.5f &&
+                PassageBuoys.ModelOpacity(24,10)==1,"retain underwater beacon fade");
+        }
+        var hulls=new BuoyHull[2];
+        hulls[0].Follow(boat,0);
+        hulls[0].centre=Vector3.right*500;
+        var heading=Quaternion.Euler(0,37,0);
+        int passed=0;
+        foreach(int hz in new[]{20,60,120})
+        foreach(int direction in new[]{-1,1})
+        foreach(int lane in new[]{-1,0,1,2})
+        {
+            // The second crew crosses a shared chart mark while our own
+            // boat stays in port. Use the fitted waterline of each refit.
+            ref var hull=ref hulls[1];
+            hull.Follow(boat,0);
+            var buoy=new BuoyMotion();
+            float dt=1f/hz,size=lane==0?1.31f:1;
+            float x=lane==2?hull.beam+1.32f:lane*hull.beam;
+            float start=direction>0?hull.bow:hull.aft;
+            float end=direction>0?hull.aft:hull.bow;
+            hull.yaw=37;
+            hull.velocity=heading*(Vector3.forward*(direction*11));
+            float maxDip=0,maxLean=0,crest=0,swing=0,side=0;
+            int strikes=0;
+            for(int n=0;n<(start+end+14)/11*hz;n++)
+            {
+                hull.centre=heading*new Vector3(x,0,direction*(-start-4+11*dt*n));
+                buoy.Step(Vector3.zero,size,hulls,dt);
+                if(buoy.struck)strikes++;
+                maxDip=Mathf.Min(maxDip,buoy.heave);
+                crest=Mathf.Max(crest,buoy.heave);
+                maxLean=Mathf.Max(maxLean,buoy.lean.magnitude);
+                swing=Mathf.Max(swing,buoy.offset.magnitude);
+                var local=Quaternion.Inverse(heading)*(buoy.offset-hull.centre);
+                side=Mathf.Max(side,Mathf.Abs(local.x));
+            }
+            hulls[1]=default;
+            for(int n=0;n<9*hz;n++)buoy.Step(Vector3.zero,size,hulls,dt);
+            bool clean=lane==2 ? strikes==0 && swing==0 :
+                strikes>0 && maxDip<-.04f && crest>.01f && maxLean>.09f &&
+                swing>0 && swing<hulls[0].beam+9 && side>hulls[0].beam;
+            if(!clean || buoy.Active)Check(false,$"float {boat.HullTier} {hz}Hz dir {direction} lane {lane} hits {strikes} dip {maxDip:F2} rise {crest:F2} lean {maxLean:F2} excursion {swing:F2} offset {buoy.offset} side {side:F2}");
+            else passed++;
+        }
+        Debug.Log($"MOOR FLOAT tier {boat.HullTier} {passed}/24 passes");
+        hulls[1].Follow(boat,0);
+        hulls[1].centre=Vector3.zero;
+        hulls[1].yaw=0;
+        var parked=new BuoyMotion();
+        for(int f=0;f<300;f++)parked.Step(Vector3.zero,1,hulls,1f/60);
+        Check(parked.impact==0 && Mathf.Abs(parked.offset.x)>hulls[1].beam+1.13f,
+            "remain outside parked hull without repeated splashes "+boat.HullTier);
+        // Rotate in place without translating the pivot. The transom sweeps
+        // into the light even though the hull has no straight-line velocity.
+        var stern=new Vector3(-hulls[1].beam-1.28f,0,-hulls[1].aft*.54f);
+        hulls[1].turn=60;
+        var turned=new BuoyMotion();
+        for(int f=1;f<=30;f++)
+        {
+            hulls[1].yaw=f;
+            turned.Step(stern,1,hulls,1f/60);
+        }
+        Check(turned.impact>0 && turned.offset.x<0,"turning stern pushes float clear "+boat.HullTier);
+        hulls[1]=default;
+        for(int f=0;f<600;f++)parked.Step(Vector3.zero,1,hulls,1f/60);
+        Check(!parked.Active,"tether settles after departure "+boat.HullTier);
+    }
+
     void CheckQuayRoute(PassageBuoys lights)
     {
         var boat=p.Boat;
@@ -225,6 +300,10 @@ public partial class HousingCheck
             sky.Query<VisualElement>("helm-site").ToList().All(pin=>pin.style.display.value==DisplayStyle.None) &&
             p.NeedsDiveSite && !boat.InDiveZone,
             "first pilot sees only the destination alongside the controls");
+        var buoyDepth=p.SeaLevel-Seafloor.Height(boat.FirstDiveSite.Value);
+        var reading=sky.Q<VisualElement>("helm-target").Q<Label>("helm-depth").text;
+        Check(reading.StartsWith($"{buoyDepth:#,0.#} m deep") && reading.Contains("Suit OK"),
+            "first buoy uses the actual seabed and the starter suit rating "+reading);
         Check(Get(rig,"helmHint") is string controls && controls.Contains("[W/S]") && controls.Contains("[A/D]") &&
             controls.Contains("[E] Let go") && !controls.Contains("[R] Dock") && !controls.Contains("Hold E") &&
             (BoatPrefab.AnchorsEnabled || !controls.Contains("[Space]") && !controls.Contains("anchor",StringComparison.OrdinalIgnoreCase)),
@@ -765,6 +844,7 @@ public partial class HousingCheck
             if(tier>1)Check(boat.TryUpgradeHull(tier),"real refit "+tier);
             Call(session,"SizePier",b,boat);
             Refresh();
+            CheckBuoyContacts(boat);
             float end=Pier();
             if(!BoatPrefab.AnchorsEnabled)
             {
