@@ -135,31 +135,54 @@
 #rank-next { align-self: flex-end; width: 232px; }
 .outfitter .item-copy .detail { white-space: normal; font-size: 16px; }
 
-/* Keep the requirement and its action distinct from the purchase button. */
+/* The gold station card keeps every purchase gate in one place. */
 #purchase-actions { flex-direction: row; align-items: center; justify-content: center; }
-#preview.with-relic #product { margin-top: 4px; }
-#preview.with-relic #description { font-size: 17px; height: 108px; margin: 3px 0; }
-#suit-relic {
-    width: 496px; height: 86px; flex-shrink: 0;
-    flex-direction: row; align-items: center;
-    padding: 6px 12px 6px 5px; margin: 5px 0;
-    background-color: rgba(9,26,35,.93);
-    border-width: 2px; border-color: var(--menu-accent); border-radius: 12px;
+.body.with-suit-requirements { height: 416px; }
+#preview.with-requirements #product { margin-top: 4px; }
+#preview.with-requirements #description { font-size: 17px; height: 86px; margin: 4px 0; }
+#suit-requirements {
+    width: 496px; flex-shrink: 0;
+    padding: 7px 12px; margin: 5px 0;
+    background-color: rgba(5,24,39,.91);
+    border-width: 1px; border-color: var(--menu-accent); border-radius: 6px;
 }
-#relic-image { width: 68px; height: 68px; margin-right: 6px; flex-shrink: 0; }
-#relic-copy { flex-grow: 1; flex-basis: 0; }
-#relic-copy Label { -unity-text-align: middle-left; white-space: nowrap; margin: 0; padding: 0; }
-#relic-reason { font-size: 13px; color: var(--menu-accent); -unity-font-style: bold; letter-spacing: .6px; }
-#relic-count { font-size: 20px; -unity-font-style: bold; color: var(--paper); }
-#relic-site { font-size: 15px; color: var(--quiet); }
+#suit-requirements #requirements-heading {
+    color: var(--menu-accent); font-size: 14px; letter-spacing: 1.5px;
+    -unity-font-style: bold; -unity-text-align: middle-left;
+    padding: 0; margin: 0 0 5px;
+}
+#suit-requirements .requirement-row {
+    flex-direction: row; align-items: center; min-height: 24px;
+}
+#suit-requirements .requirement-row Label {
+    width: auto; margin: 0; padding: 0; -unity-text-align: middle-left;
+}
+#suit-requirements .requirement-row .requirement-status {
+    width: 90px; flex-shrink: 0; font-size: 14px; -unity-font-style: bold;
+}
+#suit-requirements .requirement-row .requirement-detail {
+    flex-grow: 1; flex-basis: 0; font-size: 16px;
+}
+#suit-requirements .ready { color: #a5efb9; }
+#suit-requirements .missing { color: #ffada5; }
+#suit-relic {
+    width: 100%; min-height: 65px; flex-shrink: 0;
+    flex-direction: row; align-items: center;
+    padding: 5px 0 0; margin: 6px 0 0;
+    border-top-width: 1px; border-top-color: var(--hairline);
+}
+#relic-image { width: 52px; height: 52px; margin-right: 6px; flex-shrink: 0; }
+#relic-copy { flex-grow: 1; flex-basis: 0; min-width: 0; }
+#relic-copy Label { -unity-text-align: middle-left; white-space: normal; margin: 0; padding: 0; }
+#relic-reason { font-size: 13px; -unity-font-style: bold; letter-spacing: .6px; }
+#relic-count { font-size: 17px; -unity-font-style: bold; color: var(--paper); }
+#relic-site { font-size: 14px; color: var(--quiet); }
 #hunt-hints {
-    width: 142px; height: 46px; margin: 0; flex-shrink: 0;
+    width: 142px; height: 40px; margin: 0; flex-shrink: 0;
     background-color: var(--menu-accent); color: #122332;
-    border-width: 0; border-radius: 8px; -unity-font-style: bold; font-size: 19px;
+    border-width: 0; border-radius: 6px; -unity-font-style: bold; font-size: 17px;
 }
 #hunt-hints:hover, #hunt-hints:focus { background-color: #ffe0ac; }
-#suit-relic.tracking { border-color: #66e1d7; }
-#suit-relic.tracking #relic-reason { color: #84f7e5; }
 #suit-relic.tracking #hunt-hints { background-color: #66e1d7; }
 #suit-relic.tracking #hunt-hints:hover { background-color: #b8ffef; }
 

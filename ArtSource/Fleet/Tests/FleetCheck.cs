@@ -1142,12 +1142,58 @@ public class FleetCheck : MonoBehaviour
         for(int i=0;i<6;i++)yield return null;
         var hint=root.Q("hunt-hints").worldBound;
         var card=root.Q("suit-relic").worldBound;
+        var requirements=root.Q("suit-requirements").worldBound;
         Check(shop.Open && hint.width>130 && card.Contains(hint.center) &&
-            card.yMin>=root.Q("description").worldBound.yMax && card.yMax<=root.Q("purchase").worldBound.yMin,
-            $"suit requirement fits between stats and purchase {card} {hint}");
+            requirements.Contains(card.center) && requirements.yMin>=root.Q("description").worldBound.yMax &&
+            requirements.yMax<=root.Q("purchase").worldBound.yMin &&
+            root.Q("purchase").worldBound.yMax<=root.Q("pages").worldBound.yMin,
+            $"suit requirements fit between stats and purchase {requirements} {card} {hint}");
+        var originalRelics=profile.Relics;
+        var originalLevel=profile.Level;
+        var originalBalance=(int)profile.Balance;
+        var nextSuit=profile.NextSuit;
+        var hunt=profile.RelicHunt;
+        long teeth=0;
+        for(int i=0;i<hunt.required;i++)teeth|=hunt.Bit(i);
+        profile.ReceiveRelics(teeth);
+        profile.SetAdminBalance(nextSuit.price);
+        profile.SetDevLevel(nextSuit.requiredLevel-1);
+        Call(shop,"Refresh");
+        Check(root.Q<Label>("relic-reason").text=="READY" &&
+            root.Q<Label>("required-funds-status").text=="READY" &&
+            root.Q<Label>("required-hull-status").text=="READY" &&
+            root.Q<Label>("required-level-status").text=="MISSING" &&
+            root.Q<Label>("required-level").text.Contains("catch") &&
+            !root.Q<Button>("purchase").enabledSelf, "enough cash and relics but level explicitly blocks suit");
+        for(int i=0;i<6;i++)yield return null;
         var prior=RenderTexture.active;
         RenderTexture.active=rt;
         var shot=new Texture2D(rt.width,rt.height,TextureFormat.RGB24,false);
+        shot.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
+        File.WriteAllBytes("Logs/SuitRequirements.png",shot.EncodeToPNG());
+        RenderTexture.active=prior;
+        profile.SetDevLevel(nextSuit.requiredLevel);
+        Call(shop,"Refresh");
+        Check(root.Q<Label>("required-level-status").text=="READY" &&
+            root.Q<Button>("purchase").enabledSelf, "all requirements met enables suit exactly as before");
+        Write(shop,"page",profile.SuitIndex+2);
+        Call(shop,"Refresh");
+        Check(root.Q("required-previous-row").style.display.value==DisplayStyle.Flex &&
+            root.Q<Label>("required-previous-status").text=="MISSING" &&
+            !root.Q<Button>("purchase").enabledSelf &&
+            root.Q("hunt-hints").style.display.value==DisplayStyle.None,
+            "future suit shows previous-suit gate without allowing purchase or hints");
+        Write(shop,"page",profile.SuitIndex);
+        Call(shop,"Refresh");
+        Check(root.Q("suit-requirements").style.display.value==DisplayStyle.None,
+            "owned suit has no upgrade requirements");
+        profile.ReceiveRelics(originalRelics);
+        profile.SetAdminBalance(originalBalance);
+        profile.SetDevLevel(originalLevel);
+        Write(shop,"page",profile.SuitIndex+1);
+        Call(shop,"Refresh");
+        for(int i=0;i<6;i++)yield return null;
+        RenderTexture.active=rt;
         shot.ReadPixels(new Rect(0,0,rt.width,rt.height),0,0);
         File.WriteAllBytes("Logs/SuitHints.png",shot.EncodeToPNG());
         RenderTexture.active=prior;
@@ -2265,7 +2311,7 @@ public class FleetCheck : MonoBehaviour
         Call(shop,"RefreshSuit");
         var hints=root.Q<Button>("hunt-hints");
         Check(hints.text=="Show hints" && root.Q<Label>("relic-count").text.Contains("Fossil teeth") &&
-            root.Q<Label>("relic-reason").text=="FIND THESE FIRST" && root.Q<Image>("relic-image").image,
+            root.Q<Label>("relic-reason").text=="MISSING" && root.Q<Image>("relic-image").image,
             "shop shows why the first item is needed");
         Call(shop,"ToggleHuntHints");
         Check(profile.HuntHints && hints.text=="Hide hints" && profile.Relics==0,"opt in without granting loot");

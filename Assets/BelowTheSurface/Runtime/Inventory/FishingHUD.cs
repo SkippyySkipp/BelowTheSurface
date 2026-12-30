@@ -374,27 +374,75 @@ namespace BelowTheSurface.Inventory
             RefreshSuitRequirement();
         }
 
+        private void RequirementStatus(UI.Label label, bool ready)
+        {
+            label.text = ready ? "READY" : "MISSING";
+            label.EnableInClassList("ready", ready);
+            label.EnableInClassList("missing", !ready);
+        }
+
+        private void SuitRequirementRow(string id, bool ready, string detail)
+        {
+            RequirementStatus(Caption(id + "-status"), ready);
+            var label = Caption(id);
+            label.text = detail;
+            label.EnableInClassList("ready", ready);
+            label.EnableInClassList("missing", !ready);
+        }
+
         private void RefreshSuitRequirement()
         {
-            var hunt = section == Section.Suits && page == profile.SuitIndex + 1 ? profile.RelicHunt : null;
+            var panel = Find<UI.VisualElement>("suit-requirements");
+            var preview = Find<UI.VisualElement>("preview");
             var card = Find<UI.VisualElement>("suit-relic");
-            Visible(card, hunt != null);
-            Find<UI.VisualElement>("preview").EnableInClassList("with-relic", hunt != null);
+            bool show = ShopOpen && section == Section.Suits && page > profile.SuitIndex &&
+                page < profile.Catalog.suits.Length;
+            Visible(panel, show);
+            preview.EnableInClassList("with-requirements", show);
+            preview.parent.EnableInClassList("with-suit-requirements", show);
             showingHints = profile.HuntHints;
+            if (!show)
+            {
+                Visible(card, false);
+                return;
+            }
+
+            var suit = profile.Catalog.suits[page];
+            bool next = page == profile.SuitIndex + 1;
+            Visible(Find<UI.VisualElement>("required-previous-row"), !next);
+            if (!next)
+                SuitRequirementRow("required-previous", false,
+                    $"Own {profile.Catalog.suits[page - 1].displayName} first");
+
+            bool levelReady = profile.Level >= suit.requiredLevel;
+            int remaining = profile.CatchesToLevel(suit.requiredLevel);
+            string level = $"Level {profile.Level} / {suit.requiredLevel}";
+            if (!levelReady && remaining > 0)
+                level += $"  \u00b7  {remaining} catch{(remaining == 1 ? "" : "es")} left";
+            SuitRequirementRow("required-level", levelReady, level);
+            SuitRequirementRow("required-funds", profile.Balance >= suit.price,
+                $"Cash ${profile.Balance:N0} / ${suit.price:N0}");
+            SuitRequirementRow("required-hull", profile.Boat && profile.Boat.HullTier >= suit.requiredBoatTier,
+                $"Boat: {Boats.BoatPrefab.HullName(suit.requiredBoatTier)} or better");
+
+            var hunt = LegendHunt.ForTier(suit.tier);
+            Visible(card, hunt != null);
             if (hunt == null) return;
             int found = hunt.Count(profile.Relics);
             bool complete = found >= hunt.required;
             var button = Find<UI.Button>("hunt-hints");
-            Visible(button, !complete);
+            Visible(button, next && !complete);
             button.text = showingHints ? "Hide hints" : "Show hints";
-            card.EnableInClassList("tracking", showingHints || complete);
+            card.EnableInClassList("tracking", next && showingHints && !complete);
             var icon = Find<UI.Image>("relic-image");
             icon.image = hunt.Specimen.texture;
             icon.scaleMode = ScaleMode.ScaleToFit;
+            var reason = Caption("relic-reason");
+            RequirementStatus(reason, complete);
             Caption("relic-count").text = $"{hunt.relic}   {found} / {hunt.required}";
-            Caption("relic-reason").text = complete ? "YOU GOT THEM ALL" : "FIND THESE FIRST";
-            Caption("relic-site").text = complete ? "You have what you need" :
-                showingHints ? $"Tracking · {hunt.Territory}" : hunt.name;
+            Caption("relic-site").text = complete ? "Relics collected" :
+                !next ? "Unlock the previous suit to track" :
+                showingHints ? $"Tracking \u00b7 {hunt.Territory}" : hunt.name;
         }
 
         private void RefreshSuit()
@@ -413,7 +461,7 @@ namespace BelowTheSurface.Inventory
                 string depth = selected.pressureBalanced ? "Pressure balanced" : $"Safe to {selected.safeDepth:0} m";
                 Preview(selected.icon,$"Preview   ·   Level {selected.tier}   ·   ${selected.price:N0}",selected.displayName,
                     $"{selected.description}\n{depth}   ·   Air lasts {selected.oxygenEfficiency:0.##}×", "Locked",false);
-                note.text=$"Buy {profile.Catalog.suits[page-1].displayName} first. Your equipped suit stays on.";
+                note.text="Buy suits in order. Your equipped suit stays on.";
                 return;
             }
             if(page<=profile.SuitIndex)
@@ -457,12 +505,9 @@ namespace BelowTheSurface.Inventory
                 note.text = $"Air lasts   {active.oxygenEfficiency:0.##}×";
                 return;
             }
-            int remaining = profile.CatchesToLevel(preview.requiredLevel);
-            long shortfall = preview.price - profile.Balance;
-            string gate = boatReady ? "" : $"{Boats.BoatPrefab.HullName(preview.requiredBoatTier)} required   ·   ";
-            string progress = remaining > 0 ? $"Lv {preview.requiredLevel} in {remaining} catch{(remaining == 1 ? "" : "es")}" :
-                $"Lv {preview.requiredLevel} reached";
-            note.text = gate + progress + (shortfall > 0 ? $"   ·   ${shortfall:N0} to go" : "   ·   Enough money");
+            note.text = !profile.NeedsRelics && boatReady && profile.Level >= preview.requiredLevel && profile.Balance >= preview.price
+                ? "All requirements met. Ready to upgrade."
+                : "Complete the missing requirements above.";
         }
 
         private void RefreshHull()
@@ -1445,6 +1490,7 @@ namespace BelowTheSurface.Inventory
 
         private void Refresh()
         {
+            Find<UI.VisualElement>("preview").parent.EnableInClassList("with-suit-requirements", false);
             Visible(chart,false);
             Visible(exposure,false);
             Visible(Find<UI.Button>("drives"),ShopOpen && deck && page!=DrivePage);

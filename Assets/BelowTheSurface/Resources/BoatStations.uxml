@@ -31,14 +31,33 @@
                         <ui:Label name="equipped"/>
                         <ui:Label name="product"/>
                         <ui:Label name="description"/>
-                        <ui:VisualElement name="suit-relic" class="hidden">
-                            <ui:Image name="relic-image"/>
-                            <ui:VisualElement name="relic-copy">
-                                <ui:Label name="relic-reason"/>
-                                <ui:Label name="relic-count"/>
-                                <ui:Label name="relic-site"/>
+                        <ui:VisualElement name="suit-requirements" class="hidden">
+                            <ui:Label name="requirements-heading" text="UPGRADE REQUIREMENTS"/>
+                            <ui:VisualElement name="required-previous-row" class="requirement-row hidden">
+                                <ui:Label name="required-previous-status" class="requirement-status"/>
+                                <ui:Label name="required-previous" class="requirement-detail"/>
                             </ui:VisualElement>
-                            <ui:Button name="hunt-hints" text="Show hints"/>
+                            <ui:VisualElement class="requirement-row">
+                                <ui:Label name="required-level-status" class="requirement-status"/>
+                                <ui:Label name="required-level" class="requirement-detail"/>
+                            </ui:VisualElement>
+                            <ui:VisualElement class="requirement-row">
+                                <ui:Label name="required-funds-status" class="requirement-status"/>
+                                <ui:Label name="required-funds" class="requirement-detail"/>
+                            </ui:VisualElement>
+                            <ui:VisualElement class="requirement-row">
+                                <ui:Label name="required-hull-status" class="requirement-status"/>
+                                <ui:Label name="required-hull" class="requirement-detail"/>
+                            </ui:VisualElement>
+                            <ui:VisualElement name="suit-relic" class="hidden">
+                                <ui:Image name="relic-image"/>
+                                <ui:VisualElement name="relic-copy">
+                                    <ui:Label name="relic-reason"/>
+                                    <ui:Label name="relic-count"/>
+                                    <ui:Label name="relic-site"/>
+                                </ui:VisualElement>
+                                <ui:Button name="hunt-hints" text="Show hints"/>
+                            </ui:VisualElement>
                         </ui:VisualElement>
                         <ui:VisualElement name="purchase-actions">
                             <ui:Button name="purchase" class="action"/>
