@@ -31,16 +31,44 @@ namespace BelowTheSurface.Multiplayer
             try
             {
                 string root = System.IO.Path.GetDirectoryName(Application.dataPath);
-                if (Git(root, "rev-parse --is-shallow-repository") != "false") return 0;
-                return int.TryParse(Git(root, "rev-list --first-parent --count HEAD"), out int count)
-                    && count > 0 ? count : 0;
+                foreach (var executable in GitExecutables())
+                {
+                    try
+                    {
+                        if (Git(executable, root, "rev-parse --is-shallow-repository") != "false") continue;
+                        if (int.TryParse(Git(executable, root, "rev-list --first-parent --count HEAD"), out int count) && count > 0)
+                            return count;
+                    }
+                    catch (Exception) { /* Try the next installed Git. */ }
+                }
+                return 0;
             }
             catch (Exception) { return 0; }
         }
 
-        static string Git(string root, string args)
+        // Unity Hub can launch the editor without the developer shell's Git PATH.
+        // Use standard Git installations, then the installed GitHub Desktop bundled client.
+        static System.Collections.Generic.IEnumerable<string> GitExecutables()
         {
-            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", args)
+            yield return "git";
+            foreach (var programFiles in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) })
+            {
+                var git = System.IO.Path.Combine(programFiles, "Git", "cmd", "git.exe");
+                if (System.IO.File.Exists(git)) yield return git;
+            }
+            var desktop = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "GitHubDesktop");
+            if (!System.IO.Directory.Exists(desktop)) yield break;
+            var apps = System.IO.Directory.GetDirectories(desktop, "app-*");
+            Array.Sort(apps, StringComparer.OrdinalIgnoreCase);
+            for (int i = apps.Length - 1; i >= 0; i--)
+            {
+                var git = System.IO.Path.Combine(apps[i], "resources", "app", "git", "cmd", "git.exe");
+                if (System.IO.File.Exists(git)) yield return git;
+            }
+        }
+        static string Git(string executable, string root, string args)
+        {
+            using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(executable, args)
             {
                 WorkingDirectory = root,
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
