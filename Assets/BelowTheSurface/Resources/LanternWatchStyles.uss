@@ -168,3 +168,88 @@
 .settings-card .unity-toggle__input { justify-content: flex-end; }
 .settings-card .unity-toggle__checkmark { width: 21px; height: 21px; background-color: #466273; }
 .settings-card Toggle:checked .unity-toggle__checkmark { background-color: var(--menu-accent); -unity-background-image-tint-color: #092235; }
+
+/* Dedicated settings screen; the original title and pause-home rail is unchanged. */
+.settings-page {
+    --menu-accent: #ffc375;
+    position: absolute; top: 0; bottom: 0; left: 0; right: 0;
+    color: #fff1d9; font-size: 18px;
+}
+.settings-dim {
+    position: absolute; top: 0; bottom: 0; left: 0; right: 0;
+    background-color: rgba(5,24,39,.53);
+}
+.settings-shell {
+    position: absolute; top: 5%; bottom: 5%; left: 6%;
+    width: 835px; max-width: 88%;
+}
+.settings-title {
+    font-size: 42px; -unity-font-style: bold; margin: 0; padding: 0;
+    height: 56px;
+}
+.settings-rule { width: 53px; height: 3px; background-color: var(--menu-accent); margin-bottom: 32px; flex-shrink: 0; }
+.settings-body { flex-direction: row; flex-grow: 1; flex-basis: 0; min-height: 0; }
+.settings-nav {
+    width: 218px; flex-shrink: 0;
+    border-right-width: 1px; border-right-color: rgba(193,220,223,.26);
+    padding-right: 20px; padding-top: 12px;
+}
+.settings-tab {
+    height: 46px; margin: 4px 0; padding: 0 14px;
+    border-width: 0 0 0 3px; border-left-color: transparent;
+    background-color: transparent; color: #cbdde2;
+    font-size: 23px; -unity-text-align: middle-left; border-radius: 0;
+}
+.settings-tab:hover, .settings-tab:focus { color: #fff1d9; background-color: rgba(93,142,162,.14); }
+.settings-tab.selected {
+    color: var(--menu-accent); -unity-font-style: bold; border-left-color: var(--menu-accent);
+}
+#settings-scroll { flex-grow: 1; flex-basis: 0; min-width: 0; margin-left: 35px; }
+#settings-scroll .unity-scroller--vertical { width: 12px; }
+#settings-pages { padding-right: 10px; }
+.settings-options { flex-shrink: 0; }
+.settings-section-title { font-size: 30px; -unity-font-style: bold; margin: 0 0 10px 0; padding: 0; }
+.settings-kicker {
+    color: var(--menu-accent); font-size: 14px; -unity-font-style: bold; letter-spacing: 1.3px;
+    margin: 15px 0 3px 0; padding: 0;
+}
+.settings-help { font-size: 15px; color: #bfd6da; white-space: normal; margin: 4px 0; padding: 0; }
+.settings-options .unity-base-field {
+    flex-shrink: 0; height: 41px; margin: 2px 0; padding: 3px 0;
+    border-bottom-width: 1px; border-bottom-color: rgba(183,219,223,.22);
+    background-color: transparent; font-size: 19px;
+}
+.settings-options .unity-base-field__label { font-size: 18px; min-width: 220px; color: #fff1d9; }
+.settings-options .unity-base-popup-field__input,
+.settings-options .unity-text-field__input {
+    border-width: 0; background-color: rgba(9,34,48,.52); color: #fff1d9;
+    padding: 0 8px; border-radius: 5px;
+}
+.settings-options .unity-base-popup-field__text { color: var(--menu-accent); overflow: hidden; text-overflow: ellipsis; font-size: 18px; }
+.settings-options .unity-base-popup-field__arrow { -unity-background-image-tint-color: var(--menu-accent); }
+.settings-options .unity-base-slider__tracker { height: 5px; background-color: #547782; border-radius: 3px; border-width: 0; }
+.settings-options .unity-base-slider__dragger { background-color: var(--menu-accent); border-radius: 10px; border-width: 0; width: 17px; height: 17px; }
+.settings-options .unity-toggle__input { justify-content: flex-end; align-items: center; }
+.settings-options .unity-toggle__checkmark { background-color: #466273; border-width: 0; border-radius: 6px; width: 22px; height: 22px; align-self: center; flex-shrink: 0; margin: 0; padding: 0; background-position: center; background-size: 16px 16px; }
+.settings-options Toggle:checked .unity-toggle__checkmark { background-color: #73cfc3; -unity-background-image-tint-color: #092235; }
+.settings-options #field-of-view {
+    flex-direction: column; height: 61px; align-items: stretch;
+}
+.settings-options #field-of-view .unity-base-field__label { min-width: 0; color: var(--menu-accent); padding: 0 0 4px 0; }
+.settings-options #field-of-view .unity-base-slider__input { flex-grow: 1; }
+.settings-link {
+    align-self: flex-start; flex-shrink: 0; height: 38px; margin: 6px 0; padding: 0 3px;
+    background-color: transparent; border-width: 0 0 1px 0; border-bottom-color: transparent;
+    color: var(--menu-accent); font-size: 17px; -unity-text-align: middle-left;
+}
+.settings-link:hover, .settings-link:focus { border-bottom-color: var(--menu-accent); color: #fff1d9; }
+.settings-back { margin-top: 12px; font-size: 22px; color: #fff1d9; height: 44px; }
+.controls-reference { color: #fff1d9; font-size: 17px; margin: 3px 0; padding: 0; white-space: normal; }
+
+/* Keep all nine audio controls reachable at the 720p layout. */
+#graphics #audio-options .unity-base-field { height: 34px; margin-top: 1px; margin-bottom: 1px; }
+#graphics #audio-options #mic .unity-base-popup-field__text {
+    height: 24px; padding-top: 0; padding-bottom: 0; -unity-text-align: middle-left;
+}
+
+.release-version { color: rgba(219,230,229,.75); font-size: 13px; margin: 12px 0 0 0; padding-left: 2px; }

@@ -103,7 +103,7 @@ namespace BelowTheSurface.Ocean
         static float Visibility(float distance,float radius)=>
             1-SmoothStep(0,1,InverseLerp(730+radius,1120+radius,distance));
 
-        internal void Draw(Transform viewer, OceanRenderer sea)
+        internal void Draw(Transform viewer, OceanRenderer sea,bool distantTitleHills=false)
         {
             if (!lens || lens.transform!=viewer) lens = viewer.GetComponent<Camera>();
             if (!lens || !paint.shader.isSupported) return;
@@ -125,9 +125,10 @@ namespace BelowTheSurface.Ocean
                     Graphics.RenderMesh(draw,mesh,0,Matrix4x4.TRS(origin+yaw*new Vector3(lateral,0,forward),
                         yaw*Quaternion.Euler(0,turn,0),scale));
                 }
-                IslandAt(mountains[1],-308,665,new(186,143,532),-86,false);
-                IslandAt(mountains[4],355,811,new(232,181,496),87,false);
-                IslandAt(menuPass,81,491,new(102,70,223),72,false);
+                IslandAt(mountains[1],-308,665,new(186,distantTitleHills?68:143,532),-86,false);
+                IslandAt(mountains[4],355,811,new(232,distantTitleHills?85:181,496),87,false);
+                IslandAt(menuPass,81,491,new(102,distantTitleHills?30:70,223),72,false);
+                if(distantTitleHills)return; // title residence gets only distant silhouettes, never the near islands
                 IslandAt(shores[1],-89,168,Vector3.one*.52f,14,true);
                 IslandAt(shores[2],206,211,Vector3.one*.66f,-35,true);
                 float framing=Clamp(lens.aspect/1.778f,.67f,1.34f);

@@ -381,46 +381,164 @@ namespace BelowTheSurface.Multiplayer
             peer.LastMoveAt=Time.unscaledTime;
         }
 
+        // Keep the turn in open water. Each leg eases in and out, at a
+        // docking pace rather than squeezing any distance into a one-second snap.
+        internal readonly struct BerthApproach
+        {
+            readonly Vector3 start, staging;
+            internal readonly Vector3 slip;
+            readonly Quaternion startHeading;
+            internal readonly Quaternion heading;
+            readonly float approachSeconds,turnSeconds,tieSeconds;
+            internal float Duration=>approachSeconds+turnSeconds+tieSeconds;
+
+            internal BerthApproach(Vector3 from,Quaternion facing,Vector3 destination,Quaternion alongside,
+                Vector3 offshore,float reach,float beam)
+            {
+                start=from;startHeading=facing;slip=destination;heading=alongside;
+                float yaw=Mathf.Abs(Mathf.DeltaAngle(facing.eulerAngles.y,alongside.eulerAngles.y));
+                float clearance=Mathf.Max(0,Mathf.Sqrt(reach*reach+beam*beam)-beam-GangwayGap+.5f);
+                staging=yaw<3?start:slip+offshore*(clearance*Mathf.Clamp01(yaw/45));
+                float first=Vector3.Distance(start,staging),last=Vector3.Distance(staging,slip);
+                float angle=Quaternion.Angle(facing,alongside);
+                // Workboats cover more world metres than a skiff in the
+                // same hull-length-relative maneuver; scale the travel pace.
+                float pace=Mathf.Max(1,reach/5.5f);
+                float approach=first>.02f?Mathf.Max(.85f,first*.64f/pace):0;
+                float turn=angle>.5f?Mathf.Max(.75f,angle/55):0;
+                float tie=last>.02f?Mathf.Max(1.2f,last*.83f/pace):1;
+                float stretch=Mathf.Max(1,3.2f/(approach+turn+tie));
+                approachSeconds=approach*stretch;
+                turnSeconds=turn*stretch;
+                tieSeconds=tie*stretch;
+            }
+            internal void Pose(float elapsed,out Vector3 point,out Quaternion rotation,out float thrust,out float rudder)
+            {
+                float t;
+                thrust=rudder=0;
+                if(elapsed<approachSeconds && approachSeconds>0)
+                {
+                    t=Mathf.Clamp01(elapsed/approachSeconds);
+                    point=Vector3.Lerp(start,staging,Mathf.SmoothStep(0,1,t));
+                    rotation=startHeading;
+                    thrust=.42f*Mathf.Sin(t*Mathf.PI)*Mathf.Sign(Vector3.Dot(staging-start,startHeading*Vector3.forward));
+                    return;
+                }
+                elapsed-=approachSeconds;
+                if(elapsed<turnSeconds && turnSeconds>0)
+                {
+                    t=Mathf.Clamp01(elapsed/turnSeconds);
+                    point=staging;
+                    rotation=Quaternion.Slerp(startHeading,heading,Mathf.SmoothStep(0,1,t));
+                    rudder=.55f*Mathf.Sin(t*Mathf.PI)*Mathf.Sign(Mathf.DeltaAngle(startHeading.eulerAngles.y,heading.eulerAngles.y));
+                    return;
+                }
+                elapsed-=turnSeconds;
+                t=Mathf.Clamp01(elapsed/tieSeconds);
+                point=Vector3.Lerp(staging,slip,Mathf.SmoothStep(0,1,t));
+                rotation=heading;
+                thrust=(slip-staging).sqrMagnitude>.0025f?.24f*Mathf.Sin(t*Mathf.PI):0;
+            }
+        }
+
+        bool DockPoseClear(Crew crew,Vector3 from,Quaternion before,Vector3 point,Quaternion facing)
+        {
+            if((point-from).sqrMagnitude<.000001f && Quaternion.Angle(before,facing)<.02f)return true;
+            if(!crew.controller.ClearOfStacks(from,point,facing) || SafeCourse(crew.boat,point,facing).Blocked)return false;
+            float space=crew.controller.UnderKeel(point,facing,out _);
+            return space>0 || space>crew.controller.UnderKeel(from,before,out _);
+        }
+        bool DockRouteClear(Crew crew,BerthApproach path)
+        {
+            var point=crew.hull.position;
+            var facing=crew.hull.rotation;
+            int count=Mathf.Clamp(Mathf.CeilToInt(path.Duration*8),24,160);
+            for(int i=1;i<=count;i++)
+            {
+                path.Pose(path.Duration*i/count,out var next,out var heading,out _,out _);
+                if(!DockPoseClear(crew,point,facing,next,heading))return false;
+                point=next;facing=heading;
+            }
+            return true;
+        }
+
         void StartApproach(Crew crew,Peer skipper,Berth shore)
         {
             var vessel=crew.boat;
-            ReleaseWheel(crew,skipper);
+            vessel.SailingSize(out float beam,out _,out _);
+            var path=new BerthApproach(crew.hull.position,crew.hull.rotation,Slip(shore,vessel),BerthHeading(shore),
+                shore.Rotation*Vector3.back,BoatReach(vessel),beam);
+            if(!DockRouteClear(crew,path))
+            {
+                vessel.Throttle=vessel.Rudder=0;
+                Tell(skipper.Harbor.card.id,"Docking lane blocked. Steer into clear water and try again.");
+                return;
+            }
+            // Keep the pilot at the oars/wheel until the boat is actually tied
+            // up. The berthing sentinel prevents new helm commands meanwhile.
             crew.castingOff=crew.poweredWinch=false;
+            vessel.Throttle=vessel.Rudder=0;
             vessel.AutoDrop=false;
             vessel.WinchDirection=0;
             crew.Moor();
             vessel.Berthing=true;
+            crew.hull.isKinematic=true;
             crew.approach=crew.hull.position;
             crew.approachHeading=crew.hull.rotation;
+            crew.docking=path;
             crew.approachTime=0;
-            crew.approachDuration=Mathf.Clamp(1+Vector3.Distance(crew.approach,Slip(shore,vessel))*.14f,1.2f,5);
+            crew.approachDuration=path.Duration;
             vessel.PassagePoint=crew.approach;
+        }
+
+        void AbortDocking(Crew crew,string reason)
+        {
+            var vessel=crew.boat;
+            crew.approachDuration=0;
+            vessel.Berthing=false;
+            vessel.PassagePoint=null;
+            vessel.Throttle=vessel.Rudder=0;
+            peers.TryGetValue(vessel.Driver,out var skipper);
+            if(skipper!=null && !skipper.Diver.Health.IsDead && !skipper.Diver.Profile.AtHarbor &&
+                skipper.Diver.Motor.DeckFrame==vessel.transform)
+            {
+                crew.lastHelmInput=Time.unscaledTime;
+                vessel.Underway=true;
+                Tell(vessel.Driver,reason);
+            }
+            else
+            {
+                ReleaseWheel(crew,skipper);
+                vessel.Underway=false;
+            }
         }
 
         void DockingStep(Crew crew,float dt)
         {
             var shore=HomePort(crew);
             var vessel=crew.boat;
-            if(shore==null)
+            if(shore==null || (Slip(shore,vessel)-crew.docking.slip).sqrMagnitude>.01f ||
+                Quaternion.Angle(BerthHeading(shore),crew.docking.heading)>1)
             {
-                crew.approachDuration=0;
-                vessel.Berthing=false;
-                vessel.PassagePoint=null;
+                AbortDocking(crew,"Berth moved. Steer back toward the new dock.");
                 return;
             }
-            crew.approachTime+=dt;
+            // A long frame must not turn an assisted landing into a teleport.
+            float step=Mathf.Clamp(dt,0,.08f);
+            crew.approachTime=Mathf.Min(crew.approachDuration,crew.approachTime+step);
             bool secured=crew.approachTime>=crew.approachDuration;
-            float phase=Mathf.Clamp01(crew.approachTime/crew.approachDuration);
-            var slip=Slip(shore,vessel);
-            var heading=BerthHeading(shore);
-            // Complete the turn outside the ramp before drawing alongside.
-            float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.12f,.68f,phase));
-            var offshore=slip+shore.Rotation*Vector3.back*
-                (Mathf.Abs(Mathf.Sin(Quaternion.Angle(crew.approachHeading,heading)*.5f*Mathf.Deg2Rad))*BoatReach(vessel));
-            var staging=Vector3.Lerp(crew.approach,offshore,Mathf.SmoothStep(0,1,Mathf.InverseLerp(0,.45f,phase)));
-            var point=Vector3.Lerp(staging,slip,Mathf.SmoothStep(0,1,Mathf.InverseLerp(.45f,1,phase)));
-            var next=Quaternion.Slerp(crew.approachHeading,heading,turn);
+            crew.docking.Pose(crew.approachTime,out var point,out var next,out float drive,out float turn);
+            if(!DockPoseClear(crew,crew.hull.position,crew.hull.rotation,point,next))
+            {
+                AbortDocking(crew,"Docking lane blocked. Steer into clear water and try again.");
+                return;
+            }
             crew.controller.PlaceMoored(point,next);
+            // These values animate the oars/wheel only; the host owns this
+            // kinematic, checked approach and the physics controller is paused.
+            vessel.Throttle=drive;
+            vessel.Rudder=turn;
+            vessel.Stroke=Mathf.Repeat(vessel.Stroke+step*Mathf.Max(Mathf.Abs(drive),Mathf.Abs(turn))*.86f,1);
             foreach(var member in peers.Values)
             {
                 var d=member.Diver;
@@ -436,6 +554,8 @@ namespace BelowTheSurface.Multiplayer
                 motor.RestoreLook(Quaternion.Euler(0,yaw,0),motor.Pitch);
             }
             if(!secured)return;
+            peers.TryGetValue(vessel.Driver,out var skipper);
+            ReleaseWheel(crew,skipper);
             crew.approachDuration=0;
             vessel.Berthing=false;
             crew.mooredAt=shore.id;

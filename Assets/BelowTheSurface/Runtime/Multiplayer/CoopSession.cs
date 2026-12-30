@@ -340,6 +340,7 @@ namespace BelowTheSurface.Multiplayer
             if (server || PlayerHost || (socket == null && !betaSession && !lanGuest && !steam))
             {
                 if (!server && peers.Count == 0) peers.Add(1, new Peer { Diver = local });
+                UpdateCrewStandings();
                 UpdateCrews();
                 if (Time.unscaledTime >= nextRouteSave)
                 {
@@ -382,7 +383,7 @@ namespace BelowTheSurface.Multiplayer
                 ViewPartners();
                 RenderWren();
                 RenderPressure();
-                if (Race) UpdateStandings();
+                UpdateStandings();
             }
             if (enabled && steam)
             {

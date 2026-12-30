@@ -4,6 +4,7 @@ using System.Collections;
 using System.Linq;
 using System.Reflection;
 using BelowTheSurface.Multiplayer;
+using BelowTheSurface.Inventory;
 using BelowTheSurface.Player;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -126,6 +127,22 @@ public sealed class TitleCheck : MonoBehaviour
         var inactive=SteamDiveLobby.Active;
         var field=typeof(SteamDiveLobby).GetField("initialized",BindingFlags.Instance|BindingFlags.NonPublic);
         Check(!inactive.enabled && !(bool)field.GetValue(inactive),"no service initialization");
+        var environment=UnityEngine.Object.FindAnyObjectByType<BelowTheSurface.Ocean.UnderwaterEnvironment>();
+        var house=GameObject.Find("Title Harbor House");
+        var ocean=BelowTheSurface.Ocean.OceanRenderer.Active;
+        var menuCamera=Camera.allCameras.First(c=>c.gameObject.scene.name=="LoadingScreen");
+        Check(environment && environment.TitleHouseReady && environment.EnabledTitleShots==1 && environment.CurrentTitleShot=="07 Harbor Fleet" && environment.TitleFade==0 && house &&
+            house.transform.Find("Cove") && house.transform.Find("Gallery") &&
+            !GameObject.Find("Boat") && GameObject.Find("Title harbor fleet") && GameObject.Find("Title Tidefin skiff") && ocean && !ocean.HasFloor && ocean.SolarFrozen &&
+            ocean.Climate.Red && Mathf.Abs(ocean.Climate.mist-.015f)<.001f,
+            "title-only Harbor fleet and house, no gameplay boat or voyage; blood moon and fog");
+        Check(BelowTheSurface.Ocean.UnderwaterEnvironment.TryTitleCameraNumber("Camera 377",out int farShot) && farShot==377 &&
+            BelowTheSurface.Ocean.UnderwaterEnvironment.TryTitleCameraNumber("Camera 1 - House Sunset",out int firstShot) && firstShot==1 &&
+            !BelowTheSurface.Ocean.UnderwaterEnvironment.TryTitleCameraNumber("Camera 0",out _) &&
+            !BelowTheSurface.Ocean.UnderwaterEnvironment.TryTitleCameraNumber("Camera 4wrong",out _),"numbered marker discovery accepts arbitrary positive indices");
+        var housePoint=menuCamera.WorldToViewportPoint(house.transform.position+Vector3.up*3);
+        Check(housePoint.z>0 && housePoint.x>.5f && housePoint.x<.9f &&
+            housePoint.y>0 && housePoint.y<1,"house framed to right of existing title UI");
         int cameras=Camera.allCamerasCount;
         int starting=Live();
         int visit=0;
@@ -135,7 +152,7 @@ public sealed class TitleCheck : MonoBehaviour
             output.Create();panel.panelSettings.targetTexture=output;
             for(int i=0;i<6;i++)yield return null;
             Capture(output,"Start"+w);
-            Check(Inside(Root.Q<Button>("expansions"),Root) && Inside(Root.Q<Button>("quit"),Root),"all home choices "+w);
+            Check(Root.Q<Button>("expansions").resolvedStyle.display==DisplayStyle.None && Inside(Root.Q<Button>("quit"),Root),"expansions hidden, other home choices available "+w);
             yield return Click(Root.Q<Button>("host"));
             Capture(output,"FirstMode"+w);
             yield return Click(Root.Q<Button>("story"));
@@ -154,6 +171,104 @@ public sealed class TitleCheck : MonoBehaviour
             for(int k=0;k<3;k++)yield return null;
             Check(Inside(Root.Q<Button>("host"),Root),"back to title "+w);
             yield return Click(Root.Q<Button>("settings"));
+            var lens=Root.Q<SliderInt>("field-of-view");
+            var monitor=Root.Q<DropdownField>("monitor");
+            var displayMode=Root.Q<DropdownField>("display-mode");
+            var settingsBack=Root.Q<Button>("graphics-back");
+            Check(Root.Q("column").resolvedStyle.display==DisplayStyle.None &&
+                Inside(lens,Root) && lens.lowValue==60 && lens.highValue==120 &&
+                Inside(monitor,Root) && Inside(settingsBack,Root) && !monitor.enabledSelf &&
+                Inside(displayMode,Root) && !displayMode.enabledSelf && displayMode.choices.SequenceEqual(new[]{"Fullscreen","Windowed","Borderless Windowed"}),
+                "dedicated settings screen with safe desktop-only window mode and monitor controls "+w);
+            Check(LanternWatchMenu.SnapFov(81)==81 &&
+                Enumerable.Range(82,6).All(raw=>LanternWatchMenu.SnapFov(raw)==85) &&
+                LanternWatchMenu.SnapFov(88)==88 && LanternWatchMenu.SnapFov(60)==60 &&
+                LanternWatchMenu.SnapFov(120)==120 && Root.Q("reset-view")==null,
+                "FOV magnet spans 82 to 87 without changing endpoints "+w);
+            Check(!DiveBindings.Allowed(DiveBindings.Binding.Inventory,Key.F11) &&
+                !DiveBindings.Allowed(DiveBindings.Binding.UseItem,Key.F11) &&
+                !DiveDisplay.CanChangeWindowMode &&
+                (!DiveDisplay.Active || !DiveDisplay.Active.SetWindowMode(FullScreenMode.Windowed)),
+                "F11 reserved and Editor window mode unchanged "+w);
+            yield return Click(Root.Q<Button>("controls-tab"));
+            var scrolling=Root.Q<ScrollView>("settings-scroll");
+            var inventoryKey=Root.Q<DropdownField>("inventory-key");
+            var useKey=Root.Q<DropdownField>("use-key");
+            var forwardKey=Root.Q<DropdownField>("forward-key");
+            var jumpKey=Root.Q<DropdownField>("jump-key");
+            var holdBoard=Root.Q<Toggle>("hold-board");
+            Check(Inside(forwardKey,Root) && Inside(holdBoard,Root) &&
+                scrolling.verticalScrollerVisibility==ScrollerVisibility.Hidden &&
+                Root.Q("display-options").ClassListContains("hidden"),"movement controls fit with hidden scrollbar "+w);
+            var bindings=(DiveBindings.Binding[])Enum.GetValues(typeof(DiveBindings.Binding));
+            var priorBindings=bindings.Select(b=>DiveBindings.Preference(b)).Append(DiveBindings.HoldBoardPreference)
+                .Select(key=>(key,exists:PlayerPrefs.HasKey(key),value:PlayerPrefs.GetInt(key))).ToArray();
+            Keyboard sample=null;
+            try
+            {
+                DiveBindings.Reset();
+                DiveBindings.SetHoldToBoard(true);
+                forwardKey.SetValueWithoutNotify("W");
+                jumpKey.SetValueWithoutNotify("Space");
+                inventoryKey.SetValueWithoutNotify("I");
+                useKey.SetValueWithoutNotify("G");
+                holdBoard.SetValueWithoutNotify(true);
+                forwardKey.value="Numpad8";
+                jumpKey.value="Numpad0";
+                holdBoard.value=false;
+                DiveBindings.Load();
+                Check(DiveBindings.Current(DiveBindings.Binding.Forward)==Key.Numpad8 &&
+                    DiveBindings.Current(DiveBindings.Binding.Jump)==Key.Numpad0 &&
+                    !DiveBindings.HoldToBoard,"movement bindings and boarding choice persist "+w);
+                // Exercise the keyboard state read shared by the local motor,
+                // guest movement packets and main helm.
+                sample=InputSystem.AddDevice<Keyboard>();
+                InputSystem.QueueStateEvent(sample,new KeyboardState(Key.Numpad8,Key.Numpad0));
+                for(int k=0;k<4;k++)yield return null;
+                Check(DiveBindings.Movement(sample)==Vector2.up &&
+                    DiveBindings.Held(sample,DiveBindings.Binding.Jump),"assigned walk/swim and jump keys drive input "+w);
+                InputSystem.QueueStateEvent(sample,new KeyboardState(Key.W,Key.Space));
+                for(int k=0;k<4;k++)yield return null;
+                Check(DiveBindings.Movement(sample)==Vector2.zero &&
+                    !DiveBindings.Held(sample,DiveBindings.Binding.Jump),"old keys no longer move or jump "+w);
+                InputSystem.RemoveDevice(sample);sample=null;
+                scrolling.ScrollTo(Root.Q("controls-options").Children().Last());
+                for(int k=0;k<4;k++)yield return null;
+                Check(scrolling.contentContainer.layout.height<=scrolling.contentViewport.layout.height+1 ||
+                    scrolling.scrollOffset.y>0,"hidden scrollbar still allows scrolling "+w);
+                scrolling.ScrollTo(inventoryKey);
+                for(int k=0;k<4;k++)yield return null;
+                Check(Inside(inventoryKey,Root),"inventory shortcuts reachable "+w);
+                inventoryKey.value="F6";
+                Check(DiveBindings.Current(DiveBindings.Binding.Inventory)==Key.F6 &&
+                    PlayerPrefs.GetInt(DiveBindings.InventoryPreference)==(int)Key.F6 &&
+                    DiveBindings.Resolve(DiveBindings.Binding.Inventory,Key.I)==Key.F6,
+                    "inventory key changes actual gameplay lookup "+w);
+                useKey.value="F6";
+                Check(DiveBindings.Current(DiveBindings.Binding.UseItem)==Key.G &&
+                    Root.Q<Label>("controls-status").text.Contains("assigned"),
+                    "duplicate shortcut rejected "+w);
+                useKey.value="F7";
+                DiveBindings.Load();
+                Check(DiveBindings.Current(DiveBindings.Binding.Inventory)==Key.F6 &&
+                    DiveBindings.Current(DiveBindings.Binding.UseItem)==Key.F7,
+                    "custom bindings persist across preference load "+w);
+                var reset=Root.Q<Button>("reset-bindings");
+                scrolling.ScrollTo(reset);
+                for(int k=0;k<4;k++)yield return null;
+                yield return Click(reset);
+                Check(bindings.All(b=>DiveBindings.Current(b)==DiveBindings.Default(b)) && !DiveBindings.HoldToBoard,
+                    "reset restores all default shortcuts without changing boarding preference "+w);
+            }
+            finally
+            {
+                if(sample!=null)InputSystem.RemoveDevice(sample);
+                foreach(var prior in priorBindings)
+                    if(prior.exists)PlayerPrefs.SetInt(prior.key,prior.value);
+                    else PlayerPrefs.DeleteKey(prior.key);
+                PlayerPrefs.Save();
+                DiveBindings.Load();
+            }
             yield return Click(Root.Q<Button>("audio-tab"));
             var mute=Root.Q<Toggle>("mute-dialogue");
             var story=Root.Q<Slider>("dialogue");
@@ -173,6 +288,9 @@ public sealed class TitleCheck : MonoBehaviour
             Capture(output,"Audio"+w);
             mute.value=before;
             yield return Click(back);
+            // Exercise the deliberately hidden expansion previews only inside this fixture.
+            Root.Q<Button>("expansions").RemoveFromClassList("hidden");
+            yield return null;
             for(int j=0;j<3;j++)
             {
                 yield return Click(Root.Q<Button>("expansions"));
@@ -295,6 +413,7 @@ public sealed class TitleCheck : MonoBehaviour
                     Camera.allCamerasCount==cameras && Live()==starting && !GameObject.Find("Expansion studio"),$"camera and target released {visit}, targets {Live()}, cameras {Camera.allCamerasCount}/{cameras}");
                 visit++;
             }
+            Root.Q<Button>("expansions").AddToClassList("hidden");
             yield return Click(Root.Q<Button>("settings"));
             Check(Inside(Root.Q<Button>("graphics-back"),Root),"settings after preview "+w);
             yield return Click(Root.Q<Button>("graphics-back"));

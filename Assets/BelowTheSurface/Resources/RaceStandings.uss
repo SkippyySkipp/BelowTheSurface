@@ -47,5 +47,5 @@
 .records { width: 98px; }
 .score { width: 122px; }
 #standings .score Label, #standings #race-goal, #standings .leader .place { color: #ffb565; }
-#standings .leader { background-color: rgba(255, 165, 72, .12); }
+#standings .leader { background-color: transparent; }
 #standings .score-row .score-detail { color: #edddce; font-size: 12px; }

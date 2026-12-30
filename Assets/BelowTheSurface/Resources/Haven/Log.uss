@@ -1,14 +1,46 @@
-/* The mast, both rows of navigation and the footer stay put for every section. */
-#house-shop .mast { height: 76px; }
-#house-shop .mast .wide { font-size: 39px; }
-#house-shop .strip { height: 49px; }
+/* Harbor: selected rounded dark navy glass design, open to the live scene. Shared boat styles remain unchanged. */
+#harbor > #shade { opacity: .24; }
+#house-shop {
+    width: 960px;
+    max-width: 100%;
+    padding: 16px 28px 8px;
+    border-radius: 26px;
+    background-color: rgba(6,26,37,.79);
+    border-width: 0;
+    --hairline: rgba(255,241,217,.14);
+}
+#house-shop .mast { height: 60px; justify-content: center; }
+#house-shop .mast .title { font-size: 32px; letter-spacing: 1px; color: #ffd19b; }
+#house-shop .mast .wide { font-size: 30px; }
+#house-shop .mast .rule { display: none; }
+#house-shop .mast .stat { top: 2px; }
+#house-shop .mast .number { color: #ffd19b; }
+#navigation { height: 49px; flex-shrink: 0; }
+#house-shop .strip { height: 49px; border-bottom-color: var(--hairline); }
+#navigation .action {
+    height: 38px;
+    border-radius: 22px;
+    border-bottom-width: 0;
+    color: #e8e6df;
+}
+#navigation .action:hover, #navigation .action:focus { background-color: rgba(255,255,255,.09); color: var(--paper); }
+#navigation .action.active { background-color: rgba(255,195,117,.10); color: #ffd19b; }
+#navigation .nav-switch { color: #ffd19b; -unity-font-style: bold; }
 #harbor-tabs .action { font-size: 17px; }
-#house-shop .body { height: 366px; }
-#house-shop #house-back, #house-shop #travel { position: absolute; right: 2px; top: 10px; }
+#page-intro {
+    height: 28px; flex-shrink: 0; flex-direction: row; align-items: center;
+    justify-content: space-between; margin: 2px 2px 0;
+}
+#page-heading { flex-grow: 0; max-width: 44%; font-size: 16px; color: #d2dfeb; -unity-font-style: bold; }
+/* Offset only the house plan context into the whitespace above the image. */
+#house-shop.plan-preview #page-heading { position: relative; top: 23px; }
+#page-summary { flex-grow: 1; min-width: 0; font-size: 14px; color: #bccdd9; -unity-text-align: middle-right; }
+#house-shop .body { height: 342px; }
+#house-shop #house-back, #house-shop #travel { position: absolute; right: 2px; top: 4px; }
+#house-shop #close { top: 4px; }
 #house-shop #travel { font-size: 18px; padding: 0 12px; }
-#house-shop.desk-refit #house-back { right: 166px; font-size: 18px; }
-#house-shop.desk-refit #pages { margin-right: 64px; }
-#house-shop #note { font-size: 16px; }
+#house-shop .controls { height: 50px; border-top-width: 1px; border-top-color: var(--hairline); }
+#house-shop #note { font-size: 15px; height: 28px; }
 
 #desk-sheet {
     flex-direction: row;
@@ -20,9 +52,9 @@
     width: 436px;
     padding: 0 0 13px;
     margin: 0;
-    border-radius: 12px;
+    border-radius: 18px;
     overflow: hidden;
-    background-color: transparent;
+    background-color: rgba(255,255,255,.025);
     background-image: none;
     border-width: 2px;
     border-color: var(--hairline);
@@ -32,7 +64,7 @@
     background-color: rgba(255,195,117,.06);
 }
 .desk-scene { width: 100%; height: 210px; background-size: cover; background-position: center; }
-.desk-verb { font-size: 25px; -unity-font-style: bold; margin: 12px 0 3px; color: var(--menu-accent); }
+.desk-verb { font-size: 25px; -unity-font-style: bold; margin: 12px 0 3px; color: var(--paper); }
 .desk-detail { color: var(--quiet); font-size: 17px; }
 
 #directory { height: 100%; }
@@ -53,7 +85,8 @@
 #entries { flex-grow: 1; flex-basis: 0; min-height: 0; }
 #entries .line { height: 25%; }
 #entries.compact .line { height: 20%; }
-#entries .line:hover { background-color: rgba(255,195,117,.045); }
+#entries .line { border-radius: 10px; }
+#entries .line:hover { background-color: rgba(255,255,255,.045); }
 #entries .icon { width: 82px; height: 90%; margin-right: 16px; }
 #entries .item-copy Label { padding: 0 3px; margin: 0; }
 #entries .item-name { font-size: 20px; margin-bottom: 2px; }
@@ -62,14 +95,14 @@
 #entries .action { width: 145px; margin-left: 12px; font-size: 17px; height: 38px; }
 #entries .secondary { width: 110px; }
 #house-shop .gold {
-    color: #102938;
-    background-color: var(--menu-accent);
+    color: #e1f0ee;
+    background-color: rgba(105,163,166,.19);
     border-width: 0;
-    border-radius: 8px;
+    border-radius: 18px;
     -unity-font-style: bold;
 }
-#house-shop .gold:hover, #house-shop .gold:focus { background-color: #ffe0a9; }
-#house-shop .gold:disabled { background-color: #193849; color: #cedbe0; opacity: 1; }
+#house-shop .gold:hover, #house-shop .gold:focus { background-color: #ffc375; color: #102938; }
+#house-shop .gold:disabled { background-color: rgba(80,109,122,.24); color: #c6d0d5; opacity: .7; }
 #entries .empty-view {
     flex-direction: row;
     align-items: center;
@@ -80,20 +113,39 @@
 #entries .specs .empty-heading { font-size: 26px; -unity-font-style: bold; color: var(--menu-accent); margin-bottom: 14px; }
 #entries .specs .detail { font-size: 18px; }
 
-#house-shop #portrait { width: 436px; height: 218px; border-radius: 12px; overflow: hidden; }
-#house-shop .specs { width: 454px; }
-#house-shop #description { height: 101px; -unity-text-align: middle-center; }
+#house-shop .house-feature { width: 448px; flex-shrink: 0; }
+#house-shop #portrait { width: 448px; height: 224px; border-radius: 20px; overflow: hidden; }
+#house-shop .house-caption { flex-direction: row; align-items: center; margin-top: 13px; min-height: 40px; }
+#house-shop #product {
+    flex-grow: 1; flex-basis: 0; min-width: 0; margin: 0;
+    font-size: 23px; color: var(--paper); white-space: normal; -unity-text-align: middle-left;
+}
+#house-shop #equipped {
+    width: 174px; flex-shrink: 0; margin: 0; font-size: 14px;
+    white-space: normal; -unity-text-align: middle-right;
+}
+#house-shop .specs { width: 420px; }
+#house-shop #preview .specs { width: 392px; align-items: stretch; justify-content: center; }
+#house-shop .house-kicker { font-size: 14px; letter-spacing: 1px; color: #c0d0d0; -unity-text-align: middle-left; }
+#house-stats { margin-top: 4px; }
+#house-stats .house-stat-row { flex-direction: row; }
+#house-stats .house-card-stat { flex-grow: 1; flex-basis: 0; min-width: 0; margin: 5px 8px 4px 0; }
+#house-stats .house-value { font-size: 26px; -unity-font-style: bold; color: var(--paper); -unity-text-align: middle-left; }
+#house-stats .house-key { font-size: 15px; color: #c4d5d9; -unity-text-align: middle-left; }
+#house-shop #description { height: 36px; margin: 4px 0 2px; font-size: 15px; color: var(--quiet); -unity-text-align: middle-left; }
+#house-shop #purchase-actions { margin-top: 5px; }
 #house-shop #purchase {
-    height: 48px;
-    width: 264px;
+    height: 54px;
+    width: 392px;
+    flex-shrink: 1;
     border-width: 0;
-    border-radius: 9px;
+    border-radius: 24px;
     background-color: var(--menu-accent);
     color: #102938;
 }
 #house-shop #purchase:hover, #house-shop #purchase:focus { background-color: #ffe0a9; }
 #house-shop #purchase:disabled { background-color: #193849; color: #cedbe0; opacity: 1; }
-#house-shop #cancel-plan { width: 104px; margin-right: 12px; font-size: 19px; }
+#house-shop #cancel-plan { width: 104px; margin-right: 12px; font-size: 19px; border-radius: 21px; background-color: rgba(255,255,255,.06); }
 
 #return-sheet {
     display: none;
@@ -112,12 +164,12 @@
 #return-sheet #return-now:hover { background-color: #ffd58a; }
 #return-sheet #stay { background-color: transparent; color: #cae3e1; }
 
-#house-shop #travel { background-color: #ecaa52; color: #142735; border-radius: 8px; -unity-font-style: bold; }
-#house-shop #travel:hover { background-color: #ffd98e; }
+#house-shop #travel { background-color: rgba(255,195,117,.16); color: #ffd19b; border-radius: 18px; -unity-font-style: bold; }
+#house-shop #travel:hover, #house-shop #travel:focus { background-color: #ffd98e; color: #142735; }
 #house-tabs .action { font-size: 18px; }
 
 /* Harbor field guide. Keep the paper size fixed when the last leaf has one entry. */
-#house-tabs #field-open { color: #8ee1cc; -unity-font-style: bold; }
+#house-tabs #field-open { color: #e8e6df; }
 #fieldbook {
     display: none;
     width: 1120px;

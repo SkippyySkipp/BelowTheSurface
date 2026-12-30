@@ -17,7 +17,7 @@ namespace BelowTheSurface.Multiplayer
         static readonly string[] titleTasks={"Available to all divers","Storm or electrified catches","Bosses","Recovered caches","Species recorded","Trials without taking damage","Catch a golden fish","Fragments of the drowned signal","All trials, fragments, species, mutations, events and the hidden chamber","Win a weekly event","Open the drowned city"};
         const int DeskPage=-1,HousePage=-2,CrewPage=8,LabPage=9;
         int houseTier,parentId,mateId,album=-1;
-        bool houseFromDesk;
+        bool houseFromDesk,harborMore;
         VisualElement ledger;
         VisualElement rows,collectionTools;
         bool ledgerOpen,showFeedback,passagePrompt;
@@ -40,7 +40,7 @@ namespace BelowTheSurface.Multiplayer
             }
             confirmPart=confirmTicket=releasePermit=0;
             priceSlip=0;
-            chapter=index;parentId=mateId=0;album=-1;
+            chapter=index;harborMore=index is >=3 and <=CrewPage;parentId=mateId=0;album=-1;
             listPage=0;
             listingGroup=Race && index==0 && OwnBerth.dock!=0 && OwnBerth.dock!=MyBerth?1:0;
             if(index==CrewPage && InPelican)listingGroup=6;
@@ -122,6 +122,7 @@ namespace BelowTheSurface.Multiplayer
             if(ledger==null)
             {
                 if(!LanternWatchMenu.Create(gameObject.scene,"Haven/Log",97,true,out ledger))return;
+
                 ledger.Q<Button>("leave-pool").clicked+=()=>{StopViewing();FillLedger();};
                 ledger.Q<Button>("return-now").clicked+=Travel;
                 ledger.Q<Button>("stay").clicked+=CloseLedger;
@@ -136,6 +137,8 @@ namespace BelowTheSurface.Multiplayer
                 ledger.Q<Button>("marine").clicked+=()=>OpenChapter(LabPage);
                 ledger.Q<Button>("house-ships").clicked+=()=>OpenChapter(2);
                 ledger.Q<Button>("field-open").clicked+=OpenFieldbook;
+                ledger.Q<Button>("house-more").clicked+=()=>SwitchHarborTabs(true);
+                ledger.Q<Button>("harbor-home").clicked+=()=>SwitchHarborTabs(false);
                 ledger.Q("field-open").style.display=Race?DisplayStyle.None:DisplayStyle.Flex;
                 ledger.Q<Button>("prev").clicked+=()=>TurnPage(-1);
                 ledger.Q<Button>("next").clicked+=()=>TurnPage(1);
@@ -149,7 +152,7 @@ namespace BelowTheSurface.Multiplayer
                     int k=j;
                     var tab=new Button(()=>OpenChapter(k)){text=chapters[j]};
                     tab.AddToClassList("action");
-                    ledger.Q("harbor-tabs").Add(tab);
+                    ledger.Q("harbor-tabs").Insert(j-3,tab);
                 }
             }
             ledgerOpen=true;
@@ -167,7 +170,7 @@ namespace BelowTheSurface.Multiplayer
             StopViewing();
             ledgerOpen=passagePrompt=false;
             if(chapter<0)chapter=0;
-            houseFromDesk=showFeedback=false;
+            houseFromDesk=showFeedback=harborMore=false;
             houseTier=reviewTier=viewTank=listPage=listingGroup=0;
             ledger.style.display=DisplayStyle.None;
             if(panel)return;
@@ -189,15 +192,17 @@ namespace BelowTheSurface.Multiplayer
             if(b.dock!=0)
             {
                 if(AtPier(b,local))Order(1);
-                else if(local.Profile.CanRefit)
-                {
-                    CloseLedger();
-                    local.Profile.GetComponent<FishingHUD>().ShowShipyard();
-                }
+
                 return;
             }
             CloseLedger();
             HarborNotice(HomeBearing(current));
+        }
+        void OpenHarborRefit()
+        {
+            if(!local.Profile.CanRefit)return;
+            CloseLedger();
+            local.Profile.GetComponent<FishingHUD>().ShowShipyard();
         }
         void Order(int code,int arg=0,int tank=0,int revision=0,string specimen=null)
         {
@@ -392,6 +397,19 @@ namespace BelowTheSurface.Multiplayer
             }
             return state.ToHashCode();
         }
+        void SwitchHarborTabs(bool more)
+        {
+            harborMore=more;
+            RefreshHarborTabs();
+            ledger.Q<Button>(more?"harbor-home":"house-more").Focus();
+        }
+        void RefreshHarborTabs()
+        {
+            ledger.Q("house-tabs").style.display=harborMore?DisplayStyle.None:DisplayStyle.Flex;
+            var tabs=ledger.Q("harbor-tabs");
+            tabs.style.display=harborMore?DisplayStyle.Flex:DisplayStyle.None;
+            for(int j=0;j<chapters.Length-3;j++)tabs[j].EnableInClassList("active",chapter==j+3);
+        }
         void FillDesk(HarborLog home)
         {
             var plan=home.Plan;
@@ -399,14 +417,14 @@ namespace BelowTheSurface.Multiplayer
             ledger.Q("desk-aquarium").style.backgroundImage=Resources.Load<Texture2D>("Haven/CollectionView");
             ledger.Q("desk-house").style.backgroundImage=Resources.Load<Texture2D>((next??plan).Preview);
             ledger.Q<Label>("desk-add").text=CanAddFish(home)?"Add fish":"Manage fish";
-            ledger.Q<Label>("desk-count").text=$"{OwnBerth.book.kept.Count} kept    ·    {home.Room(0)} / {home.capacity} spaces free";
+            ledger.Q<Label>("desk-count").text=$"{OwnBerth.book.kept.Count} kept    ·    {home.Room(0)}/{home.capacity} slots free";
             ledger.Q<Label>("desk-upgrade").text=next==null?"House details":"Upgrade house";
             ledger.Q<Label>("desk-price").text=next!=null?$"{next.name}    ·    ${next.price:N0}":
                 home.Tier>=4?"Fully upgraded":"Plans unavailable";
             if(TryCrewLodge(OwnBerth,out _))
             {
                 ledger.Q<Label>("desk-add").text="Crew aquarium";
-                ledger.Q<Label>("desk-count").text=$"{home.Room(0)} spaces free    ·    Share a display copy";
+                ledger.Q<Label>("desk-count").text=$"{home.Room(0)} free    ·    Share a fish copy";
                 ledger.Q<Label>("desk-upgrade").text="View house plans";
                 ledger.Q<Label>("desk-price").text=home.Plan.name+"    ·    Owner upgrades";
             }
@@ -447,29 +465,33 @@ namespace BelowTheSurface.Multiplayer
             image.image=plan==null?null:Resources.Load<Texture2D>(plan.Preview);
             image.scaleMode=ScaleMode.ScaleToFit;
             bool shared=TryCrewLodge(OwnBerth,out _);
-            ledger.Q<Label>("equipped").text=(shared?"Crew house    ·    ":"Your house    ·    ")+home.Plan.name;
+            ledger.Q<Label>("equipped").text=(shared?"Crew: ":"Owned: ")+home.Plan.name;
             ledger.Q<Label>("product").text=plan?.name??"Plans unavailable";
             Pager(houseTier-1,4);
-            string detail="",action="Unavailable",note="This house preview is unavailable.";
+            string detail="",action="Unavailable",note="No house preview.";
             if(plan!=null)
             {
                 int count=plan.tanks.Length;
                 int gain=plan.Capacity-home.capacity;
-                detail=$"{count} {(count==1?"tank":"tanks")}    ·    {plan.Capacity} spaces";
-                detail+=$"\nFish up to {HarborLog.Limit(plan,0):0.00} m"+(gain>0?$"    ·    +{gain} spaces":"");
+                ledger.Q<Label>("plan-tanks").text=count.ToString();
+                ledger.Q<Label>("plan-spaces").text=plan.Capacity.ToString();
+                ledger.Q<Label>("plan-length").text=$"{HarborLog.Limit(plan,0):0.00} m";
+                ledger.Q<Label>("plan-gain").text=gain>0?$"+{gain}":"—";
                 action=current?(home.Tier==4?"Fully upgraded":"Current house"):houseTier<home.Tier?"Owned":
                     locked?$"Locked    ${plan.price:N0}":confirm?$"Confirm    ${plan.price:N0}":$"Upgrade    ${plan.price:N0}";
-                note=shared?"Only the owner can upgrade this lodge. Your balance stays yours.":
+                note=shared?"Owner upgrades only. Your money stays yours.":
                     current && Time.time<noticeUntil && !InsideHome(OwnBerth,local.Body.position)?telegram:
-                    current && home.Tier==4?"Your house is fully upgraded.":
-                    houseTier<=home.Tier?"Select Next to see the next house.":
+                    current && home.Tier==4?"Fully upgraded.":
+                    houseTier<=home.Tier?"Next to browse houses.":
                     locked?$"Upgrade to {HousePlan.Get(houseTier-1)?.name} first.":
-                    !InsideHome(OwnBerth,local.Body.position)?"Go inside your own house to upgrade.":
+                    !InsideHome(OwnBerth,local.Body.position)?"Upgrade inside your house.":
                     cash<plan.price?$"You need ${plan.price-cash:N0} more.":
-                    confirm?$"You’ll have ${cash-plan.price:N0} left. Your fish and trophies move with you.":
-                    "Your fish and trophies move with you.";
+                    confirm?$"You’ll have ${cash-plan.price:N0} left. Fish and trophies stay.":
+                    "Keeps your fish and trophies.";
             }
-            if(plan!=null)detail+="\n"+(plan.tier switch{2=>"Office, habitats & research requests",3=>"Lab, predator tank & nursery",4=>"Upper gallery, 2 tanks & 2 nurseries",_=>"Basic marine research"});
+            ledger.Q("house-stats").style.display=plan!=null?DisplayStyle.Flex:DisplayStyle.None;
+            ledger.Q<Label>("upgrade-kicker").text=plan==null?"":houseTier>home.Tier?"UPGRADE INCLUDES":"HOUSE INCLUDES";
+            if(plan!=null)detail=plan.tier switch{2=>"Office, habitats & research requests",3=>"Lab, predator tank & nursery",4=>"Upper gallery, 2 tanks & 2 nurseries",_=>"Basic marine research"};
             ledger.Q<Label>("description").text=detail;
             var purchase=ledger.Q<Button>("purchase");
             purchase.SetEnabled(buy);
@@ -514,9 +536,8 @@ namespace BelowTheSurface.Multiplayer
             ledger.Q("return-sheet").style.display=DisplayStyle.None;
             ledger.Q("house-shop").style.display=DisplayStyle.Flex;
             var title=ledger.Q<Label>("section-title");
-            string heading=(chapter==0 && !Race?"Decor":chapter==LabPage?"Lab":chapter==HousePage?"House upgrades":chapter==DeskPage?"Harbor desk":chapters[chapter]).ToUpperInvariant();
-            int split=heading.IndexOf(' ')+1;
-            title.text=heading.Substring(0,split)+"<color=#FFC375>"+heading.Substring(split)+"</color>";
+            string heading=chapter==0 && !Race?"Decor":chapter==LabPage?"Lab":chapter==HousePage?"House upgrades":chapter==DeskPage?"Harbor desk":chapters[chapter];
+            title.text=heading;
             title.EnableInClassList("wide",heading.Length>14);
             var shown=TryCrewLodge(b,out var crewHome)?crewHome.book:h;
             ledger.Q<Label>("house-level").text=shown.Tier.ToString();
@@ -527,17 +548,15 @@ namespace BelowTheSurface.Multiplayer
             ledger.Q("house-decor").EnableInClassList("active",chapter==0);
             ledger.Q("marine").EnableInClassList("active",chapter==LabPage);
             ledger.Q("house-ships").EnableInClassList("active",chapter==2);
-            var tabs=ledger.Q("harbor-tabs");
-            for(int j=0;j<tabs.childCount;j++)tabs[j].EnableInClassList("active",chapter==j+3);
+            RefreshHarborTabs();
             var travel=ledger.Q<Button>("travel");
             bool nearPier=AtPier(b,local);
-            bool refit=local.Profile.CanRefit;
-            travel.text=b.dock==0?"Home bearing":refit?"Upgrade boat":nearPier?PierAction(b)??"Boat at sea":"Walk to the pier";
-            travel.SetEnabled(b.dock!=0?nearPier && (b.shipDock==b.dock || CanJoinVoyage(b)) || refit:OnOwnBoat);
+            travel.text=b.dock==0?"Home bearing":nearPier?PierAction(b)??"Boat at sea":"Walk to the pier";
+            travel.SetEnabled(b.dock!=0?nearPier && (b.shipDock==b.dock || CanJoinVoyage(b)):OnOwnBoat);
             bool back=houseFromDesk && chapter!=DeskPage;
-            travel.style.display=houseFromDesk && !refit?DisplayStyle.None:DisplayStyle.Flex;
+            travel.style.display=houseFromDesk?DisplayStyle.None:DisplayStyle.Flex;
             ledger.Q("house-back").style.display=back?DisplayStyle.Flex:DisplayStyle.None;
-            ledger.Q("house-shop").EnableInClassList("desk-refit",back && refit);
+            ledger.Q("house-shop").EnableInClassList("plan-preview",chapter==HousePage);
             ledger.Q("preview").style.display=chapter==HousePage?DisplayStyle.Flex:DisplayStyle.None;
             ledger.Q("desk-sheet").style.display=chapter==DeskPage?DisplayStyle.Flex:DisplayStyle.None;
             ledger.Q("directory").style.display=chapter>=0?DisplayStyle.Flex:DisplayStyle.None;
@@ -548,13 +567,58 @@ namespace BelowTheSurface.Multiplayer
             {
                 FillDesk(shown);
                 Pager(0,1);
-                Guide(shown.Plan.name+"    ·    Choose Lab to study fish and collect income.");
+                Guide(shown.Plan.name+"    ·    Lab: study fish or collect earnings.");
             }
             else if(chapter==HousePage)FillHouseShop(shown);
             else FillListings(b);
+            RefreshPageIntro(heading);
             displayedState=LedgerState();
         }
 
+        void RefreshPageIntro(string heading)
+        {
+            var filter=collectionTools.Children().OfType<Button>().FirstOrDefault(x=>x.ClassListContains("page-filter") && x.ClassListContains("active"));
+            string sub=filter?.text;
+            if(chapter==2 && listingGroup==1)sub="Paint shop";
+            if(chapter==HousePage)sub=$"Plan {houseTier} / 4";
+            var caption=ledger.Q<Label>("page-heading");
+            caption.text=string.IsNullOrWhiteSpace(sub) || sub==heading?heading:heading+" / "+sub;
+            ledger.Q<Label>("page-summary").text=PageHint(chapter,chapter==1?collectionPage:listingGroup);
+        }
+        static string PageHint(int page,int group)=> (page,group) switch
+        {
+            (DeskPage,_)=>"Manage fish or upgrade your home.",
+            (HousePage,_)=>"Compare houses, tanks and upgrade prices.",
+            (0,0)=>"Decorate your home and island.", (0,1)=>"Visit other harbors.",
+            (0,2)=>"Display your discoveries.",(0,3)=>"Store fish and cook meals.",
+            (0,4)=>"Fill kitchen orders.",(0,5)=>"Restore island facilities.",
+            (0,6)=>"Care for shore companions.",(0,7)=>"Manage your diving gear.",(0,8)=>"Read and publish harbor stories.",
+            (1,0)=>"Choose the fish to add to your tanks.",(1,1)=>"Browse species you have discovered.",
+            (1,2)=>"Manage fish already on display.",(1,3)=>"Track tagging and rare markings.",
+            (1,4)=>"Manage the hitchhiking fish.",(1,5)=>"Review field studies.",
+            (1,6)=>"Style your aquariums.",(1,_)=>"Manage the shared crew aquarium.",
+            (2,0)=>"Refit your boat or browse collector vessels.",(2,1)=>"Choose boat paint and finishes.",
+            (2,2)=>"Choose a bow decoration.",(2,3)=>"Repair and refit dock equipment.",
+            (2,4)=>"Manage tackle and rigging.",(2,5)=>"Fit equipment to the deck.",
+            (2,6)=>"Plan a survey.",(2,7)=>"Practice piloting courses.",(2,8)=>"Choose a voyage.",
+            (3,0)=>"Find wrecks and research sites.",(3,1)=>"Find offshore destinations.",
+            (3,2)=>"Choose a diving society.",(3,3)=>"Manage society work.",
+            (3,4)=>"Explore and study coves.",(3,5)=>"Follow messages in bottles.",
+            (3,6)=>"Record discoveries in your atlas.",(3,7)=>"Review voyage keepsakes.",
+            (3,_)=>"Explore discoveries and field challenges.",
+            (4,_)=>"Choose a guardian trial and track your progress.",
+            (5,0)=>"Find active ocean events.",(5,1)=>"Check the marine forecast.",(5,2)=>"Track seasons and rare catches.",
+            (6,_)=>"Compare scores and event records.",(7,_)=>"See earned titles and unlock new ones.",
+            (CrewPage,0)=>"Pair up for a dive.",(CrewPage,1)=>"Choose your crew role.",
+            (CrewPage,2) or (CrewPage,9)=>"Play games with your crew.",(CrewPage,3)=>"Plan the next crew dive.",
+            (CrewPage,4)=>"Take and share expedition photos.",(CrewPage,5)=>"Find and help crewmates.",
+            (CrewPage,6)=>"Launch or manage the Pelican.",(CrewPage,7)=>"Gather around the signal table.",(CrewPage,8)=>"Browse trial expansions.",
+            (LabPage,0)=>"Collect income from your aquarium.",(LabPage,1)=>"Spend points on research upgrades.",
+            (LabPage,2)=>"Study the fish in your tanks.",(LabPage,3)=>"Capture and study large predators.",
+            (LabPage,4)=>"Choose aquarium habitats.",(LabPage,5)=>"Breed and raise fish.",
+            (LabPage,6)=>"Review survey goals.",(LabPage,7)=>"Complete research requests.",(LabPage,8)=>"Display research trophies.",
+            _=>"Choose an activity."
+        };
         void Tool(string label,Action action,bool active=false,bool enabled=true,string style=null)
         {
             var button=new Button(action){text=label};
@@ -573,7 +637,7 @@ namespace BelowTheSurface.Multiplayer
                 if(chapter==1)collectionPage=group;
                 else listingGroup=group;
                 FirstListing();
-            },(chapter==1?collectionPage:listingGroup)==group);
+            },(chapter==1?collectionPage:listingGroup)==group,style:"page-filter");
         }
         void FirstListing()
         {
@@ -1819,7 +1883,11 @@ namespace BelowTheSurface.Multiplayer
                         !canManage?"Go home or board your boat to use the shipwright.":
                         listingGroup==0?"Moor a collector vessel in the side berth. Launch it from your island.":
                         "A figurehead decorates the bow of your boat.");
-                    if(listingGroup==0)for(int j=6;j<11;j++)Shop(j);
+                    if(listingGroup==0)
+                    {
+                        Line("Boat outfitter","Upgrade your main boat and diving gear.","Refit",OpenHarborRefit,enabled:local.Profile.CanRefit);
+                        for(int j=6;j<11;j++)Shop(j);
+                    }
                     else if(listingGroup==2)Shop(5);
                     else if(!Race && listingGroup==8)
                     {
@@ -3172,7 +3240,8 @@ namespace BelowTheSurface.Multiplayer
                     for(int j=0;j<HarborLog.titles.Length;j++)
                     {
                         int n=j,goal=h.Need(j,b.catalog),score=h.Progress(j,b.known,b.catalog);
-                        Line(HarborLog.titles[j],titleTasks[j],j==h.title?"Equipped":score>=goal?"Equip":$"{score} / {goal}",score>=goal && n!=h.title?()=>Order(7,n):null);
+                        bool awarded=!Race && h.AdminTitle(j), ready=score>=goal || awarded;
+                        Line(HarborLog.titles[j],awarded?"Admin award":titleTasks[j],j==h.title?"Equipped":ready?"Equip":$"{score} / {goal}",ready && n!=h.title?()=>Order(7,n):null);
                     }
                     break;
             }

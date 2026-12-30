@@ -315,7 +315,8 @@ Shader "BelowTheSurface/Saltglass"
                 bool furniture=_Petrel.w==57;
                 half3 emission=0;
                 half3 response=base;
-                half submerged=saturate(_BTS_WaterColumn.w);
+                bool dryPelican=InPelicanAir(i.world) && InPelicanAir(GetCameraPositionWS());
+                half submerged=dryPelican?0:saturate(_BTS_WaterColumn.w);
                 half3 specular=0;
                 half gloss=metal?.31:.039;
                 if(marine)
@@ -425,7 +426,7 @@ Shader "BelowTheSurface/Saltglass"
                         lit*=1-.78*saturate(face.y*1.41)*exp2(-dot(offset,offset));
                     }
                     lit/=1+.27*max(0,lit-.52);
-                    return half4(MixFog(lit,i.fog),1);
+                    return half4(dryPelican?lit:MixFog(lit,i.fog),1);
                 }
                 half3 lit=base*(ambient+direct+lamps/(1+.64*lamps))*ao;
                 if(_Residence.x>0)

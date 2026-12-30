@@ -20,6 +20,7 @@ namespace BelowTheSurface.Multiplayer
             internal readonly Ballot poll=new();
             internal Quaternion passageHeading, approachHeading;
             internal Vector3 approach, harborOrigin;
+            internal BerthApproach docking;
             internal float approachTime, approachDuration, lastHelmInput;
             internal bool poweredWinch, castingOff;
             internal RescueLine foreSpring,aftSpring;

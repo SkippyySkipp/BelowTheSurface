@@ -688,6 +688,10 @@ public class FleetCheck : MonoBehaviour
         long hostBefore=host.Balance;
         Call(session,"HandleInput",4,new CoopInput{type="dev.grantCash",slot=4,rescueTarget=4,specimen=43},"fleet-qa-4");
         Check(buyer.Balance==beforeGift,"unauthenticated admin command ignored");
+        int priorSuit=buyer.Suit.tier,priorHouse=buyer.Harbor.Tier,priorTitles=buyer.Harbor.adminTitles;long priorRelics=buyer.Relics;
+        foreach(var command in new[]{"suitTier","houseTier","relicGrant","titleGrant"})
+            Call(session,"HandleInput",4,new CoopInput{type="dev."+command,slot=4,specimen=3,joinCode="3"},"fleet-qa-4");
+        Check(buyer.Suit.tier==priorSuit && buyer.Harbor.Tier==priorHouse && buyer.Harbor.adminTitles==priorTitles && buyer.Relics==priorRelics,"all targeted grants reject unauthenticated requests");
         Call(session,"GrantDiver",4,43,false);
         Call(session,"GrantDiver",4,2,true);
         Check(buyer.Balance==beforeGift+43 && buyer.Level==oldLevel+2 && buyer.TotalCaught==oldCaught &&
@@ -1258,6 +1262,38 @@ public class FleetCheck : MonoBehaviour
         profile.Load(null);
     }
 
+    void TestTargetedGrants(FishingProfile profile)
+    {
+        string qa="test.admin."+System.Guid.NewGuid().ToString("N");
+        string key=DiveDisplay.SlotKey(DiveDisplay.SaveSlot)+".profile."+qa;
+        try
+        {
+            profile.Load(qa);
+            long money=profile.Balance;
+            int tank=profile.TankLevel;
+            Check(profile.GrantDevSuit(3) && profile.Suit.tier==3 &&
+                !profile.GrantDevSuit(2) && !profile.GrantDevSuit(999) && profile.TankLevel==tank &&
+                profile.Balance==money,"targeted suit changes only requested higher tier");
+            Check(profile.GrantDevRelics(-1,1)==0 && profile.GrantDevRelics(0,0)==0 &&
+                profile.GrantDevRelics(0,2)==2 && profile.GrantDevRelics(0,5)==1 &&
+                profile.GrantDevRelics(0,1)==0 && LegendHunt.All[0].Count(profile.Relics)==3 &&
+                LegendHunt.All[1].Count(profile.Relics)==0,"targeted relic caps at its requirement");
+            Check(profile.GrantDevTitle(3) && !profile.GrantDevTitle(3) && !profile.GrantDevTitle(999) &&
+                profile.Harbor.AdminTitle(3) && !profile.Harbor.AdminTitle(4) && profile.Harbor.treasures==0 &&
+                profile.Harbor.Progress(3,0,1)==0,"admin title award does not fabricate earned counters");
+            Check(profile.GrantDevHouse(HousePlan.Get(3)) && profile.Harbor.Tier==3 &&
+                !profile.GrantDevHouse(HousePlan.Get(2)) && !profile.GrantDevHouse(HousePlan.Get(99)) &&
+                profile.Balance==money,"targeted house only upgrades and does not charge money");
+            profile.Load(qa);
+            Check(profile.Suit.tier==3 && profile.Harbor.Tier==3 && profile.Harbor.AdminTitle(3) &&
+                LegendHunt.All[0].Count(profile.Relics)==3,"targeted grants persist separately across restart");
+        }
+        finally
+        {
+            profile.Load(null);
+            PlayerPrefs.DeleteKey(key);
+        }
+    }
     IEnumerator CheckAdminLayout(CoopSession session)
     {
         var menu=LanternWatchMenu.Create(gameObject.scene,"LanternWatch",100,false,out var root);
@@ -1280,7 +1316,14 @@ public class FleetCheck : MonoBehaviour
         ((Button)Read(session,"freezeButton")).text="Freeze clock";
         var pages=home.Query<VisualElement>(className:"dev-page").ToList();
         var tabs=home.Q(className:"dev-tabs");
-        for(int tab=2;tab<6;tab++)
+        Check(pages.Count==8 && tabs.childCount==8 && pages[6].Q<DropdownField>("voyage-destination").choices.Count==Soundings.Count,"admin voyage covers current dive chart destinations");
+        Check(!pages[6].Q<Button>("voyage-track").enabledSelf && !pages[6].Q<Button>("voyage-harbor").enabledSelf,
+            "voyage shortcuts disabled without an authenticated admin panel");
+        Check(pages[7].Q<DropdownField>("grant-relic").choices.Count==LegendHunt.All.Length &&
+            pages[7].Q<DropdownField>("grant-title").choices.Count==HarborLog.titles.Length-1 &&
+            !pages[7].Q<Button>("grant-confirm").enabledSelf && !pages[7].Q<DropdownField>("grant-suit").enabledInHierarchy,
+            "targeted grant catalog and disabled confirmation without admin authorization");
+        for(int tab=2;tab<pages.Count;tab++)
         {
             for(int i=0;i<pages.Count;i++)
             {
@@ -1291,6 +1334,9 @@ public class FleetCheck : MonoBehaviour
             var box=home.Q(className:"settings-card").worldBound;
             Check(box.yMax<root.worldBound.yMax && box.width>480 && pages[tab].worldBound.height>=249,
                 "admin layout "+tab+" "+box);
+            if(tab==6)Check(pages[tab].Query<Button>().ToList().All(b=>pages[tab].worldBound.Contains(b.worldBound.min) && pages[tab].worldBound.Contains(b.worldBound.max)) &&
+                pages[tab].Q<Label>("voyage-status").text.Contains("Pelican"),"admin voyage snapshot and actions fit");
+            if(tab==7)Check(pages[tab].Query<Button>().ToList().All(b=>pages[tab].worldBound.Contains(b.worldBound.min) && pages[tab].worldBound.Contains(b.worldBound.max)),"admin grants fit");
             var previous=RenderTexture.active;
             RenderTexture.active=rt;
             var tex=new Texture2D(640,720,TextureFormat.RGB24,false);
@@ -3294,8 +3340,27 @@ public class FleetCheck : MonoBehaviour
         var profile=FindAnyObjectByType<FishingProfile>();
         var motor=profile.GetComponent<BoatTestPlayer>();
         var interaction=profile.GetComponent<DiveInteraction>();
-        Check((string)Read(interaction,"boardHint")=="[E] Board boat" && (string)Read(interaction,"stepHint")=="[E] Climb aboard",
-            "boarding prompts use interact");
+        bool hadHold=PlayerPrefs.HasKey(DiveBindings.HoldBoardPreference);
+        int originalHold=PlayerPrefs.GetInt(DiveBindings.HoldBoardPreference,1);
+        DiveBindings.SetHoldToBoard(true);
+        Check(DiveBindings.BoardHint(interaction.InteractKey)=="Press or hold [E] to board","hold boarding prompt uses interact");
+        var boardPress=new BoardPressLatch();
+        boardPress.Observe(true,true,true,true);
+        Check(boardPress.Take(false) && !boardPress.Take(false),"arriving at valid board range sends one held request");
+        boardPress.Observe(true,true,false,false);
+        boardPress.Observe(true,true,true,true);
+        Check(boardPress.Take(false),"release rearms held boarding");
+        boardPress.Observe(true,false,true,true);
+        boardPress.Observe(true,true,true,false);
+        Check(!boardPress.Take(false),"menu or interrupted hold cannot board");
+        DiveBindings.SetHoldToBoard(false);
+        boardPress.Observe(false,true,true,true);
+        Check(!boardPress.Take(false) && boardPress.Take(true) && DiveBindings.BoardHint(interaction.InteractKey)=="Press [E] to board",
+            "disabled hold preserves fresh press boarding and prompt");
+        if(hadHold)PlayerPrefs.SetInt(DiveBindings.HoldBoardPreference,originalHold);
+        else PlayerPrefs.DeleteKey(DiveBindings.HoldBoardPreference);
+        PlayerPrefs.Save();
+        DiveBindings.Load();
         var promptLabel=(UnityEngine.UI.Text)Read(interaction,"prompt");
         Check(promptLabel.font==Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf") &&
               promptLabel.fontStyle==FontStyle.Bold && promptLabel.resizeTextForBestFit,"bold HUD interaction font");
@@ -3337,6 +3402,7 @@ public class FleetCheck : MonoBehaviour
             EditorApplication.Exit(fails==0?0:1);
             yield break;
         }
+        TestTargetedGrants(profile);
         yield return CheckAdminLayout(session);
         yield return CheckGuidance(profile.GetComponent<PlayerInventory>());
         TestGuide(profile);

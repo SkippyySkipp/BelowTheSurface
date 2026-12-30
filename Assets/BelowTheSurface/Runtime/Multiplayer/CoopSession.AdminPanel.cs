@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using BelowTheSurface.Ocean;
+using BelowTheSurface.Inventory;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -16,6 +17,195 @@ namespace BelowTheSurface.Multiplayer
             return tip;
         }
 
+        // Read-only diagnostics for the voyage systems, plus their normal player controls.
+        // This page never changes the save, bypasses certifications, or issues movement commands.
+        Action BuildGrantTools(VisualElement page)
+        {
+            var choices=new List<(int tier,string text)>();
+            foreach(var suit in local.Profile.Catalog.suits)
+                if(suit!=null)choices.Add((suit.tier,$"Suit {suit.tier} · {suit.displayName}"));
+            var suits=new List<string>();foreach(var s in choices)suits.Add(s.text);
+            var suitChoice=new DropdownField(suits,Mathf.Clamp(local.Profile.SuitIndex+1,0,suits.Count-1)){name="grant-suit"};
+            var houseTiers=new List<int>();var houses=new List<string>();
+            for(int tier=1;tier<=4;tier++)
+                if(HousePlan.Get(tier) is HousePlan plan){houseTiers.Add(tier);houses.Add($"House {tier} · {plan.name}");}
+            var houseChoice=new DropdownField(houses,Mathf.Clamp(local.Profile.Harbor.Tier,0,houses.Count-1)){name="grant-house"};
+            var titles=new List<string>();
+            for(int i=1;i<HarborLog.titles.Length;i++)titles.Add(HarborLog.titles[i]);
+            var titleChoice=new DropdownField(titles,0){name="grant-title"};
+            var relics=new List<string>();foreach(var h in LegendHunt.All)relics.Add(h.relic);
+            var relicChoice=new DropdownField(relics,0){name="grant-relic"};
+            var quantity=new DropdownField(new List<string>{"1","2","3","4","5"},0){name="grant-quantity"};
+            bool canGrant=!Race && devOpen && SignedInAdmin;
+            Action pending=null;
+            var hint=new Label(){name="grant-hint",enableRichText=false};
+            hint.style.fontSize=13;hint.style.height=28;hint.style.whiteSpace=WhiteSpace.Normal;
+            hint.style.color=new Color(.76f,.86f,.90f);
+            var accept=new Button(){name="grant-confirm",text="Confirm grant"};
+            var cancel=new Button(){name="grant-cancel",text="Cancel"};
+            void Reset()
+            {
+                pending=null;
+                hint.text=canGrant?"Personal saved grants · select and confirm":"Targeted grants require an authorized noncompetitive admin session.";
+                accept.SetEnabled(false);
+                cancel.SetEnabled(false);
+            }
+            void Review(string text,Action action)
+            {
+                if(!canGrant)return;
+                hint.text=text;
+                pending=action;accept.SetEnabled(true);cancel.SetEnabled(true);
+            }
+            void Row(DropdownField choice,string text,Action review,DropdownField count=null)
+            {
+                var row=DevRow(page);
+                choice.style.flexBasis=0;choice.style.flexGrow=1;choice.style.minWidth=0;
+                row.Add(choice);
+                if(count!=null){count.style.width=65;count.style.minWidth=65;count.style.flexGrow=0;row.Add(count);}
+                var button=new Button(review){text=text};
+                button.style.flexGrow=0;button.style.flexBasis=StyleKeyword.Auto;button.style.width=118;
+                row.Add(button);
+                choice.RegisterValueChangedCallback(_=>Reset());
+                if(count!=null)count.RegisterValueChangedCallback(_=>Reset());
+                row.SetEnabled(canGrant);
+            }
+            Row(suitChoice,"Review suit",()=>{
+                if((uint)suitChoice.index>=choices.Count)return;
+                int tier=choices[suitChoice.index].tier;
+                Review($"Grant suit tier {tier}? Higher tiers only.",()=>RequestDev("suitTier",tier));
+            });
+            Row(houseChoice,"Review house",()=>{
+                if((uint)houseChoice.index>=houseTiers.Count)return;
+                int tier=houseTiers[houseChoice.index];
+                Review($"Grant house tier {tier}? Be inside your own home.",()=>RequestDev("houseTier",tier));
+            });
+            Row(relicChoice,"Review relic",()=>{
+                if((uint)relicChoice.index>=LegendHunt.All.Length || quantity.index<0 || quantity.index>4)return;
+                int hunt=relicChoice.index,amount=quantity.index+1;
+                Review($"Grant up to {amount} {LegendHunt.All[hunt].relic}?",()=>RequestDev("relicGrant",hunt,amount.ToString()));
+            },quantity);
+            Row(titleChoice,"Review title",()=>{
+                if((uint)titleChoice.index>=titles.Count)return;
+                int index=titleChoice.index+1;
+                Review($"Grant {HarborLog.titles[index]} as an admin award?",()=>RequestDev("titleGrant",index));
+            });
+            page.Add(hint);
+            var confirmation=DevRow(page);
+            confirmation.Add(accept);confirmation.Add(cancel);
+            accept.clicked+=()=>{var action=pending;Reset();action?.Invoke();};
+            cancel.clicked+=Reset;
+            Reset();
+            return Reset;
+        }
+        Action BuildVoyageTools(VisualElement page)
+        {
+            var heading=DevRow(page);
+            heading.style.height=27;heading.style.justifyContent=Justify.SpaceBetween;heading.style.marginBottom=4;
+            var headingText=new Label("Voyage"){enableRichText=false};
+            headingText.style.fontSize=20;headingText.style.unityFontStyleAndWeight=FontStyle.Bold;
+            var countLabel=new Label(){enableRichText=false};
+            countLabel.style.color=new Color(.51f,.85f,1);countLabel.style.fontSize=13;
+            heading.Add(headingText);heading.Add(countLabel);
+            var strip=DevRow(page);
+            strip.style.height=51;strip.style.paddingTop=3;strip.style.paddingBottom=3;strip.style.borderTopWidth=1;strip.style.borderBottomWidth=1;
+            strip.style.borderTopColor=strip.style.borderBottomColor=new Color(.65f,.87f,.92f,.17f);
+            var metrics=new Label[5];
+            for(int i=0;i<metrics.Length;i++)
+            {
+                var field=new Label();field.style.flexGrow=1;field.style.flexBasis=0;
+                field.style.unityTextAlign=TextAnchor.MiddleLeft;field.style.fontSize=13;
+                strip.Add(field);metrics[i]=field;
+            }
+            var snapshot=AdminTip(page,"");
+            snapshot.name="voyage-status";
+            snapshot.style.height=51;
+            snapshot.style.marginBottom=5;
+            snapshot.style.marginTop=5;
+            snapshot.style.fontSize=14;
+
+            var destinations=new List<string>();
+            for(int i=0;i<Soundings.Count;i++)destinations.Add(SoundingLabel(i));
+            var chart=new DropdownField("Dive chart",destinations,Mathf.Clamp(
+                TrackedSounding>=0?TrackedSounding:SelectedSounding,0,Mathf.Max(0,destinations.Count-1)));
+            chart.name="voyage-destination";chart.style.marginBottom=5;
+            page.Add(chart);
+            var route=DevRow(page);route.style.marginBottom=4;
+            var track=new Button(){name="voyage-track",text="Track destination"};
+            var clear=new Button(){name="voyage-clear",text="Clear route"};
+            route.Add(track); route.Add(clear);
+            track.style.backgroundColor=new Color(.51f,.85f,1);track.style.color=new Color(.035f,.13f,.21f);
+            clear.style.backgroundColor=Color.clear;clear.style.borderBottomWidth=1;clear.style.borderTopWidth=1;clear.style.borderLeftWidth=1;clear.style.borderRightWidth=1;
+            clear.style.borderTopColor=clear.style.borderBottomColor=clear.style.borderLeftColor=clear.style.borderRightColor=new Color(.65f,.87f,.92f,.24f);
+            var shortcuts=DevRow(page);
+            var harbor=new Button(){name="voyage-harbor",text="Harbor menu"};
+            var openChart=new Button(){name="voyage-chart",text="Open chart"};
+            var refresh=new Button(){name="voyage-refresh",text="Refresh"};
+            shortcuts.Add(harbor);shortcuts.Add(openChart);shortcuts.Add(refresh);
+            foreach(var button in new[]{harbor,openChart,refresh})button.style.backgroundColor=Color.clear;
+
+            bool Ready()=>devOpen && panel && SignedInAdmin && !leaving && local!=null &&
+                local.Motor && local.Motor.enabled && !local.Health.IsDead && stage==null &&
+                !ledgerOpen && !piloting && !local.Motor.Carried && !local.Motor.InGuardianAttack &&
+                !local.Inventory.IsOpen;
+            bool ChartReady()=>Ready() && !Race && OceanRenderer.Active && OceanRenderer.Active.HasFloor &&
+                local.Profile && local.Profile.Boat && local.Profile.Catalog;
+            void Refresh()
+            {
+                if(local==null || !local.Profile)return;
+                var profile=local.Profile;
+                var home=profile.Harbor;
+                var vessel=profile.Boat;
+                string location=TrackedSounding>=0 && TrackedSounding<Soundings.Count?SoundingLabel(TrackedSounding):"Not tracked";
+                string submarine=capsule!=null?$"Pelican {capsule.depth:0} m / {capsule.battery:0}% charge":
+                    Certified(home)?"Pelican certified":"Pelican certification pending";
+                string weatherEvent=tide.serial!=0?(tides?.Find(tide.id)?.title??tide.id):
+                    !string.IsNullOrEmpty(migration.id)?(migrations?migrations.Find(migration.id)?.title??migration.id:migration.id):"No active ocean event";
+                int connected=myId==0?peers.Count:world?.divers?.Length??0;
+                countLabel.text=$"{(Race?"Competitive":"Voyage")}  |  {connected}/{SessionLimit} crew";
+                metrics[0].text=$"<b><size=17>{local.Vitals.DepthMeters:0.0} m</size></b>\nDepth";
+                metrics[1].text=$"<b><size=17>{profile.SuitIndex+1}</size></b>\nSuit";
+                metrics[2].text=$"<b><size=17>{local.Inventory.FoodCount}/{local.Inventory.FoodCapacity}</size></b>\nBait";
+                metrics[3].text=$"<b><size=17>{(vessel?vessel.HullTier:0)}</size></b>\nHull";
+                metrics[4].text=$"<b><size=17>{home?.Tier??0}</size></b>\nHarbor";
+                snapshot.text=$"Pelican: {submarine.Replace("Pelican ","")}\nEvent: {weatherEvent}\nRoute: {location}";
+                bool chartReady=ChartReady();
+                chart.SetEnabled(chartReady);
+                track.SetEnabled(chartReady && chart.index>=0 && chart.index<Soundings.Count);
+                clear.SetEnabled(chartReady && TrackedSounding>=0);
+                openChart.SetEnabled(chartReady);
+                harbor.SetEnabled(Ready() && OwnBerth!=null);
+            }
+            chart.RegisterValueChangedCallback(_=>Refresh());
+            track.clicked+=()=>{
+                if(!ChartReady() || chart.index<0 || chart.index>=Soundings.Count)return;
+                TrackSounding(chart.index);
+                sessionInfo.text="Dive chart route tracked.";
+                Refresh();
+            };
+            clear.clicked+=()=>{
+                if(!ChartReady())return;
+                TrackSounding(-1);
+                sessionInfo.text="Dive chart route cleared.";
+                Refresh();
+            };
+            openChart.clicked+=()=>{
+                if(!ChartReady())return;
+                ClosePanel();
+                if(local.Motor.HelmBoat){ToggleHelmChart();return;}
+                OpenSoundingsChart();
+            };
+            harbor.clicked+=()=>{
+                var berth=OwnBerth;
+                if(!Ready() || berth==null)return;
+                ClosePanel();
+                // Same entry point and prerequisites as the K shortcut.
+                if(!local.Inventory.IsOpen && !local.Motor.MenuOpen && !local.Inventory.MenuOpen)
+                    OpenHarborMenu(berth);
+            };
+            refresh.clicked+=()=>{ RequestDev("open"); Refresh(); };
+            Refresh();
+            return Refresh;
+        }
         void OceanTools(VisualElement environment, VisualElement crew, VisualElement spawn, VisualElement fleet)
         {
             var weather = DevRow(environment);
@@ -156,6 +346,8 @@ namespace BelowTheSurface.Multiplayer
                 if(item.SpeciesNumber>0) label+=$"  ·  {item.SpeciesNumber}";
                 entries.Add((label,item.IsFish?"fish":"supply",0,item.ItemId));
             }
+            // Keep the dynamically loaded catalog easy to browse across new species and events.
+            entries.Sort((a,b)=>{ int byName=StringComparer.OrdinalIgnoreCase.Compare(a.title,b.title); return byName!=0?byName:StringComparer.Ordinal.Compare(a.key,b.key); });
             var result = new List<int>();
             const int pageSize = 12;
             int offset = 0;

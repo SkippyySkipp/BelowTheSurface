@@ -57,6 +57,16 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Range(1, 4)] private float stormWaveScale = 2.65f;
         internal float WeatherStart;
         internal float StormStrength = 1;
+        // The loading scene owns these fields. Never select them in a voyage.
+        internal PelagicClimate TitleClimate;
+        internal float TitleStorm;
+        internal void SetTitleAtmosphere(float fog,bool crimson,float storm,byte front)
+        {
+            if(gameObject.scene.name!="LoadingScreen")return;
+            TitleClimate=new PelagicClimate(fog,crimson);
+            TitleStorm=Mathf.Clamp01(storm);
+            Front=front;
+        }
         // Solar time is separate from waves, weather and the network simulation clock.
         internal float SolarOffset;
         internal bool SolarFrozen;
@@ -86,7 +96,7 @@ namespace BelowTheSurface.Ocean
         internal bool HasFloor => gameplay && settings && Biomes;
         private Seafloor floor;
         internal bool UnderArch(Vector3 eye)=>floor && floor.UnderArch(eye);
-        internal static float Storm => Active && Active.gameplay ? Mathf.Clamp01(Active.Intensity * Active.StormStrength) : 0;
+        internal static float Storm => Active ? Active.gameplay ? Mathf.Clamp01(Active.Intensity * Active.StormStrength) : Active.gameObject.scene.name=="LoadingScreen" ? Active.TitleStorm : 0 : 0;
         internal void CompetitionWeather(int cadence)
         {
             calmSeconds*=cadence==1?2:cadence==2?.5f:1;

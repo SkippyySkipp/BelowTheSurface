@@ -238,7 +238,8 @@ public partial class HousingCheck
         Check(p.Boat.AllAboard && p.Boat.Driver==1,"owner aboard with every rival still ashore");
         Call(session,"PilotCommand",1,peer,new CoopInput{slot=4});
         var pilotCrew=Get(session,"primary");
-        for(int step=0;step<360 && (float)Get(pilotCrew,"approachDuration")>0;step++)
+        int dockFrames=Mathf.CeilToInt((float)Get(pilotCrew,"approachDuration")*60)+3;
+        for(int step=0;step<dockFrames && (float)Get(pilotCrew,"approachDuration")>0;step++)
             Call(session,"DockingStep",pilotCrew,1f/60);
         Refresh();
         Check(!cards.Keys.Any(Hidden) && BelowTheSurface.Ocean.OceanRenderer.Active.PierRow!=Vector4.zero,"six houses and bridges visible on return");

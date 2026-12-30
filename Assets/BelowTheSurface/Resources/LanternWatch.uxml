@@ -9,9 +9,10 @@
             <ui:Button name="host" text="Play" class="action"/>
             <ui:Button name="join" text="Join Steam Game" class="action"/>
             <ui:Button name="settings" text="Settings" class="action"/>
-            <ui:Button name="expansions" text="Expansions" class="action"/>
+            <ui:Button name="expansions" text="Expansions" class="action hidden"/>
             <ui:Button name="credits-button" text="Credits" class="action"/>
             <ui:Button name="quit" text="Quit" class="action"/>
+            <ui:Label name="release-version" picking-mode="Ignore" class="release-version hidden"/>
             <ui:Label name="steam-status" class="error"/>
             <ui:Button name="acknowledge" text="Got it" class="action hidden"/>
         </ui:VisualElement>
@@ -53,27 +54,73 @@
             <ui:Button name="cancel-delete" text="Cancel" class="action"/>
             <ui:Button name="confirm-delete" text="Delete" class="action"/>
         </ui:VisualElement>
-        <ui:VisualElement name="graphics" class="page hidden">
-            <ui:VisualElement class="settings-card">
-                <ui:VisualElement class="settings-tabs">
-                    <ui:Button name="display-tab" text="Display"/>
-                    <ui:Button name="audio-tab" text="Audio"/>
+    </ui:VisualElement>
+    <ui:VisualElement name="graphics" class="settings-page hidden">
+        <ui:VisualElement class="settings-dim" picking-mode="Ignore"/>
+        <ui:VisualElement class="settings-shell">
+            <ui:Label name="settings-heading" text="SETTINGS" class="settings-title"/>
+            <ui:VisualElement class="settings-rule"/>
+            <ui:VisualElement class="settings-body">
+                <ui:VisualElement name="settings-nav" class="settings-nav">
+                    <ui:Button name="display-tab" text="Display" class="settings-tab"/>
+                    <ui:Button name="audio-tab" text="Audio" class="settings-tab"/>
+                    <ui:Button name="controls-tab" text="Controls" class="settings-tab"/>
                 </ui:VisualElement>
-                <ui:VisualElement name="display-options">
-                    <ui:TextField name="username" label="Username" max-length="20"/>
-                    <ui:DropdownField name="quality" label="Graphics quality"/>
-                    <ui:Toggle name="shadows" label="Shadows"/>
-                </ui:VisualElement>
-                <ui:VisualElement name="audio-options" class="hidden">
-                    <ui:Slider name="master" label="Master" low-value="0" high-value="1"/>
-                    <ui:Slider name="effects" label="Game sounds" low-value="0" high-value="1"/>
-                    <ui:Slider name="voice" label="Voices" low-value="0" high-value="1"/>
-                    <ui:Toggle name="chat" label="Nearby voice · Hold X"/>
-                    <ui:DropdownField name="mic" label="Microphone"/>
-                    <ui:Button name="output" text="Output  ·  System default"/>
-                </ui:VisualElement>
+                <ui:ScrollView name="settings-scroll" mode="Vertical" vertical-scroller-visibility="Hidden" horizontal-scroller-visibility="Hidden" focusable="true">
+                    <ui:VisualElement name="settings-pages">
+                        <ui:VisualElement name="display-options" class="settings-options">
+                            <ui:Label text="Display" class="settings-section-title"/>
+                            <ui:TextField name="username" label="Username" max-length="20"/>
+                            <ui:Label text="GRAPHICS" class="settings-kicker"/>
+                            <ui:DropdownField name="quality" label="Graphics quality"/>
+                            <ui:DropdownField name="display-mode" label="Display mode"/>
+                            <ui:Label name="display-mode-status" class="settings-help hidden"/>
+                            <ui:DropdownField name="monitor" label="Monitor"/>
+                            <ui:Label name="monitor-status" class="settings-help"/>
+                            <ui:Toggle name="shadows" label="Shadows"/>
+                            <ui:Label text="CAMERA" class="settings-kicker"/>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="audio-options" class="settings-options hidden">
+                            <ui:Label text="Audio" class="settings-section-title"/>
+                            <ui:Label text="SOUND MIX" class="settings-kicker"/>
+                            <ui:Slider name="master" label="Master" low-value="0" high-value="1"/>
+                            <ui:Slider name="effects" label="Game sounds" low-value="0" high-value="1"/>
+                            <ui:Slider name="voice" label="Voices" low-value="0" high-value="1"/>
+                            <ui:Toggle name="chat" label="Nearby voice · Hold X"/>
+                            <ui:DropdownField name="mic" label="Microphone"/>
+                            <ui:Button name="output" text="Output  ·  System default" class="settings-link"/>
+                        </ui:VisualElement>
+                        <ui:VisualElement name="controls-options" class="settings-options hidden">
+                            <ui:Label text="Controls" class="settings-section-title"/>
+                            <ui:Label text="CUSTOM SHORTCUTS" class="settings-kicker"/>
+                            <ui:Button name="reset-bindings" text="Reset shortcuts" class="settings-link"/>
+                            <ui:Label name="controls-status" class="settings-help"/>
+                            <ui:Toggle name="hold-board" label="Hold to board boat"/>
+                            <ui:Label text="Hold E and swim to a boarding point. Off requires a fresh press." class="settings-help"/>
+                            <ui:Label text="MOVEMENT / MAIN HELM" class="settings-kicker"/>
+                            <ui:DropdownField name="forward-key" label="Move forward"/>
+                            <ui:DropdownField name="left-key" label="Move left"/>
+                            <ui:DropdownField name="back-key" label="Move backward"/>
+                            <ui:DropdownField name="right-key" label="Move right"/>
+                            <ui:DropdownField name="jump-key" label="Jump / swim up"/>
+                            <ui:Label text="INVENTORY" class="settings-kicker"/>
+                            <ui:DropdownField name="inventory-key" label="Open inventory"/>
+                            <ui:DropdownField name="use-key" label="Use held item"/>
+                            <ui:Label text="FIXED CONTROLS" class="settings-kicker"/>
+                            <ui:Label text="Shift / C   ·   Swim down" class="controls-reference"/>
+                            <ui:Label text="E   ·   Interact / catch" class="controls-reference"/>
+                            <ui:Label text="Q   ·   Drop fish / scatter bait" class="controls-reference"/>
+                            <ui:Label text="J   ·   Journal" class="controls-reference"/>
+                            <ui:Label text="F2   ·   Ocean chart" class="controls-reference"/>
+                            <ui:Label text="F11   ·   Toggle fullscreen" class="controls-reference"/>
+                            <ui:Label text="X   ·   Nearby voice" class="controls-reference"/>
+                            <ui:Label text="Esc   ·   Pause / back" class="controls-reference"/>
+                            <ui:Label text="Other contextual controls remain fixed." class="settings-help"/>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
+                </ui:ScrollView>
             </ui:VisualElement>
-            <ui:Button name="graphics-back" text="Back" class="action"/>
+            <ui:Button name="graphics-back" text="‹  Back     [Esc]" class="settings-link settings-back"/>
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

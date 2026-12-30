@@ -44,9 +44,9 @@ namespace BelowTheSurface.Inventory
         public Action OnlineUse { get; set; }
 
         public IReadOnlyList<InventorySlot> Slots => slots;
-        public Key UseKey => useSelectedKey;
+        public Key UseKey => DiveBindings.Resolve(DiveBindings.Binding.UseItem,useSelectedKey);
         public Key DropFishKey => dropFishKey;
-        public Key ToggleKey => toggleKey;
+        public Key ToggleKey => DiveBindings.Resolve(DiveBindings.Binding.Inventory,toggleKey);
         [SerializeField, Min(1)] private int startingFishCapacity = 5;
         internal int Electrify(int limit)
         {
@@ -132,7 +132,7 @@ namespace BelowTheSurface.Inventory
                     if (OnlineSelection == null) ToggleSlot(index);
                     else OnlineSelection(index);
                 }
-                if (keyboard[toggleKey].wasPressedThisFrame) SetOpen(!IsOpen);
+                if (keyboard[ToggleKey].wasPressedThisFrame) SetOpen(!IsOpen);
             }
 
             if (!IsOpen && motor && motor.HasGameplayPointer && Mouse.current!=null)
@@ -149,7 +149,7 @@ namespace BelowTheSurface.Inventory
             bool healClick = Mouse.current?.leftButton.wasPressedThisFrame == true &&
                 !IsOpen && motor && motor.HasGameplayPointer &&
                 SelectedSlot?.Item?.UseEffect == ItemUseEffect.RestoreHealth;
-            if (!FieldHeld && (healClick || keyboard?[useSelectedKey].wasPressedThisFrame == true))
+            if (!FieldHeld && (healClick || keyboard?[UseKey].wasPressedThisFrame == true))
             {
                 if (OnlineUse == null) UseSelectedItem();
                 else OnlineUse();
@@ -535,5 +535,95 @@ namespace BelowTheSurface.Inventory
             OpenStateChanged?.Invoke(open);
             Changed?.Invoke();
         }
+    }
+    // Ordinary movement, main helm and inventory shortcuts share local preferences.
+    // Specialized voyage puzzles, secondary craft and their context keys stay fixed.
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+    internal static class DiveBindings
+    {
+        internal enum Binding { Inventory, UseItem, Forward, Left, Back, Right, Jump }
+        internal const string InventoryPreference="BTS.Binding.Inventory", UsePreference="BTS.Binding.UseItem";
+        internal const string HoldBoardPreference="BTS.HoldToBoard";
+        static readonly Binding[] Bindings=(Binding[])Enum.GetValues(typeof(Binding));
+        static readonly Key[] FreeKeys = {
+            Key.Numpad0,Key.Numpad1,Key.Numpad2,Key.Numpad3,Key.Numpad4,
+            Key.Numpad5,Key.Numpad6,Key.Numpad7,Key.Numpad8,Key.Numpad9,
+            Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.Home, Key.End,
+            Key.Insert, Key.Delete, Key.Minus, Key.Equals, Key.Semicolon, Key.Quote, Key.Slash
+        };
+        static readonly Key?[] mapped=new Key?[Bindings.Length];
+        internal static int Revision { get; private set; }
+        internal static bool HoldToBoard {get;private set;}=true;
+        internal static Key Default(Binding binding) => binding switch {
+            Binding.Inventory=>Key.I,Binding.UseItem=>Key.G,Binding.Forward=>Key.W,
+            Binding.Left=>Key.A,Binding.Back=>Key.S,Binding.Right=>Key.D,Binding.Jump=>Key.Space,
+            _=>Key.None
+        };
+        internal static string Preference(Binding binding) => "BTS.Binding."+binding;
+        internal static bool Allowed(Binding binding,Key key) =>
+            key==Default(binding) || Array.IndexOf(FreeKeys,key)>=0;
+        internal static Key Resolve(Binding binding,Key original) => mapped[(int)binding]??original;
+        internal static Key Current(Binding binding) => Resolve(binding,Default(binding));
+        internal static List<string> Choices(Binding binding)
+        {
+            var list = new List<string>{Default(binding).ToString()};
+            foreach(var key in FreeKeys)list.Add(key.ToString());
+            return list;
+        }
+        static Key? Saved(Binding binding)
+        {
+            if(!PlayerPrefs.HasKey(Preference(binding)))return null;
+            var key=(Key)PlayerPrefs.GetInt(Preference(binding));
+            return Allowed(binding,key)?key:null;
+        }
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        internal static void Load()
+        {
+            Array.Clear(mapped,0,mapped.Length);
+            foreach(var binding in Bindings)
+            {
+                var key=Saved(binding);
+                if(!key.HasValue)continue;
+                bool used=false;
+                foreach(var other in Bindings)
+                    if(other!=binding && Current(other)==key.Value){used=true;break;}
+                if(!used)mapped[(int)binding]=key;
+            }
+            HoldToBoard=PlayerPrefs.GetInt(HoldBoardPreference,1)!=0;
+            Revision++;
+        }
+        internal static bool TrySet(Binding binding,Key key)
+        {
+            if(!Allowed(binding,key))return false;
+            foreach(var other in Bindings)
+                if(other!=binding && Current(other)==key)return false;
+            mapped[(int)binding]=key;
+            PlayerPrefs.SetInt(Preference(binding),(int)key);
+            PlayerPrefs.Save();Revision++;
+            return true;
+        }
+        internal static void Reset()
+        {
+            Array.Clear(mapped,0,mapped.Length);
+            foreach(var binding in Bindings)PlayerPrefs.DeleteKey(Preference(binding));
+            PlayerPrefs.Save();Revision++;
+        }
+        internal static void SetHoldToBoard(bool value)
+        {
+            HoldToBoard=value;
+            PlayerPrefs.SetInt(HoldBoardPreference,value?1:0);
+            PlayerPrefs.Save();
+        }
+        internal static bool Held(Keyboard keyboard,Binding binding) =>
+            keyboard?[Current(binding)].isPressed==true;
+        internal static bool Pressed(Keyboard keyboard,Binding binding) =>
+            keyboard?[Current(binding)].wasPressedThisFrame==true;
+        internal static Vector2 Movement(Keyboard keyboard) => new(
+            (Held(keyboard,Binding.Right)?1f:0f)-(Held(keyboard,Binding.Left)?1f:0f),
+            (Held(keyboard,Binding.Forward)?1f:0f)-(Held(keyboard,Binding.Back)?1f:0f));
+        internal static string MovementHint =>
+            $"{Current(Binding.Forward)}/{Current(Binding.Left)}/{Current(Binding.Back)}/{Current(Binding.Right)}";
+        internal static string BoardHint(Key interact) =>
+            HoldToBoard?$"Press or hold [{interact}] to board":$"Press [{interact}] to board";
     }
 }

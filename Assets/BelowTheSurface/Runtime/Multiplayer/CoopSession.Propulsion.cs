@@ -280,7 +280,7 @@ namespace BelowTheSurface.Multiplayer
             if(b.flying)
             {
                 var flow=Thermocline.Sample(local.Body.position,local.Profile.SeaLevel);
-                return $"Wing   ·   {(flow.y>.53f?"Upwelling":flow.x>0?"East flow":"West flow")}   ·   A / D   Bank   ·   W / S   Dive / flare   ·   [,] Fold";
+                return $"Wing   ·   {(flow.y>.53f?"Upwelling":flow.x>0?"East flow":"West flow")}   ·   {DiveBindings.Current(DiveBindings.Binding.Left)} / {DiveBindings.Current(DiveBindings.Binding.Right)}   Bank   ·   {DiveBindings.Current(DiveBindings.Binding.Forward)} / {DiveBindings.Current(DiveBindings.Binding.Back)}   Dive / flare   ·   [,] Fold";
             }
             if(local.Inventory.SelectedSlot is {IsEmpty:false} item && item.Item.IsScooter)
                 return b.book.battery<=0?"Scooter empty   ·   Recharge at home":

@@ -425,7 +425,8 @@ public class HarborCheck:MonoBehaviour
             Call(session,"UpdateWinch");
             Call(session,"PilotCommand",1,peer,new CoopInput{slot=4});
             var sailing=Get(session,"primary");
-            for(int frame=0;frame<360 && (float)Get(sailing,"approachDuration")>0;frame++)Call(session,"DockingStep",sailing,1f/60);
+            int dockFrames=Mathf.CeilToInt((float)Get(sailing,"approachDuration")*60)+3;
+            for(int frame=0;frame<dockFrames && (float)Get(sailing,"approachDuration")>0;frame++)Call(session,"DockingStep",sailing,1f/60);
             // A synthetic late joiner has no transport. Inspect both local
             // berths here, then broadcast after removing it. PassagePair covers
             // the same docking transition with a connected guest.

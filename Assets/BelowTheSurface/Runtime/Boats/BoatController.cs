@@ -317,6 +317,14 @@ namespace BelowTheSurface.Boats
             if (profile == null || buoyancyPoints == null || buoyancyPoints.Length == 0)
                 return;
 
+            // The authoritative harbor approach owns every berthing pose.
+            // Do not add swell/contact motion or re-enable physics between its frames.
+            if (expedition && expedition.Berthing)
+            {
+                if (!body.isKinematic) body.isKinematic=true;
+                return;
+            }
+
             if (body.isKinematic != Anchored)
             {
                 if (Anchored) restRotation = Quaternion.Euler(0, body.rotation.eulerAngles.y, 0);

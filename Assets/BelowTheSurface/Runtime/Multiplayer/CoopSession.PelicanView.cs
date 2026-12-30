@@ -11,8 +11,29 @@ namespace BelowTheSurface.Multiplayer
         Transform chargeNeedle,speedNeedle,planeNeedle,stateNeedle,throttleGrip,trimGrip;
         float helmTime,spindle,oldHull;
         bool InPelican=>capsule?.Seat(MyBerth)>=0;
+        // The interior follows the actual Pelican shell and glass hemisphere in
+        // ArtSource/Haven/pelican.py, not its much wider collision spheres.
+        internal static readonly Vector4 PelicanAirShape=new(1,.396f,1.529f,1.47f);
+        internal static readonly Vector4 PelicanAirTail=new(-1.866f,-1.38f,1.32f,.24f);
+        internal static bool PelicanAirLocal(Vector3 p)
+        {
+            var shape=PelicanAirShape;var tail=PelicanAirTail;
+            if(p.z>=shape.y)return (p-Vector3.forward*shape.y).sqrMagnitude<shape.z*shape.z;
+            if(p.z<tail.x)return false;
+            float radius=Mathf.Lerp(tail.z,shape.w,Mathf.InverseLerp(tail.x,tail.y,p.z));
+            radius=Mathf.Lerp(radius,shape.z,Mathf.InverseLerp(tail.w,shape.y,p.z));
+            return p.x*p.x+p.y*p.y<radius*radius;
+        }
+        static void PublishPelicanAir(Transform craft)
+        {
+            if(!craft){Shader.SetGlobalVector("_BTS_PelicanAir",Vector4.zero);return;}
+            Shader.SetGlobalMatrix("_BTS_ToPelican",craft.worldToLocalMatrix);
+            Shader.SetGlobalVector("_BTS_PelicanTail",PelicanAirTail);
+            Shader.SetGlobalVector("_BTS_PelicanAir",PelicanAirShape);
+        }
         void HidePressure()
         {
+            PublishPelicanAir(null);
             if(pressureRoot)RemoveWatchPart(pressureRoot);
             pressureRoot=null;
             chargeNeedle=speedNeedle=planeNeedle=stateNeedle=throttleGrip=trimGrip=null;
@@ -131,6 +152,7 @@ namespace BelowTheSurface.Multiplayer
             if(!pressureRoot)LaunchPressure(c);
             float k=school.Replica?1-Mathf.Exp(-20*Time.deltaTime):1;
             pressureRoot.SetPositionAndRotation(Vector3.Lerp(pressureRoot.position,c.center,k),Quaternion.Slerp(pressureRoot.rotation,c.Spin,k));
+            PublishPelicanAir(pressureRoot);
             if(c.integrity<oldHull)DiveAudio.Play("HullStress",.43f,c.center);
             oldHull=c.integrity;
             spindle=Mathf.Repeat(spindle+c.speed*176*Time.deltaTime,360);

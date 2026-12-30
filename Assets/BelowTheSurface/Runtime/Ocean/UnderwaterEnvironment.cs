@@ -39,6 +39,312 @@ namespace BelowTheSurface.Ocean
                 return $"{minute/60:00}:{minute%60:00}";
             }
         }
+        [Header("Title background (LoadingScreen only)")]
+        [SerializeField] private TitleDay titleTime = TitleDay.Sunset;
+        [SerializeField] private bool titleBloodMoon = true;
+        [SerializeField,Range(0,1)] private float titleFog = .015f;
+        [SerializeField] private TitleWeather titleWeather = TitleWeather.Calm;
+        [SerializeField,Range(0,1)] private float titleStormStrength = .65f;
+        [SerializeField,Range(0,360)] private float titleSunAzimuth = 146;
+        [SerializeField,Range(-30,30)] private float titleMoonOffset=10;
+        [SerializeField,Range(3,25)] private float titleMoonHeight=9;
+        [SerializeField] private bool titleLandscapeHills;
+        [SerializeField,Min(1)] private float titleShotHoldSeconds=12;
+        [SerializeField,Min(.05f)] private float titleShotFadeSeconds=.65f;
+        [System.Serializable]
+        private sealed class TitleShot
+        {
+            public string name;
+            public bool enabled;
+            public Transform marker;
+            [Range(30,75)] public float fov=45;
+            public bool showHouse=true,showBoat,showFleet,halfMoon;
+        }
+        [SerializeField] private TitleShot[] titleShots;
+        private enum TitleDay { Daylight, Sunset, Night, Sunrise }
+        private enum TitleWeather { Calm, GreenGale, ArcticSurge, Thunderstorm, CrimsonTempest, AbyssalEclipse }
+        bool TitleScene=>gameObject.scene.name=="LoadingScreen";
+        Transform titleHouse,titleFleet;
+        GameObject titleBoat;
+        Boats.BoatPrefab titleVessel;
+        int titleShot=-1,pendingShot=-1;
+        float titleShotTime;
+        internal float TitleFade {get;private set;}
+        internal int EnabledTitleShots
+        {
+            get
+            {
+                int count=0;
+                if(titleShots!=null)foreach(var shot in titleShots)if(shot!=null && shot.enabled && shot.marker)count++;
+                return count;
+            }
+        }
+        internal string CurrentTitleShot=>titleShot>=0 && titleShot<titleShots.Length?titleShots[titleShot].name:"";
+        internal bool TitleHouseReady=>TitleScene && titleHouse;
+        float TitleHour=>titleTime switch {TitleDay.Daylight=>12,TitleDay.Night=>20.1f,TitleDay.Sunrise=>6.3f,_=>18.53f};
+
+        internal static bool TryTitleCameraNumber(string name,out int number)
+        {
+            number=0;
+            const string prefix="Camera ";
+            if(string.IsNullOrWhiteSpace(name) || !name.StartsWith(prefix,System.StringComparison.OrdinalIgnoreCase))return false;
+            int start=prefix.Length,end=start;
+            while(end<name.Length && name[end]>='0' && name[end]<='9')end++;
+            return end>start && (end==name.Length || char.IsWhiteSpace(name[end]) || name[end]=='-') &&
+                int.TryParse(name.Substring(start,end-start),out number) && number>0;
+        }
+
+        // Numbered empty markers or cameras are discovered in the title scene only.
+        // Existing Inspector settings are retained by marker identity when sorted.
+        [ContextMenu("Discover numbered title cameras")]
+        internal void DiscoverTitleCameras()
+        {
+            if(!TitleScene)return;
+            var existing=new System.Collections.Generic.Dictionary<Transform,TitleShot>();
+            if(titleShots!=null)foreach(var shot in titleShots)
+                if(shot!=null && shot.marker && !existing.ContainsKey(shot.marker))existing.Add(shot.marker,shot);
+            var numbered=new System.Collections.Generic.SortedDictionary<int,Transform>();
+            foreach(var root in gameObject.scene.GetRootGameObjects())
+                foreach(var marker in root.GetComponentsInChildren<Transform>(true))
+                {
+                    if(marker==viewer || !TryTitleCameraNumber(marker.name,out int number))continue;
+                    if(!numbered.ContainsKey(number))numbered.Add(number,marker);
+                    // A numbered Camera can act as a position marker, but the
+                    // existing title camera is the only camera/listener rendering.
+                    if(Application.isPlaying)
+                    {
+                        if(marker.TryGetComponent<Camera>(out var extra))extra.enabled=false;
+                        if(marker.TryGetComponent<AudioListener>(out var listener))listener.enabled=false;
+                    }
+                }
+            if(numbered.Count==0)return;
+            var list=new System.Collections.Generic.List<TitleShot>();
+            foreach(var item in numbered)
+            {
+                var marker=item.Value;
+                if(existing.TryGetValue(marker,out var previous)){list.Add(previous);continue;}
+                list.Add(new TitleShot {name=marker.name,marker=marker,enabled=true,
+                    fov=marker.TryGetComponent<Camera>(out var camera)?camera.fieldOfView:45});
+            }
+            // Repeated discovery without a hierarchy change is a no-op.
+            bool changed=titleShots==null || titleShots.Length!=list.Count;
+            if(!changed)for(int i=0;i<list.Count;i++)if(titleShots[i]!=list[i]){changed=true;break;}
+            if(!changed)return;
+            titleShots=list.ToArray();
+            titleShot=-1;pendingShot=-1;titleShotTime=0;TitleFade=0;
+#if UNITY_EDITOR
+            if(!Application.isPlaying)UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(gameObject.scene);
+#endif
+        }
+        void MakeTitleHouse()
+        {
+            if(!TitleScene || !viewer || titleHouse)return;
+            var cove=Resources.Load<GameObject>("Haven/Cove");
+            var gallery=Resources.Load<GameObject>("Haven/Gallery");
+            var skin=Resources.Load<Material>("Haven/Saltglass");
+            if(!cove || !gallery || !skin)
+            {
+                Debug.LogWarning("Title house art unavailable; leaving the authored background.");
+                return;
+            }
+            // Reuse the exact base Harbor residence exports and material roles.
+            // Nothing from a live berth, player, save or network is created.
+            titleHouse=new GameObject("Title Harbor House").transform;
+            titleHouse.SetParent(transform,false);
+            titleHouse.position=new Vector3(0,settings?settings.waterLevel+.55f:.55f,0);
+            foreach(var source in new[]{cove,gallery})
+            {
+                var model=Instantiate(source,titleHouse,false);
+                model.name=source.name;
+                model.transform.localRotation=Quaternion.Euler(0,180,0);
+                foreach(var renderer in model.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var materials=renderer.sharedMaterials;
+                    for(int i=0;i<materials.Length;i++)materials[i]=skin;
+                    renderer.sharedMaterials=materials;
+                    var block=new MaterialPropertyBlock();
+                    block.SetVector("_ShoreRight",titleHouse.right);
+                    block.SetVector("_CoralCentre",Vector3.down*100);
+                    renderer.SetPropertyBlock(block);
+                }
+                foreach(var collider in model.GetComponentsInChildren<Collider>(true))collider.enabled=false;
+            }
+            var skirt=Resources.Load<GameObject>("Haven/Skirt");
+            if(skirt)
+            {
+                var model=Instantiate(skirt,titleHouse,false);
+                model.name="Skirt";
+                model.transform.localPosition=Vector3.down*2.67f;
+                model.transform.localRotation=Quaternion.Euler(0,180,0);
+                model.transform.localScale=new Vector3(1.32f,3,1.32f);
+                foreach(var renderer in model.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var slots=renderer.sharedMaterials;
+                    for(int i=0;i<slots.Length;i++)slots[i]=Resources.Load<Material>("Haven/Harbor");
+                    renderer.sharedMaterials=slots;
+                }
+                foreach(var collider in model.GetComponentsInChildren<Collider>(true))collider.enabled=false;
+            }
+            foreach(int side in new[]{-1,1})
+            {
+                var lantern=new GameObject("Title porch lantern").AddComponent<Light>();
+                lantern.transform.SetParent(titleHouse,false);
+                lantern.transform.localPosition=new Vector3(side*2.21f,2.22f,-7.48f);
+                lantern.range=7;lantern.intensity=5.5f;lantern.color=new Color(1,.57f,.22f);
+            }
+            foreach(var root in gameObject.scene.GetRootGameObjects())
+                if(root.name=="Boat"){titleBoat=root;break;}
+            var ocean=OceanRenderer.Active;
+            if(ocean)titleVessel=ocean.Vessel;
+            DiscoverTitleCameras();
+            UpdateTitleShots(0);
+            ApplyTitleAtmosphere(ocean);
+        }
+
+        // Decorative copies only. These never create a boat controller, Pelican seat or save data.
+        void CreateTitleFleet()
+        {
+            if(titleFleet)return;
+            titleFleet=new GameObject("Title harbor fleet").transform;
+            titleFleet.SetParent(transform,false);
+            float surface=settings?settings.waterLevel:0;
+            Transform Art(string path,Transform parent,Vector3 position,Vector3 scale,float yaw,bool pier=false)
+            {
+                var source=Resources.Load<GameObject>(path);
+                if(!source)return null;
+                var model=Instantiate(source,parent,false).transform;
+                model.localPosition=position;model.localScale=scale;model.localRotation=Quaternion.Euler(0,yaw,0);
+                foreach(var renderer in model.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    var slots=renderer.sharedMaterials;
+                    for(int i=0;i<slots.Length;i++)
+                    {
+                        var role=slots[i]?slots[i].name:"";
+                        slots[i]=Resources.Load<Material>(role=="FleetLacquer"?"Fleet/FleetLacquer":
+                            role=="FleetGlass"?"Fleet/FleetGlass":path.Contains("SkiffGangway")?"Haven/Saltglass":"Haven/Harbor");
+                    }
+                    renderer.sharedMaterials=slots;
+                    var block=new MaterialPropertyBlock();
+                    block.SetVector("_ShoreRight",parent.right);block.SetVector("_CoralCentre",Vector3.down*100);
+                    block.SetColor("_Paint",path.Contains("Nautilus")?new Color(.86f,.35f,.05f):new Color(.1f,.48f,.45f));block.SetColor("_Brightwork",new Color(.99f,.69f,.31f));
+                    block.SetFloat("_Power",1);
+                    if(pier)block.SetFloat("_Offshore",4);
+                    renderer.SetPropertyBlock(block);
+                }
+                foreach(var collider in model.GetComponentsInChildren<Collider>(true))collider.enabled=false;
+                return model;
+            }
+            // Match HarborCheck.Portraits("Coast"): the original title skiff,
+            // copper lighthouse, hibiscus grove and gold Nautilus at its berth.
+            Art("Haven/Beacon",titleFleet,new Vector3(-9.18f,surface+1.32f,3),Vector3.one,180);
+            Art("Haven/Grove",titleFleet,new Vector3(9.32f,surface+1.32f,2.6f),Vector3.one,180);
+            Art("Haven/Nautilus",titleFleet,new Vector3(16.8f,surface+.24f,-6.5f),Vector3.one,290);
+            Art("Haven/SkiffGangway",titleFleet,new Vector3(0,surface+1.32f,-18.34f),Vector3.one,180,true);
+            if(titleBoat)
+            {
+                var source=titleBoat.transform;
+                var skiff=new GameObject("Title Tidefin skiff").transform;
+                skiff.SetParent(titleFleet,false);
+                skiff.localPosition=new Vector3(-.79f,surface,-21.16f);
+                skiff.localRotation=Quaternion.Euler(0,90,0);
+                skiff.localScale=source.lossyScale;
+                foreach(var mesh in source.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    bool visible=true;
+                    for(var t=mesh.transform;t!=source;t=t.parent)
+                        if(!t.gameObject.activeSelf || t.name.ToLowerInvariant().Contains("anchor")){visible=false;break;}
+                    if(!visible || !mesh.enabled || !mesh.TryGetComponent<MeshFilter>(out var filter))continue;
+                    var copy=new GameObject(mesh.name).transform;
+                    copy.SetParent(skiff,false);
+                    copy.localPosition=source.InverseTransformPoint(mesh.transform.position);
+                    copy.localRotation=Quaternion.Inverse(source.rotation)*mesh.transform.rotation;
+                    var scale=mesh.transform.lossyScale;var parentScale=source.lossyScale;
+                    copy.localScale=new Vector3(scale.x/parentScale.x,scale.y/parentScale.y,scale.z/parentScale.z);
+                    copy.gameObject.AddComponent<MeshFilter>().sharedMesh=filter.sharedMesh;
+                    var renderer=copy.gameObject.AddComponent<MeshRenderer>();
+                    renderer.sharedMaterials=mesh.sharedMaterials;
+                    renderer.shadowCastingMode=mesh.shadowCastingMode;
+                    var block=new MaterialPropertyBlock();mesh.GetPropertyBlock(block);renderer.SetPropertyBlock(block);
+                }
+            }
+        }
+
+        int NextTitleShot(int current)
+        {
+            if(titleShots==null || titleShots.Length==0)return -1;
+            for(int step=1;step<=titleShots.Length;step++)
+            {
+                int index=(current+step)%titleShots.Length;
+                var shot=titleShots[index];
+                if(shot!=null && shot.enabled && shot.marker)return index;
+            }
+            return -1;
+        }
+
+        void FrameTitleShot(int index)
+        {
+            if(!TitleHouseReady || !viewer || index<0 || index>=titleShots.Length)return;
+            var shot=titleShots[index];
+            if(shot==null || !shot.marker)return;
+            viewer.SetPositionAndRotation(shot.marker.position,shot.marker.rotation);
+            if(viewer.TryGetComponent<Camera>(out var camera))camera.fieldOfView=shot.fov;
+            if(titleHouse.gameObject.activeSelf!=shot.showHouse)titleHouse.gameObject.SetActive(shot.showHouse);
+            titleHouse.position=new Vector3(0,(settings?settings.waterLevel:0)+(shot.showFleet?1.32f:.55f),0);
+            if(shot.showFleet)CreateTitleFleet();
+            if(titleFleet && titleFleet.gameObject.activeSelf!=shot.showFleet)titleFleet.gameObject.SetActive(shot.showFleet);
+            if(titleBoat && titleBoat.activeSelf!=shot.showBoat)
+            {
+                titleBoat.SetActive(shot.showBoat);
+                var ocean=OceanRenderer.Active;
+                if(ocean && ocean.gameObject.scene==gameObject.scene)ocean.Vessel=shot.showBoat?titleVessel:null;
+            }
+        }
+
+        void UpdateTitleShots(float dt)
+        {
+            int next=NextTitleShot(titleShot);
+            if(next<0)
+            {
+                // Disabling all shots returns to the house without a blank screen.
+                next=titleShots!=null && titleShots.Length>0 && titleShots[0]?.marker?0:-1;
+                if(next<0)return;
+            }
+            if(titleShot<0 || EnabledTitleShots<=1)
+            {
+                titleShot=next;
+                TitleFade=0;pendingShot=-1;titleShotTime=0;
+                FrameTitleShot(titleShot);
+                return;
+            }
+            float fade=Mathf.Max(.05f,titleShotFadeSeconds);
+            if(pendingShot>=0)
+            {
+                TitleFade=Mathf.Min(1,TitleFade+dt/fade);
+                if(TitleFade>=1)
+                {
+                    titleShot=pendingShot;
+                    pendingShot=-1;
+                    titleShotTime=0;
+                }
+            }
+            else if(TitleFade>0)TitleFade=Mathf.Max(0,TitleFade-dt/fade);
+            else
+            {
+                titleShotTime+=dt;
+                if(!titleShots[titleShot].enabled || titleShotTime>=Mathf.Max(1,titleShotHoldSeconds))
+                    pendingShot=next;
+            }
+            FrameTitleShot(titleShot);
+        }
+
+        void ApplyTitleAtmosphere(OceanRenderer ocean)
+        {
+            if(!TitleHouseReady || !ocean || ocean.gameObject.scene!=gameObject.scene)return;
+            if(!ocean.SolarFrozen)ocean.FreezeSun(true);
+            SetHour(ocean,TitleHour);
+            ocean.SetTitleAtmosphere(titleFog,titleBloodMoon,titleWeather==TitleWeather.Calm?0:titleStormStrength,
+                (byte)Mathf.Max(0,(int)titleWeather-1));
+        }
         private Material cycleSky, originalSky;
         private OuterIsles isles;
         [Header("Submerged visibility")]
@@ -183,9 +489,16 @@ namespace BelowTheSurface.Ocean
             float altitude = Mathf.Sin(angle * Mathf.Deg2Rad);
             float light = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.12f, .45f, altitude));
             float brightness = Mathf.Lerp(.12f, 1, light) * Mathf.Lerp(1, (OceanRenderer.Active?OceanRenderer.Active.FrontLight:1), OceanRenderer.Storm);
-            var rotation = Quaternion.Euler(angle, sunRotation.eulerAngles.y, 0);
+            var azimuth=TitleHouseReady?titleSunAzimuth:sunRotation.eulerAngles.y;
+            var rotation = Quaternion.Euler(angle, azimuth, 0);
             Vector3 toSun = rotation * Vector3.back;
-            sun.transform.rotation = altitude < 0 ? Quaternion.Euler(angle + 180, sunRotation.eulerAngles.y, 0) : rotation;
+            if(TitleHouseReady && titleBloodMoon)
+            {
+                bool half=titleShot>=0&&titleShot<titleShots.Length&&titleShots[titleShot].halfMoon;
+                toSun=-(Quaternion.Euler(-(half?Mathf.Min(4.5f,titleMoonHeight):titleMoonHeight),
+                    viewer.eulerAngles.y+(half?0:titleMoonOffset),0)*Vector3.forward);
+            }
+            sun.transform.rotation = altitude < 0 ? Quaternion.Euler(angle + 180, azimuth, 0) : rotation;
             if (submerged)
             {
                 float ambient = Mathf.Clamp01(naturalLight.Evaluate(depth)) * brightness;
@@ -256,14 +569,16 @@ namespace BelowTheSurface.Ocean
             float overcast=weather.snowCloud;
             horizon=Color.Lerp(horizon,Palette(new(.043f,.065f,.106f),new(.59f,.69f,.76f),
                 new(.53f,.40f,.40f),new(.22f,.36f,.42f)),overcast);
-            horizon=Color.Lerp(horizon,new Color(.215f,.022f,.036f),weather.moon*.81f);
-            zenith=Color.Lerp(zenith,new Color(.049f,.002f,.017f),weather.moon);
+            horizon=Color.Lerp(horizon,new Color(.215f,.022f,.036f),weather.moon*(TitleHouseReady?.36f:.81f));
+            zenith=Color.Lerp(zenith,new Color(.049f,.002f,.017f),weather.moon*(TitleHouseReady?.58f:1));
             horizon=Color.Lerp(horizon,Color.Lerp(new Color(.078f,.104f,.14f),new Color(.55f,.698f,.70f),day),weather.mist*.65f);
             SurfaceAir(horizon,weather.mist,gale,overcast,initialFog,initialFogMode,initialFogDensity);
             if (cycleSky)
             {
                 cycleSky.SetVector("_SkyClock", new Vector4(seconds, day, dusk, gale));
                 cycleSky.SetVector("_ToSun", toSun);
+                cycleSky.SetFloat("_TitleMoonClearance",TitleHouseReady&&titleBloodMoon?1:0);
+                cycleSky.SetFloat("_TitleMoonHalf",TitleHouseReady&&titleBloodMoon&&titleShot>=0&&titleShot<titleShots.Length&&titleShots[titleShot].halfMoon?1:0);
                 cycleSky.SetVector("_Horizon", horizon);
                 cycleSky.SetVector("_Zenith", zenith);
             }
@@ -279,7 +594,7 @@ namespace BelowTheSurface.Ocean
             sun.color = Color.Lerp(Color.Lerp(new Color(.46f,.68f,1), initialSunColor, day),
                 new Color(1,.57f,.29f), dusk);
             sun.color = Color.Lerp(sun.color, Color.Lerp(Color.white,(OceanRenderer.Active?OceanRenderer.Active.FrontColor:Color.white),.28f), gale);
-            sun.color=Color.Lerp(sun.color,new Color(1,.18f,.14f),weather.moon);
+            sun.color=Color.Lerp(sun.color,new Color(1,.18f,.14f),weather.moon*(TitleHouseReady?.36f:1));
             sun.intensity = initialSunIntensity * Mathf.Lerp(.31f, 1.37f, day) * Mathf.Lerp(1,(OceanRenderer.Active?OceanRenderer.Active.FrontLight:1),gale)
                 * (1-.57f*overcast);
         }
@@ -311,7 +626,7 @@ namespace BelowTheSurface.Ocean
         [SerializeField, Range(0, 1)] private float shaftStrength = .74f;
         [SerializeField, Range(0, 2)] private float planktonDensity = 1;
         private Material shafts;
-        private bool cabinAir;
+        private bool cabinAir,pelicanAir;
         private bool snowConfigured;
         private Camera diveCamera;
         private static readonly int DiveSun = Shader.PropertyToID("_DiveSun");
@@ -374,7 +689,7 @@ namespace BelowTheSurface.Ocean
                 Mathf.SmoothStep(0, 1, Mathf.InverseLerp(-.04f,.27f, altitude)) *
                 Mathf.InverseLerp(.06f, 1.3f, depth);
             Shader.SetGlobalVector(DiveSun, new Vector4(direction.x, direction.y, direction.z, amount));
-            if (shafts && diveCamera && amount > .009f)
+            if (shafts && diveCamera && amount > .009f && !pelicanAir)
             {
                 shafts.SetInt("_AirMask",cabinAir ? 1 : 0);
                 shafts.SetFloat(DiveTime, seconds);
@@ -531,6 +846,8 @@ namespace BelowTheSurface.Ocean
             return Color.Lerp(color, new Color(.33f * peak, .69f * peak, 1.42f * peak, color.a), frost * .94f);
         }
 
+        private void Start(){MakeTitleHouse();}
+
         private void LateUpdate()
         {
             if (viewer == null && Camera.main != null)
@@ -540,6 +857,7 @@ namespace BelowTheSurface.Ocean
 
             var ocean = OceanRenderer.Active;
             if(ocean){ocean.solarPeriod=Mathf.Max(6,60*dayMinutes);ocean.solarStart=startHour;}
+            if(TitleHouseReady){UpdateTitleShots(Time.unscaledDeltaTime);ApplyTitleAtmosphere(ocean);}
             float waveTime = ocean && ocean.Settings == settings ? ocean.WaveTime : Time.time;
             WaterSample sample = OceanWaveMath.Sample(settings, viewer.position, waveTime);
             float depth = sample.height - viewer.position.y;
@@ -549,7 +867,8 @@ namespace BelowTheSurface.Ocean
             bool underwater = depth > (wasUnderwater ? -.025f : .05f);
             if(underwater)depth=Mathf.Max(0,depth);
             float pocket=OceanRenderer.Pocket(viewer.position);
-            cabinAir = Boats.DivingBell.PublishAir(viewer.position) || pocket>0 || observer && observer.InPelican;
+            pelicanAir=observer && observer.InPelican;
+            cabinAir = Boats.DivingBell.PublishAir(viewer.position) || pocket>0 || pelicanAir;
 
             waterExposure = 1;
             if (underwater)
@@ -599,7 +918,7 @@ namespace BelowTheSurface.Ocean
 
             if (causticLight != null)
             {
-                causticLight.enabled = underwater || depth <= .05f && depth > -18f;
+                causticLight.enabled = !pelicanAir && (underwater || depth <= .05f && depth > -18f);
                 causticLight.transform.Rotate(Vector3.forward, causticRotationSpeed * Time.deltaTime, Space.Self);
                 float nearSurface = Mathf.Clamp01(1f - Mathf.Max(0f, depth) / 35f);
                 causticLight.intensity = 1.25f * nearSurface;
@@ -634,12 +953,12 @@ namespace BelowTheSurface.Ocean
                     cameraData.antialiasing = quality == 2 ? AntialiasingMode.SubpixelMorphologicalAntiAliasing :
                         quality == 1 ? AntialiasingMode.FastApproximateAntialiasing : originalAA;
                 UpdateDay(waveTime, underwater, depth, quality);
-                bool showCoast = !underwater && ocean && (ocean.HasFloor || gameObject.scene.name=="LoadingScreen") && cycleSky;
+                bool showCoast = !underwater && ocean && (ocean.HasFloor || TitleScene && (!TitleHouseReady || titleLandscapeHills)) && cycleSky;
                 Shader.SetGlobalFloat(NorthernReach,showCoast ? OuterIsles.Passage(viewer.position.z) : 0);
                 if (showCoast || underwater && ocean && ocean.HasFloor && depth<18 && cycleSky)
                 {
                     isles ??= new OuterIsles();
-                    isles.Draw(viewer,ocean);
+                    isles.Draw(viewer,ocean,TitleHouseReady);
                 }
                 if(underwater && !cabinAir && ocean && ocean.HasFloor)
                 {
@@ -780,6 +1099,7 @@ namespace BelowTheSurface.Ocean
             }
             Shader.SetGlobalVector("_BTS_Air",Vector4.zero);
             Shader.SetGlobalVector("_BTS_OtherAir",Vector4.zero);
+            pelicanAir=false;
             wasUnderwater = false;
             Shader.SetGlobalFloat("_BTS_Underwater", 0f);
             Shader.SetGlobalFloat("_BTS_ViewerDepth", 0f);

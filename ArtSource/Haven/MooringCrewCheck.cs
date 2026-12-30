@@ -196,8 +196,18 @@ public partial class HousingCheck
         {
             Call(session,"UpdateWinch");
             Pilot(skipper,4);
-            Check((float)Get(crew,"approachDuration")>0,"validated docking near home");
-            for(int i=0;i<320 && (float)Get(crew,"approachDuration")>0;i++)Call(session,"DockingStep",crew,1f/60);
+            float duration=(float)Get(crew,"approachDuration");
+            Check(duration>=3.2f && boat.Berthing && boat.Driver==skipper,"validated timed docking with pilot at helm");
+            int frames=Mathf.CeilToInt(duration*60)+3;
+            var last=boat.transform.position;
+            for(int i=0;i<frames && (float)Get(crew,"approachDuration")>0;i++)
+            {
+                Call(session,"DockingStep",crew,1f/60);
+                Check(Vector3.Distance(boat.transform.position,last)<.5f,"dock moves continuously at frame speed");
+                if(i<60)Check(boat.Berthing && boat.Driver==skipper && b.shipDock==0,
+                    "not moored and skipper remains at wheel during approach");
+                last=boat.transform.position;
+            }
             Check(boat.Driver==0 && boat.AtRest && b.shipDock==1 && p.AtHarbor &&
                 Vector3.Distance(boat.transform.position,passage)<.035f,"gentle alignment and hands free");
         }

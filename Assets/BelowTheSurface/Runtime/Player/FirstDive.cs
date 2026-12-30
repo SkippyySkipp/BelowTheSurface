@@ -57,42 +57,38 @@ namespace BelowTheSurface.Player
 
         internal static void BindSettings(VisualElement root, FishingProfile owner)
         {
-            var display = root.Q<Button>("display-tab");
-            var audio = root.Q<Button>("audio-tab");
-            var guide = new Button { text = "Tutorial" };
-            display.parent.Add(guide);
-            var options = new VisualElement();
+            var guide=new Button { name="tutorial-tab", text="Tutorial" };
+            guide.AddToClassList("settings-tab");
+            root.Q("settings-nav").Add(guide);
+            var options=new VisualElement { name="tutorial-options" };
+            options.AddToClassList("settings-options");
             options.AddToClassList("hidden");
-            display.parent.parent.Add(options);
-            var tips = new Toggle("Show tips") { value = owner.TipsEnabled };
-            var status = new Label();
+            root.Q("settings-pages").Add(options);
+            var heading=new Label("Tutorial");
+            heading.AddToClassList("settings-section-title");
+            options.Add(heading);
+            var tips=new Toggle("Show tips"){value=owner.TipsEnabled};
+            var status=new Label();
+            status.AddToClassList("settings-help");
             void Action(string text, Lesson command, string confirmation)
             {
-                options.Add(new Button(() => { owner.GuideRequest(command); status.text = confirmation; })
-                    { text = text });
+                var button=new Button(()=>{owner.GuideRequest(command);status.text=confirmation;}){text=text};
+                button.AddToClassList("settings-link");
+                options.Add(button);
             }
-            Action("Restart First Dive", Lesson.Restart, "First Dive restarted");
-            Action("Skip First Dive", Lesson.Skip, "First Dive skipped");
-            tips.RegisterValueChangedCallback(e => owner.GuideRequest(e.newValue ? Lesson.TipsOn : Lesson.TipsOff));
+            Action("Restart First Dive",Lesson.Restart,"First Dive restarted");
+            Action("Skip First Dive",Lesson.Skip,"First Dive skipped");
+            tips.RegisterValueChangedCallback(e=>owner.GuideRequest(e.newValue?Lesson.TipsOn:Lesson.TipsOff));
             options.Add(tips);
-            var steady=new Toggle("Reduced motion · Horror effects"){value=PlayerPrefs.GetInt("BTS.Steady")==1};
-            steady.RegisterValueChangedCallback(e=>{ PlayerPrefs.SetInt("BTS.Steady",e.newValue?1:0);PlayerPrefs.Save(); });
+            var steady=new Toggle("Reduced motion \u00b7 Horror effects"){value=PlayerPrefs.GetInt("BTS.Steady")==1};
+            steady.RegisterValueChangedCallback(e=>{PlayerPrefs.SetInt("BTS.Steady",e.newValue?1:0);PlayerPrefs.Save();});
             options.Add(steady);
             options.Add(status);
-            void Select(bool active)
+            guide.clicked+=()=>
             {
-                guide.EnableInClassList("selected",active);
-                options.EnableInClassList("hidden",!active);
-                if (!active) return;
+                LanternWatchMenu.SelectSettingsTab(root,"tutorial");
                 tips.SetValueWithoutNotify(owner.TipsEnabled);
-                display.RemoveFromClassList("selected");
-                audio.RemoveFromClassList("selected");
-                root.Q("display-options").AddToClassList("hidden");
-                root.Q("audio-options").AddToClassList("hidden");
-            }
-            display.clicked += () => Select(false);
-            audio.clicked += () => Select(false);
-            guide.clicked += () => Select(true);
+            };
         }
 
         internal static string NetHint(PlayerInventory inventory)
@@ -256,7 +252,7 @@ namespace BelowTheSurface.Player
                 Pin(pier,boardingPoint);
                 markerLabel = "Board here";
                 copy = action switch {
-                    null => "Use [WASD] to follow the gold marker to your boat.",
+                    null => $"Use [{DiveBindings.MovementHint}] to follow the gold marker to your boat.",
                     "Set Sail" when p.Boat.HasWorkDeck => $"Press [{interact}] to steer your boat.",
                     "Set Sail" => $"Press [{interact}] to start rowing.",
                     "Join Crew" => $"Press [{interact}] to join your crew.",
@@ -276,8 +272,8 @@ namespace BelowTheSurface.Player
             if (!swimming)
             {
                 if (!lost && step != Lesson.Swim) title = "Back in the water";
-                copy = "Walk to the edge of your boat. Press [Space] to jump in.";
-                progress = "[Space]";
+                copy = $"Walk to the edge of your boat. Press [{DiveBindings.Current(DiveBindings.Binding.Jump)}] to jump in.";
+                progress = $"[{DiveBindings.Current(DiveBindings.Binding.Jump)}]";
                 scan = 0;
                 return;
             }
@@ -430,7 +426,7 @@ namespace BelowTheSurface.Player
                             copy=boat.Driver==0?$"Face the {(boat.HasWorkDeck ? "wheel" : "oars")} and press [{interact}] to steer.":
                                 raising?"The pilot can raise the anchor with [Space].":
                                 arriving?"Press [Space] to drop anchor here. Turn back to revisit shallower water.":
-                                "Steer with [WASD]. Press [Space] to anchor. Press [R] at your pier to dock.";
+                                $"Steer with [{DiveBindings.MovementHint}]. Press [Space] to anchor. Press [R] at your pier to dock.";
                         }
                     }
                     if (!boat.Bell.Out && (raising || lowering || arriving || ready))
@@ -521,7 +517,7 @@ namespace BelowTheSurface.Player
             };
             copy = step switch {
                 _ when backToDeck || returning || step == Lesson.Board =>
-                    $"Hold [Space] to reach the surface. Face the marker and tap [{interact}] to climb in.",
+                    $"Hold [{DiveBindings.Current(DiveBindings.Binding.Jump)}] to reach the surface. Face the marker. {DiveBindings.BoardHint(interact)}.",
                 _ when dropping && useHelm => $"If it stops, press [{interact}] to take the {(vessel.HasWorkDeck ? "wheel" : "oars")}, then [Space].",
                 _ when dropping => $"If it stops, hold [{interact}] at the anchor to finish.",
                 _ when useHelm => $"Press [{interact}] to take the {(vessel.HasWorkDeck ? "wheel" : "oars")}. Press [Space] to drop the anchor.",

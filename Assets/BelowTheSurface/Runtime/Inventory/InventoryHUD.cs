@@ -346,9 +346,17 @@ namespace BelowTheSurface.Inventory
             guides.style.bottom=size.y+guideGap-bar.resolvedStyle.borderBottomWidth;
         }
 
+        private int bindingRevision=-1;
         private void LateUpdate()
         {
             if (!menu || !inventory || hud == null || pack == null) return;
+            if(bindingRevision!=DiveBindings.Revision)
+            {
+                bindingRevision=DiveBindings.Revision;
+                hud.Q<Label>("pack-key").text=inventory.ToggleKey.ToString();
+                pack.Q<Button>("close").text=$"Close    [{inventory.ToggleKey}]";
+                Refresh();
+            }
             if (inventory.HelmInput) HideCanvas();
             else if (!inventory.IsOpen) RestoreCanvas();
             bool show = !inventory.HelmInput && !inventory.IsOpen && !inventory.MenuOpen && (!canvas || canvas.enabled);

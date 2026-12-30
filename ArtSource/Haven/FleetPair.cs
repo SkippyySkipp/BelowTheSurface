@@ -418,7 +418,7 @@ public sealed partial class PassagePair
                 yield return new WaitForSecondsRealtime(.15f);
                 Keys(ButtonKey.R);yield return null;Keys();
             }
-            Step("return to pier "+tier,12);
+            Step("return to pier "+tier,35);
             while(!account.AtHarbor || ship.Berthing || !ship.OnMooredDeck(sailor))yield return null;
             Check(ship.Driver==0 && ship.AtRest && !sailor.HelmInput && !sailor.IsSwimming,"docked both "+Status());
             Debug.Log($"FLEET PAIR {Stage} hull={tier} PASS");

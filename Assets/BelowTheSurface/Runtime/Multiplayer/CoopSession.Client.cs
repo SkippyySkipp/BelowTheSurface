@@ -236,7 +236,7 @@ namespace BelowTheSurface.Multiplayer
         private void UpdatePredictedMovement(bool hasInput, Keyboard keyboard)
         {
             if (!hasInput || !placed || local.Motor.IsSwimming || local.Motor.Climbing) pendingJump = false;
-            else if (keyboard?.spaceKey.wasPressedThisFrame == true) pendingJump = true;
+            else if (DiveBindings.Pressed(keyboard,DiveBindings.Binding.Jump)) pendingJump = true;
             if (placed && !local.Health.IsDead && !local.Motor.InGuardianAttack && !local.Motor.Climbing)
             {
                 nextInput = Mathf.Max(nextInput, Time.unscaledTime - MovementStep * 2);
@@ -379,9 +379,7 @@ namespace BelowTheSurface.Multiplayer
                 input.weights = keyboard.shiftKey.isPressed;
                 input.rescue = RescueKey;
                 input.rescueTarget = rescueTarget;
-                Vector2 pace = local.Motor.Pace(new Vector2(
-                    Axis(keyboard.dKey.isPressed, keyboard.aKey.isPressed),
-                    Axis(keyboard.wKey.isPressed, keyboard.sKey.isPressed)), keyboard.shiftKey.isPressed);
+                Vector2 pace = local.Motor.Pace(DiveBindings.Movement(keyboard),keyboard.shiftKey.isPressed);
                 input.x = pace.x;
                 input.z = pace.y;
                 input.vertical = BoatTestPlayer.SwimAxis(keyboard);
@@ -442,7 +440,7 @@ namespace BelowTheSurface.Multiplayer
                 case "mission" when myId!=0 && ExpeditionMode:
                     if(state.feedback?.Length<=150)objective=state.feedback;
                     break;
-                case "standings" when Race && myId!=0: ReceiveScores(state.feedback);break;
+                case "standings" when myId!=0: ReceiveScores(state.feedback);break;
                 case "devReply": ReceiveDev(state); break;
                 case "court" when myId != 0: ReceiveCourt(state.court); break;
                 case "surveyed" when myId != 0:
@@ -611,7 +609,8 @@ namespace BelowTheSurface.Multiplayer
                 // Only the physical fit comes from the expanded-skiff flag.
                 FitPassengers(CrewFor(i),(vessel.winchFlags&128)!=0?3:1);
             }
-            local.Motor.HelmBoat=myId>0 && boat.Driver==myId?boat:null;
+            local.Motor.HelmBoat=myId>0 && (boat.Driver==myId ||
+                boat.Berthing && local.Motor.HelmBoat==boat)?boat:null;
             local.Motor.CabinSeat = myId;
             int helpers = 0;
             foreach (var diver in state.divers)
@@ -725,7 +724,8 @@ namespace BelowTheSurface.Multiplayer
                     BindOtherDeck(avatar);
                 }
                 var driving=CrewFor(pose.crew).boat;
-                avatar.Motor.HelmBoat=driving.Driver==pose.id?driving:null;
+                avatar.Motor.HelmBoat=driving.Driver==pose.id ||
+                    driving.Berthing && avatar.Motor.HelmBoat==driving?driving:null;
                 avatar.Vitals.ApplyNetworkState(pose.oxygen, pose.depth);
                 avatar.Health.ApplyNetworkState(pose.health);
                 avatar.Nickname = pose.nickname;
@@ -1073,6 +1073,8 @@ namespace BelowTheSurface.Multiplayer
             actions.Clear();
             actions.RemoveFromClassList("hidden");
             graphics.AddToClassList("hidden");
+            pauseRoot.Q("shade").style.width=StyleKeyword.Null;
+            actions.parent.style.display = DisplayStyle.Flex;
             RefreshSessionInfo();
             if (Connecting && myId == 0)
             {
@@ -1097,6 +1099,8 @@ namespace BelowTheSurface.Multiplayer
                 subPage = true;
                 actions.AddToClassList("hidden");
                 graphics.RemoveFromClassList("hidden");
+                pauseRoot.Q("shade").style.width=Length.Percent(100);
+                actions.parent.style.display = DisplayStyle.None;
             });
             AddAction(actions, "Main Menu", () =>
             {

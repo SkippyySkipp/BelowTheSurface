@@ -44,6 +44,7 @@ namespace BelowTheSurface.Multiplayer
         internal void Show(string text, bool visible, bool held)
         {
             hint.EnableInClassList("hidden", !visible || held);
+            hint.text=text.StartsWith("Crew stats",StringComparison.Ordinal)?"[Tab] Crew stats":"[Tab] Scores";
             board.EnableInClassList("hidden", !visible || !held);
             if (!visible || !held || last == text) return;
             last = text;
@@ -51,7 +52,7 @@ namespace BelowTheSurface.Multiplayer
             var header = lines[0].Split(new[] { "    /    " }, StringSplitOptions.None);
             int win = Array.IndexOf(RaceRules.Titles,header[0]);
             bool record = win == 3 || win == 4;
-            title.text = header.Length > 2 ? header[2] : win == 2 ? header[0] : "Scores";
+            title.text = win < 0 ? "Crew stats" : header.Length > 2 ? header[2] : win == 2 ? header[0] : "Scores";
             clock.text = header.Length > 1 ? header[1] : "";
             goal.text = win switch { 1 or 2 => "WEALTH", 3 => "BEST CATCH", 4 => "DEPTH", _ => "EARNINGS" };
             other.text = record ? "WALLET" : "RECORDS";
@@ -100,12 +101,15 @@ namespace BelowTheSurface.Multiplayer
         {
             readonly VisualElement root;
             readonly Cell diver, fish, records, score;
+            readonly bool first;
+            bool leader;
 
             internal Row(VisualElement board, int place)
             {
                 root = new VisualElement { pickingMode = PickingMode.Ignore };
                 root.AddToClassList("score-row");
-                if (place == 1) root.AddToClassList("leader");
+                first=place==1;
+                if (first) root.generateVisualContent+=DrawLeader;
                 board.Add(root);
                 Text(root,"place").text = place.ToString();
                 diver = new Cell(root,"racer");
@@ -114,11 +118,27 @@ namespace BelowTheSurface.Multiplayer
                 score = new Cell(root,"score");
             }
 
+            // Mesh vertex alpha brings the winner highlight smoothly to zero at the right edge.
+            void DrawLeader(MeshGenerationContext ctx)
+            {
+                if(!leader)return;
+                float w=root.contentRect.width,h=root.contentRect.height;
+                if(w<=0 || h<=0)return;
+                var mesh=ctx.Allocate(6,12);
+                var gold=new Color32(255,165,72,31);
+                var fade=new Color32(255,165,72,0);
+                void Point(float x,float y,Color32 tint)=>mesh.SetNextVertex(new Vertex{position=new Vector3(x,y,Vertex.nearZ),tint=tint});
+                Point(0,0,gold);Point(w*.65f,0,gold);Point(w,0,fade);
+                Point(0,h,gold);Point(w*.65f,h,gold);Point(w,h,fade);
+                mesh.SetAllIndices(new ushort[]{0,1,4,4,3,0,1,2,5,5,4,1});
+            }
             internal void Update(string line, int win, bool teamRace)
             {
                 var data = line?.Split('·');
                 bool valid = data != null && data.Length == 9;
                 root.EnableInClassList("hidden", !valid);
+                bool highlight=valid && first && win>=0;
+                if(leader!=highlight){leader=highlight;root.EnableInClassList("leader",leader);root.MarkDirtyRepaint();}
                 if (!valid) return;
                 for (int i = 0; i < data.Length; i++) data[i] = data[i].Trim();
                 string name = data[0], team = "";

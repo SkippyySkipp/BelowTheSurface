@@ -1,3 +1,4 @@
+using BelowTheSurface.Inventory;
 using BelowTheSurface.Boats;
 using BelowTheSurface.Ocean;
 using UnityEngine;
@@ -65,6 +66,10 @@ namespace BelowTheSurface.Multiplayer
                 var home=HomePort(current);
                 bool near=InApproach(current,home);
                 string release=$"[{local.Interaction.InteractKey}] Let go";
+                string forward=DiveBindings.Current(DiveBindings.Binding.Forward).ToString();
+                string back=DiveBindings.Current(DiveBindings.Binding.Back).ToString();
+                string left=DiveBindings.Current(DiveBindings.Binding.Left).ToString();
+                string right=DiveBindings.Current(DiveBindings.Binding.Right).ToString();
                 string service=!BoatPrefab.AnchorsEnabled ? "" :
                     boat.WinchDirection>0 ? $"Lowering anchor · {boat.AnchorDown*100:0}%" :
                     boat.WinchDirection<0 ? $"Raising anchor · {(1-boat.AnchorDown)*100:0}%" :
@@ -80,9 +85,9 @@ namespace BelowTheSurface.Multiplayer
                     float tolerance=Mathf.Clamp(Mathf.Atan2(BoatPrefab.DiveRadius*.6f,boat.FirstDiveDistance)*Mathf.Rad2Deg,3,12);
                     service=boat.AnchorDown>0 ? "[Space] Raise anchor and try again" :
                         boat.InDiveZone ? "[Space] Drop anchor here!" :
-                        Mathf.Abs(bearing)>155 ? "Back up with [S] toward the buoy" :
-                        Mathf.Abs(bearing)>tolerance ? (bearing>0 ? "Hold [W] + [D] to turn right" : "Hold [W] + [A] to turn left") :
-                        "Hold [W] toward the buoy";
+                        Mathf.Abs(bearing)>155 ? $"Back up with [{back}] toward the buoy" :
+                        Mathf.Abs(bearing)>tolerance ? (bearing>0 ? $"Hold [{forward}] + [{right}] to turn right" : $"Hold [{forward}] + [{left}] to turn left") :
+                        $"Hold [{forward}] toward the buoy";
                 }
                 else if(local.Profile.Learning && local.Profile.NextLesson==Inventory.FishingProfile.Lesson.Rope && boat.FirstDiveSite.HasValue && boat.AnchorDown>=1)
                     service="Anchor down! Let go to find your rope.";
@@ -96,11 +101,11 @@ namespace BelowTheSurface.Multiplayer
                 {
                     var bank=OffshoreBank.At(sea.FloorSeed,hull.position);
                     if(PassageAtlas.Distance(hull.position)<28)
-                        service="Shallows · Back out [S] or swim ashore";
+                        service=$"Shallows · Back out [{back}] or swim ashore";
                     else if(bank.SalvageOpen)
                     {
                         float shore=bank.ShoreDistance(hull.position);
-                        if(bank.Exposed && shore<26 && boat.AnchorDown==0)service="Shallow reef · Back out [S]";
+                        if(bank.Exposed && shore<26 && boat.AnchorDown==0)service=$"Shallow reef · Back out [{back}]";
                         else if(shore<85 && DiscoveryCatalog.Current && DiscoveryCatalog.Current.density>0)
                         {
                             var offset=bank.wreck-hull.position;
@@ -110,7 +115,7 @@ namespace BelowTheSurface.Multiplayer
                     }
                 }
                 string gap=Screen.safeArea.width<900?"\n":"    ";
-                return $"[W/S] Forward / back    [A/D] Turn{gap}"+(service.Length>0?service+"    ":"")+release;
+                return $"[{forward}/{back}] Forward / back    [{left}/{right}] Turn{gap}"+(service.Length>0?service+"    ":"")+release;
             }
             if(!AtWheel(local,boat))return null;
             if(OwnBerth.dock!=0 ? !AtPier(OwnBerth,local) : local.Motor.DeckFrame!=boat.transform)return null;
@@ -146,8 +151,7 @@ namespace BelowTheSurface.Multiplayer
                 return;
             }
             if(BoatPrefab.AnchorsEnabled && reading && keys.spaceKey.wasPressedThisFrame)SendHelm(HelmOrder.Anchor);
-            var course=reading?new Vector2(Axis(keys.dKey.isPressed,keys.aKey.isPressed),
-                Axis(keys.wKey.isPressed,keys.sKey.isPressed)):Vector2.zero;
+            var course=reading?DiveBindings.Movement(keys):Vector2.zero;
             if(sentWheel==MyBerth && lastCourse==course && Time.unscaledTime<nextCourse)return;
             lastCourse=course;
             sentWheel=MyBerth;

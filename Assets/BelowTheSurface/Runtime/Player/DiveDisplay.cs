@@ -1,5 +1,7 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
@@ -119,6 +121,220 @@ namespace BelowTheSurface.Player
         private void Start()
         {
             OpenTitleMenu(SceneManager.GetActiveScene());
+            RestoreMonitor();
+            if(CanChangeWindowMode && PlayerPrefs.HasKey(WindowModePreference))
+            {
+                var saved=(FullScreenMode)PlayerPrefs.GetInt(WindowModePreference);
+                if(ValidWindowMode(saved))restoreWindowMode=saved;
+            }
+            else if(CanChangeWindowMode && PlayerPrefs.HasKey(LegacyFullscreenPreference))
+                restoreWindowMode=PlayerPrefs.GetInt(LegacyFullscreenPreference)!=0
+                    ? FullScreenMode.FullScreenWindow:FullScreenMode.Windowed;
+        }
+
+        internal const string WindowModePreference="BTS.WindowMode";
+        const string LegacyFullscreenPreference="BTS.Fullscreen";
+        const string LastFullscreenModePreference="BTS.LastFullscreenMode";
+        internal static bool CanChangeWindowMode=>CanMoveMonitor;
+        static bool ValidWindowMode(FullScreenMode mode) =>
+            mode is FullScreenMode.ExclusiveFullScreen or FullScreenMode.FullScreenWindow or FullScreenMode.Windowed;
+        internal static string WindowModeName(FullScreenMode mode)=>mode switch
+        {
+            FullScreenMode.ExclusiveFullScreen=>"Fullscreen",
+            FullScreenMode.Windowed=>"Windowed",
+            _=>"Borderless Windowed"
+        };
+        static FullScreenMode NativeWindowMode=>ValidWindowMode(Screen.fullScreenMode)
+            ?Screen.fullScreenMode:FullScreenMode.FullScreenWindow;
+        FullScreenMode? requestedWindowMode,restoreWindowMode;
+        FullScreenMode lastWindowMode;
+        bool windowModeObserved;
+        float windowModeDeadline;
+        bool fallingBack;
+        internal FullScreenMode WindowMode=>requestedWindowMode??NativeWindowMode;
+        internal bool WindowModeChanging=>requestedWindowMode.HasValue;
+        internal string WindowModeNotice {get;private set;}
+        internal event System.Action WindowModeChanged;
+
+        static void RememberWindowMode(FullScreenMode actual)
+        {
+            PlayerPrefs.SetInt(WindowModePreference,(int)actual);
+            if(actual!=FullScreenMode.Windowed)PlayerPrefs.SetInt(LastFullscreenModePreference,(int)actual);
+            PlayerPrefs.DeleteKey(LegacyFullscreenPreference);
+            PlayerPrefs.Save();
+        }
+        static FullScreenMode LastFullscreenMode()
+        {
+            var saved=(FullScreenMode)PlayerPrefs.GetInt(LastFullscreenModePreference,(int)FullScreenMode.FullScreenWindow);
+            return saved==FullScreenMode.ExclusiveFullScreen?saved:FullScreenMode.FullScreenWindow;
+        }
+
+        // The selector and F11 use the same real Windows player window. Never
+        // force resolution or move the Editor. F11 toggles the last fullscreen
+        // style versus Windowed; Alt+Enter remains tracked when Unity uses it.
+        internal bool SetWindowMode(FullScreenMode desired)
+        {
+            if(!CanChangeWindowMode || !ValidWindowMode(desired) || MonitorMoving || WindowModeChanging)return false;
+            restoreWindowMode=null;
+            WindowModeNotice=null;
+            fallingBack=false;
+            if(NativeWindowMode==desired)
+            {
+                RememberWindowMode(desired);
+                WindowModeChanged?.Invoke();
+                return true;
+            }
+            if(!BeginWindowMode(desired))
+            {
+                if(desired==FullScreenMode.ExclusiveFullScreen && NativeWindowMode!=FullScreenMode.FullScreenWindow &&
+                    BeginWindowMode(FullScreenMode.FullScreenWindow))
+                {
+                    fallingBack=true;
+                    WindowModeNotice="Exclusive fullscreen unavailable. Trying borderless.";
+                    WindowModeChanged?.Invoke();
+                    return true;
+                }
+                WindowModeNotice="Could not change display mode.";
+                RememberWindowMode(NativeWindowMode);
+                WindowModeChanged?.Invoke();
+                return false;
+            }
+            WindowModeChanged?.Invoke();
+            return true;
+        }
+        bool BeginWindowMode(FullScreenMode desired)
+        {
+            requestedWindowMode=desired;
+            windowModeDeadline=Time.unscaledTime+3f;
+            try { Screen.fullScreenMode=desired;return true; }
+            catch(System.Exception){requestedWindowMode=null;return false;}
+        }
+        void UpdateWindowMode()
+        {
+            if(!CanChangeWindowMode)return;
+            var actual=NativeWindowMode;
+            if(!windowModeObserved)
+            {
+                windowModeObserved=true;
+                lastWindowMode=actual;
+            }
+            if(requestedWindowMode.HasValue &&
+                (requestedWindowMode.Value==actual || Time.unscaledTime>=windowModeDeadline))
+            {
+                var desired=requestedWindowMode.Value;
+                bool success=desired==actual;
+                requestedWindowMode=null;
+                lastWindowMode=actual;
+                if(!success && desired==FullScreenMode.ExclusiveFullScreen &&
+                    actual!=FullScreenMode.FullScreenWindow && BeginWindowMode(FullScreenMode.FullScreenWindow))
+                {
+                    fallingBack=true;
+                    WindowModeNotice="Exclusive fullscreen unavailable. Trying borderless.";
+                    WindowModeChanged?.Invoke();
+                    return;
+                }
+                RememberWindowMode(actual);
+                WindowModeNotice=success
+                    ?fallingBack?"Exclusive fullscreen unavailable. Using Borderless Windowed.":null
+                    :$"Selected mode unavailable. Using {WindowModeName(actual)}.";
+                fallingBack=false;
+                WindowModeChanged?.Invoke();
+            }
+            if(!WindowModeChanging && !MonitorMoving && !restoreWindowMode.HasValue && actual!=lastWindowMode)
+            {
+                lastWindowMode=actual;
+                RememberWindowMode(actual);
+                WindowModeNotice=null;
+                WindowModeChanged?.Invoke();
+            }
+            if(restoreWindowMode.HasValue && !MonitorMoving && !WindowModeChanging)
+            {
+                var saved=restoreWindowMode.Value;
+                restoreWindowMode=null;
+                SetWindowMode(saved);
+            }
+            if(Application.isFocused && Keyboard.current?.f11Key.wasPressedThisFrame==true)
+                SetWindowMode(WindowMode==FullScreenMode.Windowed?LastFullscreenMode():FullScreenMode.Windowed);
+        }
+
+        const string MonitorPreference="BTS.Monitor";
+        // The native desktop API moves the single player window. Never try to
+        // move the Editor itself or silently activate a second game display.
+        internal static bool CanMoveMonitor =>
+            !Application.isEditor && !Application.isBatchMode &&
+            Application.platform==RuntimePlatform.WindowsPlayer;
+        internal bool MonitorMoving { get; private set; }
+        internal static List<DisplayInfo> Monitors()
+        {
+            var displays=new List<DisplayInfo>();
+            if(CanMoveMonitor)
+                try { Screen.GetDisplayLayout(displays); }
+                catch(System.Exception) { displays.Clear(); }
+            return displays;
+        }
+        static string MonitorIdentity(DisplayInfo display) => $"{display.name}|{display.width}x{display.height}";
+        internal static int CurrentMonitor(List<DisplayInfo> displays)
+        {
+            if(!CanMoveMonitor || displays.Count==0)return -1;
+            var current=Screen.mainWindowDisplayInfo;
+            int exact=displays.FindIndex(d=>d.Equals(current));
+            if(exact>=0)return exact;
+            // A fullscreen move can change the reported resolution. Only use
+            // the name fallback when it uniquely identifies a connected display.
+            return displays.FindAll(d=>d.name==current.name).Count==1
+                ? displays.FindIndex(d=>d.name==current.name) : -1;
+        }
+        void RestoreMonitor()
+        {
+            var wanted=PlayerPrefs.GetString(MonitorPreference,"");
+            if(wanted.Length==0)return;
+            var matches=Monitors().FindAll(d=>MonitorIdentity(d)==wanted);
+            if(matches.Count==1)ChooseMonitor(matches[0],null);
+        }
+        internal bool ChooseMonitor(DisplayInfo target,System.Action<bool> completed)
+        {
+            var displays=Monitors();
+            int index=displays.FindIndex(d=>d.Equals(target));
+            if(MonitorMoving || WindowModeChanging || index<0)return false;
+            if(CurrentMonitor(displays)==index)
+            {
+                RememberMonitor(displays,target);
+                completed?.Invoke(true);
+                return true;
+            }
+            StartCoroutine(MoveMonitor(target,completed));
+            return true;
+        }
+        static void RememberMonitor(List<DisplayInfo> displays,DisplayInfo target)
+        {
+            var identity=MonitorIdentity(target);
+            // Reordering identical monitors must not unexpectedly move the
+            // next launch. Only restore a uniquely identifiable display.
+            if(displays.FindAll(d=>MonitorIdentity(d)==identity).Count==1)
+                PlayerPrefs.SetString(MonitorPreference,identity);
+            else PlayerPrefs.DeleteKey(MonitorPreference);
+            PlayerPrefs.Save();
+        }
+        IEnumerator MoveMonitor(DisplayInfo target,System.Action<bool> completed)
+        {
+            MonitorMoving=true;
+            AsyncOperation movement=null;
+            try
+            {
+                var position=new Vector2Int(target.workArea.xMin+Mathf.Max(0,(target.workArea.width-Screen.width)/2),
+                    target.workArea.yMin+Mathf.Max(0,(target.workArea.height-Screen.height)/2));
+                movement=Screen.MoveMainWindowTo(target,position);
+            }
+            catch(System.Exception) { }
+            if(movement!=null)yield return movement;
+            var displays=Monitors();
+            int index=CurrentMonitor(displays);
+            bool moved=movement!=null && index>=0 &&
+                (displays[index].Equals(target) ||
+                displays.FindAll(d=>d.name==target.name).Count==1 && displays[index].name==target.name);
+            if(moved)RememberMonitor(displays,displays[index]);
+            MonitorMoving=false;
+            completed?.Invoke(moved);
         }
 
         private void OpenTitleMenu(Scene scene)
@@ -192,6 +408,7 @@ namespace BelowTheSurface.Player
 
         private void Update()
         {
+            UpdateWindowMode();
             var steam = Multiplayer.SteamDiveLobby.Active;
             if (loading || (steam && steam.Entering && menuScene == SceneManager.GetActiveScene()))
             {

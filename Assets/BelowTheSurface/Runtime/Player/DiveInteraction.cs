@@ -34,6 +34,7 @@ namespace BelowTheSurface.Player
         private int beam, dropping = -1;
         private bool vacuumHeld;
         private string controls;
+        private int hintBindingsRevision=-1;
         internal System.Func<string> FieldGuidance;
         internal Font GuidanceFace => prompt ? prompt.font : null;
         internal FontStyle GuidanceStyle => prompt ? prompt.fontStyle : FontStyle.Normal;
@@ -70,9 +71,10 @@ namespace BelowTheSurface.Player
                 profile.StoryRewards && motor.IsSwimming && motor.Hooked && !motor.Carrying && !motor.Carried && !motor.HasPanel,
                 profile.CanSound && !profile.Jammed && Time.time>=profile.nextPing,profile.Jammed,
                 motor.IsSwimming ? profile.AscentPenalty : 0,full);
-            if (key != hintKey)
+            if (key != hintKey || hintBindingsRevision!=DiveBindings.Revision)
             {
                 hintKey = key;
+                hintBindingsRevision=DiveBindings.Revision;
                 controls = item == null ? "" :
                     item.IsNet ? $"[{interact}] Scoop fish" :
                     RescuePickerOpen ? "" :
@@ -157,7 +159,8 @@ namespace BelowTheSurface.Player
         private int hintRank=-1, hintOwned=-1;
         private bool hintPump;
         private Color aimInk;
-        private string feedback, boardHint, stepHint, catchHint, marketHint, pickupHint;
+        private string feedback, catchHint, marketHint, pickupHint;
+        private BoardPressLatch boardPress;
         public System.Action<bool> OnlineAction { get; set; }
 
         [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
@@ -187,14 +190,14 @@ namespace BelowTheSurface.Player
             prompt.horizontalOverflow = HorizontalWrapMode.Wrap;
             prompt.resizeTextMinSize = 14;
             PreparePrompt(prompt);
-            boardHint = $"[{interact}] Board boat";
-            stepHint = $"[{interact}] Climb aboard";
+
             hud = GetComponent<FishingHUD>();
             marketHint = $"[ {interact} ]   Fish market";
             pickupHint = $"[ {interact} ]   Pick up";
         }
 
         [SerializeField] private FirstDive firstDive = new();
+        private void OnDisable()=>boardPress.Clear();
         private void OnDestroy(){if(thread)Destroy(thread);firstDive.Dispose();}
 
         private string helmHint;
@@ -247,7 +250,7 @@ namespace BelowTheSurface.Player
 
         private void LateUpdate()
         {
-            if(motor && motor.Pressurized){Show(null);return;}
+            if(motor && motor.Pressurized){boardPress.Clear();Show(null);return;}
             bool piloting = motor.HelmBoat && !motor.MenuOpen && !motor.RemoteAvatar && !motor.ServerControlled;
             firstDive.Tick(!motor.HelmInput && motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
                 !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal,DeparturePier,BoardingPoint,DepartureAction,piloting);
@@ -257,6 +260,12 @@ namespace BelowTheSurface.Player
             // A hold must begin in its own context. Never inherit a menu, rescue or pickup press.
             bool active = motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
                 !motor.Climbing && !RescuePickerOpen && (!health || !health.IsDead) && Keyboard.current != null;
+            bool boardInput=active && motor.enabled && motor.IsSwimming && !motor.HelmInput &&
+                !motor.InGuardianAttack && !motor.ServerControlled && !motor.RemoteAvatar;
+            bool boardDown=boardInput && Keyboard.current[interact].isPressed;
+            // Clear inherited holds whenever input is released or gameplay is
+            // interrupted. Fresh press arming happens only at the normal boarding branch.
+            boardPress.Observe(DiveBindings.HoldToBoard,boardInput,boardDown,false);
             bool repeatVacuum = active && vacuumHeld && Keyboard.current[interact].isPressed;
             vacuumHeld = false;
             if (!active || !Keyboard.current[inventory.DropFishKey].isPressed) dropping=-1;
@@ -354,15 +363,18 @@ namespace BelowTheSurface.Player
                 return;
             }
             if (AssistHint != null) { Show(AssistHint); return; }
-            // One fresh interact press at a grip owns this frame. Space remains swim-up/jump.
-            if (motor.IsSwimming && BoardingTarget() is Transform targetDeck)
+            // A fresh swim-context press may be held into the same validated
+            // boarding range, but no hold can send more than one board request.
+            // Do not use held input for other interactions.
+            boardPress.Observe(DiveBindings.HoldToBoard,boardInput,boardDown,pressed);
+            if (motor.IsSwimming && BoardingTarget() is Transform)
             {
-                if (active && pressed)
+                if (boardInput && boardPress.Take(pressed))
                 {
                     if (OnlineBoard != null) OnlineBoard();
                     else Climb();
                 }
-                Show(motor.Climbing ? null : targetDeck.TryGetComponent<Boats.BoatPrefab>(out var vessel) && vessel.HasWorkDeck ? stepHint : boardHint);
+                Show(motor.Climbing ? null : DiveBindings.BoardHint(interact));
                 return;
             }
             if (profile && profile.Boat && profile.Boat.HasBell && (profile.Boat.Condition.Worst>0 || profile.Boat.Bell.Wreck))
@@ -782,6 +794,24 @@ namespace BelowTheSurface.Player
             float width = Mathf.Min(780, Screen.safeArea.width / Mathf.Max(.01f,canvas.scaleFactor) * .95f);
             var rect = prompt.rectTransform;
             if (Mathf.Abs(rect.rect.width-width)>.5f) rect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal,width);
+        }
+    }
+    // Input-only latch; physical boarding and host validation remain in the
+    // existing BoardingTarget/OnlineBoard/Climb path.
+    internal struct BoardPressLatch
+    {
+        bool armed,sent;
+        internal void Clear(){armed=sent=false;}
+        internal void Observe(bool enabled,bool eligible,bool held,bool fresh)
+        {
+            if(!enabled || !eligible || !held){Clear();return;}
+            if(fresh){armed=true;sent=false;}
+        }
+        internal bool Take(bool fresh)
+        {
+            if(sent || (!fresh && !armed))return false;
+            sent=true;
+            return true;
         }
     }
 }

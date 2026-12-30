@@ -4,6 +4,7 @@ using Steamworks;
 using UnityEngine;
 using UnityEngine.UIElements;
 using BelowTheSurface.Ocean;
+using BelowTheSurface.Inventory;
 
 namespace BelowTheSurface.Multiplayer
 {
@@ -90,7 +91,7 @@ namespace BelowTheSurface.Multiplayer
             if (input.type == "dev.open")
             {
                 caller.DevUntil = now + DevTimeout;
-                Reply("Admin panel   ·   F3 to close", caller.Diver);
+                Reply("Admin panel   ·   Esc to close", caller.Diver);
                 return;
             }
 
@@ -100,7 +101,7 @@ namespace BelowTheSurface.Multiplayer
             var diver = caller.Diver;
             var motor = diver.Motor;
             var ocean = OceanRenderer.Active;
-            string message = "Admin panel   ·   F3 to close";
+            string message = "Admin panel   ·   Esc to close";
             switch (input.type)
             {
                 case "dev.give":
@@ -185,7 +186,12 @@ namespace BelowTheSurface.Multiplayer
                     diver.Profile.SetDevLevel(input.specimen);
                     message = "Player level saved";
                     break;
-                case "dev.max":
+                case "dev.suitTier":
+                case "dev.houseTier":
+                case "dev.relicGrant":
+                case "dev.titleGrant":
+                    message=ApplyTargetedGrant(caller,input);
+                    break;                case "dev.max":
                 case "dev.reset":
                     if (input.type == "dev.reset" && input.specimen != 1) return;
                     diver.Profile.SetDevUpgrades(input.type == "dev.max");
@@ -221,12 +227,56 @@ namespace BelowTheSurface.Multiplayer
             Reply(message, diver);
         }
 
+        // New progression helpers are intentionally self-only and noncompetitive.
+        // HandleDev has already verified the caller's Steam identity and timeout.
+        string ApplyTargetedGrant(Peer caller,CoopInput input)
+        {
+            if(Race)return "Targeted grants are unavailable in Competitive.";
+            var diver=caller.Diver;
+            var p=diver.Profile;
+            if(!p.CanDevGrant || diver.Motor.Carried || diver.Motor.Carrying || diver.Motor.InGuardianAttack)
+                return "Finish the current activity before using a targeted grant.";
+            string feedback;
+            switch(input.type)
+            {
+                case "dev.suitTier":
+                    if(!p.GrantDevSuit(input.specimen))return "Choose a valid higher suit tier. Your owned gear is unchanged.";
+                    feedback=$"Suit {p.Suit.tier} unlocked.";
+                    break;
+                case "dev.relicGrant":
+                    if((uint)input.specimen>=LegendHunt.All.Length || !int.TryParse(input.joinCode,out int amount) || amount<1 || amount>5)
+                        return "Choose a named relic and 1 to 5 pieces.";
+                    var hunt=LegendHunt.All[input.specimen];
+                    int given=p.GrantDevRelics(input.specimen,amount);
+                    if(given==0)return "Relic requirement already complete.";
+                    feedback=$"{hunt.relic}: +{given} ({hunt.Count(p.Relics)}/{hunt.required}).";
+                    break;
+                case "dev.titleGrant":
+                    if(!p.GrantDevTitle(input.specimen))return "Choose an ungranted in-game title.";
+                    feedback=HarborLog.titles[input.specimen]+" granted as an admin award. Equip it in Harbor Titles.";
+                    break;
+                case "dev.houseTier":
+                    var b=caller.Harbor.card;
+                    if(!caller.Harbor.arrived || b==null || b.pilot)return "Go inside your own house to grant a higher tier.";
+                    int oldTier=p.Harbor.Tier;
+                    feedback=ChangeResidence(b,caller,input.specimen,true);
+                    if(p.Harbor.Tier==oldTier)return feedback;
+                    break;
+                default:return "Unknown targeted grant.";
+            }
+            caller.Revision++;
+            if(caller.Harbor.card!=null){caller.Harbor.card.revision++;nextHarbor=0;}
+            return feedback;
+        }
         private void CloseDev()
         {
             if (!devOpen) return;
             RequestDev("lock");
             devOpen = false;
             actions.parent.RemoveFromClassList("admin-panel");
+            actions.parent.style.width=StyleKeyword.Null;
+            var shade=pauseRoot?.Q("shade");
+            if(shade!=null)shade.style.width=StyleKeyword.Null;
             devStats = null;
             godButton = null;
             airButton = freezeButton = null;
@@ -238,6 +288,12 @@ namespace BelowTheSurface.Multiplayer
             actions.Clear();
             var card = new VisualElement();
             card.AddToClassList("settings-card");
+            card.style.width=552;
+            card.style.paddingTop=16;card.style.paddingBottom=12;
+            card.style.paddingLeft=16;card.style.paddingRight=16;
+            card.style.backgroundColor=new Color(.020f,.094f,.153f,.94f);
+            card.style.borderTopWidth=1.5f;card.style.borderBottomWidth=1.5f;
+            card.style.borderLeftWidth=1.5f;card.style.borderRightWidth=1.5f;
             actions.Add(card);
             return card;
         }
@@ -260,9 +316,13 @@ namespace BelowTheSurface.Multiplayer
             if (pauseRoot == null) { ClosePanel(); return; }
             devOpen = subPage = true;
             actions.parent.AddToClassList("admin-panel");
+            actions.parent.style.width=552;
+            var shade=pauseRoot.Q("shade");
+            if(shade!=null)shade.style.width=Length.Percent(100);
             devDeadline = Time.unscaledTime + 8;
             devTarget = myId == 0 ? 1 : myId;
             graphics.AddToClassList("hidden");
+            actions.parent.style.display=DisplayStyle.Flex;
             actions.RemoveFromClassList("hidden");
             actions.Clear();
             sessionInfo.text = "Checking admin access…";
@@ -287,11 +347,13 @@ namespace BelowTheSurface.Multiplayer
         private void ShowDevTools()
         {
             var card = DevCard();
-            var title = new Label("ADMIN   /   " + local.Nickname) { enableRichText = false };
+            var title = new Label("Admin tools   /   " + local.Nickname) { enableRichText = false };
             title.AddToClassList("heading");
+            title.style.fontSize=22;title.style.marginBottom=4;
             card.Add(title);
             devStats = new Label();
             devStats.AddToClassList("error");
+            devStats.style.minHeight=24;devStats.style.fontSize=14;
             card.Add(devStats);
             var tabs = DevRow(card);
             var personal = new VisualElement();
@@ -304,19 +366,36 @@ namespace BelowTheSurface.Multiplayer
             var crew = new VisualElement();
             var spawn = new VisualElement();
             var fleet = new VisualElement();
+            var voyage = new VisualElement();
+            var grants = new VisualElement();
             card.Add(crew);
             card.Add(spawn);
             card.Add(fleet);
-            var groups = new[] { personal, progress, environment, crew, spawn, fleet };
-            foreach (var group in groups) group.AddToClassList("dev-page");
+            card.Add(voyage);
+            card.Add(grants);
+            Action refreshVoyage = BuildVoyageTools(voyage);
+            Action clearGrant=BuildGrantTools(grants);
+            var groups = new[] { personal, progress, environment, crew, spawn, fleet, voyage, grants };
+            foreach (var group in groups){group.AddToClassList("dev-page");group.style.height=282;}
+            tabs.style.borderBottomWidth=1;tabs.style.borderBottomColor=new Color(.65f,.87f,.92f,.18f);
+            tabs.style.marginBottom=7;
             void Tab(int index)
             {
                 for (int i = 0; i < groups.Length; i++)
                 {
                     groups[i].style.display = i == index ? DisplayStyle.Flex : DisplayStyle.None;
                     tabs[i].EnableInClassList("selected", i == index);
+                    var accent=new Color(.51f,.85f,1);
+                    tabs[i].style.backgroundColor=Color.clear;
+                    tabs[i].style.color=i==index?accent:new Color(.73f,.82f,.86f);
+                    tabs[i].style.borderBottomWidth=2;
+                    tabs[i].style.borderBottomColor=i==index?accent:Color.clear;
+                    tabs[i].style.borderTopLeftRadius=0;tabs[i].style.borderTopRightRadius=0;
+                    tabs[i].style.borderBottomLeftRadius=0;tabs[i].style.borderBottomRightRadius=0;
                 }
                 resetConfirm.style.display = DisplayStyle.None;
+                clearGrant();
+                if (index==6) refreshVoyage();
             }
             tabs.Add(new Button(() => Tab(0)) { text = "Diver" });
             tabs.Add(new Button(() => Tab(1)) { text = "Progress" });
@@ -324,6 +403,8 @@ namespace BelowTheSurface.Multiplayer
             tabs.Add(new Button(() => Tab(3)) { text = "Crew" });
             tabs.Add(new Button(() => Tab(4)) { text = "Spawn" });
             tabs.Add(new Button(() => Tab(5)) { text = "Boats" });
+            tabs.Add(new Button(() => Tab(6)) { text = "Voyage" });
+            tabs.Add(new Button(() => Tab(7)) { text = "Grants" });
             var travel = DevRow(personal);
             travel.Add(new Button(() => RequestDev("boat")) { text = "Return to boat" });
             var ids = new List<int>();
@@ -402,7 +483,7 @@ namespace BelowTheSurface.Multiplayer
             sun.Add(freezeButton);
             OceanTools(environment, crew, spawn, fleet);
             Tab(0);
-            card.Add(new Button(ClosePanel) { text = "Back to dive   ·   F3" });
+            card.Add(new Button(ClosePanel) { text = "Esc   ·   Back to dive" });
         }
     }
 }

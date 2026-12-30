@@ -58,7 +58,8 @@ namespace BelowTheSurface.Multiplayer
             if(top==1)collectionPage=tab;
             else listingGroup=tab;
             FirstListing();
-            ledger.Q<Button>("field-open").Focus();
+            if(harborMore)ledger.Q("harbor-tabs")[chapter-3].Focus();
+            else ledger.Q<Button>("field-open").Focus();
         }
         void FieldChange(int route,string focus)
         {

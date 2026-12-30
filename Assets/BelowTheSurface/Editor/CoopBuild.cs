@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using BelowTheSurface.Multiplayer;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
@@ -9,6 +10,29 @@ namespace BelowTheSurface.Editor
     public static class CoopBuild
     {
         private const string Ocean = "Assets/BelowTheSurface/Scenes/OceanTest.unity";
+
+        // Stamp both Unity's regular Build window and our scripted client/server builds.
+        // Always restore the serialized settings, including if the build fails or is canceled.
+        [InitializeOnLoadMethod]
+        static void RegisterVersionedBuild()
+        {
+            BuildPlayerWindow.RegisterBuildPlayerHandler(options =>
+                WithVersion(() => BuildPlayerWindow.DefaultBuildMethods.BuildPlayer(options)));
+        }
+
+        static void WithVersion(Action build)
+        {
+            string original = PlayerSettings.bundleVersion;
+            string stamped = BuildDisplayVersion.StampedVersion(original);
+            if (stamped == original)
+                UnityEngine.Debug.LogWarning("No complete Git revision available; using configured version " + original);
+            try
+            {
+                PlayerSettings.bundleVersion = stamped;
+                build();
+            }
+            finally { PlayerSettings.bundleVersion = original; }
+        }
 
         [MenuItem("Below The Surface/Co-op/Build Linux server")]
         public static void LinuxServer()
@@ -44,9 +68,10 @@ namespace BelowTheSurface.Editor
             Directory.CreateDirectory(destination);
             var scenes = subtarget == StandaloneBuildSubtarget.Server ? new[] { Ocean }
                 : new[] { "Assets/Scenes/LoadingScreen.unity", Ocean };
-            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, target = target,
+            BuildReport report = null;
+            WithVersion(() => report = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = scenes, target = target,
                 extraScriptingDefines = study ? new[] { "BTS_LOCAL_CAMPAIGN_STUDY" } : Array.Empty<string>(),
-                subtarget = (int)subtarget, locationPathName = output, options = BuildOptions.StrictMode | extra });
+                subtarget = (int)subtarget, locationPathName = output, options = BuildOptions.StrictMode | extra }));
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException($"Co-op build failed: {report.summary.result}.");
             File.Copy("Assets/CreditsNProof/Credits.txt", Path.Combine(destination, "Credits.txt"), true);

@@ -74,6 +74,29 @@ namespace BelowTheSurface.Multiplayer
             foreach(var id in peers.Keys)if(id!=1)SendTo(id,state);
         }
 
+        // A host publishes read-only crew stats in ordinary voyages as well as races.
+        // Solo uses the same roster locally, without sending a network message.
+        void UpdateCrewStandings()
+        {
+            if (Race || peers.Count == 0 || Time.unscaledTime < nextScore && lastRoster == peers.Count) return;
+            nextScore=Time.unscaledTime+1;
+            lastRoster=peers.Count;
+            entries.Clear();
+            foreach(var peer in peers.Values)
+            {
+                var p=peer.Diver.Profile;
+                string name=peer.Diver.Nickname;
+                string rarity=p.TotalCaught==0?"-":((FishRarity)p.Rarest).ToString();
+                entries.Add((p.Earnings,name,$"{name}   ·   ${p.Balance:N0}   ·   +${p.Earnings:N0}   ·   {p.TotalCaught} fish   ·   {rarity}   ·   ${p.RecordPrice:N0} best   ·   {p.SuccessfulDepth}m   ·   {p.Deaths} lost   ·   Hull {p.Boat.HullTier}"));
+            }
+            entries.Sort((a,b)=>{int rank=b.points.CompareTo(a.points);return rank!=0?rank:string.CompareOrdinal(a.name,b.name);});
+            string text=$"Crew stats    /    {peers.Count} {(peers.Count==1?"diver":"divers")}";
+            foreach(var row in entries)text+="\n"+row.line;
+            ReceiveScores(text);
+            if (!server && !PlayerHost) return;
+            var state=new CoopState{type="standings",feedback=text};
+            foreach(var id in peers.Keys)if(server || id!=1)SendTo(id,state);
+        }
         string Standings(RaceRules rules,bool running)
         {
             entries.Clear();

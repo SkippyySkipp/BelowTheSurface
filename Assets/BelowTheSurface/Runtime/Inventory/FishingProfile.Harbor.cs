@@ -136,6 +136,7 @@ namespace BelowTheSurface.Inventory
         public PassageTag tag;
         public string news="";
         public int decor, fleet, vessel, paint, morphs, electric, treasures, crowns, perfect, cups, title, charts, pages, events, openings;
+        public int adminTitles; // Explicit cosmetic admin awards, never fabricated earned counters.
         public long season;
         public int score,weekWins;
         public bool beyond;
@@ -193,6 +194,7 @@ namespace BelowTheSurface.Inventory
             9=>cups,10=>openings,_=>1
         };
         public int Need(int id,int catalog)=>id switch {1=>100,2 or 5 or 7=>7,3=>100,4=>Math.Max(1,catalog),_=>1};
+        internal bool AdminTitle(int index)=>index>0 && (uint)index<titles.Length && (adminTitles&(1<<index))!=0;
         public static int Bits(int mask){int n=0;for(;mask>0;mask>>=1)n+=mask&1;return n;}
         public bool Owns(int i)=>i<6?(decor&(1<<i))!=0:(fleet&(1<<(i-6)))!=0;
     }
@@ -373,11 +375,13 @@ namespace BelowTheSurface.Inventory
             });
         }
 
-        internal bool BuyHouse(HousePlan next)
+        internal bool BuyHouse(HousePlan next)=>ChangeHouse(next,false);
+        internal bool GrantDevHouse(HousePlan next)=>CanDevGrant && ChangeHouse(next,true);
+        bool ChangeHouse(HousePlan next,bool grant)
         {
             var h=Harbor;
-            if(next==null || next.tier!=h.Tier+1 || next!=HousePlan.Get(next.tier) || OnlineCargo!=null ||
-                next.price>Balance || StagingExhibit)return false;
+            if(next==null || (grant?next.tier<=h.Tier:next.tier!=h.Tier+1) || next!=HousePlan.Get(next.tier) || OnlineCargo!=null ||
+                !grant && next.price>Balance || StagingExhibit)return false;
             int old=h.house;
             var assignments=h.tank.Select(e=>e.aquarium).ToArray();
             var balance=data.balance;
@@ -385,7 +389,7 @@ namespace BelowTheSurface.Inventory
             {
                 h.house=next.tier;
                 h.Arrange();
-                data.balance-=next.price;
+                if(!grant)data.balance-=next.price;
                 Save();
             }
             catch(Exception e)

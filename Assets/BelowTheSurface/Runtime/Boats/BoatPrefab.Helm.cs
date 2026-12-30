@@ -179,13 +179,14 @@ namespace BelowTheSurface.Boats
             }
             // Rowing reverses the power arc. A turn checks the inside blade.
             // Feather each blade on recovery, while its inboard grip stays in hand.
+            bool rowing=Driver!=0 || Berthing;
             float phase=Stroke*Mathf.PI*2;
             float reach=Expanded ? 1.361f : .715f;
             for(int i=0;i<2;i++)
             {
                 int side=i*2-1;
                 var oar=sweep[i];
-                float force=Driver==0 ? 0 : Mathf.Clamp(Throttle-side*Rudder,-1,1);
+                float force=!rowing ? 0 : Mathf.Clamp(Throttle-side*Rudder,-1,1);
                 float effort=Mathf.Abs(force);
                 float yaw=Mathf.Cos(phase)*.142f/reach*force;
                 float dip=(Expanded ? .295f : .397f)+Mathf.Lerp(.009f*Mathf.Sin(Time.time*1.8f+i),
@@ -193,7 +194,7 @@ namespace BelowTheSurface.Boats
                 // Ship the oars along the outside of the rail when the seat
                 // is vacant. The hinged fork turns with the loom, leaving
                 // both the boarding plank and the passage between riders free.
-                if(Driver==0)
+                if(!rowing)
                 {
                     yaw=1.378f;
                     dip=.009f*Mathf.Sin(Time.time*1.35f+i)-.063f;
@@ -202,7 +203,7 @@ namespace BelowTheSurface.Boats
                 Vector3 aim=new(side*Mathf.Cos(yaw)*Mathf.Cos(dip),-Mathf.Sin(dip),Mathf.Sin(yaw)*Mathf.Cos(dip));
                 float roll=Mathf.SmoothStep(0,78,Mathf.Sin(phase)*2+.3f)*effort;
                 var pose=Quaternion.FromToRotation(Vector3.right*side,aim)*Quaternion.Euler(roll,side>0 ? 180 : 0,0);
-                oar.localRotation=!snap && Driver==0 && Time.deltaTime>0 ?
+                oar.localRotation=!snap && !rowing && Time.deltaTime>0 ?
                     Quaternion.RotateTowards(oar.localRotation,pose,Time.deltaTime*219) : pose;
                 if(effort>.1f)
                 {

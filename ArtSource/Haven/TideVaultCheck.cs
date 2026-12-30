@@ -42,6 +42,23 @@ public partial class HousingCheck
     }
     void CheckPelicanShell(Transform hull)
     {
+        // The water cutout follows the glass/interior, not propulsion, float or collision envelope.
+        Check(CoopSession.PelicanAirLocal(new Vector3(0,.646f,.123f)) &&
+            CoopSession.PelicanAirLocal(new Vector3(-.712f,.646f,-.971f)) &&
+            CoopSession.PelicanAirLocal(new Vector3(0,0,1.9f)) &&
+            !CoopSession.PelicanAirLocal(new Vector3(0,0,1.96f)) &&
+            !CoopSession.PelicanAirLocal(new Vector3(1.65f,0,0)) &&
+            !CoopSession.PelicanAirLocal(new Vector3(0,0,-3.8f)),
+            "Pelican air covers seats and bow, excludes ocean and exterior machinery");
+        Check(Shader.GetGlobalVector("_BTS_PelicanAir")==CoopSession.PelicanAirShape &&
+            Shader.GetGlobalVector("_BTS_PelicanTail")==CoopSession.PelicanAirTail &&
+            (Shader.GetGlobalMatrix("_BTS_ToPelican").MultiplyPoint3x4(hull.position)).magnitude<.001f,
+            "Pelican shader cutout follows current rendered pose");
+        foreach(var name in new[]{"BelowTheSurface/StylizedOcean","BelowTheSurface/Plankton","BelowTheSurface/Saltglass"})
+        {
+            var shader=Shader.Find(name);
+            Check(shader && !ShaderUtil.ShaderHasError(shader),"dry hull shader "+name);
+        }
         foreach(var part in hull.GetComponentsInChildren<MeshFilter>())
         {
             var mesh=part.sharedMesh;

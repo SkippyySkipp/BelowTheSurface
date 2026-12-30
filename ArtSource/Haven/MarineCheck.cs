@@ -31,8 +31,11 @@ public partial class HousingCheck
         var desk=ApproachDesk();
         for(int j=0;j<3;j++)yield return null;
         var travel=desk.Q<Button>("travel");
-        Check(p.CanRefit && travel.enabledSelf && travel.text=="Upgrade boat","inside desk offers refit");
-        Submit(travel);
+        Check(p.CanRefit && travel.style.display.value==DisplayStyle.None && travel.text!="Upgrade boat","desk does not offer a stray refit shortcut");
+        Submit(desk.Q<Button>("house-ships"));
+        var refit=desk.Q("entries").Query<Button>().ToList().First(x=>x.text=="Refit");
+        Check(refit.enabledSelf,"Shipwright offers refit");
+        Submit(refit);
         var shop=p.GetComponent<FishingHUD>();
         Check(shop.Open && Get(shop,"section").ToString()=="Hull","house opens real hull preview");
         long wallet=p.Balance;

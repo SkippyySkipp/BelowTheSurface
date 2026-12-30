@@ -2983,6 +2983,62 @@ MonoBehaviour:
   maximumFog: 0.105
   dayMinutes: 20
   startHour: 9
+  titleTime: 2
+  titleBloodMoon: 1
+  titleFog: 0.015
+  titleWeather: 0
+  titleStormStrength: 0.65
+  titleSunAzimuth: 146
+  titleMoonOffset: 0
+  titleMoonHeight: 4.5
+  titleLandscapeHills: 0
+  titleShotHoldSeconds: 12
+  titleShotFadeSeconds: 0.65
+  titleShots:
+  - name: 01 House Sunset
+    enabled: 0
+    marker: {fileID: 1987225101}
+    fov: 41
+    showHouse: 1
+    showBoat: 0
+  - name: 02 Original Boat
+    enabled: 0
+    marker: {fileID: 1987225103}
+    fov: 60
+    showHouse: 0
+    showBoat: 1
+  - name: 03 Porch Close-up
+    enabled: 0
+    marker: {fileID: 1987225105}
+    fov: 47
+    showHouse: 1
+    showBoat: 0
+  - name: 04 Underwater Cove
+    enabled: 0
+    marker: {fileID: 1987225107}
+    fov: 58
+    showHouse: 1
+    showBoat: 0
+  - name: 05 Ocean Horizon
+    enabled: 0
+    marker: {fileID: 1987225109}
+    fov: 55
+    showHouse: 0
+    showBoat: 0
+  - name: 06 High Harbor
+    enabled: 0
+    marker: {fileID: 1987225111}
+    fov: 48
+    showHouse: 1
+    showBoat: 0
+  - name: 07 Harbor Fleet
+    enabled: 1
+    marker: {fileID: 1987225113}
+    fov: 50
+    showHouse: 1
+    showBoat: 0
+    showFleet: 1
+    halfMoon: 0
 --- !u!4 &1168771948
 Transform:
   m_ObjectHideFlags: 0
@@ -2997,6 +3053,13 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 15424633}
+  - {fileID: 1987225101}
+  - {fileID: 1987225103}
+  - {fileID: 1987225105}
+  - {fileID: 1987225107}
+  - {fileID: 1987225109}
+  - {fileID: 1987225111}
+  - {fileID: 1987225113}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &1682142013
@@ -3370,6 +3433,223 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 107.45502, z: 0}
+--- !u!1 &1987225100
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1987225101}
+  m_Layer: 0
+  m_Name: Camera 1 - House Sunset
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1987225101
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1987225100}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.00820026, y: -0.3420071, z: -0.00298465, w: 0.9396568}
+  m_LocalPosition: {x: 18, y: 3, z: -33}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1168771948}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1987225102
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1987225103}
+  m_Layer: 0
+  m_Name: Camera 2 - Original Boat
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1987225103
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1987225102}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0.8062124, z: 0, w: 0.59162617}
+  m_LocalPosition: {x: -5.644, y: 1.854, z: 4.676}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1168771948}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1987225104
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1987225105}
+  m_Layer: 0
+  m_Name: Camera 3 - Porch Close-up
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1987225105
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1987225104}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.02076297, y: 0.21810342, z: -0.00464129, w: 0.9756937}
+  m_LocalPosition: {x: -11, y: 3.5, z: -15}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1168771948}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1987225106
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1987225107}
+  m_Layer: 0
+  m_Name: Camera 4 - Underwater Cove
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1987225107
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1987225106}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.04410057, y: 0.28947636, z: 0.01335258, w: 0.9560755}
+  m_LocalPosition: {x: -10, y: -3, z: -17}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1168771948}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1987225108
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1987225109}
+  m_Layer: 0
+  m_Name: Camera 5 - Ocean Horizon
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1987225109
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1987225108}
+  serializedVersion: 2
+  m_LocalRotation: {x: -0.0001727, y: -0.99963284, z: -0.00656716, w: 0.02628793}
+  m_LocalPosition: {x: -2, y: 3, z: -32}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1168771948}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1987225110
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1987225111}
+  m_Layer: 0
+  m_Name: Camera 6 - High Harbor
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1987225111
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1987225110}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.21556617, y: 0.29400572, z: -0.06824539, w: 0.9286735}
+  m_LocalPosition: {x: -24, y: 19, z: -25}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1168771948}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1987225112
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1987225113}
+  m_Layer: 0
+  m_Name: Camera 7 - Harbor Fleet
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1987225113
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1987225112}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0.10353855, y: -0.30718030, z: 0.03364171, w: 0.94540376}
+  m_LocalPosition: {x: 18, y: 12.32, z: -35}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1168771948}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

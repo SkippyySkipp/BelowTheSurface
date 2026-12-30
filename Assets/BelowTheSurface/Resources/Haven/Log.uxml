@@ -31,15 +31,24 @@
                     <ui:Label name="house-money" class="number"/>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement name="house-tabs" class="strip">
-                <ui:Button name="house-start" text="House upgrades" class="action active"/>
-                <ui:Button name="house-fish" text="Fish collection" class="action"/>
-                <ui:Button name="house-decor" text="Visits &amp; decor" class="action"/>
-                <ui:Button name="marine" text="Lab" class="action"/>
-                <ui:Button name="house-ships" text="Shipwright" class="action"/>
-                <ui:Button name="field-open" text="Field guide" class="action"/>
+            <ui:VisualElement name="navigation">
+                <ui:VisualElement name="house-tabs" class="strip">
+                    <ui:Button name="house-start" text="House" class="action active"/>
+                    <ui:Button name="house-fish" text="Fish" class="action"/>
+                    <ui:Button name="house-decor" text="Decor" class="action"/>
+                    <ui:Button name="marine" text="Lab" class="action"/>
+                    <ui:Button name="house-ships" text="Shipwright" class="action"/>
+                    <ui:Button name="field-open" text="Field guide" class="action"/>
+                    <ui:Button name="house-more" text="More ›" class="action nav-switch"/>
+                </ui:VisualElement>
+                <ui:VisualElement name="harbor-tabs" class="strip hidden">
+                    <ui:Button name="harbor-home" text="‹ House tabs" class="action nav-switch"/>
+                </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement name="harbor-tabs" class="strip"/>
+            <ui:VisualElement name="page-intro">
+                <ui:Label name="page-heading"/>
+                <ui:Label name="page-summary"/>
+            </ui:VisualElement>
             <ui:VisualElement class="body">
                 <ui:VisualElement name="desk-sheet">
                     <ui:Button name="desk-fish" class="desk-choice">
@@ -58,10 +67,37 @@
                     <ui:VisualElement name="entries"/>
                 </ui:VisualElement>
                 <ui:VisualElement name="preview">
-                    <ui:Image name="portrait"/>
+                    <ui:VisualElement class="house-feature">
+                        <ui:Image name="portrait"/>
+                        <ui:VisualElement class="house-caption">
+                            <ui:Label name="product"/>
+                            <ui:Label name="equipped"/>
+                        </ui:VisualElement>
+                    </ui:VisualElement>
                     <ui:VisualElement class="specs">
-                        <ui:Label name="equipped"/>
-                        <ui:Label name="product"/>
+                        <ui:Label name="upgrade-kicker" class="house-kicker" text="UPGRADE INCLUDES"/>
+                        <ui:VisualElement name="house-stats">
+                            <ui:VisualElement class="house-stat-row">
+                                <ui:VisualElement class="house-card-stat">
+                                    <ui:Label name="plan-tanks" class="house-value"/>
+                                    <ui:Label text="Tanks" class="house-key"/>
+                                </ui:VisualElement>
+                                <ui:VisualElement class="house-card-stat">
+                                    <ui:Label name="plan-spaces" class="house-value"/>
+                                    <ui:Label text="Fish spaces" class="house-key"/>
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                            <ui:VisualElement class="house-stat-row">
+                                <ui:VisualElement class="house-card-stat">
+                                    <ui:Label name="plan-length" class="house-value"/>
+                                    <ui:Label text="Max fish size" class="house-key"/>
+                                </ui:VisualElement>
+                                <ui:VisualElement class="house-card-stat">
+                                    <ui:Label name="plan-gain" class="house-value"/>
+                                    <ui:Label text="Extra spaces" class="house-key"/>
+                                </ui:VisualElement>
+                            </ui:VisualElement>
+                        </ui:VisualElement>
                         <ui:Label name="description"/>
                         <ui:VisualElement name="purchase-actions">
                             <ui:Button name="cancel-plan" text="Cancel" class="action"/>

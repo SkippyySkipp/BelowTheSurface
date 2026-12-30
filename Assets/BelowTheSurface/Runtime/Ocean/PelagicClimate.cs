@@ -22,6 +22,14 @@ namespace BelowTheSurface.Ocean
             float blend=Ease(phase*9);
             return current==s?blend:current==((s+1)&3)?1-blend:0;
         }
+        // A visual-only preset for the title scene, not a voyage weather override.
+        internal PelagicClimate(float fog,bool crimson)
+        {
+            winter=autumn=spring=snowCloud=remaining=0;
+            season=1;
+            mist=Clamp01(fog);
+            moon=crimson?1:0;
+        }
         internal PelagicClimate(int seed,float seconds,float days,float duration,byte overrides=0)
         {
             // Start within summer, after spring's fade. Vary the date by seed
@@ -80,7 +88,7 @@ namespace BelowTheSurface.Ocean
         internal float solarPeriod=1200, solarStart=9;
         internal byte ClimateOverrides;
         internal PelagicClimate Climate=>ClimateAt(SolarSeconds);
-        internal PelagicClimate ClimateAt(float seconds)=>HasFloor?new PelagicClimate(FloorSeed,seconds,
+        internal PelagicClimate ClimateAt(float seconds)=>gameObject.scene.name=="LoadingScreen"?TitleClimate:HasFloor?new PelagicClimate(FloorSeed,seconds,
             solarStart/24+seconds/Max(6,solarPeriod),seasonLength,ClimateOverrides):default;
         internal void CatchUpDeck()
         {

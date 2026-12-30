@@ -7,6 +7,25 @@ half3 _BTS_DiverLightColor;
 
 float4x4 _BTS_ToCabin, _BTS_ToOtherCabin;
 float4 _BTS_Air, _BTS_OtherAir;
+// Single active Pelican, rendered in its interpolated art frame. The dimensions
+// are published from PelicanView.cs, following the imported shell and bow glass.
+float4x4 _BTS_ToPelican;
+float4 _BTS_PelicanAir, _BTS_PelicanTail;
+bool InPelicanAir(float3 world)
+{
+    if(_BTS_PelicanAir.x<=0)return false;
+    float3 p=mul(_BTS_ToPelican,float4(world,1)).xyz;
+    float4 shape=_BTS_PelicanAir,tail=_BTS_PelicanTail;
+    if(p.z>=shape.y)
+    {
+        float3 bow=p-float3(0,0,shape.y);
+        return dot(bow,bow)<shape.z*shape.z;
+    }
+    if(p.z<tail.x)return false;
+    float radius=lerp(tail.z,shape.w,saturate((p.z-tail.x)/(tail.y-tail.x)));
+    radius=lerp(radius,shape.z,saturate((p.z-tail.w)/(shape.y-tail.w)));
+    return dot(p.xy,p.xy)<radius*radius;
+}
 
 bool DryVolume(float3 p,float4 layoutAir)
 {
@@ -21,6 +40,7 @@ bool InCabinAir(float3 world)
 
 bool ExcludePlankton(float3 world)
 {
+    if(InPelicanAir(world))return true;
     if (_BTS_Air.w==0) return false;
     if (DryVolume(mul(_BTS_ToCabin,float4(world,1)).xyz,_BTS_Air)) return true;
     return _BTS_OtherAir.w!=0 && DryVolume(mul(_BTS_ToOtherCabin,float4(world,1)).xyz,_BTS_OtherAir);

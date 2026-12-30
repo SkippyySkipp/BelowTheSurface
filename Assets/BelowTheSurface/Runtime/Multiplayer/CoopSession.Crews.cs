@@ -244,7 +244,7 @@ namespace BelowTheSurface.Multiplayer
             // Show the winch at the same buffered instant as the guest's hull.
             crew.playbackAnchor = Mathf.Lerp(from.anchorDown,to.anchorDown,t);
             if (crew.controller && crew.controller.enabled) return;
-            if(crew.boat.Driver>0 && crew.boat.Driver==to.driver && from.driver==to.driver)
+            if((crew.boat.Driver>0 && crew.boat.Driver==to.driver || to.driver==VesselState.Berthing) && from.driver==to.driver)
             {
                 // Use the same buffered time as the hull. Interpolate through
                 // stroke phase zero instead of rowing backwards at each wrap.

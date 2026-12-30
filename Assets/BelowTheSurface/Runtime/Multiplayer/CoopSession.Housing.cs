@@ -262,20 +262,21 @@ namespace BelowTheSurface.Multiplayer
             homesArt[b.id]=next;
             next.root.gameObject.SetActive(true);
         }
-        string UpgradeHouse(Berth b,Peer peer,int requested)
+        string UpgradeHouse(Berth b,Peer peer,int requested)=>ChangeResidence(b,peer,requested,false);
+        string ChangeResidence(Berth b,Peer peer,int requested,bool grant)
         {
             var p=peer.Diver.Profile;
             var book=p.Harbor;
             if(b.dock!=b.id || b.book!=book || !InsideHome(b,peer.Diver.Body.position))
                 return "Go inside your house to upgrade it.";
             if(book.Tier>=4)return "Grand Harbor Estate is the final upgrade.";
-            if(requested!=book.Tier+1)return "Review the next upgrade first.";
+            if(grant?requested<=book.Tier || requested>4:requested!=book.Tier+1)return grant?"Choose a higher valid house tier.":"Review the next upgrade first.";
             var plan=HousePlan.Get(requested);
             if(plan==null)return "Building plans unavailable. Your balance is unchanged.";
-            if(p.Balance<plan.price)return $"You need ${plan.price-p.Balance:N0} more.";
+            if(!grant && p.Balance<plan.price)return $"You need ${plan.price-p.Balance:N0} more.";
             var staged=StageResidence(b,plan);
             if(staged==null)return "House unavailable. Your balance is unchanged.";
-            if(!p.BuyHouse(plan))
+            if(!(grant?p.GrantDevHouse(plan):p.BuyHouse(plan)))
             {
                 Destroy(staged.root.gameObject);
                 return "Could not save the upgrade. Your old house is safe.";

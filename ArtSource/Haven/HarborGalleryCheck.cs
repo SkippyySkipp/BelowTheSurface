@@ -59,6 +59,7 @@ public partial class HousingCheck
         for(int j=0;j<6;j++)yield return null;
         BeginUI(panel);
         var sheet=panel.Q("house-shop");
+        var navigation=panel.Q("navigation");
         var tabs=panel.Q("house-tabs");
         var extras=panel.Q("harbor-tabs");
         var controls=panel.Q("collection-tools");
@@ -66,40 +67,68 @@ public partial class HousingCheck
         var next=panel.Q<Button>("next");
         Button Tool(string prefix)=>controls.Query<Button>().ToList().First(x=>x.text.StartsWith(prefix));
         Button RowButton(string text)=>entries.Query<Button>().ToList().First(x=>x.text==text);
-        Check(panel.Q<ScrollView>()==null && panel.Q("ledger")==null && extras.childCount==6 &&
-            extras.Children().OfType<Button>().Select(button=>button.text).SequenceEqual(
+        Check(panel.Q<ScrollView>()==null && panel.Q("ledger")==null && extras.childCount==7 &&
+            extras.Children().OfType<Button>().Take(6).Select(button=>button.text).SequenceEqual(
                 new[]{"Exploration","Bosses","Ocean events","Leaderboard","Titles","Crew"}),
-            "single sheet with six harbor tabs and no scroll view");
+            "single sheet with home and voyage tabs and no scroll view");
         for(int j=0;j<7;j++)yield return null;
-        var anchor=tabs.worldBound;
+        var anchor=navigation.worldBound;
         var foot=panel.Q<Button>("close").worldBound;
         void Inspect(string label)
         {
             Check(panel.Q("house-shop")==sheet && sheet.resolvedStyle.display==DisplayStyle.Flex &&
-                tabs.worldBound==anchor && panel.Q<Button>("close").worldBound==foot,label+" fixed header and footer");
-            var nav=tabs.Children().Concat(extras.Children()).Cast<Button>();
+                navigation.worldBound==anchor && panel.Q<Button>("close").worldBound==foot,label+" fixed header and footer");
+            bool home=tabs.resolvedStyle.display==DisplayStyle.Flex;
+            bool more=extras.resolvedStyle.display==DisplayStyle.Flex;
+            Check(home!=more,label+" only one navigation row");
+            var nav=(home?tabs:extras).Children().Cast<Button>().Where(x=>x.resolvedStyle.display==DisplayStyle.Flex);
             Check(nav.All(x=>panel.panel.Pick(x.worldBound.center)==x && !x.isElided),label+" working section buttons");
+            var intro=panel.Q("page-intro");
+            Check(intro.worldBound.yMin>=navigation.worldBound.yMax-1 &&
+                !string.IsNullOrWhiteSpace(panel.Q<Label>("page-heading").text) &&
+                !string.IsNullOrWhiteSpace(panel.Q<Label>("page-summary").text),label+" visible page context");
             var visible=controls.Children().Concat(entries.Children()).ToArray();
-            Check(visible.All(x=>x.worldBound.yMin>=extras.worldBound.yMax-1 && x.worldBound.yMax<=foot.yMin+1) &&
+            Check(visible.All(x=>x.worldBound.yMin>=intro.worldBound.yMax-1 && x.worldBound.yMax<=foot.yMin+1) &&
                 !entries.Query<Label>().ToList().Any(x=>x.isElided),label+" fits between navigation and controls");
             Check(controls.Query<Button>().ToList().Concat(entries.Query<Button>().ToList()).Where(x=>x.enabledInHierarchy)
                 .All(x=>panel.panel.Pick(x.worldBound.center)==x && !x.isElided),label+" actions reachable");
             EndUI("Menu"+label);
         }
         Inspect("Desk");
+        Check(tabs.resolvedStyle.display==DisplayStyle.Flex && extras.resolvedStyle.display==DisplayStyle.None,"desk starts compact");
+        Submit(panel.Q<Button>("house-more"));
+        for(int j=0;j<4;j++)yield return null;
+        Check((int)Get(session,"chapter")==-1 && extras.resolvedStyle.display==DisplayStyle.Flex,"More keeps current desk");
+        Inspect("More");
+        Submit(panel.Q<Button>("harbor-home"));
+        for(int j=0;j<4;j++)yield return null;
+        Check((int)Get(session,"chapter")==-1 && tabs.resolvedStyle.display==DisplayStyle.Flex,"Home tabs returns without changing page");
         Submit(panel.Q<Button>("marine"));
         foreach(string key in new[]{"Earnings","Research","Study","Predators","Habitat","Nursery","Surveys","Requests","Trophies"})
         {
             Submit(Tool(key));
             for(int j=0;j<5;j++)yield return null;
             Inspect("Marine"+key);
-            var refit=panel.Q<Button>("travel");
-            Check(refit.enabledInHierarchy && panel.panel.Pick(refit.worldBound.center)==refit &&
-                refit.text=="Upgrade boat" && !refit.worldBound.Overlaps(panel.Q<Button>("house-back").worldBound),key+" refit visible");
+            var travel=panel.Q<Button>("travel");
+            Check(travel.resolvedStyle.display==DisplayStyle.None && travel.text!="Upgrade boat" &&
+                panel.Q<Label>("page-heading").text.Contains(key),key+" no stray refit and correct page label");
         }
         Submit(panel.Q<Button>("house-back"));
         Submit(panel.Q<Button>("desk-plans"));
         for(int j=0;j<6;j++)yield return null;
+        var offered=HousePlan.Get(2,book.Owns(3));
+        int gain=offered.Capacity-book.capacity;
+        Check(panel.Q<Label>("plan-tanks").text==offered.tanks.Length.ToString() &&
+            panel.Q<Label>("plan-spaces").text==offered.Capacity.ToString() &&
+            panel.Q<Label>("plan-length").text==$"{HarborLog.Limit(offered,0):0.00} m" &&
+            panel.Q<Label>("plan-gain").text==(gain>0?$"+{gain}":"—"),"house stat grid reflects the actual plan");
+        Check(panel.Q("house-stats").worldBound.height>0 && panel.Q<Image>("portrait").worldBound.width>=430 &&
+            sheet.worldBound.width>=920,"full-size house panel and visible art");
+        var planHeading=panel.Q<Label>("page-heading");
+        var picture=panel.Q<Image>("portrait");
+        float midpoint=(panel.Q("page-intro").worldBound.center.y+picture.worldBound.yMin)*.5f;
+        Check(Mathf.Abs(planHeading.worldBound.center.y-midpoint)<10 && planHeading.worldBound.yMax<picture.worldBound.yMin,
+            "house plan context sits midway above its image");
         EndUI("DeskPlan");
         Submit(next);
         Check((int)Get(session,"houseTier")==3,"preview manor");
@@ -160,6 +189,8 @@ public partial class HousingCheck
         Submit(Tool("Shipwright"));
         Submit(Tool("Figurehead"));
         Check(entries.childCount==1,"figurehead listing");
+        Submit(panel.Q<Button>("house-more"));
+        for(int j=0;j<4;j++)yield return null;
         string[] labels={"Charts","Trials","Events","Cup","Titles"};
         for(int i=0;i<5;i++)
         {
@@ -176,6 +207,9 @@ public partial class HousingCheck
                 Inspect(labels[i]+(before+2));
             }
         }
+        Submit(panel.Q<Button>("harbor-home"));
+        for(int j=0;j<4;j++)yield return null;
+        Check(tabs.resolvedStyle.display==DisplayStyle.Flex && (int)Get(session,"chapter")==7,"Home tabs from activities retains page");
         Submit(panel.Q<Button>("house-back"));
         Check((int)Get(session,"chapter")==-1,"return to desk from activities");
         Submit(panel.Q<Button>("close"));
@@ -195,7 +229,11 @@ public partial class HousingCheck
         Check(book.Count(2)==10 && book.Count(1)==0,"fill only selected tank "+book.Count(2)+" "+book.Count(1)+" "+Get(session,"telegram"));
         Submit(panel.Q<Button>("close"));
         var refitDesk=ApproachDesk();
-        Submit(refitDesk.Q<Button>("travel"));
+        Check(refitDesk.Q<Button>("travel").style.display.value==DisplayStyle.None,"no desk refit shortcut");
+        Submit(refitDesk.Q<Button>("house-ships"));
+        var refit=RowButton("Refit");
+        Check(refit.enabledInHierarchy && p.CanRefit,"refit accessible in Shipwright");
+        Submit(refit);
         var hull=(VisualElement)Get(p.GetComponent<FishingHUD>(),"view");
         for(int j=0;j<6;j++)yield return null;
         BeginUI(hull);

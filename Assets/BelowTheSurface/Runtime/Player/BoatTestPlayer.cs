@@ -1,3 +1,4 @@
+using BelowTheSurface.Inventory;
 using BelowTheSurface.Ocean;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -697,7 +698,7 @@ namespace BelowTheSurface.Player
 
         // Local play and client prediction send the same vertical input to the motor.
         internal static float SwimAxis(Keyboard keyboard) =>
-            (keyboard.spaceKey.isPressed ? 1f : 0f) -
+            (DiveBindings.Held(keyboard,DiveBindings.Binding.Jump) ? 1f : 0f) -
             (keyboard.shiftKey.isPressed || keyboard.cKey.isPressed ? 1f : 0f);
 
         private void HandleMovement()
@@ -707,15 +708,14 @@ namespace BelowTheSurface.Player
             float vertical = 0f;
             if (!menuOpen && keyboard != null)
             {
-                input.x = (keyboard.dKey.isPressed ? 1f : 0f) - (keyboard.aKey.isPressed ? 1f : 0f);
-                input.y = (keyboard.wKey.isPressed ? 1f : 0f) - (keyboard.sKey.isPressed ? 1f : 0f);
+                input = DiveBindings.Movement(keyboard);
                 input = Pace(input, keyboard.shiftKey.isPressed);
                 vertical = SwimAxis(keyboard);
-                ReadJump(keyboard.spaceKey.wasPressedThisFrame, keyboard.spaceKey.isPressed);
+                ReadJump(DiveBindings.Pressed(keyboard,DiveBindings.Binding.Jump),DiveBindings.Held(keyboard,DiveBindings.Binding.Jump));
             }
             else
             {
-                jumpHeld = keyboard?.spaceKey.isPressed == true;
+                jumpHeld = DiveBindings.Held(keyboard,DiveBindings.Binding.Jump);
                 lastJumpPressedTime = float.NegativeInfinity;
             }
 

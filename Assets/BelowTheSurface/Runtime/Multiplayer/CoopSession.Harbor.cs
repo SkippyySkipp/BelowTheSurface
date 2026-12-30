@@ -927,7 +927,7 @@ namespace BelowTheSurface.Multiplayer
                 case 6 when !Race && safe && (uint)n<5:
                     h.paint=n;result="Livery applied.";break;
                 case 7 when (uint)n<HarborLog.titles.Length:
-                    if(h.Progress(n,b.known,b.catalog)<h.Need(n,b.catalog)){result="Title locked.";break;}
+                    if(h.Progress(n,b.known,b.catalog)<h.Need(n,b.catalog) && (Race || !h.AdminTitle(n))){result="Title locked.";break;}
                     h.title=n;result="Now wearing "+HarborLog.titles[n];break;
                 case 8 when !Race:
                     result=TagCatch(id,peer,n);break;

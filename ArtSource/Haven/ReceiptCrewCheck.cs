@@ -244,6 +244,7 @@ public partial class HousingCheck
             Check(Get(session,"capsule")==null && (int)Get(session,"pressureFrame")==16,
                 "duplicate seats, foreign hatch rider and unsafe depth cannot advance the frame");
             Set(sub,"depth",4f);Report(18);Call(session,"RenderPressure");
+            Check(Shader.GetGlobalVector("_BTS_PelicanAir")==Vector4.zero,"offscreen Pelican cannot leave a water cutout behind");
             Check(guest.Pressurized && guest.RaftSeat && !motor.Pressurized && Get(session,"pressureRoot")==null,
                 "a distant guest stays on the Pelican without streaming its shell");
             Set(session,"receivedPressure",Time.unscaledTime-5);

@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using BelowTheSurface.Multiplayer;
+using BelowTheSurface.Inventory;
 using Voyage = BelowTheSurface.Multiplayer.SteamDiveLobby.Voyage;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 namespace BelowTheSurface.Player
@@ -14,6 +16,8 @@ namespace BelowTheSurface.Player
         private Texture2D shade;
         private VisualElement home, saves, deleteSave;
         private VisualElement graphics;
+        private VisualElement titleFade;
+        private Ocean.UnderwaterEnvironment titleEnvironment;
         private Label steamStatus;
         private Button hostButton, joinButton, acknowledge;
         private SteamDiveLobby steam;
@@ -85,7 +89,20 @@ namespace BelowTheSurface.Player
 
         private void Bind(VisualElement root)
         {
+            // Draw only the background fade under the existing title UI.
+            if(gameObject.scene.name=="LoadingScreen")
+            {
+                titleEnvironment=Object.FindAnyObjectByType<Ocean.UnderwaterEnvironment>();
+                titleFade=new VisualElement {pickingMode=PickingMode.Ignore};
+                titleFade.style.position=Position.Absolute;
+                titleFade.style.left=titleFade.style.right=titleFade.style.top=titleFade.style.bottom=0;
+                titleFade.style.backgroundColor=Color.clear;
+                root.Insert(0,titleFade);
+            }
             home = root.Q("home");
+            var version = home.Q<Label>("release-version");
+            version.text = BuildDisplayVersion.Display;
+            version.RemoveFromClassList("hidden");
             graphics = root.Q("graphics");
 
             UnityEngine.Cursor.lockState = CursorLockMode.None;
@@ -351,101 +368,262 @@ namespace BelowTheSurface.Player
 
         const string FovPreference="BTS.FieldOfView";
         internal const int DefaultFov=85;
+        internal static int SnapFov(int raw) => raw >=82 && raw <=87 ? DefaultFov : Mathf.Clamp(raw,60,120);
         internal static int FieldOfView { get; private set; }=DefaultFov;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void ReadFov() => FieldOfView=Mathf.Clamp(PlayerPrefs.GetInt(FovPreference,DefaultFov),60,120);
+        static void ReadFov() => FieldOfView=SnapFov(PlayerPrefs.GetInt(FovPreference,DefaultFov));
+
+        internal static void SelectSettingsTab(VisualElement root,string section)
+        {
+            var settings=root.name=="graphics" ? root : root.Q("graphics");
+            foreach(string name in new[]{"display","audio","controls","tutorial"})
+            {
+                settings.Q(name+"-options")?.EnableInClassList("hidden",name!=section);
+                settings.Q<Button>(name+"-tab")?.EnableInClassList("selected",name==section);
+            }
+            settings.Q<ScrollView>("settings-scroll").scrollOffset=Vector2.zero;
+        }
 
         internal static void BindGraphics(VisualElement root)
         {
+            var settings=root.name=="graphics" ? root : root.Q("graphics");
             root.RegisterCallback<ClickEvent>(evt =>
             {
                 if (evt.target is Button) DiveAudio.Play("Click", .25f);
             }, TrickleDown.TrickleDown);
-            var displayTab = root.Q<Button>("display-tab");
-            var audioTab = root.Q<Button>("audio-tab");
-            var displayOptions=root.Q("display-options");
+            var scrolling=settings.Q<ScrollView>("settings-scroll");
+            // Scrollbars are intentionally hidden, not scrolling itself.
+            // Page Up/Down also work when a settings control has keyboard focus.
+            scrolling.RegisterCallback<KeyDownEvent>(evt=>
+            {
+                int direction=evt.keyCode==KeyCode.PageDown?1:evt.keyCode==KeyCode.PageUp?-1:0;
+                if(direction==0)return;
+                float viewHeight=scrolling.contentViewport.layout.height;
+                float maximum=Mathf.Max(0,scrolling.contentContainer.layout.height-viewHeight);
+                scrolling.scrollOffset=new Vector2(0,Mathf.Clamp(scrolling.scrollOffset.y+direction*viewHeight*.85f,0,maximum));
+                evt.StopPropagation();
+            });
+            var displayTab=settings.Q<Button>("display-tab");
+            var audioTab=settings.Q<Button>("audio-tab");
+            var controlsTab=settings.Q<Button>("controls-tab");
+            var displayOptions=settings.Q("display-options");
             var fov=new SliderInt(60,120) { name="field-of-view", value=FieldOfView };
-            void Number() => fov.label=$"Field of view  {fov.value}°";
+            bool pointerDragging=false;
+            void Number() => fov.label=$"Field of view  {FieldOfView}\u00b0";
+            void FinishDrag()
+            {
+                pointerDragging=false;
+                fov.SetValueWithoutNotify(FieldOfView);
+                PlayerPrefs.Save();
+            }
             Number();
             fov.RegisterValueChangedCallback(e =>
             {
-                FieldOfView=e.newValue;
+                FieldOfView=SnapFov(e.newValue);
+                // Keep the raw drag coordinate independent of the snapped value until release.
+                // Otherwise setting 85 on every event can trap keyboard and relative mouse steps.
+                if(!pointerDragging)fov.SetValueWithoutNotify(FieldOfView);
                 Number();
                 PlayerPrefs.SetInt(FovPreference,FieldOfView);
             });
+            fov.RegisterCallback<PointerDownEvent>(_=>pointerDragging=true,TrickleDown.TrickleDown);
+            fov.RegisterCallback<PointerUpEvent>(_=>fov.schedule.Execute(FinishDrag),TrickleDown.TrickleDown);
+            fov.RegisterCallback<PointerCaptureOutEvent>(_=>fov.schedule.Execute(FinishDrag));
+            fov.RegisterCallback<NavigationMoveEvent>(evt=>
+            {
+                int dir=evt.direction==NavigationMoveEvent.Direction.Left?-1:
+                    evt.direction==NavigationMoveEvent.Direction.Right?1:0;
+                if(dir==0)return;
+                fov.value=FieldOfView==DefaultFov ? (dir<0?81:88) : Mathf.Clamp(FieldOfView+dir,60,120);
+                evt.StopImmediatePropagation();
+                evt.PreventDefault();
+            },TrickleDown.TrickleDown);
             fov.RegisterCallback<DetachFromPanelEvent>(_=>PlayerPrefs.Save());
             displayOptions.Add(fov);
-            displayOptions.Add(new Button(()=>fov.value=DefaultFov) { text="Reset view  ·  85°" });
-            var master = root.Q<Slider>("master");
-            var effects = root.Q<Slider>("effects");
-            var voice = root.Q<Slider>("voice");
-            var chat = root.Q<Toggle>("chat");
-            var mic = root.Q<DropdownField>("mic");
-            var audioOptions=root.Q("audio-options");
+            var master=settings.Q<Slider>("master");
+            var effects=settings.Q<Slider>("effects");
+            var voice=settings.Q<Slider>("voice");
+            var chat=settings.Q<Toggle>("chat");
+            var mic=settings.Q<DropdownField>("mic");
+            var audioOptions=settings.Q("audio-options");
             var dialogue=new Slider("Story dialogue",0,1){name="dialogue",value=MeridianDialogue.Volume};
             var muteDialogue=new Toggle("Mute story dialogue"){name="mute-dialogue",value=MeridianDialogue.Muted};
             var subtitles=new Toggle("Story subtitles"){name="subtitles",value=MeridianDialogue.Subtitles};
             var instant=new Toggle("Instant captions"){name="instant",value=MeridianDialogue.Instant};
-            audioOptions.Insert(2,dialogue);
-            audioOptions.Insert(3,muteDialogue);
-            audioOptions.Insert(4,subtitles);
-            audioOptions.Insert(5,instant);
+            audioOptions.Insert(4,dialogue);
+            audioOptions.Insert(5,muteDialogue);
+            audioOptions.Insert(6,subtitles);
+            audioOptions.Insert(7,instant);
             muteDialogue.RegisterValueChangedCallback(e=>PlayerPrefs.SetInt(MeridianDialogue.MuteKey,e.newValue?1:0));
             dialogue.RegisterValueChangedCallback(e=>PlayerPrefs.SetFloat(MeridianDialogue.VolumeKey,e.newValue));
             subtitles.RegisterValueChangedCallback(e=>PlayerPrefs.SetInt(MeridianDialogue.TextKey,e.newValue?1:0));
             instant.RegisterValueChangedCallback(e=>PlayerPrefs.SetInt(MeridianDialogue.InstantKey,e.newValue?1:0));
-            master.value = AudioListener.volume;
-            effects.value = DiveAudio.Effects;
-            voice.value = DiveAudio.Voice;
-            chat.value = DiveAudio.Chat;
-            void SelectTab(bool audio)
+            master.value=AudioListener.volume;
+            effects.value=DiveAudio.Effects;
+            voice.value=DiveAudio.Voice;
+            chat.value=DiveAudio.Chat;
+            void RefreshDevices()
             {
-                displayTab.EnableInClassList("selected", !audio);
-                audioTab.EnableInClassList("selected", audio);
-                root.Q("audio-options").EnableInClassList("hidden", !audio);
-                root.Q("display-options").EnableInClassList("hidden", audio);
-                if (!audio) return;
-                var devices = new List<string> { "System default" };
+                var devices=new List<string>{"System default"};
                 devices.AddRange(Microphone.devices);
-                if (DiveAudio.InputDevice != "" && !devices.Contains(DiveAudio.InputDevice))
+                if(DiveAudio.InputDevice!="" && !devices.Contains(DiveAudio.InputDevice))
                     devices.Add(DiveAudio.InputDevice);
-                mic.choices = devices;
-                mic.SetValueWithoutNotify(DiveAudio.InputDevice == "" ? devices[0] : DiveAudio.InputDevice);
+                mic.choices=devices;
+                mic.SetValueWithoutNotify(DiveAudio.InputDevice==""?devices[0]:DiveAudio.InputDevice);
             }
-            displayTab.clicked += () => SelectTab(false);
-            audioTab.clicked += () => SelectTab(true);
-            SelectTab(false);
-            void SaveAudio()
-            {
-                DiveAudio.Save(master.value, effects.value, voice.value, chat.value, mic.index > 0 ? mic.value : "");
-            }
-            master.RegisterValueChangedCallback(_ => SaveAudio());
-            effects.RegisterValueChangedCallback(_ => SaveAudio());
-            voice.RegisterValueChangedCallback(_ => SaveAudio());
-            chat.RegisterValueChangedCallback(_ => SaveAudio());
-            mic.RegisterValueChangedCallback(_ => SaveAudio());
-            root.Q("graphics").RegisterCallback<DetachFromPanelEvent>(_ => PlayerPrefs.Save());
-            var output = root.Q<Button>("output");
+            void SaveAudio() => DiveAudio.Save(master.value,effects.value,voice.value,chat.value,mic.index>0?mic.value:"");
+            master.RegisterValueChangedCallback(_=>SaveAudio());
+            effects.RegisterValueChangedCallback(_=>SaveAudio());
+            voice.RegisterValueChangedCallback(_=>SaveAudio());
+            chat.RegisterValueChangedCallback(_=>SaveAudio());
+            mic.RegisterValueChangedCallback(_=>SaveAudio());
+            settings.RegisterCallback<DetachFromPanelEvent>(_=>PlayerPrefs.Save());
+            var output=settings.Q<Button>("output");
 #if UNITY_EDITOR_WIN || UNITY_STANDALONE_WIN
-            output.text = "Output  ·  Windows sound settings  ↗";
-            output.clicked += () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:sound") { UseShellExecute = true });
+            output.text="Output  \u00b7  Windows sound settings  >";
+            output.clicked+=()=>System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ms-settings:sound"){UseShellExecute=true});
 #else
             output.SetEnabled(false);
 #endif
-            var quality = root.Q<DropdownField>("quality");
-            var shadows = root.Q<Toggle>("shadows");
-            var display = DiveDisplay.Active;
-            quality.choices = new List<string> { "Low", "Medium", "High" };
-            quality.index = display.GraphicsQuality;
-            shadows.value = display.GraphicsShadows;
-            quality.RegisterValueChangedCallback(_ => display.SetGraphics(quality.index, shadows.value));
-            shadows.RegisterValueChangedCallback(_ => display.SetGraphics(quality.index, shadows.value));
+            var quality=settings.Q<DropdownField>("quality");
+            var shadows=settings.Q<Toggle>("shadows");
+            var display=DiveDisplay.Active;
+            quality.choices=new List<string>{"Low","Medium","High"};
+            quality.index=display?display.GraphicsQuality:2;
+            shadows.value=display?display.GraphicsShadows:true;
+            quality.SetEnabled(display!=null);
+            shadows.SetEnabled(display!=null);
+            quality.RegisterValueChangedCallback(_=>{if(display)display.SetGraphics(quality.index,shadows.value);});
+            shadows.RegisterValueChangedCallback(_=>{if(display)display.SetGraphics(quality.index,shadows.value);});
 
+            var displayMode=settings.Q<DropdownField>("display-mode");
+            var displayModeStatus=settings.Q<Label>("display-mode-status");
+            FullScreenMode[] modes={FullScreenMode.ExclusiveFullScreen,FullScreenMode.Windowed,FullScreenMode.FullScreenWindow};
+            displayMode.choices=new List<string>{"Fullscreen","Windowed","Borderless Windowed"};
+            void RefreshWindowMode()
+            {
+                var mode=display?display.WindowMode:Screen.fullScreenMode;
+                displayMode.SetValueWithoutNotify(DiveDisplay.WindowModeName(mode));
+                bool available=display && DiveDisplay.CanChangeWindowMode;
+                displayMode.SetEnabled(available && !display.MonitorMoving && !display.WindowModeChanging);
+                displayModeStatus.text=!available?"Available in the Windows desktop game."
+                    :display.MonitorMoving?"Wait for the monitor move to finish."
+                    :display.WindowModeChanging?"Changing display mode..."
+                    :display.WindowModeNotice??"";
+                displayModeStatus.EnableInClassList("hidden",string.IsNullOrEmpty(displayModeStatus.text));
+            }
+            displayMode.RegisterValueChangedCallback(_=>
+            {
+                int selected=displayMode.index;
+                if(display && selected>=0 && selected<modes.Length)display.SetWindowMode(modes[selected]);
+                RefreshWindowMode();
+            });
+
+            var monitor=settings.Q<DropdownField>("monitor");
+            var monitorStatus=settings.Q<Label>("monitor-status");
+            List<DisplayInfo> displays=null;
+            void RefreshMonitors(string notice=null)
+            {
+                displays=DiveDisplay.Monitors();
+                var choices=new List<string>{"Keep current display"};
+                for(int i=0;i<displays.Count;i++)
+                {
+                    var d=displays[i];
+                    choices.Add($"Monitor {i+1}  \u00b7  {d.name}  ({d.width} x {d.height})");
+                }
+                monitor.choices=choices;
+                int current=DiveDisplay.CurrentMonitor(displays);
+                monitor.SetValueWithoutNotify(choices[current+1]);
+                monitor.SetEnabled(display && !display.MonitorMoving && !display.WindowModeChanging && displays.Count>1);
+                monitorStatus.text=notice??(!DiveDisplay.CanMoveMonitor
+                    ?"Available in the Windows desktop game."
+                    :displays.Count==0?"No connected display information available."
+                    :displays.Count==1?"Only one display detected."
+                    :display && display.MonitorMoving?"Moving game window...":"Moves the existing game window.");
+                RefreshWindowMode();
+            }
+            // Both visible controls stay in sync with the global F11 shortcut
+            // and the native window's own mode changes.
+            void WindowModeChanged()
+            {
+                if(settings.panel!=null)RefreshMonitors();
+            }
+            if(display)
+            {
+                display.WindowModeChanged+=WindowModeChanged;
+                settings.RegisterCallback<DetachFromPanelEvent>(_=>
+                {
+                    if(display)display.WindowModeChanged-=WindowModeChanged;
+                });
+            }
+            // A saved monitor may have been restored after the title menu was
+            // bound. Re-read the layout when Settings actually becomes visible.
+            settings.RegisterCallback<GeometryChangedEvent>(_=>
+            {
+                if(!settings.ClassListContains("hidden") && (!display || !display.MonitorMoving))RefreshMonitors();
+            });
+            monitor.RegisterValueChangedCallback(_=>
+            {
+                int selected=monitor.index-1;
+                if(!display || selected<0 || selected>=displays.Count){RefreshMonitors();return;}
+                var target=displays[selected];
+                monitor.SetEnabled(false);
+                monitorStatus.text="Moving game window...";
+                if(!display.ChooseMonitor(target,success=>
+                {
+                    if(settings.panel!=null)RefreshMonitors(success?"Monitor changed.":"Could not move the game window.");
+                }))RefreshMonitors("Monitor is unavailable. Choose a connected display.");
+                else RefreshWindowMode();
+            });
+
+            var shortcuts=new[] {
+                (settings.Q<DropdownField>("forward-key"),DiveBindings.Binding.Forward),
+                (settings.Q<DropdownField>("left-key"),DiveBindings.Binding.Left),
+                (settings.Q<DropdownField>("back-key"),DiveBindings.Binding.Back),
+                (settings.Q<DropdownField>("right-key"),DiveBindings.Binding.Right),
+                (settings.Q<DropdownField>("jump-key"),DiveBindings.Binding.Jump),
+                (settings.Q<DropdownField>("inventory-key"),DiveBindings.Binding.Inventory),
+                (settings.Q<DropdownField>("use-key"),DiveBindings.Binding.UseItem)
+            };
+            var holdBoard=settings.Q<Toggle>("hold-board");
+            var controlStatus=settings.Q<Label>("controls-status");
+            void RefreshBindings(string notice=null)
+            {
+                foreach(var (field,binding) in shortcuts)
+                {
+                    field.choices=DiveBindings.Choices(binding);
+                    field.SetValueWithoutNotify(DiveBindings.Current(binding).ToString());
+                }
+                holdBoard.SetValueWithoutNotify(DiveBindings.HoldToBoard);
+                controlStatus.text=notice??"Choose a free key. Special vehicles and context controls keep their own keys.";
+            }
+            void BindShortcut(DropdownField field,DiveBindings.Binding binding)
+            {
+                field.RegisterValueChangedCallback(evt=>
+                {
+                    bool changed=System.Enum.TryParse<Key>(evt.newValue,out var key) && DiveBindings.TrySet(binding,key);
+                    RefreshBindings(changed?"Shortcut saved.":"That key is already assigned or reserved.");
+                });
+            }
+            foreach(var (field,binding) in shortcuts)BindShortcut(field,binding);
+            holdBoard.RegisterValueChangedCallback(evt=>DiveBindings.SetHoldToBoard(evt.newValue));
+            settings.Q<Button>("reset-bindings").clicked+=()=>
+            {
+                DiveBindings.Reset();
+                RefreshBindings("Default shortcuts restored.");
+            };
+            displayTab.clicked+=()=>{SelectSettingsTab(settings,"display");RefreshMonitors();};
+            audioTab.clicked+=()=>{SelectSettingsTab(settings,"audio");RefreshDevices();};
+            controlsTab.clicked+=()=>{SelectSettingsTab(settings,"controls");RefreshBindings();};
+            SelectSettingsTab(settings,"display");
+            RefreshMonitors();
+            RefreshBindings();
         }
 
         private void Update()
         {
+            if(titleFade!=null && titleEnvironment)titleFade.style.backgroundColor=new Color(0,0,0,titleEnvironment.TitleFade);
             if (!steam || steamStatus == null) return;
             if(UnityEngine.InputSystem.Keyboard.current?.escapeKey.wasPressedThisFrame==true)
                 goBack?.Invoke();
@@ -483,6 +661,8 @@ namespace BelowTheSurface.Player
             deleteSave.EnableInClassList("hidden", page != deleteSave);
             home.EnableInClassList("hidden", page != home);
             graphics.EnableInClassList("hidden", page != graphics);
+            home.parent.style.display = page==graphics?DisplayStyle.None:DisplayStyle.Flex;
+            graphics.parent.Q("shade").style.width=page==graphics?new StyleLength(Length.Percent(100)):new StyleLength(StyleKeyword.Null);
             page.Q<Button>()?.Focus();
         }
 

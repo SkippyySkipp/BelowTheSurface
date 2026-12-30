@@ -17,13 +17,14 @@ Shader "BelowTheSurface/Plankton"
             float _BTS_ViewerDepth;
             float4 _DiveSun, _BTS_Spores;
             struct Input { float3 pos:POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; };
-            struct Output { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; float depth:TEXCOORD1; };
+            struct Output { float4 pos:SV_POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; float depth:TEXCOORD1; float3 world:TEXCOORD2; };
             Output Vert(Input i)
             {
                 Output o;
                 float3 world = TransformObjectToWorld(i.pos);
                 o.pos = TransformWorldToHClip(world);
                 o.depth = -TransformWorldToView(world).z;
+                o.world=world;
                 o.uv = i.uv*2-1;
                 o.tint = i.tint;
                 float3 offset = world-GetCameraPositionWS();
@@ -43,6 +44,7 @@ Shader "BelowTheSurface/Plankton"
             }
             half4 Frag(Output i):SV_Target
             {
+                if (ExcludePlankton(i.world))discard;
                 half r = dot(i.uv,i.uv);
                 half halo = saturate(1-r);
                 half glow = .23h*halo*halo+.77h*(1-smoothstep(.02h,.29h,r));

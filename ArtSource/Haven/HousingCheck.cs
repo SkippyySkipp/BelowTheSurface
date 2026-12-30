@@ -329,7 +329,8 @@ public partial class HousingCheck:MonoBehaviour
             Call(session,"UpdateWinch");
             Call(session,"PilotCommand",1,peer,new CoopInput{slot=4});
             var crew=Get(session,"primary");
-            for(int i=0;i<360 && (float)Get(crew,"approachDuration")>0;i++)
+            int dockFrames=Mathf.CeilToInt((float)Get(crew,"approachDuration")*60)+3;
+            for(int i=0;i<dockFrames && (float)Get(crew,"approachDuration")>0;i++)
                 Call(session,"DockingStep",crew,1f/60);
             Check(b.dock==1,"return with collection");
             Move(new Vector3(0,.19f,-4.38f));
@@ -745,7 +746,8 @@ public partial class HousingCheck:MonoBehaviour
     {
         var root=doc.rootVisualElement;
         var shop=root.Q("house-shop");
-        foreach(var key in new[]{"prev","next","purchase","cancel-plan","page","portrait","product","description","note","close","house-back","travel"})
+        Check(shop.Q<Button>("travel").style.display.value==DisplayStyle.None,"no stray travel or refit on desk plan");
+        foreach(var key in new[]{"prev","next","purchase","cancel-plan","page","portrait","product","description","note","close","house-back","page-heading","page-summary"})
         {
             var element=shop.Q(key);
             var rect=element.worldBound;

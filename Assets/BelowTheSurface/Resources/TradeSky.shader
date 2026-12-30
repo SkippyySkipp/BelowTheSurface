@@ -1,6 +1,10 @@
 Shader "BelowTheSurface/TradeSky"
 {
-    Properties { _Banks ("Cumulus relief", 2D) = "black" {} }
+    Properties {
+        _Banks ("Cumulus relief", 2D) = "black" {}
+        [HideInInspector] _TitleMoonClearance ("Title moon clearance", Float) = 0
+        [HideInInspector] _TitleMoonHalf ("Title half moon", Float) = 0
+    }
     SubShader
     {
         Tags { "Queue"="Background" "RenderType"="Background" "PreviewType"="Skybox" }
@@ -15,6 +19,8 @@ Shader "BelowTheSurface/TradeSky"
             TEXTURE2D(_Banks); SAMPLER(sampler_Banks);
             float4 _SkyClock; // seconds, daylight, twilight, storm
             float3 _ToSun;
+            float _TitleMoonClearance;
+            float _TitleMoonHalf;
             float4 _PelagicWeather;
             float _BTS_SnowCloud;
             float3 _Horizon, _Zenith;
@@ -61,8 +67,9 @@ Shader "BelowTheSurface/TradeSky"
                     float disk=smoothstep(.99838,.99853,m);
                     float rim=pow(saturate(length(face)),5);
                     float3 lava=lerp(float3(.34,.012,.004),float3(1.54,.18,.045),smoothstep(.33,.72,maria));
-                    sky+=blood*(float3(1.14,.042,.011)*(.33*pow(m,51)+.64*pow(m,485))*(1-disk)
-                          +disk*(lava+rim*float3(.99,.16,.042)));
+                    float phase=lerp(1,smoothstep(-.035,.035,face.x),_TitleMoonHalf);
+                    sky+=blood*(float3(1.14,.042,.011)*(.33*pow(m,51)+.64*pow(m,485))*(1-disk)*lerp(1,.45,_TitleMoonHalf)
+                          +disk*phase*(lava+rim*float3(.99,.16,.042)));
                 }
                 float2 plane = d.xz / (.24+h);
                 float2 star = d.xz/(1+h)*176;
@@ -122,6 +129,10 @@ Shader "BelowTheSurface/TradeSky"
                 half4 farBank = SAMPLE_TEXTURE2D_GRAD(_Banks,sampler_Banks,
                     uv*float2(-2,2.8)+float2(.31+drift*2.51,.105),dx*2.6,dy*2.6);
                 half4 bank = SAMPLE_TEXTURE2D_GRAD(_Banks,sampler_Banks,uv,dx,dy);
+                // Only the title's material instance clears a small gap around its authored moon.
+                float clearance=1-_TitleMoonClearance*.96*smoothstep(.986,.99838,m)*blood;
+                farBank.a*=clearance;
+                bank.a*=clearance;
                 float3 shade = lerp(float3(.014,.026,.08),float3(.28,.51,.81),day);
                 float3 crest = lerp(float3(.11,.21,.37),float3(1.045,1.02,.92),day);
                 shade = lerp(shade,float3(.23,.135,.30),dusk);

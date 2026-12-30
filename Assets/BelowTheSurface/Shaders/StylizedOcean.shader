@@ -342,6 +342,9 @@ Shader "BelowTheSurface/StylizedOcean"
 
             half4 Frag(Varyings input) : SV_Target
             {
+                // Transparent bow glass cannot write depth for the dry cabin. Cut the
+                // displaced wave at the actual Pelican interior for every viewpoint.
+                if(InPelicanAir(input.positionWS))discard;
                 float4 hull = mul(_CockpitWorldToLocal, float4(input.positionWS, 1));
                 ClipDeck(hull, _FleetHull);
                 if (_TwoVessels > .5)
