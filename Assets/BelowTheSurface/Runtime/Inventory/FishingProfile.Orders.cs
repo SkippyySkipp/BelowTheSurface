@@ -93,7 +93,7 @@ namespace BelowTheSurface.Inventory
         internal int RunCash => PairBonus
             + (FieldOrder ? 10 : 0) + RunBand * (20 + 5 * RunBand);
         internal int RunMarks => 2 + RunBand;
-        float checkShelfAt, heldSeconds;
+        float checkShelfAt, heldSeconds, depthMissSeconds;
         Vector3 fieldOrigin;
         bool haveOrigin, mustSurface, remoteStep;
 
@@ -119,7 +119,7 @@ namespace BelowTheSurface.Inventory
         void ResetFieldWork()
         {
             haveOrigin = mustSurface = false;
-            heldSeconds = checkShelfAt = 0;
+            heldSeconds = checkShelfAt = depthMissSeconds = 0;
             RunBand = 0;
         }
 
@@ -133,7 +133,7 @@ namespace BelowTheSurface.Inventory
             if (RunBand == band) return;
             RunBand = band;
             haveOrigin = mustSurface = false;
-            heldSeconds = 0;
+            heldSeconds = depthMissSeconds = 0;
             UpdateReefPack();
         }
 
@@ -152,8 +152,12 @@ namespace BelowTheSurface.Inventory
             if(RunReady || RunCount==0 || Time.unscaledTime>=nextOrderSave)FlushOrder();
         }
 
-        bool HoldingDepth(float depth)=>depth>=TargetDepth && (Contract==3 ? depth<=TargetDepth+2 :
-            motor.MovementAmount<.08f && motor.Velocity.sqrMagnitude<.32f);
+        // The instruments show rounded pressure depth, not head depth, which
+        // differs by the breathing-point offset and wave height.
+        internal static bool DisplayedDepthInRange(float depth,int target) =>
+            float.IsFinite(depth) && Mathf.RoundToInt(depth)>=target && Mathf.RoundToInt(depth)<=target+2;
+        bool HoldingDepth(float depth)=>Contract==3 ? DisplayedDepthInRange(PressureDepth,TargetDepth) :
+            depth>=TargetDepth && motor.MovementAmount<.08f && motor.Velocity.sqrMagnitude<.32f;
 
         // Called only by the successful harvest / survey paths, never by a prompt.
         void FieldFind(int order, float depth)
@@ -191,7 +195,17 @@ namespace BelowTheSurface.Inventory
                 case 3:
                 case 7:
                     bool valid = diving && HoldingDepth(depth);
-                    heldSeconds = valid ? heldSeconds + Mathf.Min(.25f,seconds) : 0;
+                    float elapsed = Mathf.Min(.25f,seconds);
+                    if(valid)
+                    {
+                        depthMissSeconds = 0;
+                        heldSeconds += elapsed;
+                    }
+                    // A short excursion just outside the displayed band pauses
+                    // rather than erases a hold. No credit accrues outside it.
+                    else if(Contract==3 && diving && PressureDepth>=TargetDepth-1 && PressureDepth<=TargetDepth+3 &&
+                        (depthMissSeconds+=elapsed)<=.35f) { }
+                    else heldSeconds = depthMissSeconds = 0;
                     FieldProgress(Mathf.FloorToInt(heldSeconds));
                     break;
                 case 5:

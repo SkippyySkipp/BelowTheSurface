@@ -245,14 +245,15 @@ namespace BelowTheSurface.Inventory
         }
 
         // One authoritative clock for solo and host-simulated divers, independent
-        // of input, snapshots or menu state. Dry pressure chambers are not the surface.
+        // of input, snapshots or menu state. The dry diving bell also provides recovery.
         internal void SurfaceRecovery(float seconds)
         {
             if (!(seconds > 0) || !float.IsFinite(seconds) || !health || !health.isActiveAndEnabled ||
                 health.IsDead || health.CurrentHealth >= health.MaximumHealth || OnlineCargo != null ||
                 !motor || !vitals || motor.IsSwimming || motor.Climbing || motor.Carried || !motor.IsGrounded ||
-                vitals.HeadUnderwater || vitals.DepthMeters > .05f || InCabin || InPelican ||
-                (!AtHarbor && !motor.OnDeck)) return;
+                vitals.HeadUnderwater || InPelican) return;
+            bool dryCabin = InCabin && Boats.DivingBell.Dry(transform.position + .8f * Vector3.up);
+            if (!dryCabin && (vitals.DepthMeters > .05f || (!AtHarbor && !motor.OnDeck))) return;
             health.RestoreHealth(5f * seconds);
         }
 
@@ -522,7 +523,9 @@ namespace BelowTheSurface.Inventory
         }
         public int TankLevel => data.tankLevel;
         public bool HasVacuum => data.vacuum;
-        internal bool VacuumInHand => inventory.EquippedWeapon==0 && VacuumTaken && HasVacuum && Boat && sellingStation;
+        // Stow the handheld model while inside the dry bell without disconnecting
+        // either hose or changing ownership. It is available again on the next swim.
+        internal bool VacuumInHand => inventory.EquippedWeapon==0 && VacuumTaken && HasVacuum && Boat && sellingStation && !InCabin;
         public bool UsingVacuum => motor.IsSwimming && VacuumInHand && !inventory.NetEquipped &&
             (transform.position - Outlet).sqrMagnitude <= Range * Range;
         internal int VacuumPrice => vacuumPrice;

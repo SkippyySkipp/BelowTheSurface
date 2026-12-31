@@ -117,7 +117,7 @@
 .outfitter .line .action:enabled { color: #9af4e7; }
 .outfitter .line .action:hover { color: var(--paper); }
 
-.stations #drives { position: absolute; right: 2px; top: 10px; width: 180px; }
+#reef-tokens { color: var(--quiet); font-size: 16px; -unity-font-style: bold; }
 #rank-lesson {
     position: absolute;
     top: 0; bottom: 0; left: 0; right: 0;

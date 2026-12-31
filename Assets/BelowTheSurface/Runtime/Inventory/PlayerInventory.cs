@@ -159,15 +159,11 @@ namespace BelowTheSurface.Inventory
         internal void CycleHotbar(int step)
         {
             if(step!=1 && step!=-1)return;
-            int count=Mathf.Min(QuickSlots,slots.Count);
+            int count=Mathf.Min(QuickSlots,SlotCapacity);
+            if(count<=0)return;
             int start=SelectedIndex>=0 && SelectedIndex<count ? SelectedIndex : step>0 ? -1 : 0;
-            for(int i=1;i<=count;i++)
-            {
-                int next=(start+step*i+count)%count;
-                if(slots[next].IsEmpty)continue;
-                if(next!=SelectedIndex)ToggleSlot(next);
-                return;
-            }
+            int next=(start+step+count)%count;
+            if(next!=SelectedIndex)ToggleSlot(next);
         }
 
         internal ItemDefinition KitDefinition(int tier)
@@ -210,6 +206,24 @@ namespace BelowTheSurface.Inventory
                     while (empty < originalCount && (!slots[empty].IsEmpty || empty == selected)) empty++;
                     if (empty < originalCount) slots[empty++] = single;
                     else slots.Add(single);
+                }
+            }
+            // Legacy saves stored bait in separate stacks of three. Keep the selected
+            // matching stack (otherwise the earliest slot), and preserve every portion.
+            var baitSlots=new Dictionary<string,int>();
+            if(selected>=0 && selected<slots.Count && !slots[selected].IsEmpty && slots[selected].Item.IsFood)
+                baitSlots[slots[selected].Item.ItemId]=selected;
+            for(int i=0;i<slots.Count;i++)
+            {
+                var stack=slots[i];
+                if(stack.IsEmpty || !stack.Item.IsFood)continue;
+                if(!baitSlots.TryGetValue(stack.Item.ItemId,out int target))
+                    baitSlots[stack.Item.ItemId]=i;
+                else if(target!=i)
+                {
+                    var kept=slots[target];
+                    slots[target]=new InventorySlot(kept.Item,kept.Quantity+stack.Quantity,Array.Empty<FishCatch>());
+                    slots[i]=new InventorySlot(null,0,Array.Empty<FishCatch>());
                 }
             }
             SelectedIndex = selected >= 0 && selected < SlotCapacity ? selected : -1;

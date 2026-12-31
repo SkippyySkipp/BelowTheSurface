@@ -47,6 +47,14 @@ namespace BelowTheSurface.Ocean
             sense=(id&1)==0?1:-1;
         }
 
+        internal static float KrakenCeiling(Vector3 point)
+        {
+            var sea=OceanRenderer.Active;
+            float water=sea.Settings.waterLevel;
+            if(WaterHeightSampler.TrySample(point,out var wave))water=Min(water,wave.height);
+            return water-Shapes[(int)Legend.Kraken].above-.5f;
+        }
+
         internal GuardianPose Spawn()
         {
             Vector3 radial=LegendGrounds.Radial(orbit);
@@ -54,6 +62,7 @@ namespace BelowTheSurface.Ocean
             p=DeepWater.FreeWater(p,3.2f);
             Sound(p);
             p.y=Clamp(p.y,bottom+.6f,ceiling);
+            if(home.hunt.kind==Legend.Kraken)p.y=Min(p.y,KrakenCeiling(p));
             var dir=LegendGrounds.Radial(orbit+sense*(swims?PI*.54f:PI*.79f));
             return new GuardianPose{index=(byte)home.hunt.kind,position=p,forward=dir};
         }
@@ -130,6 +139,8 @@ namespace BelowTheSurface.Ocean
             // Use a shallower approach during a chase, while keeping the body pivot
             // submerged. Ease back down after breaking contact, even near the surface.
             float top=chasing ? Max(ceiling,OceanRenderer.Active.Settings.waterLevel-Max(4,shape.above*.62f)) : ceiling;
+            bool kraken=home.hunt.kind==Legend.Kraken;
+            if(kraken)top=Min(top,KrakenCeiling(g.position));
             var goal=target??patrol;
             goal.y=Clamp(goal.y,bottom+.73f,top);
             var desired=goal-g.position;
@@ -217,7 +228,22 @@ namespace BelowTheSurface.Ocean
             Vector3 guide=g.forward;
             to=Boats.DivingBell.Swim(g.position,to,3.2f,velocity.magnitude*dt,ref guide);
             to=DeepWater.FreeWater(to,3.2f);
-            to.y=Clamp(to.y,bottom,Max(top,g.position.y));
+            if(kraken)
+            {
+                // Do not let a shallow bed or obstacle push the guardian out of the sea.
+                // Stay in the previous open-water column instead of following onto the bank.
+                Sound(to);
+                float cap=KrakenCeiling(to);
+                if(bottom>cap || Seafloor.Height(to)+shape.below>cap)
+                {
+                    to=g.position;
+                    Sound(to);
+                    cap=KrakenCeiling(to);
+                    velocity=Vector3.zero;
+                }
+                to.y=Min(Clamp(to.y,bottom,Max(top,g.position.y)),cap);
+            }
+            else to.y=Clamp(to.y,bottom,Max(top,g.position.y));
             g.position=to;
         }
     }

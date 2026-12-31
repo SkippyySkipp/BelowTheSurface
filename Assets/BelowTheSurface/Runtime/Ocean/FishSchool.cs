@@ -111,7 +111,7 @@ namespace BelowTheSurface.Ocean
             public float angle, orbit, speed, depth, length, rolledLength, returnAt;
             public bool visible, prize, falseBait;
             public bool kelp, assigned, escort;
-            public float retryAt;
+            public float retryAt, entryAt;
             public float summonedUntil;
             public Vector3 summonPoint;
         }
@@ -686,8 +686,11 @@ namespace BelowTheSurface.Ocean
                     f.assigned = false;
                     Resize(f);
                 }
+                // Never recycle a swimmer while any crew member can still see it.
+                bool active = f.body.gameObject.activeSelf;
+                bool watched = active && InObserverView(f.body.position,f.length);
                 // Recycle only distant bands to populate arbitrarily deep water with a bounded pool.
-                if (f.zoneEnd - f.zone.startsAt > 34)
+                if (!watched && f.zoneEnd - f.zone.startsAt > 34)
                 {
                     float start = Mathf.Clamp(depth - 16, f.zone.startsAt + .6f, f.zoneEnd - 32.6f);
                     if (f.depth < start || f.depth >= start + 32)
@@ -698,7 +701,7 @@ namespace BelowTheSurface.Ocean
                         f.returning = false;
                     }
                 }
-                if (Mathf.Abs(depth - f.depth) > band)
+                if (Mathf.Abs(depth - f.depth) > band && !watched)
                 {
                     if (f.body.gameObject.activeSelf)
                     {
@@ -714,7 +717,7 @@ namespace BelowTheSurface.Ocean
                     // Search only on relocation. In shallow or bare water retry occasionally.
                     if (time >= f.retryAt)
                     {
-                        if (drift.sqrMagnitude > radius * radius) f.reroll = true;
+                        if (!active && drift.sqrMagnitude > radius * radius) f.reroll = true;
                         Vector2 origin = new(eye.x, eye.z);
                         Vector2 anchor;
                         float canopy = f.zone == zones[0] ? Mathf.Max(f.depth, 6.5f) : f.depth;
@@ -729,7 +732,10 @@ namespace BelowTheSurface.Ocean
                             anchor = Clearing(origin, f.angle);
                             f.assigned = !f.kelp;
                         }
-                        f.centre = new Vector3(anchor.x, 0, anchor.y);
+                        var center = new Vector3(anchor.x, 0, anchor.y);
+                        // A moving observer changes the orbit, not the fish's current position.
+                        if (active && (center-f.centre).sqrMagnitude>.01f) f.returning=true;
+                        f.centre = center;
                         f.retryAt = time + 2;
                     }
                 }
@@ -801,12 +807,81 @@ namespace BelowTheSurface.Ocean
                     if (floor>ceiling) { position-=f.dart; f.dart=Vector3.zero; }
                     else position.y=Mathf.Clamp(position.y,floor,ceiling);
                 }
+                if (!active)
+                {
+                    // Stagger recycled slots and enter from outside every observer's view.
+                    // The host retains the same catchable fish index and sends its real pose.
+                    if (f.entryAt<=0) f.entryAt=time+.1f+.85f*Mathf.Repeat(f.shoalSlot*.618034f,1);
+                    if (time<f.entryAt) continue;
+                    if (!TrySchoolEntry(f,eye,position,sea,out var entry))
+                    {
+                        f.entryAt=time+.35f;
+                        continue;
+                    }
+                    f.entryAt=0;
+                    f.returning=(entry-position).sqrMagnitude>.01f;
+                    f.feedingUntil=0;
+                    f.reefMeal=0;
+                    if (f.returning) tangent=(position-entry).normalized;
+                    position=entry;
+                }
+                else if (f.returning && !feeding && pull==0)
+                {
+                    // Keep the final approach/current offsets from jumping a returning fish.
+                    position=Vector3.MoveTowards(f.body.position,position,
+                        Mathf.Max(feedingSpeed,Mathf.Abs(f.speed)*1.5f)*Time.deltaTime);
+                }
                 SwimTo(f,position,tangent+Vector3.up*(.15f*Mathf.Cos(time*.8f+a*3)),f.returning ? feedingSpeed : 2);
                 if(netTrials && Wild(f) && Temper(f.shoalSlot)>0)
                     f.body.rotation*=Quaternion.Euler(0,0,(f.speed<0?-1:1)*Mathf.Sin(f.angle*3+.27f)*10.1f);
                 if (animate && f.tail) f.tail.localRotation = Quaternion.Euler(0, 26 * Mathf.Sin(time * 9 + a), 0);
                 if (!f.body.gameObject.activeSelf) f.body.gameObject.SetActive(true);
             }
+        }
+
+        // Wide cone deliberately includes peripheral vision and large silhouettes.
+        // Heading comes from the actual diver view, including remote observers.
+        internal static bool ObserverCanSee(Vector3 eye,Vector3 forward,Vector3 point,float length)
+        {
+            var delta=point-eye;
+            float distance=delta.magnitude;
+            return distance<=Mathf.Max(1.5f,length) ||
+                distance<30+length && Vector3.Dot(forward,delta/distance)>-.12f-length/Mathf.Max(1,distance);
+        }
+
+        private bool InObserverView(Vector3 point,float length)
+        {
+            if (OnlineObservers==null)
+                return observer && ObserverCanSee(observer.position,observer.forward,point,length);
+            foreach(var view in OnlineObservers)
+                if(view && ObserverCanSee(view.position,view.forward,point,length)) return true;
+            return false;
+        }
+
+        private bool TrySchoolEntry(Fish fish,Vector3 eye,Vector3 goal,float sea,out Vector3 point)
+        {
+            // Prefer the normal habitat whenever it is outside the visible cone.
+            point=ClearWater(goal,fish.length);
+            if (!InObserverView(point,fish.length)) return true;
+            // Otherwise choose a water-clear approach around the diver. Keep the
+            // assigned habitat as the goal so kelp fish still swim back to kelp.
+            for(int i=0;i<16;i++)
+            {
+                float phase=fish.angle+i*2.39996f;
+                float radius=i<12 ? Mathf.Max(7,fish.length*2+2)+(i%3)*2 : 34+fish.length;
+                var candidate=eye+new Vector3(Mathf.Sin(phase)*radius,0,Mathf.Cos(phase)*radius);
+                float bottom=Mathf.Max(Seafloor.Height(candidate)+fish.length*.55f,sea-fish.zoneEnd+.4f);
+                float ceiling=sea-fish.zone.startsAt-.4f;
+                if(bottom>ceiling)continue;
+                candidate.y=Mathf.Clamp(goal.y,bottom,ceiling);
+                candidate=ClearWater(candidate,fish.length);
+                if(candidate.y>ceiling || candidate.y<Mathf.Max(Seafloor.Height(candidate)+fish.length*.55f,sea-fish.zoneEnd+.4f) || InObserverView(candidate,fish.length))continue;
+                point=candidate;
+                return true;
+            }
+            // Opposite-facing crews can cover every candidate; retry rather than
+            // popping a school into view. No new slots or network messages needed.
+            return false;
         }
 
         private static Vector2 Clearing(Vector2 eye, float phase)

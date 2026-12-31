@@ -587,6 +587,14 @@ namespace BelowTheSurface.Player
             return half + (edge ? offset / Mathf.Max(.000001f, reach) : offset);
         }
 
+        internal bool HelmMarkerVisible => visible && markerOnly && mark.HasValue && opacity > 0;
+
+        internal static int HorizontalMetres(Vector3 from, Vector3 to)
+        {
+            var difference = to - from;
+            return Mathf.RoundToInt(new Vector2(difference.x,difference.z).magnitude);
+        }
+
         internal void Draw()
         {
             if (Event.current.type != EventType.Repaint) return;
@@ -609,7 +617,9 @@ namespace BelowTheSurface.Player
             if (mark.HasValue && camera && markerParent && markerParent.gameObject.activeInHierarchy)
             {
                 Vector3 point = markerParent.TransformPoint(localMark);
-                var center = MarkerPosition(camera.WorldToViewportPoint(point), new Vector2(w,h), out var bearing);
+                // Point toward the site, not down at submerged relics, while rowing.
+                Vector3 projection = markerOnly ? new Vector3(point.x,camera.transform.position.y,point.z) : point;
+                var center = MarkerPosition(camera.WorldToViewportPoint(projection), new Vector2(w,h), out var bearing);
                 bool edge = bearing != Vector2.zero;
                 if (edge && navigation.width > 0 && center.x > navigation.xMin-35 && center.x < navigation.xMax+35)
                     center.y = Mathf.Max(center.y, navigation.yMax+26);
@@ -639,12 +649,20 @@ namespace BelowTheSurface.Player
                     }
                     GUI.matrix = basis;
                 }
-                int m = Mathf.RoundToInt(Vector3.Distance(camera.transform.position,point));
-                float width = markerLabel == null ? 72 : 174;
-                float labelY = center.y+22;
-                var distance = new Rect(Mathf.Clamp(center.x-width*.5f,8,w-width-8),labelY,width,24);
+                int m = markerOnly ? HorizontalMetres(camera.transform.position,point) :
+                    Mathf.RoundToInt(Vector3.Distance(camera.transform.position,point));
+                float width = markerOnly ? 236 : markerLabel == null ? 72 : 174;
+                float labelY = Mathf.Clamp(center.y+22,8,h-(markerOnly ? 48 : 32));
+                var distance = new Rect(Mathf.Clamp(center.x-width*.5f,8,w-width-8),labelY,width,markerOnly?40:24);
                 VoyageOverlay.Glass(distance,.45f,8);
-                panel.Text(distance,markerLabel == null ? $"{m} m" : $"{markerLabel} · {m} m away",15,kelpMarker ? markerInk : ink);
+                if (markerOnly)
+                {
+                    var sea = OceanRenderer.Active;
+                    int deep = sea ? Mathf.Max(0,Mathf.RoundToInt(sea.Settings.waterLevel-point.y)) : 0;
+                    panel.Text(new Rect(distance.x,distance.y,distance.width,21),markerLabel ?? "Destination",15,markerInk);
+                    panel.Text(new Rect(distance.x,distance.y+19,distance.width,20),$"{m:N0} m away  ·  {deep:N0} m deep",13,ink);
+                }
+                else panel.Text(distance,markerLabel == null ? $"{m} m" : $"{markerLabel} · {m} m away",15,kelpMarker ? markerInk : ink);
             }
             if (!markerOnly) DrawCard(new Rect(x,y,356,height));
             if (showingOrders)

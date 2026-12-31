@@ -18,7 +18,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void ApplyContact(BoatTestPlayer motor, DiveState state, int id)
         {
-            if (state == null || state.phase != Hunt.Hold || id != state.target || motor.Pulling)
+            if (state == null || state.phase != Hunt.Hold || id != state.target || motor.Pulling || !WetHead(motor.View.position))
             {
                 motor.PredatorContact(false);
                 return;
@@ -59,7 +59,7 @@ namespace BelowTheSurface.Multiplayer
 
         private void Tow(Diver victim, float dt)
         {
-            if (Time.time >= phaseUntil || Protected(victim) || dive.hunter==Hunter.Eel && victim.Motor.Velocity.y>.48f)
+            if (Time.time >= phaseUntil || Protected(victim) || !Diving(victim) || dive.hunter==Hunter.Eel && victim.Motor.Velocity.y>.48f)
             {
                 Retreat(-dive.direction);
                 return;

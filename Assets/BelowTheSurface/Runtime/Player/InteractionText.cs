@@ -33,7 +33,7 @@ namespace BelowTheSurface.Player
         // Co-op tags and key hints are drawn by OnGUI, outside the HUD canvas.
         [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
         private static GUIStyle tag;
-        public static void Draw(Rect rect, string text, bool left = false)
+        public static void Draw(Rect rect, string text, bool left = false, Color? ink = null)
         {
             if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
             tag ??= new GUIStyle { richText = false, clipping = TextClipping.Clip };
@@ -51,7 +51,7 @@ namespace BelowTheSurface.Player
             for (int x = -1; x <= 1; x++)
                 if (x != 0 || y != 0)
                     GUI.Label(new Rect(rect.x+x, rect.y+y, rect.width, rect.height), text, tag);
-            tag.normal.textColor = Color.white;
+            tag.normal.textColor = ink ?? Color.white;
             GUI.Label(rect, text, tag);
         }
     }

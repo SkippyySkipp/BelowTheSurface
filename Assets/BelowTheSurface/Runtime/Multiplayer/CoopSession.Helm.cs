@@ -90,7 +90,7 @@ namespace BelowTheSurface.Multiplayer
                 }
                 else if(local.Profile.Learning && local.Profile.NextLesson==Inventory.FishingProfile.Lesson.Rope && boat.FirstDiveSite.HasValue && boat.AnchorDown>=1)
                     service="Anchor down! Let go to find your rope.";
-                if(boat.Bell.Out)service="Raise the diving bell";
+                if(boat.Bell.Out)service=""; // Prominent red warning is drawn separately at the helm.
                 else if(!boat.AllAboard)service="Waiting for crew";
                 else if(boat.AnchorDown==0 && ReturnCurrent.Radius(hull.position)>=ReturnCurrent.Warning)
                     service=ReturnCurrent.Radius(hull.position)>=ReturnCurrent.Start ?
@@ -229,7 +229,9 @@ namespace BelowTheSurface.Multiplayer
             vessel.Manual=true;
             vessel.RecordCourse=!Race;
             vessel.Driver=id;
-            if(!BoatPrefab.AnchorsEnabled)vessel.Underway=true;
+            // The bell must finish travelling before the vessel is underway. The
+            // winch tick will enable travel automatically once it is fully home.
+            if(!BoatPrefab.AnchorsEnabled)vessel.Underway=!vessel.Bell.Out;
             if(authority)authority.HandOver(peer.Seat/Seats,1);
             vessel.ClearCourse=SafeCourse;
             crew.lastHelmInput=Time.unscaledTime;

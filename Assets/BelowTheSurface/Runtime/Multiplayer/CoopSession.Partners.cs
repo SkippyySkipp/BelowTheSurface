@@ -265,7 +265,7 @@ namespace BelowTheSurface.Multiplayer
             {
                 if(shutter>0){shutter=0;CancelLight();HarborNotice("Timer cancelled");return true;}
                 if(ledgerOpen && chapter==CrewPage){CloseLedger();return true;}
-                passagePrompt=false;OpenChapter(CrewPage);return true;
+                passagePrompt=false;crewShortcut=true;OpenChapter(CrewPage);return true;
             }
             if(!Linked(OwnBerth))return false;
             var link=OwnBerth.link;

@@ -58,8 +58,11 @@ namespace BelowTheSurface.Multiplayer
             gameObject.AddComponent<LanternJellies>();
         }
 
-        private static bool Diving(Diver d) => d.Motor.enabled && !d.Health.IsDead &&
-            d.Motor.IsSwimming && d.Vitals.HeadUnderwater && !d.Motor.Climbing;
+        // Network vitals may describe the last packet; use the current world-space head too.
+        private static bool WetHead(Vector3 eye) => WaterHeightSampler.TrySample(eye,out var water) && eye.y < water.height-.05f;
+
+        private static bool Diving(Diver d) => d!=null && d.Motor && d.Motor.enabled && !d.Health.IsDead &&
+            d.Motor.IsSwimming && d.Vitals.HeadUnderwater && !d.Motor.Climbing && WetHead(d.Motor.View.position);
 
         // Maximum distance from the animation pivot to a swept fin or tail.
         internal static float PredatorReach(Hunter kind) => kind switch
@@ -67,6 +70,15 @@ namespace BelowTheSurface.Multiplayer
             Hunter.Blacktip=>2.65f, Hunter.Eel=>3.8f, Hunter.Angler=>2.85f,
             Hunter.Siren=>4.8f, Hunter.Ray=>8.5f, _=>1.45f
         };
+
+        // The eel's long, animated tail can otherwise follow the pivot out of the sea.
+        // Apply after floor, stone and bell avoidance, and on the interpolated guest pose.
+        internal static Vector3 SubmergeEel(Vector3 position, Vector3 direction)
+        {
+            if(WaterHeightSampler.TrySample(position,out var water))
+                position.y=Mathf.Min(position.y,water.height-1.25f-4.4f*Mathf.Max(0,-direction.normalized.y));
+            return position;
+        }
 
         private void RefreshLunarDivers()
         {
@@ -125,6 +137,7 @@ namespace BelowTheSurface.Multiplayer
             float step=arriving || dive.phase is Hunt.Hold or Hunt.Strike ? 0 : (dive.shark-previous).magnitude;
             dive.shark=DeepWater.ClearStone(dive.shark,PredatorReach(dive.hunter));
             dive.shark=Boats.DivingBell.Swim(previous,dive.shark,PredatorReach(dive.hunter),step,ref dive.direction);
+            if(dive.hunter==Hunter.Eel)dive.shark=SubmergeEel(dive.shark,dive.direction);
             if (Time.time >= nextScatter)
             {
                 nextScatter = Time.time + .5f;
@@ -429,9 +442,12 @@ namespace BelowTheSurface.Multiplayer
             if (!eel && Time.time < phaseUntil - school.anglerDashSeconds) return;
             float step = (eel ? school.eelSpeed : school.anglerSpeed) * dt;
             float along = Vector3.Dot(toEye,dive.direction);
-            Vector3 delta = dive.direction * Mathf.Clamp(along,0,step) - toEye;
+            Vector3 previous=dive.shark;
             dive.shark = Boats.DivingBell.Outside(dive.shark+dive.direction*step,PredatorReach(dive.hunter));
-            delta=Vector3.Lerp(dive.shark-dive.direction*step,dive.shark,Mathf.Clamp01(along/Mathf.Max(.001f,step)))-view.position;
+            if(eel)dive.shark=SubmergeEel(dive.shark,dive.direction);
+            Vector3 swept=dive.shark-previous;
+            float fraction=Mathf.Clamp01(Vector3.Dot(view.position-previous,swept)/Mathf.Max(.000001f,swept.sqrMagnitude));
+            Vector3 delta=Vector3.Lerp(previous,dive.shark,fraction)-view.position;
             float miss = delta.magnitude;
             // Jaw contact is immediate. The pressure pulse only lands at closest approach.
             if (miss <= (eel ? 1.05f : 1.55f) || (!eel && along <= step && AnglerImpact(miss)>0))
@@ -465,7 +481,8 @@ namespace BelowTheSurface.Multiplayer
         private DeepPredatorVisual predator;
         private Camera diveCamera;
         private AnglerScare anglerScare;
-        private Hunt previousHunt;
+        private Hunt previousHunt, previousAudibleHunt;
+        private Hunter previousAudibleHunter;
         private float pulseAt, visibility;
 
         private void DisplayDive()
@@ -503,6 +520,9 @@ namespace BelowTheSurface.Multiplayer
             }
 
             bool visible = state.phase != Hunt.Away && (eye - state.shark).sqrMagnitude <= 30*30;
+            // Track real state transitions even outside visual range; re-entering range is not a new spawn.
+            bool newHunterCue=previousAudibleHunt!=state.phase || previousAudibleHunter!=state.hunter;
+            previousAudibleHunt=state.phase; previousAudibleHunter=state.hunter;
             local.Profile.PredatorNearby = visible;
             ContactEffects(state,visible);
             bool shark = state.hunter == Hunter.Blacktip;
@@ -558,6 +578,7 @@ namespace BelowTheSurface.Multiplayer
                 renderedWorld.dive.phase != Hunt.Away && (predatorPoint - state.shark).sqrMagnitude < 25
                 ? predatorPoint : Vector3.Lerp(body.position, state.shark, blend);
             point=DeepWater.FreeWater(point,PredatorReach(state.hunter));
+            if(state.hunter==Hunter.Eel)point=SubmergeEel(point,direction);
             bool winded=state.phase is Hunt.Exhausted or Hunt.Restraining;
             var huntRotation=Quaternion.LookRotation(direction);
             if(winded)huntRotation*=Quaternion.Euler(0,0,11+4*Mathf.Sin(clock*3));
@@ -570,15 +591,15 @@ namespace BelowTheSurface.Multiplayer
             if (shark) blacktip.Animate(clock, winded?.12f:state.phase is Hunt.Circle or Hunt.Guard ? .25f : 1, winded?.28f+.2f*Mathf.Sin(clock*4):jaw);
             else predator.Pose(angler, state.phase is Hunt.Warn or Hunt.Rush or Hunt.Hold || chewing && jaw > .45f,
                 state.phase == Hunt.Rush, diveCamera);
-            if (previousHunt != state.phase)
+            if (newHunterCue && Diving(local))
             {
                 if (state.phase == Hunt.Feed) DiveAudio.Play("FeedCrunch",.76f,state.shark);
                 if (state.phase == Hunt.Circle)
                     DiveAudio.Play(angler ? "AnglerCall" : "Distant", .68f, state.shark);
                 if (state.phase == Hunt.Warn && angler) DiveAudio.Play("AnglerJaw", .88f, state.shark);
                 if (state.phase == Hunt.Rush) DiveAudio.Play(angler ? "AnglerRush" : "Splash", .62f, state.shark);
-                previousHunt = state.phase;
             }
+            previousHunt = state.phase;
             if (state.hunter == Hunter.Eel && state.phase is (Hunt.Warn or Hunt.Rush) && Time.time > pulseAt)
             {
                 DiveAudio.Play("EelClicks", .63f, state.shark);

@@ -17,7 +17,7 @@ namespace BelowTheSurface.Multiplayer
         static readonly string[] titleTasks={"Available to all divers","Storm or electrified catches","Bosses","Recovered caches","Species recorded","Trials without taking damage","Catch a golden fish","Fragments of the drowned signal","All trials, fragments, species, mutations, events and the hidden chamber","Win a weekly event","Open the drowned city"};
         const int DeskPage=-1,HousePage=-2,CrewPage=8,LabPage=9;
         int houseTier,parentId,mateId,album=-1;
-        bool houseFromDesk,harborMore;
+        bool houseFromDesk,harborMore,crewShortcut;
         VisualElement ledger;
         VisualElement rows,collectionTools;
         bool ledgerOpen,showFeedback,passagePrompt,primingLedger;
@@ -25,6 +25,7 @@ namespace BelowTheSurface.Multiplayer
         int chapter,displayedState,reviewTier,viewTank,collectionPage,listPage,listPages,listingGroup;
         void OpenChapter(int index,int tank=0)
         {
+            if(crewShortcut && index!=CrewPage)return;
             repairTicket=checkFood=0;
             bool shared=TryCrewLodge(OwnBerth,out var crewHome);
             var home=shared?crewHome.book:OwnBerth?.book;
@@ -65,7 +66,8 @@ namespace BelowTheSurface.Multiplayer
             int point=HarborPoint(b,local.Body.position);
             if(point==0 || ledgerOpen)return;
             if(point==-7){OpenChapter(3);listingGroup=7;FirstListing();return;}
-            if(point is -5 or -6){OpenChapter(0);listingGroup=point==-5?6:7;FirstListing();return;}
+            if(point==-6){OpenChapter(0);listingGroup=7;FirstListing();if(CanUseLocker(b,local.Body.position) && !b.locker)Order(68,1);return;}
+            if(point==-5){OpenChapter(0);listingGroup=6;FirstListing();return;}
             OpenChapter(point==-4?LabPage:point==-1?DeskPage:1,Math.Max(0,point));
         }
         float nextRefresh,noticeUntil;
@@ -85,12 +87,12 @@ namespace BelowTheSurface.Multiplayer
         bool HarborKeys(Keyboard kb,bool escape)
         {
             if(local.Motor.HelmInput && !ledgerOpen)return false;
-            bool key=kb?.kKey.wasPressedThisFrame==true;
-            if(piloting){PilotKeys(kb,escape||key);return true;}
+
+            if(piloting){PilotKeys(kb,escape);return true;}
             if(ledgerOpen && readingBook)
             {
                 if(local.Health.IsDead || panel || stage!=null || OwnBerth==null)CloseLedger();
-                else if(escape || key)BackFromBook();
+                else if(escape)BackFromBook();
                 return true;
             }
             if(CrewKeys(kb))return true;
@@ -98,15 +100,10 @@ namespace BelowTheSurface.Multiplayer
             if(ledgerOpen)
             {
                 if(ProtectPetEntry(escape))return true;
-                if(key && !NamingCrab||escape||local.Health.IsDead||panel||stage!=null)CloseLedger();
+                if(escape||local.Health.IsDead||panel||stage!=null)CloseLedger();
                 return true;
             }
-            var berth=OwnBerth;
-            if (!key || escape || berth==null || panel || stage!=null || local.Health.IsDead ||
-                local.Inventory.IsOpen || local.Motor.MenuOpen || local.Inventory.MenuOpen || !local.Motor.enabled)
-                return false;
-            OpenHarborMenu(berth);
-            return true;
+            return false;
         }
 
         void OpenHarborMenu(Berth berth)
@@ -177,7 +174,7 @@ namespace BelowTheSurface.Multiplayer
             StopViewing();
             ledgerOpen=passagePrompt=false;
             if(chapter<0)chapter=0;
-            houseFromDesk=showFeedback=harborMore=false;
+            houseFromDesk=showFeedback=harborMore=crewShortcut=false;
             houseTier=reviewTier=viewTank=listPage=listingGroup=0;
             ledger.style.display=DisplayStyle.None;
             if(panel)return;
@@ -253,7 +250,7 @@ namespace BelowTheSurface.Multiplayer
             var boarding=AtPier(own,local)?PierAction(own):null;
             ShowSprat(own);
             var washed=ShowWash(own);
-            local.Interaction.PierAction=PlayCue(own)??boarding??CourierPrompt(own)??washed??(point==-7?"Voyage in a matchbox":point==-6?"Diving locker":point==-5?"Shore companions":point==-4?"Lab":
+            local.Interaction.PierAction=PlayCue(own)??boarding??CourierPrompt(own)??washed??(point==-7?"Voyage in a matchbox":point==-6?"Open diving locker":point==-5?"Shore companions":point==-4?"Lab":
                 point==-1?own.dock==own.id?DeskAction(own.book):"Crew desk · Fish, research and house plans":
                 point==-2?"Fish collection · All tanks":
                 point>0?"Fish collection · "+berths[own.dock].book.Plan.tanks[point-1].name+" aquarium":null);
@@ -303,16 +300,14 @@ namespace BelowTheSurface.Multiplayer
             bool shore=OwnBerth.dock!=0;
             var line=PressureHint()??WrenHint()??PoolNote(OwnBerth)??MuseumFocus(local.Motor.View) ?? FocusedExhibit(local.Motor.View) ?? (Time.time<noticeUntil?telegram:shore || local.Profile.Learning?null:waypoint);
             if(line!=null)InteractionText.Draw(new Rect(16,Screen.height*.29f,Screen.width-32,28),line,true);
-            var hint=CanStudy(OwnBerth,local.Body.position) ?
-                "[K] Harbor · Desk left of entrance" : shore ? local.Interaction.PierAction!=null?"[K] Saltglass Harbor":"[K] Harbor · Walk to the pier" :
-                OnOwnBoat?"[K] Harbor   ·   "+HomeBearing(current):"[K] Harbor menu";
-            if(RailFocus() is int pad && pad>=0)hint="[.]   "+DeckFit.Kit[pad]+"   ·   [K] Harbor";
+            string hint=CanStudy(OwnBerth,local.Body.position)?"[E] Diving locker or harbor desk":shore?"Walk to the pier":OnOwnBoat?HomeBearing(current):null;
+            if(RailFocus() is int pad && pad>=0)hint="[.]   "+DeckFit.Kit[pad];
             if(Race && shore && berths.Count>1 && berths.TryGetValue(OwnBerth.dock,out var island))
             {
-                if(island.id!=MyBerth)hint=$"[K] Visiting {island.name}  ·  Return across the bridge";
-                else if(Mathf.Abs(island.Local(local.Body.position).z-Crossing)<2.1f)hint="[K] Harbor  ·  Cross a bridge to visit";
+                if(island.id!=MyBerth)hint=$"Visiting {island.name}  ·  Return across the bridge";
+                else if(Mathf.Abs(island.Local(local.Body.position).z-Crossing)<2.1f)hint="Harbor  ·  Cross a bridge to visit";
             }
-            InteractionText.Draw(new Rect(16,Screen.height-94,Mathf.Min(Screen.width-32,520),26),hint,true);
+            if(hint!=null)InteractionText.Draw(new Rect(16,Screen.height-94,Mathf.Min(Screen.width-32,520),26),hint,true);
         }
         // Keep focused buttons and scroll position stable between network updates.
         int LedgerState()
@@ -430,9 +425,9 @@ namespace BelowTheSurface.Multiplayer
         }
         void RefreshHarborTabs()
         {
-            ledger.Q("house-tabs").style.display=harborMore?DisplayStyle.None:DisplayStyle.Flex;
+            ledger.Q("house-tabs").style.display=crewShortcut || harborMore?DisplayStyle.None:DisplayStyle.Flex;
             var tabs=ledger.Q("harbor-tabs");
-            tabs.style.display=harborMore?DisplayStyle.Flex:DisplayStyle.None;
+            tabs.style.display=harborMore && !crewShortcut?DisplayStyle.Flex:DisplayStyle.None;
             for(int j=0;j<chapters.Length-3;j++)tabs[j].EnableInClassList("active",chapter==j+3);
         }
         void FillDesk(HarborLog home)
@@ -566,6 +561,7 @@ namespace BelowTheSurface.Multiplayer
             title.EnableInClassList("wide",heading.Length>14);
             var shown=TryCrewLodge(b,out var crewHome)?crewHome.book:h;
             ledger.Q<Label>("house-level").text=shown.Tier.ToString();
+            ledger.Q<Label>("house-level").parent.style.visibility=crewShortcut?Visibility.Hidden:Visibility.Visible;
             ledger.Q<Label>("house-money").text=$"${local.Profile.Balance:N0}";
             ledger.Q("house-start").EnableInClassList("active",chapter==HousePage);
             ledger.Q("house-fish").EnableInClassList("active",chapter==1);
@@ -578,8 +574,8 @@ namespace BelowTheSurface.Multiplayer
             bool nearPier=AtPier(b,local);
             travel.text=b.dock==0?"Home bearing":nearPier?PierAction(b)??"Boat at sea":"Walk to the pier";
             travel.SetEnabled(b.dock!=0?nearPier && (b.shipDock==b.dock || CanJoinVoyage(b)):OnOwnBoat);
-            bool back=houseFromDesk && chapter!=DeskPage;
-            travel.style.display=houseFromDesk?DisplayStyle.None:DisplayStyle.Flex;
+            bool back=!crewShortcut && houseFromDesk && chapter!=DeskPage;
+            travel.style.display=houseFromDesk || crewShortcut?DisplayStyle.None:DisplayStyle.Flex;
             ledger.Q("house-back").style.display=back?DisplayStyle.Flex:DisplayStyle.None;
             ledger.Q("house-shop").EnableInClassList("plan-preview",chapter==HousePage);
             ledger.Q("preview").style.display=chapter==HousePage?DisplayStyle.Flex:DisplayStyle.None;

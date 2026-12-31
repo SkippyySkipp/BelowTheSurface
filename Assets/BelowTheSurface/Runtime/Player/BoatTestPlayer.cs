@@ -697,9 +697,9 @@ namespace BelowTheSurface.Player
             }
         }
 
-        // Preserve full-speed movement by default. The same analog magnitude is sent to the host.
-        internal Vector2 Pace(Vector2 input, bool walk) =>
-            Vector2.ClampMagnitude(input, 1f) * (walk && !IsSwimming ? .43f : 1f);
+        // Keep analog input normalized; Shift is interpreted by the same motor
+        // on the host and client as a dry-land sprint or an underwater ballast stroke.
+        internal Vector2 Pace(Vector2 input, bool shift) => Vector2.ClampMagnitude(input, 1f);
 
         // Local play and client prediction send the same vertical input to the motor.
         internal static float SwimAxis(Keyboard keyboard) =>
@@ -751,7 +751,7 @@ namespace BelowTheSurface.Player
                 MoveSwimming(input, vertical, weights);
             }
             else
-                MoveWalking(input);
+                MoveWalking(input,weights);
         }
 
         internal Boats.BoatPrefab[] VisitableBoats;
@@ -803,9 +803,10 @@ namespace BelowTheSurface.Player
                 point.y > -1.65f && point.y < 2.4f;
         }
 
-        private void MoveWalking(Vector2 input)
+        private void MoveWalking(Vector2 input,bool sprint)
         {
-            Vector3 desired = (transform.right * input.x + transform.forward * input.y) * moveSpeed;
+            float pace = sprint ? 1.15f : 1f;
+            Vector3 desired = (transform.right * input.x + transform.forward * input.y) * (moveSpeed*pace);
             float acceleration = IsGrounded ? groundAcceleration : airAcceleration;
             Vector3 planar = new Vector3(movementVelocity.x, 0f, movementVelocity.z);
             planar = Vector3.MoveTowards(planar, desired, acceleration * stepSeconds);

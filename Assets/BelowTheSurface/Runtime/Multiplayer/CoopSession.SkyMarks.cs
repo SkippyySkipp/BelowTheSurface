@@ -124,6 +124,13 @@ namespace BelowTheSurface.Multiplayer
 
             void UpdateSky(BoatPrefab wheel)
             {
+                // An explicitly tracked guardian hint takes priority over other sky
+                // labels. The minimap itself stays visible and continues updating.
+                if (owner.local.Interaction.HelmGuideVisible)
+                {
+                    foreach (var pin in pins) pin.Show(false);
+                    return;
+                }
                 var view=owner.local.Motor.View;
                 if(!lens || lens.transform!=view)lens=view?view.GetComponent<Camera>():null;
                 if(!lens)

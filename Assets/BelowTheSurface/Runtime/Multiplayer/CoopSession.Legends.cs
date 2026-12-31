@@ -279,6 +279,8 @@ namespace BelowTheSurface.Multiplayer
             GatherRelic(d,grounds[nearby],dt);
         }
 
+        bool Pacified(Diver d,int index) => index>=0 && index<Visiting && d?.Profile!=null && d.Profile.GuardianPacified(grounds[index].hunt);
+
         void ObserveGuardian(Diver d,int zone,bool cover,float dt)
         {
             if(zone!=d.zone || zone<0)
@@ -287,10 +289,10 @@ namespace BelowTheSurface.Multiplayer
                 d.grace=d.unseenFor=d.suspicion=d.hiddenTime=0;
             }
             d.concealed=cover;
-            d.alarm=cover ? Hidden : (byte)0;
+            d.alarm=cover && !Pacified(d,zone) ? Hidden : (byte)0;
             if(zone<0)return;
             var site=grounds[zone];
-            if (Time.time < watches[zone].defeatedUntil)
+            if (Pacified(d,zone) || Time.time < watches[zone].defeatedUntil)
             {
                 d.suspicion=d.hiddenTime=0;
                 return;
@@ -441,7 +443,7 @@ namespace BelowTheSurface.Multiplayer
             }
             int pursuit=PursuingLair(eye);
             if(pursuit>=0)near=pursuit;
-            bool exposed=near>=0 && Diving(local) && !local.Health.IsDead && !DivingBell.Sheltered(eye)
+            bool exposed=near>=0 && !Pacified(local,near) && Diving(local) && !local.Health.IsDead && !DivingBell.Sheltered(eye)
                 && (pursuit>=0 || near!=0 || sea.Settings.waterLevel-eye.y>=10);
             float fear=0;
             profile.guardianShock=Max(0,profile.guardianShock-2.8f*Time.deltaTime);
@@ -490,7 +492,7 @@ namespace BelowTheSurface.Multiplayer
             seenRelics=profile.Relics;
             if(alarm!=lastAlarm)
             {
-                if(alarm==Pursued)DiveAudio.Play(near==(int)Legend.Dreamer?"VeilCry":"AnglerCall",.68f);
+                if(alarm==Pursued)DiveAudio.Play(near==(int)Legend.Dreamer?"VeilCry":"Undertone",.68f);
                 if(alarm==Hiding && near>=0)
                     DiveAudio.Play("OtherBreath",.52f,Vector3.MoveTowards(eye,watches[near].pose.position,4));
                 if(alarm==Hidden)DiveAudio.Play("Undertone",.28f);

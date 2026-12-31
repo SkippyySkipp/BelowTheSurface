@@ -1127,8 +1127,22 @@ public class FleetCheck : MonoBehaviour
         bag.ApplyNetworkSlots(new[]{pack[0],new InventorySlot(null,0,System.Array.Empty<FishCatch>()),pack[1]},-1);
         bag.CycleHotbar(-1);Check(bag.SelectedIndex==2,"wheel up starts at last item");
         bag.CycleHotbar(1);Check(bag.SelectedIndex==0,"wheel wraps");
-        bag.CycleHotbar(1);Check(bag.SelectedIndex==2,"wheel skips holes");
-        bag.CycleHotbar(-1);Check(bag.SelectedIndex==0,"wheel goes back");
+        bag.CycleHotbar(1);Check(bag.SelectedIndex==1 && bag.SelectedSlot.IsEmpty,"wheel selects empty middle slot");
+        bag.CycleHotbar(1);Check(bag.SelectedIndex==2,"wheel continues past empty slot");
+        bag.CycleHotbar(-1);Check(bag.SelectedIndex==1,"wheel goes back through empty slot");
+        bag.ApplyNetworkSlots(new[]{pack[0]},-1);
+        bag.CycleHotbar(-1);Check(bag.SelectedIndex==2 && bag.SelectedSlot==null,"wheel selects an unallocated hotbar slot");
+        int oldFoodCapacity=bag.FoodCapacity;
+        bag.FoodCapacity=9;
+        var bait=ItemDefinition.Food(1);
+        var otherBait=ItemDefinition.Food(2);
+        bag.ApplyNetworkSlots(new[]{new InventorySlot(bait,3),new InventorySlot(otherBait,1),new InventorySlot(bait,3)},2);
+        Check(bag.SelectedIndex==2 && bag.SelectedSlot.Quantity==6 && bag.Slots[0].IsEmpty &&
+            bag.Slots[1].Quantity==1 && bag.FoodCount==7,"legacy bait merges in selected slot without moving other bait");
+        Check(bag.AddItem(bait,3)==1 && bag.SelectedSlot.Quantity==8 && bag.FoodCount==9,
+            "bait stacks to owned total capacity without adding extra portions");
+        Check(bag.Slots.Count(x=>!x.IsEmpty && x.Item==bait)==1,"identical bait remains one stack");
+        bag.FoodCapacity=oldFoodCapacity;
         bag.ApplyNetworkSlots(old,selected);
         profile.SetAdminBalance(balance);
         Write(profile,"kitReadyAt",0f);

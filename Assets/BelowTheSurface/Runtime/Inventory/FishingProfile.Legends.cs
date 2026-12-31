@@ -11,6 +11,8 @@ namespace BelowTheSurface.Inventory
         internal void ReceiveRelics(long bits) => data.relics=bits;
         internal LegendHunt RelicHunt => LegendHunt.ForTier(NextSuit?.tier ?? 0);
         internal bool NeedsRelics => RelicHunt is LegendHunt h && h.Count(Relics)<h.required;
+        // Permanent hunts earn safe passage, but trials and visiting encounters remain dangerous.
+        internal bool GuardianPacified(LegendHunt h) => h!=null && h.Count(Relics)>=h.required && !(trial && trialHunt==h);
 
         // Older saves may have crossed a gate before the hunt existed.
         internal bool CanHunt(LegendHunt h) => h!=null && (trial && trialHunt==h ?

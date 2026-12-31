@@ -178,7 +178,7 @@ namespace BelowTheSurface.Inventory
             };
             float speed = tier switch { 0 => 1f, 1 => 1.5f, 2 => 2.5f, 3 => 2.75f, 4 => 3f, _ => 3.5f };
             item.Configure("fish_food_" + tier, label,
-                $"{10 * FeedRadius(tier):0} m radius   ·   {10 * FeedDuration(tier):0} s   ·   {speed:0.##}× speed", 3,
+                $"{10 * FeedRadius(tier):0} m radius   ·   {10 * FeedDuration(tier):0} s   ·   {speed:0.##}× speed", PlayerInventory.FoodLimit * 4,
                 ItemUseEffect.FishFood, speed);
             item.FoodTier = tier;
             var piece = TackleCatalog.Current.food[item.BaitModel];

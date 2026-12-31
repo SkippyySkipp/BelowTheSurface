@@ -200,17 +200,27 @@ namespace BelowTheSurface.Player
         private void OnDestroy(){if(thread)Destroy(thread);firstDive.Dispose();}
 
         private string helmHint;
+        internal bool HelmGuideVisible => motor && motor.HelmBoat && !motor.MenuOpen &&
+            !inventory.IsOpen && !inventory.MenuOpen && !health.IsDead && firstDive.HelmMarkerVisible;
 
         private void OnGUI()
         {
             if (motor && motor.HelmInput)
             {
-                // The helm chart owns the pilot's sky marker, including First
-                // Light. Keep the steering hint but never draw a second pin.
+                // The normal chart owns route pins, but explicitly enabled hunt
+                // guidance must remain visible while piloting (without its card).
+                if (HelmGuideVisible) firstDive.Draw();
                 if (motor.HelmBoat && !motor.MenuOpen && !health.IsDead && !string.IsNullOrEmpty(helmHint))
                 {
                     var safe=Screen.safeArea;
                     InteractionText.Draw(new Rect(safe.xMin,Screen.height-safe.yMin-72,safe.width,60),helmHint);
+                    if(motor.HelmBoat.Bell.Out)
+                    {
+                        var bell=motor.HelmBoat.Bell;
+                        string warning=bell.Direction<0 ? "RAISING DIVING BELL — wait until fully home" :
+                            "RAISE THE DIVING BELL BEFORE MOVING";
+                        InteractionText.Draw(new Rect(safe.xMin,Screen.height-safe.yMin-100,safe.width,30),warning,false,new Color(1f,.35f,.30f));
+                    }
                 }
                 return;
             }
@@ -731,7 +741,7 @@ namespace BelowTheSurface.Player
             if(!vacuum && school.netTrials && !profile.Learning && !profile.AtHarbor &&
                 profile.Harbor.Passenger.Find(profile.NetLevel,exact,Random.Range(0,840)))
             {
-                visitor="   ·   Passenger [K]";
+                visitor="   ·   Passenger";
                 profile.SaveHarbor();
             }
             if(exact)

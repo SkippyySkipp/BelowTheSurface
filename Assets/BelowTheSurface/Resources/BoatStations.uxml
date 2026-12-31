@@ -14,6 +14,7 @@
                 <ui:VisualElement class="stat right-stat">
                     <ui:Label name="right-key" class="key"/>
                     <ui:Label name="right-value" class="number"/>
+                    <ui:Label name="reef-tokens" class="hidden"/>
                 </ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="sections" class="strip"/>
@@ -72,7 +73,6 @@
                     <ui:Label name="page"/>
                     <ui:Button name="next" text="Next" class="action"/>
                 </ui:VisualElement>
-                <ui:Button name="drives" text="Propellers" class="action hidden"/>
                 <ui:Button name="keep-all" text="Keep All" class="action hidden"/>
                 <ui:Button name="sell-all" class="action"/>
             </ui:VisualElement>

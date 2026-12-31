@@ -104,10 +104,17 @@ namespace BelowTheSurface.Ocean
                 props.SetFloat("_Clasp",grasp);
                 props.SetVector(Socket,new Vector4(rig.socket.x,rig.socket.y,rig.socket.z,blend));
                 props.SetVector(Bone,new Vector4(delta.x-root.x,delta.y-root.y,delta.z-root.z,roll));
-                Draw(g.index,g.position+facing*root,facing,clock,reveal,g.phase,null,new Vector2(rig.Jaw(g.phase,t),0));
+                var body=g.position+facing*root;
+                if(g.index==(int)Legend.Kraken)body.y=Mathf.Min(body.y,GuardianPatrol.KrakenCeiling(body));
+                Draw(g.index,body,facing,clock,reveal,g.phase,null,new Vector2(rig.Jaw(g.phase,t),0));
                 props.SetVector(Socket,Vector4.zero);
             }
-            else Draw(g.index,g.position,facing,clock,reveal,g.phase);
+            else
+            {
+                var body=g.position;
+                if(g.index==(int)Legend.Kraken)body.y=Mathf.Min(body.y,GuardianPatrol.KrakenCeiling(body));
+                Draw(g.index,body,facing,clock,reveal,g.phase);
+            }
         }
 
         internal void Territory(LegendGrounds site,Vector3 eye,float clock)

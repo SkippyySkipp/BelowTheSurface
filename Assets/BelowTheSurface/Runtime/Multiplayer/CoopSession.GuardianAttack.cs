@@ -91,7 +91,7 @@ namespace BelowTheSurface.Multiplayer
             foreach(var pair in peers)
             {
                 var d=pair.Value.Diver;
-                if(d==null || d.zone!=index || d.alarm!=Pursued || !Diving(d) || Protected(d)
+                if(d==null || Pacified(d,index) || d.zone!=index || d.alarm!=Pursued || !Diving(d) || Protected(d)
                     || d.Motor.Struggling || d.Motor.Carried || d.Motor.Carrying)continue;
                 float sq=(Chest(d)-g.position).sqrMagnitude;
                 // Do not let a nearer diver behind rock monopolize pursuit.
@@ -129,7 +129,7 @@ namespace BelowTheSurface.Multiplayer
                 else if(now>=w.ready)foreach(var peer in peers.Values)
                 {
                     var d=peer.Diver;
-                    if(d==null || d.zone!=index || d.concealed || d.suspicion<.32f || d.unseenFor>.7f)continue;
+                    if(d==null || Pacified(d,index) || d.zone!=index || d.concealed || d.suspicion<.32f || d.unseenFor>.7f)continue;
                     goal=d.lastSeen;
                     break;
                 }
@@ -145,7 +145,7 @@ namespace BelowTheSurface.Multiplayer
             var d=w.prey;
             bool held=A.Captive(g.phase);
             if(d==null || !d.Motor || !peers.TryGetValue(g.victim,out var peer) || peer.Diver!=d ||
-                !Diving(d) || d.Motor.Carried || d.Motor.Pulling || d.Profile.GodMode || d.Health.GodMode ||
+                !Diving(d) || Pacified(d,index) || d.Motor.Carried || d.Motor.Pulling || d.Profile.GodMode || d.Health.GodMode ||
                 DivingBell.Sheltered(d.Motor.View.position) ||
                 (!held && (d.zone!=index || d.alarm!=Pursued || Protected(d) || d.Motor.Struggling)) ||
                 (held && !d.Motor.InGuardianAttack))

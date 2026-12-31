@@ -260,11 +260,6 @@ namespace BelowTheSurface.Inventory
             if (!stationMenu) return false;
             note = Caption("note");
             Find<UI.Button>("rank-next").clicked += () => Visible(Find<UI.VisualElement>("rank-lesson"),false);
-            Find<UI.Button>("drives").clicked += () =>
-            {
-                page=DrivePage;
-                Refresh();
-            };
             Find<UI.Button>("close").clicked += Close;
             Find<UI.Button>("prev").clicked += () => { page -= JournalStep(); Refresh(); };
             Find<UI.Button>("next").clicked += () => { page += JournalStep(); Refresh(); };
@@ -779,7 +774,7 @@ namespace BelowTheSurface.Inventory
                 var boat = profile.Boat;
                 string[] names = { "Vacuum storage", "Extended hose", "Vacuum power" };
                 string[] details = { $"Current limit: {profile.VacuumLimit} fish", $"Current range: {profile.Range:0} m",
-                    $"Catches fish at level {profile.Cargo.speedLevel}   ·   {profile.VacuumSpeed:0.##}x" };
+                    $"Current power {profile.Cargo.speedLevel}   ·   {profile.VacuumSpeed:0.##}x" };
                 for (int i = 0; i < 3; i++)
                 {
                     if (i == 0 && boat.HasCrownfin)
@@ -791,7 +786,7 @@ namespace BelowTheSurface.Inventory
                         {
                             float step=boat.NextVacuumStat(i,profile.Cargo);
                             if (i==2)
-                                details[i]=$"Fish level {rank} → {rank+1}   ·   Speed {profile.VacuumSpeed:0.##}x → {profile.VacuumSpeed+step*profile.MotorBonus:0.##}x";
+                                details[i]=$"Vacuum power {rank} → {rank+1}   ·   Speed {profile.VacuumSpeed:0.##}x → {profile.VacuumSpeed+step*profile.MotorBonus:0.##}x";
                             else details[i]+=i==0 ? $" → {step} fish" : $" → {profile.Range+step:0} m";
                         }
                         GearRow(i,names[i],details[i],rank,boat.MaxLevel(i),boat.Cost(i,profile.Cargo),
@@ -842,7 +837,7 @@ namespace BelowTheSurface.Inventory
             }
             EquipmentRow(0, Gear.Pack);
             EquipmentRow(1, Gear.Tank);
-            GearRow(2, "Fish vacuum", profile.HasVacuum ? $"{kit.finishes[profile.VacuumFinish]}   ·   Take it beside storage" :
+            GearRow(2, "Fish vacuum", profile.HasVacuum ? $"{kit.finishes[profile.VacuumFinish]}   ·   Upgrade power in Vacuum tab" :
                 "Send fish to your boat", profile.HasVacuum ? 1 : 0, 1, profile.VacuumPrice, kit.intakes[profile.VacuumFinish].icon);
             EquipmentRow(3, Gear.Fins);
             note.text = $"Backpack   {inventory.FishCount} / {inventory.FishCapacity} fish    ·    Suit {profile.Suit.tier}    ·    Level {profile.Level}";
@@ -985,6 +980,7 @@ namespace BelowTheSurface.Inventory
         {
             balance.text = "$" + profile.Balance.ToString("N0");
             if (market && !StorageOpen) Caption("right-value").text = balance.text;
+            if (view!=null) Caption("reef-tokens").text = $"{profile.Expedition.marks:N0} Reef Tokens";
         }
 
         private void RefreshBalance()
@@ -1512,7 +1508,8 @@ namespace BelowTheSurface.Inventory
             Find<UI.VisualElement>("preview").parent.EnableInClassList("with-suit-requirements", false);
             Visible(chart,false);
             Visible(exposure,false);
-            Visible(Find<UI.Button>("drives"),ShopOpen && deck && page!=DrivePage);
+            Visible(Caption("reef-tokens"), ShopOpen);
+            Caption("reef-tokens").text = $"{profile.Expedition.marks:N0} Reef Tokens";
             if (!market) { if (Open) RefreshJournal(); return; }
             shownRevision = StorageRevision;
             note.RemoveFromClassList("feedback");

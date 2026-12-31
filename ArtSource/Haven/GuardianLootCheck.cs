@@ -83,6 +83,15 @@ namespace BelowTheSurface.Multiplayer
         {
             if(!InitGrounds() || school.Replica || peers.Count!=1 || peers[1].Diver!=local)
                 throw new InvalidOperationException("Expected a fresh host world");
+            // Explicit waterline regression: the host must reject a stale submerged state
+            // at an above-water head and both animal pivots must remain below the waves.
+            var waterPoint=OceanRenderer.Active.transform.position;
+            var sample=WaterHeightSampler.Sample(waterPoint);
+            var above=new Vector3(waterPoint.x,sample.height+2,waterPoint.z);
+            var below=above-Vector3.up*4;
+            check(!WetHead(above) && WetHead(below),"physical waterline rejects a dry head");
+            check(SubmergeEel(above,Vector3.down).y<=sample.height-5.6f,"eel descending tail stays submerged");
+            check(GuardianPatrol.KrakenCeiling(above)<=sample.height-11.7f,"Kraken upper body remains below the wave");
             var site=grounds[0];
             var h=site.hunt;
             var watch=watches[0];
@@ -152,8 +161,10 @@ namespace BelowTheSurface.Multiplayer
             check(local.alarm==Pursued && watch.pose.phase==GuardianAttack.Pursue && p.Relics==completed,"already pursued");
             // Keep subsequent trial tests independent even against unfixed code.
             if(p.Relics!=completed)p.ReceiveRelics(completed);
+            SenseFor(local,.1f);
+            check(p.GuardianPacified(h) && !p.GuardianPacified(grounds[1].hunt) && local.alarm!=Pursued,"finished permanent guardian stops pursuing only that diver");
             Trial(peers[1],0);
-            check(p.trial && p.trialBits==0,"mastery trial starts with an independent ledger");
+            check(p.trial && p.trialBits==0 && !p.GuardianPacified(h),"mastery trial starts with an independent ledger and remains dangerous");
             for(int slot=0;slot<5;slot++)
             {
                 Swim(local,site.prizes[slot]);
