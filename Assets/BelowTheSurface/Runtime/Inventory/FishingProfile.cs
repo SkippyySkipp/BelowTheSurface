@@ -51,7 +51,7 @@ namespace BelowTheSurface.Inventory
             public long relics;
             public int packLevel;
             public ExpeditionProgress expedition;
-            public int tankLevel, finLevel, attractorLevel, foodPack;
+            public int tankLevel, finLevel, attractorLevel, foodPack, baitSpeed;
             public int netLevel, weightLevel;
             public int silentLevel, levelOffset;
             public bool rescueDisabled, chamberRescue;
@@ -333,6 +333,17 @@ namespace BelowTheSurface.Inventory
                 Sold?.Invoke();
                 return true;
             }
+            if (action == "baitSpeed")
+            {
+                int cost = BaitSpeedCost;
+                if (OnlineCargo != null || !Near(Station.Gear) || !health || health.IsDead ||
+                    index != BaitSpeed || cost <= 0 || Balance < cost) return false;
+                PurchaseGear(action+"."+index, cost);
+                SetBaitSpeed(index + 1);
+                Save();
+                Sold?.Invoke();
+                return true;
+            }
             if (action == "buyFood")
             {
                 if (OnlineCargo != null || !health || health.IsDead || index < 0 || index >= ItemDefinition.FoodTypes ||
@@ -431,6 +442,13 @@ namespace BelowTheSurface.Inventory
             data.foodPack = Mathf.Clamp(level, 0, FoodPackPrices.Length);
             inventory.FoodCapacity = PlayerInventory.FoodLimit * (1 + data.foodPack);
         }
+
+        private static readonly int[] BaitSpeedPrices = { 1500, 2500 };
+        internal int BaitSpeed => data == null ? 0 : Mathf.Clamp(data.baitSpeed, 0, BaitSpeedPrices.Length);
+        internal int BaitSpeedLimit => BaitSpeedPrices.Length;
+        internal int BaitSpeedCost => BaitSpeed < BaitSpeedLimit ? BaitSpeedPrices[BaitSpeed] : 0;
+        internal float BaitCooldown => 20f - 5f * BaitSpeed;
+        internal void SetBaitSpeed(int level) => data.baitSpeed = Mathf.Clamp(level, 0, BaitSpeedLimit);
 
         [Header("Portable fish attractor")]
         [SerializeField] private int[] attractorPrices = { 1000, 2400, 3800, 6800, 14200 };
@@ -669,6 +687,7 @@ namespace BelowTheSurface.Inventory
             data.silentLevel = unlock ? SilentLimit : 0;
             SetAttractor(unlock ? AttractorLimit : 0);
             SetFoodPack(unlock ? FoodPackPrices.Length : 0);
+            SetBaitSpeed(unlock ? BaitSpeedLimit : 0);
             SetGear(unlock ? MaximumTankLevel : 0, unlock);
             if (!unlock) VacuumTaken = false;
             Cargo.capacityLevel = unlock ? Boat.MaxLevel(0) : 0;
@@ -791,6 +810,7 @@ namespace BelowTheSurface.Inventory
             SetTools(data.netLevel, data.weightLevel, loading: true);
             SetAttractor(data.attractorLevel);
             SetFoodPack(data.foodPack);
+            SetBaitSpeed(data.baitSpeed);
             SetGear(data.tankLevel, data.vacuum);
             inventory.ReconcileWeapons(Expedition.knife,Expedition.spear,Expedition.scooter);
             kitReadyAt=0;

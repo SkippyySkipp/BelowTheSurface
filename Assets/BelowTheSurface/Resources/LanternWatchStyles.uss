@@ -246,10 +246,24 @@
 .settings-back { margin-top: 12px; font-size: 22px; color: #fff1d9; height: 44px; }
 .controls-reference { color: #fff1d9; font-size: 17px; margin: 3px 0; padding: 0; white-space: normal; }
 
-/* Keep all nine audio controls reachable at the 720p layout. */
-#graphics #audio-options .unity-base-field { height: 34px; margin-top: 1px; margin-bottom: 1px; }
+/* Give audio labels their full line height; the settings panel can scroll. */
+#graphics #audio-options .unity-base-field {
+    height: 43px; min-height: 43px; margin-top: 2px; margin-bottom: 2px;
+    padding-top: 3px; padding-bottom: 3px; align-items: center;
+}
+#graphics #audio-options .unity-base-field__label {
+    min-height: 30px; padding-top: 0; padding-bottom: 0; -unity-text-align: middle-left;
+}
+#graphics #audio-options #mic .unity-base-popup-field__input {
+    min-height: 34px; align-self: stretch; padding-top: 0; padding-bottom: 0;
+}
 #graphics #audio-options #mic .unity-base-popup-field__text {
-    height: 24px; padding-top: 0; padding-bottom: 0; -unity-text-align: middle-left;
+    min-height: 30px; height: auto; padding-top: 0; padding-bottom: 0; -unity-text-align: middle-left;
 }
 
 .release-version { color: rgba(219,230,229,.75); font-size: 13px; margin: 12px 0 0 0; padding-left: 2px; }
+
+.binding-row { flex-direction: row; min-height: 40px; align-items: center; margin-top: 2px; margin-bottom: 2px; }
+.binding-label { min-width: 220px; font-size: 18px; color: #fff1d9; }
+.binding-key { flex-grow: 1; height: 32px; margin: 0; background-color: rgba(9,34,48,0.65); color: #e9c78a; border-width: 1px; border-color: rgba(193,220,223,0.28); border-radius: 5px; font-size: 18px; -unity-text-align: middle-center; }
+.binding-key:hover, .binding-key:focus, .binding-key.capturing { border-color: #e9c78a; background-color: rgba(40,77,90,0.85); }

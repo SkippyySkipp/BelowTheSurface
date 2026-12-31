@@ -174,7 +174,7 @@ namespace BelowTheSurface.Multiplayer
         public long relics;
         public string[] giants;
         public string feedback, suitId;
-        public int packLevel, finLevel, attractorLevel, foodPack;
+        public int packLevel, finLevel, attractorLevel, foodPack, baitSpeed;
         public int netLevel, weightLevel;
         public ExpeditionProgress expedition;
         public CoopSession.CourtOrder court;

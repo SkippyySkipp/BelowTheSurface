@@ -23,7 +23,7 @@ namespace BelowTheSurface.Player
             return previous;
         }
 
-        private bool GuardianLesson(FishingProfile p, OceanRenderer sea, Transform eye, float dt)
+        private bool GuardianLesson(FishingProfile p, OceanRenderer sea, Transform eye, float dt, bool navigationOnly = false)
         {
             if (!p.HuntHints)
             {
@@ -50,7 +50,7 @@ namespace BelowTheSurface.Player
             if (complete && Time.unscaledTime >= recoveredUntil && !guidingEscape) return false;
 
             // The winch card takes priority while the hull is in transit.
-            if (!complete && (!p.CanHunt(hunt) || p.DeckDisplay && (p.Destination != 0 || !p.Boat.AtRest))) return false;
+            if (!complete && (!p.CanHunt(hunt) || !navigationOnly && p.DeckDisplay && (p.Destination != 0 || !p.Boat.AtRest))) return false;
             if (!camera) camera = Camera.main;
             if (!camera) return false;
             specimen = hunt;
@@ -79,7 +79,7 @@ namespace BelowTheSurface.Player
             if (hunt.TeachesCover && p.EvadingGuardian && p.EscapePoint is Vector3 cover)
             {
                 header = "FIND COVER";
-                copy = "Hide in the blue kelp until you see HIDDEN.";
+                copy = "Hide in blue kelp. Stop moving, lights and vacuum off until HIDDEN.";
                 markerLabel = "Blue kelp";
                 kelpMarker = true;
                 Pin(sea.transform,cover);
@@ -109,9 +109,9 @@ namespace BelowTheSurface.Player
             kelpMarker = entry;
             Pin(sea.transform,goal);
             if (entry)
-                copy = $"{hunt.Territory} · Find blue kelp {sea.Settings.waterLevel-goal.y:0} m deep. Hide inside.";
+                copy = $"{hunt.Territory} · Swim slowly to blue kelp {sea.Settings.waterLevel-goal.y:0} m deep. Lights and vacuum off. Hide inside.";
             else if (Time.unscaledTime < recoveredUntil)
-                copy = hunt.TeachesCover ? "Got it! Follow the next marker. Hide in blue kelp if spotted." :
+                copy = hunt.TeachesCover ? "Got it! Swim slowly to the next marker. Hide in blue kelp if spotted." :
                     $"Got it! Follow the next marker to {depth:0} m deep.";
             else
                 copy = $"{(p.InCover ? "Hidden. Move when clear" : hunt.warning)}. Follow the marker to {depth:0} m deep. Get close to pick it up.";

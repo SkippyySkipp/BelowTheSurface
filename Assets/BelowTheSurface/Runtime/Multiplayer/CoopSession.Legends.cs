@@ -133,8 +133,8 @@ namespace BelowTheSurface.Multiplayer
             return nearest;
         }
 
-        // Once spotted, a diver can escape sideways or break sight, but swimming
-        // straight up keeps the same guardian in pursuit until the diver surfaces.
+        // Other guardians may pursue above their territories. Megalodon permits an upward retreat.
+        // The downward approach and relic pickup remain dangerous.
         bool AboveLair(int index,Vector3 eye)
         {
             if(index<0 || index>=grounds.Length)return false;
@@ -144,6 +144,12 @@ namespace BelowTheSurface.Multiplayer
 
         int HuntZone(Diver d,Vector3 eye)
         {
+            // Leave the Megalodon's hunt zone on a genuine ascent away from its relic bed.
+            // A descending diver is still subject to the original territory and pursuit rules.
+            int meg=(int)Legend.Megalodon;
+            if(AboveLair(meg,eye) && eye.y-grounds[meg].center.y>=8f &&
+                d.Motor.Velocity.y>.35f && (d.zone==meg || d.zone<0 && LairAt(eye,Territory)==meg))
+                return -1;
             if(d.suspicion>=1 && AboveLair(d.zone,eye))return d.zone;
             int zone=LairAt(eye,Territory);
             return zone==0 && OceanRenderer.Active.Settings.waterLevel-eye.y<10 ? -1 : zone;
@@ -320,10 +326,21 @@ namespace BelowTheSurface.Multiplayer
             bool whirl=h.kind==Legend.Twins && (site.vortex-eye.position).sqrMagnitude<13;
             bool heard=h.kind==Legend.Monk && (noise>.48f || lit);
             bool nearRelic=d.claimTime>0;
+            bool megalodon=h.kind==Legend.Megalodon;
+            float facing=Vector3.Dot(g.forward,offset.normalized);
             bool signal=whirl || dist<h.range*(lit?1.62f:1.37f) && (gaze || heard || nearRelic ||
                 noise>.67f || dist<h.reach+4.6f ||
                 Vector3.Dot(g.forward,offset.normalized)>(h.kind==Legend.Twins ? -.62f : -.12f));
-            bool visible=whirl || ((signal || d.suspicion>=1) && !school.Obstructed(eye,-offset));
+            if(megalodon)
+            {
+                // Sight has a frontal cone, not a sphere around the whole shark.
+                // An obvious drop from above or collision with its head can still alert it.
+                bool dropping=d.Motor.Velocity.y<-.8f && offset.y>0 && dist<h.reach+5f;
+                bool inFront=facing>.2f;
+                float range=h.range*(lit?1.42f:1.12f);
+                signal=dist<range && (inFront || dropping || dist<1.2f);
+            }
+            bool visible=whirl || ((signal || !megalodon && d.suspicion>=1) && !school.Obstructed(eye,-offset));
             d.grace=Max(0,d.grace-dt);
             if(visible)
             {
@@ -331,7 +348,7 @@ namespace BelowTheSurface.Multiplayer
                 d.unseenFor=0;
             }
             else d.unseenFor+=dt;
-            if(d.suspicion>=1 && d.unseenFor>2.4f)d.suspicion=.4f;
+            if(d.suspicion>=1 && d.unseenFor>(megalodon?1.4f:2.4f))d.suspicion=.4f;
             if(d.suspicion<1)
             {
                 float gain=whirl || gaze ? 2.45f : 1.14f+.62f*noise+(lit?.58f:0)+(dist<h.reach+2?.76f:0);
@@ -342,9 +359,11 @@ namespace BelowTheSurface.Multiplayer
                         (dist<=4 || Vector3.Dot(g.forward,offset.normalized)>=.45f);
                     // An exposed diver in striking range should get the warning
                     // promptly, even when hovering silently in front of the face.
-                    d.suspicion=Min(1,d.suspicion+dt*(d.Profile.trial?1.48f:1f)*(close ? Max(3.4f,gain/h.notice) : 1.35f*gain/h.notice));
+                    float rate=close ? Max(megalodon?2.4f:3.4f,gain/h.notice) : 1.35f*gain/h.notice;
+                    if(megalodon && !close)rate*=.72f;
+                    d.suspicion=Min(1,d.suspicion+dt*(d.Profile.trial?1.48f:1f)*rate);
                 }
-                else d.suspicion=Max(0,d.suspicion-dt*.34f);
+                else d.suspicion=Max(0,d.suspicion-dt*(megalodon?.60f:.34f));
             }
             d.alarm=d.suspicion>=1 ? Pursued : (byte)RoundToInt(d.suspicion*252);
         }
@@ -525,7 +544,7 @@ namespace BelowTheSurface.Multiplayer
                 IsPrey(shark) && Diving(local) && !local.Health.IsDead)
             {
                 title=shark.phase==Hunt.Guard?"GUARDED SHOAL":"SHARK CLOSING IN";
-                guide="Hide in kelp or a cave  ·  Lights off";
+                guide="Hide in kelp or a cave  ·  Slow down, lights and vacuum off";
             }
             if(local.Motor.InGuardianAttack)
             {

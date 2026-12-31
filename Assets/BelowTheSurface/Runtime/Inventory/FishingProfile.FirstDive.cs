@@ -48,11 +48,11 @@ namespace BelowTheSurface.Inventory
         internal string WeatherOrder => Expedition.weatherOrder switch
         {
             1 => (Ocean.OceanRenderer.BloodMoon ? "Blood Moon! Sell" : "Wait for a Blood Moon. Then sell") +
-                $" {4-Expedition.moonSales} fish (+5 marks)",
+                $" {4-Expedition.moonSales} fish (+5 tokens)",
             2 => (Ocean.OceanRenderer.Snowing ? "Snow! Catch" : "Wait for snow. Then catch") +
-                $" {3-Expedition.iceFish} ice fish (+3 marks)",
+                $" {3-Expedition.iceFish} ice fish (+3 tokens)",
             _ => (Ocean.OceanRenderer.Gale ? "Storm! Sell" : "Wait for a storm. Then sell") +
-                $" {5-Expedition.stormSales} fish (+4 marks)"
+                $" {5-Expedition.stormSales} fish (+4 tokens)"
         };
         internal string OrderNote => WeatherUnlocked ? WeatherOrder : ReefOffer;
         internal bool DeckDisplay => motor && motor.Aboard && !motor.VisitingDeck;

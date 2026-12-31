@@ -14,6 +14,7 @@
     font-size: 18px;
 }
 .stations .shade { width: 100%; }
+.suits-open .stations .shade { opacity: .82; }
 .sheet { width: 920px; }
 .mast { height: 85px; align-items: center; }
 .mast .title { font-size: 46px; letter-spacing: 1px; }
@@ -143,7 +144,7 @@
 #suit-requirements {
     width: 496px; flex-shrink: 0;
     padding: 7px 12px; margin: 5px 0;
-    background-color: rgba(5,24,39,.91);
+    background-color: rgba(5,24,39,.78);
     border-width: 1px; border-color: var(--menu-accent); border-radius: 6px;
 }
 #suit-requirements #requirements-heading {

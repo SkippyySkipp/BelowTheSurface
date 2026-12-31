@@ -93,19 +93,19 @@
                         <ui:VisualElement name="controls-options" class="settings-options hidden">
                             <ui:Label text="Controls" class="settings-section-title"/>
                             <ui:Label text="CUSTOM SHORTCUTS" class="settings-kicker"/>
-                            <ui:Button name="reset-bindings" text="Reset shortcuts" class="settings-link"/>
+                            <ui:Button name="reset-bindings" text="Reset to defaults" class="settings-link"/>
                             <ui:Label name="controls-status" class="settings-help"/>
                             <ui:Toggle name="hold-board" label="Hold to board boat"/>
                             <ui:Label text="Hold E and swim to a boarding point. Off requires a fresh press." class="settings-help"/>
                             <ui:Label text="MOVEMENT / MAIN HELM" class="settings-kicker"/>
-                            <ui:DropdownField name="forward-key" label="Move forward"/>
-                            <ui:DropdownField name="left-key" label="Move left"/>
-                            <ui:DropdownField name="back-key" label="Move backward"/>
-                            <ui:DropdownField name="right-key" label="Move right"/>
-                            <ui:DropdownField name="jump-key" label="Jump / swim up"/>
+                            <ui:VisualElement class="binding-row"><ui:Label text="Move forward" class="binding-label"/><ui:Button name="forward-key" class="binding-key"/></ui:VisualElement>
+                            <ui:VisualElement class="binding-row"><ui:Label text="Move left" class="binding-label"/><ui:Button name="left-key" class="binding-key"/></ui:VisualElement>
+                            <ui:VisualElement class="binding-row"><ui:Label text="Move backward" class="binding-label"/><ui:Button name="back-key" class="binding-key"/></ui:VisualElement>
+                            <ui:VisualElement class="binding-row"><ui:Label text="Move right" class="binding-label"/><ui:Button name="right-key" class="binding-key"/></ui:VisualElement>
+                            <ui:VisualElement class="binding-row"><ui:Label text="Jump / swim up" class="binding-label"/><ui:Button name="jump-key" class="binding-key"/></ui:VisualElement>
                             <ui:Label text="INVENTORY" class="settings-kicker"/>
-                            <ui:DropdownField name="inventory-key" label="Open inventory"/>
-                            <ui:DropdownField name="use-key" label="Use held item"/>
+                            <ui:VisualElement class="binding-row"><ui:Label text="Open inventory" class="binding-label"/><ui:Button name="inventory-key" class="binding-key"/></ui:VisualElement>
+                            <ui:VisualElement class="binding-row"><ui:Label text="Use held item" class="binding-label"/><ui:Button name="use-key" class="binding-key"/></ui:VisualElement>
                             <ui:Label text="FIXED CONTROLS" class="settings-kicker"/>
                             <ui:Label text="Shift / C   ·   Swim down" class="controls-reference"/>
                             <ui:Label text="E   ·   Interact / catch" class="controls-reference"/>

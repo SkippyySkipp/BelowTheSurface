@@ -529,6 +529,7 @@ namespace BelowTheSurface.Multiplayer
                 case "appearance":
                 case "suit":
                 case "foodPack":
+                case "baitSpeed":
                 case "buyFood":
                 case "sonar":
                 case "drive":
@@ -921,7 +922,7 @@ namespace BelowTheSurface.Multiplayer
                 slots = diver.Inventory.Slots.Select(slot => new CoopSlot { item = slot.Item ? slot.Item.ItemId : null,
                     count = slot.Quantity, catches = slot.Catches.ToArray() }).ToArray(),
                 suitId = diver.Profile.Suit.id, storyRewards=diver.Profile.StoryRewards, supportsGear = true, finLevel = diver.Profile.FinLevel, tankLevel = diver.Profile.TankLevel, hasVacuum = diver.Profile.HasVacuum,
-                attractorLevel = diver.Profile.AttractorLevel, foodPack = diver.Profile.FoodPack,
+                attractorLevel = diver.Profile.AttractorLevel, foodPack = diver.Profile.FoodPack, baitSpeed = diver.Profile.BaitSpeed,
                 expedition = diver.Profile.Expedition,
                 netLevel = diver.Profile.NetLevel, weightLevel = diver.Profile.WeightLevel,
                 devSwimStep = diver.Motor.DevSwimStep, devGod = diver.Profile.GodMode, devAir = diver.Vitals.UnlimitedOxygen,

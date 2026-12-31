@@ -53,7 +53,7 @@ namespace BelowTheSurface.Player
             localMark = parent.InverseTransformPoint(point);
         }
         private VoyageOverlay panel;
-        private bool visible;
+        private bool visible, markerOnly;
 
         internal static void BindSettings(VisualElement root, FishingProfile owner)
         {
@@ -132,8 +132,8 @@ namespace BelowTheSurface.Player
             }
             if (p.ReefPayout > 0 || p.MarksEarned > 0)
             {
-                banner = p.ReefPayout > 0 ? $"You earned ${p.ReefPayout} and +{p.MarksEarned} marks" :
-                    $"+{p.MarksEarned} {(p.MarksEarned == 1 ? "mark" : "marks")} earned";
+                banner = p.ReefPayout > 0 ? $"You earned ${p.ReefPayout} and +{p.MarksEarned} Reef Tokens" :
+                    $"+{p.MarksEarned} {(p.MarksEarned == 1 ? "Reef Token" : "Reef Tokens")} earned";
                 if (p.HarnessPrice > 0) banner += $"  |  Lift Harness {p.Expedition.marks}/{p.HarnessPrice}";
                 p.ReefPayout = p.MarksEarned = 0;
                 DiveAudio.Play("Bell",.56f);
@@ -155,7 +155,7 @@ namespace BelowTheSurface.Player
                 questHeader = $"{p.RunTitle}   {p.RunProgress}";
                 string task = p.OrderStep;
                 if (p.LookingForBigFish) task += ". Look for BIG above the fish";
-                questCopy = $"{task}.\nReward: ${p.RunCash} and {p.RunMarks} marks.";
+                questCopy = $"{task}.\nReward: ${p.RunCash} and {p.RunMarks} Reef Tokens.";
                 weatherCopy = p.WeatherUnlocked ? p.WeatherOrder : null;
             }
             showingOrders = true;
@@ -328,6 +328,7 @@ namespace BelowTheSurface.Player
             Vector3 boardingPoint=default, string departure=null, bool piloting=false)
         {
             showingOrders = false;
+            markerOnly = false;
             bool pilotLesson=piloting && p && p.NeedsDiveSite && !p.Boat.Berthing;
             mark = null;
             markerLabel = null;
@@ -356,6 +357,15 @@ namespace BelowTheSurface.Player
                         if(!p.Boat.Manual && !p.NeedsDiveSite)buoys.Chart(camera,p.Boat,sea,p.Destination);
                     }
                 }
+            }
+            // Helm presentation hides the tutorial card, not an explicitly tracked hunt destination.
+            if (piloting && !active && p && p.GuideReady && p.Boat && p.HuntHints && sea && eye)
+            {
+                instruments = bag && bag.HUD ? bag.HUD.Instruments : null;
+                markerOnly = true;
+                visible = GuardianLesson(p,sea,eye,Time.unscaledDeltaTime,navigationOnly:true) && mark.HasValue;
+                if (!visible) opacity = 0;
+                return;
             }
             if (!visible) { hold = opacity = 0; return; }
             instruments = bag && bag.HUD ? bag.HUD.Instruments : null;
@@ -595,7 +605,7 @@ namespace BelowTheSurface.Player
             GUI.color = new Color(1,1,1,opacity);
             static void Box(Rect rect,Color color) => VoyageOverlay.Fill(rect,color);
             panel ??= new VoyageOverlay();
-            float height = CardHeight();
+            float height = markerOnly ? 0 : CardHeight();
             if (mark.HasValue && camera && markerParent && markerParent.gameObject.activeInHierarchy)
             {
                 Vector3 point = markerParent.TransformPoint(localMark);
@@ -604,7 +614,7 @@ namespace BelowTheSurface.Player
                 if (edge && navigation.width > 0 && center.x > navigation.xMin-35 && center.x < navigation.xMax+35)
                     center.y = Mathf.Max(center.y, navigation.yMax+26);
                 // Keep the pointer on the station even when the boat moves under the card.
-                if (new Rect(x-40,y-50,436,height+78).Contains(center))
+                if (!markerOnly && new Rect(x-40,y-50,436,height+78).Contains(center))
                     y = center.y+56+height < h ? center.y+56 : Mathf.Max(0,center.y-32-height);
                 var markerInk = kelpMarker ? new Color(.38f,1,.95f) : gold;
                 float radius = 17 + 1.4f*Mathf.Sin(Time.unscaledTime*4);
@@ -636,7 +646,7 @@ namespace BelowTheSurface.Player
                 VoyageOverlay.Glass(distance,.45f,8);
                 panel.Text(distance,markerLabel == null ? $"{m} m" : $"{markerLabel} · {m} m away",15,kelpMarker ? markerInk : ink);
             }
-            DrawCard(new Rect(x,y,356,height));
+            if (!markerOnly) DrawCard(new Rect(x,y,356,height));
             if (showingOrders)
             {
                 float bottom = y + height;

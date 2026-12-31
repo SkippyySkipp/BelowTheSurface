@@ -624,7 +624,19 @@ namespace BelowTheSurface.Inventory
                 Visible(listings[i].root, section == Section.DiveGear || food || i < 3);
             if (food)
             {
-                ShowPage(2 * listings.Length, "");
+                ShowPage(3 * listings.Length, "");
+                if (page == 2)
+                {
+                    for (int i = 1; i < listings.Length; i++) Visible(listings[i].root, false);
+                    int rank = profile.BaitSpeed, cost = profile.BaitSpeedCost;
+                    string detail = cost > 0
+                        ? $"Cooldown: {profile.BaitCooldown:0}s to {profile.BaitCooldown - 5f:0}s"
+                        : $"Cooldown: {profile.BaitCooldown:0}s (maximum upgrade)";
+                    GearRow(0, "Bait disperser", detail, rank, profile.BaitSpeedLimit, cost,
+                        ItemDefinition.Food(0).Icon);
+                    note.text = "Reduce the wait between dropping fish food.";
+                    return;
+                }
                 int count = inventory.FoodCount;
                 bool full = count >= inventory.FoodCapacity;
                 for (int i = 0; i < 3; i++)
@@ -823,9 +835,9 @@ namespace BelowTheSurface.Inventory
                     inventory.FishCapacity.ToString();
                 listings[3].Set(EquipmentCatalog.Get(Gear.Pack).At(preview).icon,$"Lift harness    {rank}/3",
                     $"{capacity} fish carried. Cuts the swim penalty for carrying fish by {20*preview}%.",
-                    cost == 0 ? "Owned" : $"{cost} marks", cost == 0 ? "Max" : "Buy",
+                    cost == 0 ? "Owned" : $"{cost} Reef Tokens", cost == 0 ? "Max" : "Buy",
                     cost > 0 && profile.Expedition.marks >= cost,rank,3);
-                note.text = $"{profile.Expedition.marks} marks   ·   Do quests for marks. Every 30 fish gives 1 mark ({profile.Expedition.ordinaryFish}/30).";
+                note.text = $"{profile.Expedition.marks} Reef Tokens   ·   Earn tokens from quests and every 30 fish (1 token) ({profile.Expedition.ordinaryFish}/30).";
                 return;
             }
             EquipmentRow(0, Gear.Pack);
@@ -1049,6 +1061,11 @@ namespace BelowTheSurface.Inventory
             }
             if (food)
             {
+                if (page == 2)
+                {
+                    if (item == 0) CargoAction("baitSpeed", profile.BaitSpeed);
+                    return;
+                }
                 if (item != 3) CargoAction("buyFood", item + 3 * page);
                 else if (page == 1) CargoAction("foodPack", profile.FoodPack);
                 else CargoAction("attractor", profile.AttractorLevel);
@@ -1501,6 +1518,7 @@ namespace BelowTheSurface.Inventory
             note.RemoveFromClassList("feedback");
             for (int i = 0; i < tabs.Count; i++)
                 tabs[i].EnableInClassList("active", i == (int)section);
+            view.EnableInClassList("suits-open", ShopOpen && section == Section.Suits);
             bool preview = ShopOpen && (section == Section.Suits || section == Section.Hull);
             Find<UI.Button>("prev").text=section==Section.Suits?"◀":"Previous";
             Find<UI.Button>("next").text=section==Section.Suits?"▶":"Next";
@@ -1807,7 +1825,7 @@ namespace BelowTheSurface.Inventory
             ShowPage(count, "Catch a fish to start your collection.");
             Caption("left-value").text = $"{known} / {species.Count}";
             marketWeather = WeatherFlags;
-            note.text = profile.ShowOrders ? profile.OrderNote : $"Reef Marks   {profile.Expedition.marks}";
+            note.text = profile.ShowOrders ? profile.OrderNote : $"Reef Tokens   {profile.Expedition.marks}";
             for (int i = 0; i < listings.Length && page * listings.Length + i < count; i++)
             {
                 var item = species[page * listings.Length + i];

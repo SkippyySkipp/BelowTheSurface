@@ -121,7 +121,7 @@ namespace BelowTheSurface.Player
         {
             if (!CanFeed) return null;
             if (Time.time < nextFood) return $"Fish food ready in {Mathf.CeilToInt(nextFood - Time.time)}s";
-            nextFood = Time.time + foodCooldown;
+            nextFood = Time.time + (profile ? Mathf.Max(1f, foodCooldown - 5f * profile.BaitSpeed) : foodCooldown);
             var portion = inventory.SelectedSlot;
             var point = school.ScatterFood(eye, portion.Item.EffectAmount, portion.Item.FoodTier);
             PickUpLocal = transform.InverseTransformPoint(point);
@@ -250,7 +250,8 @@ namespace BelowTheSurface.Player
         private void LateUpdate()
         {
             if(motor && motor.Pressurized){boardPress.Clear();Show(null);return;}
-            bool piloting = motor.HelmBoat && !motor.MenuOpen && !motor.RemoteAvatar && !motor.ServerControlled;
+            bool piloting = motor.HelmBoat && !motor.MenuOpen && !motor.RemoteAvatar && !motor.ServerControlled &&
+                !inventory.IsOpen && !inventory.MenuOpen && !RescuePickerOpen && (!health || !health.IsDead);
             firstDive.Tick(!motor.HelmInput && motor.HasGameplayPointer && !inventory.IsOpen && !inventory.MenuOpen &&
                 !RescuePickerOpen && (!health || !health.IsDead),profile,inventory,vitals,school,eye,interact,journal,DeparturePier,BoardingPoint,DepartureAction,piloting);
             aimingAtFish = false;

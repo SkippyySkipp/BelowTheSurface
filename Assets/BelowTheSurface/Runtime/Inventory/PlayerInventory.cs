@@ -549,7 +549,7 @@ namespace BelowTheSurface.Inventory
             Key.Numpad0,Key.Numpad1,Key.Numpad2,Key.Numpad3,Key.Numpad4,
             Key.Numpad5,Key.Numpad6,Key.Numpad7,Key.Numpad8,Key.Numpad9,
             Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.Home, Key.End,
-            Key.Insert, Key.Delete, Key.Minus, Key.Equals, Key.Semicolon, Key.Quote, Key.Slash
+            Key.Insert, Key.Delete, Key.Minus, Key.Equals, Key.Semicolon, Key.Quote, Key.Slash, Key.F12, Key.Backquote, Key.UpArrow, Key.DownArrow, Key.LeftArrow, Key.RightArrow, Key.NumpadPlus, Key.NumpadMinus, Key.NumpadMultiply, Key.NumpadDivide
         };
         static readonly Key?[] mapped=new Key?[Bindings.Length];
         internal static int Revision { get; private set; }
@@ -561,7 +561,7 @@ namespace BelowTheSurface.Inventory
         };
         internal static string Preference(Binding binding) => "BTS.Binding."+binding;
         internal static bool Allowed(Binding binding,Key key) =>
-            key==Default(binding) || Array.IndexOf(FreeKeys,key)>=0;
+            Array.Exists(Bindings,other=>Default(other)==key) || Array.IndexOf(FreeKeys,key)>=0;
         internal static Key Resolve(Binding binding,Key original) => mapped[(int)binding]??original;
         internal static Key Current(Binding binding) => Resolve(binding,Default(binding));
         internal static List<string> Choices(Binding binding)
@@ -579,16 +579,20 @@ namespace BelowTheSurface.Inventory
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         internal static void Load()
         {
-            Array.Clear(mapped,0,mapped.Length);
-            foreach(var binding in Bindings)
+            foreach(var binding in Bindings)mapped[(int)binding]=Saved(binding);
+            // Resolve invalid saved collisions without rejecting legal reassignment of a former default.
+            bool changed;
+            do
             {
-                var key=Saved(binding);
-                if(!key.HasValue)continue;
-                bool used=false;
-                foreach(var other in Bindings)
-                    if(other!=binding && Current(other)==key.Value){used=true;break;}
-                if(!used)mapped[(int)binding]=key;
-            }
+                changed=false;
+                foreach(var binding in Bindings)
+                {
+                    if(!mapped[(int)binding].HasValue || Current(binding)==Default(binding))continue;
+                    foreach(var other in Bindings)
+                        if(other!=binding && Current(other)==Current(binding))
+                        {mapped[(int)binding]=null;changed=true;break;}
+                }
+            }while(changed);
             HoldToBoard=PlayerPrefs.GetInt(HoldBoardPreference,1)!=0;
             Revision++;
         }

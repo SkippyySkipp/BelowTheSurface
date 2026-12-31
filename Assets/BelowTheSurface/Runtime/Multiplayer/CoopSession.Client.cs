@@ -788,6 +788,7 @@ namespace BelowTheSurface.Multiplayer
                 local.Profile.SetGodMode(admin && state.devGod);
             local.Profile.SetAttractor(state.attractorLevel);
             local.Profile.SetFoodPack(state.foodPack);
+            local.Profile.SetBaitSpeed(state.baitSpeed);
             local.Profile.GearAvailable = state.supportsGear;
             local.Profile.EquipSuit(state.suitId);
             local.Profile.SetGear(state.tankLevel, state.hasVacuum);

@@ -368,11 +368,11 @@ namespace BelowTheSurface.Player
 
         const string FovPreference="BTS.FieldOfView";
         internal const int DefaultFov=85;
-        internal static int SnapFov(int raw) => raw >=82 && raw <=87 ? DefaultFov : Mathf.Clamp(raw,60,120);
+        internal static int SnapFov(int raw) => raw >=84 && raw <=86 ? DefaultFov : Mathf.Clamp(raw,60,120);
         internal static int FieldOfView { get; private set; }=DefaultFov;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void ReadFov() => FieldOfView=SnapFov(PlayerPrefs.GetInt(FovPreference,DefaultFov));
+        static void ReadFov() => FieldOfView=Mathf.Clamp(PlayerPrefs.GetInt(FovPreference,DefaultFov),60,120);
 
         internal static void SelectSettingsTab(VisualElement root,string section)
         {
@@ -409,33 +409,73 @@ namespace BelowTheSurface.Player
             var controlsTab=settings.Q<Button>("controls-tab");
             var displayOptions=settings.Q("display-options");
             var fov=new SliderInt(60,120) { name="field-of-view", value=FieldOfView };
-            bool pointerDragging=false;
+            int pointer=-1;
+            float grabOffset=0;
+            fov.tooltip="Drag to set field of view. Hold Shift or use arrow keys for precise adjustments.";
             void Number() => fov.label=$"Field of view  {FieldOfView}\u00b0";
-            void FinishDrag()
+            void SetFov(int value)
             {
-                pointerDragging=false;
+                FieldOfView=Mathf.Clamp(value,60,120);
                 fov.SetValueWithoutNotify(FieldOfView);
-                PlayerPrefs.Save();
-            }
-            Number();
-            fov.RegisterValueChangedCallback(e =>
-            {
-                FieldOfView=SnapFov(e.newValue);
-                // Keep the raw drag coordinate independent of the snapped value until release.
-                // Otherwise setting 85 on every event can trap keyboard and relative mouse steps.
-                if(!pointerDragging)fov.SetValueWithoutNotify(FieldOfView);
                 Number();
                 PlayerPrefs.SetInt(FovPreference,FieldOfView);
-            });
-            fov.RegisterCallback<PointerDownEvent>(_=>pointerDragging=true,TrickleDown.TrickleDown);
-            fov.RegisterCallback<PointerUpEvent>(_=>fov.schedule.Execute(FinishDrag),TrickleDown.TrickleDown);
-            fov.RegisterCallback<PointerCaptureOutEvent>(_=>fov.schedule.Execute(FinishDrag));
+            }
+            Number();
+            fov.RegisterValueChangedCallback(e=>SetFov(e.newValue));
+            // Map each pointer position independently of the snapped thumb so
+            // it visibly clicks into 85 and can still be dragged through it.
+            var dragger=fov.Q(className:"unity-base-slider__dragger");
+            bool DragTo(float x,bool precise)
+            {
+                if(dragger?.parent==null)return false;
+                var area=dragger.parent.worldBound;
+                float half=dragger.worldBound.width*.5f;
+                if(area.width<=half*2)return false;
+                float ratio=Mathf.InverseLerp(area.xMin+half,area.xMax-half,x-grabOffset);
+                int raw=Mathf.RoundToInt(Mathf.Lerp(60,120,ratio));
+                SetFov(precise?raw:SnapFov(raw));
+                return true;
+            }
+            fov.RegisterCallback<PointerDownEvent>(evt=>
+            {
+                if(evt.button!=0 || pointer!=-1 || dragger?.parent==null ||
+                    !dragger.parent.worldBound.Contains(new Vector2(evt.position.x,evt.position.y)))return;
+                grabOffset=dragger.worldBound.Contains(new Vector2(evt.position.x,evt.position.y)) ?
+                    evt.position.x-dragger.worldBound.center.x : 0;
+                if(!DragTo(evt.position.x,evt.shiftKey))return;
+                pointer=evt.pointerId;
+                fov.Focus();
+                fov.CapturePointer(pointer);
+                evt.StopImmediatePropagation();
+            },TrickleDown.TrickleDown);
+            fov.RegisterCallback<PointerMoveEvent>(evt=>
+            {
+                if(evt.pointerId!=pointer)return;
+                DragTo(evt.position.x,evt.shiftKey);
+                evt.StopImmediatePropagation();
+            },TrickleDown.TrickleDown);
+            void FinishDrag(int id)
+            {
+                if(pointer!=id)return;
+                pointer=-1;
+                if(fov.HasPointerCapture(id))fov.ReleasePointer(id);
+                PlayerPrefs.Save();
+            }
+            fov.RegisterCallback<PointerUpEvent>(evt=>
+            {
+                if(evt.pointerId!=pointer)return;
+                FinishDrag(evt.pointerId);
+                evt.StopImmediatePropagation();
+            },TrickleDown.TrickleDown);
+            fov.RegisterCallback<PointerCancelEvent>(evt=>FinishDrag(evt.pointerId),TrickleDown.TrickleDown);
+            fov.RegisterCallback<PointerCaptureOutEvent>(evt=>FinishDrag(evt.pointerId));
             fov.RegisterCallback<NavigationMoveEvent>(evt=>
             {
                 int dir=evt.direction==NavigationMoveEvent.Direction.Left?-1:
                     evt.direction==NavigationMoveEvent.Direction.Right?1:0;
                 if(dir==0)return;
-                fov.value=FieldOfView==DefaultFov ? (dir<0?81:88) : Mathf.Clamp(FieldOfView+dir,60,120);
+                // Keyboard navigation is always precise, even around the detent.
+                SetFov(FieldOfView+dir);
                 evt.StopImmediatePropagation();
                 evt.PreventDefault();
             },TrickleDown.TrickleDown);
@@ -578,43 +618,73 @@ namespace BelowTheSurface.Player
             });
 
             var shortcuts=new[] {
-                (settings.Q<DropdownField>("forward-key"),DiveBindings.Binding.Forward),
-                (settings.Q<DropdownField>("left-key"),DiveBindings.Binding.Left),
-                (settings.Q<DropdownField>("back-key"),DiveBindings.Binding.Back),
-                (settings.Q<DropdownField>("right-key"),DiveBindings.Binding.Right),
-                (settings.Q<DropdownField>("jump-key"),DiveBindings.Binding.Jump),
-                (settings.Q<DropdownField>("inventory-key"),DiveBindings.Binding.Inventory),
-                (settings.Q<DropdownField>("use-key"),DiveBindings.Binding.UseItem)
+                (settings.Q<Button>("forward-key"),DiveBindings.Binding.Forward),
+                (settings.Q<Button>("left-key"),DiveBindings.Binding.Left),
+                (settings.Q<Button>("back-key"),DiveBindings.Binding.Back),
+                (settings.Q<Button>("right-key"),DiveBindings.Binding.Right),
+                (settings.Q<Button>("jump-key"),DiveBindings.Binding.Jump),
+                (settings.Q<Button>("inventory-key"),DiveBindings.Binding.Inventory),
+                (settings.Q<Button>("use-key"),DiveBindings.Binding.UseItem)
             };
             var holdBoard=settings.Q<Toggle>("hold-board");
             var controlStatus=settings.Q<Label>("controls-status");
+            Button listeningButton=null;
+            DiveBindings.Binding? listening=null;
             void RefreshBindings(string notice=null)
             {
+                listening=null;
+                listeningButton=null;
                 foreach(var (field,binding) in shortcuts)
                 {
-                    field.choices=DiveBindings.Choices(binding);
-                    field.SetValueWithoutNotify(DiveBindings.Current(binding).ToString());
+                    field.RemoveFromClassList("capturing");
+                    field.text=DiveBindings.Current(binding).ToString();
                 }
                 holdBoard.SetValueWithoutNotify(DiveBindings.HoldToBoard);
-                controlStatus.text=notice??"Choose a free key. Special vehicles and context controls keep their own keys.";
+                controlStatus.text=notice??"Click a shortcut, then press a key. Fixed game shortcuts stay reserved.";
             }
-            void BindShortcut(DropdownField field,DiveBindings.Binding binding)
+            void BindShortcut(Button field,DiveBindings.Binding binding)
             {
-                field.RegisterValueChangedCallback(evt=>
+                field.clicked+=()=>
                 {
-                    bool changed=System.Enum.TryParse<Key>(evt.newValue,out var key) && DiveBindings.TrySet(binding,key);
-                    RefreshBindings(changed?"Shortcut saved.":"That key is already assigned or reserved.");
-                });
+                    if(listeningButton==field){RefreshBindings("Rebinding canceled.");return;}
+                    RefreshBindings();
+                    listening=binding;
+                    listeningButton=field;
+                    field.text="Press a key...";
+                    field.AddToClassList("capturing");
+                    controlStatus.text="Press a key. Click again to cancel.";
+                    field.Focus();
+                };
+                field.RegisterCallback<FocusOutEvent>(_=>{if(listeningButton==field)RefreshBindings();});
             }
             foreach(var (field,binding) in shortcuts)BindShortcut(field,binding);
+            settings.RegisterCallback<KeyDownEvent>(evt=>
+            {
+                if(!listening.HasValue || settings.ClassListContains("hidden"))return;
+                string name=evt.keyCode.ToString();
+                if(name.StartsWith("Alpha"))name="Digit"+name.Substring(5);
+                else if(name.StartsWith("Keypad"))name="Numpad"+name.Substring(6);
+                else if(name=="Return")name="Enter";
+                var raw=Key.None;
+                System.Enum.TryParse<Key>(name,true,out raw);
+                if(raw==Key.None && Keyboard.current!=null)
+                    foreach(var key in Keyboard.current.allKeys)
+                        if(key.wasPressedThisFrame){raw=key.keyCode;break;}
+                evt.StopImmediatePropagation();
+                evt.PreventDefault();
+                if(raw==Key.Escape){RefreshBindings("Rebinding canceled.");return;}
+                if(raw==Key.None || !DiveBindings.TrySet(listening.Value,raw))
+                {controlStatus.text="That key is assigned or reserved. Try another.";return;}
+                RefreshBindings("Shortcut saved.");
+            },TrickleDown.TrickleDown);
             holdBoard.RegisterValueChangedCallback(evt=>DiveBindings.SetHoldToBoard(evt.newValue));
             settings.Q<Button>("reset-bindings").clicked+=()=>
             {
                 DiveBindings.Reset();
                 RefreshBindings("Default shortcuts restored.");
             };
-            displayTab.clicked+=()=>{SelectSettingsTab(settings,"display");RefreshMonitors();};
-            audioTab.clicked+=()=>{SelectSettingsTab(settings,"audio");RefreshDevices();};
+            displayTab.clicked+=()=>{RefreshBindings();SelectSettingsTab(settings,"display");RefreshMonitors();};
+            audioTab.clicked+=()=>{RefreshBindings();SelectSettingsTab(settings,"audio");RefreshDevices();};
             controlsTab.clicked+=()=>{SelectSettingsTab(settings,"controls");RefreshBindings();};
             SelectSettingsTab(settings,"display");
             RefreshMonitors();

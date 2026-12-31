@@ -24,7 +24,7 @@ namespace BelowTheSurface.Ocean
             this.range=range; this.notice=notice; this.reach=reach; this.warning=warning;
         }
         internal static readonly LegendHunt[] All={
-            new(Legend.Megalodon,"Megalodon","Fossil teeth",3,3,26,6.6f,14,1.6f,3.1f,"Stay behind its jaws"),
+            new(Legend.Megalodon,"Megalodon","Fossil teeth",3,3,26,6.6f,14,1.6f,3.1f,"Swim slowly. Lights off. Stay behind its jaws"),
             new(Legend.Kraken,"Kraken","Ink pearls",4,3,40,3.7f,15,2,4.3f,"Keep clear of its arms"),
             new(Legend.Twins,"Scylla & Charybdis","Oath rings",5,4,88,4.1f,13,2.4f,3.8f,"Avoid the whirlpool"),
             new(Legend.Midgard,"Jörmungandr","World scales",6,4,124,5.6f,16,1.8f,3.5f,"Circle behind its head"),
