@@ -74,7 +74,6 @@ namespace BelowTheSurface.Multiplayer
                     boat.WinchDirection>0 ? $"Lowering anchor · {boat.AnchorDown*100:0}%" :
                     boat.WinchDirection<0 ? $"Raising anchor · {(1-boat.AnchorDown)*100:0}%" :
                     boat.AnchorDown>0 ? "[Space] Raise anchor" : "[Space] Drop anchor";
-                if(near && !current.castingOff)service+=(service.Length>0?"    ":"")+"[R] Dock";
                 if(local.Profile.NeedsDiveSite && !current.castingOff && boat.WinchDirection==0)
                 {
                     if(!BoatPrefab.AnchorsEnabled && boat.InDiveZone && boat.AllAboard && !boat.Bell.Out)
@@ -114,6 +113,9 @@ namespace BelowTheSurface.Multiplayer
                         }
                     }
                 }
+                // Keep docking visible after tutorial/route/status text takes priority.
+                if(home!=null && !current.castingOff)
+                    service+=(service.Length>0?"    ":"")+(near?"[R] Dock":"[R] Dock near home");
                 string gap=Screen.safeArea.width<900?"\n":"    ";
                 return $"[{forward}/{back}] Forward / back    [{left}/{right}] Turn{gap}"+(service.Length>0?service+"    ":"")+release;
             }

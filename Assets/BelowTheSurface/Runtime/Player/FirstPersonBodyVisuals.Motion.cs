@@ -10,6 +10,7 @@ namespace BelowTheSurface.Player
         private Vector2 direction = Vector2.up;
         private float remoteFall, air, land, run, turn, previousYaw, previousFall;
         private float swimPhase, kickPhase, strokePower, work, pull, lastYawTime;
+        private float helmEyeLift;
         private bool wasAirborne, wasClimbing, occluded;
         private Transform hood;
         private Renderer chest;
@@ -190,7 +191,11 @@ namespace BelowTheSurface.Player
                 eyeOffset.y -= task*(crank ? .15f+.045f*squat : .15f);
                 eyeOffset.z += (crank ? .09f : .015f)*task + .07f*grab;
                 var eye=rideYaw==0 ? cameraRest : Quaternion.Euler(0,rideYaw,0)*cameraRest;
-                view.localPosition = eye + eyeOffset + shake*amplitude;
+                // Lift only the local pilot camera above the bow and controls. Feet, grips and steering stay unchanged.
+                var helm = movement.HelmBoat;
+                float liftTarget = helm ? (helm.HasWorkDeck ? .36f : .30f) : 0f;
+                helmEyeLift = MoveTowards(helmEyeLift, liftTarget, dt*1.8f);
+                view.localPosition = eye + eyeOffset + Vector3.up*helmEyeLift + shake*amplitude;
             }
             AnimateHands(dt,pitch,task,crank);
         }

@@ -272,7 +272,7 @@ namespace BelowTheSurface.Player
             if (!swimming)
             {
                 if (!lost && step != Lesson.Swim) title = "Back in the water";
-                copy = $"Walk to the edge of your boat. Press [{DiveBindings.Current(DiveBindings.Binding.Jump)}] to jump in.";
+                copy = $"Walk to the rail. Hold a movement key [{DiveBindings.MovementHint}] toward the water and press [{DiveBindings.Current(DiveBindings.Binding.Jump)}] to jump over it.";
                 progress = $"[{DiveBindings.Current(DiveBindings.Binding.Jump)}]";
                 scan = 0;
                 return;

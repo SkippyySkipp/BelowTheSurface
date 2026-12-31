@@ -174,7 +174,7 @@ namespace BelowTheSurface.Boats
             if(!helmRig)return;
             if(HasWorkDeck)
             {
-                wheel.localRotation=Quaternion.AngleAxis(-42*Rudder,Vector3.forward);
+                wheel.localRotation=Quaternion.AngleAxis(-80*Rudder,Vector3.forward);
                 return;
             }
             // Rowing reverses the power arc. A turn checks the inside blade.

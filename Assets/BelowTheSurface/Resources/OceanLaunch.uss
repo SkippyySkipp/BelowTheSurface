@@ -1,18 +1,30 @@
-#launch { background-color: #185051; overflow: hidden; }
+#launch { background-color: #051827; overflow: hidden; }
 #sea, #dial, #sweep { position: absolute; left: 0; right: 0; top: 0; bottom: 0; }
 #launch #shade { display: none; }
-#medallion { width: 176px; height: 176px; margin-bottom: 20px; margin-top: -35px; }
-#wordmark { flex-direction: row; align-items: center; }
-#wordmark Label { font-size: 46px; letter-spacing: 2px; -unity-font-style: bold; }
-#wordmark .surface-title { margin-left: 12px; }
+#medallion { width: 176px; height: 176px; margin-bottom: 10px; margin-top: -18px; }
+#wordmark { flex-direction: column; align-items: center; }
+#wordmark .launch-title {
+    font-size: 50px;
+    letter-spacing: 2px;
+    color: #fff1d9;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+#wordmark .surface-title { color: #ffc375; }
+#launch-divider { width: 46px; height: 3px; margin-top: 14px; margin-bottom: 0; }
 #launch-card {
     width: 428px;
-    margin-top: 32px;
-    padding: 14px 20px 18px 20px;
-    border-radius: 8px;
+    max-width: 85%;
+    margin-top: 26px;
+    padding: 19px 22px 21px 22px;
+    background-color: rgba(5, 24, 39, .91);
+    border-color: rgba(159, 211, 224, .32);
+    border-width: 1px;
+    border-radius: 14px;
 }
-#phase { flex-direction: row; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-#activity { font-size: 20px; -unity-font-style: bold; }
-#completion { font-size: 17px; color: var(--menu-accent); -unity-font-style: bold; }
-#voyage-track { height: 6px; background-color: rgba(26,19,10,.5); border-radius: 3px; overflow: hidden; }
-#progress { width: 0; height: 100%; background-color: #ffae55; border-radius: 3px; }
+#phase { flex-direction: row; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+#activity { font-size: 18px; color: #fff1d9; -unity-font-style: bold; }
+#completion { font-size: 17px; color: #ffc375; -unity-font-style: bold; }
+#voyage-track { height: 7px; background-color: #18394a; border-radius: 4px; overflow: hidden; }
+#progress { width: 0; height: 100%; background-color: #ffc375; border-radius: 4px; }

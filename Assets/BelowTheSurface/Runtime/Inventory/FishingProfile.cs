@@ -757,6 +757,9 @@ namespace BelowTheSurface.Inventory
             sessionFinds.UnionWith(data.siteReceipts);
             foreach(var survey in data.surveys)RememberSite(survey.lastKey);
             if (data.guideWorld != world){data.guide = 0;data.dive=default;}
+            // Returning divers should not replay the onboarding course on every rejoin.
+            // Keep the saved milestones; use the same skip flag as the Tutorial settings.
+            else if (existing && !SaveUnavailable && Learning) data.guide |= SkipFlag;
             data.guideWorld = world;
             data.cargo?.RemovePouchCopies();
             // Skipping First Dive also starts the regular rotation, even without a sale.

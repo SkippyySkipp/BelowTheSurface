@@ -39,6 +39,8 @@ namespace BelowTheSurface.Player
             if (scene == null)
             {
                 activity.text = loading ? "Charting your course" : "Preparing your crew";
+                completion.text = "";
+                lastPercent = -1;
                 // Steam has no progress estimate. Sweep a highlight without implying a percentage.
                 progress.style.width = Length.Percent(26);
                 progress.style.left = Length.Percent(37 + 37 * Mathf.Sin(Time.unscaledTime * 3));
@@ -100,8 +102,8 @@ namespace BelowTheSurface.Player
             float w = size.x, h = size.y;
             var p = ctx.painter2D;
             var sky = ctx.Allocate(4,6);
-            var surface = new Color32(62,152,145,255);
-            var deep = new Color32(8,48,50,255);
+            var surface = new Color32(19,55,78,255);
+            var deep = new Color32(5,18,32,255);
             void Corner(float x, float y, Color32 color) =>
                 sky.SetNextVertex(new Vertex { position = new Vector3(x,y,Vertex.nearZ), tint = color });
             Corner(0,0,surface);
@@ -120,8 +122,8 @@ namespace BelowTheSurface.Player
                 float reach = h*(.35f+.46f*Rand());
                 float drift = reach * (.27f + .12f*Rand());
                 var ray = ctx.Allocate(4,6);
-                var light = new Color32(255,240,178,(byte)(10+Rand()*12));
-                var fade = new Color32(255,240,178,0);
+                var light = new Color32(130,194,219,(byte)(5+Rand()*7));
+                var fade = new Color32(130,194,219,0);
                 void Beam(float dx, float y, Color32 color) =>
                     ray.SetNextVertex(new Vertex { position = new Vector3(x+dx,y,Vertex.nearZ), tint = color });
                 Beam(0,0,light);
@@ -130,11 +132,11 @@ namespace BelowTheSurface.Player
                 Beam(-drift,reach,fade);
                 ray.SetAllIndices(Quad);
             }
-            for (int i=0; i<148; i++)
+            for (int i=0; i<72; i++)
             {
                 Vector2 at = new Vector2(w*Rand(), h*Rand());
                 if (Mathf.Abs(at.x-w*.5f)<290 && Mathf.Abs(at.y-h*.5f)<210) continue;
-                ChartArt.Circle(p,at, .65f+Rand()*1.35f, new Color(1,.96f,.72f,.12f+.45f*Rand()));
+                ChartArt.Circle(p,at, .65f+Rand()*1.35f, new Color(.57f,.78f,.88f,.06f+.16f*Rand()));
             }
             for (int side=0; side<2; side++)
             {
@@ -149,7 +151,7 @@ namespace BelowTheSurface.Player
                 for (int layer=0; layer<3; layer++)
                 {
                     Color ink = layer switch {
-                        0=>new Color32(20,83,80,255), 1=>new Color32(10,61,59,255), _=>new Color32(5,41,42,255) };
+                        0=>new Color32(13,40,56,255), 1=>new Color32(9,31,48,255), _=>new Color32(6,23,38,255) };
                     float top = h*(.44f+layer*.155f+side*.055f);
                     float shelf = w*(.27f-layer*.055f);
                     p.BeginPath();
@@ -177,8 +179,8 @@ namespace BelowTheSurface.Player
                     float x = edge+sign*w*(.16f+.053f*Mathf.Sin(t*6+side)+.055f*Rand());
                     var bubble = new Vector2(x,h*(.94f-.42f*t));
                     float radius = 1.5f+Rand()*4.8f;
-                    ChartArt.Circle(p,bubble,radius,new Color32(115,223,218,65),1);
-                    ChartArt.Circle(p,bubble-new Vector2(.32f,.35f)*radius,.19f*radius,new Color32(206,255,238,142));
+                    ChartArt.Circle(p,bubble,radius,new Color32(112,179,208,30),1);
+                    ChartArt.Circle(p,bubble-new Vector2(.32f,.35f)*radius,.19f*radius,new Color32(182,220,237,60));
                 }
             }
         }
@@ -211,7 +213,7 @@ namespace BelowTheSurface.Player
         static void Fish(Painter2D p, Vector2 origin, float length)
         {
             Vector2 At(float x, float y) => origin + new Vector2(x,y)*length;
-            Color ink = new Color32(5,48,47,156);
+            Color ink = new Color32(6,24,38,110);
             p.BeginPath();
             p.MoveTo(At(.6f,0));
             p.BezierCurveTo(At(.27f,-.28f),At(-.15f,-.23f),At(-.5f,0));

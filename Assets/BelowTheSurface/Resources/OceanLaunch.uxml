@@ -2,7 +2,7 @@
     <Style src="LanternWatchStyles.uss"/>
     <Style src="BoatStations.uss"/>
     <Style src="OceanLaunch.uss"/>
-    <Style src="VoyageGlass.uss"/>
+
     <ui:VisualElement name="launch" class="stations">
         <ui:VisualElement name="sea"/>
         <ui:VisualElement name="shade" class="shade"/>
@@ -11,10 +11,11 @@
             <ui:VisualElement name="sweep"/>
         </ui:VisualElement>
         <ui:VisualElement name="wordmark">
-            <ui:Label text="BELOW THE"/>
-            <ui:Label text="SURFACE" class="surface-title"/>
+            <ui:Label text="BELOW THE" class="launch-title"/>
+            <ui:Label text="SURFACE" class="launch-title surface-title"/>
         </ui:VisualElement>
-        <ui:VisualElement name="launch-card" class="glass">
+        <ui:VisualElement name="launch-divider" class="rule divider-yellow"/>
+        <ui:VisualElement name="launch-card">
             <ui:VisualElement name="phase">
                 <ui:Label name="activity" text="Getting ready"/>
                 <ui:Label name="completion"/>
